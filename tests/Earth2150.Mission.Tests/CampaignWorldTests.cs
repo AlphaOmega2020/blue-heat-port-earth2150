@@ -1,0 +1,535 @@
+using Earth2150.Formats;
+using Earth2150.Formats.Par;
+using Earth2150.Formats.Text;
+using Earth2150.Formats.Wd;
+using Earth2150.Mission.Campaigns;
+using Earth2150.Simulation;
+using Earth2150.Simulation.Replay;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Earth2150.Mission.Tests;
+
+/// <summary>
+/// The two-world campaign (docs/ROADMAP.md, "Two-world campaign") headless with the original scripts: the home base
+/// world runs its base script next to a mission on the same ticks, deterministically; the base goes on in the next
+/// mission from a snapshot; units (the LC hero) fly between the worlds and the scripts follow them (IsInWorld); a
+/// recorded game with commands to both worlds replays to the same state.
+/// </summary>
+public class CampaignWorldTests(ITestOutputHelper output)
+{
+    private sealed record Install(GameFileSystem Fs, ParDatabase Rules, MissionCatalog Catalog, LanguageFile Language);
+
+    private static readonly Lazy<Install?> Game = new(() =>
+    {
+        var dir = GameInstall.Find();
+        if (dir == null)
+            return null;
+        var fs = GameFileSystem.Mount(dir);
+        return new Install(fs, ParDatabase.Load(fs), MissionCatalog.Build(fs), LanguageFile.Load(fs));
+    });
+
+    private bool TryGame(out Install game)
+    {
+        game = Game.Value!;
+        if (game != null)
+            return true;
+        output.WriteLine("SKIPPED: no Earth 2150 installation found (set EARTH2150_DIR).");
+        return false;
+    }
+
+    /// <summary>A campaign mission as the game starts it: mission world and script, home base world and link.</summary>
+    private sealed record Game2(SimWorld Mission, MissionRuntime MissionRuntime, SimWorld Base, CampaignWorldLink Link, CampaignRuntime Campaign)
+    {
+        public void Step()
+        {
+            Mission.Step();
+            MissionRuntime.Tick();
+            Base.Step();
+            Link.BaseRuntime.Tick();
+            Link.Tick();
+        }
+    }
+
+    private Game2 Start(Install game, CampaignRuntime campaign, int missionNumber, int flightDistance = 10, TransportMode mode = TransportMode.Auto)
+    {
+        var launch = campaign.StartMission(missionNumber);
+        var level = launch.Mission.Level;
+        var (world, mis) = HeadlessLevel.Load(game.Fs, game.Rules, level);
+        var rt = MissionRuntime.Create(world, game.Fs, mis, level, new MissionContext
+        {
+            Catalog = game.Catalog, Language = game.Language, Rules = game.Rules, CarryOver = launch.CarryOver, Campaign = campaign.State.Campaign,
+            LocalPlayer = campaign.State.LocalPlayer, HomeBaseDelivery = false,
+        });
+        var home = campaign.State.HomeBase!;
+        var (baseWorld, baseMis) = HeadlessLevel.Load(game.Fs, game.Rules, home.Level);
+        var link = CampaignWorldLink.Create(new CampaignWorldSetup
+        {
+            Mission = world, MissionRuntime = rt, Base = baseWorld, BaseMission = baseMis, BaseLevel = home.Level,
+            BaseWorldNumber = campaign.State.ActiveWorld, Files = game.Fs, Catalog = game.Catalog, Rules = game.Rules, Language = game.Language,
+            Campaign = campaign.State.Campaign, LocalPlayer = campaign.State.LocalPlayer, CarryOver = launch.CarryOver,
+            State = campaign.State.BaseWorld, FlightDistance = flightDistance, Log = output.WriteLine, TransportMode = mode,
+        });
+        return new Game2(world, rt, baseWorld, link, campaign);
+    }
+
+    /// <summary>Steps until <paramref name="done"/> (at most <paramref name="ticks"/>); whether it happened.</summary>
+    private static bool StepUntil(Game2 g, int ticks, Func<bool> done, CommandRecorder? record = null)
+    {
+        for (var t = 0; t < ticks; t++)
+        {
+            if (done())
+                return true;
+            record?.BeginTick(g.Mission);
+            g.Step();
+        }
+
+        return done();
+    }
+
+    [Fact]
+    public void Lc_hero_flies_with_the_original_transporter_and_the_scripts_follow_him()
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var number = campaign.State.Missions.First(m => m.Level.Equals("!312", StringComparison.OrdinalIgnoreCase)).Number;
+        var g = Start(game, campaign, number, flightDistance: 10, mode: TransportMode.Original);
+        Assert.NotNull(g.Link.Routes);
+        // The one transporter (the landing zone's LCUTA1) waits over the base's landing zone, open; none in the mission.
+        var craft = g.Base.TransporterOf(3)!;
+        Assert.Equal(TransporterPhase.Docked, craft.Phase);
+        Assert.Equal("LCUTA1", g.Base.Find(craft.UnitId)!.TypeId);
+        Assert.Null(g.Mission.TransporterOf(3));
+        var hero = g.Base.Scripting.Player(3).GetScriptUnit(0);
+        var handle = g.Mission.Scripting.Player(3).GetScriptUnit(0);
+        Assert.Equal("LCUHERO # LCWHERO", g.Base.Find(hero)!.TypeId);
+        g.Step();
+
+        // He boards; between the worlds now for both scripts (alive, in no world).
+        g.Base.Issue(new TravelCommand(3, [hero], 0));
+        Assert.True(StepUntil(g, 3000, () => craft.Cargo.Count == 1), "the hero boarded");
+        Assert.Null(g.Base.Find(hero));
+        Assert.True(g.Link.Locate(0, handle)!.InFlight);
+
+        // "Zur Mission": it flies, comes down over the mission's landing zone; "Entladen" sets him down there.
+        g.Base.Issue(new TransporterMoveCommand(3, craft.UnitId, 0));
+        Assert.True(StepUntil(g, SimWorld.TransporterLeaveTicks + g.Link.FlightTicks + SimWorld.TransporterArriveTicks + 20,
+            () => g.Mission.TransporterOf(3) is { Phase: TransporterPhase.Docked }), "the transporter landed in the mission");
+        var there = g.Mission.TransporterOf(3)!;
+        Assert.Single(there.Cargo);
+        g.Mission.Issue(new TransporterUnloadCommand(3, there.UnitId));
+        Assert.True(StepUntil(g, 200, () => g.Link.Locate(0, handle) is { World: 0 }), "the hero came down in the mission");
+        var unit = g.Link.Locate(0, handle)!.Unit!;
+        Assert.Equal(unit, g.MissionRuntime.ResolveUnit(handle));
+        Assert.Equal(0, g.Link.Locate(3, hero)!.World); // the base script still finds him alive
+        StepUntil(g, 700, () => false);
+        Assert.DoesNotContain(6, g.Link.BaseCodes);
+
+        // Back: he boards in the mission, "Zur Basis", "Entladen" at the base.
+        g.Mission.Issue(new TravelCommand(3, [unit.Id], 3));
+        Assert.True(StepUntil(g, 3000, () => there.Cargo.Count == 1), "the hero boarded in the mission");
+        g.Mission.Issue(new TransporterMoveCommand(3, there.UnitId, 3));
+        Assert.True(StepUntil(g, SimWorld.TransporterLeaveTicks + g.Link.FlightTicks + SimWorld.TransporterArriveTicks + 20,
+            () => g.Base.TransporterOf(3) is { Phase: TransporterPhase.Docked }), "the transporter is back at the base");
+        g.Base.Issue(new TransporterUnloadCommand(3, g.Base.TransporterOf(3)!.UnitId));
+        Assert.True(StepUntil(g, 200, () => g.Link.Locate(0, handle) is { World: 3 }), "the hero is back in the base");
+        Assert.True(g.Link.UnitsTransported >= 2);
+        StepUntil(g, 700, () => false);
+        Assert.DoesNotContain(6, g.Link.BaseCodes);
+    }
+
+    [Fact]
+    public void The_original_transporter_goes_on_with_the_base_and_replays_the_same()
+    {
+        if (!TryGame(out var game))
+            return;
+        var json = CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine).State.ToJson();
+        const int player = 2;
+
+        // ED 211 with its base in the original model; the mission gets a landing zone next to an ED unit (as if built).
+        Game2 New()
+        {
+            var g = Start(game, CampaignRuntime.Load(game.Fs, CampaignState.FromJson(json)), 0, flightDistance: 10, mode: TransportMode.Original);
+            var unit = g.Mission.Units.Where(u => u.Owner == player && !u.IsStructure).OrderBy(u => u.Id).First();
+            g.Mission.SpawnStructure("EDBLZ", player, unit.Position.Cell, 0, g.Mission.StatsResolver!("EDBLZ"), []);
+            g.Base.SetMoney(player, 20000);
+            return g;
+        }
+
+        var live = New();
+        var recorder = new CommandRecorder();
+        recorder.Attach(live.Mission);
+        recorder.AttachLinked(live.Base, 1, live.Mission);
+        StepUntil(live, 5, () => false, recorder);
+        var craft = live.Base.TransporterOf(player)!;
+        Assert.Equal("EDUTA1", live.Base.Find(craft.UnitId)!.TypeId);
+        Assert.Equal(1500, live.Base.Find(craft.UnitId)!.Hp);
+
+        // Two units of the base and 5000 credits on board, then "Zur Mission".
+        var units = live.Base.Units.Where(u => u.Owner == player && !u.IsStructure && !live.Base.IsTransporterUnit(u.Id)).OrderBy(u => u.Id).Take(2).Select(u => u.Id).ToList();
+        live.Base.Issue(new TravelCommand(player, units, 0));
+        live.Base.Issue(new TransporterMoneyCommand(player, craft.UnitId, Load: true));
+        Assert.True(StepUntil(live, 3000, () => craft.Cargo.Count == 2, recorder), "two units boarded");
+        Assert.Equal(5000, craft.Credits);
+        Assert.Equal(15000, live.Base.Player(player).Money);
+        live.Base.Issue(new TransporterMoveCommand(player, craft.UnitId, 0));
+        Assert.True(StepUntil(live, SimWorld.TransporterLeaveTicks + live.Link.FlightTicks + SimWorld.TransporterArriveTicks + 20,
+            () => live.Mission.TransporterOf(player) is { Phase: TransporterPhase.Docked }, recorder), "landed in the mission");
+        var there = live.Mission.TransporterOf(player)!;
+        Assert.Equal(5000, there.Credits);
+        Assert.Equal(5000, live.Link.CreditsCarried);
+
+        // The mission ends with it there, units and credits on board: it waits over the base's landing zone next time.
+        var carried = live.Link.CaptureBase();
+        Assert.NotNull(carried.Transporter);
+        Assert.Equal(2, carried.Transporter!.Cargo.Count);
+        Assert.Equal(5000, carried.Transporter.Credits);
+        Assert.DoesNotContain(carried.World!.Entities, e => e.Type == "EDUTA1");
+        var stateJson = System.Text.Json.JsonSerializer.Serialize(carried);
+        var back = System.Text.Json.JsonSerializer.Deserialize<CampaignBaseWorldState>(stateJson)!;
+        var resumed = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(json));
+        resumed.State.BaseWorld = back;
+        var next = Start(game, resumed, 0, flightDistance: 10, mode: TransportMode.Original);
+        var waiting = next.Base.TransporterOf(player)!;
+        Assert.Equal(TransporterPhase.Docked, waiting.Phase);
+        Assert.Equal(2, waiting.Cargo.Count);
+        Assert.Equal(5000, waiting.Credits);
+        // In a game with a transporter per flight the same base gets them down at once, the credits on board.
+        var autoCampaign = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(json));
+        autoCampaign.State.BaseWorld = System.Text.Json.JsonSerializer.Deserialize<CampaignBaseWorldState>(stateJson)!;
+        var auto = Start(game, autoCampaign, 0, flightDistance: 10);
+        Assert.Null(auto.Base.TransporterOf(player));
+        Assert.Null(auto.Link.Routes);
+        Assert.Equal(5000, auto.Base.TransporterCredits(player));
+
+        // The same commands from the log (after a JSON round trip, as in a save) give the same game.
+        var log = CommandLog.FromJson(recorder.Snapshot(live.Mission).ToJson());
+        Assert.Contains(log.Entries, e => e.World == 1 && e.Command is TransporterMoveCommand);
+        var replay = New();
+        var cursor = new ReplayCursor(log) { LinkedWorld = w => w == 1 ? replay.Base : null };
+        Assert.Null(cursor.PlayTo(replay.Mission, log.EndTick, () =>
+        {
+            replay.MissionRuntime.Tick();
+            replay.Base.Step();
+            replay.Link.BaseRuntime.Tick();
+            replay.Link.Tick();
+        }));
+        Assert.Equal(live.Mission.StateHash(), replay.Mission.StateHash());
+    }
+
+    [Fact]
+    public void The_original_transporter_on_its_way_when_the_mission_ends_goes_on_with_the_base()
+    {
+        if (!TryGame(out var game))
+            return;
+        var json = CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine).State.ToJson();
+        const int player = 2;
+        Game2 New(CampaignBaseWorldState? baseWorld = null)
+        {
+            var campaign = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(json));
+            campaign.State.BaseWorld = baseWorld;
+            var g = Start(game, campaign, 0, flightDistance: 10, mode: TransportMode.Original);
+            var unit = g.Mission.Units.Where(u => u.Owner == player && !u.IsStructure).OrderBy(u => u.Id).First();
+            g.Mission.SpawnStructure("EDBLZ", player, unit.Position.Cell, 0, g.Mission.StatsResolver!("EDBLZ"), []);
+            return g;
+        }
+
+        CampaignBaseWorldState Carry(CampaignBaseWorldState state) =>
+            System.Text.Json.JsonSerializer.Deserialize<CampaignBaseWorldState>(System.Text.Json.JsonSerializer.Serialize(state))!;
+
+        // 1. Flown to the mission with a unit on board and sent back ("Zur Basis"): the mission ends while it is in the air.
+        var live = New();
+        StepUntil(live, 5, () => false);
+        var craft = live.Base.TransporterOf(player)!;
+        var unitId = live.Base.Units.Where(u => u.Owner == player && !u.IsStructure && !live.Base.IsTransporterUnit(u.Id)).OrderBy(u => u.Id).First().Id;
+        live.Base.Issue(new TravelCommand(player, [unitId], 0));
+        Assert.True(StepUntil(live, 3000, () => craft.Cargo.Count == 1), "the unit boarded");
+        live.Base.Issue(new TransporterMoveCommand(player, craft.UnitId, 0));
+        Assert.True(StepUntil(live, SimWorld.TransporterLeaveTicks + live.Link.FlightTicks + SimWorld.TransporterArriveTicks + 20,
+            () => live.Mission.TransporterOf(player) is { Phase: TransporterPhase.Docked }), "landed in the mission");
+        var there = live.Mission.TransporterOf(player)!;
+        live.Mission.Issue(new TransporterMoveCommand(player, there.UnitId, live.Link.BaseWorldNumber));
+        Assert.True(StepUntil(live, SimWorld.TransporterLeaveTicks + 40, () => live.Link.Routes!.TransitOf(player) != null), "took off for the base");
+        StepUntil(live, 30, () => false);
+        var flight = live.Link.Routes!.TransitOf(player)!;
+        var left = flight.Arrives - live.Link.Ticks;
+        var carried = live.Link.CaptureBase();
+        Assert.Equal(left, carried.Transporter!.ArrivesIn);
+
+        // It flies on in the next game and comes down over the base's landing zone when it is due, the unit on board.
+        var next = New(Carry(carried));
+        Assert.Null(next.Base.TransporterOf(player));
+        Assert.NotNull(next.Link.Routes!.TransitOf(player));
+        Assert.False(StepUntil(next, left - 1, () => next.Base.TransporterOf(player) != null), "not before it is due");
+        Assert.True(StepUntil(next, 3, () => next.Base.TransporterOf(player) != null), "down when it is due");
+        Assert.Equal((TransporterPhase.Arriving, 1), (next.Base.TransporterOf(player)!.Phase, next.Base.TransporterOf(player)!.Cargo.Count));
+
+        // 2. Rising over the base to fly to the mission when it ends: it comes back down in the next game, as far into the
+        // descent as it had risen.
+        var second = New();
+        StepUntil(second, 5, () => false);
+        var home = second.Base.TransporterOf(player)!;
+        second.Base.Issue(new TravelCommand(player, [unitId], 0));
+        Assert.True(StepUntil(second, 3000, () => home.Cargo.Count == 1), "the unit boarded");
+        second.Base.Issue(new TransporterMoveCommand(player, home.UnitId, 0));
+        StepUntil(second, 21, () => false);
+        Assert.Equal(TransporterPhase.Leaving, home.Phase);
+        var risen = second.Base.Tick - home.PhaseTick;
+        var leaving = second.Link.CaptureBase();
+        Assert.Null(leaving.Transporter); // it is in the base's snapshot
+        var after = New(Carry(leaving));
+        var back = after.Base.TransporterOf(player)!;
+        Assert.Equal((home.UnitId, TransporterPhase.Arriving, -1, 1), (back.UnitId, back.Phase, back.Destination, back.Cargo.Count));
+        Assert.True(StepUntil(after, risen + 1, () => back.Phase == TransporterPhase.Docked), "down again as far as it had risen");
+        Assert.False(StepUntil(after, 120, () => after.Base.TransporterOf(player) == null), "it stays at the base");
+    }
+
+    [Fact]
+    public void Home_base_runs_alongside_deterministically_and_carries_to_the_next_mission()
+    {
+        if (!TryGame(out var game))
+            return;
+        ulong Play(out Game2 g, int ticks)
+        {
+            g = Start(game, CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine), 0);
+            for (var t = 0; t < ticks; t++)
+                g.Step();
+            return g.Mission.StateHash();
+        }
+
+        var hash = Play(out var first, 1500);
+        Assert.Equal(hash, Play(out _, 1500)); // same game twice, both worlds in the hash
+        Assert.Equal(first.Mission.Tick, first.Base.Tick);
+        Assert.Equal(2, first.Link.BaseWorldNumber);
+        Assert.Equal(2, first.Link.BaseRuntime.WorldNumber);
+        // The base script runs in its world: the evacuation goal, its money, its space port.
+        Assert.Contains(first.Link.BaseRuntime.Goals, g => g.TextId == "translateGoalSendMoneyToSpace");
+        Assert.Contains(first.Base.Units, u => u.Stats.Structure?.Role == Simulation.Units.StructureRole.SpacePort);
+        Assert.Empty(first.Link.BaseCodes);
+        Assert.Equal(first.Link.Ticks + 1, first.Link.BaseRuntime.MissionTime); // the set-up tick before the mission
+
+        // Something happens in the base: money spent, a tank produced, research.
+        first.Base.SetMoney(2, 4321);
+        first.Base.ScriptGrantResearch(2, "RES_ED_UST2");
+        var baseUnits = first.Base.Units.Count;
+        first.Step();
+
+        // The mission ends; the campaign keeps the base.
+        first.MissionRuntime.ForceEnd(won: true);
+        var outcome = CampaignMissionOutcome.From(first.MissionRuntime, null);
+        Assert.NotNull(outcome.BaseWorld);
+        first.Campaign.CompleteMission(outcome);
+        var state = first.Campaign.State.BaseWorld!;
+        Assert.Equal("!baseED", state.Level, ignoreCase: true);
+        Assert.Equal(1, state.Missions);
+        Assert.Equal(baseUnits, state.World!.Entities.Count);
+        output.WriteLine($"base after mission 1: {state.World.Entities.Count} entities, script time {state.Script!.MissionTime}, {System.Text.Json.JsonSerializer.Serialize(state).Length} bytes of JSON");
+
+        // Next mission: the base goes on (not re-seeded from its level); the research done there counts in the mission.
+        var json = first.Campaign.State.ToJson();
+        var resumed = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(json), output.WriteLine);
+        var next = resumed.State.AvailableMissions.First().Number;
+        var second = Start(game, resumed, next);
+        Assert.True(second.Link.Continued);
+        // Restored exactly: captured again before it steps, the base is the snapshot it came from.
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(state.World), System.Text.Json.JsonSerializer.Serialize(second.Base.CaptureSnapshot()));
+        Assert.Equal(4321, second.Base.Player(2).Money);
+        Assert.Equal(baseUnits, second.Base.Units.Count);
+        Assert.Equal(state.Script!.MissionTime, second.Link.BaseRuntime.MissionTime);
+        second.Step();
+        Assert.True(second.Mission.Player(2).Research.Has(second.Mission.ResearchIdOf("RES_ED_UST2")!.Value));
+        Assert.Equal(state.Script.MissionTime + 1, second.Link.BaseRuntime.MissionTime);
+    }
+
+    [Fact]
+    public void Lc_hero_flies_from_the_base_to_the_mission_and_back_and_the_scripts_follow_him()
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var number = campaign.State.Missions.First(m => m.Level.Equals("!312", StringComparison.OrdinalIgnoreCase)).Number;
+        var g = Start(game, campaign, number, flightDistance: 10);
+        var hero = g.Base.Scripting.Player(3).GetScriptUnit(0);
+        Assert.NotEqual(0, hero);
+        Assert.Equal("LCUHERO # LCWHERO", g.Base.Find(hero)!.TypeId);
+        // The mission knows him as a unit of the base world (script unit 0 of the shared player).
+        var handle = g.Mission.Scripting.Player(3).GetScriptUnit(0);
+        Assert.True(MissionHandles.IsForeign(handle));
+        Assert.Equal(3, g.Link.Locate(0, handle)!.World);
+        g.Step();
+
+        // Fly him to the mission's landing zone.
+        g.Base.Issue(new TravelCommand(3, [hero], 0));
+        var landed = false;
+        for (var t = 0; t < 6000 && !landed; t++)
+        {
+            g.Step();
+            landed = g.Link.Locate(0, handle) is { World: 0 };
+        }
+
+        Assert.True(landed, "the hero reached the mission");
+        var there = g.Link.Locate(0, handle)!.Unit!;
+        Assert.Equal(there, g.MissionRuntime.ResolveUnit(handle)); // the mission script resolves him in its world now
+        Assert.Null(g.Base.Find(hero));
+        Assert.Equal(0, g.Link.Locate(3, hero)!.World); // the base script still finds him alive (not "hero killed")
+        for (var t = 0; t < 700; t++)
+            g.Step();
+        Assert.DoesNotContain(6, g.Link.BaseCodes);
+
+        // And back to the base (the goal "Fang muß zurück zur Hauptbasis").
+        g.Mission.Issue(new TravelCommand(3, [there.Id], 3));
+        var home = false;
+        for (var t = 0; t < 6000 && !home; t++)
+        {
+            g.Step();
+            home = g.Link.Locate(0, handle) is { World: 3 };
+        }
+
+        Assert.True(home, "the hero flew back to the base");
+        Assert.True(g.Link.UnitsTransported >= 2);
+        for (var t = 0; t < 700; t++)
+            g.Step();
+        Assert.DoesNotContain(6, g.Link.BaseCodes);
+        output.WriteLine($"hero: base id {hero}, mission handle {handle:X}, flights {g.Link.UnitsTransported}");
+    }
+
+    [Fact]
+    public void Transporters_carry_credits_on_board_between_the_worlds_and_replay_the_same()
+    {
+        if (!TryGame(out var game))
+            return;
+        var json = CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine).State.ToJson();
+        const int player = 2;
+
+        // ED 211 with its base; the mission gets a landing zone next to an ED unit (as if built).
+        Game2 New(out int missionZone, out int baseZone, out int traveller)
+        {
+            var g = Start(game, CampaignRuntime.Load(game.Fs, CampaignState.FromJson(json)), 0, flightDistance: 10);
+            var unit = g.Mission.Units.Where(u => u.Owner == player && !u.IsStructure).OrderBy(u => u.Id).First();
+            missionZone = g.Mission.SpawnStructure("EDBLZ", player, unit.Position.Cell, 0, g.Mission.StatsResolver!("EDBLZ"), []).Id;
+            baseZone = g.Base.Units.First(u => u.Owner == player && u.Stats.Structure?.Role == Simulation.Units.StructureRole.LandingZone).Id;
+            traveller = unit.Id;
+            g.Base.SetMoney(player, 20000); // the base script starts it with 5000
+            return g;
+        }
+
+        var live = New(out var missionZone, out var baseZone, out var traveller);
+        var recorder = new CommandRecorder();
+        recorder.Attach(live.Mission);
+        recorder.AttachLinked(live.Base, 1, live.Mission);
+        void Run(Game2 g, int ticks, CommandRecorder? record = null)
+        {
+            for (var t = 0; t < ticks; t++)
+            {
+                record?.BeginTick(g.Mission);
+                g.Step();
+            }
+        }
+
+        Run(live, 5, recorder);
+        var baseMoney = live.Base.Player(player).Money;
+        live.Base.Issue(new TransporterCreditsCommand(player, baseZone, 5000)); // "5000 ein" twice, "5000 aus" once
+        live.Base.Issue(new TransporterCreditsCommand(player, baseZone, 5000));
+        live.Base.Issue(new TransporterCreditsCommand(player, baseZone, -5000));
+        Run(live, 1, recorder);
+        Assert.Equal(baseMoney - 5000, live.Base.Player(player).Money);
+        Assert.Equal(5000, live.Base.TransporterCredits(player));
+        live.Base.Issue(new TransporterCreditsCommand(player, baseZone, -10000)); // more than on board: refused
+        Run(live, 1, recorder);
+        Assert.Contains(live.Base.Events, e => e is CommandRejected { Reason: "transporter empty" });
+
+        // The transporter flies alone with the credits ("Zur Mission") and they arrive on board in the mission area.
+        live.Base.Issue(new LaunchTransporterCommand(player, baseZone, 0));
+        Run(live, 1, recorder);
+        var flight = Assert.Single(live.Link.Flights);
+        Assert.True(flight.Airborne);
+        Assert.Equal(5000, flight.CreditsOnBoard);
+        Assert.Equal(0, live.Base.TransporterCredits(player));
+        Run(live, live.Link.FlightTicks + 2, recorder);
+        Assert.Empty(live.Link.Flights);
+        Assert.Equal(5000, live.Mission.TransporterCredits(player));
+        var missionMoney = live.Mission.Player(player).Money;
+        live.Mission.Issue(new TransporterCreditsCommand(player, missionZone, -5000)); // paid out in the mission
+        Run(live, 1, recorder);
+        Assert.Equal(missionMoney + 5000, live.Mission.Player(player).Money);
+        Assert.Equal(0, live.Mission.TransporterCredits(player));
+
+        // Back with a unit: credits stored in the mission fly with the unit transporter when it takes off.
+        live.Mission.Issue(new TransporterCreditsCommand(player, missionZone, 5000));
+        live.Mission.Issue(new TravelCommand(player, [traveller], 2));
+        Run(live, 1, recorder);
+        Run(live, CampaignWorldLink.LoadTicks + live.Link.FlightTicks + 40, recorder);
+        Assert.Equal(5000, live.Base.TransporterCredits(player));
+        Assert.Equal(10000, live.Link.CreditsCarried);
+        Assert.True(live.Link.UnitsTransported >= 1);
+
+        // Credits in the air when the mission ends come back to the base in the next mission.
+        live.Base.Issue(new LaunchTransporterCommand(player, baseZone, 0));
+        Run(live, 3, recorder);
+        Assert.Equal(5000, Assert.Single(live.Link.Flights).CreditsOnBoard);
+        var carried = live.Link.CaptureBase();
+        Assert.Equal(5000, carried.TransporterCredits);
+
+        // The same commands from the log (after a JSON round trip, as in a save) give the same game.
+        var log = CommandLog.FromJson(recorder.Snapshot(live.Mission).ToJson());
+        Assert.Contains(log.Entries, e => e.World == 1 && e.Command is TransporterCreditsCommand);
+        var replay = New(out _, out _, out _);
+        var cursor = new ReplayCursor(log) { LinkedWorld = w => w == 1 ? replay.Base : null };
+        Assert.Null(cursor.PlayTo(replay.Mission, log.EndTick, () =>
+        {
+            replay.MissionRuntime.Tick();
+            replay.Base.Step();
+            replay.Link.BaseRuntime.Tick();
+            replay.Link.Tick();
+        }));
+        Assert.Equal(live.Mission.StateHash(), replay.Mission.StateHash());
+        Assert.Equal(live.Link.CreditsCarried, replay.Link.CreditsCarried);
+    }
+
+    [Fact]
+    public void A_recorded_two_world_mission_replays_to_the_same_state()
+    {
+        if (!TryGame(out var game))
+            return;
+        var state = CampaignRuntime.New(game.Fs, "CampaignUCS", log: output.WriteLine).State;
+        var json = state.ToJson();
+        Game2 New() => Start(game, CampaignRuntime.Load(game.Fs, CampaignState.FromJson(json)), 0);
+
+        // Record: the player's commands to both worlds go into one log (world tag 1 for the base).
+        var live = New();
+        var recorder = new CommandRecorder();
+        recorder.Attach(live.Mission);
+        recorder.AttachLinked(live.Base, 1, live.Mission);
+        var random = new Random(7);
+        for (var t = 0; t < 1600; t++)
+        {
+            if (t % 60 == 30)
+            {
+                var world = random.Next(2) == 0 ? live.Mission : live.Base;
+                var own = world.Units.Where(u => u.Owner == 1 && !u.IsStructure).Select(u => u.Id).ToList();
+                if (own.Count > 0)
+                    world.Issue(new MoveCommand(1, own, random.Next(4, world.Nav.Width - 4), random.Next(4, world.Nav.Height - 4)));
+            }
+
+            recorder.BeginTick(live.Mission);
+            live.Step();
+        }
+
+        var log = CommandLog.FromJson(recorder.Snapshot(live.Mission).ToJson());
+        Assert.Contains(log.Entries, e => e.World == 1);
+
+        var replay = New();
+        var cursor = new ReplayCursor(log) { LinkedWorld = w => w == 1 ? replay.Base : null };
+        var desync = cursor.PlayTo(replay.Mission, log.EndTick, () =>
+        {
+            replay.MissionRuntime.Tick();
+            replay.Base.Step();
+            replay.Link.BaseRuntime.Tick();
+            replay.Link.Tick();
+        });
+        Assert.Null(desync);
+        Assert.Equal(live.Mission.StateHash(), replay.Mission.StateHash());
+        Assert.Equal(live.Base.StateHash(), replay.Base.StateHash());
+    }
+}

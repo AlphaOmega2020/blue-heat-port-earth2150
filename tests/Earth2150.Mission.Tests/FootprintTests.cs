@@ -1,0 +1,148 @@
+using Earth2150.Formats;
+using Earth2150.Formats.Mis;
+using Earth2150.Formats.Msh;
+using Earth2150.Formats.Par;
+using Earth2150.Formats.Wd;
+using EarthTool.MSH.Assets;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Earth2150.Mission.Tests;
+
+/// <summary>
+/// Building footprints are the MSH header's rotated 4×4 occupancy masks (docs/formats/MSH.md, "Footprint"): the decoding
+/// and its heading rotation, and on the real data the checks that verified it (every building has one, factory doors
+/// open next to it, and across all levels no placed unit stands on a placed building's cell and no two buildings overlap).
+/// </summary>
+public class FootprintTests(ITestOutputHelper output)
+{
+    private sealed record Install(GameFileSystem Fs, ParDatabase Rules);
+
+    private static readonly Lazy<Install?> Game = new(() =>
+    {
+        var dir = GameInstall.Find();
+        if (dir == null)
+            return null;
+        var fs = GameFileSystem.Mount(dir);
+        return new Install(fs, ParDatabase.Load(fs));
+    });
+
+    private bool TryGame(out Install game)
+    {
+        game = Game.Value!;
+        if (game != null)
+            return true;
+        output.WriteLine("SKIPPED: no Earth 2150 installation found (set EARTH2150_DIR).");
+        return false;
+    }
+
+    private static readonly Dictionary<string, StaticMeshAsset?> Meshes = new(StringComparer.OrdinalIgnoreCase);
+
+    private static StaticMeshAsset? Mesh(GameFileSystem fs, string name)
+    {
+        lock (Meshes)
+        {
+            if (!Meshes.TryGetValue(name, out var mesh))
+            {
+                mesh = fs.Find($"meshes\\{name}.msh") is { } entry ? MeshDecoder.Decode(entry.Archive.ReadFramed(entry)).Value as StaticMeshAsset : null;
+                Meshes[name] = mesh;
+            }
+
+            return mesh;
+        }
+    }
+
+    [Fact]
+    public void DescriptorsTurnWithTheHeading()
+    {
+        // EDBMI (ED mine): an L of five cells, the transporters' landing pad in the notch at (2, 1).
+        var mine = MeshFootprint.FromDescriptors(0xEC00, [0x360008CC, 0x0500EC00, 0xCA003310, 0xFE000037]);
+        (int, int)[] east = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1)];
+        Assert.Equal(east.Order(), mine.Offsets(64).Order());
+        // North (heading 0) turns (x, y) to (y, -x), south to (-y, x), west to (-x, -y): the anchor cell stays put.
+        Assert.Equal(east.Select(c => (c.Item2, -c.Item1)).Order(), mine.Offsets(0).Order());
+        Assert.Equal(east.Select(c => (-c.Item2, c.Item1)).Order(), mine.Offsets(128).Order());
+        Assert.Equal(east.Select(c => (-c.Item1, -c.Item2)).Order(), mine.Offsets(192).Order());
+        // Buckets are heading >> 6.
+        Assert.Equal(mine.Offsets(64).Order(), mine.Offsets(127).Order());
+        Assert.Equal(["###.", "##..", "....", "...."], mine.Grid());
+    }
+
+    [Fact]
+    public void EveryBuildingHasAFootprintAndFactoriesOpenNextToIt()
+    {
+        if (!TryGame(out var game))
+            return;
+        int buildings = 0, doors = 0;
+        foreach (var entity in game.Rules.Entities.Where(e => e.Category == ParCategory.Building && e.Mesh != null))
+        {
+            if (Mesh(game.Fs, entity.Mesh!) is not { } mesh)
+                continue; // LC's dynamic-mesh buildings
+            buildings++;
+            var footprint = MeshFootprint.From(mesh.CommonBaseHeader);
+            Assert.False(footprint.IsEmpty, entity.Name);
+            // The serialized native-heading descriptor reproduces the raw box mask.
+            Assert.Equal(footprint.PresenceMask & 0xFFFF, footprint.Descriptors[1] & 0xFFFF);
+
+            // The MV slot (where a produced unit drives to) lies just outside the footprint.
+            var table = mesh.CommonBaseHeader.AttachmentTable.ToArray();
+            const int move = 47;
+            var x = BitConverter.ToInt16(table, move * 8);
+            if (x == short.MinValue)
+                continue;
+            var door = ((int)MathF.Round(x / 256f), (int)MathF.Round(BitConverter.ToInt16(table, move * 8 + 2) / 256f));
+            var cells = footprint.Offsets(64);
+            Assert.DoesNotContain(door, cells);
+            Assert.Contains(cells, c => Math.Max(Math.Abs(c.X - door.Item1), Math.Abs(c.Y - door.Item2)) == 1);
+            doors++;
+        }
+
+        output.WriteLine($"{buildings} building meshes, {doors} doors");
+        Assert.True(buildings >= 80);
+        Assert.True(doors >= 10);
+    }
+
+    [Fact]
+    public void PlacedUnitsAndBuildingsKeepOffEachOthersCells()
+    {
+        if (!TryGame(out var game))
+            return;
+        int levels = 0, buildings = 0, units = 0;
+        var conflicts = new List<string>();
+        foreach (var entry in game.Fs.List("levels\\", ".mis"))
+        {
+            var level = Path.GetFileNameWithoutExtension(entry.Name);
+            var mission = MisFile.Load(game.Fs, level);
+            levels++;
+            var owner = new Dictionary<(int, int, int), MisObject>();
+            foreach (var obj in mission.Objects)
+            {
+                var entity = game.Rules.Find(obj.Type);
+                if (entity?.Category != ParCategory.Building && !obj.IsBuilding)
+                    continue;
+                if (Mesh(game.Fs, entity?.Mesh ?? obj.Type) is not { } mesh)
+                    continue;
+                buildings++;
+                foreach (var (dx, dy) in MeshFootprint.From(mesh.CommonBaseHeader).Offsets(obj.Heading))
+                {
+                    var cell = (obj.X + dx, obj.Y + dy, obj.Layer);
+                    // A few levels place the same object twice on one cell (editor leftovers): not an overlap.
+                    if (owner.TryGetValue(cell, out var other) && !(other.Type == obj.Type && other.X == obj.X && other.Y == obj.Y))
+                        conflicts.Add($"{level}: {obj.Type}@{obj.X},{obj.Y} overlaps {other.Type}@{other.X},{other.Y}");
+                    owner.TryAdd(cell, obj);
+                }
+            }
+
+            foreach (var obj in mission.Objects.Where(o => game.Rules.Find(o.Type)?.Category == ParCategory.Unit))
+            {
+                units++;
+                if (owner.TryGetValue((obj.X, obj.Y, obj.Layer), out var building))
+                    conflicts.Add($"{level}: unit {obj.Type}@{obj.X},{obj.Y} on {building.Type}@{building.X},{building.Y}");
+            }
+        }
+
+        output.WriteLine($"{levels} levels, {buildings} buildings, {units} units");
+        Assert.True(levels >= 100);
+        Assert.Empty(conflicts);
+    }
+}

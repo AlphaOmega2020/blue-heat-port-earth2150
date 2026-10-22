@@ -1,0 +1,4223 @@
+# French texts of Blue Heat Port's own user interface (Optionen › „Sprache der Oberfläche“).
+# msgid: the German source text in the C# code (UiText.L / UiText.F / UiText.N / UiText.P, MenuText.T fallbacks);
+# msgstr: the French text; a text with a count has msgid_plural and msgstr[0] (0 and 1), msgstr[1] (2 and more).
+# Placeholders {0}, {1:0.0}, %d must stay. Glossary and decisions: docs/i18n/fr.md; style: docs/STYLE.md.
+# French typography: no-break spaces (U+00A0) before : ; ! ? % and inside « ». All msgids: template.pot.
+# Texts of the original game (language.lan) are not in here: they follow the install's language.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+#: game/src/Audio/MediaConverter.cs
+msgid "Die Umwandlung läuft bereits."
+msgstr "La conversion est déjà en cours."
+
+#: game/src/Audio/MediaConverter.cs
+msgid "--no-save: Der Medien-Cache wird nicht in die Benutzerdaten geschrieben ({0}); dafür --media-cache=ORDNER angeben."
+msgstr "--no-save : le cache multimédia n’est pas écrit dans les données utilisateur ({0}) ; pour cela, indiquer --media-cache=DOSSIER."
+
+#: game/src/Audio/MediaConverter.cs game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs game/src/Rendering/TextureUpscaler.cs
+msgid "Keine Originaldaten gefunden."
+msgstr "Données originales introuvables."
+
+#: game/src/Audio/MediaConverter.cs
+msgid "ffmpeg wurde nicht gefunden. Bitte installieren (z. B. „winget install Gyan.FFmpeg“) oder das Spiel mit --ffmpeg=PFAD starten bzw. {0} setzen."
+msgstr "ffmpeg est introuvable. Veuillez l’installer (par ex. « winget install Gyan.FFmpeg »), ou lancer le jeu avec --ffmpeg=CHEMIN, ou définir {0}."
+
+#: game/src/Audio/MediaConverter.cs
+msgid "ffmpeg ließ sich nicht starten"
+msgstr "Impossible de lancer ffmpeg"
+
+#: game/src/Audio/MediaConverter.cs
+msgid "ffmpeg-Fehlercode {0}: {1}"
+msgstr "Code d’erreur ffmpeg {0} : {1}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Einheit fertig: {0}"
+msgstr "Unité prête : {0}"
+
+#: game/src/Audio/VoicePresenter.cs game/src/Campaign/CampaignWorlds.cs
+msgid "Raumhafen wird angegriffen!"
+msgstr "Le spatioport est attaqué !"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Unsere Basis wird angegriffen!"
+msgstr "Notre base est attaquée !"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Gebäude wird angegriffen: {0}"
+msgstr "Bâtiment attaqué : {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Gebäude verloren: {0}"
+msgstr "Bâtiment perdu : {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Einheit verloren: {0}"
+msgstr "Unité perdue : {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zu wenig Credits: {0} wartet"
+msgstr "Crédits insuffisants : {0} en attente"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Energie knapp: {0} / {1}"
+msgstr "Énergie faible : {0} / {1}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Feindliche Hauptbasis entdeckt"
+msgstr "Base principale ennemie repérée"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Campaign/WorldSwitchBar.cs game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "Hauptbasis"
+msgstr "Base principale"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Campaign/WorldSwitchBar.cs game/src/Debug/QaDriver.Worlds.cs
+msgid "Einsatzgebiet"
+msgstr "Zone de mission"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Transporter gelandet ({0}): {1}"
+msgstr "Transporteur atterri ({0}) : {1}"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Campaign/WorldSwitchBar.cs game/src/World/MissionBridge.cs
+msgid "{0} Einheit"
+msgid_plural "{0} Einheiten"
+msgstr[0] "{0} unité"
+msgstr[1] "{0} unités"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Raumhafen: +{0} CR aus dem Einsatzgebiet"
+msgstr "Spatioport : +{0} CR de la zone de mission"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Transportbasis: {0} CR zur Hauptbasis unterwegs"
+msgstr "Base de transport : {0} CR en route vers la base principale"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "An Bord des Transporters ({0}): {1} → {2}"
+msgstr "À bord du transporteur ({0}) : {1} → {2}"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Raumhafen: Start {0}, {1} CR in den Orbit ({2}{3})"
+msgstr "Spatioport : lancement {0}, {1} CR en orbite ({2}{3})"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "{0}: Basis wird angegriffen!"
+msgstr "{0} : la base est attaquée !"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "{0}: Einheiten unter Beschuss!"
+msgstr "{0} : unités sous le feu !"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "{0}: {1} verloren"
+msgstr "{0} : perte de {1}"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Debug/QaDriver.Worlds.cs
+msgid "{0} (zur Hauptbasis: {1})"
+msgstr "{0} (vers la base principale : {1})"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "{0} (zum Einsatzgebiet: {1})"
+msgstr "{0} (vers la zone de mission : {1})"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Debug/QaDriver.Worlds.cs
+msgid "Neue Nachricht in der Hauptbasis"
+msgstr "Nouveau message à la base principale"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Debug/QaDriver.Worlds.cs
+msgid "Neue Nachricht im Einsatzgebiet"
+msgstr "Nouveau message dans la zone de mission"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Basis / Einsatzgebiet"
+msgstr "Base / zone de mission"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Restzeit: "
+msgstr "Temps restant : "
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "%d - %02d"
+msgstr "%d - %02d"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "CR an Bord: %d"
+msgstr "CR à bord : %d"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Status: warte"
+msgstr "Statut : en attente"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Einheiten: %d/%d"
+msgstr "Unités : %d/%d"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Transporter · {0}"
+msgstr "Transporteur · {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "{0} · {1}/{2} Einheit · Start in {3}"
+msgid_plural "{0} · {1}/{2} Einheiten · Start in {3}"
+msgstr[0] "{0} · {1}/{2} unité · décollage dans {3}"
+msgstr[1] "{0} · {1}/{2} unités · décollage dans {3}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "{0} (Transporter im Anflug{1})"
+msgstr "{0} (transporteur en approche{1})"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "⬆ {0} CR → Raumhafen · {1}"
+msgstr "⬆ {0} CR → spatioport · {1}"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "✈ {0} → {1} · wird beladen"
+msgstr "✈ {0} → {1} · chargement"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "✈ {0} zur Hauptbasis"
+msgstr "✈ {0} vers la base principale"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "✈ {0} zum Einsatzgebiet"
+msgstr "✈ {0} vers la zone de mission"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Hier gibt es keine Landezone: erst eine bauen („Landezone“)."
+msgstr "Il n’y a pas de zone d’atterrissage ici : en construire une d’abord (« Zone d’atterrissage »)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "In der Hauptbasis gibt es keine Landezone."
+msgstr "La base principale n’a pas de zone d’atterrissage."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Im Einsatzgebiet gibt es keine Landezone."
+msgstr "La zone de mission n’a pas de zone d’atterrissage."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Die Einheiten fahren zur Landezone und fliegen mit dem Transporter ({0} pro Flug, {1})."
+msgstr "Les unités se rendent à la zone d’atterrissage et partent avec le transporteur ({0} par vol, {1})."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Raumhafen: {0} CR im Lager · {1}{2} CR im Orbit ({3} Start)"
+msgid_plural "Raumhafen: {0} CR im Lager · {1}{2} CR im Orbit ({3} Starts)"
+msgstr[0] "Spatioport : {0} CR en stock · {1}{2} CR en orbite ({3} lancement)"
+msgstr[1] "Spatioport : {0} CR en stock · {1}{2} CR en orbite ({3} lancements)"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 ein"
+msgstr "Déposer 5000"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 Credits für den Raumhafen einholen (sie fliegen mit dem nächsten Start in den Orbit)."
+msgstr "Déposer 5000 crédits au spatioport (ils partent en orbite au prochain lancement)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 aus"
+msgstr "Retirer 5000"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 Credits vom Raumhafen auszahlen."
+msgstr "Retirer 5000 crédits du spatioport."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0}: an Bord des Transporters; sie fliegen mit ihm in die andere Welt."
+msgstr "{0} : à bord du transporteur ; ils partent avec lui vers l’autre monde."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 Credits speichern"
+msgstr "Stocker 5000 crédits"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0} (vom Transporter)."
+msgstr "{0} (du transporteur)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 Credits auszahlen"
+msgstr "Retirer 5000 crédits"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Zur Basis"
+msgstr "Vers la base"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Zur Mission"
+msgstr "Vers la mission"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Der Transporter startet sofort mit allem, was an Bord ist ({0} Flug)."
+msgstr "Le transporteur décolle aussitôt avec tout ce qui est à bord ({0} de vol)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Nichts an Bord: erst Einheiten einsteigen lassen oder Credits einladen („5000 ein“)."
+msgstr "Rien à bord : faire d’abord embarquer des unités ou charger des crédits (« Déposer 5000 »)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Transportbasis: {0} / {1} CR für den nächsten Transporter"
+msgstr "Base de transport : {0} / {1} CR pour le prochain transporteur"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "2000 ein"
+msgstr "Déposer 2000"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "2000 Credits mit einem Transporter zur Hauptbasis schicken."
+msgstr "Envoyer 2000 crédits à la base principale par transporteur."
+
+#: game/src/Campaign/WorldSwitchBar.cs game/src/UI/WorldMapOverlay.cs
+msgid "Einsatzgebiet: {0}"
+msgstr "Zone de mission : {0}"
+
+#: game/src/Campaign/WorldSwitchBar.cs game/src/UI/DebriefingScreen.cs
+msgid "Hauptbasis: {0}"
+msgstr "Base principale : {0}"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Basis / Einsatzgebiet{0}\nJede Welt läuft weiter, während die andere gezeigt wird."
+msgstr "Base / zone de mission{0}\nChaque monde continue de tourner pendant que l’autre est affiché."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0}\n(wird gezeigt)"
+msgstr "{0}\n(affiché)"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0}\nKlick: dorthin wechseln"
+msgstr "{0}\nClic : y passer"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Klick: zur Hauptbasis wechseln (oder {0})"
+msgstr "Clic : basculer vers la base principale (ou {0})"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Klick: zum Einsatzgebiet wechseln (oder {0})"
+msgstr "Clic : basculer vers la zone de mission (ou {0})"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Klick: zur Hauptbasis wechseln"
+msgstr "Clic : basculer vers la base principale"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Klick: zum Einsatzgebiet wechseln"
+msgstr "Clic : basculer vers la zone de mission"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Num {0}"
+msgstr "Num {0}"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Rücktaste"
+msgstr "Retour arr."
+
+#: game/src/Controls/InputBindings.cs
+msgid "Eingabe"
+msgstr "Entrée"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Num Eingabe"
+msgstr "Num Entrée"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Einfg"
+msgstr "Inser"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Entf"
+msgstr "Suppr"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Pos1"
+msgstr "Origine"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Ende"
+msgstr "Fin"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Bild↑"
+msgstr "Pg préc"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Bild↓"
+msgstr "Pg suiv"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Strg"
+msgstr "Ctrl"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Feststell"
+msgstr "Verr. maj"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Rollen"
+msgstr "Arrêt défil"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Leertaste"
+msgstr "Espace"
+
+#: game/src/Controls/InputBindings.cs game/src/Menu/KeyBindingsPage.cs
+msgid "Menü"
+msgstr "Menu"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Num ,"
+msgstr "Num ."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Vorwärts scrollen"
+msgstr "Défiler vers l’avant"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Rückwärts scrollen"
+msgstr "Défiler vers l’arrière"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Nach links scrollen"
+msgstr "Défiler à gauche"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Nach rechts scrollen"
+msgstr "Défiler à droite"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Links drehen"
+msgstr "Pivoter à gauche"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Rechts drehen"
+msgstr "Pivoter à droite"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flacher neigen"
+msgstr "Vue plus rasante"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Beim Platzieren eines Gebäudes dreht dieselbe Taste das Gebäude."
+msgstr "Lors du placement d’un bâtiment, la même touche fait pivoter le bâtiment."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Steiler neigen"
+msgstr "Vue plus plongeante"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Heranzoomen"
+msgstr "Zoom avant"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Herauszoomen"
+msgstr "Zoom arrière"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kamera zurücksetzen"
+msgstr "Réinitialiser la caméra"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Schneller scrollen (halten)"
+msgstr "Défilement rapide (maintenir)"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gruppe {0}"
+msgstr "Groupe {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Taste: Gruppe wählen (zweimal: Kamera dorthin). Strg+Taste: speichern. Shift+Taste: hinzufügen."
+msgstr "Touche : sélectionner le groupe (deux fois : centrer la caméra dessus). Ctrl+touche : mémoriser. Shift+touche : ajouter."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Anhalten"
+msgstr "Halte"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Alle ausgewählten Einheiten halten an."
+msgstr "Toutes les unités sélectionnées s’arrêtent."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Stop"
+msgstr "Stop"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Alle laufenden Aktionen abbrechen."
+msgstr "Annuler toutes les actions en cours."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Angreifen / Angriffsbewegung"
+msgstr "Attaquer / déplacement offensif"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Ernten"
+msgstr "Récolter"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielort setzen"
+msgstr "Placer le point de ralliement"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Fabriken: Zielort für neue Einheiten."
+msgstr "Usines : point de ralliement des nouvelles unités."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparieren"
+msgstr "Réparer"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: Ziel anklicken (auch: Rechtsklick auf eine beschädigte eigene Einheit oder ein Gebäude)."
+msgstr "Unités de réparation : cliquer sur la cible (ou clic droit sur une de vos unités ou un de vos bâtiments endommagés)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Auto-Reparatur ein/aus"
+msgstr "Réparation auto (activer/désactiver)"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Munition anfordern"
+msgstr "Demander des munitions"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Versorgungstransporter bringen den ausgewählten Einheiten zuerst Munition."
+msgstr "Les ravitailleurs apportent d’abord des munitions aux unités sélectionnées."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Nachladen"
+msgstr "Recharger"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zum Versorgungsdepot fahren (fliegen) und Munition laden."
+msgstr "Se rendre (en roulant ou en volant) au dépôt de ravitaillement et charger des munitions."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Baumenü"
+msgstr "Menu de construction"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Mauer / Laserzaun"
+msgstr "Mur / barrière laser"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Brücke (nochmal: schmal/breit)"
+msgstr "Pont (à nouveau : étroit/large)"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einebnen (nochmal: Graben)"
+msgstr "Aplanir (à nouveau : tranchée)"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gebäude drehen"
+msgstr "Pivoter le bâtiment"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Shift+Taste dreht zurück. Die Kamerataste auf derselben Taste ruht beim Platzieren."
+msgstr "Shift+touche : pivote en sens inverse. L’action de caméra sur la même touche est suspendue pendant le placement."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Konstruktionszentrum"
+msgstr "Centre de conception"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Nächster Reiter"
+msgstr "Onglet suivant"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Shift+Taste: voriger Reiter."
+msgstr "Shift+touche : onglet précédent."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Bauleiste: Feld {0}"
+msgstr "Barre de construction : case {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Shift+Taste: fünf auf einmal."
+msgstr "Shift+touche : cinq à la fois."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Tunnelansicht umschalten"
+msgstr "Basculer la vue des tunnels"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zur letzten Meldung springen"
+msgstr "Aller à la dernière alerte"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Hilfe ein/aus"
+msgstr "Afficher/masquer l’aide"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Hauptbasis / Einsatzgebiet wechseln"
+msgstr "Basculer base principale / zone de mission"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kampagne: zwischen Hauptbasis und Einsatzgebiet wechseln. Im Original war es Q; wer das möchte, legt hier Q fest (Q dreht sonst die Kamera nach links: „Tauschen“ legt die Drehung auf die alte Taste)."
+msgstr "Campagne : basculer entre la base principale et la zone de mission. Dans l’original, c’était Q ; pour retrouver ce réglage, affectez Q ici (sinon Q fait pivoter la caméra à gauche : « Échanger » place la rotation sur l’ancienne touche)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Schnellspeichern"
+msgstr "Sauvegarde rapide"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Schnellladen"
+msgstr "Chargement rapide"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wiederholung: Pause / Weiter"
+msgstr "Replay : pause / reprise"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wiederholung: schneller"
+msgstr "Replay : plus vite"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wiederholung: langsamer"
+msgstr "Replay : plus lent"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kamera"
+msgstr "Caméra"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Auswahl & Befehle"
+msgstr "Sélection et ordres"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs game/src/UI/HudTray.cs
+msgid "Bauen"
+msgstr "Construire"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Ansicht"
+msgstr "Vue"
+
+#: game/src/Controls/KeyActions.cs game/src/Menu/OptionsPage.cs
+msgid "System"
+msgstr "Système"
+
+#: game/src/Core/GameAssets.cs
+msgid "Earth 2150: Escape from the Blue Planet wurde auf diesem PC nicht gefunden (GOG oder Steam)."
+msgstr "Earth 2150: Escape from the Blue Planet est introuvable sur ce PC (GOG ou Steam)."
+
+#: game/src/Debug/QaDriver.Worlds.cs game/src/UI/WorldMapOverlay.cs
+msgid "Zur Hauptbasis ({0})"
+msgstr "Vers la base principale ({0})"
+
+#: game/src/Debug/QaDriver.Worlds.cs
+msgid "Restzeit"
+msgstr "Temps restant"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/KeyBindingsPage.cs game/src/Menu/MainMenu.cs game/src/Menu/OptionsPage.cs game/src/Menu/PauseMenu.cs
+msgid "Optionen"
+msgstr "Options"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/Menu/KeyBindingsPage.cs game/src/Menu/OptionsPage.cs game/src/Menu/SaveGamesPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Zurück"
+msgstr "Retour"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/OptionsPage.cs
+msgid "Rand-Scrollen"
+msgstr "Défilement aux bords"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Spiel starten"
+msgstr "Lancer la partie"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/OptionsPage.cs
+msgid "Scheinwerfer & Lichter"
+msgstr "Phares et éclairages"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/Menu/PauseMenu.cs
+msgid "Fortsetzen"
+msgstr "Reprendre"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/PauseMenu.cs
+msgid "Zurück zum Hauptmenü"
+msgstr "Retour au menu principal"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/PauseMenu.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Ja"
+msgstr "Oui"
+
+#: game/src/Debug/QaDriver.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Entwurf speichern; er erscheint sofort in der Produktionsliste."
+msgstr "Enregistrer le modèle ; il apparaît aussitôt dans la liste de production."
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/UI/WorldMapOverlay.cs
+msgid "Mission starten"
+msgstr "Lancer la mission"
+
+#: game/src/Debug/QaDriver.cs game/src/UI/DebriefingScreen.cs
+msgid "Niederlage akzeptieren"
+msgstr "Accepter la défaite"
+
+#: game/src/Debug/QaDriver.cs game/src/UI/DebriefingScreen.cs
+msgid "Mission wiederholen?"
+msgstr "Rejouer la mission ?"
+
+#: game/src/Main.cs
+msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
+msgstr "Impossible de charger le niveau « {0} » : {1}\nDisponibles : {2}"
+
+#: game/src/Main.cs
+msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgstr "{0} / bord de l’écran : défiler   molette : zoomer   glisser avec le bouton du milieu : pivoter et incliner   Shift+bouton du milieu : déplacer la carte   {1}/{2} : pivoter   {3}/{4} : incliner\nClic gauche : sélectionner (Shift : ajouter, double-clic : même type)   clic droit : déplacer / attaquer   Ctrl+{5} / {6} : groupes   {7} : centre de conception   Esc : menu   {8} : afficher/masquer l’aide   modifier les touches : Options › Raccourcis clavier"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Leicht"
+msgstr "Facile"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Mittel"
+msgstr "Moyen"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Schwer"
+msgstr "Difficile"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Expert"
+msgstr "Expert"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs
+msgid "Einzelspieler"
+msgstr "Solo"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/MainMenu.cs game/src/UI/DebriefingScreen.cs
+msgid "Kampagne"
+msgstr "Campagne"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Globus"
+msgstr "Globe"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Karte"
+msgstr "Carte"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "Ziele"
+msgstr "Objectifs"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Einsatzbesprechung"
+msgstr "Briefing"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Neu beginnen"
+msgstr "Tout recommencer"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Schwierigkeit: {0}"
+msgstr "Difficulté : {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Freies Spiel"
+msgstr "Partie libre"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Tutorial starten"
+msgstr "Lancer le tutoriel"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Die Karte ohne Kampagnenstand spielen (kein Fortschritt)."
+msgstr "Jouer la carte hors campagne (aucune progression enregistrée)."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "▶  Video"
+msgstr "▶  Vidéo"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Das Kampagnenvideo von {0} ansehen"
+msgstr "Voir la vidéo de campagne : {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0} Mission"
+msgid_plural "{0} Missionen"
+msgstr[0] "{0} mission"
+msgstr[1] "{0} missions"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Abgeschlossen  ·  {0}/{1} Mission"
+msgid_plural "Abgeschlossen  ·  {0}/{1} Missionen"
+msgstr[0] "Terminée  ·  {0}/{1} mission"
+msgstr[1] "Terminée  ·  {0}/{1} missions"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Gescheitert  ·  {0}/{1} Mission"
+msgid_plural "Gescheitert  ·  {0}/{1} Missionen"
+msgstr[0] "Échouée  ·  {0}/{1} mission"
+msgstr[1] "Échouée  ·  {0}/{1} missions"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0}/{1} Mission erfüllt  ·  Kapitel {2}"
+msgid_plural "{0}/{1} Missionen erfüllt  ·  Kapitel {2}"
+msgstr[0] "{0}/{1} mission accomplie  ·  chapitre {2}"
+msgstr[1] "{0}/{1} missions accomplies  ·  chapitre {2}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0} Mission  ·  Neue Kampagne"
+msgid_plural "{0} Missionen  ·  Neue Kampagne"
+msgstr[0] "{0} mission  ·  nouvelle campagne"
+msgstr[1] "{0} missions  ·  nouvelle campagne"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "KAPITEL {0}"
+msgstr "CHAPITRE {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "FEINDLICHE HAUPTBASIS"
+msgstr "BASE PRINCIPALE ENNEMIE"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "WEITERE KARTEN"
+msgstr "AUTRES CARTES"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "erfüllt"
+msgstr "accomplie"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "gescheitert"
+msgstr "échouée"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "verfügbar"
+msgstr "disponible"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "später"
+msgstr "plus tard"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs
+msgid "gesperrt"
+msgstr "verrouillée"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Tutorial"
+msgstr "Tutoriel"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Feindliche Hauptbasis"
+msgstr "Base principale ennemie"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Mission {0}"
+msgstr "Mission {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Mission"
+msgstr "Mission"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0}  ·  {1} × {2}  ·  {3} Partei"
+msgid_plural "{0}  ·  {1} × {2}  ·  {3} Parteien"
+msgstr[0] "{0}  ·  {1} × {2}  ·  {3} camp"
+msgstr[1] "{0}  ·  {1} × {2}  ·  {3} camps"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Einführung in Steuerung, Bau und Kampf."
+msgstr "Initiation aux commandes, à la construction et au combat."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Keine Missionsziele: Die feindliche Hauptbasis kann jederzeit wieder verlassen werden."
+msgstr "Aucun objectif de mission : vous pouvez quitter la base principale ennemie à tout moment."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Siehe Einsatzbesprechung."
+msgstr "Voir le briefing."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Kommandant"
+msgstr "Commandant"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Die Hauptbasis des Gegners. Im Original brachten Transporter Einheiten aus der eigenen Basis hierher."
+msgstr "La base principale de l’ennemi. Dans l’original, des transporteurs y amenaient des unités depuis votre base."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Keine Einsatzbesprechung für diese Karte."
+msgstr "Aucun briefing pour cette carte."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Ausgangspunkt der Kampagne."
+msgstr "Point de départ de la campagne."
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "FREIES SPIEL"
+msgstr "PARTIE LIBRE"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "  ·  {0} Versuch"
+msgid_plural "  ·  {0} Versuche"
+msgstr[0] "  ·  {0} tentative"
+msgstr[1] "  ·  {0} tentatives"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "ERFÜLLT"
+msgstr "ACCOMPLIE"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "GESCHEITERT"
+msgstr "ÉCHOUÉE"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "VERFÜGBAR"
+msgstr "DISPONIBLE"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "FREIGESCHALTET  ·  AB KAPITEL {0}"
+msgstr "DÉBLOQUÉE  ·  DÈS LE CHAPITRE {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "KAMPAGNE BEENDET"
+msgstr "FIN DE LA CAMPAGNE"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "GESPERRT  ·  WIRD DURCH ANDERE EINSÄTZE FREIGESCHALTET"
+msgstr "VERROUILLÉE  ·  D’AUTRES MISSIONS LA DÉBLOQUENT"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "KAMPAGNE ABGESCHLOSSEN"
+msgstr "CAMPAGNE TERMINÉE"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "KAMPAGNE GESCHEITERT"
+msgstr "CAMPAGNE ÉCHOUÉE"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "KAPITEL {0} VON 7"
+msgstr "CHAPITRE {0} SUR 7"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "NEUE KAMPAGNE"
+msgstr "NOUVELLE CAMPAGNE"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0}/{1} Mission erfüllt  ·  Einsatzzeit {2}:{3:00} h  ·  {4}"
+msgid_plural "{0}/{1} Missionen erfüllt  ·  Einsatzzeit {2}:{3:00} h  ·  {4}"
+msgstr[0] "{0}/{1} mission accomplie  ·  temps de mission {2} h {3:00}  ·  {4}"
+msgstr[1] "{0}/{1} missions accomplies  ·  temps de mission {2} h {3:00}  ·  {4}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Wirklich neu beginnen?"
+msgstr "Vraiment tout recommencer ?"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Zoomen"
+msgstr "Zoom"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mausrad"
+msgstr "Molette"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Drehen & neigen"
+msgstr "Pivoter et incliner"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mitteltaste ziehen"
+msgstr "Glisser avec le bouton du milieu"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Karte ziehen"
+msgstr "Déplacer la carte"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Shift+Mitteltaste ziehen"
+msgstr "Shift+glisser avec le bouton du milieu"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Auswählen"
+msgstr "Sélectionner"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgstr "Clic gauche, tracer un cadre (Shift : ajouter, Ctrl : inverser, double-clic : même type)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Bewegen / angreifen"
+msgstr "Déplacer / attaquer"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechtsklick"
+msgstr "Clic droit"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Modus abbrechen"
+msgstr "Annuler le mode"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc / Rechtsklick"
+msgstr "Esc / clic droit"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc"
+msgstr "Esc"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Pause · {0}"
+msgstr "Pause · {0}"
+
+#: game/src/Menu/KeyBindingsPage.cs game/src/Menu/OptionsPage.cs
+msgid "Tastenbelegung"
+msgstr "Raccourcis clavier"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Feld anklicken, dann Taste drücken  ·  Esc: abbrechen  ·  Rechtsklick: Belegung entfernen"
+msgstr "Cliquer sur un champ, puis appuyer sur une touche  ·  Esc : annuler  ·  clic droit : retirer l’affectation"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "--no-save: wird nicht gespeichert"
+msgstr "--no-save : non enregistré"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Alle zurücksetzen"
+msgstr "Tout réinitialiser"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Standard: {0}"
+msgstr "Par défaut : {0}"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: Standard ({1})"
+msgstr "{0} : par défaut ({1})"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Fest belegt"
+msgstr "Touche réservée"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Tauschen"
+msgstr "Échanger"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Dort entfernen"
+msgstr "Retirer de l’autre"
+
+#: game/src/Menu/KeyBindingsPage.cs game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs game/src/UI/HudCommandCard.cs
+msgid "Abbrechen"
+msgstr "Annuler"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: Taste drücken …  (Esc: abbrechen)"
+msgstr "{0} : appuyer sur une touche…  (Esc : annuler)"
+
+#: game/src/Menu/KeyBindingsPage.cs game/src/Menu/MediaPrompt.cs
+msgid "Abgebrochen."
+msgstr "Annulé."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Strg, Shift und Alt nur zusammen mit einer anderen Taste."
+msgstr "Ctrl, Shift et Alt uniquement avec une autre touche."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0} ist fest belegt."
+msgstr "La touche {0} est réservée."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Diese Taste ist hier nicht belegbar."
+msgstr "Cette touche ne peut pas être affectée ici."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: unverändert ({1})."
+msgstr "{0} : inchangé ({1})."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "„{0}“"
+msgstr "« {0} »"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "„{0}“ ist schon belegt: {1}. Für „{2}“ übernehmen?"
+msgstr "« {0} » est déjà affectée à {1}. L’affecter à « {2} » ?"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0} bekommt „{1}“."
+msgstr "« {1} » sera affectée à {0}."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Doppelte Belegung – bitte wählen."
+msgstr "Touche déjà affectée – veuillez choisir."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: {1} (getauscht gegen {2})"
+msgstr "{0} : {1} (échange avec {2})"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: Feld {1} entfernt"
+msgstr "{0} : champ {1} effacé"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Alle Tasten auf Standard zurückgesetzt."
+msgstr "Toutes les touches ont été réinitialisées."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "keine"
+msgstr "aucune"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Taste drücken …"
+msgstr "Appuyer sur une touche…"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Taste drücken (mit Strg/Shift/Alt möglich) · Esc: abbrechen"
+msgstr "Appuyer sur une touche (Ctrl/Shift/Alt possibles) · Esc : annuler"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Doppelt belegt mit {0}"
+msgstr "Également affectée à {0}"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Klicken und neue Taste drücken · Rechtsklick: entfernen"
+msgstr "Cliquer, puis appuyer sur une nouvelle touche · clic droit : retirer"
+
+#: game/src/Menu/MainMenu.cs
+msgid "{0} · {1} · {2}  —  {3} Mission"
+msgid_plural "{0} · {1} · {2}  —  {3} Missionen"
+msgstr[0] "{0} · {1} · {2}  —  {3} mission"
+msgstr[1] "{0} · {1} · {2}  —  {3} missions"
+
+#: game/src/Menu/MainMenu.cs game/src/Menu/SkirmishPage.cs
+msgid "Skirmish"
+msgstr "Escarmouche"
+
+#: game/src/Menu/MainMenu.cs
+msgid "{0} Karte gegen den Computer"
+msgid_plural "{0} Karten gegen den Computer"
+msgstr[0] "{0} carte contre l’ordinateur"
+msgstr[1] "{0} cartes contre l’ordinateur"
+
+#: game/src/Menu/MainMenu.cs game/src/Net/LobbyPage.cs
+msgid "Multiplayer"
+msgstr "Multijoueur"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Im Netzwerk gegeneinander und miteinander spielen"
+msgstr "Jouer en réseau, les uns contre les autres ou ensemble"
+
+#: game/src/Menu/MainMenu.cs game/src/Menu/PauseMenu.cs game/src/Menu/SaveGamesPage.cs
+msgid "Spiel laden"
+msgstr "Charger une partie"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Gespeicherte Spiele fortsetzen"
+msgstr "Reprendre une partie sauvegardée"
+
+#: game/src/Menu/MainMenu.cs game/src/Menu/SaveGamesPage.cs
+msgid "Wiederholungen"
+msgstr "Replays"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Aufgezeichnete Spiele ansehen"
+msgstr "Revoir des parties enregistrées"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Grafik, Audio, Steuerung, Musik & Videos"
+msgstr "Graphismes, son, commandes, musique et vidéos"
+
+#: game/src/Menu/MainMenu.cs game/src/Menu/PauseMenu.cs
+msgid "Beenden"
+msgstr "Quitter"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Blue Heat Port benötigt das Originalspiel (GOG oder Steam). Bitte wählen Sie den Ordner, in dem Earth2150.exe liegt."
+msgstr "Blue Heat Port a besoin du jeu original (GOG ou Steam). Veuillez choisir le dossier qui contient Earth2150.exe."
+
+#: game/src/Menu/MainMenu.cs
+msgid "Earth-2150-Ordner wählen …"
+msgstr "Choisir le dossier d’Earth 2150…"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Originaldaten: {0}"
+msgstr "Données originales : {0}"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Keine Originaldaten gefunden"
+msgstr "Données originales introuvables"
+
+#: game/src/Menu/MainMenu.cs
+msgid "▶  Intro"
+msgstr "▶  Intro"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Credits"
+msgstr "Crédits"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Schauplatz: {0}"
+msgstr "Lieu : {0}"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Gefecht: {0}"
+msgstr "Bataille : {0}"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Earth-2150-Ordner wählen"
+msgstr "Choisir le dossier d’Earth 2150"
+
+#: game/src/Menu/MainMenu.cs
+msgid "In „{0}“ liegt kein Earth 2150 (WDFiles\\Meshes.wd fehlt). Bitte wählen Sie den Ordner, in dem Earth2150.exe liegt."
+msgstr "« {0} » ne contient pas Earth 2150 (WDFiles\\Meshes.wd manquant). Veuillez choisir le dossier qui contient Earth2150.exe."
+
+#: game/src/Menu/MapPreview.cs
+msgid "Keine Vorschau"
+msgstr "Aucun aperçu"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Später: jederzeit unter Optionen › Musik & Videos."
+msgstr "Plus tard : à tout moment dans Options › Musique et vidéos."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Musik & Videos."
+msgstr "Installation manuelle : télécharger ffmpeg sur ffmpeg.org et le décompresser de sorte que C:⁠\\ffmpeg\\bin\\ffmpeg.exe existe ; lancez ensuite la conversion dans Options › Musique et vidéos."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "ffmpeg ist installiert."
+msgstr "ffmpeg est installé."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "winget ließ sich nicht starten."
+msgstr "Impossible de lancer winget."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Die Installation von ffmpeg ist fehlgeschlagen (winget-Code {0})."
+msgstr "L’installation de ffmpeg a échoué (code winget {0})."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Musik & Videos."
+msgstr "ffmpeg est installé. Pour convertir la musique et les vidéos : Options › Musique et vidéos."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} Mehr unter Optionen › Musik & Videos."
+msgstr "{0} Plus d’informations dans Options › Musique et vidéos."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} Neuer Versuch: Optionen › Musik & Videos."
+msgstr "{0} Pour réessayer : Options › Musique et vidéos."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Erster Start"
+msgstr "Premier lancement"
+
+#: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
+msgid "Musik & Videos"
+msgstr "Musique et vidéos"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} und {1}"
+msgstr "{0} et {1}"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} Musikstück"
+msgid_plural "{0} Musikstücke"
+msgstr[0] "{0} morceau de musique"
+msgstr[1] "{0} morceaux de musique"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} Video"
+msgid_plural "{0} Videos"
+msgstr[0] "{0} vidéo"
+msgstr[1] "{0} vidéos"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Die Musik und die Videos des Originals kann Blue Heat Port nicht direkt abspielen. Sie werden einmalig umgewandelt: {0}, zusammen etwa {1} im Datenordner des Spiels."
+msgstr "Blue Heat Port ne peut pas lire directement la musique et les vidéos de l’original. Elles sont converties une seule fois : {0}, environ {1} au total dans le dossier de données du jeu."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Das dauert ein paar Minuten; Sie können währenddessen weiterspielen."
+msgstr "Cela prend quelques minutes ; vous pouvez continuer à jouer pendant ce temps."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Schon umgewandelt: {0} von {1} Datei."
+msgid_plural "Schon umgewandelt: {0} von {1} Dateien."
+msgstr[0] "Déjà converti : {0} sur {1} fichier."
+msgstr[1] "Déjà convertis : {0} sur {1} fichiers."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Später"
+msgstr "Plus tard"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Jetzt umwandeln"
+msgstr "Convertir maintenant"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Die Musik und die Videos des Originals kann Blue Heat Port nicht direkt abspielen. Sie werden einmalig mit dem freien Programm ffmpeg umgewandelt, das auf diesem PC nicht gefunden wurde."
+msgstr "Blue Heat Port ne peut pas lire directement la musique et les vidéos de l’original. Elles sont converties une seule fois avec le logiciel libre ffmpeg, introuvable sur ce PC."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Blue Heat Port kann ffmpeg mit winget installieren, der Paketverwaltung von Windows (Internetverbindung erforderlich). Danach werden {0} umgewandelt, zusammen etwa {1}; das dauert ein paar Minuten, und Sie können währenddessen weiterspielen."
+msgstr "Blue Heat Port peut installer ffmpeg avec winget, le gestionnaire de paquets de Windows (connexion Internet requise). Ensuite, {0} sont convertis, environ {1} au total ; cela prend quelques minutes, et vous pouvez continuer à jouer pendant ce temps."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "ffmpeg installieren"
+msgstr "Installer ffmpeg"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "winget lädt ffmpeg herunter und installiert es. Das kann ein bis zwei Minuten dauern; danach geht es hier weiter."
+msgstr "winget télécharge et installe ffmpeg. Cela peut prendre une à deux minutes ; la suite s’affiche ensuite ici."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "ffmpeg wird installiert …"
+msgstr "Installation de ffmpeg…"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Im Hintergrund weiter"
+msgstr "Continuer en arrière-plan"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Musik & Videos."
+msgstr "Vous pouvez fermer cette fenêtre et continuer à jouer ; la progression s’affiche aussi dans Options › Musique et vidéos."
+
+#: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
+msgid "Umwandlung läuft …"
+msgstr "Conversion en cours…"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Fertig."
+msgstr "Terminé."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Ein neuer Versuch unter Optionen › Musik & Videos wandelt nur die fehlenden Dateien um."
+msgstr "Un nouvel essai dans Options › Musique et vidéos ne convertit que les fichiers manquants."
+
+#: game/src/Menu/MediaPrompt.cs game/src/Persistence/ReplayBar.cs
+msgid "Weiter"
+msgstr "Continuer"
+
+#: game/src/Menu/MediaPrompt.cs game/src/UI/WorldMapOverlay.cs
+msgid "Schließen"
+msgstr "Fermer"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Die Umwandlung konnte nicht starten."
+msgstr "La conversion n’a pas pu démarrer."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Umwandlung läuft … {0} von {1} Datei"
+msgid_plural "Umwandlung läuft … {0} von {1} Dateien"
+msgstr[0] "Conversion en cours… {0} sur {1} fichier"
+msgstr[1] "Conversion en cours… {0} sur {1} fichiers"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Fertig: {0} umgewandelt, {1} schon vorhanden, {2} fehlgeschlagen."
+msgstr "Terminé : {0} convertis, {1} déjà présents, {2} en échec."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Fertig: {0} umgewandelt, {1} schon vorhanden."
+msgstr "Terminé : {0} convertis, {1} déjà présents."
+
+#: game/src/Menu/MenuStyle.cs
+msgid "UCS"
+msgstr "UCS"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "LC"
+msgstr "LC"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "ED"
+msgstr "ED"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Neutral"
+msgstr "Neutre"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "United Civilized States"
+msgstr "United Civilized States"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Lunar Corporation"
+msgstr "Lunar Corporation"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Eurasian Dynasty"
+msgstr "Eurasian Dynasty"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Project MARS"
+msgstr "Projet MARS"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Projekt KATHARSIS"
+msgstr "Projet KATHARSIS"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Projekt EXODUS"
+msgstr "Projet EXODUS"
+
+#: game/src/Menu/MenuVideos.cs
+msgid "Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."
+msgstr "Les vidéos ne sont pas encore converties : Options › Musique et vidéos › « Convertir la musique et les vidéos »."
+
+#: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs
+msgid "{0} %"
+msgstr "{0} %"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Texturen hochskalieren"
+msgstr "Textures HD"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "waifu2x (empfohlen)"
+msgstr "waifu2x (recommandé)"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Einheiten, Gebäude, Pflanzen und das Gelände mit doppelt so feinen Texturen, einmalig auf diesem PC aus den Originaltexturen errechnet. waifu2x (empfohlen): bleibt dem Aussehen des Originals treu, nur schärfer. Real-ESRGAN: weicher, wie neu gemalt („Remaster“), mit mehr Details im Gelände. RealSR: am schärfsten und mit den meisten Details, kann aber körnig wirken; die Umwandlung dauert am längsten. Effekte, Wasser und die Oberfläche bleiben original. Aus: die Originaltexturen. Wählbar, sobald umgewandelt; wirkt sofort, auch im laufenden Spiel."
+msgstr "Unités, bâtiments, plantes et terrain avec des textures deux fois plus fines, calculées une seule fois sur ce PC à partir des textures originales. waifu2x (recommandé) : reste fidèle à l’aspect de l’original, en plus net. Real-ESRGAN : plus lisse, comme repeint (« remaster »), avec plus de détails dans le terrain. RealSR : le plus net et le plus détaillé, mais peut paraître granuleux ; sa conversion est la plus longue. Les effets, l’eau et l’interface restent d’origine. Désactivé : les textures originales. Sélectionnable une fois converti ; s’applique immédiatement, même en cours de partie."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Abgebrochen; Fertiges bleibt erhalten."
+msgstr "Annulé ; ce qui est terminé est conservé."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "{0} ist bereit."
+msgstr "{0} est prêt."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "{0} wird heruntergeladen …"
+msgstr "Téléchargement de {0}…"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Texturen werden ausgewählt …"
+msgstr "Sélection des textures…"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Umwandlung läuft … {0} von {1} Bild"
+msgid_plural "Umwandlung läuft … {0} von {1} Bildern"
+msgstr[0] "Conversion en cours… {0} sur {1} image"
+msgstr[1] "Conversion en cours… {0} sur {1} images"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Wird gestartet …"
+msgstr "Démarrage…"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Umgewandelt: {0} Bild ({1:0} MB)."
+msgid_plural "Umgewandelt: {0} Bilder ({1:0} MB)."
+msgstr[0] "Converti : {0} image ({1:0} Mo)."
+msgstr[1] "Converties : {0} images ({1:0} Mo)."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Teilweise umgewandelt: {0} von {1} Bild. Fehlende Texturen bleiben original."
+msgid_plural "Teilweise umgewandelt: {0} von {1} Bildern. Fehlende Texturen bleiben original."
+msgstr[0] "Conversion partielle : {0} sur {1} image. Les textures manquantes restent d’origine."
+msgstr[1] "Conversion partielle : {0} sur {1} images. Les textures manquantes restent d’origine."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Dafür wird das freie Programm {0} benötigt (nicht Teil des Spiels)."
+msgstr "Cela nécessite le logiciel libre {0} (non fourni avec le jeu)."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Noch nicht umgewandelt. Die Umwandlung dauert einmalig einige Minuten auf der Grafikkarte; das Spiel bleibt spielbar."
+msgstr "Pas encore converties. La conversion, unique, prend quelques minutes sur la carte graphique ; le jeu reste jouable."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "{0} herunterladen ({1} MB)"
+msgstr "Télécharger {0} ({1} Mo)"
+
+#: game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs
+msgid "Alles umgewandelt"
+msgstr "Tout est converti"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Umwandlung fortsetzen"
+msgstr "Reprendre la conversion"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Texturen umwandeln"
+msgstr "Convertir les textures"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "{0}: {1}\n{2}\nZum erneuten Umwandeln den Ordner „{3}“ in den Spieldaten löschen."
+msgstr "{0} : {1}\n{2}\nPour reconvertir, supprimer le dossier « {3} » dans les données du jeu."
+
+#: game/src/Menu/OptionsPage.cs game/src/Menu/PauseMenu.cs game/src/Persistence/ReplayBar.cs
+msgid "Pause"
+msgstr "Pause"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "--no-save: Änderungen werden nicht gespeichert"
+msgstr "--no-save : les modifications ne sont pas enregistrées"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Standardwerte"
+msgstr "Valeurs par défaut"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Lautstärke"
+msgstr "Volume"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Gesamt"
+msgstr "Général"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Musik"
+msgstr "Musique"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Soundeffekte"
+msgstr "Effets sonores"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Sprachausgabe"
+msgstr "Voix"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Interface"
+msgstr "Interface"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Einheitenstimmen"
+msgstr "Voix des unités"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Einheiten antworten auf Auswahl und Befehle."
+msgstr "Les unités répondent aux sélections et aux ordres."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Basismeldungen"
+msgstr "Messages de la base"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Angriffe, Produktion und Forschung werden angesagt."
+msgstr "Les attaques, la production et la recherche sont annoncées."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Steuerung & Oberfläche"
+msgstr "Commandes et interface"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Sprache der Oberfläche"
+msgstr "Langue de l’interface"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Automatisch (wie das Originalspiel: {0})"
+msgstr "Automatique (comme le jeu original : {0})"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Automatisch ({0})"
+msgstr "Automatique ({0})"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Sprache der eigenen Texte von Blue Heat Port: Menüs, Optionen, HUD und Hinweise. Texte des Originalspiels (Einheiten, Befehle, Missionen) kommen aus der Installation und bleiben in deren Sprache."
+msgstr "Langue des textes propres à Blue Heat Port : menus, options, HUD et indications. Les textes du jeu original (unités, ordres, missions) proviennent de votre installation et restent dans sa langue."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Die Kamera bewegt sich, wenn der Mauszeiger den Bildschirmrand berührt."
+msgstr "La caméra se déplace quand le curseur touche le bord de l’écran."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Scrollgeschwindigkeit"
+msgstr "Vitesse de défilement"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "{0:0.00}×"
+msgstr "{0:0.00}×"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kamera mit W A S D oder den Pfeiltasten bewegen, mit gehaltener Shift-Taste schneller (änderbar unter „Tastenbelegung“)."
+msgstr "Déplacer la caméra avec Z Q S D (W A S D en QWERTY) ou les flèches, plus vite en maintenant Shift (modifiable dans « Raccourcis clavier »)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Maximaler Zoom"
+msgstr "Zoom maximal"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie weit die Kamera herauszoomen kann. 100 % ist die größte Entfernung; weniger hält die Ansicht näher am Geschehen."
+msgstr "Jusqu’où la caméra peut s’éloigner. 100 % correspond à la plus grande distance ; moins garde la vue plus près de l’action."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Mausrad-Zoom umkehren"
+msgstr "Inverser le zoom à la molette"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Tasten ändern …"
+msgstr "Modifier les touches…"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Alle Spieltasten: Kamera, Befehle, Bauen, Ansicht und System."
+msgstr "Toutes les touches du jeu : caméra, ordres, construction, vue et système."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Größe der Oberfläche"
+msgstr "Taille de l’interface"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Auswahl & beschädigt"
+msgstr "Sélection et unités endommagées"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Immer"
+msgstr "Toujours"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Nur Auswahl"
+msgstr "Sélection seule"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Lebensbalken"
+msgstr "Barres de vie"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wann Einheiten ihren Lebensbalken zeigen. Unter dem Mauszeiger immer."
+msgstr "Quand les unités affichent leur barre de vie. Toujours sous le curseur."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Mauszeiger"
+msgstr "Curseur"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original"
+msgstr "Original"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Normal (System)"
+msgstr "Normal (système)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original: der animierte Mauszeiger des Originals in der Farbe der eigenen Rasse, im Spiel mit dem Symbol des Befehls unter der Maus (Angreifen, Fahren, Reparieren, Bauen …) und Pfeilen beim Rand-Scrollen. Normal: der gewohnte Mauszeiger von Windows."
+msgstr "Original : le curseur animé de l’original, aux couleurs de votre faction, avec en jeu le symbole de l’ordre sous la souris (attaquer, se déplacer, réparer, construire…) et des flèches lors du défilement aux bords. Normal : le curseur habituel de Windows."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit anzeigen"
+msgstr "Afficher l’heure"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit im Spiel oben in der Leiste, dazu die Spielzeit und in der Kampagne die verbleibenden Tage bis zur Evakuierung."
+msgstr "L’heure du jeu dans la barre du haut, ainsi que le temps de jeu et, en campagne, les jours restants avant l’évacuation."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "12-Stunden-Uhr (AM/PM)"
+msgstr "Horloge sur 12 heures (AM/PM)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stunden-Format (z. B. 14:30)."
+msgstr "L’heure au format 12 heures avec AM et PM, comme dans l’original. Désactivé : format 24 heures (p. ex. 14:30)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Welt & Wetter"
+msgstr "Monde et météo"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Tag-und-Nacht-Wechsel"
+msgstr "Cycle jour/nuit"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Tageslänge"
+msgstr "Durée du jour"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "{0:0} Minute"
+msgid_plural "{0:0} Minuten"
+msgstr[0] "{0:0} minute"
+msgstr[1] "{0:0} minutes"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Echtzeit für einen ganzen Tag bei normaler Spielgeschwindigkeit. Original: wie in Earth 2150 dauert ein Tag 13 Min. 39 s und beginnt um 9 Uhr; der Countdown der Kampagne zählt diese Tage."
+msgstr "Temps réel d’une journée entière à vitesse de jeu normale. Original : comme dans Earth 2150, une journée dure 13 min 39 s et commence à 9 h ; le compte à rebours de la campagne compte ces journées."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wetter"
+msgstr "Météo"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Regen, Schnee, Gewitter, Sandstürme, Asche und Nebel je nach Klima der Karte. Aus: kein Zufallswetter (das Wetter der Missionen bleibt)."
+msgstr "Pluie, neige, orages, tempêtes de sable, cendres et brouillard selon le climat de la carte. Désactivé : pas de météo aléatoire (la météo des missions est conservée)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Niederschlag anzeigen"
+msgstr "Afficher les précipitations"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Neues Wetter"
+msgstr "Nouvelle météo"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wetterfronten, Gewitterzellen, Schneeböen, Sandstürme, Aschewolken und Nebelbänke ziehen mit dem Wind über die Karte; der Boden wird nur dort nass, wo es regnet. Aus: einheitliches Wetter auf der ganzen Karte."
+msgstr "Fronts météo, cellules orageuses, bourrasques de neige, tempêtes de sable, nuages de cendres et bancs de brouillard traversent la carte avec le vent ; le sol n’est mouillé que là où il pleut. Désactivé : la même météo sur toute la carte."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wolken"
+msgstr "Nuages"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Ziehende Wolken mit Schatten auf Gelände, Wasser, Einheiten und Gebäuden; weit herausgezoomt sichtbare Wolkenfetzen."
+msgstr "Nuages mobiles projetant leur ombre sur le terrain, l’eau, les unités et les bâtiments ; lambeaux de nuages visibles en vue très éloignée."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Nebel"
+msgstr "Brouillard"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Bodennebel wie im Original: dicht in der Morgendämmerung, mittags klar, bei Schnee, Regen und Nebelbänken dichter. Die Umgebung der Kamera bleibt frei."
+msgstr "Brouillard au sol comme dans l’original : dense à l’aube, dissipé à midi, plus dense par neige, pluie et bancs de brouillard. Les abords de la caméra restent dégagés."
+
+#: game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Nebel des Krieges"
+msgstr "Brouillard de guerre"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (Nebel)"
+msgstr "Original (brouillard)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Modern (abgedunkelt)"
+msgstr "Moderne (assombri)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Aus (alles sichtbar)"
+msgstr "Désactivé (tout visible)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Nur Minikarte"
+msgstr "Minicarte seule"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original: Unerforschtes liegt unter dichtem, ziehendem Nebel, der dem Tageslicht folgt; Erforschtes bleibt klar. Modern: Erforschtes außer Sicht abgedunkelt, Unerforschtes dunkel. Auf der Minikarte ist Unerforschtes immer schwarz. Aus: ganze Karte und alle Einheiten sichtbar, zum Ansehen der Karten. Nur Minikarte: im Spielfeld ist alles sichtbar, die Minikarte zeigt Unerforschtes weiter schwarz und Gegner nur in Sichtweite. „Aus“ und „Nur Minikarte“ gelten nicht im Netzwerkspiel."
+msgstr "Original : les zones inexplorées sont couvertes d’un brouillard dense et mouvant qui suit la lumière du jour ; les zones explorées restent dégagées. Moderne : les zones explorées hors de vue sont assombries, les zones inexplorées sombres. Sur la minicarte, les zones inexplorées sont toujours noires. Désactivé : toute la carte et toutes les unités sont visibles, pour découvrir les cartes. Minicarte seule : tout est visible sur le terrain, mais la minicarte montre toujours en noir les zones inexplorées et les ennemis uniquement à portée de vue. « Désactivé » et « Minicarte seule » ne s’appliquent pas en partie réseau."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Fahrzeug- und Gebäudebeleuchtung bei Dämmerung und Nacht."
+msgstr "Éclairage des véhicules et des bâtiments au crépuscule et la nuit."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Umgebung jenseits des Kartenrands"
+msgstr "Paysage au-delà de la carte"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Die Landschaft geht über den spielbaren Bereich hinaus weiter (Hügel, Berge, Meer); der Kartenrand ist leicht abgedunkelt. Aus: schwarzer Rand wie im Original. Gilt ab dem nächsten Laden einer Karte."
+msgstr "Le paysage se prolonge au-delà de la zone jouable (collines, montagnes, mer) ; le bord de la carte est légèrement assombri. Désactivé : bord noir comme dans l’original. S’applique au prochain chargement d’une carte."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kartengrenze anzeigen"
+msgstr "Afficher la limite de la carte"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Eine feine, leicht leuchtende Linie zeigt den Rand des spielbaren Bereichs; nah an der Kamera und bei eigenen Einheiten in Randnähe heller, weit herausgezoomt kaum sichtbar. Das Land dahinter ist etwas blasser und dunkler. Nur mit der Umgebung jenseits des Kartenrands."
+msgstr "Une ligne fine et légèrement lumineuse marque le bord de la zone jouable ; plus claire près de la caméra et près de vos unités proches du bord, à peine visible en vue très éloignée. Le terrain au-delà est un peu plus pâle et plus sombre. Uniquement avec « Paysage au-delà de la carte »."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Neues Wasser"
+msgstr "Nouveau rendu de l’eau"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wasser mit Tiefenfärbung (türkis im Flachen, tiefblau draußen), Lichtmustern am Grund, Wellen und Schaumkronen je nach Wind, Brandung am Ufer, Regenringen und Spiegelung von Himmel und Wolken. Aus: bisheriges Wasser."
+msgstr "Eau colorée selon la profondeur (turquoise en eau peu profonde, bleu profond au large), motifs lumineux sur le fond, vagues et moutons selon le vent, ressac sur la rive, ronds de pluie et reflets du ciel et des nuages. Désactivé : l’ancien rendu de l’eau."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Grafik"
+msgstr "Graphismes"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Fenster (maximiert)"
+msgstr "Fenêtre (agrandie)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Fenster"
+msgstr "Fenêtre"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Vollbild"
+msgstr "Plein écran"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Anzeigemodus"
+msgstr "Mode d’affichage"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Fenstergröße im Fenstermodus. Vollbild nutzt die Desktop-Auflösung; die 3D-Auflösung regelt die Renderauflösung."
+msgstr "Taille de la fenêtre en mode fenêtré. Le plein écran utilise la résolution du bureau ; la résolution 3D se règle avec la résolution de rendu."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Auflösung"
+msgstr "Résolution"
+
+#: game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Aus"
+msgstr "Désactivé"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Niedrig"
+msgstr "Faible"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Hoch"
+msgstr "Élevé"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Schattenqualität"
+msgstr "Qualité des ombres"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Umgebungsverdeckung (SSAO)"
+msgstr "Occlusion ambiante (SSAO)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Renderauflösung"
+msgstr "Résolution de rendu"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "3D-Auflösung relativ zum Fenster; unter 100 % wird mit AMD FSR hochskaliert."
+msgstr "Résolution 3D par rapport à la fenêtre ; en dessous de 100 %, AMD FSR agrandit l’image."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kantenglättung"
+msgstr "Anticrénelage"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "MSAA glättet Kanten von Modellen, SMAA zusätzlich Texturen und Gitter. TAA (AMD FSR 2) ist am ruhigsten, aber etwas weicher."
+msgstr "Le MSAA lisse les contours des modèles, le SMAA aussi les textures et les grilles. Le TAA (AMD FSR 2) est le plus stable, mais un peu plus flou."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Texturqualität"
+msgstr "Qualité des textures"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Mittel: Relief und weiche Kachelränder im Gelände, Normal- und Materialkarten für Einheiten. Hoch: zusätzlich Detailstruktur und schärfere Nahansicht."
+msgstr "Moyen : relief et bords de tuiles adoucis sur le terrain, normal maps et cartes de matériaux pour les unités. Élevé : en plus, détails fins et vue rapprochée plus nette."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Gefecht im Hintergrund"
+msgstr "Bataille en arrière-plan"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (13 Min. 39 s)"
+msgstr "Original (13 min 39 s)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Lebensbalken im Hintergrund"
+msgstr "Barres de vie en arrière-plan"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Zeigt im Gefecht hinter dem Hauptmenü die Lebensbalken beschädigter Einheiten."
+msgstr "Affiche les barres de vie des unités endommagées dans la bataille derrière le menu principal."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Im Hauptmenü spielen Computergegner auf der Hintergrundkarte gegeneinander. Aus: nur der Kameraflug über die Karte (spart Rechenzeit)."
+msgstr "Dans le menu principal, des adversaires contrôlés par l’ordinateur s’affrontent sur la carte d’arrière-plan. Désactivé : seulement le survol de la carte par la caméra (économise du temps de calcul)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Intro beim Start"
+msgstr "Intro au démarrage"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Das Intro des Originals läuft beim Spielstart (Esc oder Klick überspringt)."
+msgstr "L’intro de l’original est lue au lancement du jeu (Esc ou un clic pour la passer)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Die Musik (MP2) und die Videos (MPEG/AVI) des Originals kann Blue Heat Port nicht direkt abspielen. Sie werden dazu einmalig mit ffmpeg umgewandelt und im Medien-Cache gespeichert."
+msgstr "Blue Heat Port ne peut pas lire directement la musique (MP2) et les vidéos (MPEG/AVI) de l’original. Elles sont converties une seule fois avec ffmpeg et stockées dans le cache multimédia."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Musik & Videos umwandeln"
+msgstr "Convertir la musique et les vidéos"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wandelt nur um, was noch fehlt. Zum erneuten Umwandeln den Ordner „media_cache“ in den Spieldaten löschen."
+msgstr "Ne convertit que ce qui manque encore. Pour reconvertir, supprimer le dossier « media_cache » dans les données du jeu."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Umwandlung nicht möglich"
+msgstr "Conversion impossible"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Keine Musik- oder Videodateien gefunden."
+msgstr "Aucun fichier de musique ou de vidéo trouvé."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "{0} von {1} Datei umgewandelt"
+msgid_plural "{0} von {1} Dateien umgewandelt"
+msgstr[0] "{0} sur {1} fichier converti"
+msgstr[1] "{0} sur {1} fichiers convertis"
+
+#: game/src/Menu/PauseMenu.cs game/src/Menu/SaveGamesPage.cs
+msgid "Spiel speichern"
+msgstr "Sauvegarder la partie"
+
+#: game/src/Menu/PauseMenu.cs game/src/UI/DebriefingScreen.cs
+msgid "Neustart"
+msgstr "Recommencer"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Mission neu starten?"
+msgstr "Recommencer la mission ?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Spiel neu starten?"
+msgstr "Recommencer la partie ?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Wollen Sie das Spiel verlassen?"
+msgstr "Voulez-vous quitter la partie ?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Wollen Sie Earth 2150 beenden?"
+msgstr "Voulez-vous quitter Earth 2150 ?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Esc – Fortsetzen"
+msgstr "Esc – Reprendre"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Nicht gespeicherter Fortschritt geht verloren."
+msgstr "La progression non sauvegardée sera perdue."
+
+#: game/src/Menu/PauseMenu.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Nein"
+msgstr "Non"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Aufgezeichnete Spiele"
+msgstr "Parties enregistrées"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Gespeicherte Spiele"
+msgstr "Parties sauvegardées"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Name des Spielstands"
+msgstr "Nom de la sauvegarde"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Einen bestehenden Spielstand wählen, um ihn zu überschreiben. {0} speichert schnell, {1} lädt die Schnellspeicherung."
+msgstr "Choisir une sauvegarde existante pour l’écraser. {0} : sauvegarde rapide, {1} : charger la sauvegarde rapide."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Löschen"
+msgstr "Supprimer"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Speichern"
+msgstr "Sauvegarder"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Ansehen"
+msgstr "Regarder"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Laden"
+msgstr "Charger"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "NAME"
+msgstr "NOM"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "KARTE"
+msgstr "CARTE"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "SPIELZEIT"
+msgstr "TEMPS DE JEU"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "DATUM"
+msgstr "DATE"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Schnellspeicherung"
+msgstr "Sauvegarde rapide"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "dd.MM.yyyy HH:mm"
+msgstr "dd/MM/yyyy HH:mm"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Noch keine Wiederholungen. Jedes Spiel wird am Ende automatisch aufgezeichnet."
+msgstr "Aucun replay pour l’instant. Chaque partie est enregistrée automatiquement à la fin."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Noch keine Spielstände. Im Spiel speichert Esc → „Spiel speichern“ oder {0}."
+msgstr "Aucune sauvegarde pour l’instant. Pour sauvegarder en jeu : Esc → « Sauvegarder la partie » ou {0}."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Ordner: {0}"
+msgstr "Dossier : {0}"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Speichern ist in diesem Lauf abgeschaltet (--no-save)."
+msgstr "La sauvegarde est désactivée pour cette session (--no-save)."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Jetzt kann nicht gespeichert werden (Wiederholung oder Ladevorgang)."
+msgstr "Impossible de sauvegarder maintenant (replay ou chargement en cours)."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "{0} ({1})  ·  Spielzeit {2}  ·  {3} Befehl"
+msgid_plural "{0} ({1})  ·  Spielzeit {2}  ·  {3} Befehle"
+msgstr[0] "{0} ({1})  ·  temps de jeu {2}  ·  {3} ordre"
+msgstr[1] "{0} ({1})  ·  temps de jeu {2}  ·  {3} ordres"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "  ·  Kampagne {0}, Mission {1}"
+msgstr "  ·  campagne {0}, mission {1}"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "  ·  aus einer anderen Spielversion"
+msgstr "  ·  d’une autre version du jeu"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Der Spielstand kann nicht geladen werden."
+msgstr "Impossible de charger la sauvegarde."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Spielstand"
+msgstr "Sauvegarde"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Gespeichert: {0}"
+msgstr "Sauvegardé : {0}"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Spiel gespeichert: {0}"
+msgstr "Partie sauvegardée : {0}"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Speichern fehlgeschlagen."
+msgstr "Échec de la sauvegarde."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Speichern ist abgeschaltet (--no-save)."
+msgstr "La sauvegarde est désactivée (--no-save)."
+
+#: game/src/Menu/SkirmishPage.cs
+msgid "Karten"
+msgstr "Cartes"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Spiel-Optionen"
+msgstr "Options de partie"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "{0} CR"
+msgstr "{0} CR"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Startcredits"
+msgstr "Crédits de départ"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "An"
+msgstr "Activé"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/Net/NetSession.cs
+msgid "Spieler"
+msgstr "Joueur"
+
+#: game/src/Menu/SkirmishPage.cs
+msgid "Spieler mit gleicher Teamnummer sind verbündet. Eine bereits vergebene Farbe wird mit dem anderen Spieler getauscht."
+msgstr "Les joueurs ayant le même numéro d’équipe sont alliés. Choisir une couleur déjà prise l’échange avec l’autre joueur."
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Name"
+msgstr "Nom"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Steuerung"
+msgstr "Contrôle"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Rasse"
+msgstr "Faction"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Farbe"
+msgstr "Couleur"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Team"
+msgstr "Équipe"
+
+#: game/src/Menu/SkirmishPage.cs
+msgid "{0} × {1}  ·  {2} Spieler"
+msgid_plural "{0} × {1}  ·  {2} Spieler"
+msgstr[0] "{0} × {1}  ·  {2} joueur"
+msgstr[1] "{0} × {1}  ·  {2} joueurs"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Keine Skirmish-Karten gefunden."
+msgstr "Aucune carte d’escarmouche trouvée."
+
+#: game/src/Menu/SkirmishPage.cs
+msgid "{0} × {1} Felder  ·  {2} Startposition"
+msgid_plural "{0} × {1} Felder  ·  {2} Startpositionen"
+msgstr[0] "{0} × {1} cases  ·  {2} position de départ"
+msgstr[1] "{0} × {1} cases  ·  {2} positions de départ"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Mensch"
+msgstr "Humain"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Computer – {0}"
+msgstr "Ordinateur – {0}"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Offen"
+msgstr "Ouvert"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/NetSession.cs
+msgid "Keine Karte gewählt."
+msgstr "Aucune carte sélectionnée."
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Computer {0}"
+msgstr "Ordinateur {0}"
+
+#: game/src/Menu/SkirmishSettings.cs
+msgid "Genau ein Platz muss von einem Menschen gespielt werden."
+msgstr "Une place exactement doit être tenue par un humain."
+
+#: game/src/Menu/SkirmishSettings.cs game/src/Net/NetSession.cs
+msgid "Mindestens zwei Spieler werden benötigt."
+msgstr "Il faut au moins deux joueurs."
+
+#: game/src/Menu/SkirmishSettings.cs game/src/Net/NetSession.cs
+msgid "Alle Spieler sind im selben Team."
+msgstr "Tous les joueurs sont dans la même équipe."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Netzwerk"
+msgstr "Réseau"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spielername"
+msgstr "Nom du joueur"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spiel eröffnen"
+msgstr "Héberger une partie"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Port"
+msgstr "Port"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Im LAN spielen"
+msgstr "Jouer en réseau local"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Erreichbarkeit"
+msgstr "Accès réseau"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Ohne LAN nur auf diesem PC (127.0.0.1). Im LAN fragt Windows beim ersten Mal nach einer Firewall-Freigabe."
+msgstr "Sans réseau local, uniquement sur ce PC (127.0.0.1). En réseau local, Windows demande la première fois une autorisation du pare-feu."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spiel beitreten"
+msgstr "Rejoindre une partie"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Adresse des Hosts"
+msgstr "Adresse de l’hôte"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Beitreten"
+msgstr "Rejoindre"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Verbinde mit {0} …"
+msgstr "Connexion à {0}…"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Bitte die Adresse des Hosts angeben."
+msgstr "Veuillez indiquer l’adresse de l’hôte."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Startcredits: {0} CR   ·   Nebel des Krieges: an"
+msgstr "Crédits de départ : {0} CR   ·   brouillard de guerre : activé"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Startcredits: {0} CR   ·   Nebel des Krieges: aus"
+msgstr "Crédits de départ : {0} CR   ·   brouillard de guerre : désactivé"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spieler  ·  {0}, {1}  ·  {2}"
+msgstr "Joueurs  ·  {0}, {1}  ·  {2}"
+
+#: game/src/Net/LobbyPage.cs
+msgid "{0} Mensch"
+msgid_plural "{0} Menschen"
+msgstr[0] "{0} humain"
+msgstr[1] "{0} humains"
+
+#: game/src/Net/LobbyPage.cs
+msgid "{0} Computer"
+msgid_plural "{0} Computer"
+msgstr[0] "{0} ordinateur"
+msgstr[1] "{0} ordinateurs"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spieler mit gleicher Teamnummer sind verbündet. Jeder menschliche Spieler wählt Startposition, Rasse, Farbe und Team; der Host stellt Karte, Computergegner und Optionen ein."
+msgstr "Les joueurs ayant le même numéro d’équipe sont alliés. Chaque joueur humain choisit sa position de départ, sa faction, sa couleur et son équipe ; l’hôte règle la carte, les adversaires contrôlés par l’ordinateur et les options."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Chat"
+msgstr "Discussion"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Nachricht (Enter)"
+msgstr "Message (Entrée)"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Warte auf den Host …"
+msgstr "En attente de l’hôte…"
+
+#: game/src/Net/LobbyPage.cs
+msgid "{0} (Sie)"
+msgstr "{0} (vous)"
+
+#: game/src/Net/LobbyPage.cs
+msgid "{0} (Host)"
+msgstr "{0} (hôte)"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Computer"
+msgstr "Ordinateur"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Platz"
+msgstr "Prendre"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Diese Startposition übernehmen"
+msgstr "Prendre cette position de départ"
+
+#: game/src/Net/NetGame.cs
+msgid "Nicht mehr synchron seit {0} (Tick {1}). Abweichung bei: {2}."
+msgstr "Désynchronisé depuis {0} (tick {1}). Écart sur : {2}."
+
+#: game/src/Net/NetGame.cs game/src/Net/NetSession.cs
+msgid "Spieler {0}"
+msgstr "Joueur {0}"
+
+#: game/src/Net/NetGame.cs
+msgid "{0} hat das Spiel verlassen. Die Einheiten bleiben stehen."
+msgstr "{0} a quitté la partie. Ses unités restent sur place."
+
+#: game/src/Net/NetGame.cs
+msgid "Nachricht an alle (Enter: senden, Esc: abbrechen)"
+msgstr "Message à tous (Entrée : envoyer, Esc : annuler)"
+
+#: game/src/Net/NetGame.cs
+msgid "Warte auf {0} … ({1:0} s)"
+msgstr "En attente de {0}… ({1:0} s)"
+
+#: game/src/Net/NetGame.cs
+msgid "Verbindung beendet."
+msgstr "Connexion terminée."
+
+#: game/src/Net/NetGame.cs
+msgid "Multiplayer · {0} Spieler · {1} · Ping {2} ms · Verzögerung {3} ms"
+msgid_plural "Multiplayer · {0} Spieler · {1} · Ping {2} ms · Verzögerung {3} ms"
+msgstr[0] "Multijoueur · {0} joueur · {1} · ping {2} ms · délai {3} ms"
+msgstr[1] "Multijoueur · {0} joueurs · {1} · ping {2} ms · délai {3} ms"
+
+#: game/src/Net/NetGame.cs
+msgid "Host"
+msgstr "Hôte"
+
+#: game/src/Net/NetGame.cs
+msgid "Gast"
+msgstr "Invité"
+
+#: game/src/Net/NetSession.cs
+msgid "Port {0} kann nicht geöffnet werden ({1})."
+msgstr "Impossible d’ouvrir le port {0} ({1})."
+
+#: game/src/Net/NetSession.cs
+msgid "Verbindung zu {0}:{1} nicht möglich ({2})."
+msgstr "Connexion à {0}:{1} impossible ({2})."
+
+#: game/src/Net/NetSession.cs
+msgid "Die Verbindung zum Host ist abgebrochen."
+msgstr "La connexion à l’hôte a été perdue."
+
+#: game/src/Net/NetSession.cs
+msgid "Keine Verbindung zu {0}."
+msgstr "Pas de connexion à {0}."
+
+#: game/src/Net/NetSession.cs
+msgid "Der Host hat das Spiel verlassen."
+msgstr "L’hôte a quitté la partie."
+
+#: game/src/Net/NetSession.cs
+msgid "{0} hat die Lobby verlassen."
+msgstr "{0} a quitté le salon."
+
+#: game/src/Net/NetSession.cs
+msgid "Anderes Netzwerkprotokoll."
+msgstr "Protocole réseau différent."
+
+#: game/src/Net/NetSession.cs
+msgid "Andere Spielversion ({0}, Host: {1}). Alle Spieler benötigen dieselbe Version."
+msgstr "Version du jeu différente ({0}, hôte : {1}). Tous les joueurs doivent avoir la même version."
+
+#: game/src/Net/NetSession.cs
+msgid "Das Spiel läuft schon."
+msgstr "La partie a déjà commencé."
+
+#: game/src/Net/NetSession.cs
+msgid "Kein freier Platz."
+msgstr "Aucune place libre."
+
+#: game/src/Net/NetSession.cs
+msgid "{0} ist beigetreten."
+msgstr "{0} a rejoint la partie."
+
+#: game/src/Net/NetSession.cs
+msgid "Der Host startet das Spiel."
+msgstr "L’hôte lance la partie."
+
+#: game/src/Net/NetSession.cs
+msgid "Nicht jeder Spieler hat eine Startposition."
+msgstr "Certains joueurs n’ont pas de position de départ."
+
+#: game/src/Net/NetSession.cs
+msgid "Die Spieleinstellungen des Hosts sind unlesbar."
+msgstr "Les paramètres de partie de l’hôte sont illisibles."
+
+#: game/src/Persistence/GameSession.cs
+msgid "Abweichung bei {0} (Tick {1}): Der Spielstand läuft in dieser Spielversion anders ab."
+msgstr "Écart à {0} (tick {1}) : la sauvegarde se déroule autrement dans cette version du jeu."
+
+#: game/src/Persistence/GameSession.cs
+msgid "Sieg"
+msgstr "Victoire"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Niederlage"
+msgstr "Défaite"
+
+#: game/src/Persistence/GameSession.cs game/src/UI/MissionPanel.cs
+msgid "Mission erfüllt"
+msgstr "Mission accomplie"
+
+#: game/src/Persistence/GameSession.cs game/src/UI/MissionPanel.cs
+msgid "Mission gescheitert"
+msgstr "Mission échouée"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spiel gespeichert ({0}: laden)"
+msgstr "Partie sauvegardée ({0} : charger)"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spiel gespeichert"
+msgstr "Partie sauvegardée"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Speichern fehlgeschlagen"
+msgstr "Échec de la sauvegarde"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Speichern ist abgeschaltet (--no-save)"
+msgstr "La sauvegarde est désactivée (--no-save)"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Der Spielstand kann nicht gestartet werden: {0}"
+msgstr "Impossible de lancer la sauvegarde : {0}"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spielstand wird geladen: {0}"
+msgstr "Chargement de la sauvegarde : {0}"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spielstand geladen ({0})"
+msgstr "Sauvegarde chargée ({0})"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spielstand geladen, aber mit Abweichung"
+msgstr "Sauvegarde chargée, mais avec un écart"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Laden fehlgeschlagen"
+msgstr "Échec du chargement"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Keine Schnellspeicherung vorhanden"
+msgstr "Aucune sauvegarde rapide"
+
+#: game/src/Persistence/LoadingOverlay.cs
+msgid "Spielstand wird geladen"
+msgstr "Chargement de la sauvegarde"
+
+#: game/src/Persistence/LoadingOverlay.cs
+msgid "Spielverlauf wird nachgespielt …"
+msgstr "Reconstitution de la partie…"
+
+#: game/src/Persistence/LoadingOverlay.cs
+msgid "Spielzeit {0} von {1}"
+msgstr "Temps de jeu {0} sur {1}"
+
+#: game/src/Persistence/LoadingOverlay.cs
+msgid "   ·   {0:0.0} Spielminuten pro Sekunde"
+msgstr "   ·   {0:0.0} minutes de jeu par seconde"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "WIEDERHOLUNG  ·  {0}"
+msgstr "REPLAY  ·  {0}"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Sicht: alles"
+msgstr "Vue : tout"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Sicht: Spieler {0} – Aufzeichner"
+msgstr "Vue : joueur {0} – auteur de l’enregistrement"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Sicht: Spieler {0}"
+msgstr "Vue : joueur {0}"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Pause / Weiter · Taste: {0}"
+msgstr "Pause / reprise · touche : {0}"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Langsamer / schneller · Tasten: {0} / {1}"
+msgstr "Plus lent / plus vite · touches : {0} / {1}"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Ende der Aufzeichnung ({0}). Esc: Menü"
+msgstr "Fin de l’enregistrement ({0}). Esc : menu"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Ende der Aufzeichnung. Esc: Menü"
+msgstr "Fin de l’enregistrement. Esc : menu"
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Real-ESRGAN von Xintao Wang u. a. (BSD-3-Clause), Windows-Fassung realesrgan-ncnn-vulkan auf Grundlage von Tencent ncnn und realsr-ncnn-vulkan (nihui). Quelle: github.com/xinntao/Real-ESRGAN, Release v0.2.5.0. Nicht Teil des Spiels: wird nur auf Wunsch geladen und mit einer festen SHA-256-Prüfsumme geprüft."
+msgstr "Real-ESRGAN de Xintao Wang et al. (BSD-3-Clause), version Windows realesrgan-ncnn-vulkan basée sur Tencent ncnn et realsr-ncnn-vulkan (nihui). Source : github.com/xinntao/Real-ESRGAN, version v0.2.5.0. Non fourni avec le jeu : téléchargé uniquement à la demande et vérifié avec une somme de contrôle SHA-256 fixe."
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "waifu2x-ncnn-vulkan von nihui (MIT-Lizenz): waifu2x von nagadomi (MIT) auf Grundlage von Tencent ncnn. Quelle: github.com/nihui/waifu2x-ncnn-vulkan, Release 20250915. Nicht Teil des Spiels: wird nur auf Wunsch geladen und mit einer festen SHA-256-Prüfsumme geprüft."
+msgstr "waifu2x-ncnn-vulkan de nihui (licence MIT) : waifu2x de nagadomi (MIT), basé sur Tencent ncnn. Source : github.com/nihui/waifu2x-ncnn-vulkan, version 20250915. Non fourni avec le jeu : téléchargé uniquement à la demande et vérifié avec une somme de contrôle SHA-256 fixe."
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "realsr-ncnn-vulkan von nihui (MIT-Lizenz): RealSR von Xiaozhong Ji u. a., Tencent YouTu Lab (Apache-2.0), Modell DF2K, auf Grundlage von Tencent ncnn. Quelle: github.com/nihui/realsr-ncnn-vulkan, Release 20220728. Nicht Teil des Spiels: wird nur auf Wunsch geladen und mit einer festen SHA-256-Prüfsumme geprüft."
+msgstr "realsr-ncnn-vulkan de nihui (licence MIT) : RealSR de Xiaozhong Ji et al., Tencent YouTu Lab (Apache-2.0), modèle DF2K, basé sur Tencent ncnn. Source : github.com/nihui/realsr-ncnn-vulkan, version 20220728. Non fourni avec le jeu : téléchargé uniquement à la demande et vérifié avec une somme de contrôle SHA-256 fixe."
+
+#: game/src/Rendering/UpscaleTool.cs game/src/Rendering/TextureUpscaler.cs
+msgid "{0} startet nicht."
+msgstr "{0} ne démarre pas."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Unerwartete Antwort von {0} -h: {1}"
+msgstr "Réponse inattendue de {0} -h : {1}"
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "{0} startet nicht: {1}"
+msgstr "{0} ne démarre pas : {1}"
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "--no-save: {0} wird nicht in die Spieldaten geladen ({1}); dafür {2}=ORDNER angeben."
+msgstr "--no-save : {0} n’est pas téléchargé dans les données du jeu ({1}) ; pour cela, indiquer {2}=DOSSIER."
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "Den Download gibt es nur für Windows; {0} mit {1}=PFAD angeben."
+msgstr "Le téléchargement n’existe que pour Windows ; indiquer {0} avec {1}=CHEMIN."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Download abgebrochen: keine HTTPS-Verbindung."
+msgstr "Téléchargement interrompu : pas de connexion HTTPS."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Download fehlgeschlagen: HTTP {0} {1}"
+msgstr "Échec du téléchargement : HTTP {0} {1}"
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Download abgebrochen: Die Datei ist größer als erwartet."
+msgstr "Téléchargement interrompu : le fichier est plus gros que prévu."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Prüfsumme stimmt nicht (SHA-256 {0}); die Datei wurde verworfen."
+msgstr "Somme de contrôle incorrecte (SHA-256 {0}) ; le fichier a été rejeté."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Download fehlgeschlagen: {0}"
+msgstr "Échec du téléchargement : {0}"
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "Es läuft bereits ein Vorgang."
+msgstr "Une opération est déjà en cours."
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "--no-save: Der Textur-Cache wird nicht in die Spieldaten geschrieben ({0}); dafür --texture-cache=ORDNER angeben."
+msgstr "--no-save : le cache de textures n’est pas écrit dans les données du jeu ({0}) ; pour cela, indiquer --texture-cache=DOSSIER."
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "{0} nicht gefunden."
+msgstr "{0} introuvable."
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "Das Modell {0} fehlt im Ordner von {1}."
+msgstr "Le modèle {0} est absent du dossier de {1}."
+
+#: game/src/Rendering/TextureSwitch.cs
+msgid "Texturen werden geladen …"
+msgstr "Chargement des textures…"
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "{0} (Exit-Code {1}) hat {2} von {3} Bild geschrieben: {4}"
+msgid_plural "{0} (Exit-Code {1}) hat {2} von {3} Bildern geschrieben: {4}"
+msgstr[0] "{0} (code de sortie {1}) a écrit {2} sur {3} image : {4}"
+msgstr[1] "{0} (code de sortie {1}) a écrit {2} sur {3} images : {4}"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "HAUPTBASIS"
+msgstr "BASE PRINCIPALE"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "MISSION {0}"
+msgstr "MISSION {0}"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "MISSION ERFÜLLT"
+msgstr "MISSION ACCOMPLIE"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "MISSION GESCHEITERT"
+msgstr "MISSION ÉCHOUÉE"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "   ·   Versuch {0}"
+msgstr "   ·   tentative {0}"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Keine Missionsziele."
+msgstr "Aucun objectif de mission."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Statistik"
+msgstr "Statistiques"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Einsatzdauer"
+msgstr "Durée de la mission"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Gebaute Einheiten"
+msgstr "Unités construites"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Verlorene Einheiten"
+msgstr "Unités perdues"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Zerstörte Einheiten"
+msgstr "Unités détruites"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Gebäude errichtet"
+msgstr "Bâtiments construits"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Gebäude verloren"
+msgstr "Bâtiments perdus"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Gebäude zerstört"
+msgstr "Bâtiments détruits"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Forschungen"
+msgstr "Recherches"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Credits zur Basis"
+msgstr "Crédits envoyés à la base"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Wiederholen Sie die Mission, oder akzeptieren Sie die Niederlage: Die Kampagne geht dann ohne diesen Erfolg weiter."
+msgstr "Rejouez la mission ou acceptez la défaite : la campagne continue alors sans cette victoire."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Neue Einsatzgebiete:"
+msgstr "Nouvelles zones de mission :"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Keine neuen Einsatzgebiete."
+msgstr "Aucune nouvelle zone de mission."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Kapitel {0} beginnt."
+msgstr "Le chapitre {0} commence."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Hauptmenü"
+msgstr "Menu principal"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Zur Kampagne"
+msgstr "Vers la campagne"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Schlussvideo ansehen"
+msgstr "Voir la vidéo de fin"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Weiterspielen"
+msgstr "Continuer à jouer"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "{0}: Evakuierung"
+msgstr "{0} : évacuation"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "{0} / {1} CR  ({2:0} %)"
+msgstr "{0} / {1} CR  ({2:0} %)"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Die Evakuierung ist finanziert."
+msgstr "L’évacuation est financée."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Das letzte Kapitel ist geschafft."
+msgstr "Le dernier chapitre est terminé."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Die Frist für die Evakuierung ist abgelaufen."
+msgstr "Le délai d’évacuation a expiré."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Es gibt keine Einsatzgebiete mehr, und die Evakuierung ist nicht gesichert."
+msgstr "Il n’y a plus de zones de mission, et l’évacuation n’est pas assurée."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schließen ({0} / Esc)"
+msgstr "Fermer ({0} / Esc)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schließen (Esc)"
+msgstr "Fermer (Esc)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Eigene Entwürfe"
+msgstr "Vos modèles"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Namen automatisch vergeben"
+msgstr "Nommer automatiquement"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Werte"
+msgstr "Caractéristiques"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Neu"
+msgstr "Nouveau"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Neuen Entwurf beginnen"
+msgstr "Commencer un nouveau modèle"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} · eigene Einheiten entwerfen"
+msgstr "{0} · concevoir vos propres unités"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} CR (Schild +{1})"
+msgstr "{0} CR (bouclier +{1})"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "HP"
+msgstr "PV"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Geschw."
+msgstr "Vit."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schild"
+msgstr "Bouclier"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Nächste Stufe"
+msgstr "Niveau suivant"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Linksklick: Chassis wählen"
+msgstr "Clic gauche : choisir le châssis"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "– (erforschbar bis {0})"
+msgstr "– (recherche possible jusqu’à {0})"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Luftfahrzeug"
+msgstr "Aéronef"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schiff"
+msgstr "Navire"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Amphibisch (Land und Wasser)"
+msgstr "Amphibie (terre et eau)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Bodenfahrzeug"
+msgstr "Véhicule terrestre"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ausrüstung %d"
+msgstr "Équipement %d"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Weitere Ausrüstung %d"
+msgstr "Équipement supplémentaire %d"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "leichter Turm"
+msgstr "tourelle légère"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Turm"
+msgstr "tourelle"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "schwerer Turm"
+msgstr "tourelle lourde"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schiffsgeschütz"
+msgstr "canon naval"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "leichte Luftwaffe"
+msgstr "arme aérienne légère"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "schwere Luftwaffe"
+msgstr "arme aérienne lourde"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "erst {0} belegen"
+msgstr "équiper d’abord {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Leert auch die folgenden Plätze"
+msgstr "Vide aussi les emplacements suivants"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "auf {0}"
+msgstr "sur {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Leer"
+msgstr "Vide"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Platz frei lassen"
+msgstr "Laisser l’emplacement vide"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} Schaden · RW {1}{2}"
+msgstr "{0} dégâts · portée {1}{2}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid " · Luft"
+msgstr " · air"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Container-Transport"
+msgstr "Transport de conteneurs"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Banner: Erfahrung für Truppen"
+msgstr "Bannière : expérience pour les troupes"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Regeneration"
+msgstr "Régénération"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schild-Akku"
+msgstr "Batterie de bouclier"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Sensor · RW {0}"
+msgstr "Capteur · portée {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ausrüstung"
+msgstr "Équipement"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schaden"
+msgstr "Dégâts"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid " (Fläche)"
+msgstr " (zone)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Reichweite"
+msgstr "Portée"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schadensart"
+msgstr "Type de dégâts"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Energie (ignoriert Panzerung)"
+msgstr "Énergie (ignore le blindage)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Physisch"
+msgstr "Physique"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Aufsatz"
+msgstr "Support"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "trägt weitere Ausrüstung"
+msgstr "porte un équipement supplémentaire"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Linksklick: auf {0} aufrüsten"
+msgstr "Clic gauche : améliorer en {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Linksklick: einbauen"
+msgstr "Clic gauche : installer"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "unbekanntes Chassis"
+msgstr "châssis inconnu"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Chassis ohne Waffenplätze"
+msgstr "châssis sans emplacement d’arme"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "erster Platz leer"
+msgstr "premier emplacement vide"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "zu viele Teile"
+msgstr "trop de pièces"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "unbekanntes Teil"
+msgstr "pièce inconnue"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "kein einbaubares Teil"
+msgstr "pièce impossible à installer"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Teil einer anderen Rasse"
+msgstr "pièce d’une autre faction"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Teil passt nicht auf diesen Platz"
+msgstr "la pièce ne convient pas à cet emplacement"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "kein Platz für weitere Ausrüstung"
+msgstr "pas de place pour un équipement supplémentaire"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "weitere Ausrüstung passt nicht"
+msgstr "l’équipement supplémentaire ne convient pas"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "nie verfügbar (Forschung gesperrt)"
+msgstr "jamais disponible (recherche bloquée)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} · RW {1:0} · {2} {3}"
+msgstr "{0} · portée {1:0} · {2} {3}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ungültiger Entwurf: {0}"
+msgstr "Modèle non valide : {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Bitte einen Namen eingeben."
+msgstr "Veuillez saisir un nom."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Zur Liste hinzufügen"
+msgstr "Ajouter à la liste"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Umbenennen"
+msgstr "Renommer"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "In der Liste ✓"
+msgstr "Dans la liste ✓"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Eigene Entwürfe ({0})"
+msgstr "Vos modèles ({0})"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Entwurf gespeichert: {0} ({1})"
+msgstr "Modèle enregistré : {0} ({1})"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Noch keine eigenen Entwürfe."
+msgstr "Aucun modèle pour l’instant."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0}\n{1} CR · {2}\nLinksklick: laden"
+msgstr "{0}\n{1} CR · {2}\nClic gauche : charger"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Löschen?"
+msgstr "Supprimer ?"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Nochmal klicken: endgültig löschen"
+msgstr "Cliquer à nouveau : supprimer définitivement"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Entwurf löschen"
+msgstr "Supprimer le modèle"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Entwurf gelöscht: {0}"
+msgstr "Modèle supprimé : {0}"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Kann nicht repariert werden"
+msgstr "Réparation impossible"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Nicht beschädigt"
+msgstr "Pas endommagé"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Auto-Reparatur"
+msgstr "Réparation auto"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Reparatur aus"
+msgstr "Réparation désactivée"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Munition ist voll"
+msgstr "Munitions au complet"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Keine Versorgungstransporter vorhanden"
+msgstr "Aucun ravitailleur disponible"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Kein Versorgungsdepot vorhanden"
+msgstr "Aucun dépôt de ravitaillement"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/GameHud.Support.cs game/src/UI/HudCatalog.cs game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munition"
+msgstr "Munitions"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Graben"
+msgstr "Tranchée"
+
+#: game/src/UI/GameHud.Works.cs game/src/UI/HudCommandCard.cs
+msgid "Land einebnen"
+msgstr "Aplanir"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Nur in der Oberflächenansicht möglich"
+msgstr "Possible uniquement en vue de surface"
+
+#: game/src/UI/GameHud.Works.cs game/src/UI/GameHud.cs
+msgid "Forschung erforderlich: {0}"
+msgstr "Recherche requise : {0}"
+
+#: game/src/UI/GameHud.Works.cs game/src/UI/HudCommandCard.cs
+msgid "Mauer"
+msgstr "Mur"
+
+#: game/src/UI/GameHud.Works.cs game/src/UI/HudCommandCard.cs
+msgid "Breite Brücke"
+msgstr "Pont large"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Schmale Brücke"
+msgstr "Pont étroit"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0} Teil"
+msgid_plural "{0} Teile"
+msgstr[0] "{0} élément"
+msgstr[1] "{0} éléments"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0} Turm"
+msgid_plural "{0} Türme"
+msgstr[0] "{0} tour"
+msgstr[1] "{0} tours"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0} Feld"
+msgid_plural "{0} Felder"
+msgstr[0] "{0} case"
+msgstr[1] "{0} cases"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0} Segment"
+msgid_plural "{0} Segmente"
+msgstr[0] "{0} segment"
+msgstr[1] "{0} segments"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: Ufer (Anfang) wählen"
+msgstr "Clic gauche : choisir la rive (départ)"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: erste Ecke setzen"
+msgstr "Clic gauche : placer le premier coin"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: Anfang setzen"
+msgstr "Clic gauche : placer le début"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: gegenüberliegende Ecke (oder ziehen)"
+msgstr "Clic gauche : coin opposé (ou faire glisser)"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: Ende setzen (oder ziehen)"
+msgstr "Clic gauche : placer la fin (ou faire glisser)"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "   ·   {0}: schmal/breit"
+msgstr "   ·   {0} : étroit/large"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "   ·   {0}: Einebnen/Graben"
+msgstr "   ·   {0} : aplanir/tranchée"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0}{1}   ·   {2}   ·   Shift: weiterbauen{3}   ·   Rechtsklick / Esc: abbrechen"
+msgstr "{0}{1}   ·   {2}   ·   Shift : continuer{3}   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/GameHud.cs
+msgid "{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   {2}Shift+Mausrad: drehen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "{0} ({1} CR)   ·   clic gauche : placer (Shift : plusieurs)   ·   {2}Shift+molette : pivoter   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur un ennemi : attaquer   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick: Zielort setzen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche : placer le point de ralliement   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene Einheit oder Gebäude: reparieren   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur une de vos unités ou un de vos bâtiments : réparer   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/GameHud.cs
+msgid "Warteschlange voll"
+msgstr "File d’attente pleine"
+
+#: game/src/UI/GameHud.cs
+msgid "Voraussetzung fehlt: {0}"
+msgstr "Prérequis manquant : {0}"
+
+#: game/src/UI/GameHud.cs
+msgid "Bauplatz blockiert"
+msgstr "Emplacement bloqué"
+
+#: game/src/UI/GameHud.cs
+msgid "Nicht genug Credits"
+msgstr "Crédits insuffisants"
+
+#: game/src/UI/GameHud.cs
+msgid "Fertiggestellt: {0}"
+msgstr "Terminé : {0}"
+
+#: game/src/UI/GameHud.cs
+msgid "Forschung abgeschlossen: {0}"
+msgstr "Recherche terminée : {0}"
+
+#: game/src/UI/GameHud.cs
+msgid "Kein Gebäude"
+msgstr "Pas un bâtiment"
+
+#: game/src/UI/GameHud.cs
+msgid "Forschung erforderlich"
+msgstr "Recherche requise"
+
+#: game/src/UI/GameHud.cs
+msgid "Forschung nicht verfügbar"
+msgstr "Recherche non disponible"
+
+#: game/src/UI/GameHud.cs
+msgid "Bau nicht erlaubt"
+msgstr "Construction interdite"
+
+#: game/src/UI/GameHud.cs
+msgid "Brücke zu kurz"
+msgstr "Pont trop court"
+
+#: game/src/UI/GameHud.cs
+msgid "Brücke muss Wasser überspannen"
+msgstr "Le pont doit enjamber l’eau"
+
+#: game/src/UI/GameHud.cs
+msgid "Keine Baueinheit dafür ausgewählt"
+msgstr "Aucun constructeur adapté sélectionné"
+
+#: game/src/UI/GameHud.cs
+msgid "Hier ist kein passendes Gelände"
+msgstr "Terrain inadapté ici"
+
+#: game/src/UI/GameHud.cs
+msgid "Einheitenlimit erreicht"
+msgstr "Limite d’unités atteinte"
+
+#: game/src/UI/GameHud.cs
+msgid "Harter Fels: Hier kann nicht gegraben werden"
+msgstr "Roche dure : impossible de creuser ici"
+
+#: game/src/UI/GameHud.cs
+msgid "Der Tunnel muss an einen bestehenden Tunnel anschließen"
+msgstr "Le tunnel doit se raccorder à un tunnel existant"
+
+#: game/src/UI/GameHud.cs
+msgid "Tunnel nicht erreichbar"
+msgstr "Tunnel inaccessible"
+
+#: game/src/UI/GameHud.cs
+msgid "Die Ausfahrt der Fabrik muss frei bleiben"
+msgstr "La sortie de l’usine doit rester dégagée"
+
+#: game/src/UI/GameHud.cs
+msgid "Ausfahrt blockiert"
+msgstr "Sortie bloquée"
+
+#: game/src/UI/GameHud.cs
+msgid "Würde Einheiten einschließen"
+msgstr "Enfermerait des unités"
+
+#: game/src/UI/GameHud.cs
+msgid "Würde die Ausfahrt einer Fabrik versperren"
+msgstr "Bloquerait la sortie d’une usine"
+
+#: game/src/UI/GameHud.cs
+msgid "Die Werft muss am Ufer stehen"
+msgstr "Le chantier naval doit être au bord de l’eau"
+
+#: game/src/UI/GameHud.cs
+msgid "Das Dock muss zum Wasser zeigen"
+msgstr "Le dock doit faire face à l’eau"
+
+#: game/src/UI/GameHud.cs
+msgid "Die Werft braucht offenes Wasser"
+msgstr "Le chantier naval a besoin d’eau libre"
+
+#: game/src/UI/GameHud.cs
+msgid "Werften bauen nur Schiffe"
+msgstr "Les chantiers navals ne construisent que des navires"
+
+#: game/src/UI/GameHud.cs
+msgid "Schiffe baut nur eine Werft"
+msgstr "Seul un chantier naval construit des navires"
+
+#: game/src/UI/GameHud.cs
+msgid "Hier gibt es keine Landezone"
+msgstr "Pas de zone d’atterrissage ici"
+
+#: game/src/UI/GameHud.cs
+msgid "Am Ziel gibt es keine Landezone"
+msgstr "Pas de zone d’atterrissage à destination"
+
+#: game/src/UI/GameHud.cs
+msgid "Keine zweite Welt in diesem Spiel"
+msgstr "Pas de second monde dans cette partie"
+
+#: game/src/UI/GameHud.cs
+msgid "Im Lager des Raumhafens sind keine Credits"
+msgstr "Aucun crédit en stock au spatioport"
+
+#: game/src/UI/GameHud.cs
+msgid "Der Transporter ist leer"
+msgstr "Le transporteur est vide"
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Sieg!"
+msgstr "Victoire !"
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Alle Gegner wurden besiegt."
+msgstr "Tous les ennemis ont été vaincus."
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Niederlage!"
+msgstr "Défaite !"
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Alle Einheiten und Gebäude wurden zerstört."
+msgstr "Toutes les unités et tous les bâtiments ont été détruits."
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+msgid "Luft"
+msgstr "Air"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Wasser"
+msgstr "Eau"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Zivil"
+msgstr "Civil"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Land"
+msgstr "Terre"
+
+#: game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs
+msgid "Wirtschaft"
+msgstr "Économie"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Verteidigung"
+msgstr "Défense"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Andere"
+msgstr "Autres"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
+msgid "Produktion"
+msgstr "Production"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+msgid "Waffen"
+msgstr "Armes"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+msgid "Spezialausrüstung"
+msgstr "Équipement spécial"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+msgid "Chassis"
+msgstr "Châssis"
+
+#: game/src/UI/HudClock.cs
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
+msgstr "Heure dans le jeu : {0}\nAu format 12 heures comme dans l’original (AM le matin, PM à partir de midi), par pas de 10 minutes.\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Monde et météo › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Commandes et interface › Afficher l’heure."
+
+#: game/src/UI/HudClock.cs
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Steuerung & Oberfläche › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
+msgstr "Heure dans le jeu : {0}\nAu format 24 heures, par pas de 10 minutes. AM/PM comme dans l’original : Options › Commandes et interface › Horloge sur 12 heures (AM/PM).\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Monde et météo › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Commandes et interface › Afficher l’heure."
+
+#: game/src/UI/HudClock.cs
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Welt & Wetter › Tag-und-Nacht-Wechsel."
+msgstr "Heure dans le jeu : {0} (arrêtée)\nLe cycle jour/nuit est désactivé ; l’horloge indique une heure fixe.\nPour l’activer : Options › Monde et météo › Cycle jour/nuit."
+
+#: game/src/UI/HudClock.cs
+msgid "{0} min"
+msgstr "{0} min"
+
+#: game/src/UI/HudClock.cs
+msgid "{0:0.#} min"
+msgstr "{0:0.#} min"
+
+#: game/src/UI/HudClock.cs
+msgid "Spielzeit seit Beginn: {0}\nLäuft mit dem Spiel: Pause und Spieltempo gelten.\nDas Original zeigte sie nicht im HUD, nur in der Statistik am Ende."
+msgstr "Temps de jeu depuis le début : {0}\nIl suit le jeu : la pause et la vitesse de jeu s’appliquent.\nL’original ne l’affichait pas dans le HUD, seulement dans les statistiques de fin."
+
+#: game/src/UI/HudClock.cs
+msgid "Kampagnenzeit: {0}\nSie läuft über die Hauptbasis und alle Einsätze weiter, wie die Tageszeit; Pause und Spieltempo gelten."
+msgstr "Durée de la campagne : {0}\nElle continue à travers la base principale et toutes les missions, comme l’heure de la journée ; la pause et la vitesse de jeu s’appliquent."
+
+#: game/src/UI/HudClock.cs
+msgid "Dieser Einsatz: {0}"
+msgstr "Cette mission : {0}"
+
+#: game/src/UI/HudClock.cs
+msgid "Countdown: <%0> Tage"
+msgstr "Compte à rebours : <%0> jours"
+
+#: game/src/UI/HudClock.cs
+msgid "Verbleibende Tage: <%0>"
+msgstr "Jours restants : <%0>"
+
+#: game/src/UI/HudClock.cs
+msgid "Evakuierungsfrist der Kampagne: noch {0} Tag (Tag {1} von {2})."
+msgid_plural "Evakuierungsfrist der Kampagne: noch {0} Tage (Tag {1} von {2})."
+msgstr[0] "Délai d’évacuation de la campagne : encore {0} jour (jour {1} sur {2})."
+msgstr[1] "Délai d’évacuation de la campagne : encore {0} jours (jour {1} sur {2})."
+
+#: game/src/UI/HudClock.cs
+msgid "Wie im Original zählt die Hauptbasis die Tage bis zum Ende der Frist ({0} Ticks);\nein Tag sind 16.383 Ticks, etwa 13:39 min Spielzeit.\nKampagnenzeit bisher: {1} (Hauptbasis und Einsätze).\nLäuft die Frist ab, ist die Kampagne verloren."
+msgstr "Comme dans l’original, la base principale compte les jours jusqu’à la fin du délai ({0} ticks) ;\nune journée fait 16 383 ticks, soit environ 13 min 39 s de temps de jeu.\nTemps de campagne jusqu’ici : {1} (base principale et missions).\nSi le délai expire, la campagne est perdue."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Alle laufenden Aktionen abbrechen"
+msgstr "Annuler toutes les actions en cours"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Angreifen"
+msgstr "Attaquer"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ziel anklicken: angreifen. Boden: dorthin fahren (Einheiten greifen unterwegs an)."
+msgstr "Cliquer sur une cible : attaquer. Sur le sol : s’y rendre (les unités attaquent en chemin)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatisches Ernten fortsetzen (Erz abbauen und zur Raffinerie bringen)."
+msgstr "Reprendre la récolte automatique (extraire du minerai et l’apporter à la raffinerie)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Baumenü öffnen: Gebäude auswählen und platzieren."
+msgstr "Ouvrir le menu de construction : choisir et placer des bâtiments."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort"
+msgstr "Ralliement"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
+msgstr "Placer le point de ralliement des nouvelles unités (ou clic droit sur le sol)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
+msgstr "Construire un mur : cliquer sur le début et la fin (ou faire glisser) ; droit ou en diagonale. LC : barrière laser faite de tours reliées par des rayons laser."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Brücke bauen: Ufer anklicken, dann das gegenüberliegende Ufer. Nochmal drücken: schmale / breite Brücke."
+msgstr "Construire un pont : cliquer sur une rive, puis sur la rive opposée. Appuyer à nouveau : pont étroit / large."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Land einebnen: Rechteck aufziehen, die Baufahrzeuge ebnen Feld für Feld ein (steiles Gelände wird befahrbar und bebaubar). Nochmal drücken: Graben ausheben (Linie; Fahrzeuge kommen nicht hinüber)."
+msgstr "Aplanir le terrain : tracer un rectangle ; les constructeurs l’aplanissent case par case (un terrain escarpé devient praticable et constructible). Appuyer à nouveau : creuser une tranchée (en ligne ; les véhicules ne peuvent pas la franchir)."
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCommandCard.cs
+msgid "Reparatur"
+msgstr "Réparation"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Reparaturen kosten nichts."
+msgstr "Réparer : cliquer sur une de vos unités ou un de vos bâtiments endommagés (ou clic droit dessus). Les réparations sont gratuites."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
+msgstr "Recharger : se rendre (en roulant ou en volant) au dépôt de ravitaillement le plus proche et charger des munitions à distribuer."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgstr "Demander des munitions : les ravitailleurs servent d’abord ces unités. Les unités demandent aussi des munitions d’elles-mêmes quand une arme n’est plus qu’à moitié pleine."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Auto-Rep."
+msgstr "Rép. auto"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigte Einheiten und Gebäude in der Nähe von selbst."
+msgstr "Réparation automatique (activer/désactiver) : les unités de réparation réparent d’elles-mêmes les unités et bâtiments endommagés à proximité."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr "Recharger : se rendre (en roulant ou en volant) au dépôt de ravitaillement le plus proche et charger des munitions. Les avions à court de munitions y retournent d’eux-mêmes."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Aktuellen Modus abbrechen / Menü schließen."
+msgstr "Annuler le mode en cours / fermer le menu."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Befehle"
+msgstr "Ordres"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Taste: {0}"
+msgstr "Touche : {0}"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Keine Taste belegt"
+msgstr "Aucune touche affectée"
+
+#: game/src/UI/HudCompass.cs
+msgid "Kompass: Klick richtet die Ansicht nach Norden aus"
+msgstr "Boussole : cliquer pour orienter la vue vers le nord"
+
+#: game/src/UI/HudGlobe.cs
+msgid "Weltkarte öffnen\nEinsatzgebiet: {0}"
+msgstr "Ouvrir la carte du monde\nZone de mission : {0}"
+
+#: game/src/UI/HudGlobe.cs
+msgid "Weltkarte öffnen"
+msgstr "Ouvrir la carte du monde"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Gelähmt"
+msgstr "Paralysé"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs game/src/UI/HudTray.cs
+msgid "Energieschild"
+msgstr "Bouclier énergétique"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Anzahl"
+msgstr "Nombre"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Temp: %d C"
+msgstr "Temp. : %d C"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Temperatur: explodiert bei {0}"
+msgstr "Température : explose à {0}"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "\nBatterie: {0} Ladung, 1 je {1:0.##} s"
+msgid_plural "\nBatterie: {0} Ladungen, 1 je {1:0.##} s"
+msgstr[0] "\nBatterie : {0} charge, 1 toutes les {1:0.##} s"
+msgstr[1] "\nBatterie : {0} charges, 1 toutes les {1:0.##} s"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Munition: %d"
+msgstr "Munitions : %d"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "\n{0}, Nachschub: Versorgungstransporter"
+msgstr "\n{0}, réapprovisionnement : ravitailleurs"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "\n{0}, dann {1:0} s Nachladen"
+msgstr "\n{0}, puis {1:0} s de rechargement"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Ladung {0}/{1}"
+msgstr "Charge {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid " – leer"
+msgstr " – vide"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Transporter: %d"
+msgstr "Transporteurs : %d"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munitionsanfragen: %d"
+msgstr "Demandes de munitions : %d"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird repariert   ·   {0}"
+msgstr "En réparation   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird repariert – {0} %"
+msgstr "En réparation – {0} %"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Repariert {0} – {1}"
+msgstr "Répare {0} – {1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zur Reparatur: {0} ({1})"
+msgstr "En route pour réparer : {0} ({1})"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Bereit   ·   {0}"
+msgstr "Prêt   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt Munition zu {0}   ·   {1}"
+msgstr "Apporte des munitions à {0}   ·   {1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Übergibt Munition an {0}   ·   {1}"
+msgstr "Remet des munitions à {0}   ·   {1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Versorgungsdepot   ·   {0}"
+msgstr "En vol vers le dépôt de ravitaillement   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Lädt Munition   ·   {0}"
+msgstr "Chargement de munitions   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Kein Versorgungsdepot   ·   {0}"
+msgstr "Aucun dépôt de ravitaillement   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Lädt Munition nach – {0}/{1}"
+msgstr "Rechargement – {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zum Nachladen"
+msgstr "En route pour recharger"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munition erhalten – {0}/{1}"
+msgstr "Munitions reçues – {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Keine Munition – angefordert"
+msgstr "Plus de munitions – demandées"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Keine Munition"
+msgstr "Plus de munitions"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munition knapp – angefordert"
+msgstr "Munitions faibles – demandées"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munition knapp – fordert Nachschub an"
+msgstr "Munitions faibles – demande de ravitaillement"
+
+#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
+msgid "Energie"
+msgstr "Énergie"
+
+#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
+msgid "Forschung"
+msgstr "Recherche"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Panzerung: %d%%"
+msgstr "Blindage : %d%%"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Geschw. {0:0.#}"
+msgstr "Vit. {0:0.#}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0}{1}  ·  {2} / RW {3:0}"
+msgstr "{0}{1}  ·  {2} / portée {3:0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Schaden {0}/s{1} ({2} je Treffer × {3})\nReichweite {4:0.#}\nFeuerrate {5:0.##}/s"
+msgstr "Dégâts {0}/s{1} ({2} par impact × {3})\nPortée {4:0.#}\nCadence de tir {5:0.##}/s"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid " (Energie)"
+msgstr " (énergie)"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Container {0}/{1}"
+msgstr "Conteneurs {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Keine Produktion – Einheit im Produktionsmenü wählen"
+msgstr "Aucune production – choisir une unité dans le menu de production"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Rechtsklick: abbrechen (Kosten werden erstattet)"
+msgstr "Clic droit : annuler (coût remboursé)"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Keine Forschung – Thema im Forschungsmenü wählen"
+msgstr "Aucune recherche – choisir un sujet dans le menu de recherche"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Rechtsklick: abbrechen"
+msgstr "Clic droit : annuler"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Im Bau – {0:0} %"
+msgstr "En construction – {0:0} %"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "   ·   Energie {0:0} %"
+msgstr "   ·   énergie {0:0} %"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Warte auf Credits ({0} CR)"
+msgstr "En attente de crédits ({0} CR)"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Produziert {0}   ·   {1}{2}"
+msgstr "Production : {0}   ·   {1}{2}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Bereit{0}"
+msgstr "Prêt{0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Forscht: {0}   ·   {1}{2}"
+msgstr "Recherche : {0}   ·   {1}{2}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Container {0}/{1}{2}"
+msgstr "Conteneurs {0}/{1}{2}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Verarbeitet – {0} Container{1}"
+msgid_plural "Verarbeitet – {0} Container{1}"
+msgstr[0] "Traitement – {0} conteneur{1}"
+msgstr[1] "Traitement – {0} conteneurs{1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Wartet auf Container{0}"
+msgstr "En attente de conteneurs{0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Fördert Erz{0}"
+msgstr "Extraction de minerai{0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Energie +{0}   ·   Netz {1} / {2}"
+msgstr "Énergie +{0}   ·   réseau {1} / {2}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Keine Energie"
+msgstr "Pas d’énergie"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Bereit"
+msgstr "Prêt"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} – {1:0.0} s"
+msgstr "{0} – {1:0.0} s"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} – Reparatur nötig"
+msgstr "{0} – réparation nécessaire"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Fährt zum Erzfeld"
+msgstr "En route vers le gisement"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Fährt zur Mine"
+msgstr "En route vers la mine"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntet"
+msgstr "Récolte"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Belädt"
+msgstr "Chargement"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Fährt zur Raffinerie"
+msgstr "En route vers la raffinerie"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Entlädt"
+msgstr "Déchargement"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Wartet auf Erz"
+msgstr "En attente de minerai"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Bewegt sich"
+msgstr "Déplacement"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Greift an"
+msgstr "Attaque"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Baut"
+msgstr "Construction"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Gräbt einen Tunnel"
+msgstr "Creusement d’un tunnel"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Ernte angehalten – {0}: wieder ernten"
+msgstr "Récolte interrompue – {0} : reprendre la récolte"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Ernte angehalten"
+msgstr "Récolte interrompue"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} ausgewählt"
+msgstr "Sélection : {0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} Typ"
+msgid_plural "{0} Typen"
+msgstr[0] "{0} type"
+msgstr[1] "{0} types"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur diesen Typ   ·   Shift+Klick: Typ abwählen"
+msgstr "Clic : ce type seulement   ·   Shift+clic : désélectionner le type"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur diesen Typ · Shift+Klick: abwählen"
+msgstr "Clic : ce type seulement · Shift+clic : désélectionner"
+
+#: game/src/UI/HudTray.cs
+msgid "{0}: nächster Reiter"
+msgstr "{0} : onglet suivant"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} Fabrik"
+msgid_plural "{0} Fabriken"
+msgstr[0] "{0} usine"
+msgstr[1] "{0} usines"
+
+#: game/src/UI/HudTray.cs
+msgid "Konstruktion"
+msgstr "Conception"
+
+#: game/src/UI/HudTray.cs
+msgid "Neuer Entwurf"
+msgstr "Nouveau modèle"
+
+#: game/src/UI/HudTray.cs
+msgid "Konstruktionsfenster öffnen"
+msgstr "Ouvrir le centre de conception"
+
+#: game/src/UI/HudTray.cs
+msgid "Eigene Einheiten aus Chassis und Waffen entwerfen"
+msgstr "Concevoir vos propres unités à partir de châssis et d’armes"
+
+#: game/src/UI/HudTray.cs
+msgid " · Taste: {0}"
+msgstr " · touche : {0}"
+
+#: game/src/UI/HudTray.cs
+msgid "Eigener Entwurf"
+msgstr "Votre modèle"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Kosten"
+msgstr "Coût"
+
+#: game/src/UI/HudTray.cs
+msgid "Bauzeit"
+msgstr "Temps de construction"
+
+#: game/src/UI/HudTray.cs
+msgid "– (noch nicht erforscht)"
+msgstr "– (pas encore recherché)"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Panzerung"
+msgstr "Blindage"
+
+#: game/src/UI/HudTray.cs
+msgid "Geschwindigkeit"
+msgstr "Vitesse"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "{0:0.#}"
+msgstr "{0:0.#}"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} Schaden · RW {1:0}{2}"
+msgstr "{0} dégâts · portée {1:0}{2}"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Container"
+msgstr "Conteneurs"
+
+#: game/src/UI/HudTray.cs
+msgid "Eigener Entwurf · {0}"
+msgstr "Votre modèle · {0}"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: produzieren · Shift: 5× · Rechtsklick: abbrechen"
+msgstr "Clic gauche : produire · Shift : 5× · clic droit : annuler"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Benötigt Forschung: {0}"
+msgstr "Recherche requise : {0}"
+
+#: game/src/UI/HudTray.cs
+msgid "Lieferung durch die Basis"
+msgstr "Livraison par la base"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} Baufahrzeug"
+msgid_plural "{0} Baufahrzeuge"
+msgstr[0] "{0} constructeur"
+msgstr[1] "{0} constructeurs"
+
+#: game/src/UI/HudTray.cs
+msgid "Verbrauch"
+msgstr "Consommation"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} Schaden · RW {1:0}"
+msgstr "{0} dégâts · portée {1:0}"
+
+#: game/src/UI/HudTray.cs
+msgid "Produziert Einheiten"
+msgstr "Produit des unités"
+
+#: game/src/UI/HudTray.cs
+msgid "Fördert Erz-Container aus dem Boden"
+msgstr "Extrait du sol des conteneurs de minerai"
+
+#: game/src/UI/HudTray.cs
+msgid "Verarbeitet Container zu Credits"
+msgstr "Transforme les conteneurs en crédits"
+
+#: game/src/UI/HudTray.cs
+msgid "Fördert und verarbeitet Erz zu Credits"
+msgstr "Extrait le minerai et le transforme en crédits"
+
+#: game/src/UI/HudTray.cs
+msgid "Erzeugt Energie"
+msgstr "Produit de l’énergie"
+
+#: game/src/UI/HudTray.cs
+msgid "Erforscht neue Technologien"
+msgstr "Recherche de nouvelles technologies"
+
+#: game/src/UI/HudTray.cs
+msgid "Verteidigungsanlage"
+msgstr "Installation défensive"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: platzieren"
+msgstr "Clic gauche : placer"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} / {1} erforscht"
+msgstr "{0} / {1} recherchés"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Zeit"
+msgstr "Temps"
+
+#: game/src/UI/HudTray.cs
+msgid "✓ Voraussetzung"
+msgstr "✓ Prérequis"
+
+#: game/src/UI/HudTray.cs
+msgid "… Voraussetzung"
+msgstr "… Prérequis"
+
+#: game/src/UI/HudTray.cs
+msgid "✗ Voraussetzung"
+msgstr "✗ Prérequis"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: erforschen · Rechtsklick: letztes Thema abbrechen"
+msgstr "Clic gauche : rechercher · clic droit : annuler le dernier sujet"
+
+#: game/src/UI/MissionPanel.cs
+msgid "Mission beenden"
+msgstr "Terminer la mission"
+
+#: game/src/UI/MissionPanel.cs
+msgid "Missionsziel"
+msgstr "Objectif de mission"
+
+#: game/src/UI/MissionPanel.cs
+msgid "Nachricht"
+msgstr "Message"
+
+#: game/src/UI/WorldMap.cs
+msgid "{0}  ·  Einsatzgebiet"
+msgstr "{0}  ·  zone de mission"
+
+#: game/src/UI/WorldMap.cs
+msgid "Hauptbasis {0}"
+msgstr "Base principale {0}"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Ziehen dreht den Globus"
+msgstr "Faire glisser pour tourner le globe"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "WELTKARTE"
+msgstr "CARTE DU MONDE"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Kapitel {0}"
+msgstr "Chapitre {0}"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Erde, 2150"
+msgstr "Terre, 2150"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Skirmish-Karten haben keinen Ort auf dem Globus. Die drei Hauptbasen sind auf der Erde markiert."
+msgstr "Les cartes d’escarmouche n’ont pas d’emplacement sur le globe. Les trois bases principales sont marquées sur la Terre."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Klick auf eine Mission wählt sie aus."
+msgstr "Cliquer sur une mission pour la sélectionner."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Zum Einsatzgebiet ({0})"
+msgstr "Vers la zone de mission ({0})"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Basis / Einsatzgebiet (Taste {0}): Beide Welten laufen weiter."
+msgstr "Base / zone de mission (touche {0}) : les deux mondes continuent de tourner."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Basis / Einsatzgebiet: Beide Welten laufen weiter."
+msgstr "Base / zone de mission : les deux mondes continuent de tourner."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Hauptbasis und Einsatzgebiet laufen in Kampagnenmissionen nebeneinander; gewechselt wird hier, mit der Leiste unter der Erde oder per Taste."
+msgstr "Dans les missions de campagne, la base principale et la zone de mission tournent en parallèle ; on bascule ici, avec la barre sous la Terre ou avec une touche."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "hier"
+msgstr "ici"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Zur Hauptbasis"
+msgstr "Vers la base principale"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Zum Einsatzgebiet"
+msgstr "Vers la zone de mission"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Laufendes Spiel verlassen und starten?"
+msgstr "Quitter la partie en cours et lancer ?"
+
+#: game/src/World/LayerView.cs
+msgid "Zur Tunnelansicht"
+msgstr "Passer en vue des tunnels"
+
+#: game/src/World/LayerView.cs
+msgid "Tunnel"
+msgstr "Tunnel"
+
+#: game/src/World/MissionBridge.cs
+msgid "Transporter von der Basis gelandet: {0}, darunter der Held."
+msgstr "Transporteur de la base atterri : {0}, dont le héros."
+
+#: game/src/World/MissionBridge.cs
+msgid "Transporter von der Basis gelandet: {0}."
+msgstr "Transporteur de la base atterri : {0}."
+
+#: game/src/World/MissionBridge.cs
+msgid "Artefakt gefunden."
+msgstr "Artefact trouvé."
+
+#: game/src/World/MissionBridge.cs
+msgid "Bringen Sie den Helden zur Landezone: Dort wird er zur Hauptbasis geflogen."
+msgstr "Amenez le héros à la zone d’atterrissage : un transporteur l’emmènera à la base principale."
+
+#: game/src/World/MissionBridge.cs
+msgid "Der Held wurde zur Basis geflogen."
+msgstr "Le héros a été transporté à la base."
+
+#: game/src/World/TunnelOrders.cs
+msgid "Enger Tunnel"
+msgstr "Tunnel étroit"
+
+#: game/src/World/TunnelOrders.cs
+msgid "Breiter Tunnel"
+msgstr "Tunnel large"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter gelandet ({0})"
+msgstr "Transporteur atterri ({0})"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Neuer Transporter an der Landezone ({0})"
+msgstr "Nouveau transporteur à la zone d’atterrissage ({0})"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter gestartet → {0}"
+msgstr "Transporteur parti → {0}"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter abgeschossen ({1}): {0} Einheit an Bord verloren"
+msgid_plural "Transporter abgeschossen ({1}): {0} Einheiten an Bord verloren"
+msgstr[0] "Transporteur abattu ({1}) : {0} unité à bord perdue"
+msgstr[1] "Transporteur abattu ({1}) : {0} unités à bord perdues"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter abgeschossen ({0})"
+msgstr "Transporteur abattu ({0})"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter entladen ({0})"
+msgstr "Transporteur déchargé ({0})"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "An Bord des Transporters ({0}): {1}"
+msgstr "À bord du transporteur ({0}) : {1}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Status: entladen"
+msgstr "Statut : déchargement"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Status: landet"
+msgstr "Statut : atterrissage"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Status: startet"
+msgstr "Statut : décollage"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Landezone: aktiv (hier landet der Transporter)"
+msgstr "Zone d’atterrissage : active (le transporteur atterrit ici)"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Landezone: inaktiv (der Transporter landet an der aktiven)"
+msgstr "Zone d’atterrissage : inactive (le transporteur atterrit à la zone active)"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "{0} (Transporter im Anflug)"
+msgstr "{0} (transporteur en approche)"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Transporter: hier · {0}"
+msgstr "Transporteur : ici · {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Transporter: {0}"
+msgstr "Transporteur : {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "An Bord: {0}"
+msgstr "À bord : {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Transporter: unterwegs → {0}"
+msgstr "Transporteur : en route → {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Kein Transporter: Er kommt, sobald eine Landezone steht."
+msgstr "Pas de transporteur : il vient dès qu’une zone d’atterrissage est construite."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "✈ Transporter → {0} · {1}"
+msgstr "✈ Transporteur → {0} · {1}"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "✈ {0} einsteigen"
+msgstr "✈ Embarquer {0}"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter ist nicht hier: Die Einheiten fahren zur Landezone und warten dort auf ihn („Transporter rufen“)."
+msgstr "Le transporteur n’est pas ici : les unités se rendent à la zone d’atterrissage et l’y attendent (« Appeler le transporteur »)."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Die Einheiten fahren zum Transporter und steigen ein (noch {0} Platz frei). Dann den Transporter wählen: „Zur Mission“ / „Zur Basis“."
+msgid_plural "Die Einheiten fahren zum Transporter und steigen ein (noch {0} Plätze frei). Dann den Transporter wählen: „Zur Mission“ / „Zur Basis“."
+msgstr[0] "Les unités se rendent au transporteur et embarquent ({0} place libre). Ensuite, sélectionner le transporteur : « Vers la mission » / « Vers la base »."
+msgstr[1] "Les unités se rendent au transporteur et embarquent ({0} places libres). Ensuite, sélectionner le transporteur : « Vers la mission » / « Vers la base »."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "{0}: bis zu {1} CR an Bord; sie fliegen mit ihm in die andere Welt."
+msgstr "{0} : jusqu’à {1} CR à bord ; ils partent avec lui vers l’autre monde."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "{0}: alles an Bord."
+msgstr "{0} : tout ce qui est à bord."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Entladen"
+msgstr "Décharger"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Transporter entladen"
+msgstr "Décharger le transporteur"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "{0}: mit allem an Bord ({1} Flug)."
+msgstr "{0} : avec tout ce qui est à bord ({1} de vol)."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Zurück zur Hauptbasis fliegen"
+msgstr "Retourner à la base principale"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Zum Missionsgebiet fliegen"
+msgstr "Voler vers la zone de mission"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Transporter rufen"
+msgstr "Appeler le transporteur"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Nur die aktive Landezone kann den Transporter rufen."
+msgstr "Seule la zone d’atterrissage active peut appeler le transporteur."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter ist hier."
+msgstr "Le transporteur est ici."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter ist unterwegs."
+msgstr "Le transporteur est en route."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter kommt aus der anderen Welt hierher ({0} Flug)."
+msgstr "Le transporteur vient ici depuis l’autre monde ({0} de vol)."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Aktiv"
+msgstr "Active"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Inaktiv"
+msgstr "Inactive"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter landet an dieser Landezone."
+msgstr "Le transporteur atterrit à cette zone d’atterrissage."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Klick: Der Transporter landet künftig an dieser Landezone."
+msgstr "Clic : le transporteur atterrira désormais à cette zone d’atterrissage."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Transport zwischen den Welten"
+msgstr "Transport entre les mondes"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (ein Transporter an der Landezone)"
+msgstr "Original (un transporteur à la zone d’atterrissage)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Automatisch (Transporter je Flug)"
+msgstr "Automatique (un transporteur par vol)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kampagne, Hauptbasis und Einsatzgebiet: Original: wie in Earth 2150 gibt es einen Transporter. Er schwebt über der Landezone; Einheiten fahren hin und steigen ein, „Zur Mission“ / „Zur Basis“ schickt ihn los, „Entladen“ setzt sie ab, „5000 ein/aus“ lädt Credits, und die Landezone der anderen Welt ruft ihn („Transporter rufen“). Automatisch: Einheiten, die zur Landezone geschickt werden, holt für jeden Flug ein Transporter ab und setzt sie drüben ab. Gilt ab der nächsten Mission; ein laufendes Spiel, seine Spielstände und Wiederholungen behalten ihre Art."
+msgstr "Campagne, base principale et zone de mission : Original : comme dans Earth 2150, il y a un seul transporteur. Il plane au-dessus de la zone d’atterrissage ; les unités s’y rendent et embarquent, « Vers la mission » / « Vers la base » le fait partir, « Décharger » les dépose, « Déposer / Retirer 5000 » charge des crédits, et la zone d’atterrissage de l’autre monde l’appelle (« Appeler le transporteur »). Automatique : les unités envoyées à la zone d’atterrissage sont prises en charge par un transporteur à chaque vol et déposées de l’autre côté. S’applique à partir de la prochaine mission ; une partie en cours, ses sauvegardes et ses replays gardent leur mode."
+
+#: game/src/Campaign/CampaignWorlds.Home.cs game/src/UI/WorldMapOverlay.cs
+msgid "Kein Einsatz läuft: Ein Einsatzgebiet wird auf dem Globus gewählt (Klick auf die Erde)."
+msgstr "Aucune mission en cours : la zone de mission se choisit sur le globe (cliquer sur la Terre)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Einsatzgebiet: Zurzeit läuft kein Einsatz.\nEin Einsatzgebiet wird auf dem Globus gewählt (Klick auf die Erde oder „Einsatzgebiet wählen“)."
+msgstr "Zone de mission : aucune mission en cours.\nLa zone de mission se choisit sur le globe (cliquer sur la Terre ou « Choisir la zone de mission »)."
+
+#: game/src/Campaign/WorldSwitchBar.cs game/src/UI/HudGlobe.cs
+msgid "Einsatzgebiet wählen"
+msgstr "Choisir la zone de mission"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0} Einsatzgebiet verfügbar: Der Globus zeigt, wo. Die Hauptbasis läuft während des Einsatzes weiter."
+msgid_plural "{0} Einsatzgebiete verfügbar: Der Globus zeigt, wo. Die Hauptbasis läuft während des Einsatzes weiter."
+msgstr[0] "{0} zone de mission disponible : le globe montre où. La base principale continue de tourner pendant la mission."
+msgstr[1] "{0} zones de mission disponibles : le globe montre où. La base principale continue de tourner pendant la mission."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Zurzeit läuft kein Einsatz: Erst auf dem Globus ein Einsatzgebiet wählen, dann fliegt der Transporter dorthin."
+msgstr "Aucune mission en cours : choisir d’abord une zone de mission sur le globe, le transporteur y volera ensuite."
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs
+msgid "Kampagne starten"
+msgstr "Lancer la campagne"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "HAUPTBASIS  ·  HIER BEGINNT DIE KAMPAGNE UND GEHT NACH JEDEM EINSATZ WEITER"
+msgstr "BASE PRINCIPALE  ·  LA CAMPAGNE COMMENCE ICI ET Y REPREND APRÈS CHAQUE MISSION"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Die Kampagne läuft in der Hauptbasis: Dort wählt der Globus die Einsätze, und nach jedem Einsatz geht es dort weiter."
+msgstr "La campagne se déroule dans la base principale : son globe choisit les missions, et après chaque mission elle y reprend."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Kampagne beendet"
+msgstr "Campagne terminée"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Diese Kampagne ist zu Ende: „Neu beginnen“ startet sie noch einmal."
+msgstr "Cette campagne est terminée : « Tout recommencer » la relance."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Weiter in der Hauptbasis, wie sie verlassen wurde: Der Globus dort wählt das nächste Einsatzgebiet."
+msgstr "Reprendre dans la base principale telle qu’elle a été quittée : son globe choisit la prochaine zone de mission."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Die Kampagne beginnt in der Hauptbasis: Der Globus dort wählt das erste Einsatzgebiet."
+msgstr "La campagne commence dans la base principale : son globe choisit la première zone de mission."
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Neustart in der Hauptbasis?"
+msgstr "Recommencer dans la base principale ?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Die Hauptbasis bleibt, wie sie ist: „Fortsetzen“ auf der Kampagnenseite geht hier weiter."
+msgstr "La base principale est conservée telle quelle : « Reprendre » sur la page de campagne repart d’ici."
+
+#: game/src/Persistence/GameSession.cs
+msgid "Missions-Ende"
+msgstr "Fin de mission"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Kampagnenzeit"
+msgstr "Durée de la campagne"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Einsätze erfüllt"
+msgstr "Missions accomplies"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Zurück in der Hauptbasis wählen Sie das nächste Einsatzgebiet auf dem Globus."
+msgstr "De retour dans la base principale, vous choisissez la prochaine zone de mission sur le globe."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Ein verfügbares Einsatzgebiet anklicken, dann „Mission starten“: Der Einsatz beginnt, die Hauptbasis läuft daneben weiter."
+msgstr "Cliquer sur une zone de mission disponible, puis « Lancer la mission » : la mission commence, la base principale continue de tourner à côté."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Während eines Einsatzes wird kein weiteres Einsatzgebiet gewählt: erst diesen beenden, dann in der Hauptbasis wählen."
+msgstr "Pendant une mission, aucune autre zone de mission ne se choisit : terminer d’abord celle-ci, puis choisir dans la base principale."
+
+#: game/src/World/MissionBridge.cs
+msgid "Mission beenden?"
+msgstr "Terminer la mission ?"
+
+#: game/src/World/MissionBridge.cs
+msgid "Das Einsatzgebiet ist gesichert: {0} CR gehen zur Hauptbasis.\n\nMission beenden?"
+msgstr "La zone de mission est sécurisée : {0} CR partent vers la base principale.\n\nTerminer la mission ?"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudMessageLog.cs
+msgid "Nachrichten und Meldungen"
+msgstr "Messages et alertes"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudMessageLog.cs
+msgid "Die letzten Nachrichten und Meldungen, die neueste oben. Ein Klick auf einen Eintrag mit Ort führt die Kamera dorthin."
+msgstr "Les derniers messages et alertes, le plus récent en haut. Un clic sur une entrée avec un lieu y déplace la caméra."
+
+#: game/src/UI/HudMessageLog.cs
+msgid "Noch keine Nachrichten oder Meldungen."
+msgstr "Aucun message ni alerte pour l’instant."
+
+#: game/src/UI/HudMessageLog.cs
+msgid "Klick: Text einklappen"
+msgstr "Clic : replier le texte"
+
+#: game/src/UI/HudMessageLog.cs
+msgid "Klick: ganzen Text zeigen"
+msgstr "Clic : afficher le texte complet"
+
+#: game/src/UI/HudMessageLog.cs
+msgid "Klick: Kamera dorthin"
+msgstr "Clic : y déplacer la caméra"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Schwer beschädigt: {0}"
+msgstr "Dégâts graves : {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Unter schwerem Beschuss: {0}"
+msgstr "Sous un feu nourri : {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Feind gesichtet: {0}"
+msgstr "Ennemi repéré : {0}"
+
+#: game/src/UI/HudCompass.cs
+msgid "Blickrichtung {0}° (0° = Norden) · Neigung {1}° (90° = von oben)"
+msgstr "Direction {0}° (0° = nord) · inclinaison {1}° (90° = vue de dessus)"
+
+#: game/src/World/MissionBridge.cs
+msgid "Das Einsatzgebiet ist nicht gesichert: {0} CR bleiben zurück.\n\nMission trotzdem beenden?"
+msgstr "La zone de mission n’est pas sécurisée : {0} CR restent sur place.\n\nTerminer quand même la mission ?"

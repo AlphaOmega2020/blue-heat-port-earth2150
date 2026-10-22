@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Earth2150.Mission/Earth2150.Mission.csproj" />
+    <ProjectReference Include="../../src/Earth2150.Scripting/Earth2150.Scripting.csproj" />
+    <ProjectReference Include="../../src/Earth2150.Simulation/Earth2150.Simulation.csproj" />
+    <ProjectReference Include="../../src/Earth2150.Formats/Earth2150.Formats.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The English UI table (UiTextTests): the Godot-free part of Core.UiText. -->
+    <Compile Include="../../game/src/Core/UiText.cs" Link="Linked/UiText.cs" />
+    <!-- The computer players' profiles (AiLevelTests): AiProfile has no Godot dependency. -->
+    <Compile Include="../../game/src/AI/AiProfile.cs" Link="Linked/AiProfile.cs" />
+    <!-- The script platoon settings as the AI reads them (AiScriptTests): Godot-free too. -->
+    <Compile Include="../../game/src/AI/AiPlatoons.cs" Link="Linked/AiPlatoons.cs" />
+    <!-- The skirmish setup text that saves, replays and the network start message carry (AiScriptTests). -->
+    <Compile Include="../../game/src/Menu/SkirmishSettings.cs" Link="Linked/SkirmishSettings.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,204 @@
+using Earth2150.Simulation.Economy;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+using Xunit;
+
+namespace Earth2150.Simulation.Tests;
+
+public class EconomyTests
+{
+    private const int Size = 48;
+
+    /// <summary>World with a 5x5 ore field (100 ore per cell) centred on (10, 10).</summary>
+    private static SimWorld World()
+    {
+        var ore = new int[Size * Size];
+        for (var y = 8; y <= 12; y++)
+        {
+            for (var x = 8; x <= 12; x++)
+                ore[y * Size + x] = 100;
+        }
+
+        return new SimWorld(new NavGrid(Size, Size), seed: 3, new ResourceField(Size, Size, ore));
+    }
+
+    private static UnitStats Building(StructureRole role, int ticksPerContainer = 0, int smelt = 0, int power = 0, int need = 0) => new()
+    {
+        MaxHp = 1000,
+        Speed = Fix.Zero,
+        Structure = new StructureStats { Role = role, TicksPerContainer = ticksPerContainer, SmeltTicks = smelt, PowerProduced = power, PowerNeeded = need },
+    };
+
+    private static List<(int X, int Y)> Square(int x, int y, int size = 2) =>
+        Enumerable.Range(0, size * size).Select(i => (x + i % size, y + i / size)).ToList();
+
+    private static void Run(SimWorld world, int ticks)
+    {
+        for (var i = 0; i < ticks; i++)
+            world.Step();
+    }
+
+    [Fact]
+    public void Mine_transporter_and_refinery_turn_ore_into_credits()
+    {
+        var world = World();
+        world.SpawnStructure("MINE", 1, (10, 10), 0, Building(StructureRole.Mine, ticksPerContainer: 40), Square(10, 10));
+        world.SpawnStructure("REFINERY", 1, (30, 10), 0, Building(StructureRole.Refinery, smelt: 20), Square(30, 10, 3));
+        world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(20, 20), stats: new UnitStats
+        {
+            MaxHp = 100,
+            Speed = Fix.FromInt(4),
+            Harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = 2, TicksPerContainer = 10 },
+        });
+
+        var oreBefore = world.Resources.Total;
+        Run(world, 90 * SimWorld.TicksPerSecond);
+
+        Assert.True(world.Player(1).Money >= 3 * SimWorld.CreditsPerContainer, $"money {world.Player(1).Money}");
+        Assert.True(world.Resources.Total < oreBefore);
+    }
+
+    [Fact]
+    public void Transporter_leaves_a_mined_out_mine_for_one_that_still_produces()
+    {
+        // Ore only around the far mine; the near one is mined out (no ore within its radius).
+        var ore = new int[Size * Size];
+        for (var y = 28; y <= 32; y++)
+        {
+            for (var x = 28; x <= 32; x++)
+                ore[y * Size + x] = 100;
+        }
+
+        var world = new SimWorld(new NavGrid(Size, Size), seed: 3, new ResourceField(Size, Size, ore));
+        world.SpawnStructure("MINE", 1, (6, 6), 0, Building(StructureRole.Mine, ticksPerContainer: 40), Square(6, 6));
+        world.SpawnStructure("MINE", 1, (30, 30), 0, Building(StructureRole.Mine, ticksPerContainer: 40), Square(30, 30));
+        world.SpawnStructure("REFINERY", 1, (18, 18), 0, Building(StructureRole.Refinery, smelt: 20), Square(18, 18, 3));
+        world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(8, 9), stats: new UnitStats
+        {
+            MaxHp = 100,
+            Speed = Fix.FromInt(4),
+            Harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = 2, TicksPerContainer = 10 },
+        });
+
+        Run(world, 120 * SimWorld.TicksPerSecond);
+
+        Assert.True(world.Player(1).Money >= 2 * SimWorld.CreditsPerContainer, $"money {world.Player(1).Money}");
+    }
+
+    [Fact]
+    public void Digging_harvester_gathers_from_the_field_directly()
+    {
+        var world = World();
+        world.SpawnStructure("REFINERY", 1, (30, 30), 0, Building(StructureRole.Refinery, smelt: 20), Square(30, 30, 3));
+        world.SpawnUnit("HARVESTER", 1, FixVec2.CellCenter(25, 25), stats: new UnitStats
+        {
+            MaxHp = 100,
+            Speed = Fix.FromInt(4),
+            Harvest = new HarvestStats { Mode = HarvestMode.Dig, Capacity = 4, TicksPerContainer = 20 },
+        });
+
+        Run(world, 60 * SimWorld.TicksPerSecond);
+        Assert.True(world.Player(1).Money >= 4 * SimWorld.CreditsPerContainer, $"money {world.Player(1).Money}");
+    }
+
+    [Fact]
+    public void Missing_power_slows_production()
+    {
+        int MoneyAfter(int powerProduced)
+        {
+            var world = World();
+            world.SpawnStructure("PLANT", 1, (40, 40), 0, Building(StructureRole.PowerPlant, power: powerProduced), Square(40, 40));
+            world.SpawnStructure("LCREF", 1, (10, 10), 0, Building(StructureRole.MiningRefinery, ticksPerContainer: 40, need: 100), Square(10, 10));
+            Run(world, 30 * SimWorld.TicksPerSecond);
+            return world.Player(1).Money;
+        }
+
+        var full = MoneyAfter(100);
+        var half = MoneyAfter(50);
+        Assert.True(full > 0);
+        Assert.InRange(half, full / 2 - SimWorld.CreditsPerContainer, full / 2 + SimWorld.CreditsPerContainer);
+    }
+
+    [Fact]
+    public void Move_order_stops_harvesting_until_resumed()
+    {
+        var world = World();
+        world.SpawnStructure("REFINERY", 1, (30, 30), 0, Building(StructureRole.Refinery, smelt: 20), Square(30, 30, 3));
+        var harvester = world.SpawnUnit("HARVESTER", 1, FixVec2.CellCenter(25, 25), stats: new UnitStats
+        {
+            MaxHp = 100,
+            Speed = Fix.FromInt(4),
+            Harvest = new HarvestStats { Mode = HarvestMode.Dig, Capacity = 2, TicksPerContainer = 10 },
+        });
+
+        world.Issue(new MoveCommand(1, [harvester.Id], 40, 40));
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal(0, world.Player(1).Money);
+        Assert.Equal((40, 40), harvester.Position.Cell);
+
+        world.Issue(new HarvestCommand(1, [harvester.Id]));
+        Run(world, 60 * SimWorld.TicksPerSecond);
+        Assert.True(world.Player(1).Money > 0);
+    }
+
+    [Fact]
+    public void Selling_refunds_half_and_frees_the_footprint()
+    {
+        var world = World();
+        var plant = world.SpawnStructure("PLANT", 1, (20, 20), 0, new UnitStats
+        {
+            MaxHp = 1000, Cost = 1000, Speed = Fix.Zero, Structure = new StructureStats { Role = StructureRole.PowerPlant },
+        }, Square(20, 20));
+        world.Issue(new SellCommand(1, plant.Id));
+        world.Step();
+        Assert.Equal(500, world.Player(1).Money);
+        Assert.Null(world.Find(plant.Id));
+        Assert.True(world.Nav.IsPassable(20, 20));
+        Assert.DoesNotContain(world.Events, e => e is UnitDestroyed);
+        Assert.Contains(world.Events, e => e is StructureSold { Refund: 500 });
+    }
+
+    [Fact]
+    public void Digging_harvester_ignores_ore_it_cannot_reach()
+    {
+        var world = World();
+        // Wall the ore field off completely; a second, reachable field lies further away at (40, 40).
+        for (var i = 6; i <= 14; i++)
+        {
+            foreach (var (x, y) in new[] { (i, 6), (i, 14), (6, i), (14, i) })
+                world.Nav.SetTerrainCost(x, y, NavGrid.Blocked);
+        }
+
+        world.SpawnStructure("REFINERY", 1, (30, 30), 0, Building(StructureRole.Refinery, smelt: 20), Square(30, 30, 3));
+        var harvester = world.SpawnUnit("HARVESTER", 1, FixVec2.CellCenter(20, 20), stats: new UnitStats
+        {
+            MaxHp = 100,
+            Speed = Fix.FromInt(4),
+            Harvest = new HarvestStats { Mode = HarvestMode.Dig, Capacity = 2, TicksPerContainer = 10 },
+        });
+
+        var before = world.Resources.Total;
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal(before, world.Resources.Total); // nothing dug through the wall
+        Assert.Equal(0, harvester.Containers);
+    }
+
+    [Fact]
+    public void Destroyed_buildings_free_their_footprint()
+    {
+        var world = World();
+        var tower = world.SpawnStructure("TOWER", 2, (20, 20), 0, Building(StructureRole.None), Square(20, 20));
+        Assert.False(world.Nav.IsPassable(20, 20));
+
+        world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 20), stats: new UnitStats
+        {
+            MaxHp = 300,
+            Weapons = [new WeaponStats { Id = "GUN", Range = Fix.FromInt(6), Damage = 200, ShootDelay = 5 }],
+        });
+        Run(world, 20 * SimWorld.TicksPerSecond);
+
+        Assert.Null(world.Find(tower.Id));
+        Assert.True(world.Nav.IsPassable(20, 20));
+    }
+}

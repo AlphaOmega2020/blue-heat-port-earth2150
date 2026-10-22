@@ -1,0 +1,24 @@
+<Project Sdk="Godot.NET.Sdk/4.7.1">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net9.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>Earth2150</RootNamespace>
+    <!-- Games started from the Godot editor use the Debug build. Without optimisation its presentation, HUD, fog of war,
+         effects and computer players cost about 30 % more frame time (docs/ROADMAP.md, "Performance"); results are
+         identical (same state hashes). Breakpoints still work, but some locals may show as optimised away; set this to
+         false while stepping through game code. -->
+    <Optimize>true</Optimize>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Engine-agnostic readers for the original game data (WD/TEX/MSH/LND/...). -->
+    <ProjectReference Include="../src/Earth2150.Formats/Earth2150.Formats.csproj" />
+    <!-- Deterministic simulation (no Godot dependency). -->
+    <ProjectReference Include="../src/Earth2150.Simulation/Earth2150.Simulation.csproj" />
+    <!-- Original mission/campaign scripts (.eco) on top of the simulation (brings Earth2150.Scripting). -->
+    <ProjectReference Include="../src/Earth2150.Mission/Earth2150.Mission.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Runs the original mission/campaign scripts (*.eco, via Earth2150.Scripting) against the deterministic simulation:
+    goals, briefings, timers, triggers, spawns. No Godot; presentation consumes MissionRuntime's events.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Earth2150.Mission</RootNamespace>
+    <!-- Runs every tick next to the simulation: JIT-optimised in Debug (editor) runs too, as the simulation is. -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Earth2150.Formats/Earth2150.Formats.csproj" />
+    <ProjectReference Include="../Earth2150.Simulation/Earth2150.Simulation.csproj" />
+    <ProjectReference Include="../Earth2150.Scripting/Earth2150.Scripting.csproj" />
+  </ItemGroup>
+
+</Project>

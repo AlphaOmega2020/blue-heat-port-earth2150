@@ -1,0 +1,1096 @@
+using Earth2150.Audio;
+using Earth2150.Controls;
+using Earth2150.Core;
+using Earth2150.Formats.Lnd;
+using Earth2150.Formats.Par;
+using Earth2150.Simulation;
+using Earth2150.Simulation.Units;
+using Earth2150.UI.Designer;
+using Earth2150.World;
+using Godot;
+
+namespace Earth2150.UI;
+
+/// <summary>The local player's current selection, split by what the units can do.</summary>
+public sealed class HudSelection
+{
+    public List<Unit> Units { get; } = [];
+    public List<Unit> Mobile { get; } = [];
+    public List<Unit> Armed { get; } = [];
+    public List<Unit> Harvesters { get; } = [];
+    /// <summary>Builders (ED/UCS) and LC bases that deliver buildings.</summary>
+    public List<Unit> Constructors { get; } = [];
+    public List<Unit> Factories { get; } = [];
+    public List<Unit> ResearchCenters { get; } = [];
+    /// <summary>Repair units (RepTure), supply transporters and units with ammunition weapons (GameHud.Support.cs).</summary>
+    public List<Unit> Repairers { get; } = [];
+    public List<Unit> Suppliers { get; } = [];
+    public List<Unit> AmmoUnits { get; } = [];
+    public Unit? Primary => Units.Count > 0 ? Units[0] : null;
+}
+
+public enum HudMode
+{
+    None,
+    Place,
+    Attack,
+    Rally,
+    /// <summary>Wall or bridge line placement (see GameHud.Works.cs).</summary>
+    Line,
+    /// <summary>Repair target: click a damaged own unit or building (see GameHud.Support.cs).</summary>
+    Repair,
+}
+
+/// <summary>
+/// In-game command HUD: selection panel (bottom centre), command card (left of the minimap), production / build /
+/// research tray (above the command card and minimap), building placement, attack and rally targeting, rally flags,
+/// floating credits and toasts. Created by Main.SetupGameplay with everything it needs; owns its own child controls.
+/// <para>
+/// Hotkeys are rebindable physical keys (Controls.KeyActions; defaults in brackets, US positions): stop [Z], attack [X],
+/// harvest [C], build menu [B], rally point [V], Esc cancel; tray items [T Y I O P J K L N M], next tab [Tab]. Placement:
+/// rotate [R] or Shift+wheel, left click places (Shift keeps placing), right click / Esc cancels. The designer key [G]
+/// opens the unit designer (Konstruktionszentrum) while a factory is selected; it or Esc closes it. Labels show the
+/// current binding on the user's layout; the HUD rebuilds when bindings change.
+/// </para>
+/// Debug: "--hud-demo=select|multi|production|production-wait|build|place|place-blocked|research|rally|feedback|designer|
+/// designer-unit|combat" sets up a state for hidden screenshot runs; "--hud-player=N" switches the local player for it.
+/// "combat" follows a unit under shield, laser or ion fire (GameHud.Combat.cs).
+/// "--hud-demo=designer-check" (headless) runs <see cref="UnitDesigner.SelfTest"/> and quits.
+/// </summary>
+public partial class GameHud : Control
+{
+    public SimWorld World { get; set; } = null!;
+    public SimulationView View { get; set; } = null!;
+    public SelectionController Selection { get; set; } = null!;
+    public Camera.RtsCamera Camera { get; set; } = null!;
+    public int Player { get; set; }
+    public TerrainGrid Terrain { get; set; } = null!;
+    /// <summary>Ground point under a screen position (terrain ray cast), or null.</summary>
+    public Func<Vector2, Vector3?> PickGround { get; set; } = _ => null;
+
+    /// <summary>Current physical keys of the tray tiles (rebindable, see Controls.KeyActions.Tray).</summary>
+    public static Key[] TrayKeys => Enumerable.Range(0, KeyActions.TrayCount).Select(i => InputBindings.PrimaryKey(KeyActions.Tray(i))).ToArray();
+    // Current physical keys (rebindable; the QA driver presses these).
+    public static Key StopKey => InputBindings.PrimaryKey(KeyActions.Stop);
+    public static Key AttackKey => InputBindings.PrimaryKey(KeyActions.Attack);
+    public static Key HarvestKey => InputBindings.PrimaryKey(KeyActions.Harvest);
+    public static Key BuildKey => InputBindings.PrimaryKey(KeyActions.Build);
+    public static Key RallyKey => InputBindings.PrimaryKey(KeyActions.Rally);
+    public static Key DesignerKey => InputBindings.PrimaryKey(KeyActions.Designer);
+
+    private Control _root = null!;
+    private HudSelectionPanel _selectionPanel = null!;
+    private HudCommandCard _commandCard = null!;
+    private HudTray _tray = null!;
+    private HudToasts _toasts = null!;
+    private PanelContainer _hint = null!;
+    private Label _hintLabel = null!;
+    private Node3D _worldRoot = null!;
+    private PlacementGhost _ghost = null!;
+    private RallyMarkers _rally = null!;
+    private UnitDesigner _designer = null!;
+    private readonly DesignerState _designerState = new();
+    private Vector2 _laidOutFor;
+    private string _selectionKey = "";
+
+    public PortraitCache Portraits { get; private set; } = null!;
+    public HudSelection Current { get; private set; } = new();
+    public HudMode Mode { get; private set; }
+    public ParFaction Faction { get; private set; } = ParFaction.ED;
+    /// <summary>Build menu opened with B for a mixed selection (builder-only selections show it automatically).</summary>
+    public bool BuildMenuRequested { get; set; }
+    public PlacementGhost Ghost => _ghost;
+
+    // ------------------------------------------------------------------ setup
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+
+        var demoPlayer = Arg("hud-player");
+        if (int.TryParse(demoPlayer, out var forced))
+        {
+            Player = forced;
+            Selection.Player = forced;
+            if (GetParent()?.GetNodeOrNull<ResourceBar>("ResourceBar") is { } bar)
+                bar.Player = forced;
+        }
+
+        Faction = DetectFaction();
+        HudStyle.SetFaction(Faction);
+        SetupCursor();
+
+        Portraits = new PortraitCache { Name = "Portraits" };
+        AddChild(Portraits);
+
+        _worldRoot = new Node3D { Name = "HudWorld" };
+        View.AddChild(_worldRoot);
+        _ghost = new PlacementGhost { Name = "PlacementGhost", World = World, Terrain = Terrain, Height = View.HeightSampler };
+        _worldRoot.AddChild(_ghost);
+        _rally = new RallyMarkers { Name = "RallyMarkers", World = World, Height = View.HeightSampler, Color = HudStyle.Accent.Lightened(0.2f) };
+        _worldRoot.AddChild(_rally);
+        SetupWorks();
+
+        Selection.ModalInput = OnModalInput;
+        Selection.SelectionChanged += OnSelectionChanged;
+        View.TickEvents += OnTickEvents;
+        InputBindings.Changed += OnBindingsChanged;
+        UiText.Changed += OnBindingsChanged; // "Sprache der Oberfläche" changed in the pause menu: rebuild the panels
+
+        Build();
+        if (Arg("hud-demo") is { Length: > 0 } demo)
+            Callable.From(() => RunDemo(demo)).CallDeferred();
+    }
+
+    public override void _ExitTree()
+    {
+        RestoreSuspendedKeys();
+        InputBindings.Changed -= OnBindingsChanged;
+        UiText.Changed -= OnBindingsChanged;
+        if (View != null)
+            View.TickEvents -= OnTickEvents;
+        if (Selection != null)
+        {
+            Selection.SelectionChanged -= OnSelectionChanged;
+            Selection.ModalInput = null;
+        }
+
+        Input.SetDefaultCursorShape();
+        TeardownCursor();
+        TeardownWorks();
+    }
+
+    /// <summary>Rebinding or a new UI language (options in the pause menu): rebuild the panels so key labels and texts follow.</summary>
+    private void OnBindingsChanged()
+    {
+        _laidOutFor = default;
+        if (Mode != HudMode.None)
+            UpdateHint();
+    }
+
+    /// <summary>(Re)creates all panels for the current resolution.</summary>
+    private void Build()
+    {
+        var designerOpen = DesignerOpen;
+        _root?.QueueFree();
+        _laidOutFor = GetViewportRect().Size;
+        HudStyle.SetScale(_laidOutFor);
+
+        _root = new Control { Name = "Root", MouseFilter = MouseFilterEnum.Ignore, Theme = HudStyle.CreateTheme() };
+        _root.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(_root);
+
+        _selectionPanel = new HudSelectionPanel { Name = "SelectionPanel", Hud = this };
+        _commandCard = new HudCommandCard { Name = "CommandCard", Hud = this };
+        _tray = new HudTray { Name = "Tray", Hud = this };
+        _toasts = new HudToasts { Name = "Toasts" };
+        _root.AddChild(_selectionPanel);
+        _root.AddChild(_commandCard);
+        _root.AddChild(_tray);
+        _designer = new UnitDesigner { Name = "Designer", Hud = this, State = _designerState, Visible = false };
+        _root.AddChild(_designer);
+        if (designerOpen)
+        {
+            _designer.Visible = true;
+            _designer.Refresh();
+        }
+
+        _root.AddChild(_toasts);
+
+        _hint = new PanelContainer { Name = "ModeHint", MouseFilter = MouseFilterEnum.Ignore, Visible = false };
+        _hint.AddThemeStyleboxOverride("panel", HudStyle.Box(new Color(0.02f, 0.025f, 0.03f, 0.85f), HudStyle.Accent with { A = 0.6f }, 1, 4, 6));
+        _hintLabel = HudStyle.Label("", 14, HudStyle.Text, HudStyle.Medium);
+        _hint.AddChild(_hintLabel);
+        _root.AddChild(_hint);
+        _selectionKey = "";
+        UpdateHint();
+    }
+
+    private void UpdateHint()
+    {
+        _hintLabel.Text = Mode switch
+        {
+            HudMode.Place => UiText.F("{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   " +
+                             "{2}Shift+Mausrad: drehen   ·   Rechtsklick / Esc: abbrechen", _ghost.Design?.Name, HudStyle.Number(_ghost.Design?.Stats.Cost ?? 0), RotateHint()),
+            HudMode.Attack => UiText.L("Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Rally => UiText.L("Linksklick: Zielort setzen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Repair => UiText.L("Linksklick auf eigene Einheit oder Gebäude: reparieren   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Line => _lineHint,
+            _ => "",
+        };
+        _hint.Visible = Mode != HudMode.None;
+    }
+
+    private static string RotateHint() => InputBindings.Label(KeyActions.PlaceRotate) is { Length: > 0 } key ? $"{key} / " : "";
+
+    private ParFaction DetectFaction()
+    {
+        var factions = World.Units.Where(u => u.Owner == Player).Select(u => HudCatalog.FactionOf(u.TypeId)).ToList();
+        return factions.Count == 0 ? ParFaction.ED : factions.GroupBy(f => f).OrderByDescending(g => g.Count()).First().Key;
+    }
+
+    private static string? Arg(string name)
+    {
+        foreach (var arg in OS.GetCmdlineUserArgs())
+        {
+            var trimmed = arg.TrimStart('-');
+            if (trimmed.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
+                return trimmed[(name.Length + 1)..];
+            if (trimmed.Equals(name, StringComparison.OrdinalIgnoreCase))
+                return "";
+        }
+
+        return null;
+    }
+
+    // ------------------------------------------------------------------ frame update
+
+    public override void _Process(double delta)
+    {
+        if (World == null)
+            return;
+        if (GetViewportRect().Size != _laidOutFor)
+            Build();
+
+        Current = ReadSelection();
+        var key = string.Join(",", Current.Units.Select(u => u.Id));
+        if (key != _selectionKey)
+        {
+            _selectionKey = key;
+            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair || (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()))
+                CancelMode();
+        }
+
+        _selectionPanel.Refresh(Current);
+        _commandCard.Refresh(Current);
+        _tray.Refresh(Current);
+        _rally.Show(Current.Factories.Select(f => f.Id));
+        UpdateMode();
+        Layout();
+    }
+
+    private HudSelection ReadSelection()
+    {
+        var s = new HudSelection();
+        foreach (var id in Selection.SelectedIds.OrderBy(id => id))
+        {
+            if (World.Find(id) is not { IsAlive: true } unit || unit.Owner != Player)
+                continue;
+            s.Units.Add(unit);
+            if (!unit.IsStructure && unit.Stats.TransportCapacity == 0) // the campaign's transporter has its own commands (the bar under the Earth)
+                s.Mobile.Add(unit);
+            if (!unit.IsStructure && unit.Weapons.Count > 0)
+                s.Armed.Add(unit);
+            if (unit.Stats.Harvest != null)
+                s.Harvesters.Add(unit);
+            if (HudCatalog.CanConstruct(unit))
+                s.Constructors.Add(unit);
+            if (HudCatalog.IsFactory(unit))
+                s.Factories.Add(unit);
+            if (HudCatalog.IsResearchCenter(unit))
+                s.ResearchCenters.Add(unit);
+            ClassifySupport(s, unit);
+        }
+
+        // Primary: buildings that offer a panel first, then the most common type.
+        s.Units.Sort((a, b) => Rank(a).CompareTo(Rank(b)) is var c && c != 0 ? c : a.Id.CompareTo(b.Id));
+        return s;
+
+        static int Rank(Unit u) => HudCatalog.IsFactory(u) ? 0 : HudCatalog.IsResearchCenter(u) ? 1 : HudCatalog.CanConstruct(u) ? 2 : 3;
+    }
+
+    private void OnSelectionChanged()
+    {
+        BuildMenuRequested = false;
+        if (Mode == HudMode.Place && !ConstructorsAvailable())
+            CancelMode();
+    }
+
+    private void Layout()
+    {
+        var vp = GetViewportRect().Size;
+        var margin = 16f;
+        var gap = HudStyle.Pxf(10);
+        var minimap = GetParent()?.GetNodeOrNull<Control>("Minimap") is { } map && map.Visible
+            ? map.GetGlobalRect()
+            : new Rect2(vp.X - 280, vp.Y - 280, 264, 264);
+
+        var card = _commandCard.GetCombinedMinimumSize();
+        var cardRect = new Rect2(minimap.Position.X - gap - card.X, vp.Y - margin - card.Y, card);
+        _commandCard.Position = cardRect.Position;
+        _commandCard.Size = cardRect.Size;
+
+        var panelSize = new Vector2(HudStyle.Pxf(640), HudStyle.Pxf(184));
+        var panelX = Mathf.Min((vp.X - panelSize.X) / 2, cardRect.Position.X - gap - panelSize.X);
+        _selectionPanel.Position = new Vector2(Mathf.Max(margin, panelX), vp.Y - margin - panelSize.Y);
+        _selectionPanel.Size = panelSize;
+
+        var trayRight = vp.X - margin;
+        var trayBottom = Mathf.Min(minimap.Position.Y, cardRect.Position.Y) - gap;
+        var trayWidth = trayRight - cardRect.Position.X;
+        _tray.LayoutIn(new Rect2(cardRect.Position.X, HudStyle.Pxf(70), trayWidth, trayBottom - HudStyle.Pxf(70)));
+
+        if (_designer.Visible)
+        {
+            // Unit designer: centred left of the command card, between the resource bar and the selection panel.
+            var top = HudStyle.Pxf(60);
+            var bottom = (_selectionPanel.Visible ? _selectionPanel.Position.Y : vp.Y - margin) - gap;
+            var area = new Rect2(margin, top, Mathf.Max(cardRect.Position.X - gap - margin, 100), Mathf.Max(bottom - top, 100));
+            var min = _designer.GetCombinedMinimumSize();
+            var size = new Vector2(Mathf.Min(min.X, area.Size.X), Mathf.Min(Mathf.Max(min.Y, HudStyle.Pxf(660)), area.Size.Y));
+            _designer.Size = size;
+            _designer.Position = (area.Position + (area.Size - size) / 2).Floor();
+        }
+
+        // Below the two lines of the F1 help (Main, y 40-85 px), which the centred toasts would otherwise cover.
+        _toasts.Position = new Vector2(vp.X / 2 - HudStyle.Pxf(260), Mathf.Max(HudStyle.Pxf(52), 96));
+        _toasts.Size = new Vector2(HudStyle.Pxf(520), 0);
+
+        if (_hint.Visible)
+        {
+            var hintSize = _hint.GetCombinedMinimumSize();
+            _hint.Size = hintSize;
+            _hint.Position = new Vector2(_selectionPanel.Position.X + (panelSize.X - hintSize.X) / 2, _selectionPanel.Position.Y - hintSize.Y - gap);
+        }
+    }
+
+    // ------------------------------------------------------------------ commands (called by panels and hotkeys)
+
+    public void PlayClick() => AudioService.Instance?.PlayUi(Faction switch
+    {
+        ParFaction.UCS => "ButtonUCS",
+        ParFaction.LC => "ButtonLC",
+        _ => "ButtonED",
+    });
+
+    public void Stop()
+    {
+        if (Current.Mobile.Count == 0)
+            return;
+        Selection.IssueOrder(new StopCommand(Player, Current.Mobile.Select(u => u.Id).ToList()));
+        PlayClick();
+    }
+
+    public void Harvest()
+    {
+        if (Current.Harvesters.Count == 0)
+            return;
+        Selection.IssueOrder(new HarvestCommand(Player, Current.Harvesters.Select(u => u.Id).ToList()));
+        PlayClick();
+    }
+
+    public void ToggleBuildMenu()
+    {
+        if (Current.Constructors.Count == 0)
+            return;
+        BuildMenuRequested = !BuildMenuRequested;
+        PlayClick();
+    }
+
+    public void BeginAttack()
+    {
+        if (Current.Armed.Count == 0)
+            return;
+        EnterMode(HudMode.Attack);
+    }
+
+    public void BeginRally()
+    {
+        if (Current.Factories.Count == 0)
+            return;
+        EnterMode(HudMode.Rally);
+    }
+
+    /// <summary>Queues a design in the selected factory with the shortest queue that offers it (Shift: five).</summary>
+    public void Produce(UnitDesign design, bool five)
+    {
+        if (!World.MeetsRequirements(Player, design.Stats.RequiredResearch))
+        {
+            Toast(UiText.F("Forschung erforderlich: {0}", string.Join(", ", HudCatalog.MissingResearch(World, Player, design.Stats.RequiredResearch))), HudStyle.Warn);
+            return;
+        }
+
+        var factories = Current.Factories.Where(f => HudCatalog.DesignsFor(World, f).Any(d => d.Blueprint == design.Blueprint)).ToList();
+        if (factories.Count == 0)
+            return;
+        for (var i = 0; i < (five ? 5 : 1); i++)
+        {
+            var factory = factories.OrderBy(f => f.ProductionQueue.Count + PendingQueue(f.Id)).First();
+            if (factory.ProductionQueue.Count + PendingQueue(factory.Id) >= 20)
+            {
+                Toast(UiText.L("Warteschlange voll"), HudStyle.Warn);
+                break;
+            }
+
+            World.Issue(new ProduceCommand(Player, factory.Id, design.Blueprint));
+            _pendingQueued[factory.Id] = PendingQueue(factory.Id) + 1;
+        }
+
+        PlayClick();
+    }
+
+    /// <summary>
+    /// Cancels the most recently queued item of this design (refunded if it was the paid item in production);
+    /// without a design, the last item of the first busy factory.
+    /// </summary>
+    public void CancelProduction(UnitDesign? design)
+    {
+        foreach (var factory in Current.Factories)
+        {
+            var queue = factory.ProductionQueue;
+            var index = design == null ? queue.Count - 1 : LastIndexOf(queue, design.Blueprint);
+            if (index < 0)
+                continue;
+            World.Issue(new CancelProductionCommand(Player, factory.Id, index));
+            PlayClick();
+            return;
+        }
+    }
+
+    private static int LastIndexOf(IReadOnlyList<string> queue, string blueprint)
+    {
+        for (var i = queue.Count - 1; i >= 0; i--)
+        {
+            if (queue[i] == blueprint)
+                return i;
+        }
+
+        return -1;
+    }
+
+    // Commands are applied on the next tick; count what we issued this frame so Shift+click spreads across factories.
+    private readonly Dictionary<int, int> _pendingQueued = new();
+    private int PendingQueue(int factoryId) => _pendingQueued.GetValueOrDefault(factoryId);
+
+    public void Research(ResearchTopic topic)
+    {
+        var state = World.Player(Player).Research;
+        if (state.Has(topic.Id) || state.Queue.Contains(topic.Id))
+            return;
+        var missing = topic.Def.Requires.Where(r => !state.Has(r) && !state.Queue.Contains(r)).ToList();
+        if (missing.Count > 0)
+        {
+            Toast(UiText.F("Voraussetzung fehlt: {0}", string.Join(", ", HudCatalog.MissingResearch(World, Player, missing))), HudStyle.Warn);
+            return;
+        }
+
+        World.Issue(new ResearchCommand(Player, topic.Id));
+        PlayClick();
+    }
+
+    public void CancelResearch()
+    {
+        if (World.Player(Player).Research.Queue.Count == 0)
+            return;
+        World.Issue(new CancelResearchCommand(Player));
+        PlayClick();
+    }
+
+    /// <summary>Starts placing a building (ED/UCS: the selected builders work on it; LC: it assembles itself).</summary>
+    public void BeginPlacement(BuildingDesign design)
+    {
+        if (!OnSurfaceView())
+            return;
+        if (!World.MeetsRequirements(Player, design.Stats.RequiredResearch))
+        {
+            Toast(UiText.F("Forschung erforderlich: {0}", string.Join(", ", HudCatalog.MissingResearch(World, Player, design.Stats.RequiredResearch))), HudStyle.Warn);
+            return;
+        }
+
+        if (Current.Constructors.Count == 0)
+            return;
+        EnterMode(HudMode.Place);
+        _ghost.Begin(design, Player);
+        UpdateHint();
+        UpdateGhostFromMouse();
+        PlayClick();
+    }
+
+    private bool ConstructorsAvailable() => Current.Constructors.Count > 0;
+
+    // ------------------------------------------------------------------ unit designer
+
+    public bool DesignerOpen => _designer is { Visible: true };
+
+    /// <summary>Opens the Konstruktionszentrum for the selected factory's faction (shipyards start on the water tab).</summary>
+    public void OpenDesigner()
+    {
+        var factory = Current.Factories.FirstOrDefault();
+        var faction = factory != null ? HudCatalog.FactionOf(factory.TypeId) : Faction;
+        var tab = factory != null && HudCatalog.BuildingType(factory.TypeId) == "WaterBase" ? DesignGroup.Water : DesignGroup.Land;
+        CancelMode(silent: true);
+        _designer.Visible = true;
+        _designer.Open(faction, tab);
+        PlayClick();
+    }
+
+    public void CloseDesigner()
+    {
+        if (!DesignerOpen)
+            return;
+        _designer.Visible = false;
+        PlayClick();
+    }
+
+    public void ToggleDesigner()
+    {
+        if (DesignerOpen)
+            CloseDesigner();
+        else
+            OpenDesigner();
+    }
+
+    // ------------------------------------------------------------------ modes
+
+    private void EnterMode(HudMode mode)
+    {
+        if (Mode != HudMode.None)
+            CancelMode(silent: true);
+        Mode = mode;
+        Input.SetDefaultCursorShape(Input.CursorShape.Cross);
+        if (mode == HudMode.Place)
+            SuspendCameraKeys();
+        UpdateHint();
+        PlayClick();
+    }
+
+    public void CancelMode(bool silent = false)
+    {
+        if (Mode == HudMode.None)
+            return;
+        if (Mode == HudMode.Place)
+            _ghost.End();
+        if (Mode == HudMode.Line)
+            EndLine();
+        Mode = HudMode.None;
+        RestoreSuspendedKeys();
+        Input.SetDefaultCursorShape();
+        UpdateHint();
+    }
+
+    private void UpdateMode()
+    {
+        if (Mode == HudMode.Place && !RunFlags.Capture)
+            UpdateGhostFromMouse();
+        if (Mode == HudMode.Line)
+            UpdateLine();
+    }
+
+    private void UpdateGhostFromMouse()
+    {
+        if (RunFlags.Capture)
+            return;
+        if (PickGround(GetViewport().GetMousePosition()) is { } point)
+            _ghost.MoveTo(Mathf.FloorToInt(point.X), Mathf.FloorToInt(point.Z));
+    }
+
+    /// <summary>Mouse/keys while a mode is active (called by SelectionController before its own handling).</summary>
+    private bool OnModalInput(InputEvent @event)
+    {
+        if (Mode == HudMode.None || RunFlags.IgnoreInput)
+            return false;
+        if (Mode == HudMode.Line && OnLineInput(@event))
+            return true;
+
+        switch (@event)
+        {
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } left:
+                Confirm(left.Position, left.ShiftPressed);
+                return true;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right, Pressed: false }:
+                return true;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }:
+                CancelMode();
+                return true;
+            case InputEventMouseButton { Pressed: true, ShiftPressed: true } wheel when Mode == HudMode.Place &&
+                wheel.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown or MouseButton.WheelLeft or MouseButton.WheelRight:
+                _ghost.Rotate(wheel.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelLeft ? -1 : 1);
+                return true;
+            case InputEventKey { Pressed: true, Echo: false } key when key.PhysicalKeycode == Key.Escape:
+                CancelMode();
+                return true;
+            case InputEventKey { Pressed: true } key when Mode == HudMode.Place && InputBindings.Is(KeyActions.PlaceRotate, key):
+                if (!key.Echo)
+                    _ghost.Rotate(key.ShiftPressed ? -1 : 1);
+                return true;
+        }
+
+        return false;
+    }
+
+    private void Confirm(Vector2 screen, bool keep)
+    {
+        switch (Mode)
+        {
+            case HudMode.Place:
+                if (PickGround(screen) is { } point)
+                    _ghost.MoveTo(Mathf.FloorToInt(point.X), Mathf.FloorToInt(point.Z));
+                if (PlaceBuilding() && !keep)
+                    CancelMode();
+                break;
+
+            case HudMode.Attack:
+                if (Selection.UnitAtScreen(screen, enemies: true) is { } enemy)
+                {
+                    Selection.IssueOrder(new AttackCommand(Player, Current.Armed.Select(u => u.Id).ToList(), enemy.Unit.Id));
+                    MoveMarker.Spawn(View, enemy.GlobalPosition, new Color(1f, 0.3f, 0.25f));
+                }
+                else if (PickGround(screen) is { } ground)
+                {
+                    // Attack-move: engage enemies met on the way, then continue to the destination.
+                    Selection.IssueOrder(new AttackMoveCommand(Player, Current.Armed.Select(u => u.Id).ToList(), Mathf.FloorToInt(ground.X), Mathf.FloorToInt(ground.Z),
+                        LayerView.ActiveLayer));
+                    MoveMarker.Spawn(View, ground, new Color(1f, 0.45f, 0.3f));
+                }
+
+                if (!keep)
+                    CancelMode();
+                break;
+
+            case HudMode.Repair:
+                ConfirmRepair(screen, keep);
+                break;
+
+            case HudMode.Rally:
+                if (PickGround(screen) is { } cell)
+                {
+                    SetRally(Mathf.FloorToInt(cell.X), Mathf.FloorToInt(cell.Z));
+                    MoveMarker.Spawn(View, cell, HudStyle.Accent);
+                }
+
+                CancelMode();
+                break;
+        }
+    }
+
+    public void SetRally(int x, int y)
+    {
+        foreach (var factory in Current.Factories)
+            World.Issue(new SetRallyPointCommand(Player, factory.Id, x, y));
+    }
+
+    /// <summary>Issues the BuildCommand for the ghost's site; false (with a toast) when it can't be placed.</summary>
+    private bool PlaceBuilding()
+    {
+        if (_ghost.Design is not { } design || !_ghost.HasPosition)
+            return false;
+        if (!_ghost.Valid)
+        {
+            Toast(UiText.L("Bauplatz blockiert"), HudStyle.Bad);
+            return false;
+        }
+
+        if (World.Player(Player).Money < design.Stats.Cost)
+        {
+            Toast(UiText.L("Nicht genug Credits"), HudStyle.Bad);
+            return false;
+        }
+
+        var builders = Current.Constructors.Where(u => u.Stats.CanBuild).Select(u => u.Id).ToList();
+        Selection.IssueOrder(new BuildCommand(Player, builders, design.Blueprint, _ghost.Anchor.X, _ghost.Anchor.Y,
+            LevelLoader.SimHeading(_ghost.MisHeading), _ghost.Footprint.ToList()));
+        MoveMarker.Spawn(View, new Vector3(_ghost.Anchor.X + 0.5f, View.HeightSampler(_ghost.Anchor.X + 0.5f, _ghost.Anchor.Y + 0.5f), _ghost.Anchor.Y + 0.5f), HudStyle.Accent);
+        PlayClick();
+        return true;
+    }
+
+    /// <summary>Temporarily takes the building-rotation key away from the camera actions (default R = tilt) while placing.</summary>
+    private void SuspendCameraKeys() =>
+        InputBindings.Suspend(this, key => InputBindings.Map.Chords(KeyActions.PlaceRotate).Any(c => c.Key == key));
+
+    private void RestoreSuspendedKeys() => InputBindings.Resume(this);
+
+    // ------------------------------------------------------------------ hotkeys
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (RunFlags.IgnoreInput || World == null || @event is not InputEventKey { Pressed: true, Echo: false } key)
+            return;
+
+        // Rebindable keys (Controls.KeyActions); Esc is fixed.
+        var escape = key.PhysicalKeycode == Key.Escape && !key.CtrlPressed && !key.AltPressed;
+        var handled = true;
+        if (escape && Mode != HudMode.None)
+            CancelMode();
+        else if (escape && BuildMenuRequested)
+            BuildMenuRequested = false;
+        else if (Current.Mobile.Count > 0 && InputBindings.Is(KeyActions.Stop, key))
+            Stop();
+        else if (Current.Armed.Count > 0 && InputBindings.Is(KeyActions.Attack, key))
+            BeginAttack();
+        else if (Current.Harvesters.Count > 0 && InputBindings.Is(KeyActions.Harvest, key))
+            Harvest();
+        else if (Current.Constructors.Count > 0 && InputBindings.Is(KeyActions.Build, key))
+            ToggleBuildMenu();
+        else if (Current.Factories.Count > 0 && InputBindings.Is(KeyActions.Rally, key))
+            BeginRally();
+        else if (HandleSupportKey(key))
+        {
+            // repair / supply commands (GameHud.Support.cs)
+        }
+        else if (InputBindings.Is(KeyActions.Wall, key) && WallBlueprintFor(Current) != null)
+            BeginWall();
+        else if (InputBindings.Is(KeyActions.Bridge, key) && BridgeFor(Current) != null)
+            BeginBridge();
+        else if (InputBindings.Is(KeyActions.Terraform, key) && CanTerraform(Current))
+            BeginTerraform();
+        else if ((Current.Factories.Count > 0 || DesignerOpen) && InputBindings.Is(KeyActions.Designer, key))
+            ToggleDesigner();
+        else if (_tray.Visible && InputBindings.Is(KeyActions.TrayNextTab, key))
+            _tray.NextTab(key.ShiftPressed ? -1 : 1);
+        else
+            handled = _tray.Visible && _tray.ActivateHotkey(key);
+
+        if (handled)
+            GetViewport().SetInputAsHandled();
+    }
+
+    // ------------------------------------------------------------------ simulation feedback
+
+    private void OnTickEvents(IReadOnlyList<SimEvent> events)
+    {
+        _pendingQueued.Clear();
+        foreach (var e in events)
+        {
+            switch (e)
+            {
+                case CreditsEarned credits when credits.Owner == Player && World.Find(credits.StructureId) is { } refinery:
+                    FloatingText.Spawn(_worldRoot, View.ToWorld(refinery.Position, 2.2f), $"+{credits.Amount}", HudStyle.Credits);
+                    break;
+                case CommandRejected rejected when rejected.Player == Player:
+                    Toast(RejectionText(rejected.Reason), HudStyle.Bad);
+                    break;
+                case UnitRepaired or UnitResupplied:
+                    ShowSupportEvent(e); // GameHud.Support.cs
+                    break;
+                case ConstructionCompleted done when World.Find(done.StructureId) is { } building && building.Owner == Player &&
+                                                     building.Stats.Works is not (WorksKind.Wall or WorksKind.Bridge): // no toast per wall segment
+                {
+                    var text = UiText.F("Fertiggestellt: {0}", HudCatalog.DisplayName(building.TypeId));
+                    Toast(text, HudStyle.Good);
+                    if (building.Stats.Works == WorksKind.None) // buildings, not trenches or levelled ground
+                        HudMessageLog.Record(HistoryKind.Note, text, World, View.ToWorld(building.Position), HistoryTone.Good);
+                    break;
+                }
+                case ResearchCompleted research when research.Player == Player && World.ResearchCatalog.TryGetValue(research.ResearchId, out var def):
+                {
+                    var text = UiText.F("Forschung abgeschlossen: {0}", HudCatalog.ResearchName(def.Name));
+                    Toast(text, HudStyle.Power);
+                    HudMessageLog.Record(HistoryKind.Note, text, World, null, HistoryTone.Power);
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>The simulation's rejection reasons in the UI language (the original has no such strings).</summary>
+    public static string RejectionText(string reason) => reason switch
+    {
+        "not enough credits" => UiText.L("Nicht genug Credits"),
+        "site blocked" => UiText.L("Bauplatz blockiert"),
+        "not a building" => UiText.L("Kein Gebäude"),
+        "research required" => UiText.L("Forschung erforderlich"),
+        "research not available" => UiText.L("Forschung nicht verfügbar"),
+        "building not allowed" => UiText.L("Bau nicht erlaubt"),
+        "bridge too short" => UiText.L("Brücke zu kurz"),
+        "bridge needs water" => UiText.L("Brücke muss Wasser überspannen"),
+        "not a wall" or "no bridge builder" or "no tunnel builder" or "no builder" => UiText.L("Keine Baueinheit dafür ausgewählt"),
+        "no terrain" => UiText.L("Hier ist kein passendes Gelände"),
+        "unit limit reached" => UiText.L("Einheitenlimit erreicht"),
+        "hard rock" => UiText.L("Harter Fels: Hier kann nicht gegraben werden"),
+        "tunnel not connected" => UiText.L("Der Tunnel muss an einen bestehenden Tunnel anschließen"),
+        "tunnel not reachable" => UiText.L("Tunnel nicht erreichbar"),
+        "keep the factory exit clear" => UiText.L("Die Ausfahrt der Fabrik muss frei bleiben"),
+        "exit blocked" => UiText.L("Ausfahrt blockiert"),
+        "would trap units" => UiText.L("Würde Einheiten einschließen"),
+        "would block a factory exit" => UiText.L("Würde die Ausfahrt einer Fabrik versperren"),
+        "shipyard needs water" or "shipyard needs a shore" => UiText.L("Die Werft muss am Ufer stehen"),
+        "dock must face the water" => UiText.L("Das Dock muss zum Wasser zeigen"),
+        "shipyard needs open water" => UiText.L("Die Werft braucht offenes Wasser"),
+        "shipyards build ships" => UiText.L("Werften bauen nur Schiffe"),
+        "ships need a shipyard" => UiText.L("Schiffe baut nur eine Werft"),
+        "no landing zone" => UiText.L("Hier gibt es keine Landezone"),
+        "no landing zone at the destination" => UiText.L("Am Ziel gibt es keine Landezone"),
+        "no other world" => UiText.L("Keine zweite Welt in diesem Spiel"),
+        "space port store empty" => UiText.L("Im Lager des Raumhafens sind keine Credits"),
+        "transporter empty" => UiText.L("Der Transporter ist leer"),
+        _ => reason,
+    };
+
+    public void Toast(string text, Color color) => _toasts.Show(text, color);
+
+    // ------------------------------------------------------------------ debug demo states (hidden capture runs)
+
+    private int _demoFrames;
+    private string _demo = "";
+
+    private void RunDemo(string demo)
+    {
+        _demo = demo;
+        var own = World.Units.Where(u => u.Owner == Player).ToList();
+        Unit? Pick(Func<Unit, bool> predicate) => own.FirstOrDefault(predicate);
+        void Focus(Unit unit, float distance = 26) => Camera.LookAtPoint(View.ToWorld(unit.Position) + new Vector3(4, 0, 3), distance);
+
+        switch (demo)
+        {
+            case "select":
+                if ((Pick(u => u.Stats.Harvest != null) ?? Pick(u => !u.IsStructure)) is { } unit)
+                {
+                    Selection.Select([unit.Id]);
+                    Focus(unit, 18);
+                }
+
+                break;
+            case "multi":
+                Selection.Select(own.Where(u => !u.IsStructure || u.Stats.Structure?.Role != StructureRole.None).Select(u => u.Id));
+                if (own.Count > 0)
+                    Focus(own[0], 34);
+                break;
+            case "production" or "production-wait" or "rally" or "tooltip":
+                if ((Pick(u => HudCatalog.IsFactory(u) && HudCatalog.BuildingType(u.TypeId) == "Factory") ?? Pick(HudCatalog.IsFactory)) is { } factory)
+                {
+                    if (demo == "production-wait")
+                        World.SetMoney(Player, 150);
+                    foreach (var r in HudCatalog.DesignsFor(World, factory).Take(4).SelectMany(d => d.Stats.RequiredResearch).Distinct())
+                        World.GrantResearch(Player, r);
+                    var designs = HudCatalog.DesignsFor(World, factory).Where(d => World.MeetsRequirements(Player, d.Stats.RequiredResearch)).Take(3).ToList();
+                    foreach (var d in designs.Concat(designs.Take(1)))
+                        World.Issue(new ProduceCommand(Player, factory.Id, d.Blueprint));
+                    var (fx, fy) = factory.Position.Cell;
+                    World.Issue(new SetRallyPointCommand(Player, factory.Id, fx + 7, fy + 6));
+                    Selection.Select([factory.Id]);
+                    Focus(factory, demo == "rally" ? 24 : 30);
+
+                }
+
+                break;
+            case "research":
+                if (Pick(HudCatalog.IsResearchCenter) is { } centre)
+                {
+                    Selection.Select([centre.Id]);
+                    Focus(centre);
+                }
+                else if ((Pick(u => u.Stats.CanBuild) ?? Pick(u => u.IsStructure)) is { } anchor &&
+                         HudCatalog.Buildings(Faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.ResearchCenter) is { } rc)
+                {
+                    // Demo only: the map has no research centre, so place a finished one next to the builder.
+                    var (x, y) = FindFreeSite(rc, anchor.Position.Cell.X + 3, anchor.Position.Cell.Y + 3);
+                    var site = World.SpawnStructure(rc.Blueprint, Player, (x, y), LevelLoader.SimHeading(128), rc.Stats,
+                        LevelLoader.FootprintCells(rc.Blueprint, x, y, 128));
+                    Callable.From(() =>
+                    {
+                        Selection.Select([site.Id]);
+                        Focus(site);
+                    }).CallDeferred();
+                }
+
+                var topics = HudCatalog.ResearchTopics(World, Faction).Where(t => World.CanResearch(Player, t.Id)).Take(3).ToList();
+                foreach (var t in topics)
+                    World.Issue(new ResearchCommand(Player, t.Id));
+                break;
+            case "build" or "place" or "place-blocked":
+                if ((Pick(u => u.Stats.CanBuild) ?? Pick(HudCatalog.IsLcConstructionBase)) is { } constructor)
+                {
+                    Selection.Select([constructor.Id]);
+                    BuildMenuRequested = true;
+                    Focus(constructor, 24);
+                }
+
+                break;
+            case "designer-check":
+                // Headless: every chassis/part/sub-part combination through the designer, then quit.
+                Callable.From(() =>
+                {
+                    GD.Print(_designer.SelfTest());
+                    GetTree().Quit();
+                }).CallDeferred();
+                break;
+            case "designer" or "designer-unit":
+                if ((Pick(u => HudCatalog.IsFactory(u) && HudCatalog.BuildingType(u.TypeId) == "Factory") ?? Pick(HudCatalog.IsFactory)) is { } yard)
+                {
+                    Selection.Select([yard.Id]);
+                    Focus(yard, 30);
+                    Callable.From(() => DesignerDemo(yard, produce: demo == "designer-unit")).CallDeferred();
+                }
+
+                break;
+            case "feedback":
+                if ((Pick(u => u.Stats.Structure?.Role is StructureRole.Refinery or StructureRole.MiningRefinery) ?? Pick(u => u.IsStructure)) is { } building)
+                {
+                    Focus(building, 22);
+                    Selection.Select([building.Id]);
+                }
+
+                break;
+            case "works-wall" or "works-bridge" or "works-fence" or "works-flatten" or "works-trench":
+                RunWorksDemo(demo);
+                break;
+            case "combat":
+                StartCombatDemo();
+                break;
+            case "repair" or "supply":
+                StartSupportDemo(demo);
+                break;
+        }
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_demo.Length == 0)
+            return;
+        _demoFrames++;
+        if (_demo.StartsWith("works-", StringComparison.Ordinal))
+            WorksDemoFrame();
+        var own = World.Units.Where(u => u.Owner == Player).ToList();
+        switch (_demo)
+        {
+            case "place" or "place-blocked" when _demoFrames == 5:
+            {
+                var design = HudCatalog.Buildings(Faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.PowerPlant) ?? HudCatalog.Buildings(Faction)[0];
+                BeginPlacement(design);
+                if (Current.Constructors.FirstOrDefault() is { } c)
+                {
+                    var (cx, cy) = c.Position.Cell;
+                    if (_demo == "place-blocked" && own.FirstOrDefault(u => u.IsStructure && u.Footprint.Count > 0) is { } blocker)
+                        _ghost.MoveTo(blocker.Position.Cell.X + 1, blocker.Position.Cell.Y);
+                    else
+                        _ghost.MoveTo(FindFreeSite(design, cx + 4, cy + 1).X, FindFreeSite(design, cx + 4, cy + 1).Y);
+                    Camera.LookAtPoint(new Vector3(_ghost.Anchor.X + 0.5f, 0, _ghost.Anchor.Y + 0.5f), 14);
+                }
+
+                break;
+            }
+            case "rally" when _demoFrames == 5:
+                BeginRally();
+                break;
+            case "tooltip" when _demoFrames == 20 && _tray.FirstTooltip() is { } content:
+            {
+                // Hover tooltips can't appear in capture runs (input is off): show one statically next to the tray.
+                var panel = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+                panel.AddThemeStyleboxOverride("panel", _root.Theme.GetStylebox("panel", "TooltipPanel"));
+                panel.AddChild(content);
+                _root.AddChild(panel);
+                panel.Size = panel.GetCombinedMinimumSize();
+                panel.Position = new Vector2(_tray.Position.X - panel.Size.X - HudStyle.Pxf(8), _tray.Position.Y);
+                break;
+            }
+            case "designer-unit" when _demoBlueprint != null && own.FirstOrDefault(u => u.TypeId == _demoBlueprint && !u.IsStructure) is { } produced:
+                // The custom unit left the factory: back to normal speed, select it and follow it.
+                Engine.TimeScale = 1;
+                _demoBlueprint = null;
+                _demoUnit = produced.Id;
+                Selection.Select([produced.Id]);
+                GD.Print($"Designer demo: produced {produced.TypeId} as unit {produced.Id} at tick {World.Tick}");
+                break;
+            case "designer-unit" when World.Find(_demoUnit) is { IsAlive: true } follow:
+                Camera.LookAtPoint(View.ToWorld(follow.Position), 4.5f);
+                break;
+            case "combat":
+                CombatDemoFrame(own);
+                break;
+            case "repair" or "supply":
+                SupportDemoFrame();
+                break;
+            case "feedback" when _demoFrames is 10 or 30:
+                if ((own.FirstOrDefault(u => u.Stats.Structure?.Role is StructureRole.Refinery or StructureRole.MiningRefinery) ?? own.FirstOrDefault(u => u.IsStructure)) is { } r)
+                    FloatingText.Spawn(_worldRoot, View.ToWorld(r.Position, 2.2f), "+200", HudStyle.Credits);
+                if (_demoFrames == 10)
+                {
+                    Toast(RejectionText("not enough credits"), HudStyle.Bad);
+                    Toast(UiText.F("Fertiggestellt: {0}", HudCatalog.DisplayName(own.FirstOrDefault(u => u.IsStructure)?.TypeId ?? "?")), HudStyle.Good);
+                }
+
+                break;
+        }
+    }
+
+    private string? _demoBlueprint;
+    private int _demoUnit = -1;
+
+    /// <summary>
+    /// Debug states for the unit designer. "designer": grants the research for the faction's richest objdef sample with a
+    /// sub-part (or "--designer-preset=BLUEPRINT"), saves one custom variant and opens the designer on it.
+    /// "designer-unit": saves a new light design (never written with --no-save), queues it in the factory and runs the
+    /// game at 6× until it rolls out.
+    /// </summary>
+    private void DesignerDemo(Unit factory, bool produce)
+    {
+        var faction = HudCatalog.FactionOf(factory.TypeId);
+        var rules = DesignStore.Rules;
+        foreach (var r in HudCatalog.DesignsFor(World, factory).Take(4).SelectMany(d => d.Stats.RequiredResearch).Distinct())
+            World.GrantResearch(Player, r);
+        void Grant(string blueprint)
+        {
+            // With the shield generators the chassis allows, so the designer shows the shield production fits and its price.
+            var stats = RulesAdapter.ForBlueprint(blueprint);
+            foreach (var r in stats.RequiredResearch.Concat(stats.ShieldOptions.SelectMany(s => s.RequiredResearch)))
+                World.GrantResearch(Player, r);
+        }
+
+        bool Researched(Formats.Par.ParEntity e) => World.MeetsRequirements(Player, e.RequiredResearch);
+
+        if (!produce)
+        {
+            var samples = HudCatalog.Designs(faction).Where(d => d.Group == DesignGroup.Land && rules.IsLegal(d.Blueprint)).ToList();
+            var preset = (Arg("designer-preset") is { Length: > 0 } forced && rules.IsLegal(forced) ? forced : null)
+                         ?? (samples.Where(d => d.Blueprint.Contains('@')).MaxBy(d => d.Stats.Cost) ?? samples.MaxBy(d => d.Stats.Cost))?.Blueprint;
+            if (preset == null)
+                return;
+            Grant(preset);
+            var design = DesignBlueprint.Parse(preset);
+            var chassis = rules.Rules.Get(design.Chassis);
+            var variant = rules.LineHeads(rules.PartsFor(chassis, 0)).Select(p => rules.Best(p, Researched))
+                .FirstOrDefault(p => rules.Line(p).All(e => e.Name != design.Mounts[0].Part) && p.Category == Formats.Par.ParCategory.Weapon);
+            if (variant != null)
+            {
+                var blueprint = $"{chassis.Name} # {string.Join(' ', DesignRules.SlotsOf(chassis).Select((_, i) => rules.PartsFor(chassis, i).Contains(variant) ? variant.Name : design.Mounts[0].ToString()))}";
+                Grant(blueprint);
+                if (rules.IsLegal(blueprint))
+                    DesignStore.Save(faction, UnitDesigner.SuggestName(faction, blueprint), blueprint);
+            }
+
+            OpenDesigner();
+            _designer.Load(preset);
+            return;
+        }
+
+        // A light chassis with its last weapon line: a combination the objdef samples do not have.
+        var light = rules.LineHeads(rules.Chassis(faction)).Where(c => RulesAdapter.ForBlueprint(c.Name).Movement != Simulation.Navigation.MovementClass.Air &&
+                                                                         RulesAdapter.ForBlueprint(c.Name).Movement != Simulation.Navigation.MovementClass.Naval)
+            .MinBy(c => c.Cost ?? 0);
+        var weapon = light == null ? null : rules.LineHeads(rules.PartsFor(light, 0)).LastOrDefault(p => p.Category == Formats.Par.ParCategory.Weapon);
+        if (light == null || weapon == null)
+            return;
+        var custom = $"{light.Name} # {weapon.Name}";
+        Grant(custom);
+        var saved = DesignStore.Save(faction, UnitDesigner.SuggestName(faction, custom), custom);
+        World.SetMoney(Player, Math.Max(World.Player(Player).Money, 20000));
+        World.Issue(new ProduceCommand(Player, factory.Id, custom));
+        var (fx, fy) = factory.Position.Cell;
+        World.Issue(new SetRallyPointCommand(Player, factory.Id, fx + 5, fy + 5));
+        _demoBlueprint = custom;
+        Engine.TimeScale = 6;
+        GD.Print($"Designer demo: queued '{saved.Name}' ({custom}), {RulesAdapter.ForBlueprint(custom).BuildTicks} ticks, legal={rules.IsLegal(custom)}");
+    }
+
+    private (int X, int Y) FindFreeSite(BuildingDesign design, int x0, int y0)
+    {
+        for (var r = 0; r < 12; r++)
+        {
+            for (var dy = -r; dy <= r; dy++)
+            {
+                for (var dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r)
+                        continue;
+                    var cells = LevelLoader.FootprintCells(design.Blueprint, x0 + dx, y0 + dy, _ghost.MisHeading);
+                    if (World.SiteProblem(design.Stats, cells, LevelLoader.SimHeading(_ghost.MisHeading)) == null)
+                        return (x0 + dx, y0 + dy);
+                }
+            }
+        }
+
+        return (x0, y0);
+    }
+}

@@ -1,0 +1,481 @@
+using Earth2150.Simulation;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Scripting;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.AI;
+
+/// <summary>
+/// Computer opponent for one player: a player controller that only reads <see cref="SimWorld"/> state and issues the
+/// same commands a human can (through <see cref="Issue"/>), so it works unchanged with lockstep networking and replays.
+/// Plain C# without Godot; <see cref="SkirmishAI"/> hosts it in the scene tree.
+/// <para>
+/// Every <see cref="AiProfile.ThinkInterval"/> ticks it takes a snapshot of the world and runs, in priority order:
+/// defence (own base, harvesters, allies' bases), scouting, scripted attack orders, economy (buildings, harvesters,
+/// selling when broke, walls), research, production and offence (waves, raids). At most
+/// <see cref="AiProfile.MaxCommandsPerThink"/> commands are issued per decision. Randomness (design variety) comes from
+/// a seeded <see cref="System.Random"/> and all iteration is in unit id order, so a given seed and world replay the same.
+/// </para>
+/// <para>Partial files:</para>
+/// <list type="bullet">
+/// <item><c>AiPlayer.Intel</c>: fog of war (what the player has seen, remembered enemy bases and armies), scouting,
+/// allies (their focus target, their base under attack), tunnel entrances.</item>
+/// <item><c>AiPlayer.Economy</c>/<c>Placement</c>: buildings, ore sites on explored fields not worked by allies,
+/// refineries, towers, wall lines across chokepoints, selling buildings when broke and unpowered.</item>
+/// <item><c>AiPlayer.Research</c>/<c>Production</c>: research goals, shields and ammunition; designs from the
+/// <see cref="FactionCatalog"/> (legal designer combinations, upgraded as research completes), chosen against the
+/// enemy's seen weapons (armour vs. energy weapons, anti-air when it flies).</item>
+/// <item><c>AiPlayer.Military</c>: defence, waves that gather before attacking and focus fire, retreat of damaged units
+/// and beaten waves, raids on the enemy economy and multi-pronged attacks (Hard), map search when no enemy is known.</item>
+/// <item><c>AiPlayer.Directives</c>: mission scripts' AI settings (features, points, attack orders, targets, limits).</item>
+/// <item><c>AiPlayer.Naval</c>: shipyard, a modest navy and coastal towers when a sea links our coast to the enemy;
+/// ships and shipyards stay out of the land army and the generic production.</item>
+/// </list>
+/// <para>
+/// Difficulty (<see cref="AiProfile"/>): Easy and Normal play by the fog of war only; Hard keeps limited omniscience (it
+/// knows where enemy buildings and ore are and how strong the enemy armies are, but reacts to and targets enemy units
+/// only in sight), reacts four times as fast as Easy and runs a bigger economy, waits for an edge before attacking,
+/// retreats earlier, raids and splits overwhelming attacks. The original's computer-player scripts configure it: in
+/// missions the one the mission loads (LoadScript, chosen by the campaign difficulty), in skirmish the level's
+/// <c>AIPlayers</c> script (<see cref="AttachScript"/>); their platoons, attack frequency and feature bits are followed
+/// (<c>AiPlayer.Directives</c>).
+/// </para>
+/// </summary>
+public sealed partial class AiPlayer
+{
+    public SimWorld World { get; }
+    public int Player { get; }
+    public FactionCatalog Catalog { get; }
+    /// <summary>Skill level; a mission's LoadScript can change it (see <see cref="ApplyScriptLevel"/>).</summary>
+    public AiDifficulty Difficulty { get; private set; }
+    public AiProfile Profile { get; private set; }
+
+    /// <summary>Players to fight; null = every other player (all owners except this one and the neutral owner).</summary>
+    public IReadOnlySet<int>? Opponents { get; set; }
+
+    /// <summary>Command sink; defaults to <see cref="SimWorld.Issue"/> (replace it to route commands through a network layer).</summary>
+    public Action<Command> Issue { get; set; }
+
+    /// <summary>Optional diagnostics sink (decisions, failures).</summary>
+    public Action<string>? Log { get; set; }
+
+    /// <summary>MIS heading (256 per turn, clockwise from north) used for new buildings.</summary>
+    public int BuildingHeading { get; set; } = 128;
+
+    /// <summary>True once the player owns nothing any more.</summary>
+    public bool Eliminated { get; private set; }
+
+    public AiCounters Counters { get; } = new();
+
+    private readonly Random _random;
+    private readonly AiMap _map;
+    private readonly Pathfinder _pathfinder;
+    private int _nextThinkTick;
+    private int _commandsLeft;
+    private int _lastMapRefresh = int.MinValue / 2;
+    private int _lastStructureCount = -1;
+    private (int X, int Y) _home;
+    private bool _homeKnown;
+    private int _homeRegion;
+
+    // ---- snapshot (rebuilt every decision)
+    private int _money;
+    private readonly List<Unit> _structures = [];
+    private readonly List<Unit> _factories = [];
+    private readonly List<Unit> _builders = [];
+    private readonly List<Unit> _harvesters = [];
+    private readonly List<Unit> _army = [];
+    private readonly List<Unit> _enemyStructures = [];
+    private readonly List<Unit> _enemyArmy = [];
+    private readonly List<Unit> _enemyOther = [];
+    private readonly HashSet<(int X, int Y)> _unitCells = [];
+    private readonly HashSet<(int X, int Y)> _keepClear = [];
+    private readonly HashSet<(int X, int Y)> _reserved = [];
+    private readonly Dictionary<int, int> _lastHp = [];
+    private readonly List<Unit> _damagedStructures = [];
+    private bool _enemyHasAir;
+
+    public AiPlayer(SimWorld world, int player, FactionCatalog catalog, AiDifficulty difficulty, int seed = 0)
+    {
+        World = world;
+        Player = player;
+        Catalog = catalog;
+        Difficulty = difficulty;
+        Profile = AiProfile.For(difficulty);
+        Issue = world.Issue;
+        _random = new Random(seed != 0 ? seed : AiProfile.SeedFor(world.Seed, player, difficulty));
+        _map = new AiMap(world);
+        _pathfinder = new Pathfinder(world.Nav);
+        // Spread the players' decisions over different ticks.
+        _nextThinkTick = world.Tick + player % Math.Max(Profile.ThinkInterval, 1);
+        _waveSize = Profile.FirstWaveSize;
+        DirectivesSource = DefaultDirectives;
+    }
+
+    /// <summary>
+    /// Call once per simulation tick (or more often); steps the own computer-player script (skirmish) and decides when
+    /// the think interval has elapsed.
+    /// </summary>
+    public void Update()
+    {
+        TickScript();
+        if (World.Tick < _nextThinkTick)
+            return;
+        _nextThinkTick = World.Tick + Profile.ThinkInterval;
+        Think();
+    }
+
+    private void Think()
+    {
+        ReadDirectives();
+        if (!Active)
+            return;
+        _commandsLeft = Profile.MaxCommandsPerThink;
+        Measure("snapshot", Snapshot);
+        if (_structures.Count == 0 && _army.Count == 0 && _builders.Count == 0 && _harvesters.Count == 0 && _navy.Count == 0)
+        {
+            if (!Eliminated)
+                Log?.Invoke($"P{Player} eliminated at tick {World.Tick}");
+            Eliminated = true;
+            return;
+        }
+
+        // Regions change with buildings (placed, destroyed): refresh then, but at most every 3 seconds (flood fills).
+        if (World.Tick - _lastMapRefresh >= 10 * SimWorld.TicksPerSecond ||
+            (_structures.Count != _lastStructureCount && World.Tick - _lastMapRefresh >= 3 * SimWorld.TicksPerSecond))
+        {
+            Measure("map", () =>
+            {
+                _map.Refresh();
+                _lastMapRefresh = World.Tick;
+                _lastStructureCount = _structures.Count;
+                UpdateHome();
+                UpdateOreMemory();
+            });
+        }
+
+        _reserve = 0;
+        _criticalReserve = false;
+        Measure("defence", ThinkDefence);
+        Measure("scouting", ThinkScouting);
+        FollowAttackOrders();
+        Measure("economy", ThinkEconomy);
+        Measure("research", ThinkResearch);
+        Measure("production", ThinkProduction);
+        Measure("offence", ThinkOffence);
+        Measure("naval", ThinkNaval);
+    }
+
+    /// <summary>Milliseconds spent per decision phase, when <see cref="ProfilePhases"/> is on (diagnostics).</summary>
+    public Dictionary<string, double> PhaseTimes { get; } = [];
+    public bool ProfilePhases { get; set; }
+
+    private void Measure(string phase, Action action)
+    {
+        if (!ProfilePhases)
+        {
+            action();
+            return;
+        }
+
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        action();
+        PhaseTimes[phase] = PhaseTimes.GetValueOrDefault(phase) + System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+    }
+
+    /// <summary>Issues a command if the per-decision budget allows it.</summary>
+    private bool Order(Command command)
+    {
+        if (_commandsLeft <= 0)
+            return false;
+        _commandsLeft--;
+        Counters.Commands++;
+        Issue(command);
+        return true;
+    }
+
+    /// <summary>Hostile per the simulation's diplomacy (scripts can ally players) and, if set, listed in <see cref="Opponents"/>.</summary>
+    private bool IsOpponent(int owner) =>
+        owner != Player && World.AreHostile(Player, owner) && (Opponents == null || Opponents.Contains(owner));
+
+    /// <summary>Mission build permissions (EnableBuilding), read without creating script state.</summary>
+    private bool BuildingPermitted(string type) =>
+        World.Scripting.Players.FirstOrDefault(p => p.Player == Player)?.IsBuildingEnabled(type) ?? true;
+
+    /// <summary>Mission cap on armed units (SetMilitaryUnitsLimit) reached, counting queued ones like the simulation does.</summary>
+    private bool AtMilitaryLimit()
+    {
+        var state = World.Scripting.Players.FirstOrDefault(p => p.Player == Player);
+        if (state is not { MilitaryUnitsLimitEnabled: true, MilitaryUnitsLimit: > 0 })
+            return false;
+        var queued = _factories.Sum(f => f.ProductionQueue.Count(bp => Catalog.Stats(bp).Weapons.Count > 0));
+        return _army.Count + queued >= state.MilitaryUnitsLimit;
+    }
+
+    private void Snapshot()
+    {
+        _money = World.Player(Player).Money;
+        _structures.Clear();
+        _factories.Clear();
+        _builders.Clear();
+        _harvesters.Clear();
+        _army.Clear();
+        _enemyStructures.Clear();
+        _enemyArmy.Clear();
+        _enemyOther.Clear();
+        _unitCells.Clear();
+        _keepClear.Clear();
+        _reserved.Clear();
+        _damagedStructures.Clear();
+        _allyStructures.Clear();
+        _allyArmy.Clear();
+        _enemyWorks.Clear();
+        _shipyards.Clear();
+        _navy.Clear();
+
+        foreach (var unit in World.Units)
+        {
+            if (!unit.IsAlive)
+                continue;
+            if (!unit.IsStructure)
+                _unitCells.Add(unit.Position.Cell);
+            if (unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge)
+            {
+                // Wall segments and bridge pieces (anyone's): no building goes there; enemy ones are kept apart
+                // (attacked only when they block the way); our own are not buildings to plan with.
+                _reserved.Add(unit.Position.Cell);
+                if (IsOpponent(unit.Owner) && World.IsVisibleTo(Player, unit))
+                    _enemyWorks.Add(unit);
+                continue;
+            }
+
+            if (unit.Owner == Player)
+            {
+                if (unit.IsStructure)
+                {
+                    _structures.Add(unit);
+                    // Shipyards build only ships: the naval part (AiPlayer.Naval) runs them, not the generic production.
+                    if (unit.Stats.Structure!.Role == StructureRole.Factory && !unit.UnderConstruction)
+                        (unit.Stats.Structure.Shipyard ? _shipyards : _factories).Add(unit);
+                    if (_lastHp.TryGetValue(unit.Id, out var hp) && unit.Hp < hp && !unit.UnderConstruction)
+                        _damagedStructures.Add(unit);
+                    _lastHp[unit.Id] = unit.Hp;
+                    // Lanes around factories and refineries; space around construction sites so two builders
+                    // never compete for the same approach cell.
+                    if (unit.Stats.Structure.Role is StructureRole.Factory or StructureRole.Refinery || unit.UnderConstruction)
+                        AddExpanded(_keepClear, unit.Footprint, 2);
+                }
+                else if (unit.Stats.CanBuild)
+                    _builders.Add(unit);
+                else if (unit.Stats.Harvest != null)
+                    _harvesters.Add(unit);
+                else if (unit.Stats.Movement == MovementClass.Naval)
+                    _navy.Add(unit); // ships: AiPlayer.Naval
+                else if (unit.Weapons.Count > 0)
+                    _army.Add(unit);
+            }
+            else if (IsOpponent(unit.Owner))
+            {
+                // Builder works (walls, bridges, fence posts) are passive: kept apart, attacked only when they block the way.
+                if (unit.Stats.Works != WorksKind.None)
+                {
+                    if (World.IsVisibleTo(Player, unit))
+                        _enemyWorks.Add(unit);
+                    continue;
+                }
+
+                // Fog of war: only what this player (or an ally) sees counts; buildings are remembered (UpdateMemory).
+                var perceived = Perceives(unit);
+                Observe(unit, perceived);
+                if (unit.IsStructure || !perceived)
+                    continue;
+                if (unit.Weapons.Count > 0)
+                    _enemyArmy.Add(unit);
+                else
+                    _enemyOther.Add(unit);
+            }
+            else if (IsAlly(unit.Owner))
+            {
+                if (unit.IsStructure)
+                    _allyStructures.Add(unit);
+                else if (unit.Weapons.Count > 0 && unit.Stats.Harvest == null && !unit.Stats.CanBuild)
+                    _allyArmy.Add(unit);
+            }
+        }
+
+        UpdateMemory();
+        UpdateEntrances();
+        UpdatePendingSites();
+        UpdateStalledSites();
+        UpdateDangerZones();
+    }
+
+    /// <summary>Where our buildings were destroyed recently (cell → tick until which we do not build near it again).</summary>
+    private readonly Dictionary<(int X, int Y), int> _dangerZones = [];
+    private readonly Dictionary<int, (int X, int Y)> _knownStructures = [];
+
+    private void UpdateDangerZones()
+    {
+        var alive = _structures.Select(s => s.Id).ToHashSet();
+        foreach (var (id, cell) in _knownStructures.Where(k => !alive.Contains(k.Key)).ToList())
+        {
+            _knownStructures.Remove(id);
+            _lastHp.Remove(id);
+            _dangerZones[cell] = World.Tick + 120 * SimWorld.TicksPerSecond;
+        }
+
+        foreach (var s in _structures)
+            _knownStructures[s.Id] = s.Position.Cell;
+        foreach (var expired in _dangerZones.Where(z => z.Value <= World.Tick).Select(z => z.Key).ToList())
+            _dangerZones.Remove(expired);
+    }
+
+    /// <summary>Recently lost buildings or enemy troops nearby: not a place to invest in right now.</summary>
+    private bool IsDangerous((int X, int Y) cell) =>
+        _dangerZones.Keys.Any(z => AiMap.Distance(z, cell) <= 10) ||
+        _enemyArmy.Any(e => AiMap.Distance(e.Position.Cell, cell) <= 10);
+
+    /// <summary>
+    /// Home: centre of the player's buildings (else of its units). Moves only when nothing of ours is left near it.
+    /// The home region (ground connectivity) decides where buildings can be placed and which targets are reachable.
+    /// </summary>
+    private void UpdateHome()
+    {
+        var anchors = _structures.Count > 0 ? _structures : _builders.Concat(_harvesters).Concat(_army).ToList();
+        if (anchors.Count == 0)
+            return;
+        var near = _homeKnown && anchors.Any(u => AiMap.Distance(u.Position.Cell, _home) <= 15);
+        if (!near)
+        {
+            long sx = 0, sy = 0;
+            foreach (var u in anchors)
+            {
+                sx += u.Position.Cell.X;
+                sy += u.Position.Cell.Y;
+            }
+
+            _home = ((int)(sx / anchors.Count), (int)(sy / anchors.Count));
+            _homeKnown = true;
+        }
+
+        // Most common ground region next to our buildings and under our units.
+        var votes = new Dictionary<int, int>();
+        void Vote(int x, int y)
+        {
+            var region = _map.Region(MovementClass.Ground, x, y);
+            if (region != 0)
+                votes[region] = votes.GetValueOrDefault(region) + 1;
+        }
+
+        foreach (var u in anchors.Where(u => AiMap.Distance(u.Position.Cell, _home) <= 20))
+        {
+            if (u.IsStructure)
+            {
+                foreach (var (x, y) in Ring(u.Footprint, 1))
+                    Vote(x, y);
+            }
+            else
+                Vote(u.Position.Cell.X, u.Position.Cell.Y);
+        }
+
+        if (votes.Count > 0)
+            _homeRegion = votes.OrderByDescending(v => v.Value).ThenBy(v => v.Key).First().Key;
+        if (_map.NearestInRegion(MovementClass.Ground, _homeRegion, _home.X, _home.Y, 20) is { } start)
+            _homeHoverRegion = _map.Region(MovementClass.Hover, start.X, start.Y);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static void AddExpanded(HashSet<(int X, int Y)> set, IReadOnlyList<(int X, int Y)> cells, int margin)
+    {
+        foreach (var (x, y) in cells)
+        {
+            for (var dy = -margin; dy <= margin; dy++)
+            {
+                for (var dx = -margin; dx <= margin; dx++)
+                    set.Add((x + dx, y + dy));
+            }
+        }
+    }
+
+    /// <summary>Cells at Chebyshev distance exactly <paramref name="distance"/> from a rectangular footprint, walked clockwise.</summary>
+    private static List<(int X, int Y)> Ring(IReadOnlyList<(int X, int Y)> footprint, int distance)
+    {
+        var ring = new List<(int X, int Y)>();
+        if (footprint.Count == 0)
+            return ring;
+        int minX = footprint.Min(c => c.X) - distance, maxX = footprint.Max(c => c.X) + distance;
+        int minY = footprint.Min(c => c.Y) - distance, maxY = footprint.Max(c => c.Y) + distance;
+        for (var x = minX; x <= maxX; x++)
+            ring.Add((x, minY));
+        for (var y = minY + 1; y <= maxY; y++)
+            ring.Add((maxX, y));
+        for (var x = maxX - 1; x >= minX; x--)
+            ring.Add((x, maxY));
+        for (var y = maxY - 1; y > minY; y--)
+            ring.Add((minX, y));
+        return ring;
+    }
+
+    private static (int X, int Y) Centroid(IEnumerable<Unit> units)
+    {
+        long sx = 0, sy = 0;
+        var n = 0;
+        foreach (var u in units)
+        {
+            sx += u.Position.Cell.X;
+            sy += u.Position.Cell.Y;
+            n++;
+        }
+
+        return n == 0 ? (0, 0) : ((int)(sx / n), (int)(sy / n));
+    }
+
+    private static int Distance(Unit a, (int X, int Y) b) => AiMap.Distance(a.Position.Cell, b);
+
+    private readonly Dictionary<UnitStats, double> _dpsCache = new(ReferenceEqualityComparer.Instance);
+
+    private double DpsOf(Unit unit)
+    {
+        if (!_dpsCache.TryGetValue(unit.Stats, out var dps))
+            _dpsCache[unit.Stats] = dps = FactionCatalog.Dps(unit.Stats);
+        return dps;
+    }
+
+    /// <summary>Fighting strength of a group: sqrt(total dps x total effective hit points), using current health.</summary>
+    private double Strength(IEnumerable<Unit> units)
+    {
+        double dps = 0, hp = 0;
+        foreach (var u in units)
+        {
+            if (u.UnderConstruction)
+                continue;
+            dps += DpsOf(u);
+            hp += u.Hp * 100.0 / (100 - u.Stats.Armor * 0.6);
+        }
+
+        return Math.Sqrt(dps * hp);
+    }
+
+    private int Minutes => World.Tick / (60 * SimWorld.TicksPerSecond);
+
+    private bool Meets(UnitStats stats) => World.MeetsRequirements(Player, stats.RequiredResearch);
+}
+
+/// <summary>Running totals for diagnostics and tests.</summary>
+public sealed class AiCounters
+{
+    public int Commands { get; set; }
+    public int BuildingsPlaced { get; set; }
+    public int PlacementFailures { get; set; }
+    public int UnitsQueued { get; set; }
+    public int WavesLaunched { get; set; }
+    public int Retreats { get; set; }
+    public int DefenceAlerts { get; set; }
+    public int ResearchQueued { get; set; }
+    public int Raids { get; set; }
+    public int ScoutTrips { get; set; }
+    public int BuildingsSold { get; set; }
+    public int WallsOrdered { get; set; }
+    public int AllyAssists { get; set; }
+}

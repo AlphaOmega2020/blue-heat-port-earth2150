@@ -1,0 +1,197 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+using Xunit;
+
+namespace Earth2150.Simulation.Tests;
+
+public class ProductionTests
+{
+    private static readonly UnitStats Tank = new() { MaxHp = 200, Cost = 500, BuildTicks = 100 };
+
+    private static readonly UnitStats Factory = new()
+    {
+        MaxHp = 2000, Cost = 1000, BuildTicks = 200, Speed = Fix.Zero,
+        Structure = new StructureStats { Role = StructureRole.Factory },
+    };
+
+    private static readonly UnitStats Builder = new() { MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3) };
+
+    private static SimWorld World()
+    {
+        var world = new SimWorld(new NavGrid(48, 48), seed: 5)
+        {
+            StatsResolver = blueprint => blueprint switch
+            {
+                "FACTORY" => Factory,
+                "BUILDER" => Builder,
+                _ => Tank,
+            },
+        };
+        world.SetMoney(1, 2000);
+        return world;
+    }
+
+    private static List<(int X, int Y)> Square(int x, int y, int size = 3) =>
+        Enumerable.Range(0, size * size).Select(i => (x + i % size, y + i / size)).ToList();
+
+    private static void Run(SimWorld world, int ticks)
+    {
+        for (var i = 0; i < ticks; i++)
+            world.Step();
+    }
+
+    [Fact]
+    public void Factory_produces_queued_units_and_charges_for_them()
+    {
+        var world = World();
+        var factory = world.SpawnStructure("FACTORY", 1, (20, 20), 0, Factory, Square(20, 20));
+        world.Issue(new ProduceCommand(1, factory.Id, "TANK"));
+        world.Issue(new ProduceCommand(1, factory.Id, "TANK"));
+        world.Issue(new SetRallyPointCommand(1, factory.Id, 30, 30));
+        Run(world, 1);
+        Assert.Equal(1500, world.Player(1).Money); // first item paid when it starts
+
+        Run(world, 260);
+        var tanks = world.Units.Where(u => u.TypeId == "TANK").ToList();
+        Assert.Equal(2, tanks.Count);
+        Assert.Equal(1000, world.Player(1).Money);
+        Assert.Empty(factory.ProductionQueue);
+    }
+
+    [Fact]
+    public void Production_waits_for_money_and_cancel_refunds()
+    {
+        var world = World();
+        world.SetMoney(1, 300);
+        var factory = world.SpawnStructure("FACTORY", 1, (20, 20), 0, Factory, Square(20, 20));
+        world.Issue(new ProduceCommand(1, factory.Id, "TANK"));
+        Run(world, 150);
+        Assert.DoesNotContain(world.Units, u => u.TypeId == "TANK");
+
+        world.SetMoney(1, 600);
+        Run(world, 10);
+        Assert.Equal(100, world.Player(1).Money);
+        world.Issue(new CancelProductionCommand(1, factory.Id));
+        Run(world, 1);
+        Assert.Equal(600, world.Player(1).Money);
+        Assert.Empty(factory.ProductionQueue);
+    }
+
+    [Fact]
+    public void Builders_construct_a_placed_building()
+    {
+        var world = World();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0, Square(15, 15)));
+        Run(world, 1);
+        var site = world.Units.Single(u => u.TypeId == "FACTORY");
+        Assert.True(site.UnderConstruction);
+        Assert.Equal(1000, world.Player(1).Money);
+        Assert.False(world.Nav.IsPassable(16, 16));
+
+        Run(world, 400);
+        Assert.False(site.UnderConstruction);
+        Assert.Equal(site.Stats.MaxHp, site.Hp);
+        Assert.Equal(UnitOrder.Idle, builder.Order);
+    }
+
+    [Fact]
+    public void Cancel_removes_the_chosen_queue_item()
+    {
+        var world = World();
+        var factory = world.SpawnStructure("FACTORY", 1, (20, 20), 0, Factory, Square(20, 20));
+        world.Issue(new ProduceCommand(1, factory.Id, "TANK"));
+        world.Issue(new ProduceCommand(1, factory.Id, "BUILDER"));
+        world.Issue(new ProduceCommand(1, factory.Id, "TANK"));
+        world.Step();
+        world.Issue(new CancelProductionCommand(1, factory.Id, 1));
+        world.Step();
+        Assert.Equal(["TANK", "TANK"], factory.ProductionQueue);
+        Assert.Equal(1500, world.Player(1).Money); // the paid first item is untouched
+
+        world.Issue(new CancelProductionCommand(1, factory.Id, 0));
+        world.Step();
+        // The cancelled item is refunded and the next tank starts (and is paid) in the same tick.
+        Assert.Single(factory.ProductionQueue);
+        Assert.True(factory.ProductionPaid);
+        Assert.Equal(1500, world.Player(1).Money);
+        Assert.True(factory.ProductionProgress < Fix.FromInt(5));
+    }
+
+    [Fact]
+    public void Units_on_a_new_site_step_aside()
+    {
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 16), stats: Tank);
+        world.Issue(new BuildCommand(1, [], "FACTORY", 15, 15, 0, Square(15, 15)));
+        world.Step();
+        Assert.DoesNotContain(tank.Position.Cell, Square(15, 15));
+    }
+
+    [Fact]
+    public void Builders_on_neighbouring_sites_do_not_deadlock()
+    {
+        var world = World();
+        world.SetMoney(1, 5000);
+        var a = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 20), stats: Builder);
+        var b = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 22), stats: Builder);
+        world.Issue(new BuildCommand(1, [a.Id], "FACTORY", 20, 18, 0, Square(20, 18, 2)));
+        world.Issue(new BuildCommand(1, [b.Id], "FACTORY", 20, 21, 0, Square(20, 21, 2)));
+        Run(world, 600);
+        Assert.All(world.Units.Where(u => u.TypeId == "FACTORY"), site => Assert.False(site.UnderConstruction));
+    }
+
+    [Fact]
+    public void Assist_resumes_an_abandoned_site()
+    {
+        var world = World();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0, Square(15, 15)));
+        Run(world, 60);
+        world.Issue(new MoveCommand(1, [builder.Id], 2, 2)); // abandon
+        Run(world, 120);
+        var site = world.Units.Single(u => u.TypeId == "FACTORY");
+        Assert.True(site.UnderConstruction);
+
+        world.Issue(new AssistBuildCommand(1, [builder.Id], site.Id));
+        Run(world, 500);
+        Assert.False(site.UnderConstruction);
+    }
+
+    [Fact]
+    public void Building_on_blocked_cells_or_without_money_is_rejected()
+    {
+        var world = World();
+        world.SpawnStructure("FACTORY", 1, (10, 10), 0, Factory, Square(10, 10));
+        var log = new List<SimEvent>();
+        world.Issue(new BuildCommand(1, [], "FACTORY", 11, 11, 0, Square(11, 11)));
+        world.Step();
+        log.AddRange(world.Events);
+        world.SetMoney(1, 10);
+        world.Issue(new BuildCommand(1, [], "FACTORY", 30, 30, 0, Square(30, 30)));
+        world.Step();
+        log.AddRange(world.Events);
+
+        Assert.Equal(2, log.OfType<CommandRejected>().Count());
+        Assert.Single(world.Units, u => u.TypeId == "FACTORY");
+    }
+
+    [Fact]
+    public void Unfinished_factories_do_not_produce()
+    {
+        var world = World();
+        world.Issue(new BuildCommand(1, [], "FACTORY", 20, 20, 0, Square(20, 20))); // self-building site
+        world.Step();
+        var site = world.Units.Single(u => u.TypeId == "FACTORY");
+        world.Issue(new ProduceCommand(1, site.Id, "TANK"));
+        world.Step();
+        Assert.Empty(site.ProductionQueue); // rejected while under construction
+
+        Run(world, 210);
+        Assert.False(site.UnderConstruction);
+        world.Issue(new ProduceCommand(1, site.Id, "TANK"));
+        Run(world, 120);
+        Assert.Contains(world.Units, u => u.TypeId == "TANK");
+    }
+}

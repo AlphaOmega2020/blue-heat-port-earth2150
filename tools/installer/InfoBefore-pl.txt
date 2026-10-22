@@ -1,0 +1,7 @@
+﻿Blue Heat Port to darmowy port gry Earth 2150: Escape from the Blue Planet na nowy silnik, z otwartym kodem źródłowym.
+
+Nie zawiera żadnych plików oryginalnej gry. Potrzebujesz własnej kopii Earth 2150 (GOG lub Steam); pozostaje ona zainstalowana i nie jest zmieniana. Na kolejnych stronach instalator wyszuka ją i zainstaluje Blue Heat Port we własnym folderze.
+
+Co otrzymujesz: oryginalne kampanie, mapy do potyczek i gry wieloosobowej, jednostki i misje w nowoczesnym silniku, ze swobodną kamerą, dalekim zoomem, wyższymi rozdzielczościami, konfigurowalnymi klawiszami i nowymi opcjami grafiki.
+
+Blue Heat Port jest projektem fanowskim. Nie jest powiązany z TopWare Interactive, Reality Pump ani ZUXXEZ Entertainment ani przez nie wspierany. Earth 2150 jest znakiem towarowym jego właściciela.

@@ -1,0 +1,373 @@
+using Godot;
+
+namespace Earth2150.World;
+
+//// <summary>
+/// Health bar drawn at a constant size on screen (green → yellow → red, with a dark frame): about 52 px wide up close,
+/// shrinking with the unit's apparent size down to a small tick when zoomed far out, so it never covers the model.
+/// It sits above the model's top (see <see cref="UnitView"/>) and is never hidden by geometry.
+/// <para>
+/// It also shows the combat status (see <see cref="ShowStatus"/>): a thin blue shield row above the hull for units with
+/// a shield generator, a heat gauge below it while lasers heat the unit (orange → red, pulsing near the explosion) and,
+/// while ion or electro hits disable the electronics, a crackling frame with a lightning icon on the left.
+/// </para>
+/// </summary>
+public partial class HealthBar : MeshInstance3D
+{
+    private const string Code = """
+        shader_type spatial;
+        render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+
+        instance uniform float ratio = 1.0;
+        // World radius of the unit: the bar is about as wide as the unit looks, within the pixel limits below.
+        instance uniform float unit_radius = 0.5;
+        // Shield charge (0..1); negative without a shield generator (no shield row).
+        instance uniform float shield = -1.0;
+        // Laser heat relative to the calorific capacity (0 = cold, no heat gauge).
+        instance uniform float heat = 0.0;
+        // 1 while ion or electro hits disable the electronics.
+        instance uniform float disabled = 0.0;
+        uniform vec2 width_px = vec2(16.0, 52.0);
+        uniform float ui_scale = 1.0;
+        // Pixels: x from the bar's left edge, y up from the bottom edge of the hull row.
+        varying vec2 px;
+        // Fill heights of the hull, shield and heat rows, and the bar width (constant over the quad).
+        varying flat vec4 rows;
+        // Side of the disabled icon left of the bar (0 = none).
+        varying flat float icon;
+
+        void vertex() {
+            vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0));
+            // The projection may flip Y (Vulkan): take the scale from its magnitude and "up" from its sign.
+            float flip = sign(PROJECTION_MATRIX[1][1]);
+            float px_per_unit = abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y * 0.5 / max(clip.w, 0.01);
+            float width = floor(clamp(unit_radius * 2.0 * px_per_unit, width_px.x, width_px.y) * ui_scale);
+            float height = floor(clamp(width * 0.12, 3.0, 6.0 * ui_scale));
+            // Rows share their 1 px frame lines: heat fill, line, hull fill, line, shield fill, line.
+            float hull = height - 2.0;
+            float shield_fill = shield >= 0.0 ? max(1.0, ceil(hull * 0.6)) : 0.0;
+            float heat_fill = heat > 0.0 ? max(1.0, ceil(hull * 0.5)) : 0.0;
+            float top = hull + 2.0 + (shield_fill > 0.0 ? shield_fill + 1.0 : 0.0);
+            float bottom = heat_fill > 0.0 ? -(heat_fill + 1.0) : 0.0;
+            float side = disabled > 0.5 ? floor(max(9.0 * ui_scale, height * 1.8)) : 0.0;
+            float mid = (hull + 2.0) * 0.5;
+            float left = side > 0.0 ? -(side + 2.0) : 0.0;
+            top = max(top, mid + side * 0.5);
+            bottom = min(bottom, mid - side * 0.5);
+            px = vec2(mix(left, width, UV.x), mix(top, bottom, UV.y));
+            rows = vec4(hull, shield_fill, heat_fill, width);
+            icon = side;
+            // Bottom edge of the hull row a few pixels above the anchor, centred on it.
+            vec2 offset = vec2(px.x - width * 0.5, px.y + 4.0 * ui_scale);
+            clip.xy += offset * vec2(1.0, flip) * 2.0 / VIEWPORT_SIZE * clip.w;
+            POSITION = clip;
+        }
+
+        float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+        }
+
+        float segment(vec2 p, vec2 a, vec2 b) {
+            vec2 pa = p - a, ba = b - a;
+            return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+        }
+
+        // Fill colour of a row at fraction v (0 bottom, 1 top): a soft top highlight gives it some volume.
+        vec3 shade(vec3 fill, float v) {
+            return fill * (0.8 + 0.35 * v);
+        }
+
+        void fragment() {
+            float hull = rows.x, shield_fill = rows.y, heat_fill = rows.z, width = rows.w;
+            float top = hull + 2.0 + (shield_fill > 0.0 ? shield_fill + 1.0 : 0.0);
+            float bottom = heat_fill > 0.0 ? -(heat_fill + 1.0) : 0.0;
+            float pulse = 0.5 + 0.5 * sin(TIME * 10.0);
+            vec3 color = vec3(0.0);
+            float alpha = 0.0;
+            if (px.x >= 0.0 && px.x <= width && px.y >= bottom && px.y <= top) {
+                float x = px.x, y = px.y;
+                float span = width - 2.0;
+                bool inner = x >= 1.0 && x < width - 1.0;
+                bool frame = true;
+                color = vec3(0.02);
+                alpha = 0.85;
+                if (inner && y >= 1.0 && y < 1.0 + hull) {
+                    // Hull: linear colours, green, amber and red as they appear on screen.
+                    float r = clamp(ratio, 0.0, 1.0);
+                    vec3 fill = r > 0.5 ? mix(vec3(0.85, 0.5, 0.02), vec3(0.08, 0.62, 0.08), (r - 0.5) * 2.0)
+                        : mix(vec3(0.78, 0.04, 0.02), vec3(0.85, 0.5, 0.02), r * 2.0);
+                    float filled = step(x, 1.0 + span * r);
+                    color = mix(vec3(0.05, 0.06, 0.07), shade(fill, (y - 1.0) / max(hull, 1.0)), filled);
+                    alpha = mix(0.55, 1.0, filled);
+                    frame = false;
+                } else if (inner && shield_fill > 0.0 && y >= 2.0 + hull && y < 2.0 + hull + shield_fill) {
+                    float s = clamp(shield, 0.0, 1.0);
+                    float filled = step(x, 1.0 + span * s) * step(0.001, s);
+                    color = mix(vec3(0.03, 0.05, 0.1), shade(vec3(0.1, 0.42, 1.0), (y - 2.0 - hull) / shield_fill), filled);
+                    alpha = mix(0.55, 1.0, filled);
+                    frame = false;
+                } else if (inner && heat_fill > 0.0 && y >= -heat_fill && y < 0.0) {
+                    float t = clamp(heat, 0.0, 1.0);
+                    vec3 fill = mix(vec3(1.0, 0.62, 0.05), vec3(1.0, 0.06, 0.02), t) * (t > 0.7 ? 0.8 + 0.6 * pulse : 1.0);
+                    float filled = step(x, 1.0 + span * t);
+                    color = mix(vec3(0.09, 0.04, 0.02), shade(fill, (y + heat_fill) / heat_fill), filled);
+                    alpha = mix(0.55, 1.0, filled);
+                    frame = false;
+                }
+
+                if (frame && disabled > 0.5) {
+                    // Disabled electronics: the frame crackles in electric blue.
+                    float spark = step(0.8, hash(vec2(floor((x + y) * 0.5), floor(TIME * 24.0))));
+                    color = mix(vec3(0.1, 0.3, 0.95) * (0.55 + 0.45 * pulse), vec3(0.85, 0.95, 1.0), spark);
+                    alpha = 1.0;
+                }
+            } else if (icon > 0.0 && px.x < 0.0) {
+                // Lightning bolt in a small box left of the bar while disabled.
+                float mid = (hull + 2.0) * 0.5;
+                vec2 q = vec2(px.x + icon + 2.0, px.y - (mid - icon * 0.5));
+                if (q.x >= 0.0 && q.x <= icon && q.y >= 0.0 && q.y <= icon) {
+                    vec2 uv = q / icon;
+                    float edge = icon * 0.5 - max(abs(q.x - icon * 0.5), abs(q.y - icon * 0.5));
+                    float d = min(min(segment(uv, vec2(0.64, 0.94), vec2(0.3, 0.46)), segment(uv, vec2(0.3, 0.46), vec2(0.66, 0.54))),
+                        segment(uv, vec2(0.66, 0.54), vec2(0.36, 0.06))) * icon;
+                    float bolt = 1.0 - smoothstep(0.55, 1.35, d);
+                    float flicker = 0.6 + 0.4 * step(0.3, hash(vec2(floor(TIME * 18.0), 3.0)));
+                    color = mix(vec3(0.03, 0.05, 0.1), vec3(0.15, 0.4, 1.0) * (0.6 + 0.4 * pulse), step(edge, 1.0));
+                    color = mix(color, vec3(0.75, 0.92, 1.0) * flicker, bolt);
+                    alpha = 0.92;
+                }
+            }
+
+            ALBEDO = color;
+            ALPHA = alpha;
+        }
+        """;
+
+    private static Shader? _shader;
+    private static ShaderMaterial? _material;
+
+    // Status values last sent to the renderer (each change is a RenderingServer call).
+    private float _shield = -1f, _heat, _disabled;
+
+    public float Ratio
+    {
+        set => SetInstanceShaderParameter("ratio", Mathf.Clamp(value, 0f, 1f));
+    }
+
+    /// <summary>World radius of the unit (sizes the bar between its pixel limits).</summary>
+    public float UnitRadius
+    {
+        set => SetInstanceShaderParameter("unit_radius", value);
+    }
+
+    public HealthBar()
+    {
+        _shader ??= new Shader { Code = Code };
+        if (_material == null)
+        {
+            _material = new ShaderMaterial { Shader = _shader, RenderPriority = 110 };
+            _material.SetShaderParameter("ui_scale", UnitOverlayScale.Current);
+        }
+
+        Mesh = new QuadMesh { Size = Vector2.One };
+        MaterialOverride = _material;
+        CastShadow = ShadowCastingSetting.Off;
+        GIMode = GIModeEnum.Disabled;
+        // The quad is moved in the vertex shader; keep it from being culled at the anchor.
+        ExtraCullMargin = 4f;
+    }
+
+    /// <summary>
+    /// A combat status worth a bar on its own, like a damaged hull: the shield is below full, lasers heated the unit or
+    /// its electronics are disabled.
+    /// </summary>
+    public static bool HasStatus(Simulation.Units.Unit unit) => unit.Shield < unit.MaxShield || unit.Temperature > 0 || unit.IsDisabled;
+
+    /// <summary>
+    /// Shows the unit's shield, laser heat and disabled electronics (in 1/64 steps; only changes reach the renderer).
+    /// Presentation only: reads the unit, never changes it.
+    /// </summary>
+    public void ShowStatus(Simulation.Units.Unit unit)
+    {
+        var shield = unit.MaxShield > 0 ? Step((float)unit.Shield / unit.MaxShield) : -1f;
+        var capacity = unit.Stats.CalorificCapacity;
+        var heat = unit.Temperature > 0 && capacity > 0 ? Mathf.Max(Step((float)unit.Temperature / capacity), 1f / 64f) : 0f;
+        var disabled = unit.IsDisabled ? 1f : 0f;
+        if (shield != _shield)
+        {
+            _shield = shield;
+            SetInstanceShaderParameter("shield", shield);
+        }
+
+        if (heat != _heat)
+        {
+            _heat = heat;
+            SetInstanceShaderParameter("heat", heat);
+        }
+
+        if (disabled != _disabled)
+        {
+            _disabled = disabled;
+            SetInstanceShaderParameter("disabled", disabled);
+        }
+    }
+
+    private static float Step(float value) => Mathf.Round(Mathf.Clamp(value, 0f, 1f) * 64f) / 64f;
+
+    /// <summary>Interface scale for all bars (resolution and the UI scale setting).</summary>
+    public static void SetUiScale(float scale)
+    {
+        _material?.SetShaderParameter("ui_scale", scale);
+    }
+}
+
+/// <summary>
+/// Selection marker on the ground: a ring around the unit's footprint with an anti-aliased line of constant pixel
+/// width, never smaller than a few pixels on screen. Pulled slightly towards the camera so slopes do not swallow it.
+/// Full strength when selected, faint while hovered (red for enemies). Buildings (<see cref="Structure"/>) stand on
+/// level ground: their ring stays on it with only a small pull and no fill disc, so it never tints the model's walls.
+/// </summary>
+public partial class SelectionRing : MeshInstance3D
+{
+    private const string Code = """
+        shader_type spatial;
+        render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
+
+        instance uniform vec4 ring_color : source_color = vec4(0.35, 1.0, 0.45, 1.0);
+        instance uniform float radius = 0.6;
+        // 1 for buildings: ring on the ground (a small pull by the footprint, not the zoom), no fill disc.
+        instance uniform float structure = 0.0;
+        uniform float line_px = 2.0;
+        uniform float min_radius_px = 10.0;
+        uniform float ui_scale = 1.0;
+        // The quad reaches a little beyond the ring for its soft glow.
+        const float EXTENT = 1.25;
+
+        void vertex() {
+            vec3 center = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            vec3 center_view = (VIEW_MATRIX * vec4(center, 1.0)).xyz;
+            float px_per_unit = abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y * 0.5 / max(-center_view.z, 0.01);
+            float r = max(radius, min_radius_px * ui_scale / px_per_unit);
+            vec3 world = center + vec3(VERTEX.x, 0.0, VERTEX.z) * r * EXTENT;
+            vec3 view = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
+            // A pull of a fraction of the radius keeps slopes from swallowing the ring without lifting its far side and
+            // the disc in front of the model's lower hull (which tinted selected units and buildings).
+            VERTEX = view + normalize(-view) * mix(0.1 + r * 0.15, 0.15 + radius * 0.12, structure);
+            NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+        }
+
+        void fragment() {
+            float d = length(UV * 2.0 - 1.0) * EXTENT;
+            float per_px = max(fwidth(d), 1e-5);
+            float distance_px = abs(d - 1.0) / per_px;
+            float line = 1.0 - smoothstep(line_px * ui_scale * 0.5 - 0.5, line_px * ui_scale * 0.5 + 0.5, distance_px);
+            // Soft glow mostly outside the ring; inside it (under the model) only a faint disc, none for buildings.
+            float glow = exp(-distance_px / (2.5 * ui_scale)) * (d > 1.0 ? 0.35 : 0.2);
+            float disc = step(d, 1.0) * 0.035 * (1.0 - structure);
+            ALBEDO = ring_color.rgb;
+            ALPHA = clamp(max(line, glow) + disc, 0.0, 1.0) * ring_color.a;
+        }
+        """;
+
+    private static Shader? _shader;
+    private static ShaderMaterial? _material;
+
+    public SelectionRing()
+    {
+        _shader ??= new Shader { Code = Code };
+        if (_material == null)
+        {
+            _material = new ShaderMaterial { Shader = _shader, RenderPriority = 1 };
+            _material.SetShaderParameter("ui_scale", UnitOverlayScale.Current);
+        }
+
+        Mesh = new PlaneMesh { Size = new Vector2(2f, 2f) };
+        MaterialOverride = _material;
+        CastShadow = ShadowCastingSetting.Off;
+        GIMode = GIModeEnum.Disabled;
+        ExtraCullMargin = 4f;
+    }
+
+    /// <summary>World radius of the ring (the unit's footprint).</summary>
+    public float Radius
+    {
+        set => SetInstanceShaderParameter("radius", value);
+    }
+
+    public Color Color
+    {
+        set => SetInstanceShaderParameter("ring_color", value);
+    }
+
+    /// <summary>The ring marks a building: it stays on the ground around the footprint, without a fill disc.</summary>
+    public bool Structure
+    {
+        set => SetInstanceShaderParameter("structure", value ? 1f : 0f);
+    }
+
+    /// <summary>Interface scale for all rings (resolution and the UI scale setting).</summary>
+    public static void SetUiScale(float scale)
+    {
+        _material?.SetShaderParameter("ui_scale", scale);
+    }
+
+    /// <summary>
+    /// Footprint radius and top height of a model in its own space, from the bounds of its meshes (at least
+    /// <paramref name="minRadius"/>).
+    /// </summary>
+    public static (float Radius, float Top) Measure(Node3D model, float minRadius = 0.45f)
+    {
+        var bounds = new Aabb();
+        var any = false;
+        Collect(model, Transform3D.Identity, ref bounds, ref any);
+        if (!any)
+            return (minRadius, 1f);
+        // Geometric mean of the half extents: long or spiky models do not get oversized rings.
+        float x = Mathf.Max(-bounds.Position.X, bounds.End.X), z = Mathf.Max(-bounds.Position.Z, bounds.End.Z);
+        var radius = Mathf.Max(Mathf.Sqrt(x * z) * 0.95f, minRadius);
+        return (Mathf.Min(radius, 3f), Mathf.Clamp(bounds.End.Y, 0.3f, 6f));
+    }
+
+    private static void Collect(Node node, Transform3D transform, ref Aabb bounds, ref bool any)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is not Node3D child3D || child3D is HealthBar or SelectionRing)
+                continue;
+            var local = transform * child3D.Transform;
+            if (child is MeshInstance3D { Mesh: not null } instance && instance.Visible)
+            {
+                var box = local * instance.GetAabb();
+                bounds = any ? bounds.Merge(box) : box;
+                any = true;
+            }
+
+            Collect(child3D, local, ref bounds, ref any);
+        }
+    }
+}
+
+/// <summary>Keeps the pixel sizes of health bars and selection rings in step with the screen height and UI scale.</summary>
+public static class UnitOverlayScale
+{
+    private static ulong _frame = ulong.MaxValue;
+    private static float _scale = -1f;
+
+    /// <summary>The last applied scale (1 before the first <see cref="Sync"/>).</summary>
+    public static float Current => _scale > 0f ? _scale : 1f;
+
+    /// <summary>Updates the shared overlay materials at most once per frame (resolution / 1080 × UI scale).</summary>
+    public static void Sync(Node node)
+    {
+        var frame = Engine.GetProcessFrames();
+        if (frame == _frame || !node.IsInsideTree())
+            return;
+        _frame = frame;
+        var scale = Mathf.Clamp(node.GetViewport().GetVisibleRect().Size.Y / 1080f, 0.75f, 2.5f) * Menu.GameSettings.UiScale;
+        if (Mathf.IsEqualApprox(scale, _scale))
+            return;
+        _scale = scale;
+        HealthBar.SetUiScale(scale);
+        SelectionRing.SetUiScale(scale);
+    }
+}

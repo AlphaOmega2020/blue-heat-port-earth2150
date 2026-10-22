@@ -1,0 +1,159 @@
+using Earth2150.Simulation.Scripting;
+using Earth2150.Simulation.Units;
+using Earth2150.Simulation.Vision;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// Fog of war. Every <see cref="VisionInterval"/> ticks each living unit and building of a player slot reveals the cells
+/// within its <see cref="UnitStats.SightRadius"/>, and areas revealed by mission scripts are added. A player sees what
+/// its own entities see plus what every player that regards it as an ally sees; the neutral owner has no vision.
+/// Explored cells are remembered. Combat depends on it: automatic targeting only picks enemies the shooter's side can
+/// see, and an attack order whose target is out of sight heads for the last seen position and is dropped there.
+/// Vision is derived from positions, ownership, diplomacy and script reveals, so it is not part of <see cref="StateHash"/>.
+/// Each layer has its own grid: units underground reveal <see cref="UndergroundVision"/>, and a unit is seen through
+/// the grid of the layer it is on.
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>Ticks between vision rebuilds (5 per second).</summary>
+    public const int VisionInterval = 4;
+
+    /// <summary>How long a script's ShowArea keeps an area visible (scripts that track something repeat the call).</summary>
+    public const int ShowAreaTicks = 10 * TicksPerSecond;
+
+    private readonly List<Reveal> _reveals = [];
+    private readonly ushort[] _viewersOf = new ushort[VisionGrid.MaxPlayers];
+    private VisionGrid? _vision;
+    private VisionGrid? _undergroundVision;
+    private bool _visionDirty = true;
+
+    /// <summary>An area revealed by a script for the players in <see cref="Viewers"/> on a layer until <see cref="Until"/>.</summary>
+    private readonly record struct Reveal(ushort Viewers, int X, int Y, int Radius, int Until, int Layer = SurfaceLayer);
+
+    /// <summary>Visible and explored cells of every player, as of the last rebuild (updated by <see cref="Step"/>).</summary>
+    public VisionGrid Vision => _vision ??= new VisionGrid(Nav.Width, Nav.Height);
+
+    /// <summary>Visible and explored underground cells of every player (see <see cref="Vision"/>).</summary>
+    public VisionGrid UndergroundVision => _undergroundVision ??= new VisionGrid(Nav.Width, Nav.Height);
+
+    /// <summary>The vision grid of a layer (0 surface, 1 underground).</summary>
+    public VisionGrid VisionFor(int layer) => layer == UndergroundLayer ? UndergroundVision : Vision;
+
+    /// <summary>
+    /// Whether <paramref name="viewer"/> gets the vision of <paramref name="owner"/>'s entities: its own, or an owner
+    /// whose script relation towards the viewer is <see cref="Relation.Ally"/>. Neutral entities give no vision.
+    /// </summary>
+    public bool SharesVision(int owner, int viewer) =>
+        VisionGrid.IsPlayer(owner) && VisionGrid.IsPlayer(viewer) &&
+        (owner == viewer || _scripting?.GetRelation(owner, viewer) == Relation.Ally);
+
+    /// <summary>
+    /// Whether <paramref name="player"/> can see <paramref name="unit"/>: always for its own and allied entities,
+    /// otherwise when the unit's cell (or any footprint cell of a building) is currently visible to the player on the
+    /// unit's layer.
+    /// </summary>
+    public bool IsVisibleTo(int player, Unit unit)
+    {
+        if (unit.Owner == player || SharesVision(unit.Owner, player))
+            return true;
+        if (!VisionGrid.IsPlayer(player))
+            return false;
+
+        var vision = VisionFor(unit.Layer);
+        var (x, y) = unit.Position.Cell;
+        if (vision.IsVisible(player, x, y))
+            return true;
+        foreach (var (fx, fy) in unit.Footprint)
+        {
+            if (vision.IsVisible(player, fx, fy))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the cell (on a layer) is currently visible to the player.</summary>
+    public bool IsCellVisible(int player, int x, int y, int layer = SurfaceLayer) => VisionFor(layer).IsVisible(player, x, y);
+
+    /// <summary>Whether the player has ever seen the cell (on a layer).</summary>
+    public bool IsExplored(int player, int x, int y, int layer = SurfaceLayer) => VisionFor(layer).IsExplored(player, x, y);
+
+    /// <summary>
+    /// Reveals the cells within <paramref name="radius"/> of (x, y) to the players in <paramref name="playerMask"/> (bit
+    /// per slot, as the scripts' IFF masks) on <paramref name="layer"/> for <paramref name="ticks"/> ticks. Repeating a
+    /// reveal extends it.
+    /// </summary>
+    public void ScriptShowArea(int playerMask, int x, int y, int radius, int ticks = ShowAreaTicks, int layer = SurfaceLayer)
+    {
+        var viewers = (ushort)(playerMask & 0xFFFF);
+        if (viewers == 0 || radius < 0 || ticks <= 0)
+            return;
+        layer = layer == UndergroundLayer ? UndergroundLayer : SurfaceLayer;
+        var until = Tick + ticks;
+        var existing = _reveals.FindIndex(r => r.Viewers == viewers && r.X == x && r.Y == y && r.Radius == radius && r.Layer == layer);
+        if (existing >= 0)
+            _reveals[existing] = _reveals[existing] with { Until = System.Math.Max(_reveals[existing].Until, until) };
+        else
+            _reveals.Add(new Reveal(viewers, x, y, radius, until, layer));
+        _visionDirty = true;
+    }
+
+    /// <summary>Ends script reveals centred on (x, y) for the players in <paramref name="playerMask"/> (on one layer, or on both).</summary>
+    public void ScriptHideArea(int playerMask, int x, int y, int? layer = null)
+    {
+        var hidden = (ushort)(playerMask & 0xFFFF);
+        for (var i = 0; i < _reveals.Count; i++)
+        {
+            var reveal = _reveals[i];
+            if (reveal.X != x || reveal.Y != y || (reveal.Viewers & hidden) == 0 || (layer is { } l && reveal.Layer != l))
+                continue;
+            var remaining = (ushort)(reveal.Viewers & ~hidden);
+            if (remaining == 0)
+                _reveals.RemoveAt(i--);
+            else
+                _reveals[i] = reveal with { Viewers = remaining };
+        }
+
+        _visionDirty = true;
+    }
+
+    /// <summary>Rebuilds vision every <see cref="VisionInterval"/> ticks, or at once after a script reveal changed.</summary>
+    private void UpdateVision()
+    {
+        if (Tick % VisionInterval != 0 && !_visionDirty)
+            return;
+        _visionDirty = false;
+
+        for (var owner = 0; owner < VisionGrid.MaxPlayers; owner++)
+        {
+            var viewers = 0;
+            for (var viewer = 0; viewer < VisionGrid.MaxPlayers; viewer++)
+            {
+                if (SharesVision(owner, viewer))
+                    viewers |= 1 << viewer;
+            }
+
+            _viewersOf[owner] = (ushort)viewers;
+        }
+
+        // The underground grid is only kept on levels that have an underground.
+        var vision = Vision;
+        var underground = HasUnderground ? UndergroundVision : null;
+        vision.BeginUpdate();
+        underground?.BeginUpdate();
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || !VisionGrid.IsPlayer(unit.Owner))
+                continue;
+            var (x, y) = unit.Position.Cell;
+            (unit.Layer == UndergroundLayer ? underground : vision)?.Stamp(x, y, unit.Stats.SightRadius, _viewersOf[unit.Owner]);
+        }
+
+        _reveals.RemoveAll(r => r.Until <= Tick);
+        foreach (var reveal in _reveals)
+            (reveal.Layer == UndergroundLayer ? underground : vision)?.Stamp(reveal.X, reveal.Y, reveal.Radius, reveal.Viewers);
+        vision.EndUpdate(Tick);
+        underground?.EndUpdate(Tick);
+    }
+}

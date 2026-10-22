@@ -1,0 +1,1540 @@
+using Earth2150.Camera;
+using Earth2150.Controls;
+using Earth2150.Core;
+using Earth2150.Formats.Par;
+using Earth2150.Menu;
+using Earth2150.Rendering;
+using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Units;
+using Earth2150.UI;
+using Earth2150.UI.Designer;
+using Earth2150.World;
+using Godot;
+
+namespace Earth2150.Debug;
+
+/// <summary>
+/// Integration QA driver ("--qa=SCENARIO[,SCENARIO...]", see docs/ROADMAP.md "QA"). Created by <see cref="RunFlags"/> on
+/// the root, so it survives scene changes (menu → game → debriefing). It plays the game the way a player does: synthetic
+/// mouse and key events pushed into the root viewport (RunFlags.Qa lets the input handlers accept them, while the hidden
+/// window still gets no real input), plus a few direct calls where a player would read the screen (finding a free
+/// building site, a bridge crossing). Every check prints "QA PASS|FAIL scenario: check (detail)", screenshots go to
+/// "--qa-out=DIR" (default user://qa) as "scenario_step.png", and the run ends with "QA SUMMARY pass=N fail=M".
+/// Scenarios: menu (start with res://scenes/Menu.tscn), units, build, works, underground, fog, night, victory, defeat,
+/// naval (start with --level=_Skirmish8 --player=N --ai=off), campaign (Menu.tscn with --menu-demo=campaign
+/// --menu-campaign=ED|UCS|LC --mission-end=won@S --campaign-dir=DIR).
+/// </summary>
+public partial class QaDriver : Node
+{
+    private string[] _scenarios = [];
+    private string _scenario = "";
+    private string _out = "";
+    private int _pass, _fail, _shots;
+    private readonly List<SimEvent> _events = [];
+    private readonly List<Command> _orders = [];
+
+    // Current game scene (set by WaitForGame).
+    private SimulationView _view = null!;
+    private SimWorld _world = null!;
+    private SelectionController _selection = null!;
+    private GameHud _hud = null!;
+    private RtsCamera _camera = null!;
+    private int _player;
+
+    public override void _Ready()
+    {
+        ProcessMode = ProcessModeEnum.Always;
+        var args = OS.GetCmdlineUserArgs();
+        _scenarios = (args.FirstOrDefault(a => a.StartsWith("--qa=", StringComparison.Ordinal))?["--qa=".Length..] ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        _out = args.FirstOrDefault(a => a.StartsWith("--qa-out=", StringComparison.Ordinal))?["--qa-out=".Length..] ?? ProjectSettings.GlobalizePath("user://qa");
+        System.IO.Directory.CreateDirectory(_out);
+        _ = Run();
+    }
+
+    private async Task Run()
+    {
+        await Frames(2);
+        foreach (var scenario in _scenarios)
+        {
+            _scenario = scenario;
+            GD.Print($"QA BEGIN {scenario}");
+            try
+            {
+                await (scenario switch
+                {
+                    "menu" => Menu(),
+                    "units" => Units(),
+                    "build" => Build(),
+                    "works" => Works(),
+                    "underground" => Underground(),
+                    "fog" => Fog(),
+                    "night" => Night(),
+                    "weather" => Weather(),
+                    "assist" => Assist(),
+                    "support" => Support(), // repair and supply (QaDriver.Support.cs)
+                    "naval" => Naval(), // shipyard, ships, sea combat (QaDriver.Naval.cs)
+                    "perf" => Perf(),
+                    "victory" => GameEnd(victory: true),
+                    "defeat" => GameEnd(victory: false),
+                    "campaign" => Campaign(),
+                    "campaign-lost" => CampaignLost(),
+                    "aigame" => AiGame(),
+                    "camera" => CameraScenario(), // WASD + Shift, zoom limit, fog off (QaDriver.Camera.cs)
+                    "compass" => CompassScenario(), // the compass against the camera's view (QaDriver.Compass.cs)
+                    "messages" => MessagesScenario(), // the message history (QaDriver.Messages.cs)
+                    _ => Unknown(scenario),
+                });
+            }
+            catch (Exception e)
+            {
+                Check("no exception", false, $"{e.GetType().Name}: {e.Message}\n{e.StackTrace}");
+            }
+
+            Engine.TimeScale = 1;
+            GD.Print($"QA END {scenario}");
+        }
+
+        GD.Print($"QA SUMMARY pass={_pass} fail={_fail} screenshots={_shots} out={_out}");
+        GetTree().Quit(_fail > 0 ? 1 : 0);
+    }
+
+    private Task Unknown(string name)
+    {
+        Check("known scenario", false, name);
+        return Task.CompletedTask;
+    }
+
+    // ================================================================== scenarios
+
+    /// <summary>Main menu → options → skirmish setup → start → pause menu (options round trip) → back to the main menu.</summary>
+    private async Task Menu()
+    {
+        var menu = await WaitFor(() => GetTree().CurrentScene as MainMenu, 600);
+        Check("main menu loaded", menu != null);
+        if (menu == null)
+            return;
+        await Frames(60);
+        await Shot("main");
+
+        // Labels from language.lan are looked up the way the menu does, so the run works with any install's language.
+        var optionsTitle = MenuText.T("translateMenuOptions", "Optionen");
+        var back = MenuText.T("translateGameMenuBack", "Zurück");
+        var options = Find<MenuEntry>(menu, e => e.Title == optionsTitle);
+        Check("main menu entries", options != null);
+        await ClickControl(options);
+        var page = await WaitFor(() => Find<OptionsPage>(menu), 120);
+        Check("options page opens", page != null);
+        await Frames(30);
+        await Shot("options");
+        if (page != null)
+        {
+            await ToggleRoundTrip(page, UiText.L("Rand-Scrollen"), () => GameSettings.EdgeScroll);
+            await ClickControl(Find<Button>(page, b => string.Equals(b.Text, back, StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree()));
+            Check("options page closes", await Until(() => Find<OptionsPage>(menu) == null, 120));
+        }
+
+        await Frames(20);
+        var skirmishEntry = Find<VBoxContainer>(menu, c => c.Name == "Entries")?.GetChild<MenuEntry>(1);
+        await ClickControl(skirmishEntry);
+        var skirmish = await WaitFor(() => Find<SkirmishPage>(menu), 120);
+        Check("skirmish page opens", skirmish != null);
+        await Frames(40);
+        await Shot("skirmish");
+        if (skirmish == null)
+            return;
+
+        var startText = MenuText.T("translateMultiplayerStartGame", "Spiel starten");
+        await ClickControl(Find<Button>(skirmish, b => string.Equals(b.Text, startText, StringComparison.OrdinalIgnoreCase))); // primary buttons are upper-cased
+        Check("game starts from the skirmish page", await WaitForGame(2400));
+        await Frames(90);
+        await Shot("ingame");
+
+        // Pause menu: Esc opens (tree paused), options inside it, back, Esc closes.
+        Key(Godot.Key.Escape);
+        await Frames(10);
+        var pause = Find<PauseMenu>(GetTree().CurrentScene);
+        Check("Esc opens the pause menu", pause is { IsOpen: true } && GetTree().Paused);
+        await Frames(10);
+        await Shot("pause");
+        if (pause == null)
+            return;
+        await ClickControl(Find<MenuEntry>(pause, e => e.Title == optionsTitle));
+        var pauseOptions = await WaitFor(() => Find<OptionsPage>(pause), 60);
+        Check("pause menu options open", pauseOptions != null);
+        await Frames(20);
+        await Shot("pause_options");
+        if (pauseOptions != null)
+        {
+            await ToggleRoundTrip(pauseOptions, UiText.L("Scheinwerfer & Lichter"), () => GameSettings.UnitLights);
+            await ClickControl(Find<Button>(pauseOptions, b => string.Equals(b.Text, back, StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree()));
+            Check("pause options back to the list", await Until(() => Find<OptionsPage>(pause) == null && Find<MenuEntry>(pause, e => e.Title == UiText.L("Fortsetzen")) != null, 60));
+        }
+
+        Key(Godot.Key.Escape);
+        await Frames(10);
+        Check("Esc closes the pause menu", !pause.IsOpen && !GetTree().Paused);
+
+        Key(Godot.Key.Escape);
+        await Frames(10);
+        Check("Esc reopens the pause menu", pause.IsOpen, $"focus {GetViewport().GuiGetFocusOwner()?.GetPath()}");
+        await ClickControl(Find<MenuEntry>(pause, e => e.Title == UiText.L("Zurück zum Hauptmenü")));
+        await Frames(5);
+        var yes = MenuText.T("translateConstructorShootToAirYes", "Ja");
+        await ClickControl(Find<Button>(pause, b => string.Equals(b.Text, yes, StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree()));
+        Check("pause menu returns to the main menu", await Until(() => GetTree().CurrentScene is MainMenu, 1200));
+        await Frames(60);
+        await Shot("back_in_menu");
+    }
+
+    /// <summary>Options round trip: clicking a row's switch changes the setting, clicking again restores it.</summary>
+    private async Task ToggleRoundTrip(Control page, string row, Func<bool> setting)
+    {
+        var label = Find<Label>(page, l => l.Text == row && l.IsVisibleInTree());
+        var toggle = label?.GetParent() is { } parent ? Find<ToggleSwitch>(parent) : null;
+        // Rows below the fold: scroll them into view first, as a player would.
+        for (Node? n = toggle?.GetParent(); n != null; n = n.GetParent())
+        {
+            if (n is ScrollContainer scroll)
+            {
+                scroll.EnsureControlVisible(toggle);
+                await Frames(2);
+                break;
+            }
+        }
+
+        var before = setting();
+        await ClickControl(toggle);
+        var changed = setting() != before;
+        await ClickControl(toggle);
+        Check($"option '{row}' toggles and toggles back", changed && setting() == before, $"{before} → {!before} → {setting()}");
+    }
+
+    /// <summary>Click, box and double-click selection, control groups, move, attack, attack-move and stop.</summary>
+    private async Task Units()
+    {
+        if (!await RequireGame())
+            return;
+        var spawned = SpawnSquad(4, 2);
+        Check("squad spawned", spawned.Count >= 4, $"{spawned.Count} units of {_hud.Faction}");
+        await Frames(10);
+        var first = _world.Find(spawned[0])!;
+        Look(first, 16);
+        await Frames(10);
+
+        await Click(ScreenOf(first));
+        await Frames(3);
+        Check("click selects one unit", _selection.SelectedIds.Count == 1, Ids());
+        await Shot("click");
+
+        await Click(EmptyGroundScreen());
+        await Frames(3);
+        Check("click on empty ground deselects", _selection.SelectedIds.Count == 0, Ids());
+
+        var onScreen = spawned.Select(_world.Find).Where(u => u != null).Select(u => ScreenOf(u!)).ToList();
+        var box = Bounds(onScreen).Grow(30);
+        await Drag(box.Position, box.End);
+        await Frames(3);
+        Check("box selects the squad", spawned.All(_selection.SelectedIds.Contains), $"{_selection.SelectedIds.Count} selected, {Ids()}");
+        await Shot("box");
+
+        await Frames(30); // apart from the last click (double-click window 0.35 s)
+        await Click(EmptyGroundScreen());
+        await Frames(25);
+        await Click(ScreenOf(first));
+        await Click(ScreenOf(first));
+        await Frames(3);
+        var sameType = spawned.Where(id => _world.Find(id)?.TypeId == first.TypeId).ToList();
+        Check("double click selects the type on screen", sameType.All(_selection.SelectedIds.Contains) && _selection.SelectedIds.All(id => _world.Find(id)?.TypeId == first.TypeId),
+            $"{_selection.SelectedIds.Count} selected, {sameType.Count} of type {first.TypeId}");
+
+        Key(InputBindings.PrimaryKey(KeyActions.Group(1)), ctrl: true);
+        await Frames(25);
+        await Click(EmptyGroundScreen());
+        await Frames(3);
+        Key(InputBindings.PrimaryKey(KeyActions.Group(1)));
+        await Frames(3);
+        Check("control group 1 recalls", sameType.All(_selection.SelectedIds.Contains), Ids());
+
+        // Whole squad, then orders.
+        _selection.Select(spawned);
+        await Frames(3);
+        var (tx, ty) = FreeCellNear(first.Position.Cell, 6);
+        _orders.Clear();
+        await Click(CellScreen(tx, ty), MouseButton.Right);
+        await Frames(3);
+        Check("right click orders a move", _orders.OfType<MoveCommand>().Any(), OrderNames());
+        var before = first.Position;
+        await FastForward(() => (first.Position - before).Length.ToFloat() > 1.5f, 10);
+        Check("units move", (first.Position - before).Length.ToFloat() > 1.5f, $"{before} → {first.Position}");
+        await Shot("move");
+
+        Key(GameHud.StopKey);
+        await Frames(3);
+        Check("Z stops the selection", _orders.OfType<StopCommand>().Any() && first.Order == UnitOrder.Idle, $"{OrderNames()}, order {first.Order}");
+
+        // An enemy next to the squad: right click attacks it.
+        var enemyOwner = _world.Players.Select(p => p.Id).FirstOrDefault(p => p != _player && _world.AreHostile(_player, p), -1);
+        var enemyFaction = _world.Units.FirstOrDefault(u => u.Owner == enemyOwner) is { } any ? UnitComposer.FactionOf(any.TypeId) : ParFaction.LC;
+        var enemyType = CombatBlueprints(enemyFaction).FirstOrDefault();
+        if (enemyOwner >= 0 && enemyType != null)
+        {
+            var (ex, ey) = FreeCellNear(first.Position.Cell, 5);
+            var enemy = _world.SpawnUnit(enemyType, enemyOwner, FixVec2.CellCenter(ex, ey), 0, RulesAdapter.ForBlueprint(enemyType));
+            Look(enemy, 16);
+            await Frames(20);
+            Check("enemy in sight is shown", _view.ViewOf(enemy.Id)?.Visible == true);
+            _orders.Clear();
+            await Click(ScreenOf(enemy), MouseButton.Right);
+            await Frames(3);
+            Check("right click on an enemy attacks", _orders.OfType<AttackCommand>().Any(a => a.TargetUnitId == enemy.Id), OrderNames());
+            await FastForward(() => !enemy.IsAlive, 30, scale: 4);
+            await Shot("attack");
+            Check("attacked enemy destroyed", !enemy.IsAlive, $"hp {enemy.Hp}");
+        }
+        else
+        {
+            Check("enemy for the attack test", false, $"owner {enemyOwner}, type {enemyType}");
+        }
+
+        // Attack-move with X, then H halts.
+        _selection.Select(spawned.Where(id => _world.Find(id) is { IsAlive: true }));
+        await Frames(3);
+        _orders.Clear();
+        Key(GameHud.AttackKey);
+        await Frames(2);
+        Check("X enters attack targeting", _hud.Mode == HudMode.Attack, _hud.Mode.ToString());
+        (tx, ty) = FreeCellNear(first.Position.Cell, 8);
+        await Click(CellScreen(tx, ty));
+        await Frames(3);
+        Check("attack-move order", _orders.OfType<AttackMoveCommand>().Any() && first.AttackMoving, $"{OrderNames()}, attack-moving {first.AttackMoving}");
+        Key(InputBindings.PrimaryKey(KeyActions.Halt));
+        await Frames(3);
+        Check("H halts", _orders.OfType<StopCommand>().Any() && !first.AttackMoving, OrderNames());
+
+        // Space jumps to the last alert (enemy sighted / under attack) after the fight above.
+        if (Find<Audio.VoicePresenter>(GetTree().CurrentScene) is { LastAlertPosition: { } alert })
+        {
+            _camera.LookAtPoint(alert + new Vector3(40, 0, 40), 30);
+            await Frames(5);
+            Key(Godot.Key.Space);
+            await Frames(60);
+            var focus = _camera.GlobalPosition;
+            Check("Space jumps to the last alert", new Vector2(focus.X - alert.X, focus.Z - alert.Z).Length() < 30f, $"alert {alert}, camera {focus}");
+        }
+
+        // Minimap: left click jumps the camera there, right click orders the selection there.
+        if (Find<Minimap>(GetTree().CurrentScene) is { } minimap)
+        {
+            var rect = minimap.GetGlobalRect();
+            var cameraBefore = _camera.GlobalPosition;
+            await Click(rect.Position + rect.Size * 0.5f);
+            await Frames(10);
+            Check("minimap click moves the camera", _camera.GlobalPosition.DistanceTo(cameraBefore) > 5f, $"{cameraBefore} → {_camera.GlobalPosition}");
+            _orders.Clear();
+            await Click(rect.Position + rect.Size * 0.45f, MouseButton.Right);
+            await Frames(3);
+            Check("minimap right click orders a move", _orders.OfType<MoveCommand>().Any(), OrderNames());
+            await Shot("minimap");
+        }
+    }
+
+    /// <summary>Every building type via the HUD (ghost, rotation, invalid site), construction, production incl. a custom design, research, harvesting.</summary>
+    private async Task Build()
+    {
+        if (!await RequireGame())
+            return;
+        _world.SetMoney(_player, 500000);
+        var faction = _hud.Faction;
+        var builder = Constructor();
+        Check("constructor available", builder != null);
+        if (builder == null)
+            return;
+        var moneyStart = _world.Player(_player).Money;
+        _selection.Select([builder.Id]);
+        Look(builder, 24);
+        await Frames(5);
+        Key(GameHud.BuildKey);
+        await Frames(10);
+        Check("B opens the build menu", _hud.BuildMenuRequested, $"constructors {_hud.Current.Constructors.Count}");
+        await Shot("buildmenu");
+
+        // Invalid site: on an own building.
+        var designs = HudCatalog.Buildings(faction);
+        var blocker = _world.Units.First(u => u.Owner == _player && u.IsStructure && u.Footprint.Count > 0);
+        _hud.BeginPlacement(designs[0]);
+        await Frames(2);
+        Check("placement mode", _hud.Mode == HudMode.Place);
+        var (bx, by) = blocker.Footprint[0];
+        LookCell(bx, by, 24);
+        await Frames(3);
+        _orders.Clear();
+        await Click(CellScreen(bx, by));
+        await Frames(3);
+        Check("blocked site refused", !_orders.OfType<BuildCommand>().Any() && _hud.Mode == HudMode.Place && !_hud.Ghost.Valid);
+        await Shot("ghost_blocked");
+        Key(Godot.Key.Escape);
+        await Frames(2);
+        Check("Esc cancels placement", _hud.Mode == HudMode.None);
+
+        var placed = new List<(BuildingDesign Design, Unit Site)>();
+        var origin = builder.Position.Cell;
+        // (Shipyards need a shore: the naval scenario places them.)
+        foreach (var design in designs.Where(d => d.Stats.Structure?.Shipyard != true))
+        {
+            foreach (var r in design.Stats.RequiredResearch)
+                _world.GrantResearch(_player, r);
+            if (Constructor() is not { } b)
+                break;
+            _selection.Select([b.Id]);
+            await Frames(2);
+            _hud.BeginPlacement(design);
+            await Frames(1);
+            if (_hud.Mode != HudMode.Place)
+            {
+                Check($"place {design.Type}", false, "placement did not start");
+                continue;
+            }
+
+            if (placed.Count == 0)
+            {
+                var heading = _hud.Ghost.MisHeading;
+                Key(InputBindings.PrimaryKey(KeyActions.PlaceRotate));
+                await Frames(1);
+                Check("R rotates the ghost", _hud.Ghost.MisHeading != heading, $"{heading} → {_hud.Ghost.MisHeading}");
+            }
+
+            if (FindSite(origin) is not { } site)
+            {
+                Check($"place {design.Type}", false, "no free site");
+                await CancelMode();
+                continue;
+            }
+
+            LookCell(site.X, site.Y, 26);
+            await Frames(3);
+            _hud.Ghost.MoveTo(site.X, site.Y); // the ghost follows the mouse in a real game
+            if (placed.Count == 0)
+                await Shot("ghost_valid");
+            _orders.Clear();
+            var events = _events.Count;
+            await Click(CellScreen(site.X, site.Y));
+            await Frames(3);
+            var order = _orders.OfType<BuildCommand>().FirstOrDefault();
+            var started = await Until(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 30);
+            var siteUnit = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
+            Check($"place {design.Type}", order != null && started && siteUnit != null, order == null ? $"no order, mode {_hud.Mode}, ghost valid {_hud.Ghost.Valid}" : $"site {siteUnit?.Id}");
+            if (siteUnit == null)
+            {
+                await CancelMode();
+                continue;
+            }
+
+            placed.Add((design, siteUnit));
+            // ED/UCS builders put up one site at a time: finish it before the next.
+            var done = await FastForward(() => !siteUnit.UnderConstruction || !siteUnit.IsAlive, 240);
+            Check($"construct {design.Type}", done && siteUnit.IsAlive, $"progress {siteUnit.BuildProgress}, builder order {Constructor()?.Order}");
+        }
+
+        await Shot("base_built");
+
+        // Factory production, standard and custom design (designer: G).
+        var factory = _world.Units.Where(u => u.Owner == _player && u.IsAlive && !u.UnderConstruction && u.Stats.Structure?.Role == StructureRole.Factory &&
+                                              HudCatalog.BuildingType(u.TypeId) != "WaterBase").OrderBy(u => HudCatalog.BuildingType(u.TypeId) != "Factory").FirstOrDefault();
+        Check("factory available", factory != null);
+        if (factory != null)
+        {
+            _selection.Select([factory.Id]);
+            Look(factory, 22);
+            await Frames(5);
+            await Shot("factory");
+            var design = HudCatalog.DesignsFor(_world, factory).FirstOrDefault(d => d.Group == DesignGroup.Land && !d.Custom);
+            Check("factory offers designs", design != null, $"{factory.TypeId} ({HudCatalog.BuildingType(factory.TypeId)})");
+            if (design != null)
+            {
+                foreach (var r in design.Stats.RequiredResearch)
+                    _world.GrantResearch(_player, r);
+                var events = _events.Count;
+                _hud.Produce(design, false);
+                var produced = await FastForward(() => _events.Skip(events).OfType<UnitProduced>().Any(p => p.FactoryId == factory.Id), 300);
+                Check($"produce {design.Blueprint}", produced, $"progress {factory.ProductionProgress}");
+            }
+
+            Key(GameHud.DesignerKey);
+            await Frames(10);
+            Check("G opens the designer", _hud.DesignerOpen);
+            await Frames(20);
+            await Shot("designer");
+            // The designer's own button saves its current design (falls back to a design saved directly).
+            var savedBefore = DesignStore.For(faction).Count;
+            await ClickControl(Find<Button>(GetTree().CurrentScene, b => b.TooltipText == UiText.L("Entwurf speichern; er erscheint sofort in der Produktionsliste.") && b.IsVisibleInTree()));
+            await Frames(5);
+            var custom = DesignStore.For(faction).Count > savedBefore ? DesignStore.For(faction)[^1].Blueprint : null;
+            Check("designer button saves the design", custom != null, custom ?? "nothing saved");
+            custom ??= SaveCustomDesign(faction);
+            Check("custom design saved", custom != null && HudCatalog.DesignsFor(_world, factory).Any(d => d.Blueprint == custom), custom ?? "none");
+            Key(Godot.Key.Escape);
+            await Frames(5);
+            Check("Esc closes the designer", !_hud.DesignerOpen);
+            if (custom != null && HudCatalog.DesignsFor(_world, factory).FirstOrDefault(d => d.Blueprint == custom) is { } customDesign)
+            {
+                var events = _events.Count;
+                _hud.Produce(customDesign, false);
+                var produced = await FastForward(() => _events.Skip(events).OfType<UnitProduced>().Any(p => _world.Find(p.UnitId)?.TypeId == custom), 400);
+                Check("produce the custom design", produced);
+                if (_events.Skip(events).OfType<UnitProduced>().Select(p => _world.Find(p.UnitId)).FirstOrDefault(u => u?.TypeId == custom) is { } unit)
+                {
+                    Look(unit, 8);
+                    await Frames(10);
+                    await Shot("custom_unit");
+                }
+            }
+        }
+
+        // Research.
+        var lab = _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive && !u.UnderConstruction && u.Stats.Structure?.Role == StructureRole.ResearchCenter);
+        Check("research centre available", lab != null);
+        if (lab != null)
+        {
+            _selection.Select([lab.Id]);
+            await Frames(5);
+            var topic = HudCatalog.ResearchTopics(_world, faction)
+                .FirstOrDefault(t => !_world.Player(_player).Research.Completed.Contains(t.Id) && _world.MeetsRequirements(_player, t.Def.Requires));
+            if (topic != null)
+            {
+                var events = _events.Count;
+                _hud.Research(topic);
+                await Frames(3);
+                await Shot("research");
+                var done = await FastForward(() => _events.Skip(events).OfType<ResearchCompleted>().Any(r => r.ResearchId == topic.Id), 600);
+                Check($"research {topic.Name}", done);
+            }
+            else
+            {
+                Check("research topic available", false);
+            }
+        }
+
+        var earned = _events.OfType<CreditsEarned>().Where(c => c.Owner == _player).Sum(c => c.Amount);
+        Check("harvesting earns credits", earned > 0, $"{earned} CR earned, money {moneyStart} → {_world.Player(_player).Money}");
+    }
+
+    /// <summary>Wall line, bridge, levelling and trench (ED/UCS) or the laser fence (LC) through the command card keys.</summary>
+    private async Task Works()
+    {
+        if (!await RequireGame())
+            return;
+        _world.SetMoney(_player, 500000);
+        var builder = Constructor();
+        Check("constructor available", builder != null);
+        if (builder == null)
+            return;
+        _selection.Select([builder.Id]);
+        await Frames(5);
+        var origin = builder.Position.Cell;
+
+        // Wall / laser fence: two clicks.
+        var wall = GameHud.WallBlueprintFor(_hud.Current);
+        Check("wall type", wall != null, wall ?? "none");
+        if (wall != null)
+        {
+            foreach (var r in RulesAdapter.ForBlueprint(wall).RequiredResearch)
+                _world.GrantResearch(_player, r);
+            Key(GameHud.WallKey);
+            await Frames(2);
+            Check(", starts the wall line", _hud.Mode == HudMode.Line && _hud.LineKind is WorksKind.Wall or WorksKind.LaserWall, $"{_hud.Mode} {_hud.LineKind}");
+            var line = FindLine(origin, 6, (a, b) => _world.PlanWall(_player, a, b, wall).CanBuild);
+            if (line is { } l)
+            {
+                LookCell((l.A.X + l.B.X) / 2, (l.A.Y + l.B.Y) / 2, 22);
+                await Frames(3);
+                _orders.Clear();
+                await Click(CellScreen(l.A.X, l.A.Y));
+                await Click(CellScreen(l.B.X, l.B.Y));
+                await Frames(3);
+                var order = _orders.OfType<BuildWallCommand>().FirstOrDefault();
+                Check("wall order", order != null, OrderNames());
+                var job = _world.Units.Count(u => u.Owner == _player && u.Stats.Works is WorksKind.Wall or WorksKind.LaserWall);
+                await FastForward(() => _world.Units.Count(u => u.Owner == _player && u.Stats.Works is WorksKind.Wall or WorksKind.LaserWall && !u.UnderConstruction) >= 3, 240);
+                var finished = _world.Units.Count(u => u.Owner == _player && u.Stats.Works is WorksKind.Wall or WorksKind.LaserWall && !u.UnderConstruction);
+                Check("wall segments built", finished >= 2, $"{job} pieces, {finished} finished");
+                await Shot("wall");
+                LookCell((l.A.X + l.B.X) / 2, (l.A.Y + l.B.Y) / 2, 9);
+                await Frames(20);
+                await Shot("wall_close");
+            }
+            else
+            {
+                Check("wall site", false, "no straight free line found");
+            }
+
+            await CancelMode();
+        }
+
+        // Bridge (ED/UCS builders).
+        _selection.Select([builder.Id]);
+        await Frames(3);
+        if (GameHud.BridgeFor(_hud.Current) is { } set)
+        {
+            Key(GameHud.BridgeKey);
+            await Frames(2);
+            Check(". starts the bridge", _hud.LineKind == WorksKind.Bridge, $"{_hud.Mode} {_hud.LineKind}");
+            var crossing = FindLine(origin, 0, (a, b) => _world.PlanBridge(_player, a, b, set, true).CanBuild, maxRadius: 60, water: true);
+            if (crossing is { } c)
+            {
+                LookCell((c.A.X + c.B.X) / 2, (c.A.Y + c.B.Y) / 2, 30);
+                await Frames(3);
+                _orders.Clear();
+                await Click(CellScreen(c.A.X, c.A.Y));
+                await Click(CellScreen(c.B.X, c.B.Y));
+                await Frames(3);
+                Check("bridge order", _orders.OfType<BuildBridgeCommand>().Any(), $"{c.A}→{c.B} {OrderNames()}");
+                await FastForward(() => _world.Units.Any(u => u.Owner == _player && u.Stats.Works == WorksKind.Bridge && !u.UnderConstruction), 400);
+                Check("bridge piece built", _world.Units.Any(u => u.Owner == _player && u.Stats.Works == WorksKind.Bridge && !u.UnderConstruction));
+                await Shot("bridge");
+            }
+            else
+            {
+                Check("bridge site", false, "no crossing within 60 cells");
+            }
+
+            await CancelMode();
+        }
+
+        // Levelling and trench (";" twice switches to trenches).
+        _selection.Select([builder.Id]);
+        await Frames(3);
+        if (_hud.CanTerraform(_hud.Current))
+        {
+            Key(GameHud.TerraformKey);
+            await Frames(2);
+            Check("; starts levelling", _hud.LineKind == WorksKind.Flatten, _hud.LineKind.ToString());
+            var (fx, fy) = FreeCellNear(origin, 7);
+            LookCell(fx, fy, 22);
+            await Frames(3);
+            _orders.Clear();
+            await Drag(CellScreen(fx, fy), CellScreen(fx + 3, fy + 3));
+            await Frames(3);
+            Check("flatten order", _orders.OfType<FlattenCommand>().Any(), OrderNames());
+            Key(GameHud.TerraformKey);
+            await Frames(2);
+            if (_hud.LineKind != WorksKind.Trench)
+            {
+                Key(GameHud.TerraformKey);
+                await Frames(2);
+            }
+
+            Check("; again switches to trenches", _hud.LineKind == WorksKind.Trench, _hud.LineKind.ToString());
+            var trench = FindLine(origin, 5, (a, b) => _world.PlanTrench(_player, a, b).CanBuild, minRadius: 9);
+            if (trench is { } t)
+            {
+                LookCell(t.A.X, t.A.Y, 22);
+                await Frames(3);
+                await Click(CellScreen(t.A.X, t.A.Y), shift: true);
+                await Click(CellScreen(t.B.X, t.B.Y), shift: true);
+                await Frames(3);
+                Check("trench order", _orders.OfType<DigTrenchCommand>().Any(), OrderNames());
+            }
+
+            await CancelMode();
+            await FastForward(() => false, 60);
+            await Shot("terraform");
+        }
+    }
+
+    /// <summary>Underground view (U), placement disabled there, a tunnel entrance, digging, and a unit riding the lift.</summary>
+    private async Task Underground()
+    {
+        if (!await RequireGame())
+            return;
+        _world.SetMoney(_player, 500000);
+        var layers = LayerView.Active;
+        Check("level has an underground layer", layers != null);
+        if (layers == null)
+            return;
+        var builder = Constructor();
+        if (builder == null)
+        {
+            Check("constructor available", false);
+            return;
+        }
+
+        _selection.Select([builder.Id]);
+        Look(builder, 24);
+        await Frames(3);
+        Key(InputBindings.PrimaryKey(KeyActions.ToggleLayer));
+        Check("U switches to the underground", await Until(() => LayerView.IsUnderground, 60));
+        await Frames(40);
+        await Shot("underground");
+
+        var design = HudCatalog.Buildings(_hud.Faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.TunnelEntrance);
+        var anyDesign = HudCatalog.Buildings(_hud.Faction)[0];
+        _hud.BeginPlacement(anyDesign);
+        Key(GameHud.WallKey);
+        await Frames(2);
+        Check("no placement underground", _hud.Mode == HudMode.None, _hud.Mode.ToString());
+
+        Key(InputBindings.PrimaryKey(KeyActions.ToggleLayer));
+        Check("U switches back to the surface", await Until(() => !LayerView.IsUnderground, 60));
+        await Frames(20);
+        if (design == null)
+        {
+            // LC has no tunnel entrances or diggers (as in the original).
+            Check("tunnel entrance in the build menu", _hud.Faction == ParFaction.LC, $"{_hud.Faction} has none");
+            return;
+        }
+
+        foreach (var r in design.Stats.RequiredResearch)
+            _world.GrantResearch(_player, r);
+        _selection.Select([builder.Id]);
+        await Frames(3);
+        _hud.BeginPlacement(design);
+        // An entrance needs a tunnel cell below: search near the base for a site the ghost accepts that lies over a tunnel.
+        var tunnels = _world.Underground;
+        var site = FindSite(builder.Position.Cell, c => _world.Underground.IsPassable(c.X, c.Y), 60);
+        Check("entrance site over a tunnel", site != null);
+        if (site is not { } s)
+        {
+            await CancelMode();
+            return;
+        }
+
+        LookCell(s.X, s.Y, 26);
+        await Frames(3);
+        _hud.Ghost.MoveTo(s.X, s.Y);
+        var events = _events.Count;
+        await Click(CellScreen(s.X, s.Y));
+        await Frames(3);
+        var opened = await FastForward(() => _events.Skip(events).OfType<EntranceOpened>().Any(), 400);
+        Check("entrance built and opened", opened, $"orders {OrderNames()}");
+        await Shot("entrance");
+        if (!opened)
+            return;
+
+        // A unit rides down: move order on the underground layer.
+        var rider = SpawnSquad(1, 0).Select(_world.Find).FirstOrDefault();
+        if (rider == null)
+            return;
+        _selection.Select([rider.Id]);
+        Key(InputBindings.PrimaryKey(KeyActions.ToggleLayer));
+        await Until(() => LayerView.IsUnderground, 60);
+        await Frames(10);
+        var entrance = _events.Skip(events).OfType<EntranceOpened>().First();
+        var below = FreeCellNear((entrance.X, entrance.Y), 3, layer: SimWorld.UndergroundLayer);
+        LookCell(below.X, below.Y, 20);
+        await Frames(5);
+        _orders.Clear();
+        await Click(CellScreen(below.X, below.Y, underground: true), MouseButton.Right);
+        await Frames(3);
+        Check("move order underground", _orders.OfType<MoveCommand>().Any(m => m.TargetLayer == SimWorld.UndergroundLayer), OrderNames());
+        var rode = await FastForward(() => rider.Layer == SimWorld.UndergroundLayer, 120);
+        Check("unit reaches the underground through the entrance", rode, $"layer {rider.Layer}, at {rider.Position.Cell}");
+        await Frames(10);
+        Look(rider, 14);
+        await Frames(10);
+        await Shot("rider_underground");
+
+        // Digging: the minimap's tunnel buttons with a digger selected underground.
+        var digger = _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive && u.Stats.Builder?.TunnelId >= 0);
+        if (digger != null)
+        {
+            _selection.Select([digger.Id]);
+            await Frames(5);
+            var button = Find<Button>(GetTree().CurrentScene, b => b.Name != "" && b.GetParent()?.Name == "TunnelOrders" && b.IsVisibleInTree());
+            Check("tunnel buttons shown for a digger underground", button != null);
+            if (button != null)
+            {
+                await ClickControl(button);
+                // From the tunnel next to the entrance into rock (a line through dug cells only has nothing to dig).
+                var start = FreeCellNear((entrance.X, entrance.Y), 2, layer: SimWorld.UndergroundLayer);
+                var (dx, dy) = new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }
+                    .OrderByDescending(d => Enumerable.Range(1, 6).Count(i => !_world.Underground.IsPassable(start.X + d.Item1 * i, start.Y + d.Item2 * i))).First();
+                var end = (X: start.X + dx * 6, Y: start.Y + dy * 6);
+                LookCell(start.X, start.Y, 20);
+                await Frames(3);
+                _orders.Clear();
+                await Click(CellScreen(start.X, start.Y, underground: true));
+                await Click(CellScreen(end.X, end.Y, underground: true));
+                await Frames(3);
+                Check("dig order", _orders.OfType<DigTunnelCommand>().Any(), OrderNames());
+                var digEvents = _events.Count;
+                var dug = await FastForward(() => _events.Skip(digEvents).OfType<TunnelDug>().Any(), 300);
+                Check("tunnel cells dug", dug, $"{start}→{end}, rock cells {Enumerable.Range(1, 6).Count(i => !_world.Underground.IsPassable(start.X + dx * i, start.Y + dy * i))}, digger order {digger.Order} layer {digger.Layer}");
+                await Shot("digging");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resuming construction (SelectionController.OrderMove): a builder stopped halfway resumes when its site is
+    /// right-clicked; two builders help together; a stopped harvester resumes on a right click on a refinery.
+    /// </summary>
+    private async Task Assist()
+    {
+        if (!await RequireGame())
+            return;
+        _world.SetMoney(_player, 500000);
+        var builder = _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive && !u.IsStructure && u.Stats.CanBuild);
+        if (builder == null)
+        {
+            Check("mobile builder (LC sites assemble themselves)", _hud.Faction == ParFaction.LC, _hud.Faction.ToString());
+            return;
+        }
+
+        var design = HudCatalog.Buildings(_hud.Faction).First(b => b.Stats.Structure?.Role == StructureRole.PowerPlant);
+        foreach (var round in new[] { 1, 2 })
+        {
+            var builders = new List<Unit> { builder };
+            if (round == 2)
+            {
+                var (hx, hy) = FreeCellNear(builder.Position.Cell, 2);
+                builders.Add(_world.SpawnUnit(builder.TypeId, _player, FixVec2.CellCenter(hx, hy), builder.Heading, builder.Stats));
+            }
+
+            _selection.Select([builder.Id]);
+            await Frames(3);
+            _hud.BeginPlacement(design);
+            if (FindSite(builder.Position.Cell) is not { } site)
+            {
+                Check($"round {round}: site", false);
+                await CancelMode();
+                return;
+            }
+
+            LookCell(site.X, site.Y, 24);
+            await Frames(3);
+            _hud.Ghost.MoveTo(site.X, site.Y);
+            var events = _events.Count;
+            _orders.Clear();
+            var mode = _hud.Mode;
+            var valid = _hud.Ghost.Valid;
+            await Click(CellScreen(site.X, site.Y));
+            await Frames(3);
+            await FastForward(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 20, scale: 4);
+            var building = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
+            Check($"round {round}: site placed", building != null, $"{OrderNames()}, mode {mode}, ghost valid {valid} at {site}, builder {builder.Order} at {builder.Position.Cell}");
+            if (building == null)
+                return;
+            var part = building.Stats.BuildTicks * 0.3f;
+            await FastForward(() => building.BuildProgress.ToFloat() >= part || !building.UnderConstruction, 120);
+            Key(GameHud.StopKey);
+            await Frames(3);
+            var stopped = building.BuildProgress;
+            await FastForward(() => false, 5);
+            Check($"round {round}: stopped builder leaves the site unfinished", building.UnderConstruction && building.BuildProgress == stopped,
+                $"progress {stopped} -> {building.BuildProgress} of {building.Stats.BuildTicks}, builder {builder.Order}");
+
+            _selection.Select(builders.Select(u => u.Id));
+            await Frames(3);
+            _orders.Clear();
+            var cell = building.Footprint.Count > 0 ? building.Footprint[building.Footprint.Count / 2] : building.Position.Cell;
+            LookCell(cell.X, cell.Y, 24);
+            await Frames(3);
+            await Click(CellScreen(cell.X, cell.Y), MouseButton.Right);
+            await Frames(3);
+            var assist = _orders.OfType<AssistBuildCommand>().FirstOrDefault();
+            Check($"round {round}: right click on the site orders {builders.Count} builder(s) to build",
+                assist != null && assist.SiteId == building.Id && assist.BuilderIds.Count == builders.Count, OrderNames());
+            var startTick = _world.Tick;
+            var done = await FastForward(() => !building.UnderConstruction, 240);
+            Check($"round {round}: construction resumes and completes", done && building.IsAlive,
+                $"{_world.Tick - startTick} ticks, progress {building.BuildProgress}, builders {string.Join(",", builders.Select(b => b.Order))}");
+            await Shot($"round{round}");
+        }
+
+        // A stopped harvester resumes on a right click on an own refinery or mine.
+        var harvester = _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive && u.Stats.Harvest != null);
+        var refinery = _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive && !u.UnderConstruction &&
+                                                       u.Stats.Structure?.Role is StructureRole.Refinery or StructureRole.Mine or StructureRole.MiningRefinery);
+        if (harvester != null && refinery != null)
+        {
+            _selection.Select([harvester.Id]);
+            await Frames(3);
+            Key(GameHud.StopKey);
+            await Frames(3);
+            var cell = refinery.Footprint.Count > 0 ? refinery.Footprint[refinery.Footprint.Count / 2] : refinery.Position.Cell;
+            LookCell(cell.X, cell.Y, 24);
+            await Frames(3);
+            _orders.Clear();
+            await Click(CellScreen(cell.X, cell.Y), MouseButton.Right);
+            await Frames(3);
+            Check("right click on a refinery resumes harvesting", _orders.OfType<HarvestCommand>().Any(), $"{OrderNames()}, harvester order {harvester.Order}");
+        }
+    }
+
+    /// <summary>Weather sanity (run with --weather=snow|rain|storm): precipitation present, three camera positions, no errors.</summary>
+    private async Task Weather()
+    {
+        if (!await RequireGame())
+            return;
+        var environment = Atmosphere.EnvironmentController.Instance;
+        await Frames(150);
+        var state = environment?.Weather ?? default;
+        var clear = OS.GetCmdlineUserArgs().Contains("--weather=clear");
+        Check(clear ? "no precipitation" : "precipitation", clear ? state.Precipitation < 0.05f : state.Precipitation > 0.2f, $"rain {state.Rain:0.00} snow {state.Snow:0.00} ash {state.Ash:0.00} storm {state.Storm:0.00} overcast {state.Overcast:0.00}");
+        var home = _world.Units.First(u => u.Owner == _player);
+        Look(home, 26);
+        await Frames(60);
+        await Shot("base");
+        _camera.LookAtPoint(_view.ToWorld(home.Position, 0) + new Vector3(30, 0, 30), 60);
+        await Frames(60);
+        await Shot("moved_far");
+        Look(home, 8);
+        await Frames(60);
+        await Shot("close");
+    }
+
+    /// <summary>Frame rate at the base from far to close (prints QA PERF lines; no pass/fail).</summary>
+    private async Task Perf()
+    {
+        if (!await RequireGame())
+            return;
+        var home = _world.Units.First(u => u.Owner == _player && u.IsStructure);
+        foreach (var distance in new[] { 120f, 60f, 26f, 12f, 8f, 4f })
+        {
+            Look(home, distance);
+            await Frames(90);
+            var start = Time.GetTicksUsec();
+            await Frames(60);
+            var ms = (Time.GetTicksUsec() - start) / 60000.0;
+            GD.Print($"QA PERF distance {distance}: {ms:0.0} ms/frame ({1000 / ms:0} FPS)");
+            await Shot($"d{distance}");
+        }
+    }
+
+    /// <summary>Fog of war: hidden enemies, an enemy revealed in sight, remembered buildings, the fogged minimap.</summary>
+    private async Task Fog()
+    {
+        if (!await RequireGame())
+            return;
+        Check("fog of war enabled", FogOfWar.Enabled);
+        if (LayerView.IsUnderground)
+        {
+            Key(InputBindings.PrimaryKey(KeyActions.ToggleLayer));
+            await Until(() => !LayerView.IsUnderground, 60);
+        }
+
+        await Frames(30);
+        var enemies = _world.Units.Where(u => u.Owner != _player && _world.AreHostile(_player, u.Owner) && u.IsAlive).ToList();
+        // Out of sight, only remembered buildings (seen before) may stay on screen.
+        var shownWrongly = enemies.Where(u => _view.ViewOf(u.Id) is { Visible: true } view && !_world.IsVisibleTo(_player, u) && !(u.IsStructure && view.Seen)).ToList();
+        Check("enemies out of sight are hidden", enemies.Count > 0 && shownWrongly.Count == 0, $"{enemies.Count} enemies, {shownWrongly.Count} shown out of sight");
+        await Shot("start");
+
+        // Reveal an enemy base with a scout, then leave: its buildings stay as remembered ghosts.
+        var enemyBuilding = enemies.Where(u => u.IsStructure).OrderBy(u => (u.Position - Home()).Length.Raw).FirstOrDefault();
+        if (enemyBuilding == null)
+            return;
+        var type = CombatBlueprints(_hud.Faction).First();
+        var (sx, sy) = FreeCellNear(enemyBuilding.Position.Cell, 4);
+        var scout = _world.SpawnUnit(type, _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint(type));
+        Look(enemyBuilding, 30);
+        await FastForward(() => _view.ViewOf(enemyBuilding.Id)?.Visible == true, 5);
+        Check("enemy building revealed by a unit", _view.ViewOf(enemyBuilding.Id)?.Visible == true,
+            $"{enemyBuilding.TypeId} at {enemyBuilding.Position.Cell}, scout at {scout.Position.Cell}, visible to player {_world.IsVisibleTo(_player, enemyBuilding)}, view {_view.ViewOf(enemyBuilding.Id) != null}");
+        await Shot("revealed");
+        _world.ScriptRemoveUnit(scout.Id);
+        await FastForward(() => !_world.IsVisibleTo(_player, enemyBuilding), 5);
+        Check("left building stays as last seen", !_world.IsVisibleTo(_player, enemyBuilding) && _view.ViewOf(enemyBuilding.Id) is { Visible: true, Seen: true });
+        var enemyUnit = enemies.FirstOrDefault(u => !u.IsStructure && u.IsAlive && !_world.IsVisibleTo(_player, u));
+        Check("unseen enemy unit hidden", enemyUnit == null || _view.ViewOf(enemyUnit.Id)?.Visible != true);
+        await Frames(20);
+        await Shot("ghost");
+    }
+
+    /// <summary>Night and a storm (run with --time=22 --weather=storm): lights on, no errors.</summary>
+    private async Task Night()
+    {
+        if (!await RequireGame())
+            return;
+        var environment = Atmosphere.EnvironmentController.Instance;
+        Check("environment present", environment != null);
+        await Frames(120);
+        if (environment != null)
+            Check("night hour", environment.Hour is > 20 or < 4, $"{environment.Hour:0.0} h, lights {environment.LightsOn:0.00}, weather {environment.Weather}");
+        Look(_world.Units.First(u => u.Owner == _player), 26);
+        await Frames(60);
+        await Shot("base");
+        var lights = GetTree().CurrentScene.FindChildren("*", nameof(Light3D), recursive: true, owned: false).OfType<Light3D>().Count(l => l.IsVisibleInTree() && l is not DirectionalLight3D);
+        Check("unit lights on", environment?.LightsOn > 0.5f && lights > 0, $"{lights} lights");
+
+        // The clock: 24-hour format by default, the original's AM/PM with the option (applies live).
+        if (Find<HudClock>(GetTree().CurrentScene) is { } clock)
+        {
+            bool shown = GameSettings.ShowClock, twelve = GameSettings.Clock12Hour;
+            GameSettings.ShowClock = true;
+            GameSettings.Clock12Hour = false;
+            await Frames(3);
+            var text24 = clock.ShownClock;
+            GameSettings.Clock12Hour = true;
+            await Frames(3);
+            var text12 = clock.ShownClock;
+            GameSettings.ShowClock = shown;
+            GameSettings.Clock12Hour = twelve;
+            Check("clock: 24 h by default, AM/PM as option",
+                System.Text.RegularExpressions.Regex.IsMatch(text24, @"^([01]\d|2[0-3]):[0-5]0$") && (text12.EndsWith("AM") || text12.EndsWith("PM")),
+                $"{text24} / {text12}");
+        }
+    }
+
+    /// <summary>Destroys every enemy (victory) or every own unit and building (defeat): the end overlay appears.</summary>
+    private async Task GameEnd(bool victory)
+    {
+        if (!await RequireGame())
+            return;
+        var overlay = Find<GameOverOverlay>(GetTree().CurrentScene);
+        foreach (var unit in _world.Units.Where(u => victory ? u.Owner != _player && _world.AreHostile(_player, u.Owner) : u.Owner == _player).ToList())
+            _world.ScriptKillUnit(unit.Id);
+        var shown = await Until(() => overlay?.Visible == true, 300);
+        var title = overlay == null ? "" : string.Join(" ", All<Label>(overlay).Select(l => l.Text));
+        Check(victory ? "victory overlay" : "defeat overlay", shown && title.Contains(victory ? "SIEG" : "NIEDERLAGE"), title);
+        await Frames(90);
+        await Shot(victory ? "victory" : "defeat");
+    }
+
+    /// <summary>
+    /// The campaign as in the original: campaign page → "Kampagne starten" → the home base on its own (its script and
+    /// briefings, "Einsatzgebiet" disabled, the globe offering the first mission) → "Mission starten" on the globe → the
+    /// mission next to the running base (switch, flight, alert: QaDriver.Worlds.cs) → forced end (--mission-end=won@S) →
+    /// debriefing → "Zur Hauptbasis" → the base goes on without the mission area → the globe starts the next mission next
+    /// to it.
+    /// </summary>
+    private async Task Campaign()
+    {
+        var menu = await WaitFor(() => GetTree().CurrentScene as MainMenu, 600);
+        var page = menu == null ? null : await WaitFor(() => Find<CampaignPage>(menu), 300);
+        Check("campaign page open", page != null);
+        if (page == null)
+            return;
+        await Frames(60);
+        await Shot("page");
+        var start = Find<Button>(page, b => b.Text == UiText.L("Kampagne starten").ToUpperInvariant() && b.IsVisibleInTree());
+        Check("campaign page starts the campaign", start is { Disabled: false }, start?.Text ?? "no button");
+        if (start is { Disabled: false })
+            await ClickControl(start);
+        else
+            page.StartNow();
+
+        // 1. The campaign starts in its home base, which runs on its own.
+        var home = await HomeBase("start");
+        if (home == null)
+            return;
+        // Its opening briefings follow within seconds ("click the rotating globe to choose the first mission").
+        var briefed = await FastForward(() => home.Link.BaseRuntime.Messages.Count > 0, 60, scale: 4);
+        Check("its base script set it up (goals, briefings)", home.Link.BaseRuntime.Goals.Count > 0 && briefed,
+            $"{home.Link.BaseRuntime.Goals.Count} goals, {home.Link.BaseRuntime.Messages.Count} messages at base tick {home.BaseWorld.Tick}");
+        await Frames(30);
+        await Shot("base_start");
+        await DismissMessages();
+
+        // 2. The globe offers the first mission; it loads next to the running base, which goes on with what it was busy with.
+        var busy = await KeepBaseBusy(home);
+        if (!await StartMissionOnGlobe(home, "globe"))
+            return;
+        if (GetTree().CurrentScene?.GetNodeOrNull<Campaigns.CampaignWorlds>("CampaignWorlds") is { HasMission: true } started)
+            await BaseWentOn(started, busy, "next to the mission");
+        await Frames(60);
+        await Shot("mission");
+        await WorldSwitch(); // the home base as a second world (QaDriver.Worlds.cs)
+        var debriefing = await WaitFor(() => Find<DebriefingScreen>(GetTree().CurrentScene), 20 * 60 * 3);
+        Check("debriefing after the mission end", debriefing != null);
+        if (debriefing == null)
+            return;
+        var worlds = GetTree().CurrentScene?.GetNodeOrNull<Campaigns.CampaignWorlds>("CampaignWorlds");
+        var scriptTime = worlds?.Link.BaseRuntime.MissionTime ?? 0;
+        var baseEntities = worlds?.BaseWorld.Units.Count(u => u.IsAlive) ?? 0;
+        TakeClocks(busy);
+        await Frames(60);
+        await Shot("debriefing");
+
+        // 3. Back to the base, which ran on during the mission; the mission area is gone.
+        var toBase = Find<Button>(debriefing, b => b.Text.Equals(UiText.L("Zur Hauptbasis"), StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree());
+        Check("debriefing leads back to the home base", toBase != null);
+        if (toBase == null)
+            return;
+        var missionLevel = GameLaunch.Current?.LevelId;
+        await ClickControl(toBase);
+        if (!await UntilSkippingVideos(() => GameLaunch.Current?.LevelId != missionLevel, 1200))
+        {
+            Check("back in the home base", false, $"still {GameLaunch.Current?.LevelId}");
+            return;
+        }
+
+        var back = await HomeBase("after");
+        if (back == null)
+            return;
+        // The base ran on behind the debriefing (the 2.5 s before it, and the debriefing itself in this running game): it
+        // was taken along when the debriefing was left, so none of that is lost.
+        var endTime = back.Home?.Runtime?.State.BaseWorld?.Script?.MissionTime ?? -1;
+        Check("the base goes on from when the debriefing was left", back.Link.Continued && back.Link.BaseRuntime.MissionTime >= endTime &&
+                                                                  endTime >= scriptTime &&
+                                                                  Math.Abs(back.BaseWorld.Units.Count(u => u.IsAlive) - baseEntities) <= 3,
+            $"base script time {scriptTime} when the debriefing opened, {endTime} when it was left → {back.Link.BaseRuntime.MissionTime}, " +
+            $"entities {baseEntities} → {back.BaseWorld.Units.Count(u => u.IsAlive)}");
+        Check("the campaign counts the mission", back.Home?.Runtime?.State.History.Count >= 1 && back.Home.Runtime.State.History[^1].Won,
+            $"{back.Home?.Runtime?.State.History.Count} in the history");
+        await BaseWentOn(back, busy, "back in the base");
+        if (busy.Builder != 0 && back.BaseWorld.Find(busy.Builder) is { } builder)
+        {
+            Look(builder, 16);
+            await Frames(30);
+            await Shot("base_builder_after");
+        }
+
+        await Shot("base_after");
+
+        // 4. The next mission from the globe, next to the base.
+        if (!await StartMissionOnGlobe(back, "globe_next"))
+            return;
+        await Frames(60);
+        await Shot("next_mission");
+    }
+
+    /// <summary>Campaign defeat (--mission-end=lost@S): the debriefing offers retry and accept; retry restarts the mission.</summary>
+    private async Task CampaignLost()
+    {
+        var menu = await WaitFor(() => GetTree().CurrentScene as MainMenu, 600);
+        var page = menu == null ? null : await WaitFor(() => Find<CampaignPage>(menu), 300);
+        Check("campaign page open", page != null);
+        if (page == null)
+            return;
+        await Frames(30);
+        page.StartNow();
+        var home = await HomeBase("start");
+        if (home == null || !await StartMissionOnGlobe(home, null))
+            return;
+        var view = _view;
+        var debriefing = await WaitFor(() => Find<DebriefingScreen>(GetTree().CurrentScene), 20 * 60 * 3);
+        Check("debriefing after the defeat", debriefing != null);
+        if (debriefing == null)
+            return;
+        await Frames(60);
+        await Shot("debriefing");
+        var accept = Find<Button>(debriefing, b => b.Text.Contains(UiText.L("Niederlage akzeptieren"), StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree());
+        var retry = Find<Button>(debriefing, b => b.Text.Contains(MenuText.T("translateRestartMissionMessage", "Mission wiederholen?").TrimEnd('?'), StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree());
+        Check("defeat offers accept and retry", accept != null && retry != null);
+        if (retry == null)
+            return;
+        var level = GameLaunch.Current?.LevelId;
+        var startTime = GetTree().CurrentScene?.GetNodeOrNull<Campaigns.CampaignWorlds>("CampaignWorlds") is { } before
+            ? before.Home?.Runtime?.State.BaseWorld?.Script?.MissionTime ?? -1 : -1;
+        await ClickControl(retry);
+        var reloaded = await UntilSkippingVideos(() => GetTree().CurrentScene?.GetNodeOrNull<SimulationView>("Simulation") is { } v && v != view, 3000);
+        Check("retry restarts the mission", reloaded && await WaitForGameSkippingVideos(3000) && GameLaunch.Current?.LevelId == level, $"{level} → {GameLaunch.Current?.LevelId}");
+        // As the original's "Mission wiederholen?": the base goes on from the start of the mission again.
+        var retried = GetTree().CurrentScene?.GetNodeOrNull<Campaigns.CampaignWorlds>("CampaignWorlds");
+        Check("the retried mission runs next to the base from the mission's start", retried is { HasMission: true, Link.Continued: true } &&
+                                                                                  retried.Link.BaseRuntime.MissionTime < (retried.Link.Ticks + 60 + Math.Max(startTime, 0)),
+            $"base script time {retried?.Link.BaseRuntime.MissionTime}");
+        await Frames(60);
+        await Shot("retried");
+
+        // Lost again: "Niederlage akzeptieren" commits the defeat, and the way leads back to the base.
+        var second = await WaitFor(() => Find<DebriefingScreen>(GetTree().CurrentScene), 20 * 60 * 3);
+        var acceptAgain = second == null ? null : Find<Button>(second, b => b.Text.Contains(UiText.L("Niederlage akzeptieren"), StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree());
+        Check("the second defeat offers accept", acceptAgain != null);
+        if (second == null || acceptAgain == null)
+            return;
+        await ClickControl(acceptAgain);
+        await Frames(30);
+        var toBase = Find<Button>(second, b => b.Text.Equals(UiText.L("Zur Hauptbasis"), StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree());
+        Check("an accepted defeat leads back to the home base", toBase != null);
+        await Shot("defeat_accepted");
+        if (toBase == null)
+            return;
+        await ClickControl(toBase);
+        if (!await UntilSkippingVideos(() => GameLaunch.Current?.LevelId != level, 1200))
+        {
+            Check("back in the home base after the defeat", false, $"still {GameLaunch.Current?.LevelId}");
+            return;
+        }
+
+        var back = await HomeBase("after the defeat");
+        var failed = back?.Home?.Runtime?.State is { } state && state.MissionForLevel(level ?? "") is { State: Mission.Campaigns.CampaignMissionResult.Failed };
+        Check("the campaign counts the mission as failed", failed, back?.Home?.Runtime?.State.History.LastOrDefault() is { } last ? $"{last.Level} won={last.Won}" : "no history");
+        await Shot("base_after_defeat");
+    }
+
+    /// <summary>A few minutes against computer players (--ai=normal) at high speed: they build up, nothing throws.</summary>
+    private async Task AiGame()
+    {
+        if (!await RequireGame())
+            return;
+        int Entities(Func<int, bool> owner) => _world.Units.Count(u => u.IsAlive && owner(u.Owner));
+        var before = Entities(o => o != _player);
+        var tick = _world.Tick;
+        await FastForward(() => false, 300, scale: 16);
+        var after = Entities(o => o != _player);
+        Check("computer players build up", after > before, $"{before} → {after} entities, {(_world.Tick - tick) / SimWorld.TicksPerSecond} s");
+        var enemy = _world.Units.Where(u => u.Owner != _player && u.IsStructure).OrderByDescending(u => u.Id).FirstOrDefault();
+        if (enemy != null)
+        {
+            FogOfWar.Enabled = false;
+            Look(enemy, 40);
+            await Frames(30);
+            await Shot("enemy_base");
+            FogOfWar.Enabled = true;
+        }
+    }
+
+    // ================================================================== game helpers
+
+    private async Task<bool> RequireGame()
+    {
+        var ok = await WaitForGame(2400);
+        Check("game loaded", ok && !GetTree().Paused, GetTree().Paused ? "paused" : "");
+        return ok;
+    }
+
+    /// <summary>Waits for a game scene with its simulation and HUD, and hooks the event and order logs.</summary>
+    private async Task<bool> WaitForGame(int frames)
+    {
+        var view = await WaitFor(() => GetTree().CurrentScene is Main main ? main.GetNodeOrNull<SimulationView>("Simulation") : null, frames);
+        if (view == null || !IsInstanceValid(view))
+            return false;
+        if (view == _view)
+            return true;
+        var scene = GetTree().CurrentScene;
+        _view = view;
+        _world = view.World;
+        _selection = Find<SelectionController>(scene)!;
+        _hud = Find<GameHud>(scene)!;
+        _camera = Find<RtsCamera>(scene)!;
+        _player = _hud.Player;
+        _events.Clear();
+        _orders.Clear();
+        view.TickEvents += events =>
+        {
+            _events.AddRange(events);
+            foreach (var rejected in events.OfType<CommandRejected>().Where(r => r.Player == _player))
+                GD.Print($"QA NOTE {_scenario}: command rejected: {rejected.Reason}");
+        };
+        _selection.OrderIssued += order => _orders.Add(order);
+        await Frames(10);
+        return true;
+    }
+
+    private Unit? Constructor() =>
+        _world.Units.Where(u => u.Owner == _player && u.IsAlive && !u.UnderConstruction && u.Layer == SimWorld.SurfaceLayer && (u.Stats.CanBuild || HudCatalog.IsLcConstructionBase(u)))
+            .OrderBy(u => u.IsStructure).FirstOrDefault();
+
+    private FixVec2 Home() => _world.Units.Where(u => u.Owner == _player && u.IsStructure).Select(u => u.Position).FirstOrDefault();
+
+    private static List<string> CombatBlueprints(ParFaction faction)
+    {
+        var prefix = faction switch { ParFaction.UCS => "UCSU", ParFaction.LC => "LCU", _ => "EDU" };
+        return GameAssets.Loadouts.Where(e => e.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && e.Mounts.Count > 0)
+            .Select(UnitComposer.Blueprint).Distinct()
+            .Where(b => RulesAdapter.ForBlueprint(b) is { Movement: not (Simulation.Navigation.MovementClass.Air or Simulation.Navigation.MovementClass.Naval) } s && s.Weapons.Count > 0)
+            .OrderBy(b => RulesAdapter.ForBlueprint(b).Movement != Simulation.Navigation.MovementClass.Ground).ToList();
+    }
+
+    /// <summary>Spawns armed units of the local faction next to the base: <paramref name="a"/> of one type, <paramref name="b"/> of another.</summary>
+    private List<int> SpawnSquad(int a, int b)
+    {
+        var types = CombatBlueprints(_hud.Faction);
+        var ids = new List<int>();
+        if (types.Count == 0)
+            return ids;
+        var home = Constructor()?.Position.Cell ?? Home().Cell;
+        var cells = FreeCells(home, a + b, 4);
+        for (var i = 0; i < cells.Count; i++)
+        {
+            var type = i < a ? types[0] : types[Math.Min(1, types.Count - 1)];
+            ids.Add(_world.SpawnUnit(type, _player, FixVec2.CellCenter(cells[i].X, cells[i].Y), 0, RulesAdapter.ForBlueprint(type)).Id);
+        }
+
+        return ids;
+    }
+
+    private List<(int X, int Y)> FreeCells((int X, int Y) center, int count, int minRadius, int layer = SimWorld.SurfaceLayer)
+    {
+        var nav = layer == SimWorld.UndergroundLayer ? _world.Underground : _world.Nav;
+        var taken = _world.Units.Where(u => u.Layer == layer).Select(u => u.Position.Cell).ToHashSet();
+        var result = new List<(int, int)>();
+        for (var r = minRadius; r < 40 && result.Count < count; r++)
+        {
+            foreach (var (x, y) in Ring(center, r))
+            {
+                if (result.Count < count && nav.IsPassable(x, y) && !taken.Contains((x, y)) && Enumerable.Range(-1, 3).All(d => nav.IsPassable(x + d, y) && nav.IsPassable(x, y + d)))
+                    result.Add((x, y));
+            }
+        }
+
+        return result;
+    }
+
+    private (int X, int Y) FreeCellNear((int X, int Y) center, int radius, int layer = SimWorld.SurfaceLayer) =>
+        FreeCells(center, 1, radius, layer).FirstOrDefault(center);
+
+    private static IEnumerable<(int X, int Y)> Ring((int X, int Y) c, int r)
+    {
+        for (var dy = -r; dy <= r; dy++)
+        {
+            for (var dx = -r; dx <= r; dx++)
+            {
+                if (Math.Max(Math.Abs(dx), Math.Abs(dy)) == r)
+                    yield return (c.X + dx, c.Y + dy);
+            }
+        }
+    }
+
+    /// <summary>The nearest anchor where the HUD ghost is valid with a free ring around it (builders need to reach it).</summary>
+    private (int X, int Y)? FindSite((int X, int Y) origin, Func<(int X, int Y), bool>? extra = null, int maxRadius = 30)
+    {
+        var ghost = _hud.Ghost;
+        for (var r = 3; r < maxRadius; r++)
+        {
+            foreach (var cell in Ring(origin, r))
+            {
+                ghost.MoveTo(cell.X, cell.Y);
+                if (!ghost.Valid || (extra != null && !extra(cell)))
+                    continue;
+                var ring = ghost.Footprint.SelectMany(c => new[] { (c.X - 1, c.Y), (c.X + 1, c.Y), (c.X, c.Y - 1), (c.X, c.Y + 1) }).Distinct();
+                if (ring.All(c => _world.Nav.IsPassable(c.Item1, c.Item2)))
+                    return cell;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A straight line (x or y) of <paramref name="length"/> cells (0: any length up to 16) that <paramref name="ok"/> accepts.</summary>
+    private ((int X, int Y) A, (int X, int Y) B)? FindLine((int X, int Y) origin, int length, Func<(int X, int Y), (int X, int Y), bool> ok, int maxRadius = 25,
+        bool water = false, int minRadius = 4)
+    {
+        for (var r = minRadius; r < maxRadius; r++)
+        {
+            foreach (var a in Ring(origin, r))
+            {
+                if (water ? _world.Nav.IsWater(a.X, a.Y) : !_world.Nav.IsPassable(a.X, a.Y))
+                    continue;
+                foreach (var (dx, dy) in new[] { (1, 0), (0, 1), (-1, 0), (0, -1) })
+                {
+                    if (length > 0)
+                    {
+                        var b = (a.X + dx * length, a.Y + dy * length);
+                        if (ok(a, b))
+                            return (a, b);
+                        continue;
+                    }
+
+                    if (!_world.Nav.IsWater(a.X + dx, a.Y + dy))
+                        continue;
+                    for (var n = 3; n <= 16; n++)
+                    {
+                        var b = (a.X + dx * n, a.Y + dy * n);
+                        if (!_world.Nav.IsWater(b.Item1, b.Item2) && ok(a, b))
+                            return (a, b);
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private string SaveCustomDesign(ParFaction faction)
+    {
+        var rules = DesignStore.Rules;
+        var light = rules.LineHeads(rules.Chassis(faction)).Where(c => RulesAdapter.ForBlueprint(c.Name).Movement is not (Simulation.Navigation.MovementClass.Air or Simulation.Navigation.MovementClass.Naval))
+            .MinBy(c => c.Cost ?? 0);
+        var weapon = light == null ? null : rules.LineHeads(rules.PartsFor(light, 0)).LastOrDefault(p => p.Category == ParCategory.Weapon);
+        if (light == null || weapon == null)
+            return null!;
+        var blueprint = $"{light.Name} # {weapon.Name}";
+        foreach (var r in RulesAdapter.ForBlueprint(blueprint).RequiredResearch)
+            _world.GrantResearch(_player, r);
+        DesignStore.Save(faction, "QA " + UnitDesigner.SuggestName(faction, blueprint), blueprint);
+        return blueprint;
+    }
+
+    /// <summary>Runs the game fast (time scale) until <paramref name="done"/> or <paramref name="gameSeconds"/> of game time.</summary>
+    private async Task<bool> FastForward(Func<bool> done, double gameSeconds, double scale = 16)
+    {
+        var endTick = _world.Tick + (int)(gameSeconds * SimWorld.TicksPerSecond);
+        var frameCap = (int)(gameSeconds * SimWorld.TicksPerSecond / 3) + 600;
+        Engine.TimeScale = scale;
+        for (var frame = 0; frame < frameCap && !done() && _world.Tick < endTick; frame++)
+            await Frames(1);
+        Engine.TimeScale = 1;
+        await Frames(2);
+        return done();
+    }
+
+    private void Look(Unit unit, float distance) => _camera.LookAtPoint(_view.ToWorld(unit.Position, unit.Layer, 0f), distance);
+
+    private void LookCell(int x, int y, float distance) => _camera.LookAtPoint(new Vector3(x + 0.5f, 0, y + 0.5f), distance);
+
+    private Vector2 ScreenOf(Unit unit) =>
+        _camera.Camera.UnprojectPosition((_view.ViewOf(unit.Id)?.GlobalPosition ?? _view.ToWorld(unit.Position, unit.Layer, 0f)) + Vector3.Up * 0.4f);
+
+    private Vector2 CellScreen(int x, int y, bool underground = false)
+    {
+        var height = underground ? TunnelRenderer.Floor : _view.HeightSampler(x + 0.5f, y + 0.5f);
+        return _camera.Camera.UnprojectPosition(new Vector3(x + 0.5f, height, y + 0.5f));
+    }
+
+    /// <summary>A screen point on open ground at least 80 px from every unit (above the HUD).</summary>
+    private Vector2 EmptyGroundScreen()
+    {
+        var size = GetViewport().GetVisibleRect().Size;
+        var units = _view.Views.Where(v => v.Visible).Select(v => _camera.Camera.UnprojectPosition(v.GlobalPosition)).ToList();
+        for (var y = 0.3f; y < 0.7f; y += 0.05f)
+        {
+            for (var x = 0.2f; x < 0.8f; x += 0.05f)
+            {
+                var p = new Vector2(size.X * x, size.Y * y);
+                if (units.All(u => u.DistanceTo(p) > 80))
+                    return p;
+            }
+        }
+
+        return new Vector2(size.X * 0.25f, size.Y * 0.3f);
+    }
+
+    private static Rect2 Bounds(List<Vector2> points)
+    {
+        var rect = new Rect2(points[0], Vector2.Zero);
+        foreach (var p in points)
+            rect = rect.Expand(p);
+        return rect;
+    }
+
+    private string Ids() => string.Join(",", _selection.SelectedIds.OrderBy(i => i).Select(id => $"{id}:{_world.Find(id)?.TypeId}"));
+
+    private string OrderNames() => _orders.Count == 0 ? "no orders" : string.Join(", ", _orders.Select(o => o.GetType().Name));
+
+    // ================================================================== input, checks, screenshots
+
+    private void Push(InputEvent e) => GetViewport().PushInput(e);
+
+    private void Key(Key key, bool ctrl = false, bool shift = false)
+    {
+        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = true, CtrlPressed = ctrl, ShiftPressed = shift });
+        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false, CtrlPressed = ctrl, ShiftPressed = shift });
+    }
+
+    private void Motion(Vector2 p, MouseButtonMask mask = 0) =>
+        Push(new InputEventMouseMotion { Position = p, GlobalPosition = p, ButtonMask = mask });
+
+    private void MouseButtonEvent(Vector2 p, MouseButton button, bool pressed, bool shift = false, bool ctrl = false) =>
+        Push(new InputEventMouseButton
+        {
+            Position = p, GlobalPosition = p, ButtonIndex = button, Pressed = pressed, ShiftPressed = shift, CtrlPressed = ctrl,
+            ButtonMask = pressed ? (MouseButtonMask)(1 << ((int)button - 1)) : 0,
+        });
+
+    private async Task Click(Vector2 p, MouseButton button = MouseButton.Left, bool shift = false, bool ctrl = false)
+    {
+        Motion(p);
+        MouseButtonEvent(p, button, true, shift, ctrl);
+        await Frames(1);
+        MouseButtonEvent(p, button, false, shift, ctrl);
+        await Frames(1);
+    }
+
+    private async Task Drag(Vector2 from, Vector2 to)
+    {
+        Motion(from);
+        MouseButtonEvent(from, MouseButton.Left, true);
+        await Frames(1);
+        for (var i = 1; i <= 6; i++)
+        {
+            Motion(from.Lerp(to, i / 6f), MouseButtonMask.Left);
+            await Frames(1);
+        }
+
+        MouseButtonEvent(to, MouseButton.Left, false);
+        await Frames(2);
+    }
+
+    private async Task ClickControl(Control? control)
+    {
+        if (control == null || !IsInstanceValid(control))
+        {
+            Check("control to click exists", false);
+            return;
+        }
+
+        await Click(control.GetGlobalRect().GetCenter());
+        await Frames(2);
+    }
+
+    /// <summary>Esc while a HUD mode (placement, line, targeting) is active; without one Esc would open the pause menu.</summary>
+    private async Task CancelMode()
+    {
+        if (_hud.Mode != HudMode.None)
+            Key(Godot.Key.Escape);
+        await Frames(2);
+    }
+
+    private void Check(string name, bool ok, string detail = "")
+    {
+        if (ok)
+            _pass++;
+        else
+            _fail++;
+        GD.Print($"QA {(ok ? "PASS" : "FAIL")} {_scenario}: {name}{(detail.Length > 0 ? $" ({detail})" : "")}");
+    }
+
+    private async Task Shot(string name)
+    {
+        await Frames(2);
+        var path = System.IO.Path.Combine(_out, $"{_scenario}_{name}.png");
+        var image = GetViewport().GetTexture().GetImage();
+        if (image == null || image.IsEmpty())
+            return;
+        image.SavePng(path);
+        _shots++;
+        GD.Print($"QA SHOT {path} ({Engine.GetFramesPerSecond()} FPS)");
+    }
+
+    private async Task Frames(int n)
+    {
+        for (var i = 0; i < n; i++)
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    private async Task<bool> Until(Func<bool> condition, int frames)
+    {
+        for (var i = 0; i < frames; i++)
+        {
+            if (condition())
+                return true;
+            await Frames(1);
+        }
+
+        return condition();
+    }
+
+    private async Task<T?> WaitFor<T>(Func<T?> get, int frames) where T : class
+    {
+        for (var i = 0; i < frames; i++)
+        {
+            if (get() is { } value)
+                return value;
+            await Frames(1);
+        }
+
+        return get();
+    }
+
+    private static T? Find<T>(Node? root, Func<T, bool>? predicate = null) where T : class =>
+        root == null ? null : All<T>(root).FirstOrDefault(n => predicate == null || predicate(n));
+
+    private static IEnumerable<T> All<T>(Node root) where T : class
+    {
+        var stack = new Stack<Node>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (node is T match)
+                yield return match;
+            for (var i = node.GetChildCount() - 1; i >= 0; i--)
+                stack.Push(node.GetChild(i));
+        }
+    }
+}

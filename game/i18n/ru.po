@@ -1,0 +1,4263 @@
+# Russian texts of Blue Heat Port's own user interface (Optionen › „Sprache der Oberfläche“).
+# msgid: the German source text in the C# code (UiText.L / UiText.F / UiText.N, MenuText.T fallbacks);
+# msgstr: the Russian text. Placeholders {0}, {1:0.0} must stay. Glossary and decisions: docs/i18n/ru.md; style: docs/STYLE.md.
+# Texts of the original game (language.lan) are not in here: they follow the install's language.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: game/src/Audio/MediaConverter.cs
+msgid "Die Umwandlung läuft bereits."
+msgstr "Преобразование уже идёт."
+
+#: game/src/Audio/MediaConverter.cs
+msgid "--no-save: Der Medien-Cache wird nicht in die Benutzerdaten geschrieben ({0}); dafür --media-cache=ORDNER angeben."
+msgstr "--no-save: медиакэш не записывается в пользовательские данные ({0}); для этого укажите --media-cache=ПАПКА."
+
+#: game/src/Audio/MediaConverter.cs game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs game/src/Rendering/TextureUpscaler.cs
+msgid "Keine Originaldaten gefunden."
+msgstr "Данные оригинала не найдены."
+
+#: game/src/Audio/MediaConverter.cs
+msgid "ffmpeg wurde nicht gefunden. Bitte installieren (z. B. „winget install Gyan.FFmpeg“) oder das Spiel mit --ffmpeg=PFAD starten bzw. {0} setzen."
+msgstr "ffmpeg не найден. Установите его (например, «winget install Gyan.FFmpeg») или запустите игру с --ffmpeg=ПУТЬ либо задайте {0}."
+
+#: game/src/Audio/MediaConverter.cs
+msgid "ffmpeg ließ sich nicht starten"
+msgstr "Не удалось запустить ffmpeg"
+
+#: game/src/Audio/MediaConverter.cs
+msgid "ffmpeg-Fehlercode {0}: {1}"
+msgstr "Код ошибки ffmpeg {0}: {1}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Einheit fertig: {0}"
+msgstr "Единица готова: {0}"
+
+#: game/src/Audio/VoicePresenter.cs game/src/Campaign/CampaignWorlds.cs
+msgid "Raumhafen wird angegriffen!"
+msgstr "Космопорт атакован!"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Unsere Basis wird angegriffen!"
+msgstr "Наша база атакована!"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Gebäude wird angegriffen: {0}"
+msgstr "Здание атаковано: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Gebäude verloren: {0}"
+msgstr "Здание потеряно: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Einheit verloren: {0}"
+msgstr "Единица потеряна: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zu wenig Credits: {0} wartet"
+msgstr "Не хватает кредитов: {0} ожидает"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Energie knapp: {0} / {1}"
+msgstr "Мало энергии: {0} / {1}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Feindliche Hauptbasis entdeckt"
+msgstr "Обнаружена главная база противника"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Campaign/WorldSwitchBar.cs game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "Hauptbasis"
+msgstr "Главная база"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Campaign/WorldSwitchBar.cs game/src/Debug/QaDriver.Worlds.cs
+msgid "Einsatzgebiet"
+msgstr "Зона миссии"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Transporter gelandet ({0}): {1}"
+msgstr "Транспорт приземлился ({0}): {1}"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Campaign/WorldSwitchBar.cs game/src/World/MissionBridge.cs
+msgid "{0} Einheit"
+msgid_plural "{0} Einheiten"
+msgstr[0] "{0} единица"
+msgstr[1] "{0} единицы"
+msgstr[2] "{0} единиц"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Raumhafen: +{0} CR aus dem Einsatzgebiet"
+msgstr "Космопорт: +{0} CR из зоны миссии"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Transportbasis: {0} CR zur Hauptbasis unterwegs"
+msgstr "Транспортная база: {0} CR в пути на главную базу"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "An Bord des Transporters ({0}): {1} → {2}"
+msgstr "На борту транспорта ({0}): {1} → {2}"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Raumhafen: Start {0}, {1} CR in den Orbit ({2}{3})"
+msgstr "Космопорт: запуск {0}, {1} CR на орбиту ({2}{3})"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "{0}: Basis wird angegriffen!"
+msgstr "{0}: база атакована!"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "{0}: Einheiten unter Beschuss!"
+msgstr "{0}: единицы под обстрелом!"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "{0}: {1} verloren"
+msgstr "{0}: потеря — {1}"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Debug/QaDriver.Worlds.cs
+msgid "{0} (zur Hauptbasis: {1})"
+msgstr "{0} (на главную базу: {1})"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "{0} (zum Einsatzgebiet: {1})"
+msgstr "{0} (в зону миссии: {1})"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Debug/QaDriver.Worlds.cs
+msgid "Neue Nachricht in der Hauptbasis"
+msgstr "Новое сообщение на главной базе"
+
+#: game/src/Campaign/CampaignWorlds.cs game/src/Debug/QaDriver.Worlds.cs
+msgid "Neue Nachricht im Einsatzgebiet"
+msgstr "Новое сообщение в зоне миссии"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "Basis / Einsatzgebiet"
+msgstr "База / зона миссии"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Restzeit: "
+msgstr "Осталось: "
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "%d - %02d"
+msgstr "%d - %02d"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "CR an Bord: %d"
+msgstr "CR на борту: %d"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Status: warte"
+msgstr "Статус: ожидание"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Einheiten: %d/%d"
+msgstr "Единицы: %d/%d"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Transporter · {0}"
+msgstr "Транспорт · {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "{0} · {1}/{2} Einheit · Start in {3}"
+msgid_plural "{0} · {1}/{2} Einheiten · Start in {3}"
+msgstr[0] "{0} · единиц: {1}/{2} · старт через {3}"
+msgstr[1] "{0} · единиц: {1}/{2} · старт через {3}"
+msgstr[2] "{0} · единиц: {1}/{2} · старт через {3}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "{0} (Transporter im Anflug{1})"
+msgstr "{0} (транспорт на подлёте{1})"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "⬆ {0} CR → Raumhafen · {1}"
+msgstr "⬆ {0} CR → космопорт · {1}"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "✈ {0} → {1} · wird beladen"
+msgstr "✈ {0} → {1} · погрузка"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "✈ {0} zur Hauptbasis"
+msgstr "✈ {0} на главную базу"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "✈ {0} zum Einsatzgebiet"
+msgstr "✈ {0} в зону миссии"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Hier gibt es keine Landezone: erst eine bauen („Landezone“)."
+msgstr "Здесь нет посадочной площадки: сначала постройте её («Посадочная площадка»)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "In der Hauptbasis gibt es keine Landezone."
+msgstr "На главной базе нет посадочной площадки."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Im Einsatzgebiet gibt es keine Landezone."
+msgstr "В зоне миссии нет посадочной площадки."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Die Einheiten fahren zur Landezone und fliegen mit dem Transporter ({0} pro Flug, {1})."
+msgstr "Единицы едут к посадочной площадке и улетают на транспорте (по {0} за рейс, {1})."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Raumhafen: {0} CR im Lager · {1}{2} CR im Orbit ({3} Start)"
+msgid_plural "Raumhafen: {0} CR im Lager · {1}{2} CR im Orbit ({3} Starts)"
+msgstr[0] "Космопорт: {0} CR на складе · {1}{2} CR на орбите ({3} запуск)"
+msgstr[1] "Космопорт: {0} CR на складе · {1}{2} CR на орбите ({3} запуска)"
+msgstr[2] "Космопорт: {0} CR на складе · {1}{2} CR на орбите ({3} запусков)"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 ein"
+msgstr "Внести 5000"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 Credits für den Raumhafen einholen (sie fliegen mit dem nächsten Start in den Orbit)."
+msgstr "Внести 5000 кредитов в космопорт (они улетят на орбиту со следующим запуском)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 aus"
+msgstr "Снять 5000"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 Credits vom Raumhafen auszahlen."
+msgstr "Снять 5000 кредитов со склада космопорта."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0}: an Bord des Transporters; sie fliegen mit ihm in die andere Welt."
+msgstr "{0}: на борт транспорта; они полетят с ним в другой мир."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 Credits speichern"
+msgstr "Погрузить 5000 кредитов"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0} (vom Transporter)."
+msgstr "{0} (с транспорта)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "5000 Credits auszahlen"
+msgstr "Выгрузить 5000 кредитов"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Zur Basis"
+msgstr "На базу"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Zur Mission"
+msgstr "К миссии"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Der Transporter startet sofort mit allem, was an Bord ist ({0} Flug)."
+msgstr "Транспорт сразу взлетает со всем, что на борту (полёт {0})."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Nichts an Bord: erst Einheiten einsteigen lassen oder Credits einladen („5000 ein“)."
+msgstr "На борту пусто: сначала посадите единицы или погрузите кредиты («Внести 5000»)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Transportbasis: {0} / {1} CR für den nächsten Transporter"
+msgstr "Транспортная база: {0} / {1} CR на следующий транспорт"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "2000 ein"
+msgstr "Внести 2000"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "2000 Credits mit einem Transporter zur Hauptbasis schicken."
+msgstr "Отправить 2000 кредитов транспортом на главную базу."
+
+#: game/src/Campaign/WorldSwitchBar.cs game/src/UI/WorldMapOverlay.cs
+msgid "Einsatzgebiet: {0}"
+msgstr "Зона миссии: {0}"
+
+#: game/src/Campaign/WorldSwitchBar.cs game/src/UI/DebriefingScreen.cs
+msgid "Hauptbasis: {0}"
+msgstr "Главная база: {0}"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Basis / Einsatzgebiet{0}\nJede Welt läuft weiter, während die andere gezeigt wird."
+msgstr "База / зона миссии{0}\nКаждый мир продолжает работать, пока на экране другой."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0}\n(wird gezeigt)"
+msgstr "{0}\n(на экране)"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0}\nKlick: dorthin wechseln"
+msgstr "{0}\nЩелчок: перейти туда"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Klick: zur Hauptbasis wechseln (oder {0})"
+msgstr "Щелчок: перейти на главную базу (или {0})"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Klick: zum Einsatzgebiet wechseln (oder {0})"
+msgstr "Щелчок: перейти в зону миссии (или {0})"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Klick: zur Hauptbasis wechseln"
+msgstr "Щелчок: перейти на главную базу"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Klick: zum Einsatzgebiet wechseln"
+msgstr "Щелчок: перейти в зону миссии"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Num {0}"
+msgstr "Num {0}"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Rücktaste"
+msgstr "Backspace"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Eingabe"
+msgstr "Enter"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Num Eingabe"
+msgstr "Num Enter"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Einfg"
+msgstr "Ins"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Entf"
+msgstr "Del"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Pos1"
+msgstr "Home"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Ende"
+msgstr "End"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Bild↑"
+msgstr "PgUp"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Bild↓"
+msgstr "PgDn"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Strg"
+msgstr "Ctrl"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Feststell"
+msgstr "Caps Lock"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Rollen"
+msgstr "Scroll Lock"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Leertaste"
+msgstr "Пробел"
+
+#: game/src/Controls/InputBindings.cs game/src/Menu/KeyBindingsPage.cs
+msgid "Menü"
+msgstr "Меню"
+
+#: game/src/Controls/InputBindings.cs
+msgid "Num ,"
+msgstr "Num ."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Vorwärts scrollen"
+msgstr "Прокрутка вперёд"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Rückwärts scrollen"
+msgstr "Прокрутка назад"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Nach links scrollen"
+msgstr "Прокрутка влево"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Nach rechts scrollen"
+msgstr "Прокрутка вправо"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Links drehen"
+msgstr "Поворот влево"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Rechts drehen"
+msgstr "Поворот вправо"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flacher neigen"
+msgstr "Наклон положе"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Beim Platzieren eines Gebäudes dreht dieselbe Taste das Gebäude."
+msgstr "При размещении здания эта же клавиша поворачивает здание."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Steiler neigen"
+msgstr "Наклон круче"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Heranzoomen"
+msgstr "Приблизить"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Herauszoomen"
+msgstr "Отдалить"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kamera zurücksetzen"
+msgstr "Сбросить камеру"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Schneller scrollen (halten)"
+msgstr "Быстрая прокрутка (удерживать)"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gruppe {0}"
+msgstr "Группа {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Taste: Gruppe wählen (zweimal: Kamera dorthin). Strg+Taste: speichern. Shift+Taste: hinzufügen."
+msgstr "Клавиша: выбрать группу (дважды: камера к ней). Ctrl+клавиша: назначить. Shift+клавиша: добавить."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Anhalten"
+msgstr "Стоять"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Alle ausgewählten Einheiten halten an."
+msgstr "Все выбранные единицы останавливаются."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Stop"
+msgstr "Стоп"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Alle laufenden Aktionen abbrechen."
+msgstr "Отменить все текущие действия."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Angreifen / Angriffsbewegung"
+msgstr "Атака / движение с атакой"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Ernten"
+msgstr "Добыча"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielort setzen"
+msgstr "Задать точку сбора"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Fabriken: Zielort für neue Einheiten."
+msgstr "Заводы: точка сбора для новых единиц."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparieren"
+msgstr "Ремонт"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: Ziel anklicken (auch: Rechtsklick auf eine beschädigte eigene Einheit oder ein Gebäude)."
+msgstr "Ремонтные единицы: щёлкнуть по цели (также: ПКМ по своей повреждённой единице или зданию)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Auto-Reparatur ein/aus"
+msgstr "Авторемонт вкл./выкл."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Munition anfordern"
+msgstr "Запрос боеприпасов"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Versorgungstransporter bringen den ausgewählten Einheiten zuerst Munition."
+msgstr "Транспорты снабжения доставляют боеприпасы выбранным единицам в первую очередь."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Nachladen"
+msgstr "Перезарядка"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zum Versorgungsdepot fahren (fliegen) und Munition laden."
+msgstr "Ехать (лететь) к складу снабжения и загрузить боеприпасы."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Baumenü"
+msgstr "Меню строительства"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Mauer / Laserzaun"
+msgstr "Стена / лазерная ограда"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Brücke (nochmal: schmal/breit)"
+msgstr "Мост (повторно: узкий/широкий)"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einebnen (nochmal: Graben)"
+msgstr "Выравнивание (повторно: ров)"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gebäude drehen"
+msgstr "Повернуть здание"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Shift+Taste dreht zurück. Die Kamerataste auf derselben Taste ruht beim Platzieren."
+msgstr "Shift+клавиша поворачивает обратно. Действие камеры на той же клавише при размещении не срабатывает."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Konstruktionszentrum"
+msgstr "Конструктор техники"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Nächster Reiter"
+msgstr "Следующая вкладка"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Shift+Taste: voriger Reiter."
+msgstr "Shift+клавиша: предыдущая вкладка."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Bauleiste: Feld {0}"
+msgstr "Ячейка панели {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Shift+Taste: fünf auf einmal."
+msgstr "Shift+клавиша: пять за раз."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Tunnelansicht umschalten"
+msgstr "Переключить вид туннелей"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zur letzten Meldung springen"
+msgstr "К последнему сообщению"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Hilfe ein/aus"
+msgstr "Справка вкл./выкл."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Hauptbasis / Einsatzgebiet wechseln"
+msgstr "Главная база / зона миссии"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kampagne: zwischen Hauptbasis und Einsatzgebiet wechseln. Im Original war es Q; wer das möchte, legt hier Q fest (Q dreht sonst die Kamera nach links: „Tauschen“ legt die Drehung auf die alte Taste)."
+msgstr "Кампания: переключение между главной базой и зоной миссии. В оригинале это была клавиша Q; чтобы вернуть её, назначьте здесь Q (иначе Q поворачивает камеру влево: «Поменять» переносит поворот на старую клавишу)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Schnellspeichern"
+msgstr "Быстрое сохранение"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Schnellladen"
+msgstr "Быстрая загрузка"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wiederholung: Pause / Weiter"
+msgstr "Запись: пауза / продолжить"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wiederholung: schneller"
+msgstr "Запись: быстрее"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wiederholung: langsamer"
+msgstr "Запись: медленнее"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kamera"
+msgstr "Камера"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Auswahl & Befehle"
+msgstr "Выбор и приказы"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs game/src/UI/HudTray.cs
+msgid "Bauen"
+msgstr "Строительство"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Ansicht"
+msgstr "Вид"
+
+#: game/src/Controls/KeyActions.cs game/src/Menu/OptionsPage.cs
+msgid "System"
+msgstr "Система"
+
+#: game/src/Core/GameAssets.cs
+msgid "Earth 2150: Escape from the Blue Planet wurde auf diesem PC nicht gefunden (GOG oder Steam)."
+msgstr "Игра Earth 2150: Escape from the Blue Planet не найдена на этом ПК (GOG или Steam)."
+
+#: game/src/Debug/QaDriver.Worlds.cs game/src/UI/WorldMapOverlay.cs
+msgid "Zur Hauptbasis ({0})"
+msgstr "На главную базу ({0})"
+
+#: game/src/Debug/QaDriver.Worlds.cs
+msgid "Restzeit"
+msgstr "Осталось"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/KeyBindingsPage.cs game/src/Menu/MainMenu.cs game/src/Menu/OptionsPage.cs game/src/Menu/PauseMenu.cs
+msgid "Optionen"
+msgstr "Настройки"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/Menu/KeyBindingsPage.cs game/src/Menu/OptionsPage.cs game/src/Menu/SaveGamesPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Zurück"
+msgstr "Назад"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/OptionsPage.cs
+msgid "Rand-Scrollen"
+msgstr "Прокрутка у края"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Spiel starten"
+msgstr "Начать игру"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/OptionsPage.cs
+msgid "Scheinwerfer & Lichter"
+msgstr "Фары и огни"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/Menu/PauseMenu.cs
+msgid "Fortsetzen"
+msgstr "Продолжить"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/PauseMenu.cs
+msgid "Zurück zum Hauptmenü"
+msgstr "В главное меню"
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/PauseMenu.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Ja"
+msgstr "Да"
+
+#: game/src/Debug/QaDriver.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Entwurf speichern; er erscheint sofort in der Produktionsliste."
+msgstr "Сохранить модель; она сразу появится в списке производства."
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/UI/WorldMapOverlay.cs
+msgid "Mission starten"
+msgstr "Начать миссию"
+
+#: game/src/Debug/QaDriver.cs game/src/UI/DebriefingScreen.cs
+msgid "Niederlage akzeptieren"
+msgstr "Принять поражение"
+
+#: game/src/Debug/QaDriver.cs game/src/UI/DebriefingScreen.cs
+msgid "Mission wiederholen?"
+msgstr "Повторить миссию?"
+
+#: game/src/Main.cs
+msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
+msgstr "Не удалось загрузить уровень «{0}»: {1}\nДоступны: {2}"
+
+#: game/src/Main.cs
+msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgstr "{0} / край экрана: прокрутка   колесо мыши: масштаб   перетаскивание СКМ: поворот и наклон   Shift+СКМ: перетаскивание карты   {1}/{2}: поворот   {3}/{4}: наклон\nЛКМ: выбор (Shift: добавить, двойной щелчок: тот же тип)   ПКМ: движение / атака   Ctrl+{5} / {6}: группы   {7}: конструктор техники   Esc: меню   {8}: справка вкл./выкл.   изменить клавиши: Настройки › Назначение клавиш"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Leicht"
+msgstr "Лёгкий"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Mittel"
+msgstr "Средний"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Schwer"
+msgstr "Сложный"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Expert"
+msgstr "Эксперт"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs
+msgid "Einzelspieler"
+msgstr "Одиночная игра"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/MainMenu.cs game/src/UI/DebriefingScreen.cs
+msgid "Kampagne"
+msgstr "Кампания"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Globus"
+msgstr "Глобус"
+
+#: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Karte"
+msgstr "Карта"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "Ziele"
+msgstr "Цели"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Einsatzbesprechung"
+msgstr "Брифинг"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Neu beginnen"
+msgstr "Начать заново"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Schwierigkeit: {0}"
+msgstr "Уровень сложности: {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Freies Spiel"
+msgstr "Свободная игра"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Tutorial starten"
+msgstr "Начать обучение"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Die Karte ohne Kampagnenstand spielen (kein Fortschritt)."
+msgstr "Играть на карте вне кампании (прогресс не засчитывается)."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "▶  Video"
+msgstr "▶  Видео"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Das Kampagnenvideo von {0} ansehen"
+msgstr "Смотреть видео кампании {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0} Mission"
+msgid_plural "{0} Missionen"
+msgstr[0] "{0} миссия"
+msgstr[1] "{0} миссии"
+msgstr[2] "{0} миссий"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Abgeschlossen  ·  {0}/{1} Mission"
+msgid_plural "Abgeschlossen  ·  {0}/{1} Missionen"
+msgstr[0] "Пройдена  ·  миссии: {0}/{1}"
+msgstr[1] "Пройдена  ·  миссии: {0}/{1}"
+msgstr[2] "Пройдена  ·  миссии: {0}/{1}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Gescheitert  ·  {0}/{1} Mission"
+msgid_plural "Gescheitert  ·  {0}/{1} Missionen"
+msgstr[0] "Провалена  ·  миссии: {0}/{1}"
+msgstr[1] "Провалена  ·  миссии: {0}/{1}"
+msgstr[2] "Провалена  ·  миссии: {0}/{1}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0}/{1} Mission erfüllt  ·  Kapitel {2}"
+msgid_plural "{0}/{1} Missionen erfüllt  ·  Kapitel {2}"
+msgstr[0] "Выполнено миссий: {0}/{1}  ·  глава {2}"
+msgstr[1] "Выполнено миссий: {0}/{1}  ·  глава {2}"
+msgstr[2] "Выполнено миссий: {0}/{1}  ·  глава {2}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0} Mission  ·  Neue Kampagne"
+msgid_plural "{0} Missionen  ·  Neue Kampagne"
+msgstr[0] "{0} миссия  ·  новая кампания"
+msgstr[1] "{0} миссии  ·  новая кампания"
+msgstr[2] "{0} миссий  ·  новая кампания"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "KAPITEL {0}"
+msgstr "ГЛАВА {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "FEINDLICHE HAUPTBASIS"
+msgstr "ГЛАВНАЯ БАЗА ПРОТИВНИКА"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "WEITERE KARTEN"
+msgstr "ДРУГИЕ КАРТЫ"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "erfüllt"
+msgstr "выполнена"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "gescheitert"
+msgstr "провалена"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "verfügbar"
+msgstr "доступна"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs game/src/UI/WorldMapOverlay.cs
+msgid "später"
+msgstr "позже"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/WorldMap.cs
+msgid "gesperrt"
+msgstr "закрыта"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Tutorial"
+msgstr "Обучение"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Feindliche Hauptbasis"
+msgstr "Главная база противника"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Mission {0}"
+msgstr "Миссия {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Mission"
+msgstr "Миссия"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0}  ·  {1} × {2}  ·  {3} Partei"
+msgid_plural "{0}  ·  {1} × {2}  ·  {3} Parteien"
+msgstr[0] "{0}  ·  {1} × {2}  ·  {3} сторона"
+msgstr[1] "{0}  ·  {1} × {2}  ·  {3} стороны"
+msgstr[2] "{0}  ·  {1} × {2}  ·  {3} сторон"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Einführung in Steuerung, Bau und Kampf."
+msgstr "Знакомство с управлением, строительством и боем."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Keine Missionsziele: Die feindliche Hauptbasis kann jederzeit wieder verlassen werden."
+msgstr "Целей миссии нет: главную базу противника можно покинуть в любой момент."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Siehe Einsatzbesprechung."
+msgstr "См. брифинг."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Kommandant"
+msgstr "Командир"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Die Hauptbasis des Gegners. Im Original brachten Transporter Einheiten aus der eigenen Basis hierher."
+msgstr "Главная база противника. В оригинале транспорты доставляли сюда единицы с вашей базы."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Keine Einsatzbesprechung für diese Karte."
+msgstr "Для этой карты нет брифинга."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Ausgangspunkt der Kampagne."
+msgstr "Отправная точка кампании."
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "FREIES SPIEL"
+msgstr "СВОБОДНАЯ ИГРА"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "  ·  {0} Versuch"
+msgid_plural "  ·  {0} Versuche"
+msgstr[0] "  ·  {0} попытка"
+msgstr[1] "  ·  {0} попытки"
+msgstr[2] "  ·  {0} попыток"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "ERFÜLLT"
+msgstr "ВЫПОЛНЕНА"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "GESCHEITERT"
+msgstr "ПРОВАЛЕНА"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "VERFÜGBAR"
+msgstr "ДОСТУПНА"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "FREIGESCHALTET  ·  AB KAPITEL {0}"
+msgstr "ОТКРЫТА  ·  С ГЛАВЫ {0}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "KAMPAGNE BEENDET"
+msgstr "КАМПАНИЯ ОКОНЧЕНА"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "GESPERRT  ·  WIRD DURCH ANDERE EINSÄTZE FREIGESCHALTET"
+msgstr "ЗАКРЫТА  ·  ОТКРОЕТСЯ ПОСЛЕ ДРУГИХ МИССИЙ"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "KAMPAGNE ABGESCHLOSSEN"
+msgstr "КАМПАНИЯ ПРОЙДЕНА"
+
+#: game/src/Menu/CampaignPage.cs game/src/UI/DebriefingScreen.cs
+msgid "KAMPAGNE GESCHEITERT"
+msgstr "КАМПАНИЯ ПРОВАЛЕНА"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "KAPITEL {0} VON 7"
+msgstr "ГЛАВА {0} ИЗ 7"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "NEUE KAMPAGNE"
+msgstr "НОВАЯ КАМПАНИЯ"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "{0}/{1} Mission erfüllt  ·  Einsatzzeit {2}:{3:00} h  ·  {4}"
+msgid_plural "{0}/{1} Missionen erfüllt  ·  Einsatzzeit {2}:{3:00} h  ·  {4}"
+msgstr[0] "Выполнено миссий: {0}/{1}  ·  время миссий {2}:{3:00} ч  ·  {4}"
+msgstr[1] "Выполнено миссий: {0}/{1}  ·  время миссий {2}:{3:00} ч  ·  {4}"
+msgstr[2] "Выполнено миссий: {0}/{1}  ·  время миссий {2}:{3:00} ч  ·  {4}"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Wirklich neu beginnen?"
+msgstr "Действительно начать заново?"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Zoomen"
+msgstr "Масштаб"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mausrad"
+msgstr "Колесо мыши"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Drehen & neigen"
+msgstr "Поворот и наклон"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mitteltaste ziehen"
+msgstr "Перетаскивание СКМ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Karte ziehen"
+msgstr "Перетаскивание карты"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Shift+Mitteltaste ziehen"
+msgstr "Shift+перетаскивание СКМ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Auswählen"
+msgstr "Выбор"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgstr "ЛКМ, рамка выделения (Shift: добавить, Ctrl: переключить, двойной щелчок: тот же тип)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Bewegen / angreifen"
+msgstr "Движение / атака"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechtsklick"
+msgstr "ПКМ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Modus abbrechen"
+msgstr "Отмена режима"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc / Rechtsklick"
+msgstr "Esc / ПКМ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc"
+msgstr "Esc"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Pause · {0}"
+msgstr "Пауза · {0}"
+
+#: game/src/Menu/KeyBindingsPage.cs game/src/Menu/OptionsPage.cs
+msgid "Tastenbelegung"
+msgstr "Назначение клавиш"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Feld anklicken, dann Taste drücken  ·  Esc: abbrechen  ·  Rechtsklick: Belegung entfernen"
+msgstr "Щёлкните поле, затем нажмите клавишу  ·  Esc: отмена  ·  ПКМ: удалить назначение"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "--no-save: wird nicht gespeichert"
+msgstr "--no-save: не сохраняется"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Alle zurücksetzen"
+msgstr "Сбросить всё"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Standard: {0}"
+msgstr "По умолчанию: {0}"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: Standard ({1})"
+msgstr "{0}: по умолчанию ({1})"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Fest belegt"
+msgstr "Не переназначается"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Tauschen"
+msgstr "Поменять"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Dort entfernen"
+msgstr "Убрать там"
+
+#: game/src/Menu/KeyBindingsPage.cs game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs game/src/UI/HudCommandCard.cs
+msgid "Abbrechen"
+msgstr "Отмена"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: Taste drücken …  (Esc: abbrechen)"
+msgstr "{0}: нажмите клавишу…  (Esc: отмена)"
+
+#: game/src/Menu/KeyBindingsPage.cs game/src/Menu/MediaPrompt.cs
+msgid "Abgebrochen."
+msgstr "Отменено."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Strg, Shift und Alt nur zusammen mit einer anderen Taste."
+msgstr "Ctrl, Shift и Alt — только вместе с другой клавишей."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0} ist fest belegt."
+msgstr "{0}: эта клавиша не переназначается."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Diese Taste ist hier nicht belegbar."
+msgstr "Эту клавишу здесь назначить нельзя."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: unverändert ({1})."
+msgstr "{0}: без изменений ({1})."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "„{0}“"
+msgstr "«{0}»"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "„{0}“ ist schon belegt: {1}. Für „{2}“ übernehmen?"
+msgstr "«{0}» уже назначена: {1}. Назначить для «{2}»?"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0} bekommt „{1}“."
+msgstr "{0} получит «{1}»."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Doppelte Belegung – bitte wählen."
+msgstr "Двойное назначение — выберите вариант."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: {1} (getauscht gegen {2})"
+msgstr "{0}: {1} (обмен с {2})"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "{0}: Feld {1} entfernt"
+msgstr "{0}: поле {1} очищено"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Alle Tasten auf Standard zurückgesetzt."
+msgstr "Все клавиши сброшены к значениям по умолчанию."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "keine"
+msgstr "нет"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Taste drücken …"
+msgstr "Нажмите клавишу…"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Taste drücken (mit Strg/Shift/Alt möglich) · Esc: abbrechen"
+msgstr "Нажмите клавишу (можно с Ctrl/Shift/Alt) · Esc: отмена"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Doppelt belegt mit {0}"
+msgstr "Также назначена для {0}"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Klicken und neue Taste drücken · Rechtsklick: entfernen"
+msgstr "Щёлкните и нажмите новую клавишу · ПКМ: удалить"
+
+#: game/src/Menu/MainMenu.cs
+msgid "{0} · {1} · {2}  —  {3} Mission"
+msgid_plural "{0} · {1} · {2}  —  {3} Missionen"
+msgstr[0] "{0} · {1} · {2}  —  {3} миссия"
+msgstr[1] "{0} · {1} · {2}  —  {3} миссии"
+msgstr[2] "{0} · {1} · {2}  —  {3} миссий"
+
+#: game/src/Menu/MainMenu.cs game/src/Menu/SkirmishPage.cs
+msgid "Skirmish"
+msgstr "Схватка"
+
+#: game/src/Menu/MainMenu.cs
+msgid "{0} Karte gegen den Computer"
+msgid_plural "{0} Karten gegen den Computer"
+msgstr[0] "{0} карта против компьютера"
+msgstr[1] "{0} карты против компьютера"
+msgstr[2] "{0} карт против компьютера"
+
+#: game/src/Menu/MainMenu.cs game/src/Net/LobbyPage.cs
+msgid "Multiplayer"
+msgstr "Мультиплеер"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Im Netzwerk gegeneinander und miteinander spielen"
+msgstr "Игра по сети друг против друга и вместе"
+
+#: game/src/Menu/MainMenu.cs game/src/Menu/PauseMenu.cs game/src/Menu/SaveGamesPage.cs
+msgid "Spiel laden"
+msgstr "Загрузить игру"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Gespeicherte Spiele fortsetzen"
+msgstr "Продолжить сохранённую игру"
+
+#: game/src/Menu/MainMenu.cs game/src/Menu/SaveGamesPage.cs
+msgid "Wiederholungen"
+msgstr "Записи"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Aufgezeichnete Spiele ansehen"
+msgstr "Смотреть записанные игры"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Grafik, Audio, Steuerung, Musik & Videos"
+msgstr "Графика, звук, управление, музыка и видео"
+
+#: game/src/Menu/MainMenu.cs game/src/Menu/PauseMenu.cs
+msgid "Beenden"
+msgstr "Выйти"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Blue Heat Port benötigt das Originalspiel (GOG oder Steam). Bitte wählen Sie den Ordner, in dem Earth2150.exe liegt."
+msgstr "Для Blue Heat Port нужна оригинальная игра (GOG или Steam). Выберите папку, в которой находится Earth2150.exe."
+
+#: game/src/Menu/MainMenu.cs
+msgid "Earth-2150-Ordner wählen …"
+msgstr "Выбрать папку Earth 2150…"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Originaldaten: {0}"
+msgstr "Данные оригинала: {0}"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Keine Originaldaten gefunden"
+msgstr "Данные оригинала не найдены"
+
+#: game/src/Menu/MainMenu.cs
+msgid "▶  Intro"
+msgstr "▶  Заставка"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Credits"
+msgstr "Титры"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Schauplatz: {0}"
+msgstr "Место действия: {0}"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Gefecht: {0}"
+msgstr "Бой: {0}"
+
+#: game/src/Menu/MainMenu.cs
+msgid "Earth-2150-Ordner wählen"
+msgstr "Выбор папки Earth 2150"
+
+#: game/src/Menu/MainMenu.cs
+msgid "In „{0}“ liegt kein Earth 2150 (WDFiles\\Meshes.wd fehlt). Bitte wählen Sie den Ordner, in dem Earth2150.exe liegt."
+msgstr "В папке «{0}» нет Earth 2150 (отсутствует WDFiles\\Meshes.wd). Выберите папку, в которой находится Earth2150.exe."
+
+#: game/src/Menu/MapPreview.cs
+msgid "Keine Vorschau"
+msgstr "Нет предпросмотра"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Später: jederzeit unter Optionen › Musik & Videos."
+msgstr "Позже: в любое время в разделе Настройки › Музыка и видео."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Musik & Videos."
+msgstr "Установка вручную: скачайте ffmpeg с ffmpeg.org и распакуйте так, чтобы получился файл C:⁠\\ffmpeg\\bin\\ffmpeg.exe; затем запустите преобразование в разделе Настройки › Музыка и видео."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "ffmpeg ist installiert."
+msgstr "ffmpeg установлен."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "winget ließ sich nicht starten."
+msgstr "Не удалось запустить winget."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Die Installation von ffmpeg ist fehlgeschlagen (winget-Code {0})."
+msgstr "Не удалось установить ffmpeg (код winget {0})."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Musik & Videos."
+msgstr "ffmpeg установлен. Преобразовать музыку и видео: Настройки › Музыка и видео."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} Mehr unter Optionen › Musik & Videos."
+msgstr "{0} Подробнее: Настройки › Музыка и видео."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} Neuer Versuch: Optionen › Musik & Videos."
+msgstr "{0} Повторить попытку: Настройки › Музыка и видео."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Erster Start"
+msgstr "Первый запуск"
+
+#: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
+msgid "Musik & Videos"
+msgstr "Музыка и видео"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} und {1}"
+msgstr "{0} и {1}"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} Musikstück"
+msgid_plural "{0} Musikstücke"
+msgstr[0] "{0} музыкальный трек"
+msgstr[1] "{0} музыкальных трека"
+msgstr[2] "{0} музыкальных треков"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "{0} Video"
+msgid_plural "{0} Videos"
+msgstr[0] "{0} видео"
+msgstr[1] "{0} видео"
+msgstr[2] "{0} видео"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Die Musik und die Videos des Originals kann Blue Heat Port nicht direkt abspielen. Sie werden einmalig umgewandelt: {0}, zusammen etwa {1} im Datenordner des Spiels."
+msgstr "Blue Heat Port не может напрямую воспроизводить музыку и видео оригинала. Их нужно один раз преобразовать ({0}), всего около {1} в папке данных игры."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Das dauert ein paar Minuten; Sie können währenddessen weiterspielen."
+msgstr "Это займёт несколько минут; тем временем вы можете играть дальше."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Schon umgewandelt: {0} von {1} Datei."
+msgid_plural "Schon umgewandelt: {0} von {1} Dateien."
+msgstr[0] "Уже преобразовано: {0} из {1} файла."
+msgstr[1] "Уже преобразовано: {0} из {1} файлов."
+msgstr[2] "Уже преобразовано: {0} из {1} файлов."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Später"
+msgstr "Позже"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Jetzt umwandeln"
+msgstr "Преобразовать сейчас"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Die Musik und die Videos des Originals kann Blue Heat Port nicht direkt abspielen. Sie werden einmalig mit dem freien Programm ffmpeg umgewandelt, das auf diesem PC nicht gefunden wurde."
+msgstr "Blue Heat Port не может напрямую воспроизводить музыку и видео оригинала. Их нужно один раз преобразовать бесплатной программой ffmpeg, но на этом ПК она не найдена."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Blue Heat Port kann ffmpeg mit winget installieren, der Paketverwaltung von Windows (Internetverbindung erforderlich). Danach werden {0} umgewandelt, zusammen etwa {1}; das dauert ein paar Minuten, und Sie können währenddessen weiterspielen."
+msgstr "Blue Heat Port может установить ffmpeg через winget, диспетчер пакетов Windows (нужно подключение к интернету). Затем будут преобразованы файлы ({0}), всего около {1}; это займёт несколько минут, а вы тем временем можете играть дальше."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "ffmpeg installieren"
+msgstr "Установить ffmpeg"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "winget lädt ffmpeg herunter und installiert es. Das kann ein bis zwei Minuten dauern; danach geht es hier weiter."
+msgstr "winget скачивает и устанавливает ffmpeg. Это может занять минуту-другую; затем всё продолжится здесь."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "ffmpeg wird installiert …"
+msgstr "Установка ffmpeg…"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Im Hintergrund weiter"
+msgstr "Продолжить в фоне"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Musik & Videos."
+msgstr "Вы можете закрыть это окно и играть дальше; ход работы также виден в разделе Настройки › Музыка и видео."
+
+#: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
+msgid "Umwandlung läuft …"
+msgstr "Идёт преобразование…"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Fertig."
+msgstr "Готово."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Ein neuer Versuch unter Optionen › Musik & Videos wandelt nur die fehlenden Dateien um."
+msgstr "Повторная попытка в разделе Настройки › Музыка и видео преобразует только недостающие файлы."
+
+#: game/src/Menu/MediaPrompt.cs game/src/Persistence/ReplayBar.cs
+msgid "Weiter"
+msgstr "Продолжить"
+
+#: game/src/Menu/MediaPrompt.cs game/src/UI/WorldMapOverlay.cs
+msgid "Schließen"
+msgstr "Закрыть"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Die Umwandlung konnte nicht starten."
+msgstr "Не удалось начать преобразование."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Umwandlung läuft … {0} von {1} Datei"
+msgid_plural "Umwandlung läuft … {0} von {1} Dateien"
+msgstr[0] "Идёт преобразование… {0} из {1} файла"
+msgstr[1] "Идёт преобразование… {0} из {1} файлов"
+msgstr[2] "Идёт преобразование… {0} из {1} файлов"
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Fertig: {0} umgewandelt, {1} schon vorhanden, {2} fehlgeschlagen."
+msgstr "Готово: преобразовано — {0}, уже было — {1}, с ошибкой — {2}."
+
+#: game/src/Menu/MediaPrompt.cs
+msgid "Fertig: {0} umgewandelt, {1} schon vorhanden."
+msgstr "Готово: преобразовано — {0}, уже было — {1}."
+
+#: game/src/Menu/MenuStyle.cs
+msgid "UCS"
+msgstr "UCS"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "LC"
+msgstr "LC"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "ED"
+msgstr "ED"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Neutral"
+msgstr "Нейтралы"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "United Civilized States"
+msgstr "Объединённые Цивилизованные Штаты"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Lunar Corporation"
+msgstr "Лунная Корпорация"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Eurasian Dynasty"
+msgstr "Евразийская Династия"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Project MARS"
+msgstr "Проект MARS"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Projekt KATHARSIS"
+msgstr "Проект KATHARSIS"
+
+#: game/src/Menu/MenuStyle.cs
+msgid "Projekt EXODUS"
+msgstr "Проект EXODUS"
+
+#: game/src/Menu/MenuVideos.cs
+msgid "Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."
+msgstr "Видео ещё не преобразованы: Настройки › Музыка и видео › «Преобразовать музыку и видео»."
+
+#: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs
+msgid "{0} %"
+msgstr "{0} %"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Texturen hochskalieren"
+msgstr "Улучшение текстур"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "waifu2x (empfohlen)"
+msgstr "waifu2x (рекомендуется)"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Einheiten, Gebäude, Pflanzen und das Gelände mit doppelt so feinen Texturen, einmalig auf diesem PC aus den Originaltexturen errechnet. waifu2x (empfohlen): bleibt dem Aussehen des Originals treu, nur schärfer. Real-ESRGAN: weicher, wie neu gemalt („Remaster“), mit mehr Details im Gelände. RealSR: am schärfsten und mit den meisten Details, kann aber körnig wirken; die Umwandlung dauert am längsten. Effekte, Wasser und die Oberfläche bleiben original. Aus: die Originaltexturen. Wählbar, sobald umgewandelt; wirkt sofort, auch im laufenden Spiel."
+msgstr "Единицы, здания, растения и местность с текстурами вдвое большей детализации, один раз рассчитанными на этом ПК из оригинальных текстур. waifu2x (рекомендуется): сохраняет облик оригинала, только чётче. Real-ESRGAN: более гладкий, словно заново нарисованный («ремастер»), с большей детализацией местности. RealSR: самый чёткий и детальный, но может выглядеть зернистым; его преобразование занимает больше всего времени. Эффекты, вода и интерфейс остаются оригинальными. Выкл.: оригинальные текстуры. Можно выбрать после преобразования; действует сразу, в том числе в идущей игре."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Abgebrochen; Fertiges bleibt erhalten."
+msgstr "Отменено; готовое сохраняется."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "{0} ist bereit."
+msgstr "{0} готов."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "{0} wird heruntergeladen …"
+msgstr "Скачивание {0}…"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Texturen werden ausgewählt …"
+msgstr "Выбор текстур…"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Umwandlung läuft … {0} von {1} Bild"
+msgid_plural "Umwandlung läuft … {0} von {1} Bildern"
+msgstr[0] "Идёт преобразование… {0} из {1} изображения"
+msgstr[1] "Идёт преобразование… {0} из {1} изображений"
+msgstr[2] "Идёт преобразование… {0} из {1} изображений"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Wird gestartet …"
+msgstr "Запуск…"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Umgewandelt: {0} Bild ({1:0} MB)."
+msgid_plural "Umgewandelt: {0} Bilder ({1:0} MB)."
+msgstr[0] "Преобразовано {0} изображение ({1:0} МБ)."
+msgstr[1] "Преобразовано {0} изображения ({1:0} МБ)."
+msgstr[2] "Преобразовано {0} изображений ({1:0} МБ)."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Teilweise umgewandelt: {0} von {1} Bild. Fehlende Texturen bleiben original."
+msgid_plural "Teilweise umgewandelt: {0} von {1} Bildern. Fehlende Texturen bleiben original."
+msgstr[0] "Частично преобразовано: {0} из {1} изображения. Недостающие текстуры остаются оригинальными."
+msgstr[1] "Частично преобразовано: {0} из {1} изображений. Недостающие текстуры остаются оригинальными."
+msgstr[2] "Частично преобразовано: {0} из {1} изображений. Недостающие текстуры остаются оригинальными."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Dafür wird das freie Programm {0} benötigt (nicht Teil des Spiels)."
+msgstr "Для этого нужна бесплатная программа {0} (не входит в игру)."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Noch nicht umgewandelt. Die Umwandlung dauert einmalig einige Minuten auf der Grafikkarte; das Spiel bleibt spielbar."
+msgstr "Ещё не преобразовано. Разовое преобразование занимает несколько минут на видеокарте; играть при этом можно."
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "{0} herunterladen ({1} MB)"
+msgstr "Скачать {0} ({1} МБ)"
+
+#: game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs
+msgid "Alles umgewandelt"
+msgstr "Всё преобразовано"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Umwandlung fortsetzen"
+msgstr "Продолжить преобразование"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "Texturen umwandeln"
+msgstr "Преобразовать текстуры"
+
+#: game/src/Menu/OptionsPage.Upscale.cs
+msgid "{0}: {1}\n{2}\nZum erneuten Umwandeln den Ordner „{3}“ in den Spieldaten löschen."
+msgstr "{0}: {1}\n{2}\nЧтобы преобразовать заново, удалите папку «{3}» в данных игры."
+
+#: game/src/Menu/OptionsPage.cs game/src/Menu/PauseMenu.cs game/src/Persistence/ReplayBar.cs
+msgid "Pause"
+msgstr "Пауза"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "--no-save: Änderungen werden nicht gespeichert"
+msgstr "--no-save: изменения не сохраняются"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Standardwerte"
+msgstr "По умолчанию"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Lautstärke"
+msgstr "Громкость"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Gesamt"
+msgstr "Общая"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Musik"
+msgstr "Музыка"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Soundeffekte"
+msgstr "Звуковые эффекты"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Sprachausgabe"
+msgstr "Речь"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Interface"
+msgstr "Интерфейс"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Einheitenstimmen"
+msgstr "Голоса единиц"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Einheiten antworten auf Auswahl und Befehle."
+msgstr "Единицы отвечают на выбор и приказы."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Basismeldungen"
+msgstr "Сообщения базы"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Angriffe, Produktion und Forschung werden angesagt."
+msgstr "Объявляются атаки, производство и исследования."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Steuerung & Oberfläche"
+msgstr "Управление и интерфейс"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Sprache der Oberfläche"
+msgstr "Язык интерфейса"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Automatisch (wie das Originalspiel: {0})"
+msgstr "Автоматически (как в оригинальной игре: {0})"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Automatisch ({0})"
+msgstr "Автоматически ({0})"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Sprache der eigenen Texte von Blue Heat Port: Menüs, Optionen, HUD und Hinweise. Texte des Originalspiels (Einheiten, Befehle, Missionen) kommen aus der Installation und bleiben in deren Sprache."
+msgstr "Язык собственных текстов Blue Heat Port: меню, настройки, HUD и подсказки. Тексты оригинальной игры (единицы, приказы, миссии) берутся из установленной игры и остаются на её языке."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Die Kamera bewegt sich, wenn der Mauszeiger den Bildschirmrand berührt."
+msgstr "Камера движется, когда указатель мыши касается края экрана."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Scrollgeschwindigkeit"
+msgstr "Скорость прокрутки"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "{0:0.00}×"
+msgstr "{0:0.00}×"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kamera mit W A S D oder den Pfeiltasten bewegen, mit gehaltener Shift-Taste schneller (änderbar unter „Tastenbelegung“)."
+msgstr "Камера перемещается клавишами W A S D или стрелками, с зажатой клавишей Shift — быстрее (меняется в разделе «Назначение клавиш»)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Maximaler Zoom"
+msgstr "Макс. отдаление"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie weit die Kamera herauszoomen kann. 100 % ist die größte Entfernung; weniger hält die Ansicht näher am Geschehen."
+msgstr "Насколько далеко может отдаляться камера. 100 % — наибольшее расстояние; меньшее значение держит вид ближе к событиям."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Mausrad-Zoom umkehren"
+msgstr "Инверсия колеса мыши"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Tasten ändern …"
+msgstr "Изменить клавиши…"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Alle Spieltasten: Kamera, Befehle, Bauen, Ansicht und System."
+msgstr "Все игровые клавиши: камера, приказы, строительство, вид и система."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Größe der Oberfläche"
+msgstr "Размер интерфейса"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Auswahl & beschädigt"
+msgstr "Выбранные и повреждённые"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Immer"
+msgstr "Всегда"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Nur Auswahl"
+msgstr "Только выбранные"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Lebensbalken"
+msgstr "Полоски здоровья"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wann Einheiten ihren Lebensbalken zeigen. Unter dem Mauszeiger immer."
+msgstr "Когда единицы показывают полоску здоровья. Под указателем мыши — всегда."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Mauszeiger"
+msgstr "Указатель мыши"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original"
+msgstr "Оригинальный"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Normal (System)"
+msgstr "Обычный (системный)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original: der animierte Mauszeiger des Originals in der Farbe der eigenen Rasse, im Spiel mit dem Symbol des Befehls unter der Maus (Angreifen, Fahren, Reparieren, Bauen …) und Pfeilen beim Rand-Scrollen. Normal: der gewohnte Mauszeiger von Windows."
+msgstr "Оригинальный: анимированный указатель оригинала в цвете вашей фракции, в игре — со значком приказа под мышью (атака, движение, ремонт, строительство…) и стрелками при прокрутке у края. Обычный: привычный указатель Windows."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit anzeigen"
+msgstr "Показывать часы"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit im Spiel oben in der Leiste, dazu die Spielzeit und in der Kampagne die verbleibenden Tage bis zur Evakuierung."
+msgstr "Время суток в игре на верхней панели, а также игровое время и в кампании — оставшиеся дни до эвакуации."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "12-Stunden-Uhr (AM/PM)"
+msgstr "12-часовой формат (AM/PM)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stunden-Format (z. B. 14:30)."
+msgstr "Время суток, как в оригинале, в 12-часовом формате с AM и PM. Выключено: 24-часовой формат (например, 14:30)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Welt & Wetter"
+msgstr "Мир и погода"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Tag-und-Nacht-Wechsel"
+msgstr "Смена дня и ночи"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Tageslänge"
+msgstr "Длина суток"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "{0:0} Minute"
+msgid_plural "{0:0} Minuten"
+msgstr[0] "{0:0} минута"
+msgstr[1] "{0:0} минуты"
+msgstr[2] "{0:0} минут"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Echtzeit für einen ganzen Tag bei normaler Spielgeschwindigkeit. Original: wie in Earth 2150 dauert ein Tag 13 Min. 39 s und beginnt um 9 Uhr; der Countdown der Kampagne zählt diese Tage."
+msgstr "Реальное время на полные сутки при обычной скорости игры. Оригинальная: как в Earth 2150, сутки длятся 13 мин 39 с и начинаются в 9:00; отсчёт кампании считает эти сутки."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wetter"
+msgstr "Погода"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Regen, Schnee, Gewitter, Sandstürme, Asche und Nebel je nach Klima der Karte. Aus: kein Zufallswetter (das Wetter der Missionen bleibt)."
+msgstr "Дождь, снег, грозы, песчаные бури, пепел и туман в зависимости от климата карты. Выкл.: без случайной погоды (погода миссий сохраняется)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Niederschlag anzeigen"
+msgstr "Показывать осадки"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Neues Wetter"
+msgstr "Новая погода"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wetterfronten, Gewitterzellen, Schneeböen, Sandstürme, Aschewolken und Nebelbänke ziehen mit dem Wind über die Karte; der Boden wird nur dort nass, wo es regnet. Aus: einheitliches Wetter auf der ganzen Karte."
+msgstr "Атмосферные фронты, грозовые ячейки, снежные шквалы, песчаные бури, облака пепла и полосы тумана движутся по карте вместе с ветром; земля намокает только там, где идёт дождь. Выкл.: одинаковая погода на всей карте."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wolken"
+msgstr "Облака"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Ziehende Wolken mit Schatten auf Gelände, Wasser, Einheiten und Gebäuden; weit herausgezoomt sichtbare Wolkenfetzen."
+msgstr "Плывущие облака с тенями на местности, воде, единицах и зданиях; при сильном отдалении видны клочья облаков."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Nebel"
+msgstr "Туман"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Bodennebel wie im Original: dicht in der Morgendämmerung, mittags klar, bei Schnee, Regen und Nebelbänken dichter. Die Umgebung der Kamera bleibt frei."
+msgstr "Приземный туман как в оригинале: густой на рассвете, к полудню рассеивается, гуще в снег, дождь и в полосах тумана. Вокруг камеры обзор остаётся чистым."
+
+#: game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Nebel des Krieges"
+msgstr "Туман войны"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (Nebel)"
+msgstr "Оригинальный (туман)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Modern (abgedunkelt)"
+msgstr "Современный (затемнение)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Aus (alles sichtbar)"
+msgstr "Выкл. (всё видно)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Nur Minikarte"
+msgstr "Только миникарта"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original: Unerforschtes liegt unter dichtem, ziehendem Nebel, der dem Tageslicht folgt; Erforschtes bleibt klar. Modern: Erforschtes außer Sicht abgedunkelt, Unerforschtes dunkel. Auf der Minikarte ist Unerforschtes immer schwarz. Aus: ganze Karte und alle Einheiten sichtbar, zum Ansehen der Karten. Nur Minikarte: im Spielfeld ist alles sichtbar, die Minikarte zeigt Unerforschtes weiter schwarz und Gegner nur in Sichtweite. „Aus“ und „Nur Minikarte“ gelten nicht im Netzwerkspiel."
+msgstr "Оригинальный: неразведанное скрыто густым плывущим туманом, который следует за дневным светом; разведанное остаётся видимым. Современный: разведанное вне поля зрения затемнено, неразведанное — тёмное. На миникарте неразведанное всегда чёрное. Выкл.: видна вся карта и все единицы, для просмотра карт. Только миникарта: на игровом поле видно всё, а миникарта по-прежнему показывает неразведанное чёрным и противников только в зоне видимости. «Выкл.» и «Только миникарта» не действуют в сетевой игре."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Fahrzeug- und Gebäudebeleuchtung bei Dämmerung und Nacht."
+msgstr "Освещение техники и зданий в сумерках и ночью."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Umgebung jenseits des Kartenrands"
+msgstr "Местность за краем карты"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Die Landschaft geht über den spielbaren Bereich hinaus weiter (Hügel, Berge, Meer); der Kartenrand ist leicht abgedunkelt. Aus: schwarzer Rand wie im Original. Gilt ab dem nächsten Laden einer Karte."
+msgstr "Ландшафт продолжается за пределами игровой области (холмы, горы, море); край карты слегка затемнён. Выкл.: чёрная граница, как в оригинале. Действует со следующей загрузки карты."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kartengrenze anzeigen"
+msgstr "Показывать границу карты"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Eine feine, leicht leuchtende Linie zeigt den Rand des spielbaren Bereichs; nah an der Kamera und bei eigenen Einheiten in Randnähe heller, weit herausgezoomt kaum sichtbar. Das Land dahinter ist etwas blasser und dunkler. Nur mit der Umgebung jenseits des Kartenrands."
+msgstr "Тонкая, слегка светящаяся линия показывает границу игровой области; ярче вблизи камеры и возле ваших единиц у края, при сильном отдалении почти не видна. Земля за ней немного бледнее и темнее. Только вместе с местностью за краем карты."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Neues Wasser"
+msgstr "Новая вода"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wasser mit Tiefenfärbung (türkis im Flachen, tiefblau draußen), Lichtmustern am Grund, Wellen und Schaumkronen je nach Wind, Brandung am Ufer, Regenringen und Spiegelung von Himmel und Wolken. Aus: bisheriges Wasser."
+msgstr "Вода с окраской по глубине (бирюзовая на мелководье, тёмно-синяя дальше от берега), световыми бликами на дне, волнами и барашками в зависимости от ветра, прибоем у берега, кругами от дождя и отражением неба и облаков. Выкл.: прежняя вода."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Grafik"
+msgstr "Графика"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Fenster (maximiert)"
+msgstr "Окно (развёрнутое)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Fenster"
+msgstr "Окно"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Vollbild"
+msgstr "Полный экран"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Anzeigemodus"
+msgstr "Режим экрана"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Fenstergröße im Fenstermodus. Vollbild nutzt die Desktop-Auflösung; die 3D-Auflösung regelt die Renderauflösung."
+msgstr "Размер окна в оконном режиме. Полный экран использует разрешение рабочего стола; 3D-разрешение задаёт параметр «Разрешение рендера»."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Auflösung"
+msgstr "Разрешение"
+
+#: game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Aus"
+msgstr "Выкл."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Niedrig"
+msgstr "Низкий"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Hoch"
+msgstr "Высокий"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Schattenqualität"
+msgstr "Качество теней"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Umgebungsverdeckung (SSAO)"
+msgstr "Фоновое затенение (SSAO)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Renderauflösung"
+msgstr "Разрешение рендера"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "3D-Auflösung relativ zum Fenster; unter 100 % wird mit AMD FSR hochskaliert."
+msgstr "3D-разрешение относительно окна; ниже 100 % изображение масштабируется с помощью AMD FSR."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kantenglättung"
+msgstr "Сглаживание"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "MSAA glättet Kanten von Modellen, SMAA zusätzlich Texturen und Gitter. TAA (AMD FSR 2) ist am ruhigsten, aber etwas weicher."
+msgstr "MSAA сглаживает края моделей, SMAA — ещё и текстуры и сетки. TAA (AMD FSR 2) даёт самую стабильную картинку, но чуть мягче."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Texturqualität"
+msgstr "Качество текстур"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Mittel: Relief und weiche Kachelränder im Gelände, Normal- und Materialkarten für Einheiten. Hoch: zusätzlich Detailstruktur und schärfere Nahansicht."
+msgstr "Средний: рельеф и мягкие края тайлов на местности, карты нормалей и материалов для единиц. Высокий: дополнительно мелкая детализация и более чёткий вид вблизи."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Gefecht im Hintergrund"
+msgstr "Бой на фоне"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (13 Min. 39 s)"
+msgstr "Оригинальная (13 мин 39 с)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Lebensbalken im Hintergrund"
+msgstr "Полоски здоровья на фоне"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Zeigt im Gefecht hinter dem Hauptmenü die Lebensbalken beschädigter Einheiten."
+msgstr "Показывает полоски здоровья повреждённых единиц в бою за главным меню."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Im Hauptmenü spielen Computergegner auf der Hintergrundkarte gegeneinander. Aus: nur der Kameraflug über die Karte (spart Rechenzeit)."
+msgstr "В главном меню компьютерные противники сражаются друг с другом на фоновой карте. Выкл.: только облёт карты камерой (экономит ресурсы ПК)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Intro beim Start"
+msgstr "Заставка при запуске"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Das Intro des Originals läuft beim Spielstart (Esc oder Klick überspringt)."
+msgstr "Заставка оригинала показывается при запуске игры (Esc или щелчок — пропустить)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Die Musik (MP2) und die Videos (MPEG/AVI) des Originals kann Blue Heat Port nicht direkt abspielen. Sie werden dazu einmalig mit ffmpeg umgewandelt und im Medien-Cache gespeichert."
+msgstr "Blue Heat Port не может напрямую воспроизводить музыку (MP2) и видео (MPEG/AVI) оригинала. Для этого они один раз преобразуются с помощью ffmpeg и сохраняются в медиакэше."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Musik & Videos umwandeln"
+msgstr "Преобразовать музыку и видео"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wandelt nur um, was noch fehlt. Zum erneuten Umwandeln den Ordner „media_cache“ in den Spieldaten löschen."
+msgstr "Преобразует только недостающее. Чтобы преобразовать заново, удалите папку «media_cache» в данных игры."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Umwandlung nicht möglich"
+msgstr "Преобразование невозможно"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Keine Musik- oder Videodateien gefunden."
+msgstr "Файлы музыки и видео не найдены."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "{0} von {1} Datei umgewandelt"
+msgid_plural "{0} von {1} Dateien umgewandelt"
+msgstr[0] "Преобразовано {0} из {1} файла"
+msgstr[1] "Преобразовано {0} из {1} файлов"
+msgstr[2] "Преобразовано {0} из {1} файлов"
+
+#: game/src/Menu/PauseMenu.cs game/src/Menu/SaveGamesPage.cs
+msgid "Spiel speichern"
+msgstr "Сохранить игру"
+
+#: game/src/Menu/PauseMenu.cs game/src/UI/DebriefingScreen.cs
+msgid "Neustart"
+msgstr "Перезапуск"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Mission neu starten?"
+msgstr "Перезапустить миссию?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Spiel neu starten?"
+msgstr "Перезапустить игру?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Wollen Sie das Spiel verlassen?"
+msgstr "Вы хотите покинуть игру?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Wollen Sie Earth 2150 beenden?"
+msgstr "Вы хотите выйти из Earth 2150?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Esc – Fortsetzen"
+msgstr "Esc — продолжить"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Nicht gespeicherter Fortschritt geht verloren."
+msgstr "Несохранённый прогресс будет потерян."
+
+#: game/src/Menu/PauseMenu.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Nein"
+msgstr "Нет"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Aufgezeichnete Spiele"
+msgstr "Записанные игры"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Gespeicherte Spiele"
+msgstr "Сохранённые игры"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Name des Spielstands"
+msgstr "Имя сохранения"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Einen bestehenden Spielstand wählen, um ihn zu überschreiben. {0} speichert schnell, {1} lädt die Schnellspeicherung."
+msgstr "Выберите существующее сохранение, чтобы перезаписать его. {0} — быстрое сохранение, {1} — быстрая загрузка."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Löschen"
+msgstr "Удалить"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Speichern"
+msgstr "Сохранить"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Ansehen"
+msgstr "Смотреть"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Laden"
+msgstr "Загрузить"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "NAME"
+msgstr "ИМЯ"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "KARTE"
+msgstr "КАРТА"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "SPIELZEIT"
+msgstr "ВРЕМЯ ИГРЫ"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "DATUM"
+msgstr "ДАТА"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Schnellspeicherung"
+msgstr "Быстрое сохранение"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "dd.MM.yyyy HH:mm"
+msgstr "dd.MM.yyyy HH:mm"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Noch keine Wiederholungen. Jedes Spiel wird am Ende automatisch aufgezeichnet."
+msgstr "Записей пока нет. Каждая игра записывается автоматически по её окончании."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Noch keine Spielstände. Im Spiel speichert Esc → „Spiel speichern“ oder {0}."
+msgstr "Сохранений пока нет. В игре сохраниться можно через Esc → «Сохранить игру» или клавишей {0}."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Ordner: {0}"
+msgstr "Папка: {0}"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Speichern ist in diesem Lauf abgeschaltet (--no-save)."
+msgstr "В этом запуске сохранение отключено (--no-save)."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Jetzt kann nicht gespeichert werden (Wiederholung oder Ladevorgang)."
+msgstr "Сейчас сохранить нельзя (просмотр записи или загрузка)."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "{0} ({1})  ·  Spielzeit {2}  ·  {3} Befehl"
+msgid_plural "{0} ({1})  ·  Spielzeit {2}  ·  {3} Befehle"
+msgstr[0] "{0} ({1})  ·  время игры {2}  ·  {3} команда"
+msgstr[1] "{0} ({1})  ·  время игры {2}  ·  {3} команды"
+msgstr[2] "{0} ({1})  ·  время игры {2}  ·  {3} команд"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "  ·  Kampagne {0}, Mission {1}"
+msgstr "  ·  кампания {0}, миссия {1}"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "  ·  aus einer anderen Spielversion"
+msgstr "  ·  из другой версии игры"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Der Spielstand kann nicht geladen werden."
+msgstr "Не удаётся загрузить сохранение."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Spielstand"
+msgstr "Сохранение"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Gespeichert: {0}"
+msgstr "Сохранено: {0}"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Spiel gespeichert: {0}"
+msgstr "Игра сохранена: {0}"
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Speichern fehlgeschlagen."
+msgstr "Не удалось сохранить."
+
+#: game/src/Menu/SaveGamesPage.cs
+msgid "Speichern ist abgeschaltet (--no-save)."
+msgstr "Сохранение отключено (--no-save)."
+
+#: game/src/Menu/SkirmishPage.cs
+msgid "Karten"
+msgstr "Карты"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Spiel-Optionen"
+msgstr "Параметры игры"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "{0} CR"
+msgstr "{0} CR"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Startcredits"
+msgstr "Стартовые кредиты"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "An"
+msgstr "Вкл."
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/Net/NetSession.cs
+msgid "Spieler"
+msgstr "Игрок"
+
+#: game/src/Menu/SkirmishPage.cs
+msgid "Spieler mit gleicher Teamnummer sind verbündet. Eine bereits vergebene Farbe wird mit dem anderen Spieler getauscht."
+msgstr "Игроки с одинаковым номером команды — союзники. Если выбрать уже занятый цвет, игроки поменяются цветами."
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Name"
+msgstr "Имя"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Steuerung"
+msgstr "Управление"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Rasse"
+msgstr "Фракция"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Farbe"
+msgstr "Цвет"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Team"
+msgstr "Команда"
+
+#: game/src/Menu/SkirmishPage.cs
+msgid "{0} × {1}  ·  {2} Spieler"
+msgid_plural "{0} × {1}  ·  {2} Spieler"
+msgstr[0] "{0} × {1}  ·  {2} игрок"
+msgstr[1] "{0} × {1}  ·  {2} игрока"
+msgstr[2] "{0} × {1}  ·  {2} игроков"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Keine Skirmish-Karten gefunden."
+msgstr "Карты для схватки не найдены."
+
+#: game/src/Menu/SkirmishPage.cs
+msgid "{0} × {1} Felder  ·  {2} Startposition"
+msgid_plural "{0} × {1} Felder  ·  {2} Startpositionen"
+msgstr[0] "Карта {0} × {1}  ·  {2} стартовая позиция"
+msgstr[1] "Карта {0} × {1}  ·  {2} стартовые позиции"
+msgstr[2] "Карта {0} × {1}  ·  {2} стартовых позиций"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Mensch"
+msgstr "Человек"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Computer – {0}"
+msgstr "Компьютер — {0}"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Offen"
+msgstr "Свободно"
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/NetSession.cs
+msgid "Keine Karte gewählt."
+msgstr "Карта не выбрана."
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Computer {0}"
+msgstr "Компьютер {0}"
+
+#: game/src/Menu/SkirmishSettings.cs
+msgid "Genau ein Platz muss von einem Menschen gespielt werden."
+msgstr "Ровно за одно место должен играть человек."
+
+#: game/src/Menu/SkirmishSettings.cs game/src/Net/NetSession.cs
+msgid "Mindestens zwei Spieler werden benötigt."
+msgstr "Нужно не менее двух игроков."
+
+#: game/src/Menu/SkirmishSettings.cs game/src/Net/NetSession.cs
+msgid "Alle Spieler sind im selben Team."
+msgstr "Все игроки в одной команде."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Netzwerk"
+msgstr "Сеть"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spielername"
+msgstr "Имя игрока"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spiel eröffnen"
+msgstr "Создать игру"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Port"
+msgstr "Порт"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Im LAN spielen"
+msgstr "Игра по LAN"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Erreichbarkeit"
+msgstr "Доступность"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Ohne LAN nur auf diesem PC (127.0.0.1). Im LAN fragt Windows beim ersten Mal nach einer Firewall-Freigabe."
+msgstr "Без LAN — только на этом ПК (127.0.0.1). При игре по LAN Windows в первый раз запросит разрешение для брандмауэра."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spiel beitreten"
+msgstr "Присоединиться к игре"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Adresse des Hosts"
+msgstr "Адрес хоста"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Beitreten"
+msgstr "Подключиться"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Verbinde mit {0} …"
+msgstr "Подключение к {0}…"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Bitte die Adresse des Hosts angeben."
+msgstr "Укажите адрес хоста."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Startcredits: {0} CR   ·   Nebel des Krieges: an"
+msgstr "Стартовые кредиты: {0} CR   ·   туман войны: вкл."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Startcredits: {0} CR   ·   Nebel des Krieges: aus"
+msgstr "Стартовые кредиты: {0} CR   ·   туман войны: выкл."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spieler  ·  {0}, {1}  ·  {2}"
+msgstr "Игроки  ·  {0}, {1}  ·  {2}"
+
+#: game/src/Net/LobbyPage.cs
+msgid "{0} Mensch"
+msgid_plural "{0} Menschen"
+msgstr[0] "{0} человек"
+msgstr[1] "{0} человека"
+msgstr[2] "{0} человек"
+
+#: game/src/Net/LobbyPage.cs
+msgid "{0} Computer"
+msgid_plural "{0} Computer"
+msgstr[0] "{0} компьютер"
+msgstr[1] "{0} компьютера"
+msgstr[2] "{0} компьютеров"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Spieler mit gleicher Teamnummer sind verbündet. Jeder menschliche Spieler wählt Startposition, Rasse, Farbe und Team; der Host stellt Karte, Computergegner und Optionen ein."
+msgstr "Игроки с одинаковым номером команды — союзники. Каждый игрок-человек выбирает стартовую позицию, фракцию, цвет и команду; хост задаёт карту, компьютерных противников и параметры."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Chat"
+msgstr "Чат"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Nachricht (Enter)"
+msgstr "Сообщение (Enter)"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Warte auf den Host …"
+msgstr "Ожидание хоста…"
+
+#: game/src/Net/LobbyPage.cs
+msgid "{0} (Sie)"
+msgstr "{0} (вы)"
+
+#: game/src/Net/LobbyPage.cs
+msgid "{0} (Host)"
+msgstr "{0} (хост)"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Computer"
+msgstr "Компьютер"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Platz"
+msgstr "Занять"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Diese Startposition übernehmen"
+msgstr "Занять эту стартовую позицию"
+
+#: game/src/Net/NetGame.cs
+msgid "Nicht mehr synchron seit {0} (Tick {1}). Abweichung bei: {2}."
+msgstr "Нет синхронизации с {0} (тик {1}). Расхождение: {2}."
+
+#: game/src/Net/NetGame.cs game/src/Net/NetSession.cs
+msgid "Spieler {0}"
+msgstr "Игрок {0}"
+
+#: game/src/Net/NetGame.cs
+msgid "{0} hat das Spiel verlassen. Die Einheiten bleiben stehen."
+msgstr "Игрок {0} покинул игру. Его единицы остаются на месте."
+
+#: game/src/Net/NetGame.cs
+msgid "Nachricht an alle (Enter: senden, Esc: abbrechen)"
+msgstr "Сообщение всем (Enter: отправить, Esc: отмена)"
+
+#: game/src/Net/NetGame.cs
+msgid "Warte auf {0} … ({1:0} s)"
+msgstr "Ожидание игрока {0}… ({1:0} с)"
+
+#: game/src/Net/NetGame.cs
+msgid "Verbindung beendet."
+msgstr "Соединение закрыто."
+
+#: game/src/Net/NetGame.cs
+msgid "Multiplayer · {0} Spieler · {1} · Ping {2} ms · Verzögerung {3} ms"
+msgid_plural "Multiplayer · {0} Spieler · {1} · Ping {2} ms · Verzögerung {3} ms"
+msgstr[0] "Мультиплеер · {0} игрок · {1} · пинг {2} мс · задержка {3} мс"
+msgstr[1] "Мультиплеер · {0} игрока · {1} · пинг {2} мс · задержка {3} мс"
+msgstr[2] "Мультиплеер · {0} игроков · {1} · пинг {2} мс · задержка {3} мс"
+
+#: game/src/Net/NetGame.cs
+msgid "Host"
+msgstr "Хост"
+
+#: game/src/Net/NetGame.cs
+msgid "Gast"
+msgstr "Гость"
+
+#: game/src/Net/NetSession.cs
+msgid "Port {0} kann nicht geöffnet werden ({1})."
+msgstr "Не удаётся открыть порт {0} ({1})."
+
+#: game/src/Net/NetSession.cs
+msgid "Verbindung zu {0}:{1} nicht möglich ({2})."
+msgstr "Не удаётся подключиться к {0}:{1} ({2})."
+
+#: game/src/Net/NetSession.cs
+msgid "Die Verbindung zum Host ist abgebrochen."
+msgstr "Соединение с хостом потеряно."
+
+#: game/src/Net/NetSession.cs
+msgid "Keine Verbindung zu {0}."
+msgstr "Нет соединения с {0}."
+
+#: game/src/Net/NetSession.cs
+msgid "Der Host hat das Spiel verlassen."
+msgstr "Хост покинул игру."
+
+#: game/src/Net/NetSession.cs
+msgid "{0} hat die Lobby verlassen."
+msgstr "Игрок {0} покинул лобби."
+
+#: game/src/Net/NetSession.cs
+msgid "Anderes Netzwerkprotokoll."
+msgstr "Другой сетевой протокол."
+
+#: game/src/Net/NetSession.cs
+msgid "Andere Spielversion ({0}, Host: {1}). Alle Spieler benötigen dieselbe Version."
+msgstr "Другая версия игры ({0}, у хоста: {1}). Всем игрокам нужна одна и та же версия."
+
+#: game/src/Net/NetSession.cs
+msgid "Das Spiel läuft schon."
+msgstr "Игра уже идёт."
+
+#: game/src/Net/NetSession.cs
+msgid "Kein freier Platz."
+msgstr "Нет свободных мест."
+
+#: game/src/Net/NetSession.cs
+msgid "{0} ist beigetreten."
+msgstr "Игрок {0} присоединился."
+
+#: game/src/Net/NetSession.cs
+msgid "Der Host startet das Spiel."
+msgstr "Хост начинает игру."
+
+#: game/src/Net/NetSession.cs
+msgid "Nicht jeder Spieler hat eine Startposition."
+msgstr "Не у всех игроков есть стартовая позиция."
+
+#: game/src/Net/NetSession.cs
+msgid "Die Spieleinstellungen des Hosts sind unlesbar."
+msgstr "Не удаётся прочитать параметры игры хоста."
+
+#: game/src/Persistence/GameSession.cs
+msgid "Abweichung bei {0} (Tick {1}): Der Spielstand läuft in dieser Spielversion anders ab."
+msgstr "Расхождение на {0} (тик {1}): в этой версии игры сохранение развивается иначе."
+
+#: game/src/Persistence/GameSession.cs
+msgid "Sieg"
+msgstr "Победа"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Niederlage"
+msgstr "Поражение"
+
+#: game/src/Persistence/GameSession.cs game/src/UI/MissionPanel.cs
+msgid "Mission erfüllt"
+msgstr "Миссия выполнена"
+
+#: game/src/Persistence/GameSession.cs game/src/UI/MissionPanel.cs
+msgid "Mission gescheitert"
+msgstr "Миссия провалена"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spiel gespeichert ({0}: laden)"
+msgstr "Игра сохранена ({0}: загрузить)"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spiel gespeichert"
+msgstr "Игра сохранена"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Speichern fehlgeschlagen"
+msgstr "Не удалось сохранить"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Speichern ist abgeschaltet (--no-save)"
+msgstr "Сохранение отключено (--no-save)"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Der Spielstand kann nicht gestartet werden: {0}"
+msgstr "Не удаётся запустить сохранение: {0}"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spielstand wird geladen: {0}"
+msgstr "Загрузка сохранения: {0}"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spielstand geladen ({0})"
+msgstr "Сохранение загружено ({0})"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Spielstand geladen, aber mit Abweichung"
+msgstr "Сохранение загружено, но с расхождением"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Laden fehlgeschlagen"
+msgstr "Не удалось загрузить"
+
+#: game/src/Persistence/GameSession.cs
+msgid "Keine Schnellspeicherung vorhanden"
+msgstr "Нет быстрого сохранения"
+
+#: game/src/Persistence/LoadingOverlay.cs
+msgid "Spielstand wird geladen"
+msgstr "Загрузка сохранения"
+
+#: game/src/Persistence/LoadingOverlay.cs
+msgid "Spielverlauf wird nachgespielt …"
+msgstr "Воспроизведение хода игры…"
+
+#: game/src/Persistence/LoadingOverlay.cs
+msgid "Spielzeit {0} von {1}"
+msgstr "Время игры {0} из {1}"
+
+#: game/src/Persistence/LoadingOverlay.cs
+msgid "   ·   {0:0.0} Spielminuten pro Sekunde"
+msgstr "   ·   {0:0.0} игр. мин/с"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "WIEDERHOLUNG  ·  {0}"
+msgstr "ЗАПИСЬ  ·  {0}"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Sicht: alles"
+msgstr "Обзор: всё"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Sicht: Spieler {0} – Aufzeichner"
+msgstr "Обзор: игрок {0} — автор записи"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Sicht: Spieler {0}"
+msgstr "Обзор: игрок {0}"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Pause / Weiter · Taste: {0}"
+msgstr "Пауза / продолжить · клавиша: {0}"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Langsamer / schneller · Tasten: {0} / {1}"
+msgstr "Медленнее / быстрее · клавиши: {0} / {1}"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Ende der Aufzeichnung ({0}). Esc: Menü"
+msgstr "Конец записи ({0}). Esc: меню"
+
+#: game/src/Persistence/ReplayBar.cs
+msgid "Ende der Aufzeichnung. Esc: Menü"
+msgstr "Конец записи. Esc: меню"
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Real-ESRGAN von Xintao Wang u. a. (BSD-3-Clause), Windows-Fassung realesrgan-ncnn-vulkan auf Grundlage von Tencent ncnn und realsr-ncnn-vulkan (nihui). Quelle: github.com/xinntao/Real-ESRGAN, Release v0.2.5.0. Nicht Teil des Spiels: wird nur auf Wunsch geladen und mit einer festen SHA-256-Prüfsumme geprüft."
+msgstr "Real-ESRGAN, авторы — Xintao Wang и др. (BSD-3-Clause), версия для Windows realesrgan-ncnn-vulkan на основе Tencent ncnn и realsr-ncnn-vulkan (nihui). Источник: github.com/xinntao/Real-ESRGAN, выпуск v0.2.5.0. Не входит в игру: скачивается только по запросу и проверяется по фиксированной контрольной сумме SHA-256."
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "waifu2x-ncnn-vulkan von nihui (MIT-Lizenz): waifu2x von nagadomi (MIT) auf Grundlage von Tencent ncnn. Quelle: github.com/nihui/waifu2x-ncnn-vulkan, Release 20250915. Nicht Teil des Spiels: wird nur auf Wunsch geladen und mit einer festen SHA-256-Prüfsumme geprüft."
+msgstr "waifu2x-ncnn-vulkan, автор — nihui (лицензия MIT): waifu2x, автор — nagadomi (MIT), на основе Tencent ncnn. Источник: github.com/nihui/waifu2x-ncnn-vulkan, выпуск 20250915. Не входит в игру: скачивается только по запросу и проверяется по фиксированной контрольной сумме SHA-256."
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "realsr-ncnn-vulkan von nihui (MIT-Lizenz): RealSR von Xiaozhong Ji u. a., Tencent YouTu Lab (Apache-2.0), Modell DF2K, auf Grundlage von Tencent ncnn. Quelle: github.com/nihui/realsr-ncnn-vulkan, Release 20220728. Nicht Teil des Spiels: wird nur auf Wunsch geladen und mit einer festen SHA-256-Prüfsumme geprüft."
+msgstr "realsr-ncnn-vulkan, автор — nihui (лицензия MIT): RealSR, авторы — Xiaozhong Ji и др., Tencent YouTu Lab (Apache-2.0), модель DF2K, на основе Tencent ncnn. Источник: github.com/nihui/realsr-ncnn-vulkan, выпуск 20220728. Не входит в игру: скачивается только по запросу и проверяется по фиксированной контрольной сумме SHA-256."
+
+#: game/src/Rendering/UpscaleTool.cs game/src/Rendering/TextureUpscaler.cs
+msgid "{0} startet nicht."
+msgstr "{0} не запускается."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Unerwartete Antwort von {0} -h: {1}"
+msgstr "Неожиданный ответ от {0} -h: {1}"
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "{0} startet nicht: {1}"
+msgstr "{0} не запускается: {1}"
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "--no-save: {0} wird nicht in die Spieldaten geladen ({1}); dafür {2}=ORDNER angeben."
+msgstr "--no-save: {0} не скачивается в данные игры ({1}); для этого укажите {2}=ПАПКА."
+
+#: game/src/Rendering/UpscaleTool.cs
+msgid "Den Download gibt es nur für Windows; {0} mit {1}=PFAD angeben."
+msgstr "Скачивание доступно только для Windows; укажите {0} через {1}=ПУТЬ."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Download abgebrochen: keine HTTPS-Verbindung."
+msgstr "Скачивание прервано: нет HTTPS-соединения."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Download fehlgeschlagen: HTTP {0} {1}"
+msgstr "Ошибка скачивания: HTTP {0} {1}"
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Download abgebrochen: Die Datei ist größer als erwartet."
+msgstr "Скачивание прервано: файл больше ожидаемого."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Prüfsumme stimmt nicht (SHA-256 {0}); die Datei wurde verworfen."
+msgstr "Контрольная сумма не совпадает (SHA-256 {0}); файл удалён."
+
+#: game/src/Rendering/RealEsrgan.cs
+msgid "Download fehlgeschlagen: {0}"
+msgstr "Ошибка скачивания: {0}"
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "Es läuft bereits ein Vorgang."
+msgstr "Другая операция уже выполняется."
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "--no-save: Der Textur-Cache wird nicht in die Spieldaten geschrieben ({0}); dafür --texture-cache=ORDNER angeben."
+msgstr "--no-save: кэш текстур не записывается в данные игры ({0}); для этого укажите --texture-cache=ПАПКА."
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "{0} nicht gefunden."
+msgstr "{0} не найден."
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "Das Modell {0} fehlt im Ordner von {1}."
+msgstr "Модель {0} отсутствует в папке {1}."
+
+#: game/src/Rendering/TextureSwitch.cs
+msgid "Texturen werden geladen …"
+msgstr "Загрузка текстур…"
+
+#: game/src/Rendering/TextureUpscaler.cs
+msgid "{0} (Exit-Code {1}) hat {2} von {3} Bild geschrieben: {4}"
+msgid_plural "{0} (Exit-Code {1}) hat {2} von {3} Bildern geschrieben: {4}"
+msgstr[0] "{0} (код выхода {1}) записал {2} из {3} изображения: {4}"
+msgstr[1] "{0} (код выхода {1}) записал {2} из {3} изображений: {4}"
+msgstr[2] "{0} (код выхода {1}) записал {2} из {3} изображений: {4}"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "HAUPTBASIS"
+msgstr "ГЛАВНАЯ БАЗА"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "MISSION {0}"
+msgstr "МИССИЯ {0}"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "MISSION ERFÜLLT"
+msgstr "МИССИЯ ВЫПОЛНЕНА"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "MISSION GESCHEITERT"
+msgstr "МИССИЯ ПРОВАЛЕНА"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "   ·   Versuch {0}"
+msgstr "   ·   попытка {0}"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Keine Missionsziele."
+msgstr "Целей миссии нет."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Statistik"
+msgstr "Статистика"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Einsatzdauer"
+msgstr "Длительность миссии"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Gebaute Einheiten"
+msgstr "Построено единиц"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Verlorene Einheiten"
+msgstr "Потеряно единиц"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Zerstörte Einheiten"
+msgstr "Уничтожено единиц"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Gebäude errichtet"
+msgstr "Возведено зданий"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Gebäude verloren"
+msgstr "Потеряно зданий"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Gebäude zerstört"
+msgstr "Уничтожено зданий"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Forschungen"
+msgstr "Завершено исследований"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Credits zur Basis"
+msgstr "Отправлено кредитов на базу"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Wiederholen Sie die Mission, oder akzeptieren Sie die Niederlage: Die Kampagne geht dann ohne diesen Erfolg weiter."
+msgstr "Повторите миссию или примите поражение: тогда кампания продолжится без этой победы."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Neue Einsatzgebiete:"
+msgstr "Новые зоны миссий:"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Keine neuen Einsatzgebiete."
+msgstr "Новых зон миссий нет."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Kapitel {0} beginnt."
+msgstr "Начинается глава {0}."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Hauptmenü"
+msgstr "Главное меню"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Zur Kampagne"
+msgstr "К кампании"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Schlussvideo ansehen"
+msgstr "Смотреть финальный ролик"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Weiterspielen"
+msgstr "Играть дальше"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "{0}: Evakuierung"
+msgstr "{0}: эвакуация"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "{0} / {1} CR  ({2:0} %)"
+msgstr "{0} / {1} CR  ({2:0} %)"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Die Evakuierung ist finanziert."
+msgstr "Эвакуация оплачена."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Das letzte Kapitel ist geschafft."
+msgstr "Последняя глава пройдена."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Die Frist für die Evakuierung ist abgelaufen."
+msgstr "Срок эвакуации истёк."
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Es gibt keine Einsatzgebiete mehr, und die Evakuierung ist nicht gesichert."
+msgstr "Зон миссий больше нет, а эвакуация не обеспечена."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schließen ({0} / Esc)"
+msgstr "Закрыть ({0} / Esc)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schließen (Esc)"
+msgstr "Закрыть (Esc)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Eigene Entwürfe"
+msgstr "Свои модели"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Namen automatisch vergeben"
+msgstr "Давать имя автоматически"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Werte"
+msgstr "Параметры"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Neu"
+msgstr "Создать"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Neuen Entwurf beginnen"
+msgstr "Начать новую модель"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} · eigene Einheiten entwerfen"
+msgstr "{0} · разработка своих единиц"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} CR (Schild +{1})"
+msgstr "{0} CR (щит +{1})"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "HP"
+msgstr "HP"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Geschw."
+msgstr "Скор."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schild"
+msgstr "Щит"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Nächste Stufe"
+msgstr "Следующий уровень"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Linksklick: Chassis wählen"
+msgstr "ЛКМ: выбрать шасси"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "– (erforschbar bis {0})"
+msgstr "— (можно исследовать до {0})"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Luftfahrzeug"
+msgstr "Летательный аппарат"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schiff"
+msgstr "Корабль"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Amphibisch (Land und Wasser)"
+msgstr "Амфибия (суша и вода)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Bodenfahrzeug"
+msgstr "Наземная техника"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ausrüstung %d"
+msgstr "Оборудование %d"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Weitere Ausrüstung %d"
+msgstr "Доп. оборудование %d"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "leichter Turm"
+msgstr "лёгкая башня"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Turm"
+msgstr "башня"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "schwerer Turm"
+msgstr "тяжёлая башня"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schiffsgeschütz"
+msgstr "корабельное орудие"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "leichte Luftwaffe"
+msgstr "лёгкое авиаоружие"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "schwere Luftwaffe"
+msgstr "тяжёлое авиаоружие"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "erst {0} belegen"
+msgstr "сначала заполнить {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Leert auch die folgenden Plätze"
+msgstr "Также очищает следующие слоты"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "auf {0}"
+msgstr "на {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Leer"
+msgstr "Пусто"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Platz frei lassen"
+msgstr "Оставить слот пустым"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} Schaden · RW {1}{2}"
+msgstr "Урон {0} · дальн. {1}{2}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid " · Luft"
+msgstr " · воздух"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Container-Transport"
+msgstr "Перевозка контейнеров"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Banner: Erfahrung für Truppen"
+msgstr "Знамя: опыт для войск"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Regeneration"
+msgstr "Регенерация"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schild-Akku"
+msgstr "Батарея щита"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Sensor · RW {0}"
+msgstr "Сенсор · дальн. {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ausrüstung"
+msgstr "Оборудование"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schaden"
+msgstr "Урон"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid " (Fläche)"
+msgstr " (по площади)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Reichweite"
+msgstr "Дальность"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Schadensart"
+msgstr "Тип урона"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Energie (ignoriert Panzerung)"
+msgstr "Энергетический (игнорирует броню)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Physisch"
+msgstr "Физический"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Aufsatz"
+msgstr "Надстройка"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "trägt weitere Ausrüstung"
+msgstr "несёт доп. оборудование"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Linksklick: auf {0} aufrüsten"
+msgstr "ЛКМ: улучшить до {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Linksklick: einbauen"
+msgstr "ЛКМ: установить"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "unbekanntes Chassis"
+msgstr "неизвестное шасси"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Chassis ohne Waffenplätze"
+msgstr "шасси без слотов для оружия"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "erster Platz leer"
+msgstr "первый слот пуст"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "zu viele Teile"
+msgstr "слишком много деталей"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "unbekanntes Teil"
+msgstr "неизвестная деталь"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "kein einbaubares Teil"
+msgstr "деталь нельзя установить"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Teil einer anderen Rasse"
+msgstr "деталь другой фракции"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Teil passt nicht auf diesen Platz"
+msgstr "деталь не подходит для этого слота"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "kein Platz für weitere Ausrüstung"
+msgstr "нет места для доп. оборудования"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "weitere Ausrüstung passt nicht"
+msgstr "доп. оборудование не подходит"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "nie verfügbar (Forschung gesperrt)"
+msgstr "никогда не доступно (исследование закрыто)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} · RW {1:0} · {2} {3}"
+msgstr "{0} · дальн. {1:0} · {2} {3}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ungültiger Entwurf: {0}"
+msgstr "Недопустимая модель: {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Bitte einen Namen eingeben."
+msgstr "Введите имя."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Zur Liste hinzufügen"
+msgstr "Добавить в список"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Umbenennen"
+msgstr "Переименовать"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "In der Liste ✓"
+msgstr "В списке ✓"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Eigene Entwürfe ({0})"
+msgstr "Свои модели ({0})"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Entwurf gespeichert: {0} ({1})"
+msgstr "Модель сохранена: {0} ({1})"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Noch keine eigenen Entwürfe."
+msgstr "Своих моделей пока нет."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0}\n{1} CR · {2}\nLinksklick: laden"
+msgstr "{0}\n{1} CR · {2}\nЛКМ: загрузить"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Löschen?"
+msgstr "Удалить?"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Nochmal klicken: endgültig löschen"
+msgstr "Ещё щелчок: удалить навсегда"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Entwurf löschen"
+msgstr "Удалить модель"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Entwurf gelöscht: {0}"
+msgstr "Модель удалена: {0}"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Kann nicht repariert werden"
+msgstr "Ремонт невозможен"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Nicht beschädigt"
+msgstr "Повреждений нет"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Auto-Reparatur"
+msgstr "Авторемонт"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Reparatur aus"
+msgstr "Ремонт выкл."
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Munition ist voll"
+msgstr "Боезапас полон"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Keine Versorgungstransporter vorhanden"
+msgstr "Нет транспортов снабжения"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Kein Versorgungsdepot vorhanden"
+msgstr "Нет склада снабжения"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/GameHud.Support.cs game/src/UI/HudCatalog.cs game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munition"
+msgstr "Боеприпасы"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Graben"
+msgstr "Ров"
+
+#: game/src/UI/GameHud.Works.cs game/src/UI/HudCommandCard.cs
+msgid "Land einebnen"
+msgstr "Выравнивание"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Nur in der Oberflächenansicht möglich"
+msgstr "Только на поверхности"
+
+#: game/src/UI/GameHud.Works.cs game/src/UI/GameHud.cs
+msgid "Forschung erforderlich: {0}"
+msgstr "Требуется исследование: {0}"
+
+#: game/src/UI/GameHud.Works.cs game/src/UI/HudCommandCard.cs
+msgid "Mauer"
+msgstr "Стена"
+
+#: game/src/UI/GameHud.Works.cs game/src/UI/HudCommandCard.cs
+msgid "Breite Brücke"
+msgstr "Широкий мост"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Schmale Brücke"
+msgstr "Узкий мост"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0} Teil"
+msgid_plural "{0} Teile"
+msgstr[0] "{0} секция"
+msgstr[1] "{0} секции"
+msgstr[2] "{0} секций"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0} Turm"
+msgid_plural "{0} Türme"
+msgstr[0] "{0} башня"
+msgstr[1] "{0} башни"
+msgstr[2] "{0} башен"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0} Feld"
+msgid_plural "{0} Felder"
+msgstr[0] "{0} клетка"
+msgstr[1] "{0} клетки"
+msgstr[2] "{0} клеток"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0} Segment"
+msgid_plural "{0} Segmente"
+msgstr[0] "{0} сегмент"
+msgstr[1] "{0} сегмента"
+msgstr[2] "{0} сегментов"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: Ufer (Anfang) wählen"
+msgstr "ЛКМ: выбрать берег (начало)"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: erste Ecke setzen"
+msgstr "ЛКМ: задать первый угол"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: Anfang setzen"
+msgstr "ЛКМ: задать начало"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: gegenüberliegende Ecke (oder ziehen)"
+msgstr "ЛКМ: противоположный угол (или протянуть)"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "Linksklick: Ende setzen (oder ziehen)"
+msgstr "ЛКМ: задать конец (или протянуть)"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "   ·   {0}: schmal/breit"
+msgstr "   ·   {0}: узкий/широкий"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "   ·   {0}: Einebnen/Graben"
+msgstr "   ·   {0}: выравнивание/ров"
+
+#: game/src/UI/GameHud.Works.cs
+msgid "{0}{1}   ·   {2}   ·   Shift: weiterbauen{3}   ·   Rechtsklick / Esc: abbrechen"
+msgstr "{0}{1}   ·   {2}   ·   Shift: строить дальше{3}   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   {2}Shift+Mausrad: drehen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "{0} ({1} CR)   ·   ЛКМ: разместить (Shift: несколько)   ·   {2}Shift+колесо мыши: повернуть   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по противнику: атаковать   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick: Zielort setzen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ: задать точку сбора   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene Einheit oder Gebäude: reparieren   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по своей единице или зданию: ремонтировать   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "Warteschlange voll"
+msgstr "Очередь заполнена"
+
+#: game/src/UI/GameHud.cs
+msgid "Voraussetzung fehlt: {0}"
+msgstr "Требуется: {0}"
+
+#: game/src/UI/GameHud.cs
+msgid "Bauplatz blockiert"
+msgstr "Место занято"
+
+#: game/src/UI/GameHud.cs
+msgid "Nicht genug Credits"
+msgstr "Недостаточно кредитов"
+
+#: game/src/UI/GameHud.cs
+msgid "Fertiggestellt: {0}"
+msgstr "Готово: {0}"
+
+#: game/src/UI/GameHud.cs
+msgid "Forschung abgeschlossen: {0}"
+msgstr "Исследование завершено: {0}"
+
+#: game/src/UI/GameHud.cs
+msgid "Kein Gebäude"
+msgstr "Это не здание"
+
+#: game/src/UI/GameHud.cs
+msgid "Forschung erforderlich"
+msgstr "Требуется исследование"
+
+#: game/src/UI/GameHud.cs
+msgid "Forschung nicht verfügbar"
+msgstr "Исследование недоступно"
+
+#: game/src/UI/GameHud.cs
+msgid "Bau nicht erlaubt"
+msgstr "Строительство запрещено"
+
+#: game/src/UI/GameHud.cs
+msgid "Brücke zu kurz"
+msgstr "Мост слишком короткий"
+
+#: game/src/UI/GameHud.cs
+msgid "Brücke muss Wasser überspannen"
+msgstr "Мост должен пересекать воду"
+
+#: game/src/UI/GameHud.cs
+msgid "Keine Baueinheit dafür ausgewählt"
+msgstr "Не выбран подходящий строитель"
+
+#: game/src/UI/GameHud.cs
+msgid "Hier ist kein passendes Gelände"
+msgstr "Здесь неподходящая местность"
+
+#: game/src/UI/GameHud.cs
+msgid "Einheitenlimit erreicht"
+msgstr "Достигнут лимит единиц"
+
+#: game/src/UI/GameHud.cs
+msgid "Harter Fels: Hier kann nicht gegraben werden"
+msgstr "Твёрдая порода: здесь копать нельзя"
+
+#: game/src/UI/GameHud.cs
+msgid "Der Tunnel muss an einen bestehenden Tunnel anschließen"
+msgstr "Туннель должен примыкать к существующему туннелю"
+
+#: game/src/UI/GameHud.cs
+msgid "Tunnel nicht erreichbar"
+msgstr "Туннель недоступен"
+
+#: game/src/UI/GameHud.cs
+msgid "Die Ausfahrt der Fabrik muss frei bleiben"
+msgstr "Выезд из завода должен оставаться свободным"
+
+#: game/src/UI/GameHud.cs
+msgid "Ausfahrt blockiert"
+msgstr "Выезд перекрыт"
+
+#: game/src/UI/GameHud.cs
+msgid "Würde Einheiten einschließen"
+msgstr "Единицы окажутся заперты"
+
+#: game/src/UI/GameHud.cs
+msgid "Würde die Ausfahrt einer Fabrik versperren"
+msgstr "Перекроет выезд из завода"
+
+#: game/src/UI/GameHud.cs
+msgid "Die Werft muss am Ufer stehen"
+msgstr "Верфь должна стоять на берегу"
+
+#: game/src/UI/GameHud.cs
+msgid "Das Dock muss zum Wasser zeigen"
+msgstr "Док должен быть обращён к воде"
+
+#: game/src/UI/GameHud.cs
+msgid "Die Werft braucht offenes Wasser"
+msgstr "Верфи нужна открытая вода"
+
+#: game/src/UI/GameHud.cs
+msgid "Werften bauen nur Schiffe"
+msgstr "Верфи строят только корабли"
+
+#: game/src/UI/GameHud.cs
+msgid "Schiffe baut nur eine Werft"
+msgstr "Корабли строит только верфь"
+
+#: game/src/UI/GameHud.cs
+msgid "Hier gibt es keine Landezone"
+msgstr "Здесь нет посадочной площадки"
+
+#: game/src/UI/GameHud.cs
+msgid "Am Ziel gibt es keine Landezone"
+msgstr "В пункте назначения нет посадочной площадки"
+
+#: game/src/UI/GameHud.cs
+msgid "Keine zweite Welt in diesem Spiel"
+msgstr "В этой игре нет второго мира"
+
+#: game/src/UI/GameHud.cs
+msgid "Im Lager des Raumhafens sind keine Credits"
+msgstr "На складе космопорта нет кредитов"
+
+#: game/src/UI/GameHud.cs
+msgid "Der Transporter ist leer"
+msgstr "Транспорт пуст"
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Sieg!"
+msgstr "Победа!"
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Alle Gegner wurden besiegt."
+msgstr "Все противники побеждены."
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Niederlage!"
+msgstr "Поражение!"
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Alle Einheiten und Gebäude wurden zerstört."
+msgstr "Все единицы и здания уничтожены."
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+msgid "Luft"
+msgstr "Воздух"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Wasser"
+msgstr "Вода"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Zivil"
+msgstr "Гражданские"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Land"
+msgstr "Суша"
+
+#: game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs
+msgid "Wirtschaft"
+msgstr "Экономика"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Verteidigung"
+msgstr "Оборона"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Andere"
+msgstr "Прочее"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
+msgid "Produktion"
+msgstr "Производство"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+msgid "Waffen"
+msgstr "Оружие"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+msgid "Spezialausrüstung"
+msgstr "Спецоборудование"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+msgid "Chassis"
+msgstr "Шасси"
+
+#: game/src/UI/HudClock.cs
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
+msgstr "Время суток в игре: {0}\nКак в оригинале, в 12-часовом формате (AM — до полудня, PM — с 12 часов), с шагом 10 минут.\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Мир и погода › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Управление и интерфейс › Показывать часы."
+
+#: game/src/UI/HudClock.cs
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Steuerung & Oberfläche › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
+msgstr "Время суток в игре: {0}\nВ 24-часовом формате, с шагом 10 минут. AM/PM, как в оригинале: Настройки › Управление и интерфейс › 12-часовой формат (AM/PM).\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Мир и погода › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Управление и интерфейс › Показывать часы."
+
+#: game/src/UI/HudClock.cs
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Welt & Wetter › Tag-und-Nacht-Wechsel."
+msgstr "Время суток в игре: {0} (остановлено)\nСмена дня и ночи выключена, часы показывают фиксированное время суток.\nВключить: Настройки › Мир и погода › Смена дня и ночи."
+
+#: game/src/UI/HudClock.cs
+msgid "{0} min"
+msgstr "{0} мин"
+
+#: game/src/UI/HudClock.cs
+msgid "{0:0.#} min"
+msgstr "{0:0.#} мин"
+
+#: game/src/UI/HudClock.cs
+msgid "Spielzeit seit Beginn: {0}\nLäuft mit dem Spiel: Pause und Spieltempo gelten.\nDas Original zeigte sie nicht im HUD, nur in der Statistik am Ende."
+msgstr "Игровое время с начала: {0}\nИдёт вместе с игрой: пауза и скорость игры учитываются.\nОригинал показывал его не в HUD, а только в статистике в конце."
+
+#: game/src/UI/HudClock.cs
+msgid "Kampagnenzeit: {0}\nSie läuft über die Hauptbasis und alle Einsätze weiter, wie die Tageszeit; Pause und Spieltempo gelten."
+msgstr "Время кампании: {0}\nОно идёт дальше и на главной базе, и во всех миссиях, как и время суток; пауза и скорость игры учитываются."
+
+#: game/src/UI/HudClock.cs
+msgid "Dieser Einsatz: {0}"
+msgstr "Эта миссия: {0}"
+
+#: game/src/UI/HudClock.cs
+msgid "Countdown: <%0> Tage"
+msgstr "Обратный отсчёт: <%0> дн."
+
+#: game/src/UI/HudClock.cs
+msgid "Verbleibende Tage: <%0>"
+msgstr "Осталось дней: <%0>"
+
+#: game/src/UI/HudClock.cs
+msgid "Evakuierungsfrist der Kampagne: noch {0} Tag (Tag {1} von {2})."
+msgid_plural "Evakuierungsfrist der Kampagne: noch {0} Tage (Tag {1} von {2})."
+msgstr[0] "Срок эвакуации в кампании: остался {0} день (день {1} из {2})."
+msgstr[1] "Срок эвакуации в кампании: осталось {0} дня (день {1} из {2})."
+msgstr[2] "Срок эвакуации в кампании: осталось {0} дней (день {1} из {2})."
+
+#: game/src/UI/HudClock.cs
+msgid "Wie im Original zählt die Hauptbasis die Tage bis zum Ende der Frist ({0} Ticks);\nein Tag sind 16.383 Ticks, etwa 13:39 min Spielzeit.\nKampagnenzeit bisher: {1} (Hauptbasis und Einsätze).\nLäuft die Frist ab, ist die Kampagne verloren."
+msgstr "Как в оригинале, главная база отсчитывает дни до конца срока (тиков: {0});\nсутки — это 16 383 тика, около 13:39 мин игрового времени.\nВремя кампании на данный момент: {1} (главная база и миссии).\nЕсли срок истечёт, кампания будет проиграна."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Alle laufenden Aktionen abbrechen"
+msgstr "Отменить все текущие действия"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Angreifen"
+msgstr "Атака"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ziel anklicken: angreifen. Boden: dorthin fahren (Einheiten greifen unterwegs an)."
+msgstr "Щелчок по цели: атаковать. По земле: двигаться туда (единицы атакуют по пути)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatisches Ernten fortsetzen (Erz abbauen und zur Raffinerie bringen)."
+msgstr "Продолжить автоматическую добычу (добывать руду и доставлять её на перерабатывающий завод)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Baumenü öffnen: Gebäude auswählen und platzieren."
+msgstr "Открыть меню строительства: выбрать и разместить здания."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort"
+msgstr "Точка сбора"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
+msgstr "Задать точку сбора для новых единиц (также: ПКМ по земле)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
+msgstr "Построить стену: щёлкнуть начало и конец (или протянуть); прямо или по диагонали. LC: лазерная ограда из башен с лазерными лучами."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Brücke bauen: Ufer anklicken, dann das gegenüberliegende Ufer. Nochmal drücken: schmale / breite Brücke."
+msgstr "Построить мост: щёлкнуть берег, затем противоположный берег. Повторное нажатие: узкий / широкий мост."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Land einebnen: Rechteck aufziehen, die Baufahrzeuge ebnen Feld für Feld ein (steiles Gelände wird befahrbar und bebaubar). Nochmal drücken: Graben ausheben (Linie; Fahrzeuge kommen nicht hinüber)."
+msgstr "Выравнивание: выделить прямоугольник, строители выравнивают его клетку за клеткой (крутой склон становится проходимым и пригодным для застройки). Повторное нажатие: выкопать ров (линия; техника не может его пересечь)."
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCommandCard.cs
+msgid "Reparatur"
+msgstr "Ремонт"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Reparaturen kosten nichts."
+msgstr "Ремонт: щёлкнуть по своей повреждённой единице или зданию (также: ПКМ по ним). Ремонт бесплатный."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
+msgstr "Перезарядка: ехать (лететь) к ближайшему складу снабжения и загрузить боеприпасы для снабжения."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgstr "Запрос боеприпасов: транспорты снабжения обслуживают эти единицы в первую очередь. Единицы и сами запрашивают боеприпасы, когда у оружия остаётся лишь половина боезапаса."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Auto-Rep."
+msgstr "Авторемонт"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigte Einheiten und Gebäude in der Nähe von selbst."
+msgstr "Авторемонт вкл./выкл.: ремонтные единицы сами чинят повреждённые единицы и здания поблизости."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr "Перезарядка: ехать (лететь) к ближайшему складу снабжения и загрузить боеприпасы. Самолёты без боеприпасов возвращаются сами."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Aktuellen Modus abbrechen / Menü schließen."
+msgstr "Отменить текущий режим / закрыть меню."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Befehle"
+msgstr "Приказы"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Taste: {0}"
+msgstr "Клавиша: {0}"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Keine Taste belegt"
+msgstr "Клавиша не назначена"
+
+#: game/src/UI/HudCompass.cs
+msgid "Kompass: Klick richtet die Ansicht nach Norden aus"
+msgstr "Компас: щелчок поворачивает вид на север"
+
+#: game/src/UI/HudGlobe.cs
+msgid "Weltkarte öffnen\nEinsatzgebiet: {0}"
+msgstr "Открыть карту мира\nЗона миссии: {0}"
+
+#: game/src/UI/HudGlobe.cs
+msgid "Weltkarte öffnen"
+msgstr "Открыть карту мира"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Gelähmt"
+msgstr "Паралич"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs game/src/UI/HudTray.cs
+msgid "Energieschild"
+msgstr "Энергощит"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Anzahl"
+msgstr "Количество"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Temp: %d C"
+msgstr "Темп.: %d °C"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Temperatur: explodiert bei {0}"
+msgstr "Температура: взрыв при {0}"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "\nBatterie: {0} Ladung, 1 je {1:0.##} s"
+msgid_plural "\nBatterie: {0} Ladungen, 1 je {1:0.##} s"
+msgstr[0] "\nБатарея: {0} заряд, 1 за {1:0.##} с"
+msgstr[1] "\nБатарея: {0} заряда, 1 за {1:0.##} с"
+msgstr[2] "\nБатарея: {0} зарядов, 1 за {1:0.##} с"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Munition: %d"
+msgstr "Боезапас: %d"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "\n{0}, Nachschub: Versorgungstransporter"
+msgstr "\n{0}, пополнение: транспорты снабжения"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "\n{0}, dann {1:0} s Nachladen"
+msgstr "\n{0}, затем перезарядка {1:0} с"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid "Ladung {0}/{1}"
+msgstr "Заряд {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.Combat.cs
+msgid " – leer"
+msgstr " — пусто"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Transporter: %d"
+msgstr "Транспорты: %d"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munitionsanfragen: %d"
+msgstr "Запросы боеприпасов: %d"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird repariert   ·   {0}"
+msgstr "Ремонтируется   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird repariert – {0} %"
+msgstr "Ремонтируется — {0} %"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Repariert {0} – {1}"
+msgstr "Ремонтирует: {0} — {1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zur Reparatur: {0} ({1})"
+msgstr "Едет ремонтировать: {0} ({1})"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Bereit   ·   {0}"
+msgstr "Готов   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt Munition zu {0}   ·   {1}"
+msgstr "Везёт боеприпасы: {0}   ·   {1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Übergibt Munition an {0}   ·   {1}"
+msgstr "Передаёт боеприпасы: {0}   ·   {1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Versorgungsdepot   ·   {0}"
+msgstr "Летит на склад снабжения   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Lädt Munition   ·   {0}"
+msgstr "Загружает боеприпасы   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Kein Versorgungsdepot   ·   {0}"
+msgstr "Нет склада снабжения   ·   {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Lädt Munition nach – {0}/{1}"
+msgstr "Перезарядка — {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zum Nachladen"
+msgstr "Едет на перезарядку"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munition erhalten – {0}/{1}"
+msgstr "Боеприпасы получены — {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Keine Munition – angefordert"
+msgstr "Нет боеприпасов — запрошены"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Keine Munition"
+msgstr "Нет боеприпасов"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munition knapp – angefordert"
+msgstr "Мало боеприпасов — запрошены"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Munition knapp – fordert Nachschub an"
+msgstr "Мало боеприпасов — запрашивает пополнение"
+
+#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
+msgid "Energie"
+msgstr "Энергия"
+
+#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
+msgid "Forschung"
+msgstr "Исследования"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Panzerung: %d%%"
+msgstr "Броня: %d%%"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Geschw. {0:0.#}"
+msgstr "Скор. {0:0.#}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0}{1}  ·  {2} / RW {3:0}"
+msgstr "{0}{1}  ·  {2} / дальн. {3:0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Schaden {0}/s{1} ({2} je Treffer × {3})\nReichweite {4:0.#}\nFeuerrate {5:0.##}/s"
+msgstr "Урон {0}/с{1} ({2} за попадание × {3})\nДальность {4:0.#}\nСкорострельность {5:0.##}/с"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid " (Energie)"
+msgstr " (энергия)"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Container {0}/{1}"
+msgstr "Контейнеры {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Keine Produktion – Einheit im Produktionsmenü wählen"
+msgstr "Нет производства — выберите единицу в меню производства"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Rechtsklick: abbrechen (Kosten werden erstattet)"
+msgstr "ПКМ: отмена (стоимость возвращается)"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Keine Forschung – Thema im Forschungsmenü wählen"
+msgstr "Нет исследований — выберите тему в меню исследований"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Rechtsklick: abbrechen"
+msgstr "ПКМ: отмена"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Im Bau – {0:0} %"
+msgstr "Строится — {0:0} %"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "   ·   Energie {0:0} %"
+msgstr "   ·   энергия {0:0} %"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Warte auf Credits ({0} CR)"
+msgstr "Ожидание кредитов ({0} CR)"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Produziert {0}   ·   {1}{2}"
+msgstr "Производит: {0}   ·   {1}{2}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Bereit{0}"
+msgstr "Готов{0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Forscht: {0}   ·   {1}{2}"
+msgstr "Исследует: {0}   ·   {1}{2}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Container {0}/{1}{2}"
+msgstr "Контейнеры {0}/{1}{2}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Verarbeitet – {0} Container{1}"
+msgid_plural "Verarbeitet – {0} Container{1}"
+msgstr[0] "Переработка — {0} контейнер{1}"
+msgstr[1] "Переработка — {0} контейнера{1}"
+msgstr[2] "Переработка — {0} контейнеров{1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Wartet auf Container{0}"
+msgstr "Ожидание контейнеров{0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Fördert Erz{0}"
+msgstr "Добыча руды{0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Energie +{0}   ·   Netz {1} / {2}"
+msgstr "Энергия +{0}   ·   сеть {1} / {2}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Keine Energie"
+msgstr "Нет энергии"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Bereit"
+msgstr "Готов"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} – {1:0.0} s"
+msgstr "{0} — {1:0.0} с"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} – Reparatur nötig"
+msgstr "{0} — нужен ремонт"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Fährt zum Erzfeld"
+msgstr "Едет к месторождению"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Fährt zur Mine"
+msgstr "Едет к шахте"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntet"
+msgstr "Добывает"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Belädt"
+msgstr "Загружается"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Fährt zur Raffinerie"
+msgstr "Едет на переработку"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Entlädt"
+msgstr "Разгружается"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Wartet auf Erz"
+msgstr "Ожидание руды"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Bewegt sich"
+msgstr "Движется"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Greift an"
+msgstr "Атакует"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Baut"
+msgstr "Строит"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Gräbt einen Tunnel"
+msgstr "Роет туннель"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Ernte angehalten – {0}: wieder ernten"
+msgstr "Добыча остановлена — {0}: возобновить"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Ernte angehalten"
+msgstr "Добыча остановлена"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} ausgewählt"
+msgstr "Выбрано: {0}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} Typ"
+msgid_plural "{0} Typen"
+msgstr[0] "{0} тип"
+msgstr[1] "{0} типа"
+msgstr[2] "{0} типов"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur diesen Typ   ·   Shift+Klick: Typ abwählen"
+msgstr "Щелчок: только этот тип   ·   Shift+щелчок: снять выбор с типа"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur diesen Typ · Shift+Klick: abwählen"
+msgstr "Щелчок: только этот тип · Shift+щелчок: снять выбор"
+
+#: game/src/UI/HudTray.cs
+msgid "{0}: nächster Reiter"
+msgstr "{0}: следующая вкладка"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} Fabrik"
+msgid_plural "{0} Fabriken"
+msgstr[0] "{0} завод"
+msgstr[1] "{0} завода"
+msgstr[2] "{0} заводов"
+
+#: game/src/UI/HudTray.cs
+msgid "Konstruktion"
+msgstr "Конструктор"
+
+#: game/src/UI/HudTray.cs
+msgid "Neuer Entwurf"
+msgstr "Новая модель"
+
+#: game/src/UI/HudTray.cs
+msgid "Konstruktionsfenster öffnen"
+msgstr "Открыть конструктор"
+
+#: game/src/UI/HudTray.cs
+msgid "Eigene Einheiten aus Chassis und Waffen entwerfen"
+msgstr "Создавать свои единицы из шасси и оружия"
+
+#: game/src/UI/HudTray.cs
+msgid " · Taste: {0}"
+msgstr " · клавиша: {0}"
+
+#: game/src/UI/HudTray.cs
+msgid "Eigener Entwurf"
+msgstr "Своя модель"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Kosten"
+msgstr "Стоимость"
+
+#: game/src/UI/HudTray.cs
+msgid "Bauzeit"
+msgstr "Время постройки"
+
+#: game/src/UI/HudTray.cs
+msgid "– (noch nicht erforscht)"
+msgstr "— (ещё не исследовано)"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Panzerung"
+msgstr "Броня"
+
+#: game/src/UI/HudTray.cs
+msgid "Geschwindigkeit"
+msgstr "Скорость"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "{0:0.#}"
+msgstr "{0:0.#}"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} Schaden · RW {1:0}{2}"
+msgstr "Урон {0} · дальн. {1:0}{2}"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Container"
+msgstr "Контейнеры"
+
+#: game/src/UI/HudTray.cs
+msgid "Eigener Entwurf · {0}"
+msgstr "Своя модель · {0}"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: produzieren · Shift: 5× · Rechtsklick: abbrechen"
+msgstr "ЛКМ: производить · Shift: 5× · ПКМ: отмена"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Benötigt Forschung: {0}"
+msgstr "Требуется исследование: {0}"
+
+#: game/src/UI/HudTray.cs
+msgid "Lieferung durch die Basis"
+msgstr "Доставка с базы"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} Baufahrzeug"
+msgid_plural "{0} Baufahrzeuge"
+msgstr[0] "{0} строитель"
+msgstr[1] "{0} строителя"
+msgstr[2] "{0} строителей"
+
+#: game/src/UI/HudTray.cs
+msgid "Verbrauch"
+msgstr "Потребление"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} Schaden · RW {1:0}"
+msgstr "Урон {0} · дальн. {1:0}"
+
+#: game/src/UI/HudTray.cs
+msgid "Produziert Einheiten"
+msgstr "Производит единицы"
+
+#: game/src/UI/HudTray.cs
+msgid "Fördert Erz-Container aus dem Boden"
+msgstr "Добывает из недр контейнеры с рудой"
+
+#: game/src/UI/HudTray.cs
+msgid "Verarbeitet Container zu Credits"
+msgstr "Перерабатывает контейнеры в кредиты"
+
+#: game/src/UI/HudTray.cs
+msgid "Fördert und verarbeitet Erz zu Credits"
+msgstr "Добывает руду и перерабатывает её в кредиты"
+
+#: game/src/UI/HudTray.cs
+msgid "Erzeugt Energie"
+msgstr "Вырабатывает энергию"
+
+#: game/src/UI/HudTray.cs
+msgid "Erforscht neue Technologien"
+msgstr "Исследует новые технологии"
+
+#: game/src/UI/HudTray.cs
+msgid "Verteidigungsanlage"
+msgstr "Оборонительное сооружение"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: platzieren"
+msgstr "ЛКМ: разместить"
+
+#: game/src/UI/HudTray.cs
+msgid "{0} / {1} erforscht"
+msgstr "Исследовано: {0} / {1}"
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Zeit"
+msgstr "Время"
+
+#: game/src/UI/HudTray.cs
+msgid "✓ Voraussetzung"
+msgstr "✓ Требование"
+
+#: game/src/UI/HudTray.cs
+msgid "… Voraussetzung"
+msgstr "… Требование"
+
+#: game/src/UI/HudTray.cs
+msgid "✗ Voraussetzung"
+msgstr "✗ Требование"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: erforschen · Rechtsklick: letztes Thema abbrechen"
+msgstr "ЛКМ: исследовать · ПКМ: отменить последнюю тему"
+
+#: game/src/UI/MissionPanel.cs
+msgid "Mission beenden"
+msgstr "Завершить миссию"
+
+#: game/src/UI/MissionPanel.cs
+msgid "Missionsziel"
+msgstr "Цель миссии"
+
+#: game/src/UI/MissionPanel.cs
+msgid "Nachricht"
+msgstr "Сообщение"
+
+#: game/src/UI/WorldMap.cs
+msgid "{0}  ·  Einsatzgebiet"
+msgstr "{0}  ·  зона миссии"
+
+#: game/src/UI/WorldMap.cs
+msgid "Hauptbasis {0}"
+msgstr "Главная база {0}"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Ziehen dreht den Globus"
+msgstr "Перетаскивание вращает глобус"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "WELTKARTE"
+msgstr "КАРТА МИРА"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Kapitel {0}"
+msgstr "Глава {0}"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Erde, 2150"
+msgstr "Земля, 2150"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Skirmish-Karten haben keinen Ort auf dem Globus. Die drei Hauptbasen sind auf der Erde markiert."
+msgstr "У карт для схватки нет места на глобусе. Три главные базы отмечены на Земле."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Klick auf eine Mission wählt sie aus."
+msgstr "Щелчок по миссии выбирает её."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Zum Einsatzgebiet ({0})"
+msgstr "В зону миссии ({0})"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Basis / Einsatzgebiet (Taste {0}): Beide Welten laufen weiter."
+msgstr "База / зона миссии (клавиша {0}): оба мира продолжают работать."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Basis / Einsatzgebiet: Beide Welten laufen weiter."
+msgstr "База / зона миссии: оба мира продолжают работать."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Hauptbasis und Einsatzgebiet laufen in Kampagnenmissionen nebeneinander; gewechselt wird hier, mit der Leiste unter der Erde oder per Taste."
+msgstr "В миссиях кампании главная база и зона миссии работают параллельно; переключаться можно здесь, панелью под Землёй или клавишей."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "hier"
+msgstr "здесь"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Zur Hauptbasis"
+msgstr "На главную базу"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Zum Einsatzgebiet"
+msgstr "В зону миссии"
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Laufendes Spiel verlassen und starten?"
+msgstr "Покинуть текущую игру и начать?"
+
+#: game/src/World/LayerView.cs
+msgid "Zur Tunnelansicht"
+msgstr "К виду туннелей"
+
+#: game/src/World/LayerView.cs
+msgid "Tunnel"
+msgstr "Туннели"
+
+#: game/src/World/MissionBridge.cs
+msgid "Transporter von der Basis gelandet: {0}, darunter der Held."
+msgstr "Транспорт с базы приземлился: {0}, в том числе герой."
+
+#: game/src/World/MissionBridge.cs
+msgid "Transporter von der Basis gelandet: {0}."
+msgstr "Транспорт с базы приземлился: {0}."
+
+#: game/src/World/MissionBridge.cs
+msgid "Artefakt gefunden."
+msgstr "Артефакт найден."
+
+#: game/src/World/MissionBridge.cs
+msgid "Bringen Sie den Helden zur Landezone: Dort wird er zur Hauptbasis geflogen."
+msgstr "Доставьте героя к посадочной площадке: оттуда его доставят по воздуху на главную базу."
+
+#: game/src/World/MissionBridge.cs
+msgid "Der Held wurde zur Basis geflogen."
+msgstr "Герой доставлен на базу."
+
+#: game/src/World/TunnelOrders.cs
+msgid "Enger Tunnel"
+msgstr "Узкий туннель"
+
+#: game/src/World/TunnelOrders.cs
+msgid "Breiter Tunnel"
+msgstr "Широкий туннель"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter gelandet ({0})"
+msgstr "Транспорт приземлился ({0})"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Neuer Transporter an der Landezone ({0})"
+msgstr "Новый транспорт у посадочной площадки ({0})"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter gestartet → {0}"
+msgstr "Транспорт взлетел → {0}"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter abgeschossen ({1}): {0} Einheit an Bord verloren"
+msgid_plural "Transporter abgeschossen ({1}): {0} Einheiten an Bord verloren"
+msgstr[0] "Транспорт сбит ({1}): потеряна {0} единица на борту"
+msgstr[1] "Транспорт сбит ({1}): потеряны {0} единицы на борту"
+msgstr[2] "Транспорт сбит ({1}): потеряно {0} единиц на борту"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter abgeschossen ({0})"
+msgstr "Транспорт сбит ({0})"
+
+#: game/src/Campaign/CampaignWorlds.Transport.cs
+msgid "Transporter entladen ({0})"
+msgstr "Транспорт разгружен ({0})"
+
+#: game/src/Campaign/CampaignWorlds.cs
+msgid "An Bord des Transporters ({0}): {1}"
+msgstr "На борту транспорта ({0}): {1}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Status: entladen"
+msgstr "Статус: разгрузка"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Status: landet"
+msgstr "Статус: посадка"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Status: startet"
+msgstr "Статус: взлёт"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Landezone: aktiv (hier landet der Transporter)"
+msgstr "Посадочная площадка: активна (транспорт садится здесь)"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Landezone: inaktiv (der Transporter landet an der aktiven)"
+msgstr "Посадочная площадка: неактивна (транспорт садится на активной)"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "{0} (Transporter im Anflug)"
+msgstr "{0} (транспорт на подлёте)"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Transporter: hier · {0}"
+msgstr "Транспорт: здесь · {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Transporter: {0}"
+msgstr "Транспорт: {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "An Bord: {0}"
+msgstr "На борту: {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Transporter: unterwegs → {0}"
+msgstr "Транспорт: в пути → {0}"
+
+#: game/src/Campaign/TransporterPresenter.cs
+msgid "Kein Transporter: Er kommt, sobald eine Landezone steht."
+msgstr "Транспорта нет: он прилетит, как только появится посадочная площадка."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "✈ Transporter → {0} · {1}"
+msgstr "✈ Транспорт → {0} · {1}"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "✈ {0} einsteigen"
+msgstr "✈ Погрузить {0}"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter ist nicht hier: Die Einheiten fahren zur Landezone und warten dort auf ihn („Transporter rufen“)."
+msgstr "Транспорта здесь нет: единицы едут к посадочной площадке и ждут его там («Вызвать транспорт»)."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Die Einheiten fahren zum Transporter und steigen ein (noch {0} Platz frei). Dann den Transporter wählen: „Zur Mission“ / „Zur Basis“."
+msgid_plural "Die Einheiten fahren zum Transporter und steigen ein (noch {0} Plätze frei). Dann den Transporter wählen: „Zur Mission“ / „Zur Basis“."
+msgstr[0] "Единицы едут к транспорту и садятся в него (свободно ещё {0} место). Затем выберите транспорт: «К миссии» / «На базу»."
+msgstr[1] "Единицы едут к транспорту и садятся в него (свободно ещё {0} места). Затем выберите транспорт: «К миссии» / «На базу»."
+msgstr[2] "Единицы едут к транспорту и садятся в него (свободно ещё {0} мест). Затем выберите транспорт: «К миссии» / «На базу»."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "{0}: bis zu {1} CR an Bord; sie fliegen mit ihm in die andere Welt."
+msgstr "{0}: до {1} CR на борту; они полетят с ним в другой мир."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "{0}: alles an Bord."
+msgstr "{0}: всё, что на борту."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Entladen"
+msgstr "Разгрузить"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Transporter entladen"
+msgstr "Разгрузить транспорт"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "{0}: mit allem an Bord ({1} Flug)."
+msgstr "{0}: со всем, что на борту (полёт {1})."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Zurück zur Hauptbasis fliegen"
+msgstr "Лететь обратно на главную базу"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Zum Missionsgebiet fliegen"
+msgstr "Лететь в зону миссии"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Transporter rufen"
+msgstr "Вызвать транспорт"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Nur die aktive Landezone kann den Transporter rufen."
+msgstr "Вызвать транспорт может только активная посадочная площадка."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter ist hier."
+msgstr "Транспорт здесь."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter ist unterwegs."
+msgstr "Транспорт в пути."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter kommt aus der anderen Welt hierher ({0} Flug)."
+msgstr "Транспорт прилетит сюда из другого мира (полёт {0})."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Aktiv"
+msgstr "Активна"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Inaktiv"
+msgstr "Неактивна"
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Der Transporter landet an dieser Landezone."
+msgstr "Транспорт садится на этой посадочной площадке."
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs
+msgid "Klick: Der Transporter landet künftig an dieser Landezone."
+msgstr "Щелчок: транспорт будет садиться на этой посадочной площадке."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Transport zwischen den Welten"
+msgstr "Транспорт между мирами"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (ein Transporter an der Landezone)"
+msgstr "Оригинальный (один транспорт у посадочной площадки)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Automatisch (Transporter je Flug)"
+msgstr "Автоматический (транспорт на каждый полёт)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kampagne, Hauptbasis und Einsatzgebiet: Original: wie in Earth 2150 gibt es einen Transporter. Er schwebt über der Landezone; Einheiten fahren hin und steigen ein, „Zur Mission“ / „Zur Basis“ schickt ihn los, „Entladen“ setzt sie ab, „5000 ein/aus“ lädt Credits, und die Landezone der anderen Welt ruft ihn („Transporter rufen“). Automatisch: Einheiten, die zur Landezone geschickt werden, holt für jeden Flug ein Transporter ab und setzt sie drüben ab. Gilt ab der nächsten Mission; ein laufendes Spiel, seine Spielstände und Wiederholungen behalten ihre Art."
+msgstr "Кампания, главная база и зона миссии: Оригинальный: как в Earth 2150, транспорт один. Он зависает над посадочной площадкой; единицы подъезжают и садятся в него, «К миссии» / «На базу» отправляет его, «Разгрузить» высаживает их, «Внести/Снять 5000» грузит кредиты, а посадочная площадка другого мира вызывает его («Вызвать транспорт»). Автоматический: единицы, отправленные к посадочной площадке, на каждый полёт забирает транспорт и высаживает на той стороне. Действует со следующей миссии; идущая игра, её сохранения и повторы сохраняют свой режим."
+
+#: game/src/Campaign/CampaignWorlds.Home.cs game/src/UI/WorldMapOverlay.cs
+msgid "Kein Einsatz läuft: Ein Einsatzgebiet wird auf dem Globus gewählt (Klick auf die Erde)."
+msgstr "Миссия не запущена: зона миссии выбирается на глобусе (щелчок по Земле)."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Einsatzgebiet: Zurzeit läuft kein Einsatz.\nEin Einsatzgebiet wird auf dem Globus gewählt (Klick auf die Erde oder „Einsatzgebiet wählen“)."
+msgstr "Зона миссии: сейчас миссия не идёт.\nЗона миссии выбирается на глобусе (щелчок по Земле или «Выбрать зону миссии»)."
+
+#: game/src/Campaign/WorldSwitchBar.cs game/src/UI/HudGlobe.cs
+msgid "Einsatzgebiet wählen"
+msgstr "Выбрать зону миссии"
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "{0} Einsatzgebiet verfügbar: Der Globus zeigt, wo. Die Hauptbasis läuft während des Einsatzes weiter."
+msgid_plural "{0} Einsatzgebiete verfügbar: Der Globus zeigt, wo. Die Hauptbasis läuft während des Einsatzes weiter."
+msgstr[0] "Доступна {0} зона миссии: глобус показывает где. Главная база продолжает работать во время миссии."
+msgstr[1] "Доступны {0} зоны миссии: глобус показывает где. Главная база продолжает работать во время миссии."
+msgstr[2] "Доступно {0} зон миссии: глобус показывает где. Главная база продолжает работать во время миссии."
+
+#: game/src/Campaign/WorldSwitchBar.cs
+msgid "Zurzeit läuft kein Einsatz: Erst auf dem Globus ein Einsatzgebiet wählen, dann fliegt der Transporter dorthin."
+msgstr "Сейчас миссия не идёт: сначала выберите зону миссии на глобусе, затем транспорт полетит туда."
+
+#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs
+msgid "Kampagne starten"
+msgstr "Начать кампанию"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "HAUPTBASIS  ·  HIER BEGINNT DIE KAMPAGNE UND GEHT NACH JEDEM EINSATZ WEITER"
+msgstr "ГЛАВНАЯ БАЗА  ·  ЗДЕСЬ НАЧИНАЕТСЯ КАМПАНИЯ И ПРОДОЛЖАЕТСЯ ПОСЛЕ КАЖДОЙ МИССИИ"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Die Kampagne läuft in der Hauptbasis: Dort wählt der Globus die Einsätze, und nach jedem Einsatz geht es dort weiter."
+msgstr "Кампания идёт на главной базе: там на глобусе выбираются миссии, и после каждой миссии игра продолжается там."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Kampagne beendet"
+msgstr "Кампания завершена"
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Diese Kampagne ist zu Ende: „Neu beginnen“ startet sie noch einmal."
+msgstr "Эта кампания завершена: «Начать заново» запустит её ещё раз."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Weiter in der Hauptbasis, wie sie verlassen wurde: Der Globus dort wählt das nächste Einsatzgebiet."
+msgstr "Продолжить на главной базе с того места, где она была оставлена: глобус там выбирает следующую зону миссии."
+
+#: game/src/Menu/CampaignPage.cs
+msgid "Die Kampagne beginnt in der Hauptbasis: Der Globus dort wählt das erste Einsatzgebiet."
+msgstr "Кампания начинается на главной базе: глобус там выбирает первую зону миссии."
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Neustart in der Hauptbasis?"
+msgstr "Перезапуск на главной базе?"
+
+#: game/src/Menu/PauseMenu.cs
+msgid "Die Hauptbasis bleibt, wie sie ist: „Fortsetzen“ auf der Kampagnenseite geht hier weiter."
+msgstr "Главная база сохраняется как есть: «Продолжить» на странице кампании продолжит отсюда."
+
+#: game/src/Persistence/GameSession.cs
+msgid "Missions-Ende"
+msgstr "Конец миссии"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Kampagnenzeit"
+msgstr "Время кампании"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Einsätze erfüllt"
+msgstr "Выполнено миссий"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Zurück in der Hauptbasis wählen Sie das nächste Einsatzgebiet auf dem Globus."
+msgstr "Вернувшись на главную базу, выберите следующую зону миссии на глобусе."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Ein verfügbares Einsatzgebiet anklicken, dann „Mission starten“: Der Einsatz beginnt, die Hauptbasis läuft daneben weiter."
+msgstr "Щёлкните по доступной зоне миссии, затем «Начать миссию»: миссия начнётся, главная база продолжит работать рядом."
+
+#: game/src/UI/WorldMapOverlay.cs
+msgid "Während eines Einsatzes wird kein weiteres Einsatzgebiet gewählt: erst diesen beenden, dann in der Hauptbasis wählen."
+msgstr "Во время миссии другая зона миссии не выбирается: сначала завершите эту, затем выбирайте на главной базе."
+
+#: game/src/World/MissionBridge.cs
+msgid "Mission beenden?"
+msgstr "Завершить миссию?"
+
+#: game/src/World/MissionBridge.cs
+msgid "Das Einsatzgebiet ist gesichert: {0} CR gehen zur Hauptbasis.\n\nMission beenden?"
+msgstr "Зона миссии защищена: {0} CR отправятся на главную базу.\n\nЗавершить миссию?"
+
+#: game/src/World/MissionBridge.cs
+msgid "Das Einsatzgebiet ist nicht gesichert: {0} CR bleiben zurück.\n\nMission trotzdem beenden?"
+msgstr "Зона миссии не защищена: {0} CR останутся на месте.\n\nВсё равно завершить миссию?"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudMessageLog.cs
+msgid "Nachrichten und Meldungen"
+msgstr "Сообщения и оповещения"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudMessageLog.cs
+msgid "Die letzten Nachrichten und Meldungen, die neueste oben. Ein Klick auf einen Eintrag mit Ort führt die Kamera dorthin."
+msgstr "Последние сообщения и оповещения, новые сверху. Щелчок по записи с местом переносит туда камеру."
+
+#: game/src/UI/HudMessageLog.cs
+msgid "Noch keine Nachrichten oder Meldungen."
+msgstr "Сообщений и оповещений пока нет."
+
+#: game/src/UI/HudMessageLog.cs
+msgid "Klick: Text einklappen"
+msgstr "Щелчок: свернуть текст"
+
+#: game/src/UI/HudMessageLog.cs
+msgid "Klick: ganzen Text zeigen"
+msgstr "Щелчок: показать весь текст"
+
+#: game/src/UI/HudMessageLog.cs
+msgid "Klick: Kamera dorthin"
+msgstr "Щелчок: перенести туда камеру"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Schwer beschädigt: {0}"
+msgstr "Тяжёлые повреждения: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Unter schwerem Beschuss: {0}"
+msgstr "Под сильным огнём: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Feind gesichtet: {0}"
+msgstr "Замечен противник: {0}"
+
+#: game/src/UI/HudCompass.cs
+msgid "Blickrichtung {0}° (0° = Norden) · Neigung {1}° (90° = von oben)"
+msgstr "Направление {0}° (0° = север) · наклон {1}° (90° = сверху)"

@@ -1,0 +1,1090 @@
+﻿using Earth2150.Core;
+using Earth2150.Rendering;
+using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Units;
+using Godot;
+
+namespace Earth2150.World;
+
+/// <summary>
+/// Runs a <see cref="SimWorld"/> at its fixed tick rate and presents it: one model per unit, positions, headings and
+/// turret yaw interpolated between the previous and current tick so motion is smooth at any frame rate.
+/// Tick events (shots, impacts, destruction) are forwarded to <see cref="TickEvents"/> for effects and sound.
+/// </summary>
+public partial class SimulationView : Node3D
+{
+    private readonly Dictionary<int, UnitView> _views = new();
+    private double _accumulator;
+
+    public SimWorld World { get; private set; } = null!;
+    public Func<float, float, float> HeightSampler { get; set; } = (_, _) => 0f;
+    /// <summary>Optional water surface height at a Godot X/Z position (hover units and ships float on it; see UnitMotion).</summary>
+    public Func<float, float, float>? WaterSampler { get; set; }
+    public PartAnimator? Animator { get; set; }
+
+    /// <summary>
+    /// The player the camera belongs to. When set, <see cref="Initialize"/> adds the <see cref="FogOfWar"/> presenter for
+    /// that player's vision; null (menu background, debug views) shows everything.
+    /// </summary>
+    public int? LocalPlayer { get; set; }
+
+    /// <summary>Fog of war presenter, or null without a <see cref="LocalPlayer"/>.</summary>
+    public FogOfWar? Fog { get; private set; }
+
+    /// <summary>Interpolation factor between the previous and current tick for this frame.</summary>
+    public float Alpha { get; private set; }
+
+    /// <summary>Raised after every simulation tick with that tick's events.</summary>
+    public event Action<IReadOnlyList<SimEvent>>? TickEvents;
+
+    /// <summary>Raised right before each simulation tick (presenters store previous positions here).</summary>
+    public event Action? BeforeTick;
+
+    // ---- save games and replays (see Persistence/GameSession) ----
+
+    /// <summary>
+    /// Raised first in every tick, before <see cref="BeforeTick"/> and the step: replays feed recorded commands here and
+    /// recorders take state-hash checkpoints (see Simulation.Replay.CommandLog for the tick convention).
+    /// </summary>
+    public event Action<SimWorld>? PreTick;
+
+    /// <summary>
+    /// True while a tick runs (<see cref="PreTick"/> to <see cref="TickEvents"/>). Commands issued then come from the
+    /// simulation side (mission scripts, computer players) and are not recorded; commands issued between ticks are live
+    /// input.
+    /// </summary>
+    public bool InTick { get; private set; }
+
+    /// <summary>While true the view does not advance the world (a replay driver steps it, e.g. fast-forward on load).</summary>
+    public bool Hold { get; set; }
+
+    /// <summary>Game speed factor for replays (1, 2, 4, 8); 0 pauses the simulation.</summary>
+    public double TimeScale { get; set; } = 1;
+
+    /// <summary>The view stops advancing the world at this tick (the end of a replay), or null.</summary>
+    public int? StopAtTick { get; set; }
+
+    /// <summary>
+    /// One tick without presentation (fast-forward): <see cref="PreTick"/>, the step and only those
+    /// <see cref="BeforeTick"/>/<see cref="TickEvents"/> subscribers for which <paramref name="isLogic"/> holds (mission
+    /// scripts, computer players). Views are not updated; call <see cref="CatchUp"/> afterwards.
+    /// </summary>
+    public void StepHeadless(Func<Delegate, bool> isLogic)
+    {
+        InTick = true;
+        try
+        {
+            RaisePreTick();
+            RaiseBeforeTick(isLogic);
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            World.Step();
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+            HeadlessStepTime += elapsed;
+            StepTime += elapsed;
+            StepCount++;
+            RaiseTickEvents(isLogic);
+            RaiseStepped(true);
+        }
+        finally
+        {
+            InTick = false;
+        }
+    }
+
+    private void RaiseBeforeTick(Func<Delegate, bool>? only)
+    {
+        if (BeforeTick == null)
+            return;
+        if (only == null && !Debug.FrameProbe.Enabled)
+        {
+            BeforeTick();
+            return;
+        }
+
+        foreach (var handler in BeforeTick.GetInvocationList())
+        {
+            if (only != null && !only(handler))
+                continue;
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            ((Action)handler)();
+            Debug.FrameProbe.AddHook(Debug.FrameProbe.HookName(handler), System.Diagnostics.Stopwatch.GetTimestamp() - start);
+        }
+    }
+
+    private void RaiseTickEvents(Func<Delegate, bool>? only)
+    {
+        if (TickEvents == null)
+            return;
+        if (only == null && !Debug.FrameProbe.Enabled)
+        {
+            TickEvents(World.Events);
+            return;
+        }
+
+        foreach (var handler in TickEvents.GetInvocationList())
+        {
+            if (only != null && !only(handler))
+                continue;
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            ((Action<IReadOnlyList<SimEvent>>)handler)(World.Events);
+            Debug.FrameProbe.AddHook(Debug.FrameProbe.HookName(handler), System.Diagnostics.Stopwatch.GetTimestamp() - start);
+        }
+    }
+
+    /// <summary><see cref="PreTick"/>, timed per subscriber while the frame probe runs (Debug.FrameProbe).</summary>
+    private void RaisePreTick()
+    {
+        if (PreTick == null)
+            return;
+        if (!Debug.FrameProbe.Enabled)
+        {
+            PreTick(World);
+            return;
+        }
+
+        foreach (var handler in PreTick.GetInvocationList())
+        {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            ((Action<SimWorld>)handler)(World);
+            Debug.FrameProbe.AddHook("PreTick " + Debug.FrameProbe.HookName(handler), System.Diagnostics.Stopwatch.GetTimestamp() - start);
+        }
+    }
+
+    /// <summary><see cref="Stepped"/> (the linked worlds' ticks), timed while the frame probe runs.</summary>
+    private void RaiseStepped(bool headless)
+    {
+        if (Stepped == null)
+            return;
+        var start = System.Diagnostics.Stopwatch.GetTimestamp();
+        Stepped(headless);
+        Debug.FrameProbe.AddHook("linked worlds", System.Diagnostics.Stopwatch.GetTimestamp() - start);
+    }
+
+    /// <summary>
+    /// Tick-hook subscribers that run when the world steps without presentation (a save being fast-forwarded, or a
+    /// campaign world that is not shown): everything but pure presentation (effects and sounds, voices, HUD feedback).
+    /// Mission scripts, computer players and the presenters that keep state in step with the world (terrain changes,
+    /// tunnels, layers) run.
+    /// </summary>
+    public static bool IsSimulationSide(Delegate handler)
+    {
+        for (var type = handler.Target?.GetType() ?? handler.Method.DeclaringType; type != null; type = type.DeclaringType)
+        {
+            if (type == typeof(CombatPresenter) || type == typeof(Audio.VoicePresenter) || type == typeof(UI.GameHud))
+                return false;
+        }
+
+        return true;
+    }
+
+    // ---- several worlds in lockstep (a campaign mission and its home base, see Campaigns.CampaignWorlds) ----
+
+    /// <summary>
+    /// Raised at the end of every tick this view steps, still inside the tick (<see cref="InTick"/>): worlds linked to
+    /// this one step here, so they advance on the same ticks, also while a save is fast-forwarded. The argument is true
+    /// for a fast-forward step (<see cref="StepHeadless"/>).
+    /// </summary>
+    public event Action<bool>? Stepped;
+
+    /// <summary>
+    /// Whether this world is shown. A world that is not shown still steps (it may be the clock of linked worlds) but runs
+    /// only the simulation side of its tick hooks (<see cref="IsSimulationSide"/>) and updates no views;
+    /// <see cref="BackgroundTickEvents"/> report its events instead. Showing it again snaps every view to its unit.
+    /// </summary>
+    public bool Presenting
+    {
+        get => _presenting;
+        set
+        {
+            if (_presenting == value)
+                return;
+            _presenting = value;
+            if (value && World != null)
+                CatchUp();
+        }
+    }
+
+    private bool _presenting = true;
+
+    /// <summary>A tick's events while the world is not shown (<see cref="Presenting"/> false), outside fast-forwards: alerts.</summary>
+    public event Action<IReadOnlyList<SimEvent>>? BackgroundTickEvents;
+
+    /// <summary>
+    /// The view whose clock steps this one (a linked world): this view never steps by itself, its world advances through
+    /// <see cref="StepLinked"/> and it interpolates with the leader's <see cref="Alpha"/>. Null: this view keeps its own clock.
+    /// </summary>
+    public SimulationView? Leader { get; set; }
+
+    /// <summary>Whether this view's units may show health bars (the menu's background battle: option "Lebensbalken im Hintergrund").</summary>
+    public Func<bool> HealthBarsAllowed { get; set; } = () => true;
+
+    /// <summary>
+    /// One tick of a linked world, called from the leader's <see cref="Stepped"/>: the tick hooks run as for a world of
+    /// its own, all of them while shown, only the simulation side otherwise (and during a fast-forward).
+    /// </summary>
+    public void StepLinked(bool headless)
+    {
+        var present = _presenting && !headless;
+        if (present && _presentedLastStep == false)
+            CatchUp(); // shown again: start from the current state
+        _presentedLastStep = present;
+        InTick = true;
+        try
+        {
+            RaisePreTick();
+            if (present)
+            {
+                foreach (var view in _views.Values)
+                    view.StorePrevious();
+            }
+
+            RaiseBeforeTick(present ? null : IsSimulationSide);
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            World.Step();
+            StepTime += System.Diagnostics.Stopwatch.GetElapsedTime(start);
+            StepCount++;
+            RaiseTickEvents(present ? null : IsSimulationSide);
+            if (!present && !headless)
+                BackgroundTickEvents?.Invoke(World.Events);
+            RaiseStepped(headless);
+        }
+        finally
+        {
+            InTick = false;
+        }
+
+        if (!present)
+            return;
+        foreach (var e in World.Events)
+        {
+            if (e is WeaponFired fired)
+                ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex);
+        }
+    }
+
+    private bool? _presentedLastStep;
+
+    /// <summary>Time spent in <see cref="SimWorld.Step"/> by <see cref="StepHeadless"/> (load-speed diagnostics).</summary>
+    public TimeSpan HeadlessStepTime { get; set; }
+
+    /// <summary>Time spent in <see cref="SimWorld.Step"/> by every tick of this view, and the number of ticks (diagnostics).</summary>
+    public TimeSpan StepTime { get; set; }
+
+    public long StepCount { get; set; }
+
+    /// <summary>After a fast-forward: creates and removes models to match the world and snaps every view to its unit.</summary>
+    public void CatchUp()
+    {
+        _accumulator = 0;
+        SyncViews();
+        foreach (var view in _views.Values)
+            view.Snap();
+    }
+
+    /// <summary>Builds the model for a unit type id: a designer blueprint ("CHASSIS # WEAPON@SUB ...") or a mesh name.</summary>
+    public Func<Unit, Node3D?> ModelFactory { get; set; } = DefaultModel;
+
+    private static Node3D? DefaultModel(Unit unit)
+    {
+        // Walls, bridge pieces and laser-fence towers (variants, decks, beams).
+        if (WorksVisuals.Create(unit) is { } works)
+            return works;
+        if (unit.UnderConstruction && ConstructionSiteModel(unit) is { } site)
+            return site;
+        // A plain type is usually its own mesh; otherwise (e.g. the supply transporter EDUAS1 → mesh EDUAS) the composer
+        // resolves the entity's mesh from the rules.
+        if (!unit.TypeId.Contains('#') && GameAssets.InstantiateMesh($"meshes\\{unit.TypeId}.msh") is { } plain)
+            return plain;
+        var model = UnitComposer.Compose(unit.TypeId);
+        if (model != null)
+            UnitComposer.ApplyPlayer(model, unit.Owner, UnitComposer.FactionOf(unit.TypeId));
+        return model;
+    }
+
+    /// <summary>Marks models that show a construction site (replaced by the real building once finished).</summary>
+    public const string ConstructionSiteMeta = "e2150_construction_site";
+
+    /// <summary>
+    /// ED buildings have dedicated construction-site meshes: EDBxx → EDBBxx (e.g. EDBMI → EDBBMI, EDBBA → EDBBBA),
+    /// whose class C animation is the build progress and class D the crane loop.
+    /// </summary>
+    private static Node3D? ConstructionSiteModel(Unit unit)
+    {
+        var type = unit.TypeId.Split('#')[0].Trim();
+        var mesh = GameAssets.Rules.Find(type)?.Mesh ?? type;
+        if (!mesh.StartsWith("EDB", StringComparison.OrdinalIgnoreCase))
+            return null;
+        var site = GameAssets.InstantiateMesh($"meshes\\EDBB{mesh[3..]}.msh");
+        if (site == null)
+            return null;
+        UnitComposer.ApplyPlayer(site, unit.Owner, Formats.Par.ParFaction.ED);
+        site.SetMeta(ConstructionSiteMeta, true);
+        return site;
+    }
+
+    /// <summary>Drives construction visuals: site animation by progress, or a rising placeholder.</summary>
+    private static void PresentConstruction(UnitView view)
+    {
+        var unit = view.Unit;
+        var fraction = Mathf.Clamp(unit.BuildProgress.ToFloat() / Math.Max(unit.Stats.BuildTicks, 1), 0f, 1f);
+        var model = view.Model;
+        if (model != null && view.IsConstructionSite)
+        {
+            if (MeshAnimation.Find(model) is { } animation)
+            {
+                if (animation.HasTracks(2))
+                    animation.SetFrame(2, fraction * Math.Max(animation.Length(2) - 1, 0));
+                if (animation.HasTracks(3) && !animation.IsPlaying(3))
+                    animation.Play(3, loop: true);
+            }
+
+            view.SetHeightScale(1f);
+        }
+        else
+        {
+            // No original site mesh: the building rises out of the ground as it is built.
+            view.SetHeightScale(Mathf.Lerp(0.08f, 1f, fraction));
+        }
+    }
+
+    public IEnumerable<UnitView> Views => _views.Values;
+
+    public void Initialize(SimWorld world)
+    {
+        World = world;
+        if (LocalPlayer is { } player)
+        {
+            Fog = new FogOfWar { Name = "FogOfWar", World = world, Player = player };
+            AddChild(Fog);
+        }
+
+        SyncViews();
+        foreach (var view in _views.Values)
+            view.Snap();
+    }
+
+    public UnitView? ViewOf(int unitId) => _views.GetValueOrDefault(unitId);
+
+    /// <summary>Whether the unit is on screen for the local player (in sight, own/allied, or a remembered building).</summary>
+    public bool IsShown(int unitId) => _views.TryGetValue(unitId, out var view) ? view.Visible : Fog is null || !FogOfWar.Enabled;
+
+    /// <summary>
+    /// Whether the minimap shows the unit: as on screen, except with "Nebel des Krieges: Nur Minikarte", where the world
+    /// shows everything but the minimap keeps the fog: friendly units, others in sight, and buildings once seen.
+    /// </summary>
+    public bool IsShownOnMinimap(Unit unit)
+    {
+        if (Fog == null || FogOfWar.Enabled || !FogOfWar.MinimapEnabled)
+            return IsShown(unit.Id);
+        if (!LayerView.Shows(unit.Layer))
+            return false;
+        return Fog.RevealsOnMinimap(unit) || (unit.IsStructure && _views.TryGetValue(unit.Id, out var view) && view.MinimapSeen);
+    }
+
+    /// <summary>Whether effects at a map position are visible to the local player (always without fog).</summary>
+    public bool Reveals(FixVec2 position) => Fog?.Reveals(position) ?? true;
+
+    /// <summary>Whether effects at a position on a layer are visible: that layer is shown and the local player sees the spot.</summary>
+    public bool Reveals(FixVec2 position, int layer) => LayerView.Shows(layer) && (Fog?.Reveals(position, layer) ?? true);
+
+    /// <summary>Ground height plus a small offset at a sim position (Godot coordinates).</summary>
+    public Vector3 ToWorld(FixVec2 p, float above = 0f)
+    {
+        float x = p.X.ToFloat(), z = p.Y.ToFloat();
+        return new Vector3(x, HeightSampler(x, z) + above, z);
+    }
+
+    /// <summary>Like <see cref="ToWorld(FixVec2, float)"/> on a layer: underground positions stand on the tunnel floor.</summary>
+    public Vector3 ToWorld(FixVec2 p, int layer, float above)
+    {
+        if (layer != SimWorld.UndergroundLayer)
+            return ToWorld(p, above);
+        return new Vector3(p.X.ToFloat(), TunnelRenderer.Floor + above, p.Y.ToFloat());
+    }
+
+    private static float UndergroundHeight(float x, float z) => TunnelRenderer.Floor;
+
+    public override void _ExitTree() => MeshAnimation.UnownedDetailStep = 1;
+
+    public override void _Process(double delta)
+    {
+        // Hold: a replay driver steps the world itself (fast-forward while loading a save, views not updated).
+        if (World == null || Hold)
+            return;
+
+        const double tickLength = 1.0 / SimWorld.TicksPerSecond;
+        if (Leader != null)
+        {
+            // A linked world: the leader's clock stepped it (StepLinked); interpolate as the leader does.
+            if (!_presenting || Leader.Hold)
+                return;
+            Alpha = Leader.Alpha;
+        }
+        else
+        {
+            _accumulator += delta * TimeScale; // replay speed
+            var steps = 0;
+            var maxSteps = 5 * Math.Max(1, (int)Math.Ceiling(TimeScale));
+            while (_accumulator >= tickLength && steps++ < maxSteps && (StopAtTick is not { } stop || World.Tick < stop))
+            {
+                InTick = true;
+                try
+                {
+                    RaisePreTick();
+                    if (_presenting)
+                    {
+                        foreach (var view in _views.Values)
+                            view.StorePrevious();
+                    }
+
+                    RaiseBeforeTick(_presenting ? null : IsSimulationSide);
+                    var start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    World.Step();
+                    StepTime += System.Diagnostics.Stopwatch.GetElapsedTime(start);
+                    StepCount++;
+                    RaiseTickEvents(_presenting ? null : IsSimulationSide);
+                    if (!_presenting)
+                        BackgroundTickEvents?.Invoke(World.Events);
+                    RaiseStepped(false);
+                }
+                finally
+                {
+                    InTick = false;
+                }
+
+                // Unit animation: weapons recoil (MSH class C) when they fire.
+                if (_presenting)
+                {
+                    foreach (var e in World.Events)
+                    {
+                        if (e is WeaponFired fired)
+                            ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex);
+                    }
+                }
+
+                _accumulator -= tickLength;
+            }
+
+            if (steps > maxSteps)
+                _accumulator = 0; // too slow to catch up; drop time instead of spiralling
+            if (StopAtTick is { } end && World.Tick >= end)
+                _accumulator = Math.Min(_accumulator, tickLength * 0.999); // stopped: show the last tick
+            Alpha = (float)(_accumulator / tickLength);
+            if (!_presenting)
+                return; // another world is shown: no views to update
+        }
+
+        var presentStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        SyncViews();
+        UpdateDetail();
+        var context = new PresentContext(_frustum[0].Normal != Vector3.Zero ? _frustum : null, _detailStep, _presentFrame, (float)delta, _farModels, World.Tick);
+        var onScreen = 0;
+        // "Nur Minikarte": the world shows everything, so the minimap remembers on its own which buildings were seen.
+        var minimapMemory = Fog != null && !FogOfWar.Enabled && FogOfWar.MinimapEnabled;
+        foreach (var view in _views.Values)
+        {
+            if (minimapMemory && !view.MinimapSeen && Fog!.RevealsOnMinimap(view.Unit))
+                view.MinimapSeen = true;
+            if (!ApplyFog(view))
+            {
+                view.SetFarModel(false); // hidden or remembered as last seen: the full model
+                continue;
+            }
+
+            // Underground units stand on the tunnel floor; units riding an entrance's lift sink or rise (LayerView).
+            if (view.Unit.Layer == SimWorld.UndergroundLayer)
+                view.Present(Alpha, UndergroundHeight, null, context);
+            else
+                view.Present(Alpha, HeightSampler, WaterSampler, context);
+            if (view.OnScreen)
+                onScreen++;
+            if (view.Unit.LiftTicks > 0)
+                view.OffsetPosition(Vector3.Up * LayerView.LiftOffset(view.Unit, Alpha));
+            if (view.Unit.UnderConstruction)
+                PresentConstruction(view);
+        }
+
+        ViewsOnScreen = onScreen;
+        PresentTime += System.Diagnostics.Stopwatch.GetElapsedTime(presentStart);
+    }
+
+    /// <summary>Time spent presenting the views (sync, fog, poses; not the simulation step), summed (diagnostics).</summary>
+    public TimeSpan PresentTime { get; set; }
+
+    /// <summary>Presented views that were on screen in the last frame (diagnostics).</summary>
+    public int ViewsOnScreen { get; private set; }
+
+    /// <summary>Frames between model poses at the current zoom (1 close up, 2-3 far out; diagnostics).</summary>
+    public int DetailStep => _detailStep;
+
+    // ---- presentation detail: frustum and zoom (see UnitView.ShowsDetail) ----
+    private readonly Plane[] _frustum = new Plane[6];
+    private int _detailStep = 1;
+    private bool _farModels;
+
+    /// <summary>
+    /// Camera height above the ground from which unit views draw their merged far model (see <see cref="FarModels"/>);
+    /// they switch back below <see cref="FarModelHeight"/> minus a margin.
+    /// </summary>
+    public const float FarModelHeight = 180f;
+    private int _presentFrame;
+
+    /// <summary>
+    /// Camera height above the ground from which unit models are posed (tilt, bob, turrets, mesh animation) only every
+    /// second or third frame, staggered per unit; positions and headings still move every frame. Units are a few
+    /// pixels tall there, so the difference is invisible, while every pose write re-propagates the model's transforms.
+    /// </summary>
+    public const float ReducedDetailHeight = 90f, LowDetailHeight = 180f;
+
+    private void UpdateDetail()
+    {
+        _presentFrame++;
+        var camera = GetViewport()?.GetCamera3D();
+        if (camera == null)
+        {
+            _frustum[0] = default; // no culling
+            _detailStep = 1;
+            _farModels = false;
+            MeshAnimation.UnownedDetailStep = 1;
+            return;
+        }
+
+        var planes = camera.GetFrustum();
+        for (var i = 0; i < _frustum.Length; i++)
+            _frustum[i] = i < planes.Count ? planes[i] : default;
+        var eye = camera.GlobalPosition;
+        var height = eye.Y - HeightSampler(eye.X, eye.Z);
+        _detailStep = height >= LowDetailHeight ? 3 : height >= ReducedDetailHeight ? 2 : 1;
+        _farModels = FarModels.Enabled && height >= (_farModels ? FarModelHeight - 15f : FarModelHeight);
+        MeshAnimation.UnownedDetailStep = _detailStep;
+        MeshAnimation.Frame = (ulong)_presentFrame;
+    }
+
+    private void SyncViews()
+    {
+        // Finished buildings: swap the construction site/placeholder for the real model (once in sight: fog keeps the
+        // last known state).
+        List<int>? finished = null;
+        foreach (var (id, view) in _views)
+        {
+            if (!view.Unit.UnderConstruction && view.Unit.IsStructure && (view.IsConstructionSite || view.HeightScale < 0.999f) &&
+                IsLive(view))
+                (finished ??= []).Add(id);
+        }
+
+        if (finished != null)
+        {
+            foreach (var id in finished)
+            {
+                var old = _views[id];
+                _views.Remove(id);
+                var replacement = new UnitView(old.Unit, ModelFactory(old.Unit) ?? new Node3D()) { Name = $"Unit_{id}", OwnerView = this };
+                AddChild(replacement);
+                if (old.Unit.Layer == SimWorld.UndergroundLayer)
+                    LayerView.SetRenderLayer(replacement, underground: true);
+                Animator?.Register(replacement.Model ?? replacement);
+                _views[id] = replacement;
+                replacement.Snap();
+                replacement.Selected = old.Selected;
+                replacement.Seen = old.Seen;
+                old.QueueFree();
+            }
+        }
+
+        foreach (var unit in World.Units)
+        {
+            if (_views.ContainsKey(unit.Id))
+                continue;
+
+            var model = ModelFactory(unit) ?? new Node3D();
+            var view = new UnitView(unit, model) { Name = $"Unit_{unit.Id}", OwnerView = this };
+            AddChild(view);
+            if (unit.Layer == SimWorld.UndergroundLayer)
+                LayerView.SetRenderLayer(view, underground: true); // tunnels have their own lights, not the sun
+            Animator?.Register(model);
+            _views[unit.Id] = view;
+            view.Snap();
+        }
+
+        // Destroyed units: their explosion is spawned from the UnitDestroyed event; remove the model. Remembered enemy
+        // buildings that disappear out of sight stay as ghosts until their place is seen again.
+        List<int>? gone = null;
+        foreach (var (id, view) in _views)
+        {
+            if (World.Find(id) == null && !KeepAsGhost(view))
+                (gone ??= []).Add(id);
+        }
+
+        if (gone == null)
+            return;
+        foreach (var id in gone)
+        {
+            _views[id].QueueFree();
+            _views.Remove(id);
+        }
+    }
+
+    /// <summary>Whether the view shows its unit's current state: always without fog, else own/allied or in sight.</summary>
+    private bool IsLive(UnitView view) =>
+        Fog == null || (!view.Ghost && (Fog.IsFriendly(view.Unit) || Fog.Reveals(view.Unit)));
+
+    /// <summary>
+    /// Fog of war for one view: other players' units are shown only while the local player sees them, buildings once
+    /// seen stay as last known (frozen, not updated) until seen again. Returns whether to present the view live.
+    /// Entities on the layer that is not shown (see <see cref="LayerView"/>) are hidden but still presented.
+    /// </summary>
+    private bool ApplyFog(UnitView view)
+    {
+        var onLayer = LayerView.Shows(view.Unit.Layer);
+        if (Fog == null)
+        {
+            view.SetShown(onLayer);
+            return true;
+        }
+
+        var live = IsLive(view);
+        if (live)
+            view.Seen = true;
+        var shown = onLayer && (live || (FogOfWar.Enabled && view.Seen && (view.Unit.IsStructure || view.Ghost)));
+        view.SetShown(shown);
+        if (!live)
+        {
+            view.FogFrozen = true;
+            return false;
+        }
+
+        if (view.FogFrozen)
+        {
+            // Back in sight: jump to the current state instead of interpolating from where it was last seen.
+            view.FogFrozen = false;
+            view.Snap();
+        }
+
+        return true;
+    }
+
+    private bool KeepAsGhost(UnitView view)
+    {
+        if (Fog == null || !FogOfWar.Enabled || !view.Seen || !view.Unit.IsStructure || Fog.IsFriendly(view.Unit) || Fog.Reveals(view.Unit))
+            return false;
+        view.Ghost = true;
+        return true;
+    }
+}
+
+/// <summary>Visual representation of one simulated unit.</summary>
+public partial class UnitView : Node3D
+{
+    private readonly Node3D?[] _turrets = new Node3D?[4];
+    // Mount yaw of each turret (UnitComposer.BaseYawMeta, set when the model is composed), read once.
+    private readonly float[] _turretBaseYaw = new float[4];
+    private readonly float[] _previousTurretYaw = new float[4];
+    private readonly float[] _currentTurretYaw = new float[4];
+    private Vector2 _previous, _current;
+    private float _previousYaw, _currentYaw;
+    private SelectionRing? _selectionRing;
+    private HealthBar? _healthBar;
+    private float _shownRatio = float.NaN;
+    private bool _barShown = true; // a new health bar is visible
+
+    /// <summary>Vertical scale of the view (rising placeholder of a building under construction; 1 otherwise).</summary>
+    public float HeightScale { get; private set; } = 1f;
+
+    /// <summary>Sets <see cref="HeightScale"/> (the only writer of the view's scale).</summary>
+    internal void SetHeightScale(float y)
+    {
+        if (y == HeightScale)
+            return;
+        HeightScale = y;
+        Scale = new Vector3(1, y, 1);
+    }
+    private Vector3 _shownBarPosition = new(float.NaN, float.NaN, float.NaN);
+    private bool _selected, _hovered, _hoveredEnemy;
+    private (float Radius, float Top)? _size;
+    // Movement presentation (altitude, hover, tilt, bob) and MSH animation classes; see UnitMotion / UnitAnimator.
+    private readonly Node3D? _model;
+
+    /// <summary>The unit's model (composed unit, building, or construction site).</summary>
+    public Node3D? Model => _model;
+    private readonly UnitMotion? _motion;
+    private readonly UnitAnimator? _animator;
+
+    public Unit Unit { get; }
+
+    /// <summary>The model is a construction site or placeholder (<see cref="SimulationView.ConstructionSiteMeta"/>, set at creation).</summary>
+    public bool IsConstructionSite { get; }
+
+    /// <summary>The view that presents this unit (its <see cref="SimulationView.HealthBarsAllowed"/>).</summary>
+    internal SimulationView? OwnerView { get; init; }
+
+    /// <summary>Fog of war: the local player has seen this unit at least once (buildings then stay shown as last known).</summary>
+    public bool Seen { get; internal set; }
+
+    /// <summary>"Nebel des Krieges: Nur Minikarte": the local player has seen this unit, so the minimap may show it as a building.</summary>
+    public bool MinimapSeen { get; internal set; }
+
+    /// <summary>Fog of war: a remembered building that no longer exists, shown until its place is seen again.</summary>
+    public bool Ghost { get; internal set; }
+
+    /// <summary>Fog of war: hidden or shown as last known, so the view is not updated.</summary>
+    internal bool FogFrozen { get; set; }
+
+    public UnitView(Unit unit, Node3D model)
+    {
+        Unit = unit;
+        AddChild(model);
+        for (var i = 0; i < 4; i++)
+        {
+            _turrets[i] = model.GetNodeOrNull<Node3D>($"Turret{i + 1}");
+            if (_turrets[i] is { } turret && turret.HasMeta(UnitComposer.BaseYawMeta))
+                _turretBaseYaw[i] = (float)turret.GetMeta(UnitComposer.BaseYawMeta);
+        }
+
+        IsConstructionSite = model.HasMeta(SimulationView.ConstructionSiteMeta);
+        _model = model;
+        // Far model (FarModels): finished units and buildings with their own geometry; walls, bridges, fences and
+        // construction sites change their meshes and keep the full model.
+        if (!IsConstructionSite && !unit.UnderConstruction && unit.Stats.Works == WorksKind.None)
+        {
+            _detailMeshes = model.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false).OfType<MeshInstance3D>()
+                .Where(m => m.Mesh != null && m.Visible).ToArray();
+            _farKey = $"{unit.TypeId}|{GameAssets.ColorFrameOf(unit.Owner)}";
+        }
+
+        _motion = new UnitMotion(unit, model);
+        _animator = new UnitAnimator(unit, model);
+    }
+
+    /// <summary>A weapon of this unit fired this tick (plays its recoil animation).</summary>
+    public void OnWeaponFired(int weaponIndex) => _animator?.OnWeaponFired(weaponIndex);
+
+    public UnitView() => Unit = null!; // required by Godot for script instancing
+
+    public bool Selected
+    {
+        get => _selected;
+        set
+        {
+            _selected = value;
+            UpdateRing();
+            UpdateHealthBar();
+        }
+    }
+
+    /// <summary>The mouse is over this unit (see SelectionController): faint ring and health bar.</summary>
+    public bool Hovered => _hovered;
+
+    public void SetHovered(bool hovered, bool enemy = false)
+    {
+        if (_hovered == hovered && _hoveredEnemy == enemy)
+            return;
+        _hovered = hovered;
+        _hoveredEnemy = enemy;
+        UpdateRing();
+        UpdateHealthBar();
+    }
+
+    public void StorePrevious()
+    {
+        _previous = _current;
+        _previousYaw = _currentYaw;
+        Array.Copy(_currentTurretYaw, _previousTurretYaw, 4);
+    }
+
+    public void Snap()
+    {
+        Read();
+        _previous = _current;
+        _previousYaw = _currentYaw;
+        Array.Copy(_currentTurretYaw, _previousTurretYaw, 4);
+    }
+
+    public void Present(float alpha, Func<float, float, float> height, Func<float, float, float>? water = null) =>
+        Present(alpha, height, water, new PresentContext(null, 1, 0, (float)GetProcessDeltaTime()));
+
+    /// <summary>
+    /// Presents the unit for this frame. With a camera <see cref="PresentContext.Frustum"/>, views off screen skip their
+    /// transform writes (unless their node is still on screen and has to be moved away) and model poses; at far zoom
+    /// poses are staggered (see <see cref="ShowsDetail"/>).
+    /// </summary>
+    internal void Present(float alpha, Func<float, float, float> height, Func<float, float, float>? water, in PresentContext context)
+    {
+        Read();
+        var p = _previous.Lerp(_current, alpha);
+        var yaw = Mathf.LerpAngle(_previousYaw, _currentYaw, alpha);
+        var position = new Vector3(p.X, height(p.X, p.Y), p.Y);
+        // ---- movement presentation + model animation (UnitMotion, UnitAnimator) ----
+        var modelTransform = Transform3D.Identity;
+        var posesModel = false;
+        if (_motion != null && _animator != null && _model != null)
+        {
+            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset);
+            posesModel = _motion.Kind != MovementKind.Structure;
+            _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
+            // A builder that worked within the last few ticks plays its work animation (UnitAnimator.Work).
+            _animator.UpdateWork(context.Tick - Unit.LastWorkTick is >= 0 and <= 3 ? Unit.LastWorkKind : UnitOrder.Idle);
+        }
+        // ---- end movement presentation ----
+
+        SetFarModel(context.FarModels);
+        var onScreen = context.Frustum == null || InFrustum(context.Frustum, position);
+        var entering = onScreen && !_wasOnScreen;
+        _wasOnScreen = onScreen;
+        // Entering the screen (or the first frame) always poses the model at once.
+        ShowsDetail = onScreen && (context.DetailStep <= 1 || entering || !_posed || (context.Frame + Unit.Id) % context.DetailStep == 0);
+        _posed |= ShowsDetail;
+
+        // Transforms are only written when they change (every write re-propagates the transform through the model's
+        // node tree, and most entities stand still) and, off screen, only to move a node that is still on screen away.
+        if (onScreen || float.IsNaN(_shownPosition.X) || InFrustum(context.Frustum!, _shownPosition))
+        {
+            if (position != _shownPosition)
+            {
+                Position = position;
+                _shownPosition = position;
+            }
+
+            if (yaw != _shownYaw)
+            {
+                Rotation = new Vector3(0, yaw, 0);
+                _shownYaw = yaw;
+            }
+        }
+
+        if (posesModel && ShowsDetail && (!_modelShown || modelTransform != _shownModel))
+        {
+            _model!.Transform = modelTransform;
+            _shownModel = modelTransform;
+            _modelShown = true;
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            if (_turrets[i] is not { } turret)
+                continue;
+            var turretYaw = _turretBaseYaw[i] + Mathf.LerpAngle(_previousTurretYaw[i], _currentTurretYaw[i], alpha);
+            if (turretYaw == _shownTurretYaw[i] || !ShowsDetail || _farShown)
+                continue;
+            turret.Rotation = new Vector3(0, turretYaw, 0);
+            _shownTurretYaw[i] = turretYaw;
+        }
+
+        UpdateHealthBar();
+    }
+
+    /// <summary>
+    /// Whether the model's pose (tilt and bob, turrets, mesh animation) is updated this frame: the view is on screen and,
+    /// at far zoom, it is this unit's turn (see <see cref="SimulationView.ReducedDetailHeight"/>). Set every frame by
+    /// the simulation view before <see cref="Present"/>.
+    /// </summary>
+    public bool ShowsDetail { get; private set; } = true;
+
+    /// <summary>Margin (cells) around a view's position for the on-screen test (models, aircraft altitude).</summary>
+    private const float ScreenMargin = 8f;
+
+    private static bool InFrustum(Plane[] frustum, Vector3 point)
+    {
+        foreach (var plane in frustum)
+        {
+            if (plane.DistanceTo(point) > ScreenMargin)
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool _shown = true; // Node3D.Visible, mirrored (only SimulationView.ApplyFog changes it)
+
+    /// <summary>Shows or hides the view (fog of war, layer) without asking the engine for the current state.</summary>
+    internal void SetShown(bool shown)
+    {
+        if (_shown == shown)
+            return;
+        _shown = shown;
+        Visible = shown;
+    }
+
+    private bool _wasOnScreen, _posed;
+
+    // ---- far model (see FarModels) ----
+    private readonly string? _farKey;
+    private readonly MeshInstance3D[]? _detailMeshes;
+    private MeshInstance3D? _far;
+    private bool _farShown, _farUnavailable;
+    private bool[]? _detailNotified; // transform notifications of the parts before far mode turned them off
+
+    /// <summary>The view draws its merged far model instead of the full model (turrets and animated parts are not posed).</summary>
+    public bool ShowsFarModel => _farShown;
+
+    /// <summary>Switches between the full model and the merged far model (built on first use, see <see cref="FarModels"/>).</summary>
+    internal void SetFarModel(bool far)
+    {
+        if (far == _farShown || _model == null || _detailMeshes == null || far && _farUnavailable)
+            return;
+        if (far && _far == null)
+        {
+            var mesh = FarModels.Get(_farKey!, _model, _detailMeshes, out var pending);
+            if (mesh == null)
+            {
+                _farUnavailable = !pending;
+                return;
+            }
+
+            // A child of the model: it follows the model's pose (tilt, altitude) and its tunnel render layer. It exists only
+            // while shown: a hidden instance would still be moved with the unit every frame.
+            _far = new MeshInstance3D { Name = "FarModel", Mesh = mesh, Visible = false };
+            if (IsInstanceValid(_detailMeshes[0]))
+                _far.Layers = _detailMeshes[0].Layers;
+            _model.AddChild(_far);
+        }
+
+        _farShown = far;
+        _detailNotified ??= new bool[_detailMeshes.Length];
+        for (var i = 0; i < _detailMeshes.Length; i++)
+        {
+            var mesh = _detailMeshes[i];
+            if (!IsInstanceValid(mesh))
+                continue;
+            mesh.Visible = !far;
+            // Hidden parts skip the renderer's transform updates while the unit moves; back in view, the current
+            // transform is pushed once.
+            if (far)
+            {
+                _detailNotified[i] = mesh.IsTransformNotificationEnabled();
+                mesh.SetNotifyTransform(false);
+            }
+            else if (_detailNotified[i])
+            {
+                mesh.SetNotifyTransform(true);
+                mesh.Transform = mesh.Transform;
+            }
+        }
+
+        if (far)
+        {
+            _far!.Visible = true;
+        }
+        else
+        {
+            _posed = false; // pose the full model at once
+            if (_far != null && IsInstanceValid(_far))
+                _far.QueueFree();
+            _far = null;
+        }
+    }
+
+    /// <summary>Whether the view passed the on-screen test this frame.</summary>
+    public bool OnScreen => _wasOnScreen;
+
+    // Last transforms written by Present (NaN: nothing written yet, or changed by someone else since).
+    private Vector3 _shownPosition = new(float.NaN, float.NaN, float.NaN);
+    private float _shownYaw = float.NaN;
+    private readonly float[] _shownTurretYaw = [float.NaN, float.NaN, float.NaN, float.NaN];
+    private Transform3D _shownModel;
+    private bool _modelShown;
+
+    /// <summary>Moves the view by <paramref name="offset"/> after <see cref="Present"/> (e.g. riding a tunnel lift).</summary>
+    public void OffsetPosition(Vector3 offset)
+    {
+        Position += offset;
+        _shownPosition = new Vector3(float.NaN, float.NaN, float.NaN); // written again next frame
+    }
+
+    private void Read()
+    {
+        _current = new Vector2(Unit.Position.X.ToFloat(), Unit.Position.Y.ToFloat());
+        // Game heading turns from +X towards +Y (Godot +Z), i.e. clockwise seen from above: negative Godot yaw.
+        _currentYaw = -BinaryAngle.ToRadians(Unit.Heading);
+        foreach (var weapon in Unit.Weapons)
+        {
+            var slot = weapon.Stats.Slot;
+            if (slot is >= 0 and < 4)
+                _currentTurretYaw[slot] = -BinaryAngle.ToRadians(weapon.TurretYaw);
+        }
+    }
+
+    private void UpdateHealthBar()
+    {
+        var ratio = Unit.Stats.MaxHp > 0 ? (float)Unit.Hp / Unit.Stats.MaxHp : 1f;
+        // Shown when useful (Menu.GameSettings.HealthBars): selected or hovered, by default also when damaged.
+        var show = _selected || _hovered || Menu.GameSettings.HealthBars switch
+        {
+            Menu.HealthBarMode.Always => true,
+            Menu.HealthBarMode.Selected => false,
+            _ => ratio < 0.999f || HealthBar.HasStatus(Unit), // shield down, heated or disabled count as damaged
+        };
+        // Wall and bridge sites grow their health as they are built; a bar on each of them would only clutter the line.
+        if (!Selected && Unit.UnderConstruction && Unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge)
+            show = false;
+        if (OwnerView != null && !OwnerView.HealthBarsAllowed())
+            show = false;
+        if (show && _healthBar == null)
+        {
+            _healthBar = new HealthBar { Name = "HealthBar" };
+            AddChild(_healthBar);
+            _healthBar.UnitRadius = Size().Radius;
+        }
+
+        if (_healthBar == null)
+            return;
+        if (_barShown != show)
+        {
+            _barShown = show;
+            _healthBar.Visible = show;
+        }
+
+        if (!show)
+            return;
+        if (ratio != _shownRatio)
+        {
+            _shownRatio = ratio;
+            _healthBar.Ratio = ratio;
+        }
+
+        _healthBar.ShowStatus(Unit); // shield, laser heat, disabled electronics
+
+        // Above the model's top, following its altitude and tilt (aircraft, hover units).
+        var model = _modelShown ? _shownModel : _model?.Transform ?? Transform3D.Identity; // the pose this view wrote last
+        var barPosition = model * new Vector3(0, Size().Top, 0);
+        if (barPosition != _shownBarPosition)
+        {
+            _healthBar.Position = barPosition;
+            _shownBarPosition = barPosition;
+        }
+
+        UnitOverlayScale.Sync(this);
+    }
+
+    private static readonly Color SelectedColor = new(0.25f, 0.95f, 0.35f);
+    private static readonly Color HoverEnemyColor = new(1f, 0.32f, 0.26f, 0.6f);
+
+    /// <summary>Footprint radius and top of the model (measured once, for the ring and the health bar).</summary>
+    private (float Radius, float Top) Size() => _size ??= _model == null ? (0.5f, 1f) : SelectionRing.Measure(_model);
+
+    /// <summary>Ground ring: full when selected, faint while hovered (red over enemies).</summary>
+    private void UpdateRing()
+    {
+        var show = _selected || _hovered;
+        if (show && _selectionRing == null)
+        {
+            _selectionRing = new SelectionRing { Name = "SelectionRing", Position = new Vector3(0, 0.03f, 0) };
+            AddChild(_selectionRing);
+            _selectionRing.Radius = Size().Radius;
+            _selectionRing.Structure = Unit.IsStructure;
+        }
+
+        if (_selectionRing == null)
+            return;
+        _selectionRing.Visible = show;
+        _selectionRing.Color = _selected ? SelectedColor : _hoveredEnemy ? HoverEnemyColor : SelectedColor with { A = 0.45f };
+    }
+}
+
+/// <summary>Per-frame inputs of a unit view's presentation (see <see cref="UnitView.Present(float, Func{float, float, float}, Func{float, float, float}?)"/>).</summary>
+/// <param name="Frustum">Camera frustum planes for the on-screen test, or null to treat every view as on screen.</param>
+/// <param name="DetailStep">Frames between model poses (1 = every frame).</param>
+/// <param name="Frame">Frame counter (staggers the poses between units).</param>
+/// <param name="Delta">Frame time in seconds.</param>
+/// <param name="FarModels">Views draw their merged far models (see <see cref="SimulationView.FarModelHeight"/>).</param>
+internal readonly record struct PresentContext(Plane[]? Frustum, int DetailStep, int Frame, float Delta, bool FarModels = false, int Tick = 0);

@@ -1,0 +1,1044 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json.Serialization;
+using Earth2150.Simulation.Combat;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Replay;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// One unit or building as carried between worlds or across missions (see <see cref="SimWorld.CaptureEntity"/>): what
+/// it is, where it stands, its health, shield, ammunition, construction and production state and its standing orders
+/// (automatic harvesting and repair). In a <see cref="WorldSnapshot"/> (version 3) it also keeps its id and what it is
+/// doing (<see cref="Activity"/>); a unit flying to another world lands there idle with a new id. Plain data, JSON
+/// serialisable; positions are raw 48.16 fixed-point values.
+/// </summary>
+public sealed class EntitySnapshot
+{
+    public string Type { get; set; } = "";
+    public int Owner { get; set; }
+    public long X { get; set; }
+    public long Y { get; set; }
+    public int Layer { get; set; }
+    public int Heading { get; set; }
+    public int Hp { get; set; }
+    /// <summary>Fitted shield generator id, or null.</summary>
+    public string? Shield { get; set; }
+    public int ShieldPoints { get; set; }
+    /// <summary>Rounds per weapon, in weapon order.</summary>
+    public List<int> Ammo { get; set; } = [];
+    /// <summary>Occupied cells of a building, as [x, y] pairs.</summary>
+    public List<int[]> Footprint { get; set; } = [];
+    public bool UnderConstruction { get; set; }
+    public long BuildProgress { get; set; }
+    public bool SelfBuild { get; set; }
+    public int Containers { get; set; }
+    public long WorkProgress { get; set; }
+    /// <summary>Factory queue (blueprints, current first), its progress and whether the current item was paid.</summary>
+    public List<string> Queue { get; set; } = [];
+    public long ProductionProgress { get; set; }
+    public bool ProductionPaid { get; set; }
+    public string? ProductionShield { get; set; }
+    public int[]? Rally { get; set; }
+    public bool AutoHarvest { get; set; } = true;
+    public bool AutoRepair { get; set; } = true;
+    public int SupplyStock { get; set; }
+
+    /// <summary>
+    /// The entity's id in its world (version 3): restored with it, so orders, scripts and the state hash keep referring to
+    /// it. 0 in older snapshots and for units on board a transporter (they get a new id where they land).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Id { get; set; }
+
+    /// <summary>What the entity is doing (version 3; null in older snapshots and for units on board a transporter).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EntityActivity? Activity { get; set; }
+}
+
+/// <summary>
+/// What an entity is doing when its world is carried (<see cref="WorldSnapshot"/> version 3): its order with targets, the
+/// path it follows and its progress along it, an attack-move's goal, a lift ride, the harvesting, repair and supply
+/// cycles, the builder's site, heat and disabling, weapon timers and the ticks of its last work, repair and supply. Only
+/// values other than the defaults are written; cells are "x,y", paths "x,y;x,y;…". Ticks are the world's own (the
+/// snapshot restores its tick too).
+/// </summary>
+public sealed class EntityActivity
+{
+    private const JsonIgnoreCondition Skip = JsonIgnoreCondition.WhenWritingDefault;
+
+    [JsonIgnore(Condition = Skip)] public int Order { get; set; }
+    [JsonIgnore(Condition = Skip)] public int Target { get; set; }
+    [JsonIgnore(Condition = Skip)] public int AttackTarget { get; set; }
+    [JsonIgnore(Condition = Skip)] public string? LastSeen { get; set; }
+    [JsonIgnore(Condition = Skip)] public bool Chasing { get; set; }
+    [JsonIgnore(Condition = Skip)] public string? Path { get; set; }
+    [JsonIgnore(Condition = Skip)] public int PathIndex { get; set; }
+    [JsonIgnore(Condition = Skip)] public int Repath { get; set; }
+    [JsonIgnore(Condition = Skip)] public int Stuck { get; set; }
+    /// <summary>The waypoint whose progress is measured (null: none yet).</summary>
+    [JsonIgnore(Condition = Skip)] public string? ProgressCell { get; set; }
+    /// <summary>Closest distance to it so far (raw; null: none yet).</summary>
+    [JsonIgnore(Condition = Skip)] public long? ProgressBest { get; set; }
+    [JsonIgnore(Condition = Skip)] public bool AttackMove { get; set; }
+    [JsonIgnore(Condition = Skip)] public string? MoveGoal { get; set; }
+    [JsonIgnore(Condition = Skip)] public int MoveLayer { get; set; }
+    [JsonIgnore(Condition = Skip)] public int LiftTicks { get; set; }
+    [JsonIgnore(Condition = Skip)] public int LiftTarget { get; set; }
+    [JsonIgnore(Condition = Skip)] public int Attacker { get; set; }
+    [JsonIgnore(Condition = Skip)] public int Heat { get; set; }
+    /// <summary>Electronics damage (Unit.Electronics; disabled while above the unit's DisableResist).</summary>
+    [JsonIgnore(Condition = Skip)] public int Disabled { get; set; }
+    [JsonIgnore(Condition = Skip)] public int BuildTarget { get; set; }
+    /// <summary>Tick of the builder's last work (null: never).</summary>
+    [JsonIgnore(Condition = Skip)] public int? WorkTick { get; set; }
+    [JsonIgnore(Condition = Skip)] public int WorkKind { get; set; }
+    [JsonIgnore(Condition = Skip)] public int Harvest { get; set; }
+    [JsonIgnore(Condition = Skip)] public int HarvestTarget { get; set; }
+    [JsonIgnore(Condition = Skip)] public string? HarvestCell { get; set; }
+    [JsonIgnore(Condition = Skip)] public int RepairTarget { get; set; }
+    [JsonIgnore(Condition = Skip)] public int RepairTicks { get; set; }
+    [JsonIgnore(Condition = Skip)] public int? RepairedTick { get; set; }
+    [JsonIgnore(Condition = Skip)] public int SupplyPhase { get; set; }
+    [JsonIgnore(Condition = Skip)] public int SupplyTarget { get; set; }
+    [JsonIgnore(Condition = Skip)] public int SupplyCenter { get; set; }
+    [JsonIgnore(Condition = Skip)] public int SupplyTicks { get; set; }
+    [JsonIgnore(Condition = Skip)] public bool SupplyRequested { get; set; }
+    [JsonIgnore(Condition = Skip)] public int? RegenTick { get; set; }
+    [JsonIgnore(Condition = Skip)] public int? SuppliedTick { get; set; }
+    /// <summary>Per weapon "turret yaw,cooldown,recharge ticks", in weapon order, separated by ';' (null: all at rest).</summary>
+    [JsonIgnore(Condition = Skip)] public string? Weapons { get; set; }
+}
+
+/// <summary>A player's economy and research in a <see cref="WorldSnapshot"/> (research by original names).</summary>
+public sealed class PlayerSnapshot
+{
+    public int Id { get; set; }
+    public int Money { get; set; }
+    public List<string> Research { get; set; } = [];
+    public List<string> ResearchQueue { get; set; } = [];
+    public long ResearchProgress { get; set; }
+    public bool ResearchPaid { get; set; }
+
+    // ---- version 3
+    public int PowerProduced { get; set; }
+    public int PowerNeeded { get; set; }
+    public bool Defeated { get; set; }
+}
+
+/// <summary>A shot in flight (version 3): its weapon by the shooter's type and the weapon id.</summary>
+public sealed class ProjectileSnapshot
+{
+    public int Id { get; set; }
+    public int Owner { get; set; }
+    public int Shooter { get; set; }
+    public string ShooterType { get; set; } = "";
+    public string Weapon { get; set; } = "";
+    public int TargetUnit { get; set; }
+    public long TargetX { get; set; }
+    public long TargetY { get; set; }
+    public long X { get; set; }
+    public long Y { get; set; }
+    public int Layer { get; set; }
+    public int Count { get; set; } = 1;
+    public int Damage { get; set; }
+    public bool Homing { get; set; }
+}
+
+/// <summary>A flatten or trench order in progress (version 3): its cells, the vertices' target heights and how far it got.</summary>
+public sealed class TerraformJobSnapshot
+{
+    public int Id { get; set; }
+    public int Player { get; set; }
+    public int Kind { get; set; }
+    /// <summary>Cells in work order, "x,y;x,y;…".</summary>
+    public string Cells { get; set; } = "";
+    public int TicksPerCell { get; set; }
+    public int Index { get; set; }
+    public int Progress { get; set; }
+    /// <summary>Target height per vertex, "x,y,height;…" (vertex order).</summary>
+    public string Targets { get; set; } = "";
+}
+
+/// <summary>A tunnel being dug (version 3): the builders sharing it, its cells and how far it got.</summary>
+public sealed class DigOrderSnapshot
+{
+    public List<int> Builders { get; set; } = [];
+    public string Cells { get; set; } = "";
+    public int TunnelId { get; set; }
+    public int TicksPerCell { get; set; }
+    public int Index { get; set; }
+    public int Progress { get; set; }
+    public bool Cancelled { get; set; }
+}
+
+/// <summary>The original model's transporter in this world (version 3), with what is on board.</summary>
+public sealed class TransporterSnapshot
+{
+    public int Owner { get; set; }
+    /// <summary>Its unit (an entity of the snapshot, by id).</summary>
+    public int Unit { get; set; }
+    public int Phase { get; set; }
+    public int PhaseTick { get; set; }
+    public int Destination { get; set; } = -1;
+    public int QueuedDestination { get; set; } = -1;
+    public int Credits { get; set; }
+    public List<TransporterCargoSnapshot> Cargo { get; set; } = [];
+}
+
+/// <summary>A unit on board the transporter: the world and id it boarded with (the scripts follow it) and its state.</summary>
+public sealed class TransporterCargoSnapshot
+{
+    public int World { get; set; }
+    public int Id { get; set; }
+    public EntitySnapshot Unit { get; set; } = new();
+}
+
+/// <summary>
+/// The state of a world that lives on after its game (a campaign's home base between missions): entities, players'
+/// money and research, remaining ore, explored cells, laser fence links and script units, and everything the players
+/// changed in the ground: terraformed vertices (levelled ground, trenches) with the ground costs they changed, dug
+/// tunnel cells and connected entrances, wall, bridge and fence orders with the bridges' decks. Version 3 carries the
+/// world exactly, so it simply goes on: its tick and random state, entity ids, every order in progress (paths, targets,
+/// builders' sites and works queues, flatten, trench and dig orders, harvesting, repair and supply cycles, units on their
+/// way to a landing zone, lift rides), shots in flight, what each player sees now, script reveals, the original model's
+/// transporter with what is on board, the space ports' launch timers and commands issued but not yet applied. Restored
+/// onto the same level freshly loaded (<see cref="SimWorld.ApplySnapshot"/>), deterministically and exactly: the restored
+/// world steps on like the one captured (the same state hash tick by tick). Version 1 (without the ground) and 2 (without
+/// the orders: units stop where they stood) still load as before.
+/// </summary>
+public sealed class WorldSnapshot
+{
+    public const int CurrentVersion = 3;
+
+    public int Version { get; set; } = CurrentVersion;
+    public List<EntitySnapshot> Entities { get; set; } = [];
+    public List<PlayerSnapshot> Players { get; set; } = [];
+    /// <summary>Cells with ore left, as [cell index, amount] (every other cell is empty).</summary>
+    public List<int[]> Ore { get; set; } = [];
+    /// <summary>Explored masks per cell (surface, then underground), little-endian ushorts in base64; empty: none.</summary>
+    public string Explored { get; set; } = "";
+    public string ExploredUnderground { get; set; } = "";
+    /// <summary>Linked laser fence posts as [entity index, entity index].</summary>
+    public List<int[]> LaserLinks { get; set; } = [];
+    /// <summary>Script unit slots as [player, slot, entity index].</summary>
+    public List<int[]> ScriptUnits { get; set; } = [];
+
+    // ---- the ground the players changed (version 2)
+
+    /// <summary>Terrain vertices changed by flatten and trench orders, as [vertex index, height] (raw 8.8 units).</summary>
+    public List<int[]> Heights { get; set; } = [];
+    /// <summary>The terrain heights' change hash (part of the state hash).</summary>
+    public long HeightsRevision { get; set; }
+    /// <summary>Ground cost of every cell a terraform order re-derived, as [cell index, cost].</summary>
+    public List<int[]> GroundCosts { get; set; } = [];
+    /// <summary>Dug trench cells (cell indices); a trench is not dug twice.</summary>
+    public List<int> Trenches { get; set; } = [];
+    /// <summary>Tunnel cells dug by builders and new entrances, as [cell index, tunnel profile id].</summary>
+    public List<int[]> Tunnels { get; set; } = [];
+    /// <summary>The tunnels' change hash (part of the state hash).</summary>
+    public long TunnelHash { get; set; }
+    /// <summary>Connected tunnel entrances (entity indices, both ends).</summary>
+    public List<int> LinkedEntrances { get; set; } = [];
+    /// <summary>Wall, bridge and laser fence orders as [player, kind, entity index…] (a bridge's pieces share one deck).</summary>
+    public List<int[]> WorksJobs { get; set; } = [];
+    /// <summary>Finished bridge pieces as [entity index, ground cost of the cell under the bridge].</summary>
+    public List<int[]> BridgeDecks { get; set; } = [];
+    /// <summary>Script players' military unit limits as [player, enabled (0/1), limit].</summary>
+    public List<int[]> UnitLimits { get; set; } = [];
+    /// <summary>Landing zones set "Aktiv" (the original transporter lands there) as [player, entity index].</summary>
+    public List<int[]> ActiveLandingZones { get; set; } = [];
+
+    // ---- the world exactly as it goes on (version 3; entities by id from here on)
+
+    /// <summary>The world's tick (it goes on counting from here).</summary>
+    public int Tick { get; set; }
+    /// <summary>The random generator's state.</summary>
+    public ulong Random { get; set; }
+    /// <summary>The next entity (and shot) id.</summary>
+    public int NextId { get; set; }
+    /// <summary>The next works order id, and the ids of <see cref="WorksJobs"/> (same order).</summary>
+    public int NextWorksJobId { get; set; }
+    public List<int> WorksJobIds { get; set; } = [];
+    /// <summary>Builders' works queues as [builder id, order id…] (wall, bridge, fence, flatten and trench orders, current first).</summary>
+    public List<int[]> BuilderJobs { get; set; } = [];
+    public List<TerraformJobSnapshot> TerraformJobs { get; set; } = [];
+    public List<DigOrderSnapshot> DigOrders { get; set; } = [];
+    public List<ProjectileSnapshot> Projectiles { get; set; } = [];
+    /// <summary>Units on their way to a landing zone to board, as [unit id, destination world].</summary>
+    public List<int[]> Travelling { get; set; } = [];
+    /// <summary>Credits transport bases hold for their next resource transporter, as [building id, credits].</summary>
+    public List<int[]> ShipStores { get; set; } = [];
+    /// <summary>Space ports as [player, store, launched, launches, tick of the last launch].</summary>
+    public List<long[]> SpacePorts { get; set; } = [];
+    /// <summary>Credits on board the per-flight transporters, as [player, credits].</summary>
+    public List<int[]> TransporterCredits { get; set; } = [];
+    public List<TransporterSnapshot> Transporters { get; set; } = [];
+    /// <summary>Script reveals as [viewers mask, x, y, radius, until tick, layer].</summary>
+    public List<int[]> Reveals { get; set; } = [];
+    /// <summary>Visible masks per cell as of the last vision rebuild (as <see cref="Explored"/>), its tick, and whether a rebuild is due.</summary>
+    public string Visible { get; set; } = "";
+    public string VisibleUnderground { get; set; } = "";
+    public int VisionTick { get; set; }
+    public bool VisionDirty { get; set; }
+    /// <summary>Ore cells harvesters found unreachable, as [movement class, x, y].</summary>
+    public List<int[]> UnreachableOre { get; set; } = [];
+    /// <summary>Players that had entities (defeat checks) and the winners, if the game was decided.</summary>
+    public List<int> EverHadEntities { get; set; } = [];
+    public List<int> Winners { get; set; } = [];
+    /// <summary>Commands issued but not applied yet (they apply with the next step), as JSON (Replay.CommandCodec).</summary>
+    public List<string> Pending { get; set; } = [];
+}
+
+public sealed partial class SimWorld
+{
+    /// <summary>The carried state of one entity (see <see cref="EntitySnapshot"/>), without its id and activity.</summary>
+    public static EntitySnapshot CaptureEntity(Unit unit) => new()
+    {
+        Type = unit.TypeId, Owner = unit.Owner, X = unit.Position.X.Raw, Y = unit.Position.Y.Raw, Layer = unit.Layer, Heading = unit.Heading,
+        Hp = unit.Hp, Shield = unit.ShieldGenerator?.Id, ShieldPoints = unit.Shield, Ammo = unit.Weapons.Select(w => w.Ammo).ToList(),
+        Footprint = unit.Footprint.Select(c => new[] { c.X, c.Y }).ToList(), UnderConstruction = unit.UnderConstruction,
+        BuildProgress = unit.BuildProgress.Raw, SelfBuild = unit.SelfBuild, Containers = unit.Containers, WorkProgress = unit.WorkProgress.Raw,
+        Queue = unit.QueueInternal.ToList(), ProductionProgress = unit.ProductionProgress.Raw, ProductionPaid = unit.ProductionPaid,
+        ProductionShield = unit.ProductionShield?.Id, Rally = unit.RallyPoint is { } rally ? [rally.X, rally.Y] : null,
+        AutoHarvest = unit.AutoHarvest, AutoRepair = unit.AutoRepair, SupplyStock = unit.SupplyStock,
+    };
+
+    /// <summary>What an entity is doing (see <see cref="EntityActivity"/>).</summary>
+    private static EntityActivity CaptureActivity(Unit unit) => new()
+    {
+        Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
+        Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Stuck = unit.StuckTicks,
+        ProgressCell = unit.ProgressCell == (-1, -1) ? null : $"{unit.ProgressCell.X},{unit.ProgressCell.Y}",
+        ProgressBest = unit.ProgressBest == Fix.MaxValue ? null : unit.ProgressBest.Raw, AttackMove = unit.AttackMoving,
+        MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
+        Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
+        WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
+        HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), RepairTarget = unit.RepairTargetId,
+        RepairTicks = unit.RepairTicks, RepairedTick = unit.LastRepairedTick == NeverTick ? null : unit.LastRepairedTick,
+        SupplyPhase = (int)unit.SupplyPhase, SupplyTarget = unit.SupplyTargetId, SupplyCenter = unit.SupplyCenterId, SupplyTicks = unit.SupplyTicks,
+        SupplyRequested = unit.SupplyRequested, RegenTick = unit.RegenBoostTick == NeverTick ? null : unit.RegenBoostTick,
+        SuppliedTick = unit.LastSuppliedTick == NeverTick ? null : unit.LastSuppliedTick,
+        Weapons = unit.Weapons.All(w => w is { TurretYaw: 0, Cooldown: 0, RechargeTicks: 0 }) ? null
+            : string.Join(';', unit.Weapons.Select(w => $"{w.TurretYaw},{w.Cooldown},{w.RechargeTicks}")),
+    };
+
+    /// <summary>The "never" value of an entity's tick stamps (last work, repair, supply, regeneration boost).</summary>
+    private const int NeverTick = int.MinValue / 2;
+
+    /// <summary>Gives a restored entity what it was doing (see <see cref="EntityActivity"/>).</summary>
+    private static void ApplyActivity(Unit unit, EntityActivity a)
+    {
+        unit.Order = (UnitOrder)a.Order;
+        unit.TargetId = a.Target;
+        unit.AttackOrderTargetId = a.AttackTarget;
+        unit.AttackLastSeen = ParseCell(a.LastSeen);
+        unit.ChasingLastSeen = a.Chasing;
+        unit.Path.Clear();
+        unit.Path.AddRange(ParseCells(a.Path));
+        unit.PathIndex = a.PathIndex;
+        unit.RepathCountdown = a.Repath;
+        unit.StuckTicks = a.Stuck;
+        unit.ProgressCell = a.ProgressCell == null ? (-1, -1) : ParseCell(a.ProgressCell);
+        unit.ProgressBest = a.ProgressBest is { } best ? Fix.FromRaw(best) : Fix.MaxValue;
+        unit.AttackMoving = a.AttackMove;
+        unit.AttackMoveGoal = ParseCell(a.MoveGoal);
+        unit.AttackMoveLayer = a.MoveLayer;
+        unit.LiftTicks = a.LiftTicks;
+        unit.LiftTarget = a.LiftTarget;
+        unit.LastAttackerId = a.Attacker;
+        unit.Temperature = a.Heat;
+        unit.Electronics = a.Disabled;
+        unit.BuildTargetId = a.BuildTarget;
+        unit.LastWorkTick = a.WorkTick ?? NeverTick;
+        unit.LastWorkKind = (UnitOrder)a.WorkKind;
+        unit.Harvest = (HarvestState)a.Harvest;
+        unit.HarvestTargetId = a.HarvestTarget;
+        unit.HarvestCell = ParseCell(a.HarvestCell);
+        unit.RepairTargetId = a.RepairTarget;
+        unit.RepairTicks = a.RepairTicks;
+        unit.LastRepairedTick = a.RepairedTick ?? NeverTick;
+        unit.SupplyPhase = (SupplyPhase)a.SupplyPhase;
+        unit.SupplyTargetId = a.SupplyTarget;
+        unit.SupplyCenterId = a.SupplyCenter;
+        unit.SupplyTicks = a.SupplyTicks;
+        unit.SupplyRequested = a.SupplyRequested;
+        unit.RegenBoostTick = a.RegenTick ?? NeverTick;
+        unit.LastSuppliedTick = a.SuppliedTick ?? NeverTick;
+        var weapons = a.Weapons?.Split(';') ?? [];
+        for (var i = 0; i < unit.Weapons.Count && i < weapons.Length; i++)
+        {
+            if (Ints(weapons[i]) is not [var yaw, var cooldown, var recharge])
+                continue;
+            var weapon = unit.Weapons[i];
+            weapon.TurretYaw = yaw;
+            weapon.Cooldown = cooldown;
+            weapon.RechargeTicks = recharge;
+        }
+    }
+
+    /// <summary>
+    /// Creates an entity from its carried state (stats from <see cref="StatsResolver"/>), at <paramref name="at"/> when
+    /// given (a unit arriving at a landing zone: a new id, idle) or where it stood: then with its id and what it was doing,
+    /// when the snapshot has them (version 3). Buildings occupy their footprint again.
+    /// </summary>
+    public Unit RestoreEntity(EntitySnapshot e, FixVec2? at = null, int? layer = null)
+    {
+        var stats = Resolve(e.Type);
+        var position = at ?? new FixVec2(Fix.FromRaw(e.X), Fix.FromRaw(e.Y));
+        var nextId = _nextId;
+        var keepId = at == null && e.Id > 0 && !_byId.ContainsKey(e.Id);
+        if (keepId)
+            _nextId = e.Id;
+        var unit = SpawnUnit(e.Type, e.Owner, position, e.Heading, stats, layer ?? e.Layer);
+        if (keepId)
+            _nextId = System.Math.Max(nextId, e.Id + 1);
+        unit.Hp = System.Math.Clamp(e.Hp, 1, System.Math.Max(stats.MaxHp, 1));
+        if (e.Shield != null && stats.ShieldOptions.FirstOrDefault(s => s.Id == e.Shield) is { } shield)
+        {
+            unit.ShieldGenerator = shield;
+            unit.Shield = System.Math.Clamp(e.ShieldPoints, 0, shield.Max);
+        }
+
+        for (var i = 0; i < unit.Weapons.Count && i < e.Ammo.Count; i++)
+            unit.Weapons[i].Ammo = e.Ammo[i];
+        if (at == null && e.Footprint.Count > 0)
+        {
+            unit.Footprint = e.Footprint.Select(c => (c[0], c[1])).ToList();
+            foreach (var (x, y) in unit.Footprint)
+                NavFor(unit.Layer).Occupy(x, y, true);
+        }
+
+        unit.UnderConstruction = e.UnderConstruction;
+        unit.BuildProgress = Fix.FromRaw(e.BuildProgress);
+        unit.SelfBuild = e.SelfBuild;
+        unit.Containers = e.Containers;
+        unit.WorkProgress = Fix.FromRaw(e.WorkProgress);
+        unit.QueueInternal.AddRange(e.Queue);
+        unit.ProductionProgress = Fix.FromRaw(e.ProductionProgress);
+        unit.ProductionPaid = e.ProductionPaid;
+        if (e.ProductionShield != null && e.Queue.Count > 0)
+            unit.ProductionShield = Resolve(e.Queue[0]).ShieldOptions.FirstOrDefault(s => s.Id == e.ProductionShield);
+        unit.RallyPoint = e.Rally is [var rx, var ry] ? (rx, ry) : null;
+        unit.AutoHarvest = e.AutoHarvest;
+        unit.AutoRepair = e.AutoRepair;
+        unit.SupplyStock = e.SupplyStock;
+        if (unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge && at == null)
+            _worksCells[unit.Position.Cell] = unit.Id;
+        if (at == null && e.Activity is { } activity)
+            ApplyActivity(unit, activity);
+        return unit;
+    }
+
+    /// <summary>The world's carried state (see <see cref="WorldSnapshot"/>, version 3); entities in id order.</summary>
+    public WorldSnapshot CaptureSnapshot()
+    {
+        var snapshot = new WorldSnapshot { Tick = Tick, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId };
+        var index = new Dictionary<int, int>();
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive)
+                continue;
+            index[unit.Id] = snapshot.Entities.Count;
+            var entity = CaptureEntity(unit);
+            entity.Id = unit.Id;
+            entity.Activity = CaptureActivity(unit);
+            snapshot.Entities.Add(entity);
+        }
+
+        foreach (var player in _players.Values.OrderBy(p => p.Id))
+        {
+            var research = player.Research;
+            snapshot.Players.Add(new PlayerSnapshot
+            {
+                Id = player.Id, Money = player.Money,
+                Research = research.CompletedInternal.Order().Select(NameOfResearch).OfType<string>().ToList(),
+                ResearchQueue = research.QueueInternal.Select(NameOfResearch).OfType<string>().ToList(),
+                ResearchProgress = research.Progress.Raw, ResearchPaid = research.Paid,
+                PowerProduced = player.PowerProduced, PowerNeeded = player.PowerNeeded, Defeated = player.Defeated,
+            });
+        }
+
+        for (var y = 0; y < Resources.Height; y++)
+        {
+            for (var x = 0; x < Resources.Width; x++)
+            {
+                if (Resources[x, y] > 0)
+                    snapshot.Ore.Add([y * Resources.Width + x, Resources[x, y]]);
+            }
+        }
+
+        snapshot.Explored = Encode(Vision.ExploredMasks);
+        if (HasUnderground)
+            snapshot.ExploredUnderground = Encode(UndergroundVision.ExploredMasks);
+        foreach (var link in _laserLinks)
+        {
+            if (index.TryGetValue(link.TowerA, out var a) && index.TryGetValue(link.TowerB, out var b))
+                snapshot.LaserLinks.Add([a, b]);
+        }
+
+        if (_scripting != null)
+        {
+            foreach (var player in _scripting.Players.OrderBy(p => p.Player))
+            {
+                foreach (var (slot, id) in player.ScriptUnits)
+                {
+                    if (index.TryGetValue(id, out var i))
+                        snapshot.ScriptUnits.Add([player.Player, slot, i]);
+                }
+
+                if (!player.MilitaryUnitsLimitEnabled || player.MilitaryUnitsLimit != 0)
+                    snapshot.UnitLimits.Add([player.Player, player.MilitaryUnitsLimitEnabled ? 1 : 0, player.MilitaryUnitsLimit]);
+            }
+        }
+
+        foreach (var (player, zone) in _activeZones)
+        {
+            if (index.TryGetValue(zone, out var i))
+                snapshot.ActiveLandingZones.Add([player, i]);
+        }
+
+        CaptureGround(snapshot, index);
+        CaptureActivities(snapshot);
+        return snapshot;
+    }
+
+    /// <summary>
+    /// The ground the players changed (<see cref="WorldSnapshot"/> version 2): terraformed vertices and the ground costs
+    /// they re-derived, dug trenches and tunnel cells, connected entrances, works orders and bridge decks.
+    /// </summary>
+    private void CaptureGround(WorldSnapshot snapshot, Dictionary<int, int> index)
+    {
+        if (Heights != null)
+        {
+            snapshot.Heights.AddRange(Heights.Changes.Select(c => new[] { c.Index, c.Height }));
+            snapshot.HeightsRevision = Heights.Revision;
+        }
+
+        foreach (var cell in _rederivedCells)
+            snapshot.GroundCosts.Add([cell, Nav.TerrainCost(cell % Nav.Width, cell / Nav.Width)]);
+        // Trench orders in progress go on (version 3), so their undug cells stay taken.
+        snapshot.Trenches.AddRange(_trenchCells.Select(c => c.Y * Nav.Width + c.X).Order());
+        foreach (var (cell, id) in _dugCells)
+            snapshot.Tunnels.Add([cell, id]);
+        snapshot.TunnelHash = _tunnelHash;
+        snapshot.LinkedEntrances.AddRange(_linkedEntrances.Where(index.ContainsKey).Select(id => index[id]).Order());
+        foreach (var job in _worksJobs)
+        {
+            var sites = job.SitesInternal.Where(index.ContainsKey).Select(id => index[id]).ToList();
+            if (sites.Count == 0)
+                continue;
+            snapshot.WorksJobs.Add([job.Player, (int)job.Kind, .. sites]);
+            snapshot.WorksJobIds.Add(job.Id);
+        }
+
+        foreach (var unit in _units)
+        {
+            if (_bridgeDecks.TryGetValue(unit.Id, out var deck) && index.TryGetValue(unit.Id, out var i))
+                snapshot.BridgeDecks.Add([i, deck.Cost]);
+        }
+    }
+
+    /// <summary>
+    /// Everything in progress (version 3): works queues, flatten, trench and dig orders, shots, units heading for a
+    /// landing zone, transport bases' and space ports' state, the transporters, vision and script reveals, ore found
+    /// unreachable, the defeat bookkeeping and commands not applied yet.
+    /// </summary>
+    private void CaptureActivities(WorldSnapshot snapshot)
+    {
+        foreach (var (builder, jobs) in _builderJobs.OrderBy(kv => kv.Key))
+        {
+            if (jobs.Count > 0)
+                snapshot.BuilderJobs.Add([builder, .. jobs]);
+        }
+
+        foreach (var job in _terraformJobs.Values)
+        {
+            snapshot.TerraformJobs.Add(new TerraformJobSnapshot
+            {
+                Id = job.Id, Player = job.Player, Kind = (int)job.Kind, Cells = CellsText(job.Cells) ?? "", TicksPerCell = job.TicksPerCell,
+                Index = job.Index, Progress = job.Progress,
+                Targets = string.Join(';', job.Targets.OrderBy(t => t.Key.Y).ThenBy(t => t.Key.X).Select(t => $"{t.Key.X},{t.Key.Y},{t.Value}")),
+            });
+        }
+
+        // Builders of one dig order share it.
+        var orders = new List<(DigOrder Order, DigOrderSnapshot Snapshot)>();
+        foreach (var (builder, order) in _digOrders)
+        {
+            var known = orders.FindIndex(o => ReferenceEquals(o.Order, order));
+            if (known >= 0)
+            {
+                orders[known].Snapshot.Builders.Add(builder);
+                continue;
+            }
+
+            orders.Add((order, new DigOrderSnapshot
+            {
+                Builders = [builder], Cells = CellsText(order.Cells) ?? "", TunnelId = order.TunnelId, TicksPerCell = order.TicksPerCell,
+                Index = order.Index, Progress = order.Progress, Cancelled = order.Cancelled,
+            }));
+        }
+
+        snapshot.DigOrders.AddRange(orders.Select(o => o.Snapshot));
+        foreach (var projectile in _projectiles)
+        {
+            var shooterType = Find(projectile.ShooterId)?.TypeId ??
+                              _units.FirstOrDefault(u => u.Stats.Weapons.Contains(projectile.Weapon))?.TypeId;
+            if (shooterType == null)
+                continue; // its weapon cannot be found again (the shooter type is gone): the shot is lost
+            snapshot.Projectiles.Add(new ProjectileSnapshot
+            {
+                Id = projectile.Id, Owner = projectile.Owner, Shooter = projectile.ShooterId, ShooterType = shooterType, Weapon = projectile.Weapon.Id,
+                TargetUnit = projectile.TargetUnitId, TargetX = projectile.Target.X.Raw, TargetY = projectile.Target.Y.Raw,
+                X = projectile.Position.X.Raw, Y = projectile.Position.Y.Raw, Layer = projectile.Layer, Count = projectile.Count,
+                Damage = projectile.Damage, Homing = projectile.Homing,
+            });
+        }
+
+        foreach (var (id, destination) in _travelling)
+            snapshot.Travelling.Add([id, destination]);
+        foreach (var (id, store) in _shipStores)
+            snapshot.ShipStores.Add([id, store]);
+        foreach (var (player, port) in _spacePorts)
+            snapshot.SpacePorts.Add([player, port.Store, port.Launched, port.Launches, port.LastLaunchTick]);
+        foreach (var (player, credits) in _transporterCredits)
+            snapshot.TransporterCredits.Add([player, credits]);
+        foreach (var (owner, t) in _transporters)
+        {
+            snapshot.Transporters.Add(new TransporterSnapshot
+            {
+                Owner = owner, Unit = t.UnitId, Phase = (int)t.Phase, PhaseTick = t.PhaseTick, Destination = t.Destination,
+                QueuedDestination = t.QueuedDestination, Credits = t.Credits,
+                Cargo = t.CargoInternal.Select(c => new TransporterCargoSnapshot { World = c.World, Id = c.Id, Unit = c.Unit }).ToList(),
+            });
+        }
+
+        foreach (var reveal in _reveals)
+            snapshot.Reveals.Add([reveal.Viewers, reveal.X, reveal.Y, reveal.Radius, reveal.Until, reveal.Layer]);
+        snapshot.Visible = Encode(Vision.VisibleMasks);
+        if (HasUnderground)
+            snapshot.VisibleUnderground = Encode(UndergroundVision.VisibleMasks);
+        snapshot.VisionTick = Vision.UpdatedTick;
+        snapshot.VisionDirty = _visionDirty;
+        for (var movement = 0; movement < _unreachableOreCells.Length; movement++)
+        {
+            if (_unreachableOreCells[movement] is not { } cells)
+                continue;
+            for (var i = 0; i < cells.Length; i++)
+            {
+                if (cells[i])
+                    snapshot.UnreachableOre.Add([movement, i % Nav.Width, i / Nav.Width]);
+            }
+        }
+
+        foreach (var (movement, x, y) in _unreachableOre.OrderBy(o => (int)o.Item1).ThenBy(o => o.Item3).ThenBy(o => o.Item2))
+            snapshot.UnreachableOre.Add([(int)movement, x, y]);
+        snapshot.EverHadEntities.AddRange(_everHadEntities.Order());
+        snapshot.Winners.AddRange(Winners);
+        snapshot.Pending.AddRange(_pending.Select(CommandCodec.ToJson));
+    }
+
+    /// <summary>
+    /// Gives a freshly loaded level the ground of a snapshot (before its entities come back): heights with their
+    /// revision, the re-derived ground costs, trenches, and the dug tunnel cells with the tunnels' hash.
+    /// </summary>
+    private void RestoreGround(WorldSnapshot snapshot)
+    {
+        var cells = Nav.Width * Nav.Height;
+        if (Heights != null && (snapshot.Heights.Count > 0 || snapshot.HeightsRevision != 0))
+            Heights.Restore(snapshot.Heights.Where(h => h.Length == 2).Select(h => (h[0], h[1])), snapshot.HeightsRevision);
+        foreach (var entry in snapshot.GroundCosts)
+        {
+            if (entry is not [var cell, var cost] || cell < 0 || cell >= cells)
+                continue;
+            Nav.SetTerrainCost(cell % Nav.Width, cell / Nav.Width, (byte)cost);
+            _rederivedCells.Add(cell);
+        }
+
+        foreach (var cell in snapshot.Trenches)
+        {
+            if (cell >= 0 && cell < cells)
+                _trenchCells.Add((cell % Nav.Width, cell / Nav.Width));
+        }
+
+        if (!HasUnderground)
+            return;
+        foreach (var entry in snapshot.Tunnels)
+        {
+            if (entry is [var cell, var id] && cell >= 0 && cell < cells)
+                OpenTunnelCell(cell % Nav.Width, cell / Nav.Width, (byte)id);
+        }
+
+        _tunnelHash = snapshot.TunnelHash;
+    }
+
+    /// <summary>
+    /// Replaces the entities of a freshly loaded level with a snapshot's (the level's own units and buildings are
+    /// removed), and restores money, research, ore, explored cells, laser fences and script units; a version 3 snapshot
+    /// also everything in progress, the tick and the random state, so the world goes on exactly. Returns the new entities
+    /// in snapshot order. Call before the first step.
+    /// </summary>
+    public IReadOnlyList<Unit> ApplySnapshot(WorldSnapshot snapshot)
+    {
+        var exact = snapshot.Version >= 3;
+        foreach (var unit in _units.ToList())
+            ScriptRemoveUnit(unit.Id);
+        foreach (var link in _laserLinks.Where(l => l.Active))
+        {
+            foreach (var (x, y) in link.Cells)
+                Nav.Occupy(x, y, false);
+        }
+
+        foreach (var deck in _bridgeDecks.Values)
+        {
+            Nav.SetTerrainCost(deck.X, deck.Y, deck.Cost);
+            Nav.SetDeck(deck.X, deck.Y, false);
+        }
+
+        _laserLinks.Clear();
+        _bridgeDecks.Clear();
+        _worksCells.Clear();
+        _worksJobs.Clear();
+        _worksJobBySite.Clear();
+        _builderJobs.Clear();
+        _linkedEntrances.Clear();
+        if (exact)
+        {
+            _projectiles.Clear();
+            _terraformJobs.Clear();
+            _digOrders.Clear();
+            _travelling.Clear();
+            _shipStores.Clear();
+            _transporters.Clear();
+            _reveals.Clear();
+            _everHadEntities.Clear();
+            _pending.Clear();
+        }
+
+        RestoreGround(snapshot);
+
+        var restored = snapshot.Entities.Select(e => RestoreEntity(e)).ToList();
+        Unit? Restored(int i) => i >= 0 && i < restored.Count ? restored[i] : null;
+        // Works: the orders' pieces (a bridge's pieces share one deck), the finished bridges' decks, connected entrances.
+        for (var j = 0; j < snapshot.WorksJobs.Count; j++)
+        {
+            var entry = snapshot.WorksJobs[j];
+            if (entry.Length < 3)
+                continue;
+            var id = exact && j < snapshot.WorksJobIds.Count ? snapshot.WorksJobIds[j] : _nextWorksJobId++;
+            var job = new WorksJob { Id = id, Player = entry[0], Kind = (WorksKind)entry[1] };
+            foreach (var site in entry.Skip(2).Select(Restored).OfType<Unit>())
+            {
+                if (_worksJobBySite.TryAdd(site.Id, job))
+                    job.SitesInternal.Add(site.Id);
+            }
+
+            if (job.SitesInternal.Count > 0)
+                _worksJobs.Add(job);
+        }
+
+        foreach (var entry in snapshot.BridgeDecks)
+        {
+            if (entry is not [var i, var cost] || Restored(i) is not { Stats.Works: WorksKind.Bridge, UnderConstruction: false } piece)
+                continue;
+            var (x, y) = piece.Position.Cell;
+            _bridgeDecks[piece.Id] = (x, y, (byte)cost);
+            Nav.SetTerrainCost(x, y, NavGrid.Normal);
+            Nav.SetDeck(x, y, true);
+        }
+
+        foreach (var i in snapshot.LinkedEntrances)
+        {
+            if (Restored(i) is { } entrance)
+                _linkedEntrances.Add(entrance.Id);
+        }
+        foreach (var p in snapshot.Players)
+        {
+            var player = Player(p.Id);
+            player.Money = p.Money;
+            var research = player.Research;
+            foreach (var name in p.Research)
+            {
+                if (ResearchIdOf(name) is { } id)
+                    research.CompletedInternal.Add(id);
+            }
+
+            research.QueueInternal.Clear();
+            foreach (var name in p.ResearchQueue)
+            {
+                if (ResearchIdOf(name) is { } id)
+                    research.QueueInternal.Add(id);
+            }
+
+            research.Progress = research.QueueInternal.Count > 0 ? Fix.FromRaw(p.ResearchProgress) : Fix.Zero;
+            research.Paid = research.QueueInternal.Count > 0 && p.ResearchPaid;
+            if (!exact)
+                continue;
+            player.PowerProduced = p.PowerProduced;
+            player.PowerNeeded = p.PowerNeeded;
+            player.Defeated = p.Defeated;
+        }
+
+        Resources.Restore(snapshot.Ore);
+        if (Decode(snapshot.Explored, Vision.Width * Vision.Height) is { } explored)
+            Vision.RestoreExplored(explored);
+        if (HasUnderground && Decode(snapshot.ExploredUnderground, UndergroundVision.Width * UndergroundVision.Height) is { } below)
+            UndergroundVision.RestoreExplored(below);
+        foreach (var link in snapshot.LaserLinks)
+        {
+            if (link is [var a, var b] && a >= 0 && b >= 0 && a < restored.Count && b < restored.Count)
+                LinkLaserTowers(restored[a].Id, restored[b].Id);
+        }
+
+        UpdateLaserBeams(); // the beams of finished fences stand at once, as they did
+
+        foreach (var entry in snapshot.ScriptUnits)
+        {
+            if (entry is [var player, var slot, var i] && i >= 0 && i < restored.Count)
+                Scripting.Player(player).SetScriptUnit(slot, restored[i].Id);
+        }
+
+        foreach (var entry in snapshot.UnitLimits)
+        {
+            if (entry is not [var player, var enabled, var limit])
+                continue;
+            var script = Scripting.Player(player);
+            script.MilitaryUnitsLimitEnabled = enabled != 0;
+            script.MilitaryUnitsLimit = limit;
+        }
+
+        _activeZones.Clear();
+        foreach (var entry in snapshot.ActiveLandingZones)
+        {
+            if (entry is [var player, var i] && Restored(i) is { } zone)
+                _activeZones[player] = zone.Id;
+        }
+
+        if (exact)
+            RestoreActivities(snapshot, restored);
+        return restored;
+    }
+
+    /// <summary>Everything in progress of a version 3 snapshot (see <see cref="CaptureActivities"/>), the tick and the random state.</summary>
+    private void RestoreActivities(WorldSnapshot snapshot, List<Unit> restored)
+    {
+        Tick = snapshot.Tick;
+        Random.Restore(snapshot.Random);
+        _nextId = System.Math.Max(snapshot.NextId, restored.Count > 0 ? restored.Max(u => u.Id) + 1 : 1);
+        _nextWorksJobId = System.Math.Max(snapshot.NextWorksJobId, _nextWorksJobId);
+
+        foreach (var entry in snapshot.BuilderJobs)
+        {
+            if (entry.Length >= 2)
+                _builderJobs[entry[0]] = entry.Skip(1).ToList();
+        }
+
+        foreach (var j in snapshot.TerraformJobs)
+        {
+            var targets = new Dictionary<(int X, int Y), int>();
+            foreach (var target in j.Targets.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (Ints(target) is [var x, var y, var height])
+                    targets[(x, y)] = height;
+            }
+
+            _terraformJobs[j.Id] = new TerraformJob
+            {
+                Id = j.Id, Player = j.Player, Kind = (WorksKind)j.Kind, Cells = ParseCells(j.Cells), TicksPerCell = System.Math.Max(j.TicksPerCell, 1),
+                Targets = targets, Index = j.Index, Progress = j.Progress,
+            };
+        }
+
+        foreach (var d in snapshot.DigOrders)
+        {
+            var order = new DigOrder
+            {
+                Cells = ParseCells(d.Cells), TunnelId = d.TunnelId, TicksPerCell = System.Math.Max(d.TicksPerCell, 1), Index = d.Index,
+                Progress = d.Progress, Cancelled = d.Cancelled,
+            };
+            foreach (var builder in d.Builders)
+                _digOrders[builder] = order;
+        }
+
+        foreach (var p in snapshot.Projectiles)
+        {
+            if (Resolve(p.ShooterType).Weapons.FirstOrDefault(w => w.Id == p.Weapon) is not { } weapon)
+                continue;
+            _projectiles.Add(new Projectile
+            {
+                Id = p.Id, Owner = p.Owner, ShooterId = p.Shooter, TargetUnitId = p.TargetUnit, Weapon = weapon,
+                Target = new FixVec2(Fix.FromRaw(p.TargetX), Fix.FromRaw(p.TargetY)), Position = new FixVec2(Fix.FromRaw(p.X), Fix.FromRaw(p.Y)),
+                Layer = p.Layer, Count = p.Count, Damage = p.Damage, Homing = p.Homing,
+            });
+        }
+
+        foreach (var entry in snapshot.Travelling)
+        {
+            if (entry is [var id, var destination])
+                _travelling[id] = destination;
+        }
+
+        foreach (var entry in snapshot.ShipStores)
+        {
+            if (entry is [var id, var store])
+                _shipStores[id] = store;
+        }
+
+        foreach (var entry in snapshot.SpacePorts)
+        {
+            if (entry is not [var player, var store, var launched, var launches, var last])
+                continue;
+            var port = SpacePort((int)player);
+            port.Store = store;
+            port.Launched = launched;
+            port.Launches = (int)launches;
+            port.LastLaunchTick = (int)last;
+        }
+
+        foreach (var entry in snapshot.TransporterCredits)
+        {
+            if (entry is [var player, var credits])
+                SetTransporterCredits(player, credits);
+        }
+
+        foreach (var t in snapshot.Transporters)
+        {
+            if (Find(t.Unit) is not { IsAlive: true })
+                continue;
+            var state = new TransporterState
+            {
+                Owner = t.Owner, UnitId = t.Unit, Phase = (TransporterPhase)t.Phase, PhaseTick = t.PhaseTick, Destination = t.Destination,
+                QueuedDestination = t.QueuedDestination, Credits = t.Credits,
+            };
+            state.CargoInternal.AddRange(t.Cargo.Select(c => new TransporterCargo(c.World, c.Id, c.Unit)));
+            _transporters[t.Owner] = state;
+        }
+
+        foreach (var entry in snapshot.Reveals)
+        {
+            if (entry is [var viewers, var x, var y, var radius, var until, var layer])
+                _reveals.Add(new Reveal((ushort)viewers, x, y, radius, until, layer));
+        }
+
+        if (Decode(snapshot.Visible, Vision.Width * Vision.Height) is { } visible)
+            Vision.RestoreVisible(visible, snapshot.VisionTick);
+        if (HasUnderground && Decode(snapshot.VisibleUnderground, UndergroundVision.Width * UndergroundVision.Height) is { } visibleBelow)
+            UndergroundVision.RestoreVisible(visibleBelow, snapshot.VisionTick);
+        _visionDirty = snapshot.VisionDirty;
+        foreach (var entry in snapshot.UnreachableOre)
+        {
+            if (entry is [var movement, var x, var y])
+                MarkUnreachableOre((MovementClass)movement, x, y);
+        }
+
+        _everHadEntities.UnionWith(snapshot.EverHadEntities);
+        Winners = snapshot.Winners.ToList();
+        Winner = Winners.Count > 0 ? Winners[0] : null;
+        foreach (var json in snapshot.Pending)
+        {
+            try
+            {
+                _pending.Add(CommandCodec.FromJson(json));
+            }
+            catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException or NotSupportedException or InvalidOperationException
+                                          or ArgumentException or FormatException or System.Reflection.TargetInvocationException)
+            {
+                // A command of a kind this build does not know: dropped (it would have been refused anyway).
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the transporter carried with a world
+
+    /// <summary>
+    /// Credits on board a per-flight transporter here go on board the original model's transporter here (a carried base
+    /// that changes the transport model). False when there is none here.
+    /// </summary>
+    public bool BoardTransporterCredits(int player)
+    {
+        if (TransporterOf(player) is not { } t)
+            return false;
+        t.Credits += TakeTransporterCredits(player);
+        return true;
+    }
+
+    /// <summary>
+    /// Takes the original model's transporter out of this world (a carried base played with a transporter per flight):
+    /// its unit goes, and what was on board is returned (the units, by their carried state, and the credits). Null when
+    /// there is none here.
+    /// </summary>
+    public (List<EntitySnapshot> Cargo, int Credits)? DissolveTransporter(int player)
+    {
+        if (!_transporters.Remove(player, out var t))
+            return null;
+        ScriptRemoveUnit(t.UnitId);
+        return (t.CargoInternal.Select(c => c.Unit).ToList(), t.Credits);
+    }
+
+    // ---------------------------------------------------------------- text helpers (cells and number lists)
+
+    private static string? CellText((int X, int Y) cell) => cell == (0, 0) ? null : $"{cell.X},{cell.Y}";
+
+    private static (int X, int Y) ParseCell(string? text) => Ints(text) is [var x, var y] ? (x, y) : (0, 0);
+
+    private static string? CellsText(IReadOnlyList<(int X, int Y)> cells)
+    {
+        if (cells.Count == 0)
+            return null;
+        var text = new StringBuilder();
+        foreach (var (x, y) in cells)
+        {
+            if (text.Length > 0)
+                text.Append(';');
+            text.Append(x.ToString(CultureInfo.InvariantCulture)).Append(',').Append(y.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return text.ToString();
+    }
+
+    private static List<(int X, int Y)> ParseCells(string? text)
+    {
+        var cells = new List<(int X, int Y)>();
+        foreach (var part in (text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (Ints(part) is [var x, var y])
+                cells.Add((x, y));
+        }
+
+        return cells;
+    }
+
+    private static int[] Ints(string? text) =>
+        string.IsNullOrEmpty(text) ? [] : text.Split(',').Select(s => int.Parse(s, NumberStyles.Integer, CultureInfo.InvariantCulture)).ToArray();
+
+    private string? NameOfResearch(int id) => ResearchCatalog.TryGetValue(id, out var def) ? def.Name : null;
+
+    private static string Encode(ReadOnlySpan<ushort> masks)
+    {
+        var bytes = new byte[masks.Length * 2];
+        for (var i = 0; i < masks.Length; i++)
+        {
+            bytes[i * 2] = (byte)masks[i];
+            bytes[i * 2 + 1] = (byte)(masks[i] >> 8);
+        }
+
+        return Convert.ToBase64String(bytes);
+    }
+
+    private static ushort[]? Decode(string text, int cells)
+    {
+        if (string.IsNullOrEmpty(text))
+            return null;
+        var bytes = Convert.FromBase64String(text);
+        if (bytes.Length != cells * 2)
+            return null;
+        var masks = new ushort[cells];
+        for (var i = 0; i < cells; i++)
+            masks[i] = (ushort)(bytes[i * 2] | (bytes[i * 2 + 1] << 8));
+        return masks;
+    }
+}

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Rebindable hotkeys (game/src/Controls, engine-free parts): default table, conflicts, swap/clear, [keys] settings format.
+       Only the Godot.Key enum is used from GodotSharp; no engine calls. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="GodotSharp" Version="4.7.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../game/src/Controls/KeyBindingMap.cs" Link="Linked/KeyBindingMap.cs" />
+    <Compile Include="../../game/src/Controls/KeyActions.cs" Link="Linked/KeyActions.cs" />
+    <!-- Action names and hints are German source text read through Core.UiText (Godot-free part). -->
+    <Compile Include="../../game/src/Core/UiText.cs" Link="Linked/UiText.cs" />
+    <!-- HUD parts without engine calls: the compass geometry and the message history (Godot's vector structs are plain C#). -->
+    <Compile Include="../../game/src/UI/CompassGeometry.cs" Link="Linked/CompassGeometry.cs" />
+    <Compile Include="../../game/src/UI/MessageHistory.cs" Link="Linked/MessageHistory.cs" />
+  </ItemGroup>
+
+</Project>

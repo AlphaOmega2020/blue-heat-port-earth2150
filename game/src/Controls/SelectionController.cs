@@ -1,0 +1,435 @@
+﻿using Earth2150.Core;
+using Earth2150.Simulation;
+using Earth2150.Simulation.Units;
+using Earth2150.World;
+using Godot;
+
+namespace Earth2150.Controls;
+
+/// <summary>
+/// Modern RTS selection and orders:
+/// - Left click selects a unit, left drag draws a selection box; Shift adds, Ctrl+click toggles.
+/// - Double click selects all visible units of the same type.
+/// - Right click orders a move (formation spread around the target), or an attack when clicking an enemy; selected
+///   factories get their rally point set instead.
+/// - Ctrl+1..9 stores a control group, 1..9 recalls it (pressing twice centers the camera).
+/// - H halts the selection (S is camera movement).
+/// A HUD mode (building placement, targeting) can take over the mouse through <see cref="ModalInput"/>.
+/// </summary>
+public partial class SelectionController : Control
+{
+    private const float DragThreshold = 6f;
+    private const double DoubleClickSeconds = 0.35;
+
+    private readonly HashSet<int> _selected = [];
+    private readonly Dictionary<int, List<int>> _groups = new();
+    private Vector2 _dragStart;
+    private bool _pressing, _dragging;
+    private double _lastClickTime = -1;
+    private int _lastGroup = -1;
+    private double _lastGroupTime;
+
+    public SimulationView View { get; set; } = null!;
+    public Camera.RtsCamera Camera { get; set; } = null!;
+    public int Player { get; set; } = 1;
+    public Func<Vector2, Vector3?> GroundPicker { get; set; } = _ => null;
+
+    /// <summary>
+    /// Modal handler (building placement, attack/rally targeting). Receives every unhandled input event first and
+    /// returns true to consume it; normal selection and orders are skipped while it consumes.
+    /// </summary>
+    public Func<InputEvent, bool>? ModalInput { get; set; }
+
+    /// <summary>Raised after right-click set the rally point of selected factories (cell).</summary>
+    public event Action<int, int>? RallyPointSet;
+
+    /// <summary>Raised for every order the local player gives units (move, attack, stop, harvest, build, ...), e.g. for voice responses.</summary>
+    public event Action<Command>? OrderIssued;
+
+    /// <summary>Issues a player's unit order to the simulation and raises <see cref="OrderIssued"/> (the HUD's orders go through here too).</summary>
+    public void IssueOrder(Command order)
+    {
+        View.World.Issue(order);
+        OrderIssued?.Invoke(order);
+    }
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore; // draw-only overlay; input arrives via _UnhandledInput
+    }
+
+    private UnitView? _hovered;
+    private double _hoverCheck;
+
+    /// <summary>Marks the unit under the mouse (faint ring and health bar, see UnitView.SetHovered) a few times a second.</summary>
+    public override void _Process(double delta)
+    {
+        if (RunFlags.Capture || View?.World == null)
+            return;
+        _hoverCheck -= delta;
+        if (_hoverCheck > 0)
+            return;
+        _hoverCheck = 0.05;
+
+        var mouse = GetViewport().GetMousePosition();
+        var overHud = GetViewport().GuiGetHoveredControl() != null;
+        var hit = overHud || _dragging ? null : UnitAt(mouse) ?? UnitAt(mouse, enemies: true);
+        if (hit == _hovered)
+            return;
+        if (_hovered != null && IsInstanceValid(_hovered))
+            _hovered.SetHovered(false);
+        _hovered = hit;
+        hit?.SetHovered(true, enemy: hit.Unit.Owner != Player);
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (RunFlags.IgnoreInput || View?.World == null)
+            return;
+
+        if (ModalInput?.Invoke(@event) == true)
+        {
+            _pressing = _dragging = false;
+            QueueRedraw();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
+        switch (@event)
+        {
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left } left:
+                if (left.Pressed)
+                {
+                    _pressing = true;
+                    _dragging = false;
+                    _dragStart = left.Position;
+                }
+                else if (_pressing)
+                {
+                    _pressing = false;
+                    if (_dragging)
+                        SelectBox(new Rect2(_dragStart, left.Position - _dragStart).Abs(), left.ShiftPressed);
+                    else
+                        Click(left.Position, left.ShiftPressed, left.CtrlPressed);
+                    _dragging = false;
+                    QueueRedraw();
+                }
+
+                GetViewport().SetInputAsHandled();
+                break;
+
+            case InputEventMouseMotion motion when _pressing:
+                if (!_dragging && motion.Position.DistanceTo(_dragStart) > DragThreshold)
+                    _dragging = true;
+                QueueRedraw();
+                break;
+
+            case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } right:
+                OrderMove(right.Position);
+                GetViewport().SetInputAsHandled();
+                break;
+
+            case InputEventKey { Pressed: true, Echo: false } key:
+                HandleKey(key);
+                break;
+        }
+    }
+
+    public override void _Draw()
+    {
+        if (!_dragging)
+            return;
+        var rect = new Rect2(_dragStart, GetLocalMousePosition() - _dragStart).Abs();
+        DrawRect(rect, new Color(0.3f, 1f, 0.4f, 0.12f));
+        DrawRect(rect, new Color(0.4f, 1f, 0.5f, 0.9f), filled: false, width: 1.5f);
+    }
+
+    private void Click(Vector2 screen, bool additive, bool toggle)
+    {
+        var hit = UnitAt(screen);
+        var now = Time.GetTicksMsec() / 1000.0;
+        var isDoubleClick = now - _lastClickTime < DoubleClickSeconds;
+        _lastClickTime = now;
+
+        if (hit != null && isDoubleClick)
+        {
+            // All own units of this type that are on screen.
+            var screenRect = GetViewport().GetVisibleRect();
+            SetSelection(OwnViews().Where(v => v.Unit.TypeId == hit.Unit.TypeId && OnScreen(v, screenRect)).Select(v => v.Unit.Id), additive);
+            return;
+        }
+
+        if (hit == null)
+        {
+            if (!additive && !toggle)
+                SetSelection([], false);
+            return;
+        }
+
+        if (toggle && _selected.Contains(hit.Unit.Id))
+        {
+            _selected.Remove(hit.Unit.Id);
+            RefreshRings();
+        }
+        else
+        {
+            SetSelection([hit.Unit.Id], additive || toggle);
+        }
+    }
+
+    /// <summary>
+    /// Box selection prefers units: buildings are only picked when the box holds no units, and works (walls, bridges,
+    /// laser fences) never, so dragging over a fortified base selects its army.
+    /// </summary>
+    private void SelectBox(Rect2 rect, bool additive)
+    {
+        var inBox = OwnViews().Where(v => OnScreen(v, rect) && v.Unit.Stats.Works == WorksKind.None).Select(v => v.Unit).ToList();
+        var units = inBox.Where(u => !u.IsStructure).ToList();
+        SetSelection((units.Count > 0 ? units : inBox).Select(u => u.Id), additive);
+    }
+
+    /// <summary>Orders the current selection to a map cell (used by the minimap); selected factories set their rally point.</summary>
+    public void OrderMoveToCell(int x, int y)
+    {
+        if (_selected.Count == 0)
+            return;
+        var mobile = MobileSelection();
+        if (mobile.Count > 0)
+            IssueOrder(new MoveCommand(Player, mobile, x, y, LayerView.ActiveLayer));
+        SetRallyPoints(x, y);
+    }
+
+    private void OrderMove(Vector2 screen)
+    {
+        if (_selected.Count == 0)
+            return;
+
+        // Right click on an enemy attacks it; anywhere else moves (buildings never move: factories get a rally point).
+        var mobile = MobileSelection();
+        if (UnitAt(screen, enemies: true) is { } enemy && mobile.Count > 0)
+        {
+            IssueOrder(new AttackCommand(Player, mobile, enemy.Unit.Id));
+            MoveMarker.Spawn(View, enemy.GlobalPosition, new Color(1f, 0.3f, 0.25f));
+            return;
+        }
+
+        // Right click on the own campaign transporter (the original model): the selected units board it.
+        if (View.World.Transporters.Count > 0 && UnitAt(screen) is { } own && View.World.IsTransporterUnit(own.Unit.Id) &&
+            mobile.Where(id => id != own.Unit.Id).ToList() is { Count: > 0 } passengers)
+        {
+            IssueOrder(new TravelCommand(Player, passengers, -1));
+            MoveMarker.Spawn(View, own.GlobalPosition, new Color(1f, 0.85f, 0.35f));
+            return;
+        }
+
+        if (GroundPicker(screen) is not { } point)
+            return;
+        int x = Mathf.FloorToInt(point.X), y = Mathf.FloorToInt(point.Z);
+
+        // Right click on a damaged own unit or building repairs it, on a unit short of ammunition supplies it, on a
+        // supply centre reloads there (SelectionController.Support.cs); the rest of the selection moves as usual.
+        if (SupportOrder(screen, point, x, y, ref mobile))
+            return;
+
+        // Right click on an own building: builders (re)build an unfinished site, harvesters resume gathering at a
+        // mine or refinery; the rest of the selection moves there as usual.
+        if (mobile.Count > 0 && OwnStructureAt(x, y) is { } building)
+        {
+            var world = View.World;
+            var builders = building.UnderConstruction ? mobile.Where(id => world.Find(id) is { Stats.CanBuild: true }).ToList() : [];
+            var harvesters = building.Stats.Structure?.Role is StructureRole.Mine or StructureRole.Refinery or StructureRole.MiningRefinery
+                ? mobile.Where(id => world.Find(id) is { Stats.Harvest: not null }).ToList()
+                : [];
+            if (builders.Count > 0)
+                IssueOrder(new AssistBuildCommand(Player, builders, building.Id));
+            if (harvesters.Count > 0)
+                IssueOrder(new HarvestCommand(Player, harvesters));
+            if (builders.Count + harvesters.Count > 0)
+            {
+                MoveMarker.Spawn(View, point, new Color(1f, 0.85f, 0.35f));
+                mobile = mobile.Except(builders).Except(harvesters).ToList();
+                if (mobile.Count == 0)
+                    return;
+            }
+        }
+
+        if (mobile.Count > 0)
+            IssueOrder(new MoveCommand(Player, mobile, x, y, LayerView.ActiveLayer)); // the layer in view (paths use tunnel entrances)
+        var rally = SetRallyPoints(x, y);
+        if (mobile.Count > 0 || rally)
+            MoveMarker.Spawn(View, point, mobile.Count == 0 ? new Color(1f, 0.85f, 0.35f) : null);
+    }
+
+    /// <summary>Own living building covering cell (x, y) on the layer in view (footprint, so the whole building is clickable).</summary>
+    private Unit? OwnStructureAt(int x, int y) =>
+        View.World.Units.FirstOrDefault(u => u is { IsStructure: true, IsAlive: true } && u.Owner == Player && u.Layer == LayerView.ActiveLayer &&
+                                            (u.Position.Cell == (x, y) || u.Footprint.Contains((x, y))));
+
+    /// <summary>Selected own units that can move (no buildings), in id order.</summary>
+    private List<int> MobileSelection() =>
+        _selected.Where(id => View.World.Find(id) is { IsStructure: false }).OrderBy(id => id).ToList();
+
+    /// <summary>Sets the rally point of every selected own factory; returns whether there was one.</summary>
+    private bool SetRallyPoints(int x, int y)
+    {
+        var any = false;
+        foreach (var id in _selected.OrderBy(id => id))
+        {
+            if (View.World.Find(id) is not { IsStructure: true, UnderConstruction: false } unit || unit.Stats.Structure?.Role != StructureRole.Factory)
+                continue;
+            View.World.Issue(new SetRallyPointCommand(Player, id, x, y));
+            any = true;
+        }
+
+        if (any)
+            RallyPointSet?.Invoke(x, y);
+        return any;
+    }
+
+    private void HandleKey(InputEventKey key)
+    {
+        var group = InputBindings.GroupOf(key); // rebindable keys; Ctrl stores, Shift adds
+        if (group > 0)
+        {
+            if (key.CtrlPressed)
+            {
+                _groups[group] = _selected.ToList();
+            }
+            else if (_groups.TryGetValue(group, out var ids))
+            {
+                SetSelection(ids.Where(id => View.World.Find(id) != null), key.ShiftPressed);
+                var now = Time.GetTicksMsec() / 1000.0;
+                if (_lastGroup == group && now - _lastGroupTime < 0.4 && _selected.Count > 0)
+                    CenterCameraOnSelection();
+                _lastGroup = group;
+                _lastGroupTime = now;
+            }
+
+            GetViewport().SetInputAsHandled();
+        }
+        else if (InputBindings.Is(KeyActions.Halt, key) && _selected.Count > 0)
+        {
+            IssueOrder(new StopCommand(Player, _selected.ToList()));
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    private void CenterCameraOnSelection()
+    {
+        var views = _selected.Select(View.ViewOf).Where(v => v != null).ToList();
+        if (views.Count == 0)
+            return;
+        var center = views.Aggregate(Vector3.Zero, (sum, v) => sum + v!.GlobalPosition) / views.Count;
+        Camera.LookAtPoint(center, instant: false);
+    }
+
+    private void SetSelection(IEnumerable<int> ids, bool additive)
+    {
+        if (!additive)
+            _selected.Clear();
+        foreach (var id in ids)
+            _selected.Add(id);
+        RefreshRings();
+    }
+
+    /// <summary>Currently selected unit/building ids.</summary>
+    public IReadOnlyCollection<int> SelectedIds => _selected;
+
+    /// <summary>Replaces (or extends) the selection, e.g. from the HUD's selection panel.</summary>
+    public void Select(IEnumerable<int> ids, bool additive = false) => SetSelection(ids, additive);
+
+    /// <summary>Removes ids from the selection.</summary>
+    public void Deselect(IEnumerable<int> ids)
+    {
+        foreach (var id in ids)
+            _selected.Remove(id);
+        RefreshRings();
+    }
+
+    /// <summary>Own unit (or enemy unit) under a screen position, or null.</summary>
+    public UnitView? UnitAtScreen(Vector2 screen, bool enemies = false) => UnitAt(screen, enemies);
+
+    /// <summary>Raised whenever the selection changes.</summary>
+    public event Action? SelectionChanged;
+
+    private void RefreshRings()
+    {
+        foreach (var view in View.Views)
+            view.Selected = _selected.Contains(view.Unit.Id);
+        SelectionChanged?.Invoke();
+    }
+
+    /// <summary>Own units on the layer in view (units on the other layer are hidden and cannot be picked).</summary>
+    private IEnumerable<UnitView> OwnViews() => View.Views.Where(v => v.Unit.Owner == Player && LayerView.Shows(v.Unit.Layer));
+
+    private bool OnScreen(UnitView view, Rect2 rect)
+    {
+        var position = view.GlobalPosition + Vector3.Up * 0.4f;
+        return !Camera.Camera.IsPositionBehind(position) && rect.HasPoint(Camera.Camera.UnprojectPosition(position));
+    }
+
+    /// <summary>
+    /// Own (or enemy) unit closest to the cursor within a radius that scales with apparent unit size. Enemies hidden by
+    /// the fog of war cannot be picked; remembered buildings can (an attack order heads for them).
+    /// </summary>
+    private UnitView? UnitAt(Vector2 screen, bool enemies = false)
+    {
+        UnitView? best = null;
+        var bestDistance = float.MaxValue;
+        foreach (var view in View.Views.Where(v => (v.Unit.Owner == Player) != enemies && v.Visible && !v.Ghost))
+        {
+            var center = view.GlobalPosition + Vector3.Up * 0.4f;
+            if (Camera.Camera.IsPositionBehind(center))
+                continue;
+            var p = Camera.Camera.UnprojectPosition(center);
+            var edge = Camera.Camera.UnprojectPosition(center + Camera.Camera.GlobalBasis.X * 0.7f);
+            var radius = Mathf.Max(p.DistanceTo(edge), 10f);
+            var distance = p.DistanceTo(screen);
+            if (distance < radius && distance < bestDistance)
+            {
+                best = view;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
+    }
+}
+
+/// <summary>Short-lived ground marker shown where a move order was given.</summary>
+public partial class MoveMarker : MeshInstance3D
+{
+    private double _age;
+
+    private Color _color = new(0.4f, 1f, 0.5f);
+
+    public static void Spawn(Node parent, Vector3 position, Color? color = null)
+    {
+        var marker = new MoveMarker
+        {
+            _color = color ?? new Color(0.4f, 1f, 0.5f),
+            Mesh = new TorusMesh { InnerRadius = 0.25f, OuterRadius = 0.32f, Rings = 24, RingSegments = 4 },
+            Position = position + Vector3.Up * 0.05f,
+            CastShadow = ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DisableFog = true,
+                AlbedoColor = new Color(0.4f, 1f, 0.5f, 0.9f),
+            },
+        };
+        parent.AddChild(marker);
+    }
+
+    public override void _Process(double delta)
+    {
+        _age += delta;
+        var t = (float)(_age / 0.6);
+        Scale = new Vector3(1 + t * 1.5f, 0.05f, 1 + t * 1.5f);
+        ((StandardMaterial3D)MaterialOverride).AlbedoColor = new Color(_color.R, _color.G, _color.B, 0.9f * (1 - t));
+        if (t >= 1)
+            QueueFree();
+    }
+}

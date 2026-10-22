@@ -1,0 +1,260 @@
+using Earth2150.Simulation;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.AI;
+
+/// <summary>Building placement: valid footprints near an anchor that keep lanes free and never cut the base apart.</summary>
+public sealed partial class AiPlayer
+{
+    /// <summary>A build order sent but not yet seen in the world (commands apply on the next tick).</summary>
+    private sealed record PendingSite(string Blueprint, (int X, int Y) Anchor, AiBuildingKind Kind, int Tick, IReadOnlyList<(int X, int Y)> Cells);
+
+    private readonly List<PendingSite> _pending = [];
+    private readonly Dictionary<(int X, int Y), int> _blacklist = [];
+    /// <summary>Construction sites whose progress stopped (builder lost); idle builders resume them (AssistBuildCommand).</summary>
+    private readonly HashSet<int> _stalled = [];
+    private readonly Dictionary<int, (long Progress, int Tick)> _siteProgress = [];
+    /// <summary>Builder id → tick until which it counts as busy (it is walking to a site the world does not show yet).</summary>
+    private readonly Dictionary<int, int> _builderBusyUntil = [];
+
+    private const int StallTicks = 15 * SimWorld.TicksPerSecond;
+
+    /// <summary>Building kind and anchor where no site was found recently → tick until which it is not searched again.</summary>
+    private readonly Dictionary<(AiBuildingKind Kind, (int X, int Y) Anchor), int> _noSiteUntil = [];
+
+    private void UpdatePendingSites()
+    {
+        if (World.Tick % (60 * SimWorld.TicksPerSecond) < Profile.ThinkInterval)
+        {
+            foreach (var key in _noSiteUntil.Where(e => e.Value <= World.Tick).Select(e => e.Key).ToList())
+                _noSiteUntil.Remove(key);
+        }
+
+        for (var i = 0; i < _pending.Count; i++)
+        {
+            var site = _pending[i];
+            var placed = _structures.Any(s => s.Position.Cell == site.Anchor && string.Equals(s.TypeId, site.Blueprint, StringComparison.OrdinalIgnoreCase));
+            if (placed)
+            {
+                _pending.RemoveAt(i--);
+                continue;
+            }
+
+            if (World.Tick > site.Tick + 3)
+            {
+                // Rejected (blocked site, missing research, credits spent elsewhere): avoid this spot for a while.
+                _blacklist[site.Anchor] = World.Tick + 60 * SimWorld.TicksPerSecond;
+                Counters.PlacementFailures++;
+                Log?.Invoke($"P{Player} build {site.Blueprint} at {site.Anchor} was rejected");
+                _pending.RemoveAt(i--);
+            }
+            else
+            {
+                foreach (var c in site.Cells)
+                    _reserved.Add(c);
+                AddExpanded(_keepClear, site.Cells, 2);
+            }
+        }
+    }
+
+    private void UpdateStalledSites()
+    {
+        if (Catalog.SelfAssembling)
+            return;
+        foreach (var s in _structures)
+        {
+            if (!s.UnderConstruction)
+            {
+                _siteProgress.Remove(s.Id);
+                _stalled.Remove(s.Id);
+                continue;
+            }
+
+            var progress = s.BuildProgress.Raw;
+            if (!_siteProgress.TryGetValue(s.Id, out var last) || last.Progress != progress)
+            {
+                _siteProgress[s.Id] = (progress, World.Tick);
+                _stalled.Remove(s.Id);
+            }
+            else if (World.Tick - last.Tick > StallTicks)
+                _stalled.Add(s.Id);
+        }
+    }
+
+    /// <summary>Kind of one of our buildings (null for HQs, decorations and the like).</summary>
+    private static AiBuildingKind? KindOf(Unit structure)
+    {
+        var s = structure.Stats.Structure;
+        if (s == null)
+            return null;
+        return s.Role switch
+        {
+            StructureRole.Mine => AiBuildingKind.Mine,
+            StructureRole.Refinery => AiBuildingKind.Refinery,
+            StructureRole.MiningRefinery => AiBuildingKind.MiningRefinery,
+            StructureRole.Factory when s.Shipyard => AiBuildingKind.Shipyard, // naval part (AiPlayer.Naval.cs)
+            StructureRole.Factory => AiBuildingKind.Factory,
+            StructureRole.ResearchCenter => AiBuildingKind.ResearchCenter,
+            StructureRole.SupplyCenter => AiBuildingKind.SupplyCenter, // repair/supply hook (AiPlayer.Support.cs)
+            _ when s.PowerProduced > 0 => AiBuildingKind.Power,
+            _ when structure.Weapons.Count > 0 => AiBuildingKind.Tower,
+            _ => null,
+        };
+    }
+
+    /// <summary>Our buildings of a kind: finished ones plus live construction sites, plus orders not yet applied.</summary>
+    private int CountKind(AiBuildingKind kind, bool includeUnfinished = true) =>
+        _structures.Count(s => KindOf(s) == kind && (!s.UnderConstruction || includeUnfinished)) +
+        (includeUnfinished ? _pending.Count(p => p.Kind == kind) : 0);
+
+    private int Building => _structures.Count(s => s.UnderConstruction) + _pending.Count;
+
+    private IEnumerable<Unit> IdleBuilders() =>
+        _builders.Where(b => b.Order != UnitOrder.Build && _builderBusyUntil.GetValueOrDefault(b.Id) <= World.Tick);
+
+    /// <summary>
+    /// Places a building near <paramref name="anchor"/>. With a <paramref name="score"/> every valid site within the
+    /// radius is rated and the best wins; otherwise the nearest valid site (spiral order) is taken.
+    /// Returns false (and reserves the credits) when it cannot be afforded right now.
+    /// </summary>
+    private bool TryBuild(AiBuildingOption option, (int X, int Y) anchor, int maxRadius, Func<int, int, double>? score = null,
+        Func<int, int, bool>? cellFilter = null, int builders = 1)
+    {
+        if (!Meets(option.Stats))
+            return false;
+        if (_money < option.Cost)
+        {
+            _reserve = Math.Max(_reserve, option.Cost);
+            _criticalReserve |= option.Kind is AiBuildingKind.Mine or AiBuildingKind.MiningRefinery or AiBuildingKind.Refinery or AiBuildingKind.Power;
+            return false;
+        }
+
+        List<int> builderIds = [];
+        if (!Catalog.SelfAssembling)
+        {
+            builderIds = IdleBuilders().OrderBy(b => AiMap.DistanceSquared(b.Position.Cell, anchor)).ThenBy(b => b.Id)
+                .Take(Math.Max(builders, 1)).Select(b => b.Id).ToList();
+            if (builderIds.Count == 0)
+                return false;
+        }
+
+        if (_noSiteUntil.GetValueOrDefault((option.Kind, anchor)) > World.Tick)
+            return false;
+        // Outposts are not placed into an ongoing fight (home is rebuilt regardless).
+        if (option.Kind != AiBuildingKind.Tower && AiMap.Distance(anchor, _home) > 12 && IsDangerous(anchor))
+            return false;
+        if (_commandsLeft <= 0 || FindSite(option, anchor, maxRadius, score, cellFilter) is not { } site)
+        {
+            if (_commandsLeft > 0)
+            {
+                Counters.PlacementFailures++;
+                Log?.Invoke($"P{Player} found no site for {option.Name} near {anchor}");
+                // A full search is expensive: do not repeat it for the same spot for a while.
+                _noSiteUntil[(option.Kind, anchor)] = World.Tick + 20 * SimWorld.TicksPerSecond;
+            }
+
+            return false;
+        }
+
+        Order(new BuildCommand(Player, builderIds, option.Blueprint, site.X, site.Y, Catalog.SimHeading(BuildingHeading), site.Cells));
+        _pending.Add(new PendingSite(option.Blueprint, (site.X, site.Y), option.Kind, World.Tick, site.Cells));
+        foreach (var c in site.Cells)
+            _reserved.Add(c);
+        AddExpanded(_keepClear, site.Cells, 2);
+        foreach (var id in builderIds)
+            _builderBusyUntil[id] = World.Tick + 5;
+        _money -= option.Cost;
+        Counters.BuildingsPlaced++;
+        Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s builds {option.Name} at ({site.X},{site.Y}), {_money} cr left");
+        return true;
+    }
+
+    private (int X, int Y, IReadOnlyList<(int X, int Y)> Cells)? FindSite(AiBuildingOption option, (int X, int Y) anchor, int maxRadius,
+        Func<int, int, double>? score, Func<int, int, bool>? cellFilter)
+    {
+        var margin = option.Kind is AiBuildingKind.Factory or AiBuildingKind.Refinery or AiBuildingKind.MiningRefinery ? 2 : 1;
+        var oreAllowed = option.Kind is AiBuildingKind.Mine or AiBuildingKind.MiningRefinery;
+        (int X, int Y, IReadOnlyList<(int X, int Y)> Cells)? best = null;
+        var bestScore = double.MinValue;
+        for (var r = 0; r <= maxRadius; r++)
+        {
+            for (var dy = -r; dy <= r; dy++)
+            {
+                for (var dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r)
+                        continue;
+                    int x = anchor.X + dx, y = anchor.Y + dy;
+                    if (!World.Nav.InBounds(x, y) || _blacklist.GetValueOrDefault((x, y)) > World.Tick)
+                        continue;
+                    var cells = Catalog.Footprint(option.Blueprint, x, y, BuildingHeading);
+                    if (!ValidSite(cells, margin, oreAllowed, cellFilter))
+                        continue;
+                    // The simulation's rule too: factory doors open onto open ground, exits and units are not sealed in.
+                    if (World.SiteProblem(option.Stats, cells, Catalog.SimHeading(BuildingHeading), (x, y)) != null)
+                        continue;
+                    if (score == null)
+                        return (x, y, cells);
+                    var s = score(x, y) - r * 0.01;
+                    if (s > bestScore)
+                    {
+                        bestScore = s;
+                        best = (x, y, cells);
+                    }
+                }
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// A footprint is valid when its cells are free ground (no units, no ore unless it is a mine), it keeps
+    /// <paramref name="margin"/> free cells to every other building and the factory/refinery lanes, its surrounding
+    /// ring of cells stays one connected stretch (so it never closes a passage) and builders can reach it from home.
+    /// </summary>
+    private bool ValidSite(IReadOnlyList<(int X, int Y)> cells, int margin, bool oreAllowed, Func<int, int, bool>? cellFilter)
+    {
+        if (cells.Count == 0)
+            return false;
+        var nav = World.Nav;
+        foreach (var (x, y) in cells)
+        {
+            if (!nav.IsPassable(x, y, MovementClass.Ground) || _reserved.Contains((x, y)) || _unitCells.Contains((x, y)) || _keepClear.Contains((x, y)))
+                return false;
+            if (!oreAllowed && World.Resources[x, y] > 0)
+                return false;
+            if (cellFilter != null && !cellFilter(x, y))
+                return false;
+        }
+
+        for (var d = 1; d <= margin; d++)
+        {
+            foreach (var (x, y) in Ring(cells, d))
+            {
+                if (nav.IsOccupied(x, y) || _reserved.Contains((x, y)))
+                    return false;
+            }
+        }
+
+        // Passable stretches around the building: more than one means it would split the ground around it.
+        var ring = Ring(cells, 1);
+        var passable = ring.Select(c => nav.IsPassable(c.X, c.Y, MovementClass.Ground)).ToArray();
+        var free = passable.Count(p => p);
+        if (free < 2)
+            return false;
+        var transitions = 0;
+        for (var i = 0; i < passable.Length; i++)
+        {
+            if (passable[i] != passable[(i + 1) % passable.Length])
+                transitions++;
+        }
+
+        if (transitions > 2)
+            return false;
+
+        var region = SiteRegion;
+        return region == 0 || ring.Any(c => _map.Region(SiteMovement, c.X, c.Y) == region);
+    }
+}

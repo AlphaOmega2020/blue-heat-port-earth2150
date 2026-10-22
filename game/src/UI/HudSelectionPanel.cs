@@ -1,0 +1,449 @@
+using Earth2150.Core;
+using Earth2150.Simulation;
+using Earth2150.Simulation.Units;
+using Godot;
+
+namespace Earth2150.UI;
+
+/// <summary>
+/// Bottom-centre panel. One unit: portrait, name, equipment, health, state and weapons (factories: production queue,
+/// research centres: research queue). Several units: a grid of type icons with counts; click narrows the selection to
+/// that type, Shift+click removes it.
+/// </summary>
+public partial class HudSelectionPanel : PanelContainer
+{
+    private readonly List<Action> _updaters = [];
+    private string _signature = "?";
+    private Control _content = null!;
+
+    public GameHud Hud { get; set; } = null!;
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Stop;
+        AddThemeStyleboxOverride("panel", HudStyle.Panel(12));
+        _content = new Control { MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(_content);
+    }
+
+    public void Refresh(HudSelection selection)
+    {
+        Visible = selection.Units.Count > 0;
+        if (!Visible)
+        {
+            _signature = "";
+            return;
+        }
+
+        var signature = Signature(selection);
+        if (signature != _signature)
+        {
+            _signature = signature;
+            Rebuild(selection);
+        }
+
+        foreach (var update in _updaters)
+            update();
+    }
+
+    private string Signature(HudSelection s)
+    {
+        if (s.Units.Count == 1)
+        {
+            var u = s.Units[0];
+            var research = HudCatalog.IsResearchCenter(u) ? string.Join(",", Hud.World.Player(Hud.Player).Research.Queue) : "";
+            return $"1:{u.Id}:{u.UnderConstruction}:{string.Join(",", u.ProductionQueue)}:{research}";
+        }
+
+        return "n:" + string.Join(";", s.Units.GroupBy(u => u.TypeId).Select(g => $"{g.Key}={g.Count()}"));
+    }
+
+    private void Rebuild(HudSelection selection)
+    {
+        _updaters.Clear();
+        RemoveChild(_content);
+        _content.QueueFree();
+        _content = selection.Units.Count == 1 ? BuildSingle(selection.Units[0]) : BuildMulti(selection);
+        AddChild(_content);
+    }
+
+    // ------------------------------------------------------------------ one unit
+
+    private Control BuildSingle(Unit unit)
+    {
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", HudStyle.Px(14));
+
+        // Portrait in an inset frame.
+        var frame = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = HudStyle.Px(148, 148) };
+        var frameStyle = HudStyle.Inset(0);
+        frameStyle.BgColor = new Color(0.06f, 0.075f, 0.09f, 0.95f);
+        frame.AddThemeStyleboxOverride("panel", frameStyle);
+        frame.AddChild(new TextureRect
+        {
+            Texture = Hud.Portraits.Get(unit.TypeId, Hud.Player),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            MouseFilter = MouseFilterEnum.Ignore,
+        });
+        frame.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        row.AddChild(frame);
+
+        var info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+        info.AddThemeConstantOverride("separation", HudStyle.Px(4));
+        row.AddChild(info);
+
+        var title = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        title.AddChild(HudStyle.Label(HudCatalog.DisplayName(unit.TypeId), 21, HudStyle.Text, HudStyle.Bold));
+        var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+        title.AddChild(spacer);
+        var cost = unit.Stats.Cost + (unit.ShieldGenerator?.Cost ?? 0); // the fitted shield generator was paid with it
+        if (cost > 0)
+            title.AddChild(HudStyle.Label($"{HudStyle.Number(cost)} CR", 13, HudStyle.Credits with { A = 0.8f }, HudStyle.Medium));
+        info.AddChild(title);
+
+        var subtitle = unit.IsStructure ? StructureSubtitle(unit) : HudCatalog.EquipmentLine(unit.TypeId);
+        if (subtitle.Length > 0)
+        {
+            var sub = HudStyle.Label(subtitle, 13, HudStyle.TextDim);
+            sub.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            sub.CustomMinimumSize = new Vector2(HudStyle.Px(100), 0);
+            info.AddChild(sub);
+        }
+
+        var hp = new HudBar { CustomMinimumSize = new Vector2(0, HudStyle.Px(16)) };
+        info.AddChild(hp);
+        _updaters.Add(() =>
+        {
+            hp.Value = unit.Stats.MaxHp > 0 ? (float)unit.Hp / unit.Stats.MaxHp : 1;
+            hp.Caption = $"{HudStyle.Number(unit.Hp)} / {HudStyle.Number(unit.Stats.MaxHp)}";
+        });
+
+        if (unit.MaxShield > 0)
+            info.AddChild(BuildShieldBar(unit));
+
+        var statusRow = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        statusRow.AddThemeConstantOverride("separation", HudStyle.Px(10));
+        info.AddChild(statusRow);
+        var status = HudStyle.Label("", 14, HudStyle.Text, HudStyle.Medium);
+        status.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        status.ClipText = true;
+        statusRow.AddChild(status);
+        _updaters.Add(() =>
+        {
+            var (text, color) = StatusOf(unit);
+            status.Text = text;
+            status.AddThemeColorOverride("font_color", color);
+        });
+        if (unit.Stats.CalorificCapacity > 0)
+            statusRow.AddChild(BuildHeatLabel(unit));
+
+        if (HudCatalog.IsFactory(unit))
+            info.AddChild(BuildProductionQueue(unit));
+        else if (HudCatalog.IsResearchCenter(unit))
+            info.AddChild(BuildResearchQueue());
+        else
+            info.AddChild(BuildChips(unit));
+        return row;
+    }
+
+    private static string StructureSubtitle(Unit unit)
+    {
+        var type = HudCatalog.BuildingType(unit.TypeId);
+        var weapons = HudCatalog.EquipmentLine(unit.TypeId);
+        var role = unit.Stats.Structure?.Role switch
+        {
+            StructureRole.Factory => Menu.MenuText.T("translateTabBuildingsProductionLong", "Produktion"),
+            StructureRole.Mine or StructureRole.Refinery or StructureRole.MiningRefinery => Menu.MenuText.T("translateTabBuildingsEconomyLong", "Wirtschaft"),
+            StructureRole.PowerPlant => Menu.MenuText.T("translateInterfaceBarEnergy", "Energie"),
+            StructureRole.ResearchCenter => Menu.MenuText.T("translateCommandResearch", "Forschung"),
+            _ => type,
+        };
+        return weapons.Length > 0 ? $"{role} · {weapons}" : role;
+    }
+
+    private Control BuildChips(Unit unit)
+    {
+        var chips = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
+        chips.AddThemeConstantOverride("h_separation", HudStyle.Px(5));
+        chips.AddThemeConstantOverride("v_separation", HudStyle.Px(4));
+        if (unit.Stats.Armor > 0)
+            chips.AddChild(HudChip.Create(string.Format(Menu.MenuText.T("translateConstructorArmour", "Panzerung: %d%%", raw: true).Replace("%d%%", "{0} %").Replace("%d", "{0}"), unit.Stats.Armor)));
+        if (!unit.IsStructure && unit.Stats.Speed.ToFloat() > 0)
+            chips.AddChild(HudChip.Create(UiText.F("Geschw. {0:0.#}", unit.Stats.Speed.ToFloat())));
+        foreach (var group in unit.Stats.Weapons.GroupBy(w => w.Id))
+        {
+            var w = group.First();
+            var count = group.Count() > 1 ? $"{group.Count()}× " : "";
+            // Damage as the original's unit info shows it: per second, all barrels, the owner's ammunition (WeaponRating).
+            var rated = WeaponRating.Damage(Hud.World, unit.Owner, w);
+            chips.AddChild(HudChip.Create(UiText.F("{0}{1}  ·  {2} / RW {3:0}", count, HudCatalog.Name(w.Id), rated, w.Range.ToFloat()), HudStyle.Text,
+                UiText.F("Schaden {0}/s{1} ({2} je Treffer × {3})\nReichweite {4:0.#}\nFeuerrate {5:0.##}/s", rated, (w.Energy ? UiText.L(" (Energie)") : ""),
+                    Hud.World.AmmoFor(unit.Owner, w).Damage, Math.Max(w.Projectiles, 1), w.Range.ToFloat(), SimWorld.TicksPerSecond / (float)Math.Max(w.ShootDelay, 1)) +
+                WeaponSupplyTooltip(w)));
+            var states = unit.Weapons.Where(state => state.Stats.Id == group.Key).ToList();
+            if (HasSupply(w) && states.Count > 0)
+                chips.AddChild(BuildSupplyChip(states));
+        }
+
+        if (unit.Stats.Harvest is { } harvest)
+        {
+            var cargo = HudChip.Create("");
+            chips.AddChild(cargo);
+            var label = cargo.GetChild<Label>(0);
+            _updaters.Add(() => label.Text = UiText.F("Container {0}/{1}", unit.Containers, harvest.Capacity));
+        }
+
+        return chips;
+    }
+
+    /// <summary>Current production item (progress, waiting for credits) and the queued items; right click cancels.</summary>
+    private Control BuildProductionQueue(Unit factory)
+    {
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", HudStyle.Px(5));
+        var queue = factory.ProductionQueue.ToList();
+        if (queue.Count == 0)
+        {
+            row.AddChild(HudStyle.Label(UiText.L("Keine Produktion – Einheit im Produktionsmenü wählen"), 13, HudStyle.TextFaint));
+            return row;
+        }
+
+        var current = Stats(queue[0]);
+        var box = WithProgressBar(row, () => factory.ProductionPaid ? factory.ProductionProgress.ToFloat() / Math.Max(current.BuildTicks, 1) : 0,
+            () => !factory.ProductionPaid && Hud.World.Player(Hud.Player).Money < Hud.World.ProductionCost(factory.Owner, current));
+
+        for (var i = 0; i < queue.Count && i < 9; i++)
+        {
+            var index = i;
+            var blueprint = queue[i];
+            var tile = new HudTile
+            {
+                Portrait = Hud.Portraits.Get(blueprint, Hud.Player),
+                CustomMinimumSize = index == 0 ? HudStyle.Px(58, 58) : HudStyle.Px(44, 44),
+                SizeFlagsVertical = SizeFlags.ShrinkEnd,
+                Fallback = HudCatalog.DisplayName(blueprint),
+                Highlight = index == 0,
+                TooltipFactory = () => HudTooltip.Build(HudCatalog.DisplayName(blueprint), HudCatalog.EquipmentLine(blueprint), [],
+                    index == queue.Count - 1 ? UiText.L("Rechtsklick: abbrechen (Kosten werden erstattet)") : null),
+            };
+            tile.Cancelled += () => Hud.CancelProduction(null);
+            if (index == 0)
+                _updaters.Add(() => tile.Progress = factory.ProductionPaid ? factory.ProductionProgress.ToFloat() / Math.Max(Stats(blueprint).BuildTicks, 1) : 0);
+            row.AddChild(tile);
+        }
+
+        if (queue.Count > 9)
+            row.AddChild(HudStyle.Label($"+{queue.Count - 9}", 14, HudStyle.TextDim, HudStyle.Bold));
+        return box;
+    }
+
+    /// <summary>Queue row with a slim progress bar above it (red while waiting for credits).</summary>
+    private Control WithProgressBar(Control row, Func<float> progress, Func<bool> waiting)
+    {
+        var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        box.AddThemeConstantOverride("separation", HudStyle.Px(5));
+        var bar = new HudBar { CustomMinimumSize = new Vector2(0, HudStyle.Px(6)), FillColor = HudStyle.Accent };
+        box.AddChild(bar);
+        box.AddChild(row);
+        _updaters.Add(() =>
+        {
+            var wait = waiting();
+            bar.Value = wait ? 1 : progress();
+            bar.FillColor = wait ? HudStyle.Bad with { A = 0.45f } : HudStyle.Accent;
+        });
+        return box;
+    }
+
+    private Control BuildResearchQueue()
+    {
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", HudStyle.Px(5));
+        var state = Hud.World.Player(Hud.Player).Research;
+        var queue = state.Queue.ToList();
+        if (queue.Count == 0)
+        {
+            row.AddChild(HudStyle.Label(UiText.L("Keine Forschung – Thema im Forschungsmenü wählen"), 13, HudStyle.TextFaint));
+            return row;
+        }
+
+        var topics = HudCatalog.ResearchTopics(Hud.World, Hud.Faction).ToDictionary(t => t.Id);
+        var head = Hud.World.ResearchCatalog.GetValueOrDefault(queue[0]);
+        var box = WithProgressBar(row, () => head != null && state.Paid ? state.Progress.ToFloat() / Math.Max(head.Ticks, 1) : 0,
+            () => head != null && !state.Paid && Hud.World.Player(Hud.Player).Money < head.Cost);
+        for (var i = 0; i < queue.Count && i < 9; i++)
+        {
+            var index = i;
+            var id = queue[i];
+            var topic = topics.GetValueOrDefault(id);
+            var name = topic?.Name ?? (Hud.World.ResearchCatalog.TryGetValue(id, out var def) ? HudCatalog.ResearchName(def.Name) : $"#{id}");
+            var tile = new HudTile
+            {
+                Portrait = topic?.Mesh != null ? Hud.Portraits.Get(topic.Mesh, Hud.Player) : null,
+                Glyph = topic?.Mesh == null ? "research" : null,
+                CustomMinimumSize = index == 0 ? HudStyle.Px(58, 58) : HudStyle.Px(44, 44),
+                SizeFlagsVertical = SizeFlags.ShrinkEnd,
+                Highlight = index == 0,
+                TooltipFactory = () => HudTooltip.Build(name, null, [], index == queue.Count - 1 ? UiText.L("Rechtsklick: abbrechen") : null),
+            };
+            tile.Cancelled += Hud.CancelResearch;
+            if (index == 0 && topic != null)
+                _updaters.Add(() => tile.Progress = state.Paid ? state.Progress.ToFloat() / Math.Max(topic.Def.Ticks, 1) : 0);
+            row.AddChild(tile);
+        }
+
+        return box;
+    }
+
+    private static UnitStats Stats(string blueprint) => World.RulesAdapter.ForBlueprint(blueprint);
+
+    /// <summary>What the unit is doing, in German.</summary>
+    private (string Text, Color Color) StatusOf(Unit u)
+    {
+        var player = Hud.World.Player(Hud.Player);
+        var powered = player.PowerRatio.ToFloat();
+        if (u.UnderConstruction)
+        {
+            var total = Math.Max(u.Stats.BuildTicks, 1);
+            return (UiText.F("Im Bau – {0:0} %", u.BuildProgress.ToFloat() / total * 100), HudStyle.Warn);
+        }
+
+        // Repair and supply (HudSelectionPanel.Support.cs): "Wird repariert", "Repariert …", "Fliegt Munition zu …", ...
+        if (SupportStatus(u) is { } support)
+            return support;
+
+        if (u.Stats.Structure is { } s)
+        {
+            var lowPower = s.PowerNeeded > 0 && powered < 0.999f;
+            var powerNote = lowPower ? UiText.F("   ·   Energie {0:0} %", powered * 100) : "";
+            var color = lowPower ? HudStyle.Warn : HudStyle.Good;
+            switch (s.Role)
+            {
+                case StructureRole.Factory when u.ProductionQueue.Count > 0:
+                {
+                    var stats = Stats(u.ProductionQueue[0]);
+                    var price = Hud.World.ProductionCost(u.Owner, stats); // with the shield generator production fits
+                    if (!u.ProductionPaid && player.Money < price)
+                        return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(price)), HudStyle.Bad);
+                    var remaining = (stats.BuildTicks - u.ProductionProgress.ToFloat()) / Math.Max(powered, 0.05f);
+                    return (UiText.F("Produziert {0}   ·   {1}{2}", HudCatalog.DisplayName(u.ProductionQueue[0]), HudStyle.Duration(remaining), powerNote), color);
+                }
+                case StructureRole.Factory:
+                    return (UiText.F("Bereit{0}", powerNote), lowPower ? HudStyle.Warn : HudStyle.TextDim);
+                case StructureRole.ResearchCenter:
+                {
+                    var research = player.Research;
+                    if (research.Queue.Count == 0)
+                        return (UiText.F("Bereit{0}", powerNote), lowPower ? HudStyle.Warn : HudStyle.TextDim);
+                    if (!Hud.World.ResearchCatalog.TryGetValue(research.Queue[0], out var def))
+                        return (UiText.L("Forschung"), HudStyle.Good);
+                    if (!research.Paid && player.Money < def.Cost)
+                        return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(def.Cost)), HudStyle.Bad);
+                    var centres = Hud.World.Units.Count(x => x.Owner == Hud.Player && HudCatalog.IsResearchCenter(x));
+                    var remaining = (def.Ticks - research.Progress.ToFloat()) / Math.Max(powered * Math.Max(centres, 1), 0.05f);
+                    return (UiText.F("Forscht: {0}   ·   {1}{2}", HudCatalog.ResearchName(def.Name), HudStyle.Duration(remaining), powerNote), color);
+                }
+                case StructureRole.Mine:
+                    return (UiText.F("Container {0}/{1}{2}", u.Containers, s.Storage, powerNote), color);
+                case StructureRole.Refinery:
+                    return (u.Containers > 0 ? UiText.P("Verarbeitet – {0} Container{1}", "Verarbeitet – {0} Container{1}", u.Containers, u.Containers, powerNote) : UiText.F("Wartet auf Container{0}", powerNote), u.Containers > 0 ? color : HudStyle.TextDim);
+                case StructureRole.MiningRefinery:
+                    return (UiText.F("Fördert Erz{0}", powerNote), color);
+                case StructureRole.PowerPlant:
+                    return (UiText.F("Energie +{0}   ·   Netz {1} / {2}", s.PowerProduced, player.PowerProduced, player.PowerNeeded), HudStyle.Power);
+                default:
+                    return (lowPower ? Menu.MenuText.T("translateBuildingNoPower", "Keine Energie") : UiText.L("Bereit"), lowPower ? HudStyle.Warn : HudStyle.TextDim);
+            }
+        }
+
+        // Electronics at the cap stay broken on ED and UCS units until a repair unit fixes them (SimWorld.Combat).
+        if (u.ElectronicsDestroyed)
+            return (UiText.F("{0} – Reparatur nötig", DisabledText), DisabledColor);
+        if (u.IsDisabled)
+            return (UiText.F("{0} – {1:0.0} s", DisabledText, u.DisabledTicks / (float)SimWorld.TicksPerSecond), DisabledColor);
+
+        if (u.Stats.Harvest != null && u.AutoHarvest && u.Order is UnitOrder.Harvest or UnitOrder.Idle)
+        {
+            return u.Harvest switch
+            {
+                HarvestState.ToSource => (u.Stats.Harvest.Mode == HarvestMode.Dig ? UiText.L("Fährt zum Erzfeld") : UiText.L("Fährt zur Mine"), HudStyle.Good),
+                HarvestState.Loading => (u.Stats.Harvest.Mode == HarvestMode.Dig ? UiText.L("Erntet") : UiText.L("Belädt"), HudStyle.Good),
+                HarvestState.ToRefinery => (UiText.L("Fährt zur Raffinerie"), HudStyle.Good),
+                HarvestState.Unloading => (UiText.L("Entlädt"), HudStyle.Good),
+                _ => (UiText.L("Wartet auf Erz"), HudStyle.TextDim),
+            };
+        }
+
+        return u.Order switch
+        {
+            UnitOrder.Move => (UiText.L("Bewegt sich"), HudStyle.Text),
+            UnitOrder.Attack => (UiText.L("Greift an"), HudStyle.Bad),
+            UnitOrder.Build => (UiText.L("Baut"), HudStyle.Warn),
+            UnitOrder.Dig => (UiText.L("Gräbt einen Tunnel"), HudStyle.Warn),
+            _ when u.Stats.Harvest != null => (Controls.InputBindings.Label(Controls.KeyActions.Harvest) is { Length: > 0 } harvestKey
+                ? UiText.F("Ernte angehalten – {0}: wieder ernten", harvestKey) : UiText.L("Ernte angehalten"), HudStyle.TextDim),
+            _ => (UiText.L("Bereit"), HudStyle.TextDim),
+        };
+    }
+
+    // ------------------------------------------------------------------ several units
+
+    private Control BuildMulti(HudSelection selection)
+    {
+        var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        box.AddThemeConstantOverride("separation", HudStyle.Px(6));
+        var groups = selection.Units.GroupBy(u => u.TypeId).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
+
+        var header = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        header.AddChild(HudStyle.Label(UiText.F("{0} ausgewählt", selection.Units.Count), 17, HudStyle.Text, HudStyle.Bold));
+        header.AddChild(HudStyle.Label("   " + UiText.P("{0} Typ", "{0} Typen", groups.Count), 13, HudStyle.TextDim));
+        var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+        header.AddChild(spacer);
+        header.AddChild(HudStyle.Label(UiText.L("Klick: nur diesen Typ   ·   Shift+Klick: Typ abwählen"), 12, HudStyle.TextFaint));
+        box.AddChild(header);
+
+        var grid = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
+        grid.AddThemeConstantOverride("h_separation", HudStyle.Px(4));
+        grid.AddThemeConstantOverride("v_separation", HudStyle.Px(4));
+        box.AddChild(grid);
+
+        foreach (var group in groups.Take(20))
+        {
+            var units = group.ToList();
+            var typeId = group.Key;
+            var tile = new HudTile
+            {
+                Portrait = Hud.Portraits.Get(typeId, Hud.Player),
+                CustomMinimumSize = HudStyle.Px(62, 62),
+                Badge = units.Count > 1 ? $"{units.Count}" : "",
+                Fallback = HudCatalog.DisplayName(typeId),
+                TooltipFactory = () => HudTooltip.Build(HudCatalog.DisplayName(typeId), HudCatalog.EquipmentLine(typeId),
+                    GroupLines(units), UiText.L("Klick: nur diesen Typ · Shift+Klick: abwählen")),
+            };
+            tile.Activated += shift =>
+            {
+                var ids = units.Where(u => u.IsAlive).Select(u => u.Id).ToList();
+                if (shift)
+                    Hud.Selection.Deselect(ids);
+                else
+                    Hud.Selection.Select(ids);
+                Hud.PlayClick();
+            };
+
+            // Lowest health of the group as a thin bar along the bottom.
+            var bar = new HudBar { CustomMinimumSize = new Vector2(0, HudStyle.Px(4)), MouseFilter = MouseFilterEnum.Ignore };
+            bar.SetAnchorsPreset(LayoutPreset.BottomWide);
+            bar.OffsetTop = -HudStyle.Px(6);
+            bar.OffsetBottom = -HudStyle.Px(2);
+            bar.OffsetLeft = HudStyle.Px(3);
+            bar.OffsetRight = -HudStyle.Px(3);
+            tile.AddChild(bar);
+            _updaters.Add(() => bar.Value = units.Min(u => u.Stats.MaxHp > 0 ? (float)u.Hp / u.Stats.MaxHp : 1));
+            grid.AddChild(tile);
+        }
+
+        if (groups.Count > 20)
+            grid.AddChild(HudStyle.Label($"+{groups.Count - 20}", 15, HudStyle.TextDim, HudStyle.Bold));
+        return box;
+    }
+}

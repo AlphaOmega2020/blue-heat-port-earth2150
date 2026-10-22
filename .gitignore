@@ -1,0 +1,32 @@
+# Godot
+game/.godot/
+
+# Release builds (tools/installer/build.ps1)
+dist/
+
+# .NET
+bin/
+obj/
+*.user
+.vs/
+.idea/
+
+# Original game data must never be committed (the remake reads it from the user's installation)
+*.wd
+*.msh
+*.tex
+*.lnd
+*.mis
+*.eco
+*.par
+
+# Downloaded source imagery for tools/art (NASA maps)
+tools/art/dl/
+
+# Verification renders of the original maps and terrain textures (docs/formats/LND.md §5): made from your own
+# installation with tools/re/lnd_mis.py, never committed
+docs/formats/img/
+
+# Python caches
+__pycache__/
+*.pyc

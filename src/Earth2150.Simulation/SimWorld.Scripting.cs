@@ -1,0 +1,223 @@
+﻿using Earth2150.Simulation.Economy;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Scripting;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// World access for original mission/campaign scripts (src/Earth2150.Mission): spawning and removing units,
+/// ownership transfers, area queries, research/build permissions, diplomacy and AI directives. Everything here is
+/// deterministic and may be called between steps (results become visible in the next step).
+/// </summary>
+public sealed partial class SimWorld
+{
+    private ScriptingState? _scripting;
+    private IReadOnlyDictionary<int, ResearchDef>? _researchNamesFor;
+    private Dictionary<string, int>? _researchByName;
+
+    /// <summary>State set by mission scripts (diplomacy, permissions, script data, AI directives, outcome).</summary>
+    public ScriptingState Scripting => _scripting ??= new ScriptingState();
+
+    /// <summary>Script state if any script has touched it, without creating it (read-only consumers such as the AI).</summary>
+    public ScriptingState? ScriptingIfPresent => _scripting;
+
+    /// <summary>
+    /// Whether <paramref name="attacker"/> treats <paramref name="target"/> as hostile: different, non-neutral owners
+    /// whose script relation is <see cref="Relation.Enemy"/> (the default for different players).
+    /// </summary>
+    public bool AreHostile(int attacker, int target) =>
+        attacker != target && target != NeutralOwner && attacker != NeutralOwner &&
+        (_scripting == null || _scripting.GetRelation(attacker, target) == Relation.Enemy);
+
+    /// <summary>
+    /// Spawns a unit for a script at a cell centre on a layer; stats come from <see cref="StatsResolver"/>. A unit that
+    /// could not move from that cell (inside a building, on a cliff, a tank on water) appears on the nearest open cell.
+    /// </summary>
+    public Unit ScriptSpawnUnit(string blueprint, int owner, int cellX, int cellY, int heading = 0, int layer = SurfaceLayer)
+    {
+        layer = layer == UndergroundLayer ? UndergroundLayer : SurfaceLayer;
+        var stats = Resolve(blueprint);
+        var cell = (X: cellX, Y: cellY);
+        if (stats.Structure == null && stats.Movement != Navigation.MovementClass.Air && stats.Speed > Fix.Zero &&
+            !NavFor(layer).IsPassable(cellX, cellY, stats.Movement) && FreeCellNear(cell, stats.Movement, layer) is { } free)
+            cell = free;
+        return SpawnUnit(blueprint, owner, FixVec2.CellCenter(cell.X, cell.Y), heading, stats, layer);
+    }
+
+    /// <summary>Destroys a unit; it is removed (with a <see cref="UnitDestroyed"/> event) by the next step.</summary>
+    public bool ScriptKillUnit(int unitId)
+    {
+        if (Find(unitId) is not { IsAlive: true } unit)
+            return false;
+        unit.Hp = 0;
+        return true;
+    }
+
+    /// <summary>Applies damage (no armour); a unit reaching 0 HP is removed by the next step.</summary>
+    public bool ScriptDamageUnit(int unitId, int amount)
+    {
+        if (Find(unitId) is not { IsAlive: true } unit || amount <= 0)
+            return false;
+        unit.Hp = System.Math.Max(unit.Hp - amount, 0);
+        return true;
+    }
+
+    /// <summary>Sets hit points (clamped to 1..MaxHp; use <see cref="ScriptKillUnit"/> to destroy).</summary>
+    public bool ScriptSetHp(int unitId, int hp)
+    {
+        if (Find(unitId) is not { IsAlive: true } unit)
+            return false;
+        unit.Hp = System.Math.Clamp(hp, 1, unit.Stats.MaxHp);
+        return true;
+    }
+
+    /// <summary>Removes a unit silently (no destruction event, no explosion): scripted exits, transfers.</summary>
+    public bool ScriptRemoveUnit(int unitId)
+    {
+        if (Find(unitId) is not { } unit)
+            return false;
+        foreach (var (x, y) in unit.Footprint)
+            NavFor(unit.Layer).Occupy(x, y, false);
+        _byId.Remove(unitId);
+        _units.Remove(unit);
+        return true;
+    }
+
+    /// <summary>
+    /// Gives a unit or building to another player. The owner is immutable, so the entity is re-created with a new id
+    /// (state copied, orders cleared) and the old id disappears. Returns the new unit, or null if the id is unknown.
+    /// </summary>
+    public Unit? ScriptTransferUnit(int unitId, int newOwner)
+    {
+        if (Find(unitId) is not { IsAlive: true } old)
+            return null;
+        if (old.Owner == newOwner)
+            return old;
+
+        var unit = new Unit { Id = _nextId++, TypeId = old.TypeId, Owner = newOwner, Stats = old.Stats };
+        unit.Position = old.Position;
+        unit.Layer = old.Layer;
+        unit.Heading = old.Heading;
+        unit.Hp = old.Hp;
+        unit.Weapons = old.Weapons.Select(w => new WeaponState(w.Stats) { TurretYaw = w.TurretYaw, Cooldown = w.Cooldown, Ammo = w.Ammo }).ToList();
+        CopyCombatStatus(old, unit);
+        unit.Footprint = old.Footprint;
+        unit.UnderConstruction = old.UnderConstruction;
+        unit.BuildProgress = old.BuildProgress;
+        unit.QueueInternal.AddRange(old.QueueInternal);
+        unit.ProductionProgress = old.ProductionProgress;
+        unit.ProductionPaid = old.ProductionPaid;
+        unit.RallyPoint = old.RallyPoint;
+        unit.SelfBuild = old.SelfBuild;
+        unit.Containers = old.Containers;
+        unit.WorkProgress = old.WorkProgress;
+        unit.AutoHarvest = old.AutoHarvest;
+
+        // Footprint occupancy stays with the cells; only the entity changes.
+        _byId.Remove(old.Id);
+        _units.Remove(old);
+        _units.Add(unit);
+        _byId[unit.Id] = unit;
+        return unit;
+    }
+
+    /// <summary>The first living entity (id order) on a layer standing on cell (x, y) or covering it with its footprint.</summary>
+    public Unit? ScriptUnitAt(int x, int y, int layer = SurfaceLayer)
+    {
+        Unit? building = null;
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || unit.Layer != layer)
+                continue;
+            if (unit.Position.Cell == (x, y) && !unit.IsStructure)
+                return unit;
+            if (building == null && unit.IsStructure && (unit.Position.Cell == (x, y) || unit.Footprint.Contains((x, y))))
+                building = unit;
+        }
+
+        return building;
+    }
+
+    /// <summary>
+    /// Living entities within <paramref name="radius"/> cells (Euclidean, cell centres) of (x, y), in id order; only those
+    /// on <paramref name="layer"/> when given.
+    /// </summary>
+    public IEnumerable<Unit> ScriptUnitsNear(int x, int y, int radius, int? layer = null)
+    {
+        var centre = FixVec2.CellCenter(x, y);
+        var r = Fix.FromInt(radius) + Fix.Half;
+        var r2 = r * r;
+        foreach (var unit in _units)
+        {
+            if (unit.IsAlive && (layer == null || unit.Layer == layer) && (unit.Position - centre).LengthSquared <= r2)
+                yield return unit;
+        }
+    }
+
+    /// <summary>Research id for an original research name (e.g. RES_UCS_USL2), or null if not in the catalog.</summary>
+    public int? ResearchIdOf(string name)
+    {
+        if (!ReferenceEquals(_researchNamesFor, ResearchCatalog) || _researchByName == null)
+        {
+            _researchByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var def in ResearchCatalog.Values.OrderBy(d => d.Id))
+                _researchByName.TryAdd(def.Name, def.Id);
+            _researchNamesFor = ResearchCatalog;
+        }
+
+        return _researchByName.TryGetValue(name, out var id) ? id : null;
+    }
+
+    /// <summary>Grants a topic by name, optionally with all its prerequisites. Returns false for unknown names.</summary>
+    public bool ScriptGrantResearch(int player, string name, bool withPrerequisites = false)
+    {
+        if (ResearchIdOf(name) is not { } id)
+            return false;
+        if (withPrerequisites)
+            GrantWithPrerequisites(player, id, new HashSet<int>());
+        else
+            GrantResearch(player, id);
+        return true;
+    }
+
+    /// <summary>Grants every prerequisite of a topic (not the topic itself), e.g. to bootstrap a directly started mission.</summary>
+    public bool ScriptGrantPrerequisites(int player, string name)
+    {
+        if (ResearchIdOf(name) is not { } id || !ResearchCatalog.TryGetValue(id, out var def))
+            return false;
+        var seen = new HashSet<int> { id };
+        foreach (var required in def.Requires.OrderBy(r => r))
+            GrantWithPrerequisites(player, required, seen);
+        return true;
+    }
+
+    /// <summary>Allows or forbids researching a topic by name. Returns false for unknown names.</summary>
+    public bool ScriptSetResearchEnabled(int player, string name, bool enabled)
+    {
+        if (ResearchIdOf(name) is not { } id)
+            return false;
+        SetResearchEnabled(player, id, enabled);
+        return true;
+    }
+
+    /// <summary>Copies the completed research of one player to another (CopyResearches).</summary>
+    public void ScriptCopyResearch(int fromPlayer, int toPlayer)
+    {
+        foreach (var id in Player(fromPlayer).Research.Completed.OrderBy(r => r).ToList())
+            GrantResearch(toPlayer, id);
+    }
+
+    private void GrantWithPrerequisites(int player, int id, HashSet<int> seen)
+    {
+        if (!seen.Add(id))
+            return;
+        if (ResearchCatalog.TryGetValue(id, out var def))
+        {
+            foreach (var required in def.Requires.OrderBy(r => r))
+                GrantWithPrerequisites(player, required, seen);
+        }
+
+        GrantResearch(player, id);
+    }
+}

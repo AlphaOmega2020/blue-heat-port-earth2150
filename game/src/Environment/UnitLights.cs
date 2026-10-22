@@ -1,0 +1,397 @@
+using Earth2150.Camera;
+using Earth2150.Core;
+using Earth2150.Rendering;
+using Earth2150.Simulation.Units;
+using Earth2150.World;
+using Godot;
+
+namespace Earth2150.Atmosphere;
+
+/// <summary>
+/// Night lights of units and buildings from the meshes' own light records (<see cref="MeshLights"/>): vehicles get
+/// headlight flares, soft beams and one shadowless <see cref="SpotLight3D"/>; buildings get flares on their lamps and
+/// an <see cref="OmniLight3D"/> pool where each lamp points, like the original's terrain-light stamps. Meshes without
+/// records (a few chassis and most small structures) fall back to two headlights at the model's front, or one roof
+/// lamp on large buildings. Everything fades with <see cref="Update"/>'s darkness; flares and beams are cheap shared
+/// materials, while real lights are capped (<see cref="EnvironmentSettings.MaxUnitLights"/>, nearest to the view first)
+/// and distance-faded. Units hidden by fog of war hide their lights with them; remembered buildings show none.
+/// </summary>
+public partial class UnitLights : Node3D
+{
+    private const float HeadlightReach = 2.6f;
+    private const float HeadlightLift = 1.3f;
+    private const float HeadlightRange = 6f;
+    private const float HeadlightEnergy = 1.8f;
+    private const float LampRange = 4.6f;
+    private const float LampEnergy = 1.6f;
+    private const float RescanSeconds = 0.25f;
+    private const int BuildsPerScan = 60;
+
+    private sealed class Rig
+    {
+        public required UnitView View;
+        public readonly List<(Light3D Light, float Energy)> Lights = [];
+        public readonly List<GeometryInstance3D> Glows = [];
+        public bool Live = true;
+    }
+
+    private readonly Dictionary<int, Rig> _rigs = new();
+    private readonly Dictionary<string, Aabb> _bounds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(float Distance, Light3D Light, float Energy)> _candidates = [];
+    private readonly HashSet<Light3D> _enabled = [];
+    private ShaderMaterial _flareMaterial = null!, _beamMaterial = null!;
+    private QuadMesh _flareMesh = null!;
+    private ArrayMesh _beamMesh = null!;
+    private float _rescan, _strength = -1f;
+    private bool _glowing;
+
+    public SimulationView? View { get; set; }
+    public RtsCamera? Camera { get; set; }
+
+    public override void _Ready()
+    {
+        _flareMaterial = WeatherShaders.Material(WeatherShaders.Flare);
+        _beamMaterial = WeatherShaders.Material(WeatherShaders.Beam);
+        _flareMesh = new QuadMesh { Size = Vector2.One };
+        _beamMesh = CreateCone();
+    }
+
+    /// <summary>Fades all lights to <paramref name="darkness"/> (0 = day, off; 1 = night, full).</summary>
+    public void Update(float darkness, double delta)
+    {
+        if (!EnvironmentSettings.UnitLights || View?.World == null)
+            darkness = 0f;
+
+        if (!Mathf.IsEqualApprox(darkness, _strength))
+        {
+            _strength = darkness;
+            _flareMaterial.SetShaderParameter("strength", darkness);
+            // Beams only read in real darkness; in daytime gloom they would look like solid wedges.
+            _beamMaterial.SetShaderParameter("strength", darkness * darkness * darkness);
+        }
+
+        if (darkness <= 0.001f)
+        {
+            if (_enabled.Count > 0 || _glowing)
+                DisableAll();
+            return;
+        }
+
+        _glowing = true;
+
+        _rescan -= (float)delta;
+        if (_rescan <= 0f)
+        {
+            _rescan = RescanSeconds;
+            SyncRigs();
+            ChooseLights();
+        }
+
+        foreach (var (_, light, energy) in _candidates)
+        {
+            if (_enabled.Contains(light) && IsInstanceValid(light))
+                light.LightEnergy = energy * darkness;
+        }
+    }
+
+    /// <summary>Daylight: switches off the real lights and hides flares and beams (they would still be drawn at zero).</summary>
+    private void DisableAll()
+    {
+        foreach (var light in _enabled)
+        {
+            if (IsInstanceValid(light))
+                light.Visible = false;
+        }
+
+        _enabled.Clear();
+        foreach (var rig in _rigs.Values)
+        {
+            if (!rig.Live || !IsInstanceValid(rig.View))
+                continue;
+            rig.Live = false;
+            foreach (var glow in rig.Glows)
+                glow.Visible = false;
+        }
+
+        _glowing = false;
+    }
+
+    /// <summary>
+    /// Creates rigs for new or rebuilt unit views (a limited number per scan, so nightfall over a big base does not
+    /// stall one frame) and drops those of removed units.
+    /// </summary>
+    private void SyncRigs()
+    {
+        var seen = new HashSet<int>();
+        var budget = BuildsPerScan;
+        foreach (var view in View!.Views)
+        {
+            var unit = view.Unit;
+            seen.Add(unit.Id);
+            if (_rigs.TryGetValue(unit.Id, out var rig) && rig.View == view && IsInstanceValid(view) || budget <= 0)
+                continue;
+            if (unit.UnderConstruction || view.Model == null || view.Model.HasMeta(SimulationView.ConstructionSiteMeta))
+            {
+                _rigs.Remove(unit.Id);
+                continue;
+            }
+
+            _rigs[unit.Id] = Build(view, unit, view.Model);
+            budget--;
+        }
+
+        foreach (var id in _rigs.Keys.Where(id => !seen.Contains(id)).ToList())
+            _rigs.Remove(id);
+    }
+
+    /// <summary>Enables the real lights nearest to the camera focus, up to the cap; the rest only keep their flares.</summary>
+    private void ChooseLights()
+    {
+        var focus = Camera?.GlobalPosition ?? Vector3.Zero;
+        var cameraDistance = Camera?.Camera is { } camera ? camera.GlobalPosition.DistanceTo(focus) : 40f;
+        var radius = Mathf.Clamp(cameraDistance * 1.4f, 30f, 140f);
+        _candidates.Clear();
+        var fog = View!.Fog;
+        foreach (var rig in _rigs.Values)
+        {
+            if (!IsInstanceValid(rig.View))
+                continue;
+            // Remembered buildings in the fog keep their last look, but not their (live) lights.
+            var live = rig.View.IsVisibleInTree() &&
+                       (fog == null || (!rig.View.Ghost && (fog.IsFriendly(rig.View.Unit) || fog.Reveals(rig.View.Unit))));
+            if (live != rig.Live)
+            {
+                rig.Live = live;
+                foreach (var glow in rig.Glows)
+                    glow.Visible = live;
+            }
+
+            if (!live)
+                continue;
+            foreach (var (light, energy) in rig.Lights)
+            {
+                var distance = light.GlobalPosition.DistanceTo(focus);
+                if (distance < radius)
+                    _candidates.Add((distance, light, energy));
+            }
+        }
+
+        _candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        if (_candidates.Count > EnvironmentSettings.MaxUnitLights)
+            _candidates.RemoveRange(EnvironmentSettings.MaxUnitLights, _candidates.Count - EnvironmentSettings.MaxUnitLights);
+
+        var keep = _candidates.Select(c => c.Light).ToHashSet();
+        foreach (var light in _enabled)
+        {
+            if (!keep.Contains(light) && IsInstanceValid(light))
+                light.Visible = false;
+        }
+
+        _enabled.Clear();
+        foreach (var light in keep)
+        {
+            light.Visible = true;
+            _enabled.Add(light);
+        }
+    }
+
+    private Rig Build(UnitView view, Unit unit, Node3D model)
+    {
+        var rig = new Rig { View = view };
+        var chassis = unit.TypeId.Split('#')[0].Trim();
+        var mesh = GameAssets.Rules.Find(chassis)?.Mesh ?? chassis;
+        var records = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Lights ?? [];
+        if (unit.IsStructure)
+            BuildBuilding(rig, model, records, mesh);
+        else
+            BuildVehicle(rig, model, records, mesh, unit.IsAirborne);
+        return rig;
+    }
+
+    private void BuildVehicle(Rig rig, Node3D model, MeshLight[] records, string mesh, bool airborne)
+    {
+        // Headlights: the spot records that look forward (or down, for aircraft searchlights).
+        var heads = records.Where(l => l.Spot && (airborne || l.Direction.X > 0.35f)).ToList();
+        if (heads.Count == 0)
+        {
+            var box = Bounds(model, mesh);
+            if (box.Size.X <= 0.05f)
+                return;
+            var front = box.End.X - 0.02f;
+            var y = box.Position.Y + box.Size.Y * 0.35f;
+            var half = Mathf.Max(box.Size.Z * 0.28f, 0.08f);
+            var forward = new Vector3(1, -0.45f, 0).Normalized();
+            heads.Add(new MeshLight(true, new Vector3(front, y, -half), new Color(1f, 0.95f, 0.85f), forward, 0.5f, 0.39f, 1f));
+            heads.Add(new MeshLight(true, new Vector3(front, y, half), new Color(1f, 0.95f, 0.85f), forward, 0.5f, 0.39f, 1f));
+        }
+
+        foreach (var head in heads)
+        {
+            AddFlare(rig, model, head.Position, Warm(head.Color), 0.65f);
+            if (!airborne)
+                AddBeam(rig, model, head);
+        }
+
+        // One shadowless spot for the pair. Headlights sit a hand's breadth above the ground, which would only graze
+        // flat terrain (and light far slopes instead), so the light is raised above the unit and aimed at a point a few
+        // cells ahead: a pool in front of the unit, like the original's terrain-light stamp at the beam's target.
+        var source = heads.Aggregate(Vector3.Zero, (sum, l) => sum + l.Position) / heads.Count;
+        var color = Warm(heads.Aggregate(Colors.Black, (sum, l) => sum + l.Color) / heads.Count);
+        var heading = heads.Aggregate(Vector3.Zero, (sum, l) => sum + new Vector3(l.Direction.X, 0, l.Direction.Z)).Normalized();
+        if (!heading.IsFinite() || heading.LengthSquared() < 0.5f)
+            heading = Vector3.Right;
+        var origin = airborne ? source : new Vector3(source.X, Mathf.Max(source.Y, 0f) + HeadlightLift, source.Z) - heading * 0.2f;
+        var aim = airborne
+            ? (heading * 0.6f + Vector3.Down).Normalized() // searchlight under the aircraft
+            : (new Vector3(source.X, 0, source.Z) + heading * HeadlightReach - origin).Normalized();
+        var spot = new SpotLight3D
+        {
+            Name = "Headlight",
+            Transform = new Transform3D(Basis.LookingAt(aim, Mathf.Abs(aim.Y) > 0.95f ? Vector3.Right : Vector3.Up), origin),
+            LightColor = color,
+            SpotRange = airborne ? HeadlightRange * 1.6f : HeadlightRange,
+            SpotAngle = 28f,
+            SpotAngleAttenuation = 0.7f,
+            SpotAttenuation = 1.2f,
+            LightSpecular = 0.25f,
+            ShadowEnabled = false,
+            DistanceFadeEnabled = true,
+            DistanceFadeBegin = 90f,
+            DistanceFadeLength = 30f,
+            Visible = false,
+        };
+        model.AddChild(spot);
+        rig.Lights.Add((spot, airborne ? HeadlightEnergy * 1.3f : HeadlightEnergy));
+    }
+
+    private void BuildBuilding(Rig rig, Node3D model, MeshLight[] records, string mesh)
+    {
+        var lamps = records.ToList();
+        if (lamps.Count == 0)
+        {
+            // Large buildings without lamps get one warm light on the roof; walls, towers and small parts stay dark.
+            var box = Bounds(model, mesh);
+            if (box.Size.X < 1.5f || box.Size.Z < 1.5f)
+                return;
+            var top = box.GetCenter() with { Y = box.End.Y + 0.05f };
+            lamps.Add(new MeshLight(false, top, new Color(1f, 0.8f, 0.55f), Vector3.Down, 0f, 0f, 1f));
+        }
+
+        foreach (var lamp in lamps.Take(3))
+        {
+            AddFlare(rig, model, lamp.Position, lamp.Color, lamp.Spot ? 1f : 1.2f);
+            // The lit pool: at the spot's target point (or under the omni), one cell above the ground like the original's kernel.
+            var target = lamp.Target;
+            var pool = new OmniLight3D
+            {
+                Name = "Lamp",
+                Position = new Vector3(target.X, Mathf.Max(lamp.Spot ? 0.9f : lamp.Position.Y, 0.9f), target.Z),
+                LightColor = lamp.Color.Lerp(new Color(1f, 0.85f, 0.65f), 0.25f),
+                OmniRange = LampRange * Mathf.Clamp(lamp.Amplitude, 0.5f, 1.5f),
+                OmniAttenuation = 1.2f,
+                LightSpecular = 0.2f,
+                ShadowEnabled = false,
+                DistanceFadeEnabled = true,
+                DistanceFadeBegin = 100f,
+                DistanceFadeLength = 30f,
+                Visible = false,
+            };
+            model.AddChild(pool);
+            rig.Lights.Add((pool, LampEnergy * Mathf.Clamp(lamp.Amplitude, 0.3f, 1.5f)));
+        }
+    }
+
+    private void AddFlare(Rig rig, Node3D model, Vector3 position, Color color, float scale)
+    {
+        var flare = new MeshInstance3D
+        {
+            Name = "Flare",
+            Mesh = _flareMesh,
+            MaterialOverride = _flareMaterial,
+            Position = position,
+            Scale = Vector3.One * scale,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            ExtraCullMargin = 1f,
+        };
+        model.AddChild(flare);
+        flare.SetInstanceShaderParameter("flare_color", color);
+        rig.Glows.Add(flare);
+    }
+
+    private void AddBeam(Rig rig, Node3D model, MeshLight head)
+    {
+        var length = Mathf.Clamp(head.Length * 4f, 1.4f, 2.6f);
+        var radius = length * Mathf.Clamp(head.ConeTangent * 0.8f, 0.15f, 0.35f);
+        var direction = (new Vector3(head.Direction.X, 0, head.Direction.Z).Normalized() + new Vector3(0, -0.12f, 0)).Normalized();
+        if (!direction.IsFinite())
+            return;
+        var beam = new MeshInstance3D
+        {
+            Name = "Beam",
+            Mesh = _beamMesh,
+            MaterialOverride = _beamMaterial,
+            Transform = new Transform3D(Basis.LookingAt(direction, Vector3.Up) * Basis.FromScale(new Vector3(radius, radius, length)), head.Position),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        model.AddChild(beam);
+        beam.SetInstanceShaderParameter("beam_color", Warm(head.Color));
+        rig.Glows.Add(beam);
+    }
+
+    /// <summary>The records' neutral grey-white lights read better as warm halogen.</summary>
+    private static Color Warm(Color color) =>
+        color.S < 0.15f ? new Color(1f, 0.93f, 0.8f) : color.Lerp(Colors.White, 0.2f);
+
+    /// <summary>Model-space bounds of a mesh's visible geometry (cached per mesh).</summary>
+    private Aabb Bounds(Node3D model, string mesh)
+    {
+        if (_bounds.TryGetValue(mesh, out var cached))
+            return cached;
+        var box = new Aabb();
+        var first = true;
+        foreach (var node in model.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false))
+        {
+            if (node is not MeshInstance3D { Mesh: not null } instance || instance.Name == "Flare" || instance.Name == "Beam")
+                continue;
+            var local = RelativeTransform(model, instance) * instance.GetAabb();
+            box = first ? local : box.Merge(local);
+            first = false;
+        }
+
+        _bounds[mesh] = box;
+        return box;
+    }
+
+    private static Transform3D RelativeTransform(Node3D root, Node3D node)
+    {
+        var transform = Transform3D.Identity;
+        for (Node? n = node; n != null && n != root; n = n.GetParent())
+        {
+            if (n is Node3D spatial)
+                transform = spatial.Transform * transform;
+        }
+
+        return transform;
+    }
+
+    /// <summary>A unit cone along -Z (apex at the origin, radius 1 at z = -1), open at the base.</summary>
+    private static ArrayMesh CreateCone()
+    {
+        const int segments = 16;
+        var surface = new SurfaceTool();
+        surface.Begin(Mesh.PrimitiveType.Triangles);
+        for (var i = 0; i < segments; i++)
+        {
+            float a0 = Mathf.Tau * i / segments, a1 = Mathf.Tau * (i + 1) / segments;
+            var b0 = new Vector3(Mathf.Cos(a0), Mathf.Sin(a0), -1);
+            var b1 = new Vector3(Mathf.Cos(a1), Mathf.Sin(a1), -1);
+            foreach (var (p, n) in new[] { (Vector3.Zero, (b0 + b1) * 0.5f), (b0, b0), (b1, b1) })
+            {
+                surface.SetNormal(new Vector3(n.X, n.Y, 0.5f).Normalized());
+                surface.AddVertex(p);
+            }
+        }
+
+        return surface.Commit();
+    }
+}

@@ -1,0 +1,258 @@
+using Earth2150.Rendering;
+using Earth2150.Simulation.Units;
+using Godot;
+
+namespace Earth2150.World;
+
+/// <summary>
+/// Drives the baked MSH animation classes of a unit model from simulation state.
+/// <para>
+/// What the classes mean was worked out from the official meshes (probe <c>mshanimscan</c>/<c>mshanimfeet</c>) and the
+/// runtime notes in third_party/EarthTool/docs/MSH_FORMAT.md:
+/// <list type="bullet">
+/// <item>A (0): the engine's automatic loop: radar dishes, banners, artefacts, ship radars. Started by <see cref="MeshAnimation"/> itself.</item>
+/// <item>B (1): movement/operation. Every UCS walker carries the same 229-frame walk sheet (see <see cref="Walk"/>);
+/// aircraft declare 32/33 frames without track data (their rotor spins procedurally); factories open their doors with it.</item>
+/// <item>C (2): action. Weapons recoil on it (6..16 frames: the barrel slides back on frame 1 and returns by the last
+/// frame); builders, harvesters and minelayers work with it; construction sites (EDBB*) use it as build progress.</item>
+/// <item>D (3): transporter loading and the construction-site crane loop.</item>
+/// </list>
+/// Tracked, wheeled and hover chassis carry no tracks at all, so only walkers animate while moving; any other chassis
+/// that does have class B tracks loops them while it moves.
+/// </para>
+/// </summary>
+public sealed class UnitAnimator
+{
+    public const int ClassA = 0, ClassB = 1, ClassC = 2, ClassD = 3;
+
+    /// <summary>
+    /// Frame ranges of the UCS walker sheet (identical in UCSU4L*, UCSUBL*, UCSUHL*, UCSUML*, UCSUSL*): a grounded foot
+    /// slides backwards at a constant speed in both cycles, so playback is matched to ground speed (no foot sliding).
+    /// </summary>
+    private static class Walk
+    {
+        public const int SheetLength = 229;
+        // 0..7 first step from rest; 7..55 walk cycle (repeated 55..103); 103..107 back to rest.
+        public const int CycleStart = 7, CycleEnd = 55;
+        public const float CycleStride = 1.0f / 48f; // cells per frame (one cell per 48-frame cycle)
+        // 107..132 stepping on the spot (two 12-frame step pairs between rest poses at 108, 120, 132).
+        public const int TurnStart = 108, TurnEnd = 132;
+        // 132 rest, then a long-stride cycle 133..181 (repeated to 228) covering ~1.41 cells per 48 frames.
+        public const int LongStart = 133, LongEnd = 181;
+        public const float LongStride = 1.41f / 48f;
+    }
+
+    private enum Gait { Rest, Walk, Long, Turn, Moving }
+
+    private readonly Unit _unit;
+    private readonly Node3D _model;
+    private readonly MeshAnimation?[] _weapons;
+    private readonly bool[] _weaponResolved;
+    private MeshAnimation? _chassis;
+    private bool _resolved, _walkSheet;
+    private Gait _gait = Gait.Rest;
+    private Gait _pending = Gait.Rest;
+    private float _pendingTime;
+
+    public UnitAnimator(Unit unit, Node3D model)
+    {
+        _unit = unit;
+        _model = model;
+        _weapons = new MeshAnimation?[unit.Weapons.Count];
+        _weaponResolved = new bool[unit.Weapons.Count];
+    }
+
+    /// <summary>Body offset from the chassis' walk animation (UCS walker bob), model space.</summary>
+    public Vector3 BodyOffset => _chassis?.RootOffset ?? Vector3.Zero;
+
+    /// <summary>Per-frame update from the presented ground speed (cells/s) and yaw rate (rad/s).</summary>
+    public void Update(float dt, float speed, float yawRate)
+    {
+        Resolve();
+        if (_chassis == null || !_chassis.HasTracks(ClassB))
+            return;
+
+        var moving = speed > 0.05f;
+        var want = _walkSheet
+            ? moving ? ChooseStride(speed) : Mathf.Abs(yawRate) > 0.6f ? Gait.Turn : Gait.Rest
+            : moving ? Gait.Moving : Gait.Rest;
+
+        // Debounce: brief stops (turning before the next waypoint) should not snap the legs back to rest.
+        if (want != _gait)
+        {
+            _pendingTime = want == _pending ? _pendingTime + dt : 0f;
+            _pending = want;
+            var hold = _gait is Gait.Walk or Gait.Long && want is Gait.Rest or Gait.Turn ? 0.25f : 0.06f;
+            if (_pendingTime >= hold)
+                Switch(want, speed);
+        }
+        else
+        {
+            _pending = _gait;
+            _pendingTime = 0;
+        }
+
+        // Ground-speed matched cadence while walking.
+        if (_gait == Gait.Walk)
+            _chassis.SetRate(ClassB, Mathf.Max(speed, 0.2f) / Walk.CycleStride);
+        else if (_gait == Gait.Long)
+            _chassis.SetRate(ClassB, Mathf.Max(speed, 0.2f) / Walk.LongStride);
+    }
+
+    /// <summary>
+    /// A builder's work animation (class C) as the rules define it per builder (<c>Builder.AnimBuildObject*</c> for
+    /// construction sites, walls and bridges; <c>AnimDigNormal*</c> for levelling and trenches; <c>AnimDigLow*</c> for
+    /// tunnels): the start range once, then the work range (looped, or held when it is a single frame), and the end
+    /// range (which runs backwards, e.g. 120 → 101) when the builder stops. Brief pauses between cells don't end it.
+    /// </summary>
+    public void UpdateWork(UnitOrder work)
+    {
+        Resolve();
+        if (_chassis == null || !_chassis.HasTracks(ClassC))
+            return;
+        var want = work is UnitOrder.Build or UnitOrder.Terraform or UnitOrder.Dig ? WorkClips(work) : null;
+        var dt = (float)_chassis.GetProcessDeltaTime();
+        _workIdle = want == null ? _workIdle + dt : 0f;
+
+        switch (_workPhase)
+        {
+            case WorkPhase.Idle when want is { } clip:
+                PlayClip(clip.Start);
+                _workClip = clip;
+                _workPhase = WorkPhase.Starting;
+                break;
+            case WorkPhase.Starting when !_chassis.IsPlaying(ClassC):
+                if (_workClip.Work.From == _workClip.Work.To)
+                    _chassis.SetFrame(ClassC, _workClip.Work.From);
+                else
+                    _chassis.PlayRange(ClassC, _workClip.Work.From, _workClip.Work.To + 1, loop: true);
+                _workPhase = WorkPhase.Working;
+                break;
+            case WorkPhase.Starting or WorkPhase.Working when (want == null && _workIdle > 0.6f) || (want is { } other && other != _workClip):
+                PlayClip(_workClip.End);
+                _workPhase = WorkPhase.Ending;
+                break;
+            case WorkPhase.Ending when !_chassis.IsPlaying(ClassC):
+                _workPhase = WorkPhase.Idle;
+                break;
+        }
+    }
+
+    private enum WorkPhase { Idle, Starting, Working, Ending }
+
+    private readonly record struct FrameRange(int From, int To);
+
+    private sealed record WorkClip(FrameRange Start, FrameRange Work, FrameRange End);
+
+    private WorkPhase _workPhase;
+    private WorkClip _workClip = null!;
+    private float _workIdle;
+    private Dictionary<UnitOrder, WorkClip?>? _workClips;
+
+    private void PlayClip(FrameRange range)
+    {
+        if (range.From <= range.To)
+            _chassis!.PlayRange(ClassC, range.From, range.To + 1, loop: false);
+        else
+            _chassis!.PlayBackwards(ClassC, range.From, range.To);
+    }
+
+    /// <summary>The builder's frame ranges for a kind of work, from the rules (null when the chassis is no builder).</summary>
+    private WorkClip? WorkClips(UnitOrder work)
+    {
+        _workClips ??= [];
+        if (_workClips.TryGetValue(work, out var cached))
+            return cached;
+        WorkClip? clip = null;
+        var chassis = Core.GameAssets.Rules.Find(_unit.TypeId.Split('#')[0].Trim())?.Model as EarthTool.PAR.Models.Builder;
+        if (chassis != null)
+        {
+            clip = work switch
+            {
+                UnitOrder.Build => new WorkClip(new(chassis.AnimBuildObjectStartStart, chassis.AnimBuildObjectStartEnd),
+                    new(chassis.AnimBuildObjectWorkStart, chassis.AnimBuildObjectWorkEnd), new(chassis.AnimBuildObjectEndStart, chassis.AnimBuildObjectEndEnd)),
+                UnitOrder.Terraform => new WorkClip(new(chassis.AnimDigNormalStartStart, chassis.AnimDigNormalStartEnd),
+                    new(chassis.AnimDigNormalWorkStart, chassis.AnimDigNormalWorkEnd), new(chassis.AnimDigNormalEndStart, chassis.AnimDigNormalEndEnd)),
+                _ => new WorkClip(new(chassis.AnimDigLowStartStart, chassis.AnimDigLowStartEnd),
+                    new(chassis.AnimDigLowWorkStart, chassis.AnimDigLowWorkEnd), new(chassis.AnimDigLowEndStart, chassis.AnimDigLowEndEnd)),
+            };
+        }
+
+        return _workClips[work] = clip;
+    }
+
+    /// <summary>A weapon fired: play its class C (recoil) once from frame 0.</summary>
+    public void OnWeaponFired(int weaponIndex)
+    {
+        if (WeaponAnimation(weaponIndex) is { } animation && animation.HasTracks(ClassC))
+            animation.Play(ClassC, loop: false);
+    }
+
+    private Gait ChooseStride(float speed)
+    {
+        // Prefer the cycle whose cadence stays closest to the original 20 frames per second; hysteresis avoids flapping.
+        var walkRate = speed / Walk.CycleStride;
+        var limit = MeshAnimationData.FramesPerSecond * (_gait == Gait.Long ? 1.35f : 1.65f);
+        return walkRate <= limit ? Gait.Walk : Gait.Long;
+    }
+
+    private void Switch(Gait gait, float speed)
+    {
+        var chassis = _chassis!;
+        switch (gait)
+        {
+            case Gait.Walk:
+                chassis.PlayRange(ClassB, Walk.CycleStart, Walk.CycleEnd, loop: true, Mathf.Max(speed, 0.2f) / Walk.CycleStride, blend: 0.2f);
+                break;
+            case Gait.Long:
+                chassis.PlayRange(ClassB, Walk.LongStart, Walk.LongEnd, loop: true, Mathf.Max(speed, 0.2f) / Walk.LongStride, blend: 0.2f);
+                break;
+            case Gait.Turn:
+                chassis.PlayRange(ClassB, Walk.TurnStart, Walk.TurnEnd, loop: true, MeshAnimationData.FramesPerSecond * 1.5f, blend: 0.15f);
+                break;
+            case Gait.Moving:
+                chassis.Play(ClassB, loop: true);
+                break;
+            default:
+                chassis.Stop(ClassB, blend: 0.3f);
+                break;
+        }
+
+        _gait = gait;
+        _pending = gait;
+        _pendingTime = 0;
+    }
+
+    private void Resolve()
+    {
+        if (_resolved)
+            return;
+        _resolved = true;
+        _chassis = MeshAnimation.Of(_model);
+        if (_chassis != null)
+        {
+            _chassis.ApplyRootMotion = false; // the unit view places the body (tilt + bob)
+            _walkSheet = _chassis.Length(ClassB) == Walk.SheetLength && _chassis.HasTracks(ClassB);
+        }
+    }
+
+    /// <summary>The weapon mesh on the weapon's hard point (or its sub-weapon, matched by entity name).</summary>
+    private MeshAnimation? WeaponAnimation(int index)
+    {
+        if (index < 0 || index >= _weapons.Length)
+            return null;
+        if (_weaponResolved[index])
+            return _weapons[index];
+        _weaponResolved[index] = true;
+
+        var stats = _unit.Weapons[index].Stats;
+        if (_model.GetNodeOrNull<Node3D>($"Turret{stats.Slot + 1}") is not { } turret)
+            return null;
+
+        // UnitComposer names weapon and sub-weapon meshes after their entity; fall back to the turret's own weapon.
+        var mesh = turret.FindChildren("*", nameof(Node3D), recursive: true, owned: false).OfType<Node3D>()
+                       .FirstOrDefault(n => string.Equals(n.Name, stats.Id, StringComparison.OrdinalIgnoreCase))
+                   ?? turret.GetChildren().OfType<Node3D>().FirstOrDefault();
+        return _weapons[index] = mesh != null ? MeshAnimation.Of(mesh) : null;
+    }
+}

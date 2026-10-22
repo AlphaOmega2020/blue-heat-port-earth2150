@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Runtime for compiled EarthC scripts (*.eco). An .eco is a relocatable blob of 32-bit x86 machine code; this
+    library interprets the small instruction subset the original compiler emits and routes native calls to an
+    IScriptHost. No Godot, no third-party packages. See docs/formats/ECO.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Earth2150.Scripting</RootNamespace>
+    <!-- The interpreter runs mission and computer-player scripts every tick: JIT-optimised in Debug (editor) runs too, as
+         the simulation is (identical results). -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- only for EcoLoader (GameFileSystem / WdEntry) -->
+    <ProjectReference Include="../Earth2150.Formats/Earth2150.Formats.csproj" />
+  </ItemGroup>
+
+</Project>

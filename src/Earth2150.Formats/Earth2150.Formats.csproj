@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Engine-agnostic readers for original Earth 2150 data. No Godot dependency so it can be tested with plain .NET. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Earth2150.Formats</RootNamespace>
+    <!-- Decodes meshes and textures on the main thread the first time a model or effect is shown: JIT-optimised in Debug
+         (editor) runs too, as the simulation is (identical results, faster first-use loads). -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../third_party/EarthTool/EarthTool.MSH/EarthTool.MSH.csproj" />
+    <ProjectReference Include="../../third_party/EarthTool/EarthTool.PAR/EarthTool.PAR.csproj" />
+  </ItemGroup>
+
+</Project>
