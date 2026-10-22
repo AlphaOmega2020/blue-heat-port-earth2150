@@ -9,6 +9,25 @@ Architecture, status and every run/test command: [roadmap](docs/ROADMAP.md) · f
 
 Blue Heat Port is a fan project. It is not affiliated with or endorsed by TopWare Interactive, Reality Pump or ZUXXEZ Entertainment. Earth 2150 is a trademark of its respective owner.
 
+**Status: pre-alpha.** Playable from start to finish, but features are still being added, balance is in flux, and saves and replays only load on the build that wrote them.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/media/screenshots/main-menu.jpg" width="49%" alt="Main menu with a computer battle on a random showcase map behind it">
+  <img src="docs/media/screenshots/laser-fight.jpg" width="49%" alt="Laser tanks fighting over a ridge on Grey Valley">
+</p>
+
+<p align="center">
+  <img src="docs/media/screenshots/night-base.jpg" width="49%" alt="An ED base at night: unit lights and the glinting ore field">
+  <img src="docs/media/screenshots/weather-control.jpg" width="49%" alt="LC weather control calling down a thunderstorm">
+</p>
+
+<p align="center">
+  <img src="docs/media/screenshots/research-tree.jpg" width="49%" alt="The research tree with a queued chain">
+  <img src="docs/media/screenshots/statistics.jpg" width="49%" alt="End-of-game statistics after a skirmish">
+</p>
+
 ## Download and requirements
 
 The easiest way to get the game is the installer: download `BlueHeatPort-Setup-<version>.exe` from the [latest release](https://github.com/N2Devil/blue-heat-port-earth2150/releases/latest) and run it.
