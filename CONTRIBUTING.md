@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking at Blue Heat Port. Open work is in the [issues](https://github.com/N2Devil/blue-heat-port-earth2150/issues) (overview: [TODO.md](TODO.md)); architecture, status and every run/test command are in [docs/ROADMAP.md](docs/ROADMAP.md).
+Thanks for looking at Blue Heat Port. Open work is in the [issues](https://github.com/N2Devil/blue-heat-port-earth2150/issues) (overview: [TODO.md](TODO.md)); architecture and status are in the [roadmap](docs/ROADMAP.md), every run and test command in [docs/roadmap/running-and-qa.md](docs/roadmap/running-and-qa.md). Working with an AI coding agent: it reads [AGENTS.md](AGENTS.md) (Claude Code through [CLAUDE.md](CLAUDE.md)).
 
 ## Code rules
 
