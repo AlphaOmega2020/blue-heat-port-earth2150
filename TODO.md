@@ -62,4 +62,4 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 Mod ideas from players, with what the port needs to support them.
 
-- [#33](https://github.com/N2Devil/blue-heat-port-earth2150/issues/33) Mod idea: 1v1 hotkey battle (UCS vs ED, squads spawned by key)
+- [#33](https://github.com/N2Devil/blue-heat-port-earth2150/issues/33) Mod idea: 1v1 hotkey battle (UCS vs ED, squads spawned by key). Planned as the last item for 1.0, as a mod or a built-in option.
