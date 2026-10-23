@@ -2,6 +2,10 @@
   <img src="docs/media/header.png" alt="Blue Heat Port" width="100%">
 </p>
 
+<b>DISCLAIMER:
+- HEAVY AI/LLM USE WITH CLAUDE OPUS 5.5 <b>
+- I'm a professional software developer focused on web and game design and the port follows conventional software architecture practices
+
 C#/Godot 4.7 reimplementation of *Earth 2150: Escape from the Blue Planet*, running the original missions, campaigns and rules from their own data and scripts. **No game assets are shipped; you need your own copy of the game (GOG or Steam).**
 Playable: all 109 levels, the three campaigns in their home bases, skirmish against computer players driven by the original AI settings, saves and replays, and a LAN multiplayer prototype, with a modern camera, controls and look.
 
