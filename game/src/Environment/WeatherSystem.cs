@@ -232,6 +232,13 @@ public partial class WeatherSystem : Node3D
             _nextStrike = _gameTime + 1 + _random.NextDouble() * 2;
     }
 
+    /// <summary>Takes a front away again (the simulation's weather ended, was cleared or moved; EnvironmentController.SimWeather).</summary>
+    public void RemoveFront(WeatherFront front)
+    {
+        _fronts.Remove(front);
+        Field?.Extra.RemoveAll(e => ReferenceEquals(e.Front, front));
+    }
+
     /// <summary>A lightning strike at a Godot position with power 0..1 (script <c>Lighting</c>, storms).</summary>
     public void Strike(Vector3 at, float power, bool bolt = true)
     {
@@ -543,6 +550,8 @@ public partial class WeatherSystem : Node3D
 
     private void PlayThunder(float volume)
     {
+        if (!EnvironmentSettings.WeatherSounds)
+            return; // option "Wettergeräusche" off (the flash still shows)
         if (LayerView.IsUnderground)
             volume *= 0.3f; // muffled by the rock
         var audio = AudioService.Instance;
@@ -669,7 +678,8 @@ public partial class WeatherSystem : Node3D
             return;
         _rainLoop ??= CreateLoop(audio, "special\\rain.wav", "RainLoop");
         _windLoop ??= CreateLoop(audio, "special\\wind.wav", "WindLoop");
-        var outside = LayerView.IsUnderground ? 0f : 1f;
+        // Underground, or with the option "Wettergeräusche" off, the loops fade out.
+        var outside = LayerView.IsUnderground || !EnvironmentSettings.WeatherSounds ? 0f : 1f;
         Fade(_rainLoop, Mathf.Clamp(state.Rain * 0.9f + state.Storm * 0.2f, 0f, 1f) * outside, delta);
         var wind = Mathf.Clamp((state.Wind.Length() - 1.2f) / 5f, 0f, 1f) * 0.8f + state.Snow * 0.15f;
         Fade(_windLoop, Mathf.Clamp(wind, 0f, 1f) * outside, delta);

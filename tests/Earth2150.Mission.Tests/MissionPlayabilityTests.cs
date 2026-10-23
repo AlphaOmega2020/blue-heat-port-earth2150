@@ -235,7 +235,7 @@ public class MissionPlayabilityTests(ITestOutputHelper output)
         var moved = s.MoveTo([nearest], artefact.X, artefact.Y, reach: 0, maxTicks: 30000);
         output.WriteLine($"t={s.Runtime.MissionTime} units at {string.Join(" ", s.Mobile(s.Local).Select(u => u.Position.Cell))}, artefact {artefact}");
         Assert.True(moved);
-        s.Step(2);
+        s.Step(SimWorld.ArtefactCheckInterval + 1); // the artefact looks for a vehicle on its cell every 11 ticks
         Assert.Empty(s.Runtime.Artefacts);
         Assert.Equal(GoalState.Achieved, s.Goal(0));
         Report(s);
@@ -262,7 +262,7 @@ public class MissionPlayabilityTests(ITestOutputHelper output)
         // The artefact unlocks the next mission (position 1).
         var artefact = Assert.Single(s.Runtime.Artefacts);
         Assert.True(s.MoveTo(units.Take(1).ToList(), artefact.X, artefact.Y, reach: 0, maxTicks: 30000));
-        s.Step(2);
+        s.Step(SimWorld.ArtefactCheckInterval + 1); // the artefact looks for a vehicle on its cell every 11 ticks
         Assert.True(s.Runtime.NextMissions.GetValueOrDefault(1));
         Report(s);
     }
@@ -276,7 +276,7 @@ public class MissionPlayabilityTests(ITestOutputHelper output)
         var units = s.Mobile(s.Local);
         var artefact = Assert.Single(s.Runtime.Artefacts);
         Assert.True(s.MoveTo(units.Take(1).ToList(), artefact.X, artefact.Y, reach: 0, maxTicks: 30000));
-        s.Step(2);
+        s.Step(SimWorld.ArtefactCheckInterval + 1); // the artefact looks for a vehicle on its cell every 11 ticks
         Assert.True(s.Runtime.NextMissions.GetValueOrDefault(1), "the artefact unlocks mission position 1");
         foreach (var marker in new[] { 0, 1, 2 })
         {

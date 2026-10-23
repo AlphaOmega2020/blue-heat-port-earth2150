@@ -74,6 +74,9 @@ public partial class QaDriver : Node
                     "weather" => Weather(),
                     "assist" => Assist(),
                     "support" => Support(), // repair and supply (QaDriver.Support.cs)
+                    "escortmission" => EscortMissionScenario(), // ED 251's convoy escorted to its goal (QaDriver.EscortMission.cs)
+                    "behaviour" => BehaviourScenario(), // stances, hold position, patrol, escort, retreat, order lists, ground fire (QaDriver.Behaviour.cs)
+                    "refit" => RefitScenario(), // take-over, upgrade, building weapons (QaDriver.Refit.cs)
                     "naval" => Naval(), // shipyard, ships, sea combat (QaDriver.Naval.cs)
                     "perf" => Perf(),
                     "victory" => GameEnd(victory: true),
@@ -84,6 +87,18 @@ public partial class QaDriver : Node
                     "camera" => CameraScenario(), // WASD + Shift, zoom limit, fog off (QaDriver.Camera.cs)
                     "compass" => CompassScenario(), // the compass against the camera's view (QaDriver.Compass.cs)
                     "messages" => MessagesScenario(), // the message history (QaDriver.Messages.cs)
+                    "clock" => ClockScenario(), // speed, pause, autosave, select visible, follow, music (QaDriver.Clock.cs)
+                    "resources" => ResourcesScenario(), // ore glints, minimap marks, mine catchment (QaDriver.Resources.cs)
+                    "artefacts" => ArtefactsScenario(), // a level's bonus artefact picked up (QaDriver.Artefacts.cs)
+                    "mines" => MinesScenario(), // experience from kills, a banner, a mine line laid and set off (QaDriver.Mines.cs)
+                    "stealth" => StealthScenario(), // teleporters connected and used, a shadow generator hiding a unit until a screamer comes (QaDriver.Stealth.cs)
+                    "economy" => EconomyScenario(), // add-ons, production loop, self-destruction, cancelled sites (QaDriver.Economy.cs)
+                    "superweapons" => SuperWeaponsScenario(), // silos, plasma cannons, weather control, SDI (QaDriver.SuperWeapons.cs)
+                    "supermissions" => SuperMissionsScenario(), // !262, !354, !144 with their super weapons (QaDriver.SuperMissions.cs)
+                    "statistics" => StatisticsScenario(), // an AI skirmish won, then its statistics (QaDriver.Statistics.cs)
+                    "debrief-stats" => DebriefStatisticsScenario(), // a debriefing's „Statistik …“ (QaDriver.Statistics.cs)
+                    "panels" => PanelsScenario(), // the research window and the interface tabs (QaDriver.Panels.cs)
+                    "diplomacy" => DiplomacyScenario(), // offers, a computer player's answers, gifts, neutral, the offer card (QaDriver.Diplomacy.cs)
                     _ => Unknown(scenario),
                 });
             }
@@ -298,7 +313,7 @@ public partial class QaDriver : Node
             Check("enemy for the attack test", false, $"owner {enemyOwner}, type {enemyType}");
         }
 
-        // Attack-move with X, then H halts.
+        // Attack-move with X, then H holds the position (the original's "Feste Position": stop and stay).
         _selection.Select(spawned.Where(id => _world.Find(id) is { IsAlive: true }));
         await Frames(3);
         _orders.Clear();
@@ -309,9 +324,10 @@ public partial class QaDriver : Node
         await Click(CellScreen(tx, ty));
         await Frames(3);
         Check("attack-move order", _orders.OfType<AttackMoveCommand>().Any() && first.AttackMoving, $"{OrderNames()}, attack-moving {first.AttackMoving}");
-        Key(InputBindings.PrimaryKey(KeyActions.Halt));
+        Key(InputBindings.PrimaryKey(KeyActions.HoldPosition));
         await Frames(3);
-        Check("H halts", _orders.OfType<StopCommand>().Any() && !first.AttackMoving, OrderNames());
+        Check("H holds the position", _orders.OfType<HoldPositionCommand>().Any() && !first.AttackMoving, OrderNames());
+        _world.Issue(new SetStanceCommand(_player, spawned, Simulation.Units.StanceKind.Movement, (int)Simulation.Units.MovementMode.FollowEnemy));
 
         // Space jumps to the last alert (enemy sighted / under attack) after the fight above.
         if (Find<Audio.VoicePresenter>(GetTree().CurrentScene) is { LastAlertPosition: { } alert })
@@ -991,6 +1007,7 @@ public partial class QaDriver : Node
         Check(victory ? "victory overlay" : "defeat overlay", shown && title.Contains(victory ? "SIEG" : "NIEDERLAGE"), title);
         await Frames(90);
         await Shot(victory ? "victory" : "defeat");
+        await StatisticsAfterEnd(victory); // the statistics window follows (QaDriver.Statistics.cs)
     }
 
     /// <summary>

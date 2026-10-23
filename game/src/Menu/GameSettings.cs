@@ -86,6 +86,29 @@ public static class GameSettings
     public static bool PlayIntro { get; set; } = true;
     /// <summary>The first-start question "convert the music and videos now?" was answered (MediaPrompt). "Standardwerte" keeps it.</summary>
     public static bool MediaPromptDone { get; set; }
+    /// <summary>Subtitles under the films (Audio.CutscenePlayer; the original's "Untertitel"). Applies live.</summary>
+    public static bool Subtitles { get; set; } = true;
+    /// <summary>Rain, wind and thunder (Atmosphere.WeatherSystem; the original's "Wettergeräusche"). Applies live.</summary>
+    public static bool WeatherSounds { get; set; } = true;
+
+    // ---- game (World.GameClock, Persistence.GameSession autosave)
+    /// <summary>
+    /// The speed a single-player game starts at, as the original's <c>gamerate</c>: ticks per real second, 5..50 in steps
+    /// of 5, 20 = 100 % (World.GameSpeed). The speed keys change the running game only. Applies live in a game.
+    /// </summary>
+    public static int GameSpeed { get; set; } = World.GameSpeed.DefaultRate;
+    /// <summary>The speed keys show a message ("Spielgeschwindigkeit erhöht"; the original's interface.ShowSetSpeedTextInSingle, on).</summary>
+    public static bool ShowSpeedMessages { get; set; } = true;
+    /// <summary>The game pauses while the unit designer is open (the original's "Pause im Konstruktionsfenster").</summary>
+    public static bool PauseInDesigner { get; set; }
+    /// <summary>The game pauses while a research centre's topics are shown (the original's "Pause im Forschungsfenster").</summary>
+    public static bool PauseInResearch { get; set; }
+    /// <summary>
+    /// Autosave interval in minutes of playing time, 0 = off (the original's Game.UseAutoSave / Game.AutoSaveTime: on,
+    /// every 5 minutes). Single player only, never under --no-save (Persistence.GameSession.Autosave).
+    /// </summary>
+    public static int AutosaveMinutes { get; set; } = DefaultAutosaveMinutes;
+    public const int DefaultAutosaveMinutes = 5;
 
     /// <summary>Folder of the original game the player chose (empty: auto-detect). "Standardwerte" leaves it alone.</summary>
     public static string GameDirectory { get; set; } = "";
@@ -106,6 +129,11 @@ public static class GameSettings
     public static bool Outskirts { get; set; } = true;
     /// <summary>Light barrier along the playable area's edge (World.MapBoundary; only with the outskirts). Applies live.</summary>
     public static bool MapBoundary { get; set; } = true;
+    /// <summary>
+    /// The original's ore glints on the ground and its ore marks on the minimap (World.OreDeposits; default on like the
+    /// original's Graph.Resources). Applies live.
+    /// </summary>
+    public static bool OreDeposits { get; set; } = true;
     /// <summary>Modern water shader (World.WaterStyle; off: the default water). Applies live.</summary>
     public static bool NewWater { get; set; }
     /// <summary>Fog of war presentation (World.FogOfWar): Original mist or Modern darkening. Applies live.</summary>
@@ -120,9 +148,17 @@ public static class GameSettings
     /// game, its saves and replays keep theirs (the campaign state records it). Test argument <c>--transport=original|auto</c>.
     /// </summary>
     public static Simulation.TransportMode TransportMode { get; set; } = Simulation.TransportMode.Original;
+    /// <summary>
+    /// The original's military unit limit (Simulation.SimWorld.OriginalUnitLimit: a credit budget per player that the
+    /// missions set). Off (default): no limit on armies. Applies to games started afterwards; a game, its saves and
+    /// replays keep the setting they started with, network games the host's.
+    /// </summary>
+    public static bool OriginalUnitLimit { get; set; }
 
     // ---- controls / interface
     public static bool EdgeScroll { get; set; } = true;
+    /// <summary>Keeps the mouse inside the game window during a game (Camera.RtsCamera.ConfineMouse), so edge scrolling also works in a window.</summary>
+    public static bool ConfineMouse { get; set; } = true;
     /// <summary>Multiplier on the camera's pan speed (keyboard and edge scrolling), 0.25..3.</summary>
     public static float ScrollSpeed { get; set; } = 1f;
     /// <summary>How far the camera may zoom out (up to <see cref="RtsCamera.FarthestZoom"/>, the default).</summary>
@@ -155,6 +191,11 @@ public static class GameSettings
     public static bool Ssao { get; set; } = true;
     /// <summary>3D render resolution relative to the window, 0.5..1 (FSR upscaling below 1).</summary>
     public static float RenderScale { get; set; } = 1f;
+    /// <summary>
+    /// Gamma of the game world's picture, 0.5..2 (1 = unchanged; above 1 brighter), the original's "Gamma-Korrektur".
+    /// Applied as the environment's colour correction (<see cref="ApplyTo"/>), so the HUD and menus keep their colours.
+    /// </summary>
+    public static float Gamma { get; set; } = 1f;
     public static AntiAliasingMode AntiAliasing { get; set; } = AntiAliasingMode.Msaa4xSmaa;
     /// <summary>Terrain detail, material maps derived from the original textures, water; and texture anisotropy.</summary>
     public static TextureQuality TextureQuality { get; set; } = TextureQuality.High;
@@ -209,8 +250,15 @@ public static class GameSettings
         AdvisorMessages = Get(config, "audio", "advisor", AdvisorMessages);
         PlayIntro = Get(config, "audio", "intro", PlayIntro);
         MediaPromptDone = Get(config, "audio", "media_prompt_done", MediaPromptDone);
+        Subtitles = Get(config, "audio", "subtitles", Subtitles);
+        WeatherSounds = Get(config, "audio", "weather_sounds", WeatherSounds);
 
         GameDirectory = Get(config, "game", "dir", GameDirectory);
+        GameSpeed = Get(config, "game", "speed", GameSpeed);
+        ShowSpeedMessages = Get(config, "interface", "speed_messages", ShowSpeedMessages);
+        PauseInDesigner = Get(config, "game", "pause_in_designer", PauseInDesigner);
+        PauseInResearch = Get(config, "game", "pause_in_research", PauseInResearch);
+        AutosaveMinutes = Get(config, "game", "autosave_minutes", AutosaveMinutes);
 
         DayNightCycle = Get(config, "world", "day_night", DayNightCycle);
         DayLengthMinutes = Get(config, "world", "day_length", DayLengthMinutes);
@@ -222,13 +270,16 @@ public static class GameSettings
         UnitLights = Get(config, "world", "unit_lights", UnitLights);
         Outskirts = Get(config, "world", "outskirts", Outskirts);
         MapBoundary = Get(config, "world", "map_boundary", MapBoundary);
+        OreDeposits = Get(config, "world", "ore_deposits", OreDeposits);
         NewWater = Get(config, "world", "new_water", NewWater);
         FogStyle = Enum.TryParse<World.FogOfWarStyle>(Get(config, "world", "fog_style", FogStyle.ToString()), true, out var fogStyle) ? fogStyle : FogStyle;
         FogOfWarOff = Get(config, "world", "fog_off", FogOfWarOff);
         FogOfWarKeepMinimap = Get(config, "world", "fog_off_minimap", FogOfWarKeepMinimap);
         TransportMode = Enum.TryParse<Simulation.TransportMode>(Get(config, "world", "transport_mode", TransportMode.ToString()), true, out var transport) ? transport : TransportMode;
+        OriginalUnitLimit = Get(config, "world", "original_unit_limit", OriginalUnitLimit);
 
         EdgeScroll = Get(config, "controls", "edge_scroll", EdgeScroll);
+        ConfineMouse = Get(config, "controls", "confine_mouse", ConfineMouse);
         ScrollSpeed = Get(config, "controls", "scroll_speed", ScrollSpeed);
         CameraMaxDistance = Get(config, "controls", "camera_max_distance", CameraMaxDistance);
         InvertWheelZoom = Get(config, "controls", "invert_wheel_zoom", InvertWheelZoom);
@@ -247,6 +298,7 @@ public static class GameSettings
         Shadows = Enum.TryParse<ShadowQuality>(Get(config, "graphics", "shadows", Shadows.ToString()), true, out var shadows) ? shadows : Shadows;
         Ssao = Get(config, "graphics", "ssao", Ssao);
         RenderScale = Get(config, "graphics", "render_scale", RenderScale);
+        Gamma = Get(config, "graphics", "gamma", Gamma);
         AntiAliasing = Enum.TryParse<AntiAliasingMode>(Get(config, "graphics", "anti_aliasing", AntiAliasing.ToString()), true, out var aa) ? aa : AntiAliasing;
         TextureQuality = Enum.TryParse<TextureQuality>(Get(config, "graphics", "texture_quality", TextureQuality.ToString()), true, out var quality) ? quality : TextureQuality;
         // The method, else the older on/off switch (true was Real-ESRGAN: a finished conversion stays in use).
@@ -303,6 +355,13 @@ public static class GameSettings
         config.SetValue("audio", "advisor", AdvisorMessages);
         config.SetValue("audio", "intro", PlayIntro);
         config.SetValue("audio", "media_prompt_done", MediaPromptDone);
+        config.SetValue("audio", "subtitles", Subtitles);
+        config.SetValue("audio", "weather_sounds", WeatherSounds);
+        config.SetValue("game", "speed", GameSpeed);
+        config.SetValue("game", "pause_in_designer", PauseInDesigner);
+        config.SetValue("game", "pause_in_research", PauseInResearch);
+        config.SetValue("game", "autosave_minutes", AutosaveMinutes);
+        config.SetValue("interface", "speed_messages", ShowSpeedMessages);
         config.SetValue("world", "day_night", DayNightCycle);
         config.SetValue("world", "day_length", DayLengthMinutes);
         config.SetValue("world", "random_weather", RandomWeather);
@@ -313,12 +372,15 @@ public static class GameSettings
         config.SetValue("world", "unit_lights", UnitLights);
         config.SetValue("world", "outskirts", Outskirts);
         config.SetValue("world", "map_boundary", MapBoundary);
+        config.SetValue("world", "ore_deposits", OreDeposits);
         config.SetValue("world", "new_water", NewWater);
         config.SetValue("world", "fog_style", FogStyle.ToString());
         config.SetValue("world", "fog_off", FogOfWarOff);
         config.SetValue("world", "fog_off_minimap", FogOfWarKeepMinimap);
         config.SetValue("world", "transport_mode", TransportMode.ToString().ToLowerInvariant());
+        config.SetValue("world", "original_unit_limit", OriginalUnitLimit);
         config.SetValue("controls", "edge_scroll", EdgeScroll);
+        config.SetValue("controls", "confine_mouse", ConfineMouse);
         config.SetValue("controls", "scroll_speed", ScrollSpeed);
         config.SetValue("controls", "camera_max_distance", CameraMaxDistance);
         config.SetValue("controls", "invert_wheel_zoom", InvertWheelZoom);
@@ -335,6 +397,7 @@ public static class GameSettings
         config.SetValue("graphics", "shadows", Shadows.ToString());
         config.SetValue("graphics", "ssao", Ssao);
         config.SetValue("graphics", "render_scale", RenderScale);
+        config.SetValue("graphics", "gamma", Gamma);
         config.SetValue("graphics", "anti_aliasing", AntiAliasing.ToString());
         config.SetValue("graphics", "texture_quality", TextureQuality.ToString());
         config.SetValue("graphics", "upscale_method", Rendering.UpscaleTools.Key(UpscaleMethod));
@@ -359,6 +422,13 @@ public static class GameSettings
         UnitVoices = true;
         AdvisorMessages = true;
         PlayIntro = true;
+        Subtitles = true;
+        WeatherSounds = true;
+        GameSpeed = World.GameSpeed.DefaultRate;
+        ShowSpeedMessages = true;
+        PauseInDesigner = false;
+        PauseInResearch = false;
+        AutosaveMinutes = DefaultAutosaveMinutes;
         DayNightCycle = true;
         DayLengthMinutes = 24f;
         RandomWeather = true;
@@ -369,12 +439,15 @@ public static class GameSettings
         UnitLights = true;
         Outskirts = true;
         MapBoundary = true;
+        OreDeposits = true;
         NewWater = false;
         FogStyle = World.FogOfWarStyle.Original;
         FogOfWarOff = false;
         FogOfWarKeepMinimap = false;
         TransportMode = Simulation.TransportMode.Original;
+        OriginalUnitLimit = false;
         EdgeScroll = true;
+        ConfineMouse = true;
         ScrollSpeed = 1f;
         CameraMaxDistance = RtsCamera.FarthestZoom;
         InvertWheelZoom = false;
@@ -385,6 +458,7 @@ public static class GameSettings
         Shadows = ShadowQuality.High;
         Ssao = true;
         RenderScale = 1f;
+        Gamma = 1f;
         AntiAliasing = AntiAliasingMode.Msaa4xSmaa;
         TextureQuality = TextureQuality.High;
         UpscaleMethod = Rendering.UpscaleMethod.Off;
@@ -469,6 +543,7 @@ public static class GameSettings
         Atmosphere.EnvironmentSettings.StartHour = Mathf.IsEqualApprox(DayLengthMinutes, OriginalDayMinutes) ? 9f : 10f;
         Atmosphere.EnvironmentSettings.RandomWeather = RandomWeather;
         Atmosphere.EnvironmentSettings.WeatherParticles = WeatherParticles;
+        Atmosphere.EnvironmentSettings.WeatherSounds = WeatherSounds;
         Atmosphere.EnvironmentSettings.WeatherSystems = WeatherSystems;
         Atmosphere.EnvironmentSettings.Clouds = Clouds;
         Atmosphere.EnvironmentSettings.GroundFog = GroundFog;
@@ -585,12 +660,18 @@ public static class GameSettings
                 if (!environment.HasMeta(OriginalSsaoMeta))
                     environment.SetMeta(OriginalSsaoMeta, environment.SsaoEnabled);
                 environment.SsaoEnabled = Ssao && environment.GetMeta(OriginalSsaoMeta).AsBool();
+                // "Gamma-Korrektur": a per-channel lookup v → v^(1/gamma) on the graded picture (none at 1).
+                var lut = GammaLut();
+                if (lut != null)
+                    environment.AdjustmentEnabled = true;
+                environment.AdjustmentColorCorrection = lut;
                 break;
             case RtsCamera camera:
                 if (!camera.HasMeta(BasePanSpeedMeta))
                     camera.SetMeta(BasePanSpeedMeta, camera.PanSpeed);
                 camera.PanSpeed = (float)camera.GetMeta(BasePanSpeedMeta).AsDouble() * ScrollSpeed;
                 camera.EdgeScrolling = EdgeScroll;
+                camera.ConfineMouse = ConfineMouse;
                 camera.ZoomOutLimit = CameraMaxDistance;
                 break;
         }
@@ -608,6 +689,37 @@ public static class GameSettings
         UiScale = Mathf.Clamp(UiScale, 0.75f, 1.5f);
         RenderScale = Mathf.Clamp(RenderScale, 0.5f, 1f);
         Resolution = new Vector2I(Math.Clamp(Resolution.X, 640, 7680), Math.Clamp(Resolution.Y, 480, 4320));
+        Gamma = Mathf.Clamp(Gamma, MinGamma, MaxGamma);
+        GameSpeed = World.GameSpeed.Clamp(GameSpeed);
+        AutosaveMinutes = Math.Clamp(AutosaveMinutes, 0, 120);
+    }
+
+    public const float MinGamma = 0.5f, MaxGamma = 2f;
+    private static GradientTexture1D? _gammaLut;
+    private static float _gammaLutFor = float.NaN;
+
+    /// <summary>The colour-correction lookup of <see cref="Gamma"/> (null at 1: the picture unchanged).</summary>
+    private static GradientTexture1D? GammaLut()
+    {
+        if (Mathf.IsEqualApprox(Gamma, 1f))
+            return null;
+        if (_gammaLut != null && Mathf.IsEqualApprox(_gammaLutFor, Gamma))
+            return _gammaLut;
+        const int points = 48;
+        var offsets = new float[points];
+        var colors = new Color[points];
+        for (var i = 0; i < points; i++)
+        {
+            // Denser near black, where the curve bends most.
+            var x = Mathf.Pow(i / (points - 1f), 2f);
+            var y = Mathf.Pow(x, 1f / Gamma);
+            offsets[i] = x;
+            colors[i] = new Color(y, y, y);
+        }
+
+        _gammaLut = new GradientTexture1D { Gradient = new Gradient { Offsets = offsets, Colors = colors }, Width = 256 };
+        _gammaLutFor = Gamma;
+        return _gammaLut;
     }
 
     private static float Get(ConfigFile config, string section, string key, float fallback) =>

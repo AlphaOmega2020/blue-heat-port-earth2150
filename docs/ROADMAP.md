@@ -76,8 +76,8 @@ Already working in the Godot project:
   - ships float on the water (`UnitMotion`), fight ships, hover units and anything on the shore within range (a player's right click on a tank on the beach shells it from the nearest water), and turn their hull when their guns have limited traverse (e.g. ±135° on the ED patrol boat) and the target is behind them;
   - units no longer chase what they cannot reach: an idle ship does not set off after a tank inland, an idle tank not after a ship offshore (they used to stop at the shore out of range and hold fire on everything else); they still shoot when it comes into range. Ships close in on buildings only when these stand at the water's edge;
   - QA scenario `naval` and 4 simulation tests (`NavalTests`: placement rule, shipyard-only production and the dock exit, shallow water and bridges, shore bombardment without chasing inland, guns brought to bear).
-- Research in the sim: the original tree (225 topics; skirmish or campaign costs and times), a queue, powered research centres, and requirements enforced on production and construction. Game-mode gates are never researchable. Missions can grant or disable topics.
-- Victory and defeat in the sim (last player standing, `PlayerDefeated`/`PlayerWon`), with an end-of-game overlay.
+- Research in the sim: the original tree (225 topics; skirmish or campaign costs and times), a queue with the original's chains, pauses and cancelling, powered research centres (up to three speed it up), and requirements enforced on production and construction. Game-mode gates are never researchable. Missions can grant or disable topics. The research window and the interface tabs: see [Research window and interface tabs](#research-window-and-interface-tabs).
+- Victory and defeat in the sim (last player standing, `PlayerDefeated`/`PlayerWon`), with an end-of-game overlay, followed by the original's statistics window (see [End-of-game statistics](#end-of-game-statistics)).
 - Unit animation from the original MSH tracks:
   - walker legs matched to ground speed, weapon recoil and drums, and class-A loops (radars, flags, banners);
   - aircraft altitude and banking, hover and ship floating on water, terrain tilt.
@@ -102,20 +102,20 @@ Already working in the Godot project:
   - carried between missions: the local player's research, research and building permissions (seeded from the home base script), script data (evacuation target, shared flags), mission time and the evacuation money (`GetMoneySentToOrbit`);
   - the campaign as in the original: it starts in its home base and lives there; the HUD's Earth (globe) chooses each mission, which loads next to the running base, and after the debriefing the player is back in the base (see [Two-world campaign](#two-world-campaign), "The campaign between missions"). The base simply goes on across these switches: it is carried exactly with every order in progress (builders, factories, research, harvesters, units on the move, the transporter), its own clock, the time of day and the campaign's game time; the seconds behind the debriefing and a window closed in the base are kept too;
   - campaign page, the campaign's entry point: progress per faction, mission states (erfüllt, gescheitert, verfügbar, später, gesperrt) as information, campaign status with the evacuation bar, "Kampagne starten" / "Fortsetzen" (into the home base), free play, new campaign with difficulty;
-  - debriefing after every campaign mission: goals, statistics (units built/lost/destroyed, buildings, research, credits, time), newly available missions, back to the home base, retry or accept a defeat, outro;
+  - debriefing after every campaign mission: goals, statistics (units built/lost/destroyed, buildings, research, credits, time, the score) with „Statistik …“ opening the original's statistics window over it (every player of the mission, all five tabs, see [End-of-game statistics](#end-of-game-statistics)), newly available missions, back to the home base, retry or accept a defeat, outro;
   - campaign intro, chapter, mission and outro videos play when converted (skipped otherwise);
   - all three campaigns play through to their victory outro in tests (15 campaign tests); `--mission-end=won|lost[@S]` and `--debrief-auto=ACTION[@FRAMES]` drive hidden test runs;
   - the home base runs for the whole campaign: on its own between missions and as a second world next to every campaign mission (see [Two-world campaign](#two-world-campaign)): its base script, mining, research, transporters between the worlds and the space port's launches to orbit. Only without it (direct `--level` starts) does the stand-in remain that mission money counts as launched to orbit. The base script's verdict (evacuation paid, deadline, the LC hero) ends the campaign at once between missions and at the end of a mission during one; when no mission is left, the campaign is won if a mission of the final chapter was accomplished.
 - Every campaign mission can be won (audit and table in [ECO.md](formats/ECO.md#mission-playability)). Of the 76 missions, 21 could not be won before; now:
   - home-base delivery (direct `--level` starts only; campaign missions fly units in from the running base): a mission that starts with an empty landing zone gets the home base level's starting units at the zone, one without a builder gets a builder (UCS, ED), and an LC landing zone orders buildings (also in campaign play);
   - the LC hero (script unit 0) lands with them in the 11 missions that ask for him and is flown home from a landing zone while "Fang muß zurück zur Hauptbasis" is open (direct starts; in campaign play he flies by transporter);
-  - artefacts are shown with their original meshes (`NEALOC`, `NEAALIEN1`) on their layer, glow, and vanish when a unit of the player takes them; computer units no longer take them;
+  - artefacts are shown with their original meshes (`NEALOC`, `NEAALIEN1`) on their layer, glow, and vanish when taken. Since 2026-10-22 they are the simulation's (see the bonus artefacts below): any player's vehicle on the cell asks the script's Artefact event, which takes it only for the right player, as in the original;
   - `GetAttacker` answers from the sim's attacker tracking (ED 253, 261), `SetAlly` is mutual (ED 264, LC 312, 323, 341), and `!244` starts with the UCS units in the tunnels neutral (`MissionRuntime.Fixups.cs`);
   - in-mission videos play over the paused game when converted and are skipped otherwise;
   - `MissionPlayabilityTests` (14 tests) play the first two missions of each campaign and the fixed ones through their goals headless, check that every underground artefact is reachable, and print the per-mission audit; debug `--mission-camera=off` keeps `--camera` for captures.
 - Sim support for scripts:
   - diplomacy-aware combat and attacker tracking;
-  - building permissions and military unit limits;
+  - building permissions and the military unit limit (a credit budget; it binds only with the option „Einheitenlimit wie im Original“, see [Economy and production](#economy-and-production));
   - economy calibrated to the mission data (12.5 CR per ore unit).
   - 42 mission tests pass.
 - Script runtime (`src/Earth2150.Scripting`): a C# interpreter for the ECO x86 subset. All 279 original scripts run fault-free against a stub host; 72 tests.
@@ -151,8 +151,8 @@ Already working in the Godot project:
     Tooltips explain each number. Option "Uhrzeit anzeigen" (Optionen › Steuerung & Oberfläche, `[interface] clock`, default on, applies live); test argument `--clock=on|off`.
 - Menus (`game/src/Menu`, `scenes/Menu.tscn`). A plain start opens the main menu, which shows a battle on a random showcase map behind it (or the plain level fly-over). The pages are:
   - campaign: three factions with their progress and campaign videos, missions by chapter with their state, map preview, goals, briefing and campaign status; "Kampagne starten" / "Fortsetzen" enters the home base, where the campaign runs;
-  - skirmish setup, per start position: human, computer (Leicht/Mittel/Schwer) or open, plus faction, colour and team; starting credits are chosen once for the game;
-  - options: audio, camera (edge scrolling, scroll speed, "Maximaler Zoom": how far the camera may zoom out, 19-100 % of the 320-cell maximum, `[controls] camera_max_distance`, `RtsCamera.ZoomOutLimit`; the tilt over the zoom range stays the same), UI scale, health bars, display, shadows, SSAO, render scale, anti-aliasing, texture quality, the menu's background battle and texture upscaling with waifu2x, Real-ESRGAN or RealSR (download, conversion, a choice that switches live; see the visual remaster), key bindings ("Tastenbelegung", see below), plus the music/video conversion;
+  - skirmish setup, per start position: human, computer (Leicht/Mittel/Schwer) or open, plus faction, colour and team; the game type and its options for the game (see Game types below; the port's own starting credits only when the archives have no game types);
+  - options: audio, camera (edge scrolling; "Mauszeiger im Fenster halten", default on, `[controls] confine_mouse`: during a game the mouse is confined to the game window while it has focus, so edge scrolling also works in a window, beside a second monitor and in the editor's embedded game view, never in capture or QA runs; scroll speed, "Maximaler Zoom": how far the camera may zoom out, 19-100 % of the 320-cell maximum, `[controls] camera_max_distance`, `RtsCamera.ZoomOutLimit`; the tilt over the zoom range stays the same), UI scale, health bars, display, shadows, SSAO, render scale, anti-aliasing, texture quality, the menu's background battle and texture upscaling with waifu2x, Real-ESRGAN or RealSR (download, conversion, a choice that switches live; see the visual remaster), key bindings ("Tastenbelegung", see below), plus the music/video conversion;
   - an in-game pause menu on Esc.
 
   The background battle (attract mode; `Menu/MenuBattle`, `MenuDirector`, `MenuBackground`; option "Gefecht im Hintergrund" in Einstellungen › Grafik, `[graphics] menu_battle`, default on, applies at once; `--menu-battle=off|on|sync`):
@@ -169,6 +169,46 @@ Already working in the Godot project:
   - a slot playing another faction than the map placed gets that faction's starting base (`StartingKit`);
   - colours, team alliances and credits follow the setup;
   - allies win together.
+
+  Game types (2026-10-22; evidence and details in [ECO.md](formats/ECO.md#game-types-skirmish-and-multiplayer)): the
+  original runs every skirmish and multiplayer game through a game-type script, and so does the remake:
+  - the skirmish setup lists `Scripts\Gametypes\Single\*.eco` (Kill'em all, Gebäude zerstören, Uncle Sam), the
+    network lobby `Scripts\Gametypes\*.eco` (also MoneyMoneyMoney, Capture the Flag, Arena), with the install's names;
+    the default is Kill'em all [assumption: the original's first selection was not read];
+  - each Combo command of the script is a choice in the setup, labelled with the script's translate ids (the port's own
+    words when the UI language differs, translated in the four tables), its defaults from the script's Initialize
+    command and every change read back from the script (MoneyMoneyMoney's two money choices adjust each other); the
+    lobby's host sets them, guests see them. Code: `Mission.GameType`/`GameTypeCatalog`, `Menu/GameTypeSetup`;
+  - the setup text carries `type=` and `opts=`, so saves, replays and the network start message have them; specs
+    without a type run without one as before (test specs, older saves);
+  - at the start: the script's Initialize, Combo1..6 and the RemoveUnits/RemoveResources events (the loader drops the
+    level's player units and buildings or its ore), then its states and timers; `ResourcesPerContainer` (ore per
+    container 16/8/4/2: a container takes 40 × n / 8 of the port's ore and pays the same credits),
+    `SetTimeDivider`/`SetPriceDivider` (research time and price) apply exactly as the executable does;
+  - Victory/Defeat count per player for every player (`SimWorld.DeclareOutcome`: PlayerWon/PlayerDefeated, the skirmish
+    banner for the local player); the script keeps running for everyone, also in network games. GetPlayer answers only
+    for the game's players, IsAlive is the original's alive flag, GetRace/CreateDefaultUnit follow the chosen race,
+    GetNumberOfBuildings leaves out walls and bridges (passive objects in the original);
+  - the unit-limit choices set the original's credit budget, which binds only with "Einheitenlimit wie im Original"
+    (default off);
+  - computer players run their `AIPlayers` scripts as in a plain skirmish;
+  - AI-vs-AI runs on Summer Bay (`AiSkirmish.tscn --skirmish=…;type=…`, which prints `GAMETYPE … RESULT`): Kill'em
+    all ended at 15:45 (Expert ED over Normal UCS), Gebäude zerstören (power plants) at 8:35, MoneyMoneyMoney at 2:25
+    (25 000 CR), Arena at its 15-minute limit (best score), Capture the Flag at 14:45, Uncle Sam (1000 CR every 5
+    minutes) at 67:30 (Normal LC over Expert ED; with 10 000 CR a minute the loser rebuilt for 75 minutes); a network
+    self-test (two processes) with Arena kept equal hashes (180 checks), the replay self-test with Kill'em all passes;
+  - not done: Arena's `CreateUnitEx` shield argument (no shield fitted).
+
+  Bonus artefacts (2026-10-22; [ECO.md](formats/ECO.md#artefacts)): the levels' `NEAAMMO` (346), `NEAENERGY` (137),
+  `NEAMAXHP` (88), `NEAGIVEMONEY` (58), `NEAGIVESHIELD` (34) and `NEASHOWMAP0/1` (11) are simulated
+  (`SimWorld.Artefacts`) instead of scenery: every 11 ticks an artefact looks for a unit on its cell (any player's
+  vehicle, or a building standing there; aircraft in flight not), applies its `ArtifactMask` with `ArtifactParam`
+  (ammunition, energy weapons and shield, full repair, 10 000 credits, a shield generator, the surface or tunnel map)
+  and is taken only when that changed something; it comes back after RespawnTime / 4 ticks (75 s for ammunition and
+  energy, 6:15 for repair), never with RespawnTime -1. Mission artefacts go to the script's Artefact event as
+  before. The advisor says "Artefakt entdeckt"/"aufgenommen" (ArtifactLocated/Recovered, the original's messages
+  0x11/0x12) with a HUD line; the model shows its own animation and flashes away. Deterministic, part of the state
+  hash. Not modelled: a minelayer's mines from the ammunition artefact.
 - Texts and languages: the port's own texts are German ("Sie", the original's terms first; glossary and rules in
   [STYLE.md](STYLE.md)); texts of the original come from the install's language.lan through `MenuText.T(id, fallback)`.
   Other editions (English, French, Polish, ...): ids instead of words, fallbacks, code page detection (1250/1251), font
@@ -218,8 +258,17 @@ Already working in the Godot project:
   - options → "Tastenbelegung" (`Menu/KeyBindingsPage`): grouped Kamera, Auswahl & Befehle, Bauen, Ansicht, System, with two fields per action. Click a field, press a key (Esc cancels, right click clears). A key already in use asks "Tauschen" (the other action gets the old key), "Dort entfernen" or "Abbrechen"; leftover clashes are shown in red. ↺ resets one action, "Alle zurücksetzen" all of them. The fixed mouse controls are listed for reference;
   - the HUD rebuilds on a change, so the command card's corner letters, tray tiles, tooltips, the mode hints, the tunnel button, the replay bar and the F1 help always show the current keys;
   - saved in the settings file's `[keys]` section, only actions that differ from their defaults (`cmd_stop=PackedStringArray("X", "")`; a plain `"K, Ctrl+J"` string also works); unknown or invalid entries are skipped with a warning; nothing is written under `--no-save`;
-  - defaults (US key position, German label in brackets): camera W A S D / arrows, Q E rotate, R F tilt, Bild↑ Bild↓ and Num +/- zoom, Pos1 / Rücktaste reset, Shift fast; groups 1-9, halt H, stop Z [Y], attack X, harvest C, rally V; build menu B, wall `,`, bridge `.`, terraform `;` [Ö], rotate R, designer G, next tab Tab, tray T Y [Z] I O P J K L N M; tunnel view U, last alert Space, messages and alerts F7 (the original had no such key), help F1, home base / mission area `` ` `` [^] or F8 (the original used Q, which turns the camera here; its description says so); quick save F5, quick load F9, replay pause P, faster `]` or `=` [+ or ´], slower `/` or `-` [- or ß]. Changed from the hard-coded keys: keyboard zoom lost `=`/`-` (´/ß on German keyboards) to the replay speed, and the replay speed keys moved off Num +/- (which also zoomed the camera), so German keyboards now use + and -;
+  - defaults (US key position, German label in brackets): camera W A S D / arrows, Q E rotate, R F tilt, Bild↑ Bild↓ and Num +/- zoom, Pos1 / Rücktaste reset, Shift fast, follow camera Ende, camera to the selection Num 0; groups 1-9 and 0 (group 10), select visible F10, military F11, ground `/` [-], air F12, civil `'` [Ä], halt H, stop Z [Y], attack X, harvest C, rally V; build menu B, wall `,`, bridge `.`, terraform `;` [Ö], rotate R, designer G, next tab Tab, tray T Y [Z] I O P J K L N M, research window Strg+F2; tunnel view U, last alert Space, interface tabs Alt+Z [Alt+Y] / Alt+B / Alt+X / Alt+V and Num 7, messages and alerts F7 (the original had no such key), help F1, home base / mission area `` ` `` [^] or F8 (the original used Q, which turns the camera here; its description says so); quick save F5, quick load F9, pause NumLock or Pause, game speed Einfg / Entf / `Num *`, replay pause P, faster `]` or `=` [+ or ´], slower `/` or `-` [- or ß]. Changed from the hard-coded keys: keyboard zoom lost `=`/`-` (´/ß on German keyboards) to the replay speed, and the replay speed keys moved off Num +/- (which also zoomed the camera), so German keyboards now use + and -;
   - tests: 13 tests in `tests/Earth2150.Controls.Tests` (default table without clashes, scopes, swap/clear, modifiers, the settings format), and `res://scenes/Menu.tscn -- --keys-selftest --no-save` (14 headless checks through Godot: ConfigFile round trip, key events, InputMap mirror, suspension, `--no-save`). Debug: `--menu-demo=keys --menu-keys=capture:ACTION|conflict:ACTION=KEY|press:ACTION=KEY[=swap|clear]`.
+- The original's game flow (2026-10-22; read from `Earth2150.exe` 2.9 as reference only, V = seen in the code, H = inferred). Its default key table (0x742454: name, DirectInput scan code, command) gave the keys; where the port already uses the original's key, a free one stands in (all rebindable, names from the install's `translateShortcut*`, hints in the tooltips):
+  - game speed (`World/GameSpeed`, `World/GameClock`): the original's `gamerate` is ticks per real second, default 20 (0x740F20) [V]; "faster" adds 5 up to 50, "slower" takes 5 down to 5, "Grundeinstellung" sets 20 (0x65A860, 0x65A890, 0x65A8C0) [V], so 25-250 % in steps of 25 %. Keys: the original's `Num +` / `Num -` / `Num *` (DIK 0x4E, 0x4A, 0x37) [V]; `Num +` and `Num -` zoom the port's camera, so Einfg / Entf, and `Num *` stays. In single player the original shows `translateMessageSpeedUp|Down|Default` while `interface.ShowSetSpeedTextInSingle` (default 1, 0x74570C) is on [V] (option „Meldung bei Geschwindigkeitswechsel“, `[interface] speed_messages`); the port adds the percentage and shows a line „Spielgeschwindigkeit: 150 %“ under the top bar while it is not 100 %. Option „Spielgeschwindigkeit“ (`[game] speed`, the rate 5..50) is the speed a game starts at and applies live. The port's simulation always runs 20 ticks per game second; only `SimulationView.TimeScale` (ticks per real second) changes, so a game plays the same ticks at any speed, and the day, the clock, the weather and mission timers follow the ticks;
+  - pause (`PauseReason`, `GameClock`): the original's NumLock (DIK 0x45) [V], and the ReadMe and tips: orders, research and production can still be given [V: text]. The port's view stops stepping (time scale 0) while the camera, selection, HUD and designer keep working. Orders go into the world's queue as always, are recorded at the paused tick and run with the next tick on resume, exactly as a replay feeds them; a „PAUSE“ banner (`translatePauseMode`) with the hint pulses meanwhile. Keys NumLock or Pause. The original's options „Pause im Konstruktionsfenster“ and „Pause im Forschungsfenster“ (`[game] pause_in_designer`, `pause_in_research`, default off [H: their defaults were not found]) pause while the unit designer or a research centre's topics in the tray or the research window (Strg+F2) are shown;
+  - network games: the original paused and changed the speed for everyone (`translateNetMessagePauseOn` „%s hat das Spiel angehalten“, a per-player pause limit `translateNetMessagePauseLimitExeeded`, and „%s hat die Spielgeschwindigkeit erhöht“: the key handlers send a network command, 0x4862A0, and every peer changes its rate on receipt, 0x492FC5) [V]. The port keeps both off in network games for now (a toast says so): the lockstep has no message for it yet. Since the lockstep decouples the simulation from wall time, a shared pause and speed would not risk a desync, only need a new message type;
+  - autosave (`Persistence/GameSession.Autosave.cs`, `AutosaveSlots`): the original's `Game.UseAutoSave` (default 1) and `Game.AutoSaveTime` (default 5 minutes) [V]; it saves when the tick count is a multiple of rate × minutes × 60, so every N minutes of play at the running speed, not in network games (0x4696BD, 0x464BB5), named „Autosave: `Spielzeit`“ with the message `translateAutosaveMessage` [V]. The port counts real playing time (not while paused, in the pause menu or while a save loads), writes between ticks like every save (a campaign mission's home base goes into the same log), and rotates three slots `saves/autosave1-3.e2save` („Autosave 1-3“), replacing the oldest. Option „Automatisch speichern“ (Aus, 2, 5, 10, 15, 30 minutes; `[game] autosave_minutes`, default 5); never under `--no-save` without `--save-dir`, in replays, network games, after the game ended or in the replay self-test. `--autosave-seconds=N` for tests;
+  - selection and camera: „Alle sichtbaren Einheiten auswählen“ and its military, ground, air and civil variants (the original's `,` `.` `/` `;` `'`: Komma, Punkt, - , Ö, Ä on a German keyboard) [V]. Komma, Punkt and Ö build walls, bridges and terraform here, so F10 (all), F11 (military), F12 (air); ground keeps - and civil Ä. They pick the own units on screen, without buildings and works; Shift adds; not while watching a replay. The follow camera (`translateShortcutFollow`, the original's F [V], tips.htm: pressed again it ends) is on Ende: the camera glides after the selected units' middle until the key is pressed again, the camera is moved by hand (keys, screen edge, dragging), it jumps elsewhere or the units are gone (`RtsCamera.Follow`). „Ausgewählte Einheit zeigen“: Num 0 as in the original (DIK 0x52) [V]. Control group 10 on 0 (Strg+0 stores it), as the original's `SelectGroup10`/`CreateGroup10` (DIK 0x0B) [V];
+  - music by situation (`Audio/MusicRules`, `MusicDirector`, `MusicPlayer`): the original's rule (0x4B89C0, every 60 ticks) [V]: a hit on one of the player's units or buildings (0x40D880 → 0x4B89B0) switches to war at the next check, cutting a day or night track short; otherwise the music changes only at the end of a track: war again if the last hit was less than 20 s ago, else day for day phases 64-202 of 256 (06:00 to about 19:00) and night otherwise. Each mood plays a playlist from the rules' `MUSIC_PACK_ED|UCS|LC` in order and starts over (0x4B8A80) [V]: day = day_1, day_2 and three times the ambient track, night = night_1, night_2 and three times ambient, war = war_1-3 (UCS has no ambient track: its slots name the generic theme `Main`). So all 20 situation tracks play now (before: day only). The first check, 60 ticks into a game, picks the first track (the menu's music plays on until then). Screens ask for a mood with `MusicPlayer.RequestMood(MusicMood.Statistics)` (the faction's `*stat` track) and give it back with `MusicPlayer.ReleaseMood()`; the in-game rule leaves a requested mood alone;
+  - small options: „Gamma-Korrektur“ (Grafik, 0.5-2, `[graphics] gamma`; a per-channel colour-correction lookup on the game world's picture, so the HUD and menus keep their colours; the original set the hardware gamma ramp), „Wettergeräusche“ (Lautstärke, `[audio] weather_sounds`: rain, wind and thunder), „Untertitel“ (Musik & Videos, `[audio] subtitles`);
+  - tests: 6 in `tests/Earth2150.Controls.Tests/GameClockTests.cs` (the default keys against the original's table and without clashes, the speed steps and limits, the pause reasons, the autosave rotation, the music rule and pack layout), 2 in `tests/Earth2150.Simulation.Tests/PauseTests.cs` (orders given during a pause run on resume exactly as without one, recorded at the paused tick; such a recording replays tick for tick); the replay self-test pauses once in its first phase for 30 frames while two orders are given (`--replay-selftest=600` on Summer Bay: recorded at the paused tick 1200, load and replay matched every checkpoint); QA scenario `clock` (33 checks, see QA).
 - Skirmish computer players (`game/src/AI`): `--ai=easy|normal|hard|expert|off` (default normal) on non-mission levels, or per slot in the skirmish setup and the network lobby. They build an economy, research, produce and attack, through the same commands as a player:
   - fair play: Easy and Normal decide only from what they have seen: units in sight, remembered buildings (one destroyed out of sight stays as a ghost until its place is seen again: no target, but its towers still count in defence estimates and scouts and searching waves look there) and explored ore fields with the ore seen there last. Hard keeps a documented, limited omniscience: it knows where enemy buildings and ore are and judges attacks by the real enemy army strength, but reacts to, targets and counters only units in sight (`AiPlayer.Intel`), including attackers of its buildings. The four leaks of the 2026-10-21 audit are closed (no evidence that the original cheated there): the scout's bonus for unexplored ore (now: unexplored sectors near home count while the economy needs a field and knows none), buildings forgotten when destroyed out of sight, ore read live, Hard answering unseen attackers;
   - the original's configuration scripts (2026-10-21; details and the code read in [ECO.md](formats/ECO.md#computer-player-scripts-aiplayerseco)): the remake runs them with the interpreter (`AiPlayerScript`), as the original does, and the native AI follows what they set (`AiDirectives`, `AiPlayer.Directives`, `AiPlatoons`):
@@ -228,7 +277,7 @@ Already working in the Godot project:
     - Expert (2026-10-22): the original's fourth skirmish level, added as `AiDifficulty.Expert` (skirmish setup, network lobby, `--ai=expert`, `expert` in the setup text that saves, replays and the network start message carry, the AI runner's and PerfBench's specs, the menu battle's random levels; the label is the install's `translateAIPlayerExpert`, the port's fallback "Expert" is translated in the four tables). It runs the original `Expert` script exactly: its research topics, platoons of 6 (4 offensive and 1 defensive, both for tanks and helicopters, so half of its 60 places are aircraft; the side-number variants of the script apply), Hard's attack frequency loop and rush. Its profile is Hard's with faster decisions and a bigger economy and research budget (own design: the original's Expert differs only by its script, and with Hard's profile it came out even with Hard, 6 of 12, because the faction decided every pairing). The army's air share follows the script's helicopter platoons when they ask for more than 30 % (Expert 50 %, Easy 33 %). The menu battle now runs the computer players' original scripts too;
     - platoons (as the original's AI uses them, read from the executable): an attack needs the first offensive tank platoon full (skirmish Easy 3, Normal 4 units; Hard, with the rush bit, half of 6) and takes every offensive platoon with its helicopters (at most Easy 6, Normal 28, Hard 42 units); a full set goes whatever the defence. The defensive platoons stay home, beside the rally point, off the way out. As in the original, a new unit joins the emptier of the open offensive and defensive platoon (the defensive one on a tie), one platoon at a time, so the defensive platoons fill first more often than not (skirmish Easy 9 of the first 11 ground units, Normal 8 of 11, plus aircraft; Hard's rush bit sends its guard along on every attack). A slot with no offensive platoons (Mission222's guard) does not attack on its own. The platoons also bound the army: no more ground units once every tank platoon is full, no more aircraft once every helicopter platoon is (skirmish Easy 12 + 6, Normal 28 + 12, Hard 42 + 18), as the original's production fills its platoons and stops there. Without platoon settings (scripts that set none, the menu battle) the AI's own wave sizes apply;
     - attacks, as the original's attack routine does them (read from the executable): a check every "attack frequency" ticks (skirmish 20 s; campaign Easy 40 s, Normal and Hard 20 s); an attack needs the first offensive platoon full and takes every offensive platoon. The original checks only when the tick modulo the frequency is 50, so the 20 and 5 ticks Hard's scripts set for 10 or 30 seconds every 5-5.5 minutes pause its attacks (it reads like an attempt at bursts that the engine turns into pauses); between them Hard checks every 40 s. The original attacks whenever the platoon is full; the remake still waits for an edge over the defence it knows (its own design) but, with the script's platoons, not longer than three attack periods once a force is ready;
-    - feature bits: rush (Hard: attacks from the start, a half-full first platoon is enough, and the defensive platoons go along on every attack, so Hard keeps no home guard; Easy and Normal keep the remake's first-attack times, minute 9 and 6, which the original does not have), research (aiControlResearches), research centres, power plants, factories, supply centres and units, repair units, builders, shipyard, towers along the approach (aiDefenseTowers), coastal towers (also ai2BuildingTowers), ground units, helicopters, ships, defence and offence. "Upgrade cannons", off for Easy, is the original's refitting of units by repair units; the remake has no refitting and maps it to the ammunition research (assumption). Easy therefore researches designs and shields but no ammunition (the audit's "Easy: no research" was a misreading);
+    - feature bits: rush (Hard: attacks from the start, a half-full first platoon is enough, and the defensive platoons go along on every attack, so Hard keeps no home guard; Easy and Normal keep the remake's first-attack times, minute 9 and 6, which the original does not have), research (aiControlResearches), research centres, power plants, factories, supply centres and units, repair units, builders, shipyard, towers along the approach (aiDefenseTowers), coastal towers (also ai2BuildingTowers), ground units, helicopters, ships, defence and offence. "Upgrade cannons", off for Easy, is the original's re-arming of its buildings with better weapons every 200 ticks (read 2026-10-22, see Repair units' take-over … below): the computer player refits its towers' weapons; until then the remake had mapped it to the ammunition research, which now follows aiControlResearches for every level (the audit's "Easy: no research" was a misreading);
     - ships: the navy is every ship platoon (skirmish Easy 3, Normal 8, Hard 12 ships, campaign Hard 24) and strikes with one platoon; no offensive ship platoons, no strikes. The shipyard comes only once an enemy shipyard is known or enemy ships show up, as the SDK describes the original's (in AI-vs-AI games nobody starts a navy now);
     - missions also: the mission's own AI calls after `LoadScript` override the script (its first state runs inside `LoadScript`, as in the original); main targets come first, then the preference list's building types, as in the original's attack routine (no shipped script uses either); avoid and quarter points are recorded but ignored (not implemented in the original either);
   - what matches the original, with evidence (V verified, H high, M medium, ? unknown):
@@ -238,7 +287,8 @@ Already working in the Godot project:
     - own design kept on top: waiting for an edge (at most three attack periods), the home guard standing beside the rally point, the strength-based target choice, raids and prongs;
     - ?: everything the C++ AI decides itself: base layout, build order, research order, factory count, targets, scouting, retreat, walls, raids, multi-pronged attacks and Hard's knowledge of the map stay the remake's own design (the scripts do not touch them);
   - scouting: a fast unit explores the map sector by sector from minute 2 (Easy: 5) and again every few minutes; while no enemy is known, attack waves search the map;
-  - teams: allies are never targeted; computer players join the attack their allies are making, help defend an ally's base (Normal, Hard) and leave ore fields that allies work;
+  - teams: allies are never targeted; computer players join the attack their allies are making, help defend an ally's base (Normal, Hard) and leave ore fields that allies work. Alliances can change during the game ([Diplomacy](#diplomacy)); the computer players read them anew at every decision;
+  - alliance offers (2026-10-22, see [Diplomacy](#diplomacy)): a computer player answers an offer at once, as the original's 0x576EE0 [V]: always yes to another computer player, yes to a human only while its feature bit RejectAlliance (0x80000000) is off. Every computer player starts with all bits on and no shipped script clears that one, so they turn humans down, as in the original. Computer players make no offers of their own (neither does the original's AI; only scripts' `SetAlly` does);
   - variety (2026-10-21): a computer player's random choices (design variety) come from the game seed, its slot and its level (`AiProfile.SeedFor`, integer mixing only) unless its host passes a seed; every skirmish start picks a new game seed (`SkirmishSettings.Seed`, `seed=N` in the setup text), which saves, replays and the network start message carry, so each game differs and every replay and lockstep peer plays it the same. Before, the level's fixed seed 2150 made the same setup play the same game every time;
   - military: waves gather at a staging point and attack only with an edge over the defence they know of; units in reach focus fire while the rest attack-move (so they fight their way in instead of running past enemies); damaged units and beaten waves fall back; defenders return after chasing. Hard raids the enemy economy every 3 minutes and splits overwhelming waves into two prongs;
   - army mix: designs are rated against the enemy's seen weapons (armour against physical, shields and hit points against energy weapons), anti-air while the enemy flies, priced with the shield production fits;
@@ -251,7 +301,7 @@ Already working in the Godot project:
   - naval play (`AiPlayer.Naval`, ED and UCS; kept apart from the land logic: ships and shipyards stay out of the land army and the generic production): every 20 s the AI surveys the seas along its coast (water bodies of at least 300 navigable cells within 26 cells of home, `AiMap` naval regions) and picks one where enemy buildings stand within a ship's reach or enemy ships sail (Easy and Normal know only the buildings they have seen, Hard all). Only then does it build a shipyard, on the shore site nearest to home with the dock towards that sea (Easy from minute 10, Normal 7, Hard 5, at once when enemy ships show up), and a modest navy of the best ships per credit (Easy 2, Normal 4, Hard 6, two more while enemy ships are around), paid only from money the land economy does not reserve. The navy defends the coast near home and the shipyard first, then strikes in groups of 3 (Easy 2) at enemy ships and at coastal buildings (economy first), skipping targets whose towers and troops outgun it, and falls back to its anchorage when beaten. Enemy ships near home also bring coastal towers between home and where they were seen (Easy 1, Normal 2, Hard 3). Land-locked maps, ponds and LC cost nothing (`--no-navy` on the AI runner turns it off for comparisons). Since the configuration scripts (2026-10-21) the shipyard waits for an enemy shipyard or enemy ships and the navy follows the ship platoons (see above), so computer players against each other no longer start navies;
   - measured with the AI runner (20 minutes): on Summer Bay ED and UCS build their shipyard in every slot (minute 5-7) and navies of 1-6 ships that fight each other and shell coastal buildings; on No way out (no water) no shipyard is ever built ("no sea near home"). Hard vs Normal mirror matches: Summer Bay 11 of 12 Hard wins by elimination plus one undecided with Hard far ahead (93 200 vs 400 value), No way out 3 Hard wins, 1 Normal win (LC) and 2 undecided. The Normal series (Summer Bay, 12 1v1 + 4 FFA) gives the same wins with and without the navy (1v1: ED 5, UCS 4, LC 3) and the same or better income (ED 64.6k vs 64.2k, UCS 75.4k vs 71.2k, LC 83.1k vs 84.0k). Incomes on Summer Bay level off after 20-25 minutes once the reachable ore is mined out, with or without the navy (ED vs UCS, 40 minutes: 80.5k/81.5k with, 80.5k/82.5k without); the computer players keep producing and fighting to the end. The AI still costs 35-50 µs per tick for two players, and the save/load/replay self-test passes with the naval AI on Summer Bay;
   - deliberate difference from the original (the user's decision, 2026-10-22): computer players fight each other. Read from the executable, the original's enemy choice (`0x57E850`, on by default through ai2ChooseEnemy) picks the enemy at random among the players that are not computer players and sends other computer players what looks like a neutrality offer while ai2NeutralAI is on (also the default; only the Arena game type turns it off), so in its skirmish the computer players most likely ganged up on the humans and left each other alone [M: the player kind read as "computer" is inferred from its other uses]. The remake's computer players treat every opponent alike, which also keeps AI-vs-AI games and test series possible;
-  - not yet: LC laser fences, transports carrying units over water. Not done for lack of evidence or a counterpart (2026-10-21): digging tunnels and building entrances (no feature bit, script call or mission asks for it; the AI's builder script knows the tunnel orders like the player's, so the engine could have used them: unknown, units do use existing entrances), sappers mining the area (ai2BuildSappers), refitting units with repair units, shadows, screamers and the super attack, and the original's unit scripts for computer-player units (`units\Ai\*`: the remake runs no unit scripts).
+  - not yet: LC laser fences, transports carrying units over water. Not done for lack of evidence or a counterpart (2026-10-21): digging tunnels and building entrances (no feature bit, script call or mission asks for it; the AI's builder script knows the tunnel orders like the player's, so the engine could have used them: unknown, units do use existing entrances), sappers mining the area (ai2BuildSappers), shadows (the original's check never runs; screamers are built since 2026-10-22, see "Stealth and detection") and the super attack, and the original's unit scripts for computer-player units (`units\Ai\*`: the remake runs no unit scripts).
   - audit 2026-10-21 (AI-vs-AI games on Summer Bay, Canyon, God Hill, Islands, Malou Island, No way out and Deadly Heat with the stall statistics `--ai-stats`, mission runs, replay and lockstep checks). Fixed:
     - campaign difficulty: missions pick the computer player's level with `LoadScript("single\singleEasy|singleMedium|singleHard")` by `GetDifficultyLevel`; the remake recorded the name but did not run those small configuration scripts, so campaign enemies played Normal at every difficulty. The native AI now takes the level the script stands for (`AiProfile.ForScript`, applied in `AiPlayer.ApplyScriptLevel` whenever the script changes; deterministic, since script state is world state). 65 of 76 campaign missions load such a script, 64 of them with an enemy going from Easy to Hard with the difficulty (some slots keep a fixed or the opposite level, e.g. allies in `!112`, `!143`, `!343`); 13 tests in `AiLevelTests` (mapping, and every mission at difficulty 0 and 2). The scripts themselves now run too (platoons, attack frequency, feature bits, see above);
     - defence (`ProportionalDefence`, `--old-defence` on the AI runner for comparisons): an enemy standing nearer to one of its own buildings than to ours (its rally point or tower line, close to our outposts on small maps) is no longer an attacker until it hits something; the defence sends the nearest units until it has 1.5× the attackers' strength (their towers next to them count) instead of the whole reserve; away from home it does not feed units into a fight it cannot win (under 0.7× the attackers). Before, on Summer Bay a Hard LC whose forward factory stood 15 cells from a Normal ED's rally point defended 77 % of the game, launched no wave and lost 98 units for 21 kills (value left 6 800 against 65 700); the whole LC army also crossed the map after a single scout near a remote mining refinery. A/B over 19 setups (38 games, same build): Hard beat Normal 4 of 4 (before 3 of 4), that LC game turned into a Hard win by elimination at 13:02 (and 10:47 with seed 7), Normal beat Easy 2 of 2 as before; in the mirror and free-for-all games the leader changed in 6 of 13 (single games part ways from the first different decision, in both directions);
@@ -302,9 +352,45 @@ Already working in the Godot project:
     - effects from the original data: shield hits play the shield bubble `PYSHIELD` (the rules' fifth explosion variant `EXP_LA5`, `EXP_IO_SM5` ...), disabled units loop the `disable` spark cloud (a mesh the executable loads by name), heated models glow red-hot, and heat kills explode brighter; all follow the unit and fog of war;
     - selection panel: "Energieschild" bar, "Temp: %d C", "Gelähmt" with the time left (or "Reparatur nötig" at the cap), per weapon its damage as the original's unit info rates it (per second, all barrels, the owner's ammunition; `WeaponRating`) and the battery charge or the ammunition ("Munition: 3/5", empty, or the timed refill's countdown); the price includes the fitted generator;
     - the designer's "Schaden" adds up the weapons' damage per second like the original's (e.g. UCS plasma 100, heavy laser 120, LC heavy electro cannon 80); production tooltips and the parts use the same rating;
-    - production tooltips and the unit designer show the shield production will fit (best researched generator the chassis allows) and the price with it (`SimWorld.ProductionCost`); the sandbox fits every unit its biggest shield, and `--hud-demo=combat` stages a laser/ion/electro fight for hidden captures.
+    - production tooltips and the unit designer show the shield production will fit (best researched generator the chassis allows) and the price with it (`SimWorld.ProductionCost`); the sandbox fits every unit its biggest shield, and `--hud-demo=combat` stages a laser/ion/electro fight for hidden captures (`--combat-arena=X,Y [--combat-weapons=laser]`: two lines of three 7 cells apart across a chosen cell, e.g. a hill; the camera stays where `--camera` put it).
+  - range and line of fire as the original measures them (2026-10-22, `SimWorld.LineOfFire`, see [Balance](#weapon-range-line-of-fire-and-shots-on-screen-2026-10-22)): range from the barrel to the target's hit-target marker in space with the original's octagonal distance, direct-fire weapons hold fire while the ground is in the way and units close in until the line is clear; shots are drawn from the weapon model's muzzles to the target's aim point on its model (`CombatPresenter.Shots`).
+- Unit behaviour as the original's unit scripts make it (2026-10-22, `SimWorld.Behaviour`, `Units.UnitBehaviour`; rules and evidence in [ECO.md](formats/ECO.md#combat-unit-scripts-tank-advancedtank-aitank-helicopter)):
+  - which script: the executable gives human players' combat units `units\Tank` ("Gefechtseinheit (Normal)") and computer players' `units\Ai\Tank` by a GUID table (0x748D48 / 0x748DE8) [V]; "Skript ändern" switches to `units\AdvancedTank` ("Profi") [V]. Computer players register as such when their AI starts (`SimWorld.SetComputerPlayer`);
+  - idle units (every 20 ticks) take the nearest enemy unit in their own sight, a building only when no unit is in sight, else the unit that last hit them, and chase it; beyond 12 cells from where the fight began (the original's `Distance`: largest + smallest / 2) they drive back there, firing on the way; with the target gone they take the next one in sight or drive back [V]. Before: any enemy within weapon range + 4 cells, no limit, staying where the fight ended. Idle artillery waits for orders (missile type 7) [V]; ion cannons pass over disabled targets [V]; minelayers never chase (their sapper script has no search) [V];
+  - "Feste Position" (H, also a state): no movement for enemies, fire at what comes into range [V]; Profi: "Feuer frei!" / "Verteidigung" (only the attacker, also on the move) / "Feuerpause" (only on orders), "Feind folgen" (no limit) / "Gebiet halten" (8 cells) / "Feste Position", nearest or weakest target (fewest hit points [H]), automatic retreat "RZ: Munition" / "RZ: HP 50%" (hit at half or less) / "RZ: HP 25%" (hit below a quarter) and the order "Rückzug": away from the nearest enemy in sight, as far again as it is, looking again when stopped or every 16 cycles, until none is in sight (no base, no repair unit) [V]. Aircraft: follow (18 cells) or hold, static attack or attack runs [V; runs simplified, M];
+  - computer players' units answer their attacker first, keep the 12-cell leash, flee like a retreat when their ammunition weapons are empty (every 5 s) and refuse attack orders then [V];
+  - a fight a unit started itself ends when its target is no longer an enemy (the scripts test `IsEnemy` every cycle) [V]. ED 251 makes its players allies only after the first tick: before, the player's tanks went on shooting the convoy they were to escort and the mission was lost in 4 s;
+  - escort missions: ED 251 played in the game (QA `escortmission`, the player's eight tanks only told to escort the leading vehicle): the goal reached after 5:50 with all four vehicles, five of the eight escorts left, eight attackers destroyed by them;
+  - orders: "Patrouille" (Strg+P, back and forth from where it was given, fighting what it meets without a limit), "Eskortieren" (Strg+G, keeps its place next to the escorted unit, at most 2 cells each way, fights what it meets, idle when the escorted unit is gone), fire at the ground (X, then Strg+click; the original's AttackOnPoint: drives until the first weapon reaches the point, then one shot of every weapon per 20 ticks, for ever) [V]. The mission natives `CommandPatrol`, `CommandHoldPosition`, `CommandEscort` and `CommandAttackOnPoint` issue them (no shipped mission script calls them);
+  - order lists: "Befehle aufzeichnen" (Shift+C; the original's R) records the orders given to the selected units instead of carrying them out, "Befehlsliste ausführen" (Shift+X; X) plays them back, "Befehle wiederholen" (Shift+Z; Z) loops them, "Schnellaufzeichnung" (Feststell held, as in the original) records while held and plays back on release [V: keys and tips.htm]. The port's own addition: Shift with an order (right click, attack, patrol, escort, hold) puts it at the end of the units' list, started when they have nothing else to do (`OrderQueue`);
+  - HUD: patrol, escort, hold position and retreat on the command card's free slots; under it "Verhalten": the state buttons with the install's texts ("Profi", "Feind folgen", "Feuer frei!", "Nächstes Ziel", "Kein Rückzug", aircraft "Stat. Angriff"; left click next, right click previous; Strg+K, Strg+B, Strg+O, Strg+T, Strg+U; settings the unit's script lacks are dimmed) and the order list (record, play, repeat, the count). H, formerly "Anhalten" (the same as Stop), is the original's hold position now;
+  - per-unit state in snapshots (`EntitySnapshot.Stance`, `EntityActivity.Script`) and the state hash; `CombatTuning.LegacyIdleEngage` (`--legacy-behaviour=1` on the AI runner) brings back the old idle engagement for comparisons;
+  - not modelled: lights, units holding their position being pushed aside by others (`AllowScriptWithdraw`), moving aside for a blocked line of fire, platoons;
+  - tests: 21 in `BehaviourTests` (leash 12 / none / 8, units before buildings, hold position, the fire modes, nearest and weakest, artillery, the retreat thresholds and the flight, Profi and computer players without ammunition, patrol, patrol fights, escort, ground fire, the Shift list, recording and repeat, determinism and world snapshots, settings carried), `EscortMissionTests` (ED 251: the escorts stay with the convoy along its 190-cell route to the goal), the key defaults in `KeyBindingTests`; QA scenarios `behaviour` and `escortmission` (see QA). Two PerfBench processes (Summer Bay, 4 Hard, 15 minutes) printed the same 16 state hashes; the scripts' phase (the profiler's "AutoEngage") costs 0.03-0.04 ms per tick there.
+- Experience and banners (2026-10-22, `SimWorld.Experience`, rules read from Earth2150.exe in [PAR.md](formats/PAR.md#experience-and-banners)):
+  - kills of enemy units, buildings and mines by an entity's shots make its level: 1 after 1 kill, then 4, 12, 28, 60, 124, 252, 508 kills for levels 2-8 [V]; each level gives the rules' `EXPERIENCE_PARAMn`: per level +10 % hit points, +10 % damage per projectile, −10 % shoot delay, and from level 2/3/4 on more range (+1, +2 from 5), a shorter movement delay (−1 tick per cell, −2 from 6) and the weapons' sight a level further (from 4) [V]; a promotion scales the hit points with the new maximum [V];
+  - banners (`EDBANNER`, `UCSBANNER`, `LCBANNER` on units, `*BANNERB` on buildings) give own and allied entities within their reach (2 or 3 blocks of 4 × 4 cells, about 8 or 12 cells) two levels more, up to 8, every 21 ticks, for everything but hit points; several banners do not add up [V];
+  - shown as gold pips over the health bar (light blue for a banner's levels), „Stufe n · k Abschüsse“ in the unit info with the bonuses in its tooltip, the statistics' experience rows (units lost at their level, the survivors at the end) and the designer's banner line; kills are carried with the unit (saves, transporters between the worlds, script hand-overs);
+  - tests: 15 in `ExperienceTests`, 35 cases (thresholds, the table, kill credit, damage, delay and laser beams, range through the line-of-fire rule, speed and sight, the higher maximum, banners: levels, reach, the second window, snapshots and two runs hashing alike, statistics); `Balance.tscn --ttk` prints VET and DUELVET lines; QA scenario `mines` (14 checks).
+- Mines and minelayers (2026-10-22, `SimWorld.Mines`, rules in [PAR.md](formats/PAR.md#mines-and-minelayers)):
+  - minelayers (`EDUMI1/2`, `UCSUMI1/2`: 10 or 20 mines) lay mines on order: „Mine legen“ on single cells (Ctrl+M; the original's M), „Minenfeld“ on a rectangle (Ctrl+F, again for 100 % / 50 % chessboard / „25 %“ random), „Minenlinie“ (Ctrl+L); a preview shows the cells; 5 s a mine, the field walked like a plough from the nearest corner [V];
+  - a mine goes off under the first enemy unit or building on its cell (checked every 7 ticks): 1000 damage through armour, past shields; LC's hovering units and aircraft pass [V]; the owner and its allies see mines, an enemy minelayer uncovers them within about 4-8 cells [V]; area hits destroy them [M];
+  - mines are the minelayer's ammunition: it asks for supply when empty, transporters and supply centres refill them at 50 CR each (price: port) [V/M]; minelayers count for the military unit limit [V]; computer players do not use them, as in the original [V];
+  - tests: 16 in `MineTests` (lines, areas and the chessboard, blocked cells, the random field, laying and waiting for supply, one mine per cell, stop, points, going off through armour and past shields, own, hovering and flying units, statistics, area hits, uncovering, resupply, two runs and a snapshot hashing alike, the replay codec).
+- Stealth and detection (2026-10-22, `SimWorld.Stealth`, rules read from Earth2150.exe in [PAR.md](formats/PAR.md#stealth-and-detection)):
+  - shadow generators (`UCSWSH1-3` on units, `UCSSHADOW1-3` on the ShadowTower `UCSBSH`) hide own and allied vehicles within 1/2/3 blocks of 4 × 4 cells from everybody else: invisible, not targeted (automatic or ordered), unknown to computer players and scripts; buildings stay visible [V];
+  - radar-type equipment (`EDRADAR1-3` on the ED radar, 3/4/5 blocks; `UCSRADAR1`, LC detector `LCSOB1/2`, the ED screamer) shows every other player's entity in reach to its owner and allies, hidden or not and without sight [V];
+  - the ED screamer `EDSCREAMER1-3` „Geräuschgenerator“ jams enemy vehicles in reach: they take no orders (they go on with what they do) [V]; marks last 21-42 ticks [V];
+  - one rule for everything: `SimWorld.IsVisibleTo` (targeting, `AiPlayer.Intel`, scripts, display); hidden own vehicles are drawn half transparent („Getarnt“), jammed ones say „Gestört – nimmt keine Befehle an“; the designer names the roles („Tarnung“, „Störsender“, „Ortung“ with their reach); ED computer players with aiBuildScreamers keep one screamer unit per 8 armed units (at most 3) escorting the army; no shadow units: the original's check for them never runs [V];
+  - not modelled: lights switched on hide nothing (the original does not hide a vehicle with its lights on; the simulation has no time of day); the effect radius is not drawn (no evidence the original drew one);
+  - tests: 9 in `StealthTests` (the masks, hidden and shot at only once detected, allies and buildings, the block reach, the second window, detection for allies without sight, jamming, two runs and a snapshot hashing alike); QA scenario `stealth`.
+- Teleporters (2026-10-22, `SimWorld.Teleport`, rules in [PAR.md](formats/PAR.md#teleporters)):
+  - `UCSBTE`: a one-way connection to another own or allied teleporter („Zielort“ on the command card, or a right click on it with the teleporter selected; the levels link their pairs); a ground or hover vehicle driving onto the pad comes out at once at the destination's door while both work (finished and powered); „Ziel zeigen“ moves the camera there; status „Verbunden · Ziel bei x, y“ / „Nicht verbunden“; the teleport effect at both ends;
+  - the campaign's teleport tests (`!113`, `!122`, `!134`) are passed by teleporting (`TeleportMissionTests`);
+  - not yet: paths through teleporters (the original's pathfinder links regions through them; the port uses one when a vehicle is sent onto its pad);
+  - tests: 6 in `TeleportTests` (connection rules, transfer to the door, power and a lost destination, aircraft, the pad's turn, two runs and a snapshot hashing alike), 3 in `TeleportMissionTests`.
 - Repair and ammunition supply (`SimWorld.Support`, rules in [PAR.md](formats/PAR.md#repair-and-supply)):
-  - repair units (RepTure equipment `EDREPAIR1/2`, `UCSREPAIR1/2` on the Taiga, Tiger and Spider) repair own and allied units and buildings next to them at the data rate (5 HP every 4 ticks = 25 HP/s, UPG1 50) and shorten electronic disabling; free of charge (the original statistics list no repair costs). Automatic repair of damaged entities within 8 cells is on by default ("AutoReparatur" / "Reparatur aus"). There is no repair building in EFTBP; LC regenerates instead;
+  - repair units (RepTure equipment `EDREPAIR1/2`, `UCSREPAIR1/2` on the Taiga, Tiger and Spider) repair own and allied units and buildings next to them at the data rate (5 HP every 4 ticks = 25 HP/s, UPG1 50) and shorten electronic disabling; free of charge (the original statistics list no repair costs). Automatic repair of damaged entities within the repair unit's sight is on by default ("AutoReparatur" / "Reparatur aus"; the shipped repairer script searches its sight range and does not return to a post, see [PAR.md](formats/PAR.md#remake-rules-simworldsupport); until 2026-10-22 a fixed 8 cells). There is no repair building in EFTBP; LC regenerates instead;
   - ammunition weapons (`NeedExternal` 1, towers included) use up their rounds; an empty weapon stops firing until supplied. Units ask for supply at half their rounds or on order ("Munition anfordern"). Supply transporters (`EDUAS1`, `UCSUAS1`, `LCUAS1`, aircraft with `AmmoCapacity` 500 rounds) leave the factory loaded, serve requests (ordered ones first, then the nearest), hand over after the put animation and fly back to their supply centre ("Versorgungsdepot" `EDBAB`/`UCSBAB`, LC "Aero-Versorgungszentrum" `LCBAB`) to load up. Units within 3 cells of a supply centre reload there; aircraft out of ammunition fly back to one on their own ("Nachladen"). Rounds cost their missile's price (artillery shells 500-5000, bombs 20-100), paid by the unit's owner;
   - commands (`RepairCommand`, `SetAutoRepairCommand`, `SupplyCommand`, `RequestSupplyCommand`, `FetchSupplyCommand`): right click with repair units on a damaged own unit or building repairs it; with transporters on a unit short of ammunition supplies it, on an own supply centre makes it their depot; with armed units on a supply centre reloads there. Command card (slots shared with other unit kinds): "Reparatur" F2 (pick a target), "Auto-Rep." F3, "Munition anfordern" F4, "Nachladen" F6 (rebindable, "Auswahl & Befehle"); units answer with their COMMAND voice line;
   - selection panel: "Repariert Pamir – 88 %", "Fährt zur Reparatur", "Wird repariert", "Fliegt Munition zu …", "Übergibt Munition an …", "Lädt Munition" (with the transporter's stock), "Munition knapp – fordert Nachschub an", "Keine Munition", and on a supply centre the original "Transporter: n · Munitionsanfragen: m";
@@ -315,6 +401,16 @@ Already working in the Godot project:
   - feedback: a welding beam and sparks per repair step, sparks and "+60 Munition" (with the price) when ammunition is handed over;
   - fixed alongside: plain unit types whose mesh has another name (the transporters `EDUAS1` → `EDUAS`) were invisible;
   - 8 support tests (repair rate, auto repair, no refill without supply, transporter cycle, request priority and round prices, supply centre and aircraft reload, regenerators, determinism), the QA scenario `support`, debug captures `--hud-demo=repair|supply` (`--support-distance=D`), and `--ammo-fallback=1` for AI series with the old timed refill.
+- Repair units' take-over, repaint and upgrade, buildings' weapons (`SimWorld.Refit`, rules read from Earth2150.exe and the shipped repairer scripts in [PAR.md](formats/PAR.md#repair-units-take-over-repaint-upgrade), 2026-10-22):
+  - take-over („Übernahme“, the original's Convert): a repair unit takes over an enemy or neutral player's unit or building whose electronics are knocked out (disabled by ion or electro hits) after 50 ticks (UPG1 25) next to it; the target keeps its id, health and weapons, its electronics work again and it wears its new owner's colour; free; the receiver's statistics count it. Automatic take-over of disabled enemies in sight is on for the player's repair units ("*CaptureModus" / "*Capture aus") and off for the computer player's, as in the original's two repairer scripts; right click with repair units on a disabled enemy takes it over;
+  - repaint ("Umfärben"; the German lan calls the button "Capture"): own or allied units get another player slot's side colour after 50 ticks (UPG1 20); "Rasse best." picks the colour;
+  - upgrade (UPG1 repair units only, own entities only): after 100 ticks (UPG1 70) the chassis becomes the best of its line researched (free, hit points keep their share), the shield generator the best one (price difference), every weapon and equipment part the best of its line (half the new part's price); parts the owner cannot pay for stay and the repair unit tries again; toggles "? Waffen", "? Chassis", "? Schild" (all on by default);
+  - buildings with hard points (towers, but also bases, factories, the headquarters): "Waffenwechsel" fits any researched part that plugs into a hard point (its price, half for a better one of the same line), "Waffenupgrade" refits every weapon with the best of its line (half price each); the new weapon is built under the building's upgrade copula for its TimeOfBuild (`EDCBU1/2` …, status "Upgrading"), the hard point unarmed meanwhile;
+  - commands `CaptureCommand`, `SetAutoCaptureCommand`, `UpgradeUnitCommand`, `SetUpgradePartsCommand`, `RepaintCommand`, `SetRepaintColorCommand`, `ChangeWeaponCommand`, `UpgradeAllWeaponsCommand`; keys Shift+F2 take-over, Shift+F3 automatic take-over, Shift+F4 upgrade, Shift+F6 repaint, Shift+F7 weapon change, Ctrl+F4 weapon upgrade (rebindable; the original's `translateShortcutRepairerUpgrade`, `translateShortcutChangeWeapon`, `translateShortcutUpgrade`); the refit state is in snapshots, saves and the state hash (only when used);
+  - computer players (`AI/AiRefit.cs`): aiUpgradeCannons (off for Easy) now refits their buildings' weapons every 200 ticks with better researched ones while affordable, as the original's AI does (it re-arms its buildings, 0x57A50F; it never upgrades units); the ammunition research it stood for until now follows aiControlResearches; their repair units' automatic take-over is off (the AI repairer script); an own unit knocked out by ion or electro hits gets the nearest free repair unit within 48 cells (the port's addition);
+  - not yet: shields on buildings (the original's weapon dialog also sells them), the original's pause in the weapon menu, the HQ's „Autoupgrade“ for the human player, re-arming with weapons of other lines or empty hard points by the computer player, and the repair step's alternation between hull and electronics;
+  - tests: 13 in `RefitTests` (take-over time, owner change and statistics, conditions, a take-over stopped by recovery, automatic take-over in sight, repaint, upgrade cost/time/result, unpaid parts, toggles and own-only, a tower's weapon change under the copula and its prices, upgrade all, the sight radius of automatic repair, snapshot and determinism), 2 in `AiRefitTests` (building refits within the budget, the AI repair units' setup and rescue of a disabled unit); QA scenario `refit`.
+  - checks (2026-10-22): QA `refit` 14 of 14 on Summer Bay; smoke 109/109; `--replay-selftest=600` with Hard computer players passes (its scripted player now also orders building weapon upgrades and switches the repair units' automatic take-over; load 60 of 60 checkpoints, replay 63); two processes of PerfBench (Summer Bay, 4 Hard, 20 minutes) printed the same 21 state hashes. Hard vs Normal mirror matches on Summer Bay (ED, UCS, LC × seeds 2150 and 7, 25 minutes): Hard wins all six by elimination after 8:50-16:24, no stalls; none of the computer players researched a better tower weapon in that time, so none refitted. On mission `!143` the computer players start with the research and refit 23 towers (ED `EDCCA1` → `EDCCA2`, LC `LCCSR1` → `LCCSR2`, 150-300 CR each).
 - Fog of war:
   - in the sim (`SimWorld.Visibility`): per-player visible and explored cells, rebuilt 5 times a second from each unit's and building's sight radius, which is the rules' sight level × 4 cells (see [PAR.md](formats/PAR.md#sight-fog-of-war));
   - allies share vision; automatic targeting needs sight; attack orders on hidden targets head for the last seen position;
@@ -327,6 +423,15 @@ Already working in the Godot project:
     - cost (Deadly Heat 3v3 at 20 minutes, PerfBench `--visual` with fog on, 1080p, shared machine): the mist pass adds 0.05-0.08 ms of GPU time (whole map 2.72-2.75 ms against 2.66-2.68 ms, close-up 2.12-2.16 against 2.13-2.15). Frame rates overlap between the styles because of other GPU load on the machine: Original 94-164 FPS whole map and 150-217 close, Modern 123-171 and 174-208. Checked in hidden captures: Summer Bay at the start at 08:00, 13:30, 19:00, 20:00 and 22:00, Ice-Lands (winter), Deadly Heat (volcanic), the whole map, underground, Modern, and `--fog=off` (no pass drawn);
   - on by default; `--fog=off`, the skirmish setup or `FogOfWar.Enabled` turn the presentation off (no pass is drawn). The option's third choice "Aus (alles sichtbar)" (`GameSettings.FogOfWarOff`, `[world] fog_off`, applies live) does the same for looking at maps, and is ignored in network games. It is presentation only: the simulation's sight rules stay, so replays and the AI are unaffected. A fourth choice, "Nur Minikarte" (`GameSettings.FogOfWarKeepMinimap`, `[world] fog_off_minimap`), clears the game world the same way but keeps the fog on the minimap: unexplored cells black, enemies only while in sight, enemy buildings once seen (`FogOfWar.MinimapEnabled`, `SimulationView.IsShownOnMinimap`; the QA scenario `camera` checks it);
   - 7 vision tests; 64 sim tests pass.
+- Ore deposits as the original showed them (2026-10-22; `World/OreDeposits.cs`, `World/OreDisplay.cs`, `shaders/ore_glints.gdshaderinc`, the ghost in `UI/HudWorld.cs`). Read from `Earth2150.exe` 2.9 (reference only; V = seen in the code, H = high, M = medium):
+  - the original's glint: the console variable `Graph.Resources` (0x7518E0, range 0-1, default 1) switches it [V]; `Textures\resource.tex` (64×64, one small yellow-white glint, about 6 texels from its centre to where it fades out) is loaded only while it is on (0x612EE6) [V]. No menu option sets it: the options' graphics switches are entries 0, 1, 7-10 and 13 of the same switch table, `Graph.Resources` is entry 12 (0x404978, 0x404DD1) [V]. Each of the four renderers (0x5BE209, 0x5E6A4F, 0x5E8C34, 0x5F6A45) draws, after every terrain cell it draws (the cells in view, so near and far alike), the glint over that cell's own quad when the cell has ore (the byte plane at 0x9BC8B8, the LND's resources) and its 4×4-cell block is not black fog for the local player (0x767F70) [V; that a set bit means unexplored: H]. Texture coordinates 0.5 ± 32 / (ore + 16) [V], clamped (the OpenGL renderer switches to `GL_CLAMP` for it, 0x5F2460, and back to `GL_REPEAT`) [V; the Direct3D renderers make the same switch through their driver: H], vertex colour white [V]. So the 64-texel glint spans (ore + 16) / 64 cells, centred: a speck on a cell with 5 ore, a tenth of the cell's width at 48, a soft glow over most of the cell at 255; it shrinks as the cell is mined and is gone at 0. Nothing in it depends on time: the original's glints stand still [V]. Explored cells show the live ore, also out of sight [V]. Surface only: one ore plane (256×256 bytes), drawn by the surface terrain alone, with the surface's fog bits [V]; the scripts' `GetFoundResourceZ` aside, no ore exists underground (LND: one resources plane);
+  - the original minimap: the console variable `WorldMap.Flags` starts at 0x80001F3A (0x55BD25; the level load clears the top bit, 0x560C71) [V]; its bit 8 is ore: in the usual height-coloured mode (2) cells with more than 112 ore are drawn in the last colour of the ore row of `Interface\Legend.tex` (row 6: orange to white; the last entry white) [V], redrawn when a harvester digs (0x426186 → 0x56A730) [V]; mode 0 shows the whole ore scale of that row, and no control was found that selects it [H]. So the original minimap marked rich ore in white [H: read from the code, not seen in the running game];
+  - the mine's reach: the ED mine looks for ore at x ± 3, y ± 3 around its cell (0x423470) and sums it there (0x423530) [V], which is the simulation's `MineRadius` (3); the ED tutorial's „innerhalb eines Bereiches von 2 Feldern“ counts from the edge of the mine's body [H]. The same sum counts the LC buildings of types 30 and 31 (0x5846C2) [H]. A placed mine's panel shows „%d Rohstoffe“ (`translateBuildingMineMoneyLeftLong`) = ceil(ore in reach / `building.resourcesPerContainer`) × `building.moneyPerContainer`, defaults 8 and 250 (0x423620, 0x4DA8E5, 0x74119C) [V; the port's economy uses 40 ore and 500 CR per container, calibrated to the missions, 12.5 CR per ore unit against the defaults' 31.25]. Placement showed no catchment: nothing in the placement code calls the sum [H];
+  - the port: the terrain shader draws the same glint per pixel from an ore map of one byte per cell (one texel lookup per terrain pixel, no nodes, no extra draw calls; texture gradients from the continuous map position, so no mip seams at cell borders), lit like the ground plus a 45 % glow, so it reads in shade and at night. `OreDeposits` uploads the map when it changes (it visits only the cells that had ore: at most 298 on any level, `_Skirmish13`) and gives the minimap a white mark for each cell over 112. What the local player is shown (`OreMemory`): nothing unexplored, the live ore in sight, out of sight the amount last seen (the port's fog rule, like remembered buildings and the computer players' ore memory; the original showed live ore on every explored cell); it follows the fog switches („Aus“, „Nur Minikarte“, the replay's views). From texture quality „Mittel“ up each glint dims now and then on its own rhythm (0.2-0.4 Hz, at most 40 %) [port; „Niedrig“ keeps the original's still glint]. Underground the terrain and its glints are hidden; the minimap's marks are drawn on the surface map only;
+  - option „Rohstoffvorkommen anzeigen“ (Optionen › Welt & Wetter, `[world] ore_deposits`, default on like `Graph.Resources`, applies live, fades over a quarter second; `--ore-deposits=on|off` for test runs): glints and minimap marks together (the original had two console switches and no menu option);
+  - mine placement aid [port]: while an ED mine or an LC mining refinery is placed (`MineCatchment`, any building whose role is Mine or MiningRefinery; UCS has no mine, its harvesters dig), the ghost outlines the 7 × 7 cells it will take ore from in a thin gold line, tints the cells with known ore by their amount, and a small label over it names their worth in the UI language: „Rohstoffe in Reichweite: 40.500 CR“ (a mine: containers rounded up, as the original's panel; an LC refinery: per ore), or „Keine Rohstoffe in Reichweite“. It counts only the ore the player knows of;
+  - cost (Deadly Heat 3v3, 256 × 256, 130 ore cells, at 5:05 game minutes; PerfBench `--visual` with fog off, so every ore cell is shown; 1080p, RTX 3080 shared with other runs; two runs each): GPU per frame on the whole map 4.01 / 3.97 ms with the glints against 3.99 / 3.98 ms without, close up 2.75 ms in all four; frame times overlap (5.5 / 7.0 ms with, 6.6 / 6.5 ms without, other load on the machine); `OreDeposits` stays below the frame probe's list of node classes (under 0.02 ms per frame, where `MapBoundary` shows 0.05 ms);
+  - presentation only, nothing reaches the simulation (replay self-test unchanged). Tests: 4 in `OreDisplayTests` (the glint's size per ore against the original's formula, the fog rule over a scout's trip, and the catchment against the simulation's own mining for a mine and an LC refinery); QA scenario `resources` (15 checks for ED and LC, 12 for UCS, which has no mine; all passed; shots of the field close up and far, the option off and the mine placement). Smoke 109/109 and `--replay-selftest=600` pass with it.
 - Day/night cycle, weather and night lights (`game/src/Environment`, namespace `Earth2150.Atmosphere`):
   - `EnvironmentController` owns the WorldEnvironment, sky, sun/moon light, ambient light, fog and grading. The clock runs on sim ticks, so pause and game speed apply. One day takes 24 real minutes and games start at 10:00 (the original: 16,384 ticks, about 13:39 min, from 09:00). A mission script's `SetTime(n)` sets n/256 of a day;
   - dawn, golden hour, dusk, blue hour and moonlit nights are graded by sun elevation. Nights stay readable: moonlight, raised exposure, and fog-of-war tints lifted in the dark;
@@ -393,6 +498,7 @@ Already working in the Godot project:
   - protocol (`NetProtocol`): one UTF-8 JSON object per packet over Godot's `ENetMultiplayerPeer` used as a raw packet peer (one reliable, ordered channel): `hello` (name, build, protocol version), `refuse`, `lobby` (skirmish setup text, start position → peer, names), `pick` (take a start position, faction, colour, team), `start` (setup, seed, turn length, delay, owners), `batch` (player, turn, commands through `CommandCodec`, the save-game format), `hash`, `chat`, `left`. Star topology: clients talk to the host, which checks that a client only sends its own player's batches and relays them to the others. Peers must run the same build (the assembly ids of `SaveGame.CurrentBuild`); others are refused at join;
   - menu "Multiplayer" (`Net/LobbyPage`): name, host on a port (default 2150; bound to 127.0.0.1 unless "Im LAN spielen" is ticked, because binding all interfaces may make Windows ask for a firewall exception) or join "IP:Port". The lobby is the skirmish slot table: every human takes a start position ("Platz") and sets their own faction, colour and team; the host also sets the map, credits, fog of war and the computer and open slots and starts the game. The start message carries the setup and seed, and each peer launches it as its own start position. Lobby chat;
   - in game: Enter opens the chat (the camera holds while typing); the pause menu does not pause a network game (the others play on; there is no collective pause) and offers neither loading nor restarting; F9 is off. Leaving the game (pause menu, quitting) disconnects;
+  - chat targets (2026-10-22, the original's order [V], see [Diplomacy](#diplomacy)): Tab (Shift+Tab back) in the chat line steps through „An alle“, „An Verbündete“, „An Neutrale“ and „An %s“ for each other human still in, skipping a target nobody would read; the labels are the install's `translateChatTo*`. A line carries its readers as a player mask (`ChatMessage.To`, `"to"` in the packet, left out for „An alle“ so such lines travel as before); the host passes it on only to the peers that play one of them, so the others never receive it. Received lines show their readers („Anna → Sie, Ben: …“). Alliances and gifts are commands like any other, so the lockstep carries them;
   - a player who leaves: the host announces the turn after the last batch it received from them, everyone stops waiting for them from that turn, and their units stay passive (no computer player takes over, so the recording stays exact). If the host leaves, the game ends for everyone (no host migration);
   - saves and replays keep working: every human's commands are recorded at the tick they run (`NetGame.Feeding` counts as live input for the recorder), so both peers write identical logs, and a network game's save or replay loads and plays alone (the other humans' units stand still after the save point);
   - tests: 8 lockstep tests in the simulation tests (canonical order, delay and empty batches, delay changes, missing-batch stall, a leaving player, hash ledger, every message's round trip, and two simulated peers with random latency and uneven frame rates staying in sync with a computer player). `--net-selftest=host|join` is a headless two-process test on loopback (see Running): the host opens a lobby (Summer Bay: host ED, guest UCS, computer players LC Mittel and ED Leicht), the guest joins, the host starts, and both play `--net-minutes` at `--net-speed` with a scripted player on each side (random orders from a per-process seed, so only the network keeps the peers equal) and hash checks every second, then compare the hash of the end tick, print `NET SELFTEST PASS|FAIL` and save the game; `--net-leave-at=TICK` makes a peer leave mid-game, `--net-desync-at=TICK` changes a peer's world behind the lockstep's back, `--net-players=N` waits for N humans. Results on 2026-10-16 (Summer Bay, 8×, about 42 s real time per 5 game minutes):
@@ -401,6 +507,7 @@ Already working in the Godot project:
     - the guest leaving at tick 1200: the host is told their batches end at turn 605, plays on alone to the end and its save loads with all 17 checkpoints matched;
     - an injected desync at tick 405 is reported by both peers at the next exchange (tick 420) with both hashes and the deviating player;
     - the menu flow (`--menu-demo=lobby` with `--net-autostart=2`, and `--menu-demo=lobby-join` in a second hidden window) goes from the lobby into the game on both sides;
+    - with diplomacy (2026-10-22, 3 game minutes at 8×): the host offers the guest an alliance at tick 400 (and a computer player one, which turns it down), the guest accepts, both send each other 750 credits and a vehicle and a line „An Verbündete“, and the host turns neutral at three quarters (the alliance ends for both); 180 of 180 hash checks matched and both peers ended on the same hash. The self-test now fails when a long enough game did not get through the gifts;
   - not yet: tests between two machines on a real LAN, rejoining, joining a running game, host migration, NAT traversal, a collective pause, a computer player taking over for a player who left, loading a saved network game as a network game, and resynchronising after a desync (it is only detected).
 - Replacement models: `--export-glb`, edit in Blender, load as a mod override. Tested end to end with Blender 5.1.
 - Visual remaster of the original assets, done in the engine with no hand-made art (`Rendering.RenderQuality`, option "Texturqualität" Niedrig/Mittel/Hoch; Low shows the originals as they are):
@@ -809,6 +916,436 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   with the transporter on screen and "Restzeit", an alert with its key, the end question, then back to the base and the
   next mission from the globe (62-64 checks, see QA).
 
+## Economy and production
+
+Rules read from Earth2150.exe on 2026-10-22 (addresses and evidence in [PAR.md](formats/PAR.md#economy-and-production-rules-read-2026-10-22));
+tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred, **[port]** the port's own decision.
+
+- **Military unit limit [V].** A credit budget per player, not a unit count: what a player's military units (a weapon
+  in any slot, or a minelayer) are worth together, at their design price. The engine's default is 150,000 CR, enabled;
+  the campaign scripts set 15,000-40,000 for the player (UCS 114-153, ED 215-265, LC 331-362 and the base scripts), the skirmish AI
+  scripts switch their own off. A factory reserves an item's price when it starts it and waits while less is left
+  („Einheitenlimit erreicht!“); a destroyed unit or a cancelled item frees its credits; orders are never refused.
+  Factories, shipyards and the LC base show „CR für Einheiten: %d“.
+  - **The option [port].** The user decided (2026-10-22) that armies may be bigger than in 1999: the limit binds only
+    with „Einheitenlimit wie im Original“ (Optionen › Welt & Wetter, `GameSettings.OriginalUnitLimit`, `[world]
+    original_unit_limit`, default off). It is a launch setting (`SimWorld.OriginalUnitLimit`, in the state hash when on):
+    skirmish setups carry it (`unitlimit=1`, so the network start message gives every peer the host's), campaign and
+    level launches carry `GameLaunch.OriginalUnitLimit`, saves and replays record it (`"unitLimit": true`); the campaign's
+    base world takes the mission world's. Off, nothing limits armies (the old unit-count reading is gone too); on, the
+    weapons factory shows „CR für Einheiten“ and the computer players stop queueing combat units that would not fit.
+    Units placed by the level or created by scripts do not count [M].
+- **Add-ons [V].** A building with `SlaveBuildingId` takes up to `MaxSubBuildingCount` add-ons by its own command, each
+  placed next to the building or one of its add-ons: the LC solar power plant 10 solar cells („Solarzelle“, 100 CR, 100
+  power each; the plant gives none of its own), the UCS nuclear plant 4 reactors („Atomreaktor“, 500 CR, 200 power each
+  on top of its 400). Their power counts only while they are attached to their finished master of the same owner.
+  `AddOnCommand` (generic: ED silos and UCS plasma cannons use the same mechanism once their buildings work), paid when
+  placed, self-assembling; the HUD's command card offers „Solarzelle“ / „Atomreaktor“ on slot 2 for a selected plant with
+  room, placed like a building (the ghost checks the touching rule). Levels attach their solar cells and reactors by
+  the MIS link (540 of 611 cells, 200 of 203 reactors; the others stay without power, as in the original). Before
+  (until 2026-10-22) every `LCBPP` counted a full field of 1,000 for free and the level's cells counted again, and UCS
+  plants were stuck at 400.
+  - **Batteries [V, per player: port].** LC's battery `LCBBA` stores `FullEnergyPowerInDay` for one day (500 × 16,384
+    ticks): surplus charges the batteries that are not full, a shortfall is covered by those with energy, shared out
+    evenly („%d%% aufgeladen“, „Status: lade auf...“ / „entladen...“). The original does it per power network; the port
+    has one network per player.
+  - **Starting kit [port].** An LC slot the map did not prepare for LC gets its solar power plant with 5 cells, as
+    Summer Bay's LC slot.
+  - **Computer players [port].** Power comes first from a free add-on slot (a solar cell at 100 CR for 100 power, a
+    reactor at 500 CR for 200), one at a time per plant, on the free touching site nearest home; then a new plant.
+- **Balance (2026-10-22).** AI series before and after the add-ons (the same working tree, only the power model
+  reverted for "before"): Summer Bay and Nests, seeds 2150 and 7, 25 minutes, p0 against p3; per map 6 Hard-vs-Normal
+  mirrors and 12 Normal 1v1s in both faction orders. Hard beats Normal 12/12 before and after. Normal 1v1 wins
+  before → after: ED 12 → 9, UCS 8 → 6, LC 4 → 9 of 16 games (Summer Bay LC 2 → 4 of 8, Nests 2 → 5 of 8); average
+  income in the 1v1s ED 61,000 → 56,500, UCS 87,300 → 83,000, LC 62,800 → 70,600 CR. ED mirrors are identical (ED
+  has no add-ons). LC plays: its computer players add solar cells as the base grows (one at a time per plant) and
+  win more than before; UCS spends 500 CR per 200 power instead of 1,500 per 400 on new plants.
+- **Night and clouds [V, not implemented].** In the original a solar plant's output follows the game clock:
+  `t = (tick >> 6) & 255` (a day of 16,384 ticks = 13 min 39 s, starting at 09:00) gives 0 % until t = 70 (06:34), rising to 100 %
+  at 95 (08:54), 100 % until 180 (16:52), 0 % again from 210 (19:41); on average 44 % of the nominal power, none for 45 %
+  of the day. Clouds scale each cell further to 40-100 % by the local density of the weather map. That is why LC has
+  batteries („deliver it at night or during cloudy periods“, ReadMe). The port ties nothing in the simulation to the
+  visible time of day, which is a per-player presentation option. Proposal for a deterministic version: a solar clock
+  in the simulation from the tick alone, exactly the original's (`((tick + 6144) >> 6) & 255`, the table above in
+  integer percent), independent of the visible day length (with „Original (13 Min. 39 s)“ the sky matches it; with other
+  lengths the plant's panel would show the solar percentage); clouds either left out or a sim-side cloud factor per map
+  region from the game seed, updated every 64 ticks. Balance cost: LC would need batteries and about twice the cells.
+  Open for the user to decide. (Since 2026-10-22 the clouds of the simulation's own weather, scripted or made by a
+  weather control centre, do dim solar cells; see [Super weapons and weather](#super-weapons-and-weather).)
+- **Self-destruction and cancelled sites [V, refund: port].** „Zerstörung“ (`translateCommandAutodestruction`, slot 0 of
+  the command card for own buildings) starts a 10-second countdown („Selbstzerstörung: %ds“ in the panel); pressed again
+  it stops. At zero the building is destroyed (it takes 32,767 damage in the original). A construction site destroyed
+  that way gives back the credits of its part not built yet (ReadMe: „Any unused resources will be returned“; the
+  original's ED/UCS sites pay as they are built, the port's are paid when placed, so the refund is the price × the
+  build time left). No key: the original had none. `SelfDestructCommand`, `ConstructionCancelled` event (floating
+  credits).
+- **Production loop [V].** „Wiederholen“ (`translateCommandProductionContinuous`, „Produktionsschleife“; slot 1 for
+  factories) makes a factory put each finished item at the back of its queue, so the queue repeats. `SetProductionLoopCommand`.
+- **Building info [V].** Mines, LC recyclers and mining refineries show the ore left within reach as the credits it
+  will still make („%d Rohstoffe“, or „Mine erschöpft“): the 7 × 7 cells' ore in whole containers, the last rounded up.
+  ED refineries show „Container übrig: %d“, UCS refineries (fed through a sluice) „Verbleibende Rohstoffe: %d“. Power
+  plants show their output with their add-ons and „Solarzellen: %d/%d“ or „Reaktoren: %d/%d“; add-ons „Strom: %d“ (or
+  that they have no plant).
+- **Tests:** 12 in `AddOnTests` (cells only on their plant, the touching rule and the room, reactors, batteries,
+  self-destruction and the refund, the loop, no limit without the option, the credit budget and its reservation, the
+  new state through a world snapshot and in the state hash), 4 in `EconomyRulesTests` (the original data: masters,
+  powers, the battery, the add-ons kept out of the build menus, the levels' links) and `MissionUnitLimitTests` (the 25
+  campaign missions that set a limit run their first minute with the original limit on, without a script fault: the
+  local player gets 15,000-40,000 CR, the level's own units count nothing); QA `economy` (see QA).
+
+## Super weapons and weather
+
+Rules read from Earth2150.exe on 2026-10-22 (addresses and evidence in [PAR.md](formats/PAR.md#super-weapons-and-weather-read-2026-10-22));
+tags as above.
+
+- **Missile silos [V, supply: port].** The ED missile control centre (`EDBBC`) takes up to 4 silos („Silo hinzu“, the
+  generic add-on command). A silo starts empty; a supply transporter brings its ballistic missile (`MIS_HR4`, 5000 CR,
+  only once „ballistische Atomrakete“ is researched), it arms for 90 ticks and is ready. „Angreifen“ on the centre (or a
+  silo) and a click anywhere on the map: the centre hands the shot to its first silo and moves that one to the back; a
+  shot for an empty silo waits until it is armed. The missile flies half a cell per tick and hits everything within 7
+  cells, 5000 at the centre down to nothing at the edge, the owner's own units too. Reach 255 + 45 cells (the
+  ammunition's `PlusRangeOfFire`): every map.
+- **Plasma cannons [V].** The UCS plasma control (`UCSBPB`) takes up to 4 plasma cannons („Kanone hinzu“). A cannon
+  charges for 4000 ticks (200 s) after it is built and after every shot, then fires `MIS_PCP` (2000, 5 cells, energy
+  damage: shields first, no armour). Same command and firing order as the silos.
+- **SDI [V flags, H what they engage].** SDI lasers (`LCBSD`, `UCSBSD`) and the ED anti-rocket launchers (`EDWANTI`,
+  `EDCANTI`) shoot down missiles only: the ballistic missile on its way down, and the rockets and artillery shells of the
+  ordinary weapons (`IsAntiRocketTarget`), never units. One hit destroys a missile. Before (until 2026-10-22) they fired
+  their 40-damage laser at units like a tower.
+- **Weather control [V].** The LC weather control centre (`LCBWC`) charges for 18,000 ticks (15 min, „Status: %d%%
+  aufgeladen“). From half charge „Regen“, „Schnee“, „Wind“; fully charged „Gewitter“, „Meteoriten“, „Klarer Himmel“; each
+  uses the whole charge. The level's season decides what is possible (snow in winter, rain and thunderstorms in the
+  three temperate seasons, meteors on volcanic maps, wind everywhere but the city ruins). A thunderstorm strikes about
+  220 bolts in 90 s over 30 cells, each on the highest ground near a random point (mostly 800 damage to what stands
+  there); a meteor shower drops about 160 meteors (mostly 800 over 2 cells). Rain and snow lay clouds that dim LC solar
+  cells to as little as 40 %, snow takes one sight level from units in it, wind blows the clouds away, clear sky removes
+  them.
+- **The weather in the simulation [port].** Fronts, the cloud map, lightning and meteors are simulation state, with
+  each front's own random sequence from the game seed: deterministic, in the state hash, saves and replays. The mission
+  scripts' `Rain`, `Snow`, `Storm`, `Wind`, `MeteorRain`, `Meteor` and `Lighting` create these fronts too, so a winter
+  mission's snow now takes a sight level and dims solar cells as in the original. The visual weather follows the
+  simulation's fronts (`EnvironmentController.SimWeather`); the random climate weather stays presentation only.
+- **HUD.** Command card: „Silo hinzu“ / „Kanone hinzu“ (slot 2), „Angreifen“ (slot 1, a target cursor; the hint says the
+  reach), the weather orders on slots 1, 2, 4 and 5 as the season allows (a toast while not charged enough). The panel
+  shows the original's „Status: Bereit / Leer / lade auf“, „Plasmakanonen: %d/%d“, „Status: %d%% aufgeladen“, and how
+  many add-ons are ready. The original has no advisor line or warning for super weapons (none in its message list).
+- **Presentation.** The original's models and effects from the install: the ballistic missile `NEMHR4` on its arc with
+  its smoke `SMOKE_HR`, the plasma blast `NEMPLB` after the cannon's `SHT_PL_BIG`, meteors `NEMMETEOR*` with their
+  trails, the explosions `EXP_AT_SM1`, `EXP_PL_BIG1`, `EXP_FIRE_BIG1` (a ring of them over the big areas), lightning
+  bolts with flash and thunder (`EXP_EL1` where they hit), SDI beams to the missile. Sounds from the rules' packs.
+- **Computer players [V, timing: port].** With the „super attack“ bit (on for every computer player; the skirmish
+  scripts `Easy` and `medium` switch it off, `hard` for odd IFF numbers, so in a skirmish every other Hard player and
+  every Expert; the campaign's `single*` keep it) ED and UCS build one centre and fill it with 4 add-ons, LC up to 4
+  weather control centres; they fire at the enemy's
+  power plants first, then its solar plants, then whatever they know; LC makes a thunderstorm where it may rain, else
+  a meteor shower. The port builds from minute 10 / 14 / 20 (Hard and Expert / Normal / Easy; research 5 minutes
+  before), researches what it needs first and keeps a supply centre for the silos.
+- **AI series (2026-10-22, Summer Bay, seeds 2150 and 7).** Hard against Normal, 30 minutes: Hard won all 6 by
+  elimination (ED 16:21 and 18:09, UCS 11:14 and 9:20, LC 19:00 and 13:30), no stalls; no super weapon is reached
+  that early (only LC Hard researches towards the weather control, done at 15:43 in one game). With 150,000 CR,
+  Hard against Hard, 40 minutes: LC Hard builds its 4 weather control centres at 20-21 min and makes 4 thunderstorms
+  over the enemy's solar plants at 35-37 min; UCS Hard builds the plasma control and 4 cannons at 33-35 min (the enemy
+  was already gone); ED Hard is still on the rocket research towards the missile control centre (`RES_ED_WHR1`) when
+  the game ends. Expert against Expert, UCS: the plasma control at 27 min, 4 cannons, the first shot at 31:30. Normal
+  never uses them (its script switches the bit off).
+- **Missions.** `!262`: player 4's two centres and 8 silos (no supply: they stay empty, as in the original); the goal
+  „Alle Silos und Gebäude zerstören“. `!354`: the UCS plasma control with 2 cannons, charging under player 6 from the
+  start, handed to the player when the hero reaches it; three seconds later the script gives the unit on its marker back
+  to the UCS and blows it up (`ChangePlayer`, `KillArea`), so the player has just time to fire both cannons. Given
+  buildings keep their add-on links and charge (before, the port's re-created buildings lost both).
+  Weather control centres of computer players in `!144`, `!165`, `!171`, `!213`, of a disabled player in `!312`, `!323`.
+- **Tests:** 15 in `SuperWeaponTests` (silos attached and loaded by supply only with the missile researched, the price;
+  flight time and the area damage by distance, own units included; a shot waiting for an empty silo; plasma recharge
+  times and the centre's firing order; a charged centre given to another player keeps its cannons, links and charge; energy damage through armour; SDI shooting a missile down and never a unit, and
+  ordinary rockets;
+  reach and ownership; the weather control's half and full charge and the seasons; a thunderstorm's strike count and
+  bolt strengths; a meteor shower; snow's sight and the clouds' solar factor; clear sky and wind drift; determinism and a
+  world snapshot mid-flight and mid-storm); QA `superweapons` and `supermissions` (see QA).
+
+## End-of-game statistics
+
+What the original showed, read from Earth2150.exe (`dumpbin /disasm`; addresses below) and `language.lan`; tags as in
+[Two-world campaign](#two-world-campaign): **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
+**[port]** the port's own decision.
+
+- **When [V].** When a game ends, the game copies every player's statistics record into a list (0x46A1C0, called at the
+  end of a network game 0x571544 and of a game 0x655D17) and shows the statistics window (built by 0x51B3C0, five pages
+  0x51A6F6-0x51A80E). A player is listed only while its statistics flag is set (player+0x130, the script's
+  `EnableStatistics`; set by default; 113 calls in the campaign scripts turn it off for neutral, allied and helper
+  players). Every faction has a statistics track, `*stat.mp2` [H: file names].
+- **Layout [V].** Five tabs (the switch at 0x51B457; labels `translateStatisticsTab*`): Zusammenfassung, Credits,
+  Einheiten, Einheiten zerstört, Gebäude zerstört. The rows are the statistics, the columns the listed players (the
+  value reader 0x51F140 takes a player and a value id); per row the window sums the players and finds the maximum
+  (0x51E5EC), the maximum sizing the column widths. Tables only: the `Graph.*` strings are render console variables.
+  With at most four players the rows get two more style flags (0x51B687; what they look like was not read). The rows by
+  tab, with the record field each reads:
+  - Zusammenfassung: Rohstoffe (value 0: +0x04 plus +0x38), Gebäude (+0x3C), Einheiten (+0x54), Forschungen (+0x50),
+    Punkte gesamt (+0x110).
+  - Credits: Credits ausgegeben (+0x10), and indented under it Gebäudekosten (+0x14, +0x1C, +0x24, +0x28), Kosten für
+    Einheiten (+0x18, +0x2C), Forschungskosten (+0x20), Kosten für Munition (+0x30), Credits gesendet (+0x34) and Credits
+    zur Basis (+0x38). `translateStatisticsMoneyTotal` (+0x00, all income) is looked up but never shown.
+  - Einheiten: Gebaute Einheiten (+0x54), Zerstörte Einheiten (+0x118), Verlorene Einheiten (+0x60), then the heading
+    Erfahrungsstufe with one row per level "0" to "8" (+0xEC, nine counters: every unit lost at its level, 0x4CB988, and
+    at the end every unit still alive, 0x4C93C4).
+  - Einheiten zerstört and Gebäude zerstört: one row per listed player (its name), each cell how many of that player's
+    units (+0xAC, one counter per slot) or buildings (+0x6C) the column's player destroyed, own ones included, then
+    Insgesamt zerstört (+0x118 / +0x114).
+- **The counters [V].** A record of 83 dwords at player+0x134 (copied by 0x46B270, completed at the end by 0x4C93A0:
+  the destroyed totals, the experience levels, the score, name, colour and money). Credits: `AddMoney(amount, category)`
+  0x4C9090 adds to the money, the category and +0x00; `SpendMoney` 0x4C9110 takes the money and adds to the category and
+  to +0x10; the refund 0x4C90D0 books both back (cancelled production, research, a payment queue 0x4727xx).
+  Categories met: 1 refined, 6 and 11 units (factories), 5, 7, 9, 10 buildings, 8 research, 12 ammunition (supply), 13
+  given, 14 sent to base (the transport base, in steps of 5000, 0x424603). Objects: 0x4CB670 (an object added: built
+  +0x54; received through ChangePlayer +0x58 or +0x5C), 0x4CB810 (removed: lost +0x60 and its experience level; given
+  away +0x64 or +0x68), research done +0x50 (0x4CDA4D), buildings +0x3C (0x419DB8; four building classes count in
+  +0x44 instead, 0x419D99).
+- **Score [V]** (0x4C9540): 2 per unit built, 4 per building, 10 per research topic, 2 per unit and 5 per building of
+  another player destroyed, 1 per unit received (+0x58), minus 3 per own unit or building the player destroyed itself;
+  and when the player destroyed more units and buildings of others than it built, 4 more for every one beyond that.
+  "Another player" is any other slot, allies included. In short:
+  `2·Ub + 4·Bb + 10·R + 2·Ue + 5·Be + Rx − 3·(Uo + Bo) + 4·max(0, Ue + Be − Ub − Bb)`.
+- **In the port** (`src/Earth2150.Simulation/Economy/PlayerStatistics.cs`, `SimWorld.Statistics.cs`): the simulation
+  counts per player, once per step just before destroyed entities are removed, from the step's events: units from
+  factories (`UnitProduced`), finished buildings (`ConstructionCompleted`; walls, bridge pieces and fence posts are left
+  out [M]: the original counts four building classes apart), sites paid when placed (`ConstructionStarted`: buildings and
+  every piece of a wall, bridge or fence), research done, refined credits (`CreditsEarned`), credits shipped to the base
+  (`ResourcesShipped`), ammunition bought (`UnitResupplied`) and selling (a refund of building costs [port]). Factory and
+  research payments and their refunds are booked where they happen (`CountSpending`, as the original's categories; the
+  economy's self-destruct refund too). Losses go to the owner and kills, by the victim's owner, to the player whose shot
+  hit last; a shooter already removed is remembered (the owners of the last 512 removed entities), so a shot in flight
+  still counts. Units handed over by a script (`ScriptTransferUnit`, the original's ChangePlayer) count as received [M].
+  Experience: every unit lost counts at its level, every unit still standing when the statistics window opens
+  (`SimWorld.CountSurvivorExperience`, once per world). Credits given to an ally count as in the original (2026-10-22, [Diplomacy](#diplomacy)):
+  „Credits gesendet“ (+0x34) and spent (+0x10) for the giver, income category 2 (+0x08, `MoneyReceived`, not shown) for
+  the receiver; a vehicle given counts as given away (+0x68) and received as a gift (+0x5C), not as the score's
+  „received“ (+0x58) [V: 0x4A7E20 with the gift flag]. The counters are carried in world snapshots
+  (`WorldSnapshot.Statistics`, `RemovedOwners`) and stay out of the state hash (nothing in the game reads them); save
+  games replay their inputs and count again. `MissionStatistics` (the debriefing, the campaign's history) reads them
+  from the mission's start.
+- **The window** (`game/src/UI/StatisticsScreen.cs`): 2.5 s after the victory or defeat banner of a skirmish or network
+  game (`GameOverOverlay`) and from the campaign debriefing („Statistik …“, which also shows the mission's score). The
+  original's tabs and rows with its labels (`MenuText.T`; the narrow columns' „Gebäude- kosten“ is joined again), one
+  column per listed player with its colour and name (script name, network name, skirmish setup), the local player's
+  column tinted and the highest value of a row highlighted [port], the game time, the score formula as the score row's
+  tooltip. Tab and Shift+Tab switch tabs, Esc closes. It pauses a single-player game (not a network game), plays the
+  statistics music (`MusicPlayer.RequestMood(MusicMood.Statistics)`, released with `ReleaseMood` when it closes) and offers
+  „Hauptmenü“, „Weiterspielen“ (the game goes on, the banner gone) and „Neustart“; over the debriefing only „Zurück“.
+- **Tests:** 10 in `StatisticsTests` (the score formula, factory units and their refund, research, sites, buildings and
+  selling, kills and losses by owner, a shot landing after its shooter is gone, refined credits, the players listed and
+  `EnableStatistics(0)`, snapshots through JSON with the state hash unchanged by the counters, the same game twice) and
+  `MissionStatisticsTests` (counting from the mission's start); QA `victory`, `defeat`, `statistics` and `debrief-stats`.
+  Results on 2026-10-22: QA `victory` and `defeat` 10 of 10 each, `statistics` 10 of 10 (Summer Bay, four computer
+  players for 9 game minutes: 31-37 units, 6-13 buildings and 32 000-45 000 credits spent each, scores 124-342),
+  `debrief-stats` 10 of 10 on `!111` and on `!211` (there only the player is listed: the script turns the enemy's
+  statistics on once its base is found, as in the original); smoke 109 of 109; `--replay-selftest=600` passes (63
+  checkpoints, replay watched to the end); two separate PerfBench processes (Summer Bay, four computer players,
+  12 minutes) printed the same 13 state hashes.
+
+## Research window and interface tabs
+
+The research window with the whole tree, research from anywhere, and the panel tabs of the original's interface
+(2026-10-22; read from Earth2150.exe 2.9 as reference only; V = seen in the code, H = from the ReadMe and the editor
+manual's tips).
+
+**The original:**
+
+- **The research queue [V].** One queue per player of 44-byte entries (topic, state, what it paid in each world, time
+  left, its number), the topic researched and the research centres per world in the player object:
+  - queueing a topic (0x46E880) first queues every prerequisite neither researched nor queued, depth first in the order
+    of its prerequisite list, then the topic: one click queues the whole chain;
+  - the topic researched is the first entry that is neither paused nor waiting for a prerequisite (the search in
+    0x46F0F0's callers), so a waiting topic never blocks an independent one behind it;
+  - cancelling (0x46EA90) gives back what the entry paid in each world and cancels every queued topic that lists it as a
+    prerequisite, all the way down (0x46EE30);
+  - pausing (0x46EC50): waiting → paused, researching → paused (the next one starts), paused → waiting (first again if it
+    is queued first); the entry keeps its time left and what it paid. The numbers shown (`interface.ShowResearchNumbers`)
+    count the entries not paused;
+  - research centres (0x46EF20 with the table at 0x7455A4: 1.0, 1.0, 0.85, 0.7): a topic takes its full time with one
+    centre, 85 % with two and 70 % with three or more; when a centre comes or goes, the time left is rescaled, so what is
+    done stays done. The tips: "Bis zu drei Zentren beschleunigen die Forschung" [H];
+  - the price is paid in parts every 20 ticks (0x46F200, 0x46F5C0), split over the worlds by their research centres
+    ("werden die benötigten Credits von Hauptbasis und Einsatzgebiet geteilt", tips [H]); a world without the credits
+    holds the research until it has them.
+- **The windows [V names, H use].** F2 (`translateShortcutResearch` "Forschungsfenster öffnen", DIK 0x3C in the key
+  table at 0x742454) opens the research screen (`translateResearchesDialogTitle` "Forschungszentrum", tabs Chassis,
+  Waffen, Munition, Spezialausrüstung) from anywhere; its button top right, or F2 again, shows the tree
+  (`translateResearchTreeDialogTitle`, "ResearchTree" even in the German install) with "Gesamtkosten: %d" and
+  "Gesamtzeit: %dmin %02d" ("%dmin", "%ds"). The ReadMe: left click queues technologies, right click cancels one. The
+  topic tips: "Linksklick: FORSCHEN", "Linksklick: PAUSE / Rechtsklick: ABBRUCH", "Linksklick: FORTFAHREN / Rechtsklick:
+  ABBRUCH"; the statuses "Status: warte", "Status: Pause", "Status: Forschung". Settings (registered at 0x4D3000, defaults
+  read from the data): `interface.ShowResearchTreeDialogFirst` 0, `OldResearchNextDialogButton` 0,
+  `ShowResearchTreeToolTips` 1, `ShowResearchNumbers` 1, `ShowResearchToolTips` 1.
+- **The interface tabs [V keys and names, H the buildings list].** Five tabs: "Selektiert" (`translateTabUnits*`),
+  "Bauen" (`translateTabBuild*`: the build and production menus with their groups), "Gebäude" (`translateTabBuildings*`),
+  "Platoons" and "Einheiten" (`translateTabSelection*`), on Alt+Z, Alt+B, Alt+X, Alt+C, Alt+V, and Num 7 for the next tab
+  (the key table: DIK 0x2C, 0x30, 0x2D, 0x2E, 0x2F with Alt, 0x47). The unit list's categories are
+  `translateSelectionListItem*` (Baufahrzeuge, Erntefahrzeuge, Transportfahrzeuge, Reparatureinheiten,
+  Versorgungstransporter, Minenleger, Radarsysteme, Screamer, Shadower, Schild- and HP-Generatoren, Raketenwerfer). The
+  tips on the "Gebäude-Register": a left click on a factory lets it produce while the camera stays over a battle, a
+  right click jumps to the building. Settings: `interface.SwitchToSelectionTabOnDblClick` 1 (0x47B440),
+  `UseRightListClickToSwitchNextTab` 1.
+
+**In the port:**
+
+- **Simulation** (`src/Earth2150.Simulation/SimWorld.Research.cs`, `Economy/Research.cs`): the queue rules above, through
+  commands as always: `ResearchCommand(Player, Id, Chain)` (with `Chain` the missing prerequisites first; refused as a
+  whole when a gated, forbidden or unknown topic is in the chain), `CancelResearchCommand(Player, Id)` (the topic and its
+  dependants, refunded), `PauseResearchCommand(Player, Id, Paused)`. Logs from before replay as before (no chain, the
+  last topic). `ResearchState.Current` is the topic researched; every queued topic keeps its progress. Helpers for the
+  HUD: `ResearchChain`, `ResearchChainTotals` (prices with the price divider; times with the time divider and the
+  centres' share), `ResearchDependants`, `ResearchCentres`, `ResearchTimePercent` and `PreviewResearch` (the research
+  as commands still waiting for the next tick will leave it). Research centres: one as before, two 85 %, three or more
+  70 % of the time, the progress kept when the count changes (until now n centres were n times as fast). The queue holds
+  up to 100 topics (the original has no limit; the port had 10). The state hash and world snapshots take paused topics
+  and paid topics waiting behind the current one only when there are any (`ResearchStarted`, `ResearchPaused`), so
+  games and snapshots without them hash and save as before. [port] The price is still paid in full when a topic starts
+  (and refunded in full), and each world keeps its own queue and money, so the original's payment in parts split over
+  the worlds' centres is not modelled.
+- **The research window** (`game/src/UI/ResearchTreeDialog.cs`, `ResearchTreeLayout.cs`, `GameHud.Panels.cs`): the
+  faction's topics (with the shared ammunition topics) on the original's four tabs, each tab a left-to-right tree: a
+  topic sits right of its first prerequisite in the tab, a line of upgrades along one row, branches below; a dashed stub
+  marks a prerequisite on another tab. Every topic shows its portrait, name, price and time (with the centres there are),
+  its state in colour (researched, researching with its progress, queued with its number, paused ‖, available, with
+  prerequisites "+n", locked), the legend under the tree. The panel beside shows the topic under the mouse (or clicked):
+  the original's "Kosten"/"Zeit" and status texts, its prerequisites, and, when it lacks some, the chain a click queues
+  with the original's "Gesamtkosten" and "Gesamtzeit"; under it the queue (a click shows the topic, ✕ or a right click
+  cancels). The chain under the mouse lights up in the tree. Clicks as in the original: left on a topic queues it with
+  its chain, on a queued one pauses it, on a paused one resumes it; right cancels it with what builds on it. The window
+  opens with Strg+F2 from anywhere (the original's F2 repairs here, as its F5/F6 save and reload; F2 itself stays with
+  repair) and with the "Forschungsbaum" tile first in a research centre's tray; the key, ✕ or Esc close it. The
+  research tray, the selection panel's queue and its status follow the same rules (chain on a click, pause, a right
+  click cancels that topic; the queue's first tile is the topic researched; the time left with the centres' share).
+  "Pause im Forschungsfenster" also holds the game while the window is open; clicks then show at once (the preview)
+  and run when the game goes on. Not taken over: the original's two windows (the tray is the research screen, the
+  window the tree) and its five research settings (tooltips and numbers are always on).
+- **The interface tabs** (`game/src/UI/HudRoster.cs`): a strip of four glyph tabs left of the selection panel
+  (Selektiert, Bauen, Gebäude, Einheiten; the names and keys in their tooltips) and their lists in the selection panel's
+  place, a little taller. "Gebäude": every own building (no walls, bridges or add-ons) on the build menu's groups
+  (Produktion, Wirtschaft, Verteidigung, Andere, with counts), with health, construction, production and research
+  progress; a left click selects it without moving the camera, so a factory produces from the list through the tray (its
+  keys work), a right click takes the camera there. "Einheiten": combat units by type, then the original's civil
+  categories (builders, harvesters, container transporters, repair units, supply transporters, minelayers, radars,
+  screamers, shadowers; the regenerators and "Raketenwerfer" stay with their types); a click selects the whole group, a
+  right click goes to its next unit, round and round. "Bauen": the builders (and LC bases) and the sites under
+  construction; a click selects a builder and opens its build menu. Shift+click adds or takes away, a double click
+  switches to "Selektiert" (the original's default), and a selection made in the world (a click, a box, a group key)
+  shows "Selektiert" again. Platoons do not exist in the port, so neither does their tab.
+- **Keys** (rebindable, Optionen › Tastenbelegung): research window Strg+F2 (Bauen); Alt+Z, Alt+B, Alt+X, Alt+V and
+  Num 7 (Ansicht), the original's own keys.
+- **Tests:** `ResearchTests` (14 tests, 17 cases: chain resolution, the chain command, totals with dividers and centres,
+  cancel with dependants and refunds, pause keeping progress, the centres' 100/85/70 % and the rescaling, the preview,
+  snapshot and codec round trips), `ResearchPanelTests` in the controls tests (3: the keys against the original's table
+  without clashes, the tree layout, loops). The replay self-test's scripted player now queues chains, pauses, resumes
+  and cancels research. Debug: `--hud-demo=research-tree` and `--hud-demo=panels-buildings|panels-units|panels-build`.
+- **Checks (2026-10-22):** QA `panels` (see QA) 32 of 32 on Summer Bay as player 1 (UCS) and as player 0; smoke 109 of
+  109; `--replay-selftest=600` with Hard computer players passes (14 chains, 11 pauses or resumes and 2 cancels among
+  its 174 inputs; load 60 of 60 checkpoints, replay 63). Screenshots of the window for ED, UCS and LC at 1080p, ED at
+  720p and LC at 1440p, and of the three lists, looked at for overlaps and legibility.
+
+## Diplomacy
+
+Alliances during a game, gifts to allies and chat targets (2026-10-22). What the original did, read from Earth2150.exe
+(`dumpbin /disasm`; addresses below), its scripts and `language.lan`; tags as in [Two-world campaign](#two-world-campaign):
+**[V]** read from the code, **[H]** consistent evidence, **[M]** inferred, **[port]** the port's own decision.
+
+- **Relations [V].** Each player keeps three 16-bit masks of the others: allies (player+0x3C), neutral (+0x42) and
+  enemies (+0x44), next to its own bit (+0x30) and itself plus its allies (+0x3E). They are one-sided: how this player
+  regards the others. The natives read them that way: `IsEnemy` (0x58E100) tests +0x44, `IsNeutral` (0x58E140) +0x42,
+  `IsAlly` (0x58E0D0) the own-plus-allies mask; the unit natives `IsEnemy`/`IsNeutral`/`IsAlliance` (0x4C49C0, 0x4C4A40,
+  0x4C4AC0) likewise. The setters 0x46FCE0 (ally), 0x46FD40 (neutral) and 0x46FDA0 (enemy) move a player between them.
+- **Commands [V].** Diplomacy goes through game commands like orders (dispatcher 0x4C96E0): 0x11D enemy (0x46FE00),
+  0x11E neutral (0x46FF00), 0x11F alliance offer (0x470000), 0x120 answer (0x470130), 0x121 give units (0x4CA660) and
+  0x122 give credits (0x4CA760). The alliance window sends 0x11F, 0x11E or 0x11D for „Verbündeter“, „Neutral“ and „Feind“
+  (0x518CE0-0x518D8B); the offer window sends 0x120 with „Annehmen“ (1) or „Ablehnen“ and Esc (0) (0x518E70).
+- **Offer and consent [V].** An offer to a human sets a flag on both (+0x6C offers made, +0x6E offers received, with a
+  queue of requesters at +0x70) and tells the target „Spieler %s möchte eine Allianz“. „Annehmen“ makes both allies
+  (each gets the other in +0x3C); „Ablehnen“ tells the requester „Spieler %s lehnt Ihr Angebot ab“. An acceptance
+  without the flags does nothing. The window's status per player (0x517740): „Warte“ while one's own offer is pending,
+  otherwise „Verbündeter“, „Neutral“ or „Feind“.
+- **Computer players [V].** An offer to a computer player (player kind +0x48 = 2 [M: read as "computer", as in the AI's
+  enemy choice]) is answered at once (0x576EE0): yes when the requester is a computer player too, otherwise only while
+  the AI's feature bit RejectAlliance (0x80000000 of `EnableAIFeatures`, tested in 0x580320) is off. The AI starts with
+  every bit on and no shipped script (the computer players', the game types', the campaign's) clears that one, so the
+  original's computer players reject every human offer. They make no offers themselves; the scripts' `SetAlly` (native
+  471) is an offer too: it sends 0x11F.
+- **Enemy and neutral, breaking [V].** Declaring a player an enemy or neutral changes only one's own view and withdraws
+  one's own pending offer to it; if that player was an ally (in one's +0x3C), it takes the same relation towards one:
+  the alliance ends for both (0x46FE58, 0x46FF58).
+- **What relations do.** Allies share their vision: the own-plus-allies mask goes into the player's vision (0x46FD27 →
+  0x46FBC0) [V]; neutral players are not in it [V]. The unit scripts look for enemies (`IsEnemy`, `FindClosestEnemy`),
+  so neutral players leave each other alone [H].
+- **Messages [V].** Both players hear of a change („Spieler %s ist jetzt ein Verbündeter / neutral / ein Feind“,
+  0x48F790), only in a game with one world (skirmish, multiplayer), never in a campaign game with base and mission area,
+  and not between two computer players.
+- **Gifts [V].** Credits (0x4CA760): only to a player the giver regards as an ally, at most what it has; the giver's
+  statistics count „Credits gesendet“ (+0x34) and spent (+0x10), the receiver's income category 2 (+0x08). The window
+  steps through 500, 1000, 2000 and 5000 CR (table 0x7466C0, back to 500 when the next is more than the player has,
+  0x5193F1) and stays open for more. Units (0x4CA660): the giver's vehicles among the selection (class 0x…C00101, so
+  never buildings) to an ally; with the unit limit a military unit only when its value fits the receiver's credits left
+  (0x4CA716); the unit changes hands in place (0x4A7E20 with the gift flag: given away +0x68, received +0x5C, not the
+  score's +0x58). The HUD offers „CR senden“ on certain buildings (types 10 and 30 at +0xFC [M]) and „Einheit senden“ on
+  the selection's command card, both only with an ally alive and in a single-world game (0x436930, 0x48D99F).
+- **What the scripts allow [V].** `SetAllowGiveUnits` (1227, player+0x224) and `SetAllowGiveMoney` (1233, +0x228), both
+  on by default (0x46BC79), are checked on the giver. Of the game types, Arena calls `SetAllowGiveUnits(0)` and
+  MoneyMoneyMoney (`EarnMoney`) `SetAllowGiveMoney(0)` for every player in Initialize; the others allow both (the audit's
+  "Arena and EarnMoney allow gifts, the others forbid them" was the wrong way round).
+- **Allied victory [V].** The game types check victory in their timers with the relations of the moment: once someone
+  was defeated and every pair of living players i < j has i.IsAlly(j) (with „Sieg mit Verbündeten“ on), all of them win;
+  neutral is not allied. So alliances made or broken during the game change who wins together.
+- **Chat targets [V].** „An alle“, „An Verbündete“, „An Neutrale“, then „An %s“ for each other human player still in
+  (0x656B57: computer players and the defeated skipped); the readers are a player mask.
+- **Keys [V].** „Allianzen zeigen“ F5 (DIK 0x3F) and „Verbündeten Credits geben“ F6 (DIK 0x40) in the default key table
+  (0x742454); the in-game menu has „Verbündete“ (`translateMenuGameAlliance`).
+
+**In the port** (`src/Earth2150.Simulation/SimWorld.Diplomacy.cs`, `game/src/UI/DiplomacyPanel.cs`, `game/src/Net`):
+
+- **Simulation.** Commands `RequestAllianceCommand`, `AnswerAllianceCommand`, `DeclareRelationCommand` (enemy or neutral;
+  "ally" declared is an offer), `GiveMoneyCommand` and `GiveUnitsCommand` with the rules above. The relations are where the
+  mission scripts' `SetEnemy`/`SetNeutral`/`SetAlly` put them (`ScriptingState`, one-sided), so combat (`AreHostile`),
+  vision (`SharesVision`, rebuilt at once after a change) and the scripts' `IsAlly` follow at once; pending offers are
+  world state, and a computer player's answer is decided in the step from its feature bits. Everything is a command, so
+  the lockstep, saves and replays carry it; events `AllianceRequested`, `AllianceRejected`, `RelationChanged`,
+  `MoneyGiven`, `UnitsGiven` drive the presentation. The state hash includes the relations, the offers and a running log
+  of the diplomacy actions from the first one on (games without diplomacy keep their hashes); world snapshots carry
+  them (`WorldSnapshot.Diplomacy`). Gifted units keep their id, health, ammunition and experience and drop their orders
+  and order lists.
+- **Start.** The skirmish setup's and the lobby's teams are the starting alliances, as before; they can change from then
+  on. Computer players still fight each other by default (the user's decision; the original's ai2NeutralAI neutrality
+  and its enemy choice among humans are not ported).
+- **Victory without a game type** [port, following the game types]: the remaining players win together when they are all
+  allies (each pair in the lower slot's eyes); before, being merely not hostile was enough, so two neutral players
+  would have won together.
+- **The alliance window** (`DiplomacyPanel`, key Strg+F5, the pause menu's „Verbündete“): one row per other player still
+  in, with colour, name, race, the original's status, how that player regards the local one when it differs, and
+  „Verbündeter“ / „Neutral“ / „Feind“ (tooltips say what each does; for a computer player that it answers at once). An
+  offer received shows „Annehmen“ / „Ablehnen“ on its row and, while the window is closed, a card under the toasts
+  („Nachricht von …: Möchtest Du Dich mit mir verbünden?“ from the install). Allies get an amount (any, or the original's
+  500 / 1000 / 2000 / 5000), „CR senden“ and „Einheit senden (n)“ for the selected vehicles; a game type's prohibition
+  greys them out with a note. Strg+F6 (the original's F6) opens the window at the first ally's amount. Changes that
+  concern the local player become toasts and entries of the message history with the install's texts. In a campaign game
+  or with a mission script the window only shows the statuses (the original offers alliances and gifts in single-world
+  games only), and while a replay plays nothing can be ordered. Keys [port]: F5 and F6 are quick save and „Nachladen“
+  here, so Strg on the same keys.
+- **Differences [port].** No „CR senden“ / „Einheit senden“ buttons on buildings and the command card (the window and its
+  keys do it; the command card is another work area); any amount instead of only the four steps; offers crossing each
+  other are both cleared when one is accepted (the original keeps the other, which would show „Warte“ for an ally); a
+  stale answer says nothing; the scripts' `SetAlly` stays mutual and immediate (the campaign fix in
+  [ECO.md](formats/ECO.md), though the original's native is an offer); the original's computer player that has lost its
+  enemy and declares war on a human, ally or not (0x57EA63), is not ported.
+- **Tests:** 17 in `DiplomacyTests` (offer and consent, rejection, ignored answers and orders, one-sided enemy and
+  neutral and breaking for both, withdrawn and crossing offers, computer players rejecting humans and accepting without
+  RejectAlliance or from computers, holding fire and vision for allies and neutral players, allied victory by the
+  alliances of the moment, credits to allies within the giver's money with the statistics, vehicles in place and never
+  buildings, the scripts' prohibitions on the giver, the receiver's unit limit, the codec round trip and determinism, the
+  hash without diplomacy, snapshots, chat readers), 1 in `GameTypeTests` (Arena forbids units, MoneyMoneyMoney credits,
+  Harvest and Kill and Uncle Sam allow both, with the original scripts), 1 in `KeyBindingTests` (Strg+F5 / Strg+F6
+  without clashes). Results on 2026-10-22: QA `diplomacy` 19 of 19 on Summer Bay; the network self-test (3 minutes, 8×)
+  passed with an alliance, credits and a vehicle each way, a line to the allies and the neutral turn, 180 of 180 hash
+  checks and the same final hash on both peers, and the host's save loads alone with all 17 checkpoints matched;
+  `--replay-selftest=600` on Summer Bay with an allied computer player (its scripted player now also sends that ally
+  credits and offers a computer opponent an alliance: 35 gifts and one offer recorded) passes (load 60 of 60
+  checkpoints, replay 63); smoke 109 of 109.
+
 ## Balance
 
 Faction balance is measured with two headless tools (both never show a window and run at most three processes at
@@ -909,7 +1446,7 @@ LC, seeds 2150 and 7), before 6 by elimination (8:45-16:08), now 5 by eliminatio
 57,500 value against 450. The six Normal 1v1s all run the 20 minutes with 12-89 kills a side and end on value, ED 3,
 LC 2, UCS 1 both before and after (the individual games differ). The replay self-test and the 109-level smoke test pass.
 
-Not modelled yet (see PAR.md): experience (+10 % damage and −10 % shoot delay per level, range and sight), the base
+Not modelled yet (see PAR.md): the base
 temperature from the level's ambient, friendly fire of area weapons (the original's sonic spares allies, artillery
 and bombs do not), whether the LC electro cannon's shot waits for its bolt (the original's display divides by
 `ShootDelay` + `TimeOfShoot` = 20 ticks; the remake fires every 12), the laser beam's damage spread over its 20 ticks.
@@ -917,12 +1454,118 @@ and bombs do not), whether the LC electro cannon's shot waits for its bolt (the 
 Open: ammunition range bonuses; supply transporter response settings; LC shield chargers/regenerators; shields on
 buildings; the AI's economy expansion (ED) and design mix (it values ion cannons at a tenth, which no longer fits them).
 
+### Weapon range, line of fire and shots on screen (2026-10-22)
+
+Reported from the menu's background battle: long laser beams running far past their targets and ending in mid-air,
+beams over and through hills, and many parallel beams from far away. Causes:
+
+- **Drawing (the main one):** the beam effect takes its endpoint in its own local space, but `CombatPresenter` passed
+  the target's world position. Every beam ran from the muzzle to muzzle + target position, tens of cells long, and all
+  beams pointed the same way. Beams also started 0.45 cells above the shooter's position (tanks' turrets stand
+  0.13-0.41 cells high) and ended 0.3 cells above the target's position on the ground; projectiles followed the
+  terrain at 0.45 cells instead of flying straight; the LC electro cannons' bolts were drawn as a 6-cell lightning
+  sideways from the shot.
+- **Simulation:** range was the distance on the ground between the two positions (Pythagoras), buildings were aimed at
+  their anchor cell, and nothing stopped a shot through a hill.
+
+What the original does, read from `Earth2150.exe` (addresses and evidence in
+[PAR.md](formats/PAR.md#combat-model-damage-shields-heat-disabling)): `RangeOfFire` cells × 256 units (sonic three
+quarters), measured from the barrel to the target's hit-target marker (`HT1` of a unit, the nearest `HT1-4` of a
+building) in space with an integer octagonal distance; lasers, electro, chain guns and cannons, ion and plasma trace
+their shot in quarter-cell steps and hold fire when the ground is in the way (the unit scripts then move aside); an
+enemy in the way takes the shot, an own unit holds it. Lasers do not miss: they only fire with a clear line, and the
+beam follows its target.
+
+Now (`SimWorld.LineOfFire`, `RulesAdapter.BarrelHeight/AimPointsOf`, `CombatPresenter.Shots`, `ShotGeometry`):
+
+- the original's range rule with the meshes' barrel heights and hit-target markers; aircraft are measured on the ground;
+- the terrain line of fire for those five weapon types, bilinear over the deterministic vertex heights, blocking once
+  the ground rises 1/8 cell above the line (bumps between two units whose barrels stand 0.1-0.4 cells high do not
+  block). On four skirmish maps 22-30 % of random pairs of driveable cells 3-7 cells apart are blocked, 8-10 % by more
+  than half a cell. Units with an attack close in until the line is clear and give up where no way leads closer; idle
+  units and towers take the nearest enemy they can hit. Units in the way do not block (not modelled);
+- shots on screen: from the weapon model's muzzle markers (`MI1-4`, one beam per barrel fired) on the turret as shown
+  to the target's aim point on its model as shown (following hover, flight and tilt; buildings at the marker the
+  simulation chose). Beams stay attached to both ends while they last and run at the game speed; projectiles fly the
+  straight line from muzzle to aim point as far as the simulated shot has flown (rockets and artillery kept above the
+  ground); electro bolts reach from the shot back to the muzzle; impacts show on the unit hit, misses on the ground.
+
+Checks: time to kill (`--ttk`, the table above) and the one-on-one duels are unchanged to the tenth of a second (they
+stand on flat ground in a straight line). Equal-cost group duels (6 seeds) keep their winners except ED rockets
+against LC lasers (3-3 → 1-5), ED lasers against the LC Moon (5-1 → 4-2) and ED's T3 laser/rocket tank against LC
+heavy lasers (1-5 → 2-4): the octagonal range is shorter on diagonals. 18 tests in `LineOfFireTests` (the distance,
+range at diagonals and up a plateau, flat range, a ridge blocking a laser but not a rocket, bumps, closing in with an
+order and idle, giving up below a cliff, a tower choosing the enemy it can see, buildings' markers turned with the building, the events' aim
+point and height, determinism over hills) and 9 in `ShotGeometryTests` (the beam's local endpoint, muzzles per barrel,
+the aim on the model's pose, projectile progress). Two processes running PerfBench (Summer Bay, 4 Hard, 15 minutes)
+printed the same 15 state hashes; the replay self-test (60 + 63 checkpoints), smoke 109/109 and QA `units,build`
+(65/65) pass. Captures: `--hud-demo=combat --combat-arena=60,99 --combat-weapons=laser` on Grey Valley (lasers across
+a ridge: before, fired through it with beams running off the screen; now, they meet on the crest and the beams end on
+the tanks) and the menu battle on Grey Valley with `--menu-seed=7` (movie at 2 frames per second, about four minutes
+in: before, a laser at the lava river ran across the whole valley into the air; now the ED lasers end on the
+building they hit). Sim cost (that PerfBench game): 0.25 → 0.28 ms per tick on average, auto-engage and weapons phases
+0.014/0.015 → 0.022/0.022 ms. AI-vs-AI on Grey Valley (Hard ED against Hard UCS, seed 2150): UCS wins both before (on
+value at 20:00, kills 33/87) and now (by elimination at 12:16, kills 35/77).
+
+Not modelled yet: units in the line of fire, the rockets' own flight check and the ammunition's `PlusRangeOfFire`
+(the experience range bonus goes through the same range rule since the experience work below).
+
+### Experience, banners and mines (2026-10-22)
+
+Rules in [PAR.md](formats/PAR.md#experience-and-banners). Units start at level 0, so nothing changes until the first
+kills: the T0 duels and the TTK lines at level 0 are the same as before. Time to kill (`Balance.tscn --ttk`, VET lines)
+with the attacker at levels 0, 2 (a level-0 unit under a banner), 4 and 8:
+
+| Attacker → target | L0 | L2 | L4 | L8 |
+| --- | --- | --- | --- | --- |
+| Pamir 25 mm → Tiger (240 HP, 75 %) | 39.5 s | 27.7 s | 17.9 s | 4.7 s |
+| Lunar MG → Pamir (180 HP, 75 %) | 59.5 s | 35.7 s | 21.5 s | 6.3 s |
+| ED laser → Panther (heat 300) | 5.0 s | 4.0 s | 3.0 s | 2.0 s |
+| UCS heavy plasma → Kaukasus | 4.4 s | 3.0 s | 2.0 s | 0.6 s |
+| LC heavy electro → Kaukasus with medium shield | 144.6 s | 111.6 s | 90.6 s | 63.6 s |
+| ED heavy laser → UCS power plant | 254 s | 211 s | 180 s | 140 s |
+
+Small weapons against armour gain most: +80 % damage lifts the Lunar's 15 to 27 per bullet, 6 instead of 3 through 75 %
+armour, and the shoot delay falls from 20 to 4 ticks. Duels (DUELVET, the first unit at a higher level): Pamir against
+Tiger still loses at levels 1, 2 and 4, but leaves the Tiger with 59 %, 44 % and 3 % instead of 67 %; Pamir against
+the Tiger chain gun wins in 35.6 / 27.7 / 17.9 s instead of 39.5 s; Pamir against Lunar in 8.6 / 6.9 / 4.1 s instead
+of 10.5 s.
+
+AI-vs-AI on Summer Bay, Hard against Normal mirror matches (ED, UCS, LC × seeds 2150 and 7, 25 minutes): Hard wins all
+six by elimination after 9:20-18:09 (before the experience work: all six after 8:50-16:24): ED 16:25 and 18:09, UCS 11:14
+and 9:20, LC 17:17 and 13:27, with 59-91 kills for Hard. No stalls (factories busy, armies attacking 62-83 % of the
+time); the computer players build no minelayers (neither did the original's). Smoke 109/109 and `--replay-selftest=600`
+with Hard computer players (59 + 63 checkpoints) pass.
+
+### Unit behaviour as the original's unit scripts (2026-10-22)
+
+Idle units used to chase any enemy within weapon range + 4 cells with no limit and stay where the fight ended. Now they
+follow their unit script (see Status, `SimWorld.Behaviour`, and [ECO.md](formats/ECO.md#combat-unit-scripts-tank-advancedtank-aitank-helicopter)):
+the nearest enemy unit in their own sight (a building only when no unit is in sight), the attacker otherwise; back to
+where the fight began beyond 12 cells; idle artillery waits for orders; computer players' units answer their attacker
+first and flee with empty ammunition weapons. Same build, the old idle engagement switched back on with
+`--legacy-behaviour=1` for "before".
+
+AI-vs-AI, Summer Bay, Hard (slot 0) against Normal (slot 3), mirror matches ED, UCS and LC, seeds 2150 and 7, 25 minutes,
+money 20 000:
+
+| | Before (old idle engagement) | Now (unit scripts) |
+| --- | --- | --- |
+| Result | Hard 6 of 6, all by elimination at 7:48-15:22 (UCS 7:48 / 8:38, LC 10:59 / 13:16, ED 15:22 / 15:21) | Hard 6 of 6, all by elimination at 8:34-17:22 (UCS 10:22 / 8:34, LC 9:56 / 11:32, ED 17:22 / 15:02) |
+| Hard's kills / units lost (6 games) | 397 / 112 | 418 / 123 |
+| Armed units idle 3+ minutes | 0 % for every player | 0-3 % |
+| Units stuck (unit-seconds per player and game) | 0-54 (a Hard ED's three repair units waiting with an attack order for 64-84 s) | 0-7 |
+
+No stalls in either; the fights last a little longer (the defenders now go for the attackers' units first and return to
+their posts) and the winner is the same in every game. The replay self-test (Summer Bay, Hard computer players, 60 + 63
+checkpoints), smoke 109/109 and QA `units,build` (65/65) pass.
+
 ## Milestones
 
 1. **M0 Foundation** (done): repo, WD/TEX/MSH readers, probe tool, Godot project, modern RTS camera, model gallery.
 2. **M1 World viewer** (done): LND terrain, MIS objects, water, the underground layer, original levels loading, and a camera that goes from close-ups to whole-map views.
 3. **M2 Units move** (mostly done): selection, control groups, orders, A* with passability, turret traverse. Still open: movement classes (hover, air, water, walkers), walker and track animations, unit collision avoidance, and the `TrackId`/`DustId` effects.
-4. **M3 Combat** (core done): weapons from PAR, projectiles, damage, armour, auto-engagement, fog of war. Still open: original effect meshes (in progress), radar (`LookRoundRange`), wrecks (`DestructedId`), and faction balance (see [Balance](#balance)).
+4. **M3 Combat** (core done): weapons from PAR, projectiles, damage, armour, auto-engagement, fog of war. Still open: original effect meshes (in progress), wrecks (`DestructedId`), and faction balance (see [Balance](#balance)).
 5. **M4 Economy** (core done in the sim): harvesting, power, production, construction. Still open: the command UI (in progress), construction-stage visuals, research tree, space-station resource shipping, and choosing the shield generator in the designer (production fits the best researched one automatically).
 6. **M5 Scripts** (mission scripts and the two-world campaign done): the ECO interpreter and mission runtime work, and the home base runs for the whole campaign, on its own between missions and as a second world next to every campaign mission (see [Two-world campaign](#two-world-campaign)):
    - stage 1, research and design: done;
@@ -937,7 +1580,7 @@ buildings; the AI's economy expansion (ED) and design mix (it values ion cannons
    - the computer-player AI follows the original's configuration scripts (done 2026-10-21: `aiplayers\*.eco` run with the interpreter on `LoadScript` and for skirmish slots; feature bits, platoons, ship platoons, attack frequency and Hard's pauses, production limit, preference list, money top-up; see the skirmish computer players above).
 7. **M6 Modern UI** (done): minimap, command HUD, menus with options, localisation from `.lan`, rebindable hotkeys. Possible later: mouse buttons as bindings, gamepad support.
 8. **M7 Audio** (mostly done): effects, unit voices and advisor messages, and music and cutscenes after the one-time conversion. Still open:
-   - advisor triggers for platoons, transporters, artefacts and resource fields;
+   - advisor triggers for platoons, transporters and resource fields (artefacts: done 2026-10-22);
    - the original's rule for picking a TALK variant group;
    - voice options on the options page;
    - managed MP2/MPEG-1 decoding, to drop ffmpeg.
@@ -945,7 +1588,7 @@ buildings; the AI's economy expansion (ED) and design mix (it values ion cannons
    - snow does not settle on units and buildings yet (they only turn wet and glossy in rain);
    - Blender workflow docs, and high-res textures beyond the upscaling option (done: units, buildings, scenery and terrain at 2× with waifu2x, Real-ESRGAN or RealSR, the player colours with waifu2x; open: effects, the player colours with the other two, tunnels, interface);
    - lake edges where the LND data ends a lake on ground below its level still show steps (softened by the edge fade).
-10. **M9 Multiplayer** (save games, replays and a lockstep prototype done): save/load and replays work through the command log with state-hash checkpoints, and network games run in deterministic lockstep with a lobby, chat and desync detection (see above; tested on loopback). Still open:
+10. **M9 Multiplayer** (save games, replays and a lockstep prototype done): save/load and replays work through the command log with state-hash checkpoints, and network games run in deterministic lockstep with a lobby, chat (to all, allies, neutral players or one player) and desync detection (see above; tested on loopback); alliances change during the game and allies give each other credits and units ([Diplomacy](#diplomacy)). Still open:
     - LAN tests between two machines, rejoining, host migration, a collective pause, a computer player for a player who left;
     - state snapshots, so that saves survive simulation changes and load instantly;
     - seeking backwards in replays.
@@ -1005,23 +1648,36 @@ Every check prints `QA PASS|FAIL scenario: check (detail)`. Rejected commands pr
 | Scenario | Start with | Checks |
 |---|---|---|
 | `menu` | `res://scenes/Menu.tscn` | main menu, options page with a switch toggled and restored, skirmish page, Start → game, Esc pause (tree paused), pause options round trip, Esc close/reopen, back to the main menu with confirmation |
-| `units` | `--level=_Skirmish8 --player=N --ai=off` | click select, click on empty ground, box, double click (type on screen), Ctrl+1/1, right-click move, Z stop, right-click attack on an enemy spawned in sight (destroyed), X attack-move, H halt, minimap left click (camera) and right click (move) |
+| `units` | `--level=_Skirmish8 --player=N --ai=off` | click select, click on empty ground, box, double click (type on screen), Ctrl+1/1, right-click move, Z stop, right-click attack on an enemy spawned in sight (destroyed), X attack-move, H hold position, minimap left click (camera) and right click (move) |
+| `behaviour` | same | the state buttons switch a tank to the Profi script and to "Feuerpause" (hit, it does not fire back until ordered to); H holds the position (an enemy in sight but out of range is not chased, one in range is shot from where it stands); Strg+P and a click: patrol back and forth; Strg+G and a click on an own unit: the escort keeps next to it on its way; "RZ: HP 50%": hit at half health it drives away from the enemy; Strg+H orders the retreat; Shift+C, two right clicks, Shift+C, Shift+Z, Shift+X: recorded, not carried out, then played back in a loop; Shift+right click appends; X and Strg+click fire at the ground (shots `behaviour_*`) |
+| `escortmission` | `--level=!251` | ED 251: every armed unit selected, Strg+G and a click on the convoy's leading vehicle, nothing else ordered; the goal "escort the convoy" reached with all four vehicles alive (shots `escortmission_*`) |
 | `build` | same | B build menu, blocked site refused, Esc cancels, R rotates the ghost, every building type of the faction placed by click and constructed, factory production, G designer, its "Zur Liste hinzufügen" button saving a design that is then produced, Esc closes the designer, a research topic, harvesting income |
 | `works` | same | `,` wall line (LC: laser fence) built, `.` bridge over the nearest water, `;` levelling (drag) and `;` again for trenches |
 | `underground` | same | U into the tunnels and back, no placement underground, a tunnel entrance over a tunnel (opened), a unit ordered underground rides the lift, the minimap tunnel buttons and a dig order. LC has no entrances, which is expected |
 | `assist` | same | builder stopped at 30 %: the site stays unfinished, a right click on it resumes and finishes it (`AssistBuildCommand`), the same with two builders (faster), a stopped harvester right-clicked on a refinery resumes (`HarvestCommand`) |
+| `refit` | same | an ion tank disables an enemy tank (electronics at the cap), Shift+F3 switches a UPG1 repair unit's automatic take-over off, Shift+F2 and a click take the enemy over (owner changes after ConvertTankTime 25, electronics work again, statistics count it), Shift+F4 and a click upgrade an own tank whose better weapon was researched (paid half its price), Ctrl+F4 refits a tower under its copula, Shift+F7 lists the weapons for its hard point, another line's weapon costs its full price (14 of 14) |
+| `mines` | `--level=_Skirmish8 --ai=off` | an own tank destroys four weak enemy tanks and reaches level 2 (kills 4, two promotions, +20 % maximum hit points, pips over the bar), a banner carrier next to a fresh tank raises it to level 2 without kills, a minelayer selected with Ctrl+L and two clicks lays a 4-cell line (shown to its owner, hidden from the enemy), an enemy minelayer uncovers a mine, an enemy tank driving over the line sets a mine off (LC: 14 of 14; shots `mines_veteran`, `_banner`, `_laid`, `_blast`) |
 | `support` | same | F3 switches a repair unit's automatic repair off, a right click on a damaged tank repairs it to full health, F2 and a click repair a damaged building, a supply centre's transporter refills a tank with empty magazines and reloads at its depot, F4 asks for ammunition, a right click with the empty tank on the supply centre reloads it there (ED, UCS: 12 of 12; LC borrows the ED repair unit) |
 | `naval` | `--level=_Skirmish8 --player=0 --ai=off` (an ED or UCS slot) | the shipyard in the build menu, refused inland and on open water, placed by click on the shore with its dock towards the sea and built; it offers only ships and G opens the designer on the water tab; a ship produced onto open water floats at water level, sails to a right-clicked point without leaving the water, stops at the shore when sent inland, sinks an enemy ship, and shells an enemy tank on the beach after a right click (24 checks; LC: no shipyard, as expected) |
 | `fog` | same | hidden enemies, an enemy building revealed by a scout and kept as last seen, unseen units hidden |
 | `night` | add `--time=22 --weather=storm` | night hour, lights on |
 | `weather` | add `--weather=snow\|rain\|clear` | precipitation level, shots at the base, far and close |
-| `victory`, `defeat` | same | all enemies (or all own entities) killed → SIEG/NIEDERLAGE overlay |
+| `diplomacy` | `--level=_Skirmish8 "--skirmish=_Skirmish8;money=20000;p0=human/ED/0/1;p1=normal/UCS/1/2;p2=normal/LC/2/3;p3=easy/ED/3/4"` | Strg+F5 opens the alliance window with a row per player; an offer to a computer player is rejected (RejectAlliance), and accepted once a script clears the bit (allies: no hostility, their units in sight); 1000 CR and a selected vehicle to the ally (statistics count them, the gift leaves the selection); „Neutral“ ends the alliance for both; Esc closes the window; another player's offer shows the card, „Annehmen“ makes the alliance (19 of 19, 2026-10-22) |
+| `victory`, `defeat` | same | all enemies (or all own entities) killed → SIEG/NIEDERLAGE overlay → the statistics window follows (result, the players, each of the five tabs with its rows, a shot per tab) → „Weiterspielen“ closes it and the banner, the game runs |
+| `statistics` | `--level=_Skirmish8 --player=N --ai=normal` | an AI skirmish (a computer player plays the local slot too) for up to nine game minutes at 16×: every player built and spent, then the enemies are killed → banner → statistics with every tab (shots `statistics_victory_Summary` … `_Buildings`) |
+| `debrief-stats` | a campaign level with `--level=!NNN --mission-end=won@S` | the debriefing shows the score row and „Statistik …“; it opens the statistics over the debriefing (every tab, shots `debrief-stats_mission_*`), „Zurück“ returns to the debriefing |
+| `panels` | `--level=_Skirmish8 --player=N --ai=off` | the research key opens the research window with nothing selected (shot `panels_tree`), a click on the topic with the longest chain queues all of it prerequisites-first and the first is researched (shot `panels_chain`), a right click on the chain's second topic cancels it with what builds on it, a click pauses the topic researched and another resumes it with its progress, "Pause im Forschungsfenster" holds the game and a click then shows at once, the key and Esc close the window (no pause menu); Alt+X lists the buildings, a click selects the factory without moving the camera and the tray's first key produces there (shot `panels_buildings`), a right click takes the camera to it; Alt+V lists the units, a click selects a whole group (shot `panels_units`), a right click goes to one of them; Alt+B lists the builders and a click opens the build menu (shot `panels_build`); Num 7 goes to the next tab, a selection in the world and Alt+Z show "Selektiert" (32 checks) |
 | `campaign` | `res://scenes/Menu.tscn` with `--menu-demo=campaign --menu-campaign=ED\|UCS\|LC --mission-end=won@150 --campaign-dir=DIR` | campaign page → "Kampagne starten" (videos skipped as by Esc) → the home base on its own: it runs with its base script (goals, the opening briefing; shot), "Einsatzgebiet" under the Earth is disabled with its tooltip and the switch key stays → the base gets busy (a builder on wall lines for some minutes, shot; LC, which builds by delivery: a research topic) → "Einsatzgebiet wählen" opens the globe, an available mission and "Mission starten" (shot) load the mission next to the base, which goes on from where it was: the builder still on its walls (or the research going on), the campaign's game time in the HUD and the time of day going on → the home base steps together with the mission (its own tick going on from where it was) → switch key, the bar under the Earth and the world map's "Zur Hauptbasis" switch to the base and back (HUD shot in each world, camera kept per world) → in the base, U shows its tunnels and the base minimap's "Tunnel" button brings it back (shot) → a landing zone in the mission; with the original transporter (the default; `--transport=original`): it waits over the base's landing zone (shot), selected, "5000 ein" puts 5000 CR on board and the bar shows its status, two base units board it with the bar's "✈ … einsteigen" (shot), "✈ Zur Mission" sends it off (shots of the take-off and of the base after it), in the mission "Restzeit m - ss" counts down over the landing zone and it comes down (shot), "Entladen" sets the units down (shot), "5000 aus" pays the credits out there, and "Transporter rufen" at the base calls it back; with `--transport=auto` (a transporter per flight) at the base's landing zone "5000 ein" puts credits on board, two base units are sent with the bar's "✈ … zum Einsatzgebiet": the transporter comes down over the zone and loads, takes off with the units and credits (shots), and in the mission one flies in under "Restzeit m - ss", lands and unloads them (shots); "5000 aus" pays the credits out there → an attack on the base shows a wrapping alert in the mission view and a toast naming the switch key ("^" on German keyboards), and a click on the alert switches there → "Mission beenden" (shown as if the script allowed it) asks the original's question and "Nein" plays on → debriefing → "Zur Hauptbasis": the base on its own again, going on from when the debriefing was left (script time at least that when the debriefing opened: the seconds behind it are kept; entities), the mission counted, the builder still on its walls (shot `base_builder_after`), the game time and the day going on (shot) → the globe starts the next mission next to it (64 checks for ED, 62 for UCS and LC; on 2026-10-21 with the transporter models: original ED 62, UCS 60, LC 62, per flight ED 58, UCS 56, LC 56, all passed; the flights leave the LC hero at home: left in a mission he is lost and the campaign with him, as in the original; with the base carried exactly, 2026-10-21 evening, original model: ED 71, UCS 69, LC 69, all passed; 2026-10-22 two more: the base's alert in the message history with its world, and a click on it there switching to the base: ED 73 of 73) |
 | `campaign-lost` | as `campaign` with `--mission-end=lost@15` | the campaign starts in its base, the globe starts the first mission → the defeat debriefing offers "Niederlage akzeptieren" and "Mission wiederholen"; retry reloads the mission with the base from the mission's start → lost again, "Niederlage akzeptieren" and "Zur Hauptbasis" lead back to the base on its own (the base taken along when the defeat is accepted and again when the debriefing is left), the mission counted as failed (20 checks; passed again 2026-10-21 evening) |
 | `aigame` | `--level=_Skirmish8 --player=N --ai=normal` | five game minutes at 16×: the computer players build up and nothing throws (a shot of the newest enemy building) |
 | `camera` | `--level=_Skirmish8 --player=N` | W held moves the camera, Shift + W at least 1.8× as far (the keys go through Godot's `Input`, since the camera polls held actions); the "Maximaler Zoom" option stops the wheel zoom at its limit and 100 % zooms further; "Nebel des Krieges: Aus" shows the hidden enemies and the fog comes back afterwards |
 | `compass` | `--level=_Skirmish8 --player=N` | the compass against the camera's own projection of the ground at the screen's centre: the needle where north is on the screen (within 1°), the disc squashed like a ground circle there (within 0.01; the tilt within 1° below 75°), for four views from straight down to the flattest (headings 0°, 35°, −120°, 200°; the compass reaches below the old 25°) and on every frame while E, F and R are held, the middle button drags and the wheel zooms; a click on it faces north (shots of each view and `compass_strip`: the compass at the four tilts, enlarged; 19 checks, passed 2026-10-22) |
 | `messages` | a mission level, e.g. `--level=!211` | the message history keeps the mission's message from command and an alert with its place (an own unit lost away from the view); F7 and the HUD button open it (newest first, the button's count, its tooltip naming the key), F7 and Esc close it (Esc without the pause menu); while it is open the mission's message lines under it are hidden and come back afterwards; open it keeps the wheel from the camera, closed the wheel zooms where it was; a click on the alert moves the camera there, a click on the message shows its whole text; a save (through its JSON) loaded again brings it back (shots `messages_open`, `messages_panel`, `messages_jump`, `messages_text`; 21 checks, passed 2026-10-22) |
+| `resources` | `--level=_Skirmish8 --player=N --ai=off` (ED or LC; UCS has no mine) | the original's ore glints on the field in sight at home (shown = live), none on the 129 unexplored ore cells, the minimap's white marks on the rich explored cells; „Rohstoffvorkommen anzeigen“ off hides glints and marks live and on brings them back; placing a mine shows its 7 × 7 catchment, its known ore and the label with the credits, and „Keine Rohstoffe in Reichweite“ away from ore; fewer glints after mining at home; a field explored by a scout keeps its last seen ore after the scout is gone and it is mined (shots `resources_close`, `resources_far`, `resources_option_off`, `resources_mine_placement`, `resources_mined`; 15 checks for ED and LC, 12 for UCS; passed 2026-10-22) |
+| `economy` | `--level=_Skirmish8 --player=N --ai=off` (LC or UCS; ED has no add-on to test) | the slot's power plant offers its add-on on the command card („Solarzelle“ / „Atomreaktor“), the ghost refuses a site away from the plant and fits one touching it, the click places it (`AddOnCommand`), attached, and finished it adds its power (LC 500 → 600, UCS 400 → 600); „Wiederholen“ makes a factory build its one-item queue twice and keep it, pressed again it stops; „Zerstörung“ starts the 10-second countdown („Selbstzerstörung: 10s“ in the panel), pressed again it stops, then the building is destroyed after 10 s; a power plant site cancelled that way refunds its unbuilt part (LC 418 of 700, UCS 891 of 1,500) (shots `economy_addon_ghost`, `economy_addon_built`, `economy_countdown`; 16 checks for LC and UCS, passed 2026-10-22) |
+| `superweapons` | `--level=_Skirmish8 --player=N --ai=off` | ED: a missile control centre, „Silo hinzu“ places a silo touching it (attached), a supply transporter brings the ballistic missile (5000 CR), the silo arms and „Angreifen“ with a click fires it from the centre: launch, flight, impact on an enemy camp (9000 → 143 hit points); an enemy LC SDI tower shoots the reloaded silo's missile down (no impact); UCS: a plasma control centre, „Kanone hinzu“, the cannon charges for 4000 ticks and its blast hits the camp; LC: a weather control centre charges fully in 18,000 ticks, „Gewitter“ and a click make a thunderstorm over the camp (243 strikes), and with the season switched to volcanic „Meteoritenregen“ a meteor shower (118 meteors) (shots `superweapons_ed_ready`, `_ed_launch`, `_ed_flight`, `_ed_impact`, `_sdi_intercept`, `_ucs_ready`, `_ucs_launch`, `_ucs_impact`, `_lc_storm`, `_lc_meteor`; 26 of 26, passed 2026-10-22) |
+| `supermissions` | `--level=!262`, `!354` or `!144` | !262: player 4's two missile control centres with their 8 linked silos, empty (no supply); a silo of the player's own fires through the HUD at the silo field (25,200 → 258 hit points), the rest destroyed by the driver: „Alle Silos und Gebäude zerstören“ accomplished (8 of 8). !354: player 6's plasma control with its 2 cannons charges under player 6; the hero at the marker (kept alive by the driver) makes the script hand the buildings over, still charged and linked, both cannons fire through the HUD within the script's three seconds (14 ticks), the script takes the plasma control back and blows it up, the rest destroyed by the driver: „UCS Basis zerstören“ accomplished (12 of 12). !144: the allied LC computer player charges its weather control centre for 15 minutes and makes a thunderstorm over the ED base by itself; the rest of the ED destroyed by the driver: „ED Basis und alle Einheiten zerstören“ accomplished (5 of 5) (shots `supermissions_262_silos`, `_262_impact`, `_354_cannons`, `_354_impact`, `_144_storm`; passed 2026-10-22) |
+| `clock` | `--level=_Skirmish8 --player=N --ai=off --autosave-seconds=8 --save-dir=DIR` | three presses of „Spiel schneller“: 175 %, the original's message with the percentage, the speed line, the tick rate follows (20.2 → 34.8 ticks per real second); the limits 250 % and 25 %, `Num *` back to 100 %; the pause key: „PAUSE“, no tick for 40 frames, a right-click order taken and recorded at the paused tick, the camera still moves, resumed the order runs; group 10 (Strg+0, 0); Num 0 brings the camera to the selection; the follow camera keeps up with a moving squad and goes off again; select visible all / military / civil / air / ground; the autosave writes slot 1 after the interval with its message and rotates 2, 3, 1; night by the clock plays night music, day day music, an enemy's hits switch to war (shots `clock_speed`, `clock_paused`, `clock_follow`; 33 checks, passed 2026-10-22) |
 | `perf` | any level | frame time at the base from 120 down to 4 cells away (`QA PERF` lines, no pass/fail). Run it alone, because parallel runs share the GPU |
 
 ```

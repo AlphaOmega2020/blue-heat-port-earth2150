@@ -53,7 +53,13 @@ public class KeyBindingTests
         Assert.Equal(Key.F5, map.Primary(KeyActions.QuickSave).Key);
         Assert.Equal(Key.F9, map.Primary(KeyActions.QuickLoad).Key);
         Assert.Equal(Key.F1, map.Primary(KeyActions.Help).Key);
-        Assert.Equal(Key.H, map.Primary(KeyActions.Halt).Key);
+        // H: the original's "Feste Position" (halting is what Stop does).
+        Assert.Equal(Key.H, map.Primary(KeyActions.HoldPosition).Key);
+        // The order lists on the original's keys where they are free here: Caps Lock, Shift on its Z and X.
+        Assert.Equal(new KeyChord(Key.Capslock), map.Primary(KeyActions.QuickRecord));
+        Assert.Equal(new KeyChord(Key.X, KeyMods.Shift), map.Primary(KeyActions.ExecuteOrders));
+        Assert.Equal(new KeyChord(Key.Z, KeyMods.Shift), map.Primary(KeyActions.RepeatOrders));
+        Assert.True(map.Matches(KeyActions.ExecuteOrders, Key.X, KeyMods.Shift) && !map.Matches(KeyActions.Attack, Key.X, KeyMods.Shift));
         Assert.Equal(Key.Key1, map.Primary(KeyActions.Group(1)).Key);
         Assert.Equal(Key.Key9, map.Primary(KeyActions.Group(9)).Key);
         Assert.Equal([Key.T, Key.Y, Key.I, Key.O, Key.P, Key.J, Key.K, Key.L, Key.N, Key.M],
@@ -162,18 +168,21 @@ public class KeyBindingTests
     public void Matching_honours_modifiers()
     {
         var map = NewMap();
-        Assert.True(map.Matches(KeyActions.Stop, Key.Z, M()));
-        Assert.True(map.Matches(KeyActions.Stop, Key.Z, M(shift: true))); // Shift is free when not bound
-        Assert.False(map.Matches(KeyActions.Stop, Key.Z, M(ctrl: true)));
-        Assert.False(map.Matches(KeyActions.Stop, Key.Z, M(alt: true)));
+        Assert.True(map.Matches(KeyActions.Rally, Key.V, M()));
+        Assert.True(map.Matches(KeyActions.Rally, Key.V, M(shift: true))); // Shift is free when not bound
+        Assert.False(map.Matches(KeyActions.Rally, Key.V, M(ctrl: true)));
+        Assert.False(map.Matches(KeyActions.Rally, Key.V, M(alt: true)));
         Assert.True(map.Matches(KeyActions.Tray(0), Key.T, M(shift: true))); // Shift+tray: five
-
-        // Shift+Z bound elsewhere: plain Z no longer fires on Shift+Z.
-        map.Set(KeyActions.Harvest, 0, new KeyChord(Key.Z, KeyMods.Shift));
-        Assert.False(map.Matches(KeyActions.Stop, Key.Z, M(shift: true)));
-        Assert.True(map.Matches(KeyActions.Harvest, Key.Z, M(shift: true)));
-        Assert.False(map.Matches(KeyActions.Harvest, Key.Z, M()));
+        // Shift+Z is the order list's "Wiederholen" (the original's Z): Stop stays on plain Z.
         Assert.True(map.Matches(KeyActions.Stop, Key.Z, M()));
+        Assert.False(map.Matches(KeyActions.Stop, Key.Z, M(shift: true)));
+
+        // Shift+V bound elsewhere: plain V no longer fires on Shift+V.
+        map.Set(KeyActions.Harvest, 0, new KeyChord(Key.V, KeyMods.Shift));
+        Assert.False(map.Matches(KeyActions.Rally, Key.V, M(shift: true)));
+        Assert.True(map.Matches(KeyActions.Harvest, Key.V, M(shift: true)));
+        Assert.False(map.Matches(KeyActions.Harvest, Key.V, M()));
+        Assert.True(map.Matches(KeyActions.Rally, Key.V, M()));
 
         map.Set(KeyActions.QuickSave, 0, new KeyChord(Key.S, KeyMods.Ctrl));
         Assert.True(map.Matches(KeyActions.QuickSave, Key.S, M(ctrl: true)));
@@ -251,5 +260,19 @@ public class KeyBindingTests
         Assert.Equal(new KeyChord(Key.Key7), map.Primary(KeyActions.Group(2)));
         // Group 2 on 7 now clashes with group 7.
         Assert.Contains(map.AllConflicts(), c => c.Chord == new KeyChord(Key.Key7));
+    }
+
+    [Fact]
+    public void Alliance_keys_are_the_originals_F5_and_F6_with_Ctrl()
+    {
+        // The original's F5 ("Allianzen zeigen") and F6 ("Verbündeten Credits geben") save quickly and reload here.
+        var map = NewMap();
+        Assert.Equal(new KeyChord(Key.F5, KeyMods.Ctrl), map.Primary(KeyActions.Alliances));
+        Assert.Equal(new KeyChord(Key.F6, KeyMods.Ctrl), map.Primary(KeyActions.GiveMoneyToAlly));
+        Assert.Empty(map.FindConflicts(KeyActions.Alliances, new KeyChord(Key.F5, KeyMods.Ctrl)));
+        Assert.Empty(map.FindConflicts(KeyActions.GiveMoneyToAlly, new KeyChord(Key.F6, KeyMods.Ctrl)));
+        Assert.True(map.Matches(KeyActions.Alliances, Key.F5, KeyMods.Ctrl) && !map.Matches(KeyActions.QuickSave, Key.F5, KeyMods.Ctrl));
+        Assert.True(map.Matches(KeyActions.QuickSave, Key.F5, KeyMods.None) && !map.Matches(KeyActions.Alliances, Key.F5, KeyMods.None));
+        Assert.True(map.Matches(KeyActions.FetchSupply, Key.F6, KeyMods.None) && !map.Matches(KeyActions.GiveMoneyToAlly, Key.F6, KeyMods.None));
     }
 }

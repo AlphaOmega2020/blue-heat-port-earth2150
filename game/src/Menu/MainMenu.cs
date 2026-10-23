@@ -465,11 +465,21 @@ public partial class MainMenu : Node3D
         var kicker = MenuWidgets.Text("ESCAPE FROM THE BLUE PLANET", 15, Accent with { A = 0.9f }, MenuStyle.Tracked(500, 6f));
         var name = MenuWidgets.Text("EARTH 2150", 104, MenuStyle.Text, MenuStyle.Tracked(300, 14f));
         name.AddThemeConstantOverride("line_spacing", 0);
+        const float barWidth = 64f, barGap = 6f, tracking = 7f;
         var rule = new HBoxContainer();
-        rule.AddThemeConstantOverride("separation", MenuStyle.Px(6));
+        rule.AddThemeConstantOverride("separation", MenuStyle.Px(barGap));
         foreach (var faction in new[] { ParFaction.ED, ParFaction.UCS, ParFaction.LC })
-            rule.AddChild(new ColorRect { Color = MenuStyle.FactionAccent(faction), CustomMinimumSize = MenuStyle.Px(64, 3) });
-        var tag = MenuWidgets.Text("BLUE HEAT PORT", 13, MenuStyle.TextFaint, MenuStyle.Tracked(500, 9f));
+            rule.AddChild(new ColorRect { Color = MenuStyle.FactionAccent(faction), CustomMinimumSize = MenuStyle.Px(barWidth, 3) });
+        // The name under the three faction bars, one word centred under each bar (labels exactly a bar wide; the letter
+        // spacing is not added after the last letter, so centring the label centres the letters).
+        var tag = new HBoxContainer();
+        tag.AddThemeConstantOverride("separation", MenuStyle.Px(barGap));
+        foreach (var word in new[] { "BLUE", "HEAT", "PORT" })
+        {
+            var label = MenuWidgets.Text(word, 13, MenuStyle.TextFaint, MenuStyle.Tracked(500, tracking), HorizontalAlignment.Center);
+            label.CustomMinimumSize = new Vector2(MenuStyle.Px(barWidth), 0);
+            tag.AddChild(label);
+        }
         title.AddChild(name);
         title.AddChild(kicker);
         title.AddChild(MenuWidgets.Spacer(14));

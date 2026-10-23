@@ -126,6 +126,8 @@ then show up in German next to the Polish texts).
 | fog of war / fog | Nebel des Krieges / Nebel | mgła wojny / mgła | |
 | weather / day-night cycle | Wetter / Tag-und-Nacht-Wechsel | pogoda / cykl dnia i nocy | |
 | tab of a panel | Reiter | zakładka | |
+| research window | Forschungsbaum; Kette; Warteschlange, eingereiht, angehalten; Gesamtkosten, Gesamtzeit | Drzewo badań; łańcuch; kolejka, w kolejce, wstrzymane; Koszt całkowity, Czas całkowity | counts after a colon or in brackets avoid case agreement: „Brakujące wymagania: {0}” |
+| interface tabs and lists | Selektiert, Bauen, Gebäude, Einheiten; …-Register | Wybrane, Budowa, Budynki, Jednostki; Zakładka … | |
 | mouse pointer | Mauszeiger | kursor (myszy) | |
 | on / off (values) | An / Aus | Wł. / Wył. | descriptions: „Wył.: …” |
 | computer, machine | PC | komputer | „na tym komputerze” |

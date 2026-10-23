@@ -43,10 +43,23 @@ public sealed class MissionContext
     public string? ScriptPath { get; init; }
 
     /// <summary>
-    /// Game type for non-campaign levels (skirmish), e.g. <c>DestroyEnemyStructures</c>, run from
-    /// Scripts\Gametypes\single\{name}.eco. Null: no script for skirmish levels.
+    /// Game type for non-campaign levels (<see cref="Mission.GameType.Name"/>): <c>Single\HarvestAndKill</c> in a
+    /// single-player skirmish, <c>Arena</c> in multiplayer, run from Scripts\Gametypes\{name}.eco. Null: no script for
+    /// skirmish levels.
     /// </summary>
     public string? GameType { get; init; }
+
+    /// <summary>The game type's setup choices, one per <see cref="Mission.GameType.Options"/> entry (null: the script's defaults).</summary>
+    public IReadOnlyList<int>? GameTypeOptions { get; init; }
+
+    /// <summary>
+    /// The players of the game (game types): GetPlayer returns null for any other slot, as the original's does for
+    /// slots nobody plays. Null: every slot 0..15 answers (campaign missions).
+    /// </summary>
+    public IReadOnlyCollection<int>? Players { get; init; }
+
+    /// <summary>Each player's race (1 UCS, 2 ED, 3 LC) as the setup chose it (game types; GetRace, CreateDefaultUnit).</summary>
+    public IReadOnlyDictionary<int, int>? PlayerRaces { get; init; }
 
     /// <summary>Campaign defaults for a directly started campaign mission (players, AI slots, mode gates).</summary>
     public bool BootstrapCampaign { get; init; } = true;

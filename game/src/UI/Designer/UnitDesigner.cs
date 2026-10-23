@@ -558,6 +558,8 @@ public partial class UnitDesigner : PanelContainer
         };
         if (stats.ShieldOptions.Count > 0)
             lines.Add((Lan("translateConstructorShield", "Schild"), ShieldText(stats, shield), shield != null ? HudSelectionPanel.ShieldColor : HudStyle.TextDim));
+        if (stats.Sapper != null)
+            lines.Add((Menu.MenuText.T("translateEDMINE", "Mine"), UiText.F("{0} × {1} Schaden", stats.Sapper.MaxMines, stats.Sapper.Mine.Damage), HudStyle.Accent));
         var slots = DesignRules.SlotsOf(chassis);
         for (var i = 0; i < slots.Count; i++)
             lines.Add((SlotTitle(i), SlotKind(slots[i]), null));
@@ -742,14 +744,21 @@ public partial class UnitDesigner : PanelContainer
             stats.AreaRadius > Simulation.Math.Fix.Zero);
     }
 
+    /// <summary>Cells per block of the look-around reach (Simulation SimWorld.AuraBlockCells).</summary>
+    private const int SensorCells = Simulation.SimWorld.AuraBlockCells;
+
     private static string EquipmentRole(ParEntity part) => part.Model switch
     {
         Repairer => UiText.L("Reparatur"),
         ContainerTransporter => UiText.L("Container-Transport"),
-        OmnidirectionalEquipment o when o.BannerAddExperienceLevel > 0 => UiText.L("Banner: Erfahrung für Truppen"),
+        OmnidirectionalEquipment o when o.BannerAddExperienceLevel > 0 => UiText.F("Banner: +{0} Erfahrungsstufen in der Nähe", o.BannerAddExperienceLevel),
         OmnidirectionalEquipment o when o.RegenerationHPMultiple > 0 => UiText.L("Regeneration"),
         OmnidirectionalEquipment o when o.ShieldReloadAdd > 0 => UiText.L("Schild-Akku"),
-        OmnidirectionalEquipment o when o.LookRoundRange > 0 => UiText.F("Sensor · RW {0}", o.LookRoundRange),
+        // Shadow generators, screamers, radars and detectors (Simulation SimWorld.Stealth): reach in cells (blocks of 4).
+        OmnidirectionalEquipment o when Simulation.Units.SensorStats.Of((int)o.LookRoundTypeMask, o.LookRoundRange) is { } sensor =>
+            sensor.ShadowRange > 0 ? UiText.F("Tarnung · RW {0}", sensor.ShadowRange * SensorCells)
+            : sensor.JamRange > 0 ? UiText.F("Störsender · RW {0}", sensor.JamRange * SensorCells)
+            : UiText.F("Ortung · RW {0}", sensor.DetectRange * SensorCells),
         _ => UiText.L("Ausrüstung"),
     };
 
@@ -768,6 +777,24 @@ public partial class UnitDesigner : PanelContainer
             lines.Add((UiText.L("Schadensart"), w.Energy ? UiText.L("Energie (ignoriert Panzerung)") : UiText.L("Physisch"), null));
             if (weapon.NeedExternal != 0 && weapon.MaxAmmo > 0)
                 lines.Add((Lan("translateConstructorAmmo", "Munition"), weapon.MaxAmmo.ToString(), null));
+        }
+
+        // Stealth equipment (Simulation SimWorld.Stealth): what each role does, reach in blocks of 4 × 4 cells.
+        if (part.Model is OmnidirectionalEquipment look && Simulation.Units.SensorStats.Of((int)look.LookRoundTypeMask, look.LookRoundRange) is { } roles)
+        {
+            if (roles.ShadowRange > 0)
+                lines.Add((UiText.L("Tarnung"), UiText.F("verbirgt eigene und verbündete Fahrzeuge in etwa {0} Feldern vor dem Feind (Gebäude nicht)", roles.ShadowRange * SensorCells), HudStyle.Accent));
+            if (roles.JamRange > 0)
+                lines.Add((UiText.L("Störsender"), UiText.F("feindliche Fahrzeuge in etwa {0} Feldern nehmen keine Befehle an", roles.JamRange * SensorCells), HudStyle.Accent));
+            if (roles.DetectRange > 0)
+                lines.Add((UiText.L("Ortung"), UiText.F("zeigt feindliche Einheiten in etwa {0} Feldern, auch getarnte", roles.DetectRange * SensorCells), HudStyle.Accent));
+        }
+
+        // Banners (Simulation SimWorld.Experience): levels for own and allied units nearby, reach in blocks of 4 × 4 cells.
+        if (part.Model is OmnidirectionalEquipment { BannerAddExperienceLevel: > 0 } banner)
+        {
+            lines.Add((UiText.L("Erfahrung"), UiText.F("+{0} Stufen (Schaden, Feuerrate, Reichweite)", banner.BannerAddExperienceLevel), HudStyle.Accent));
+            lines.Add((UiText.L("Wirkt auf"), UiText.F("eigene und verbündete Einheiten in etwa {0} Feldern", Math.Max(banner.LookRoundRange, 1) * 4), null));
         }
 
         if ((part.SubSlotType ?? 0) != 0)
@@ -954,6 +981,10 @@ public partial class UnitDesigner : PanelContainer
             AddStat(Lan("translateConstructorDamage", "Schaden"), WeaponRating.Total(Hud.World, Hud.Player, stats.Weapons).ToString());
         if (stats.Harvest != null)
             AddStat(UiText.L("Container"), stats.Harvest.Capacity.ToString());
+        if (stats.Sapper != null)
+            AddStat(Menu.MenuText.T("translateEDMINE", "Mine"), UiText.F("{0} × {1} Schaden", stats.Sapper.MaxMines, stats.Sapper.Mine.Damage));
+        if (stats.Banner != null)
+            AddStat(UiText.L("Erfahrung"), UiText.F("Banner +{0} Stufen", stats.Banner.Levels), HudStyle.Accent);
         AddStat(UiText.L("Produktion"), HudCatalog.GroupTitle(HudCatalog.GroupOf(blueprint)), HudStyle.TextDim);
 
         Clear(_weapons);

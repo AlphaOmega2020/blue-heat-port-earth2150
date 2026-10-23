@@ -366,6 +366,7 @@ public partial class EnvironmentController : Node3D
             _hour = Mathf.PosMod(_hour + (float)(elapsed / (DayLengthMinutes * 60.0) * 24.0), 24f);
 
         _weatherTime += elapsed * _weatherSpeed;
+        SyncSimWeather(); // the simulation's weather fronts and lightning (EnvironmentController.SimWeather.cs)
         _weather.Advance(_weatherTime, delta);
         Apply(elapsed * _weatherSpeed, delta);
         _lights.Update(LightsOn, delta);

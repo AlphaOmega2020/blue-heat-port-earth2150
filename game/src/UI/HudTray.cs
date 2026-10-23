@@ -35,6 +35,9 @@ public partial class HudTray : PanelContainer
 
     private readonly List<Item> _items = [];
     private TrayKind _kind;
+
+    /// <summary>The tray shows a research centre's topics (the port's research window; World.GameClock's option "Pause im Forschungsfenster").</summary>
+    public bool ShowsResearch => _kind == TrayKind.Research && Visible;
     private string _key = "";
     private int _tab;
     private string[] _tabs = [];
@@ -44,8 +47,11 @@ public partial class HudTray : PanelContainer
     private HBoxContainer _tabBar = null!;
     private ScrollContainer _scroll = null!;
     private GridContainer _grid = null!;
-    /// <summary>"Konstruktion" tile after the production designs (opens the unit designer); not one of the hotkey items.</summary>
-    private DesignerTile? _designerTile;
+    /// <summary>
+    /// First tile, not one of the hotkey items: "Konstruktion" in production (opens the unit designer), "Forschungsbaum"
+    /// in research (opens the research window, UI.ResearchTreeDialog).
+    /// </summary>
+    private HudTile? _designerTile;
 
     public GameHud Hud { get; set; } = null!;
 
@@ -124,7 +130,7 @@ public partial class HudTray : PanelContainer
         foreach (var item in _items)
             item.Update?.Invoke();
         if (_designerTile != null)
-            _designerTile.Highlight = Hud.DesignerOpen;
+            _designerTile.Highlight = _kind == TrayKind.Research ? Hud.ResearchTreeOpen : Hud.DesignerOpen;
     }
 
     private (TrayKind, string) Decide(HudSelection s)
@@ -428,45 +434,64 @@ public partial class HudTray : PanelContainer
         _title.Text = Menu.MenuText.T("translateCommandResearch", "Forschung");
         _info.Text = UiText.F("{0} / {1} erforscht", topics.Count - open.Count, topics.Count);
 
+        // The research window (the whole tree with chains and the queue) first, so it never scrolls away.
+        var treeKey = InputBindings.Label(KeyActions.ResearchTree);
+        _designerTile = new HudTile
+        {
+            Glyph = "research",
+            Caption = UiText.L("Forschungsbaum"),
+            SubCaption = UiText.L("Alle Themen"),
+            Hotkey = treeKey,
+            TooltipFactory = () => HudTooltip.Build(UiText.L("Forschungsbaum"), UiText.L("Alle Themen der Rasse mit ihren Voraussetzungen, Ketten und der Warteschlange"),
+                [], treeKey.Length > 0 ? UiText.F("Taste: {0}", treeKey) : null),
+        };
+        _designerTile.Activated += _ => Hud.ToggleResearchTree();
+        _grid.AddChild(_designerTile);
+
         var group = groups.Count > 0 ? groups[Mathf.Min(_tab, groups.Count - 1)] : ResearchGroup.Chassis;
-        // Available topics first, then those still waiting for prerequisites.
+        // Available topics first, then those still waiting for prerequisites (a click queues them with those).
         foreach (var topic in open.Where(t => t.Group == group).OrderBy(t => world.CanResearch(Hud.Player, t.Id) ? 0 : 1).ThenBy(t => t.Def.Cost))
         {
-            AddTile(topic.Mesh != null ? Hud.Portraits.Get(topic.Mesh, Hud.Player) : null, topic.Name, topic.Def.Cost,
+            AddTile(topic.Mesh != null ? Hud.Portraits.Get(topic.Mesh, Hud.Player) : null, topic.Name, world.ResearchCost(topic.Def),
                 _ => Hud.Research(topic),
-                Hud.CancelResearch,
+                () => Hud.CancelResearchTopic(topic.Id),
                 () => ResearchTooltip(topic),
                 tile =>
                 {
-                    var queueIndex = IndexOf(state.Queue, topic.Id);
-                    var prerequisitesQueued = topic.Def.Requires.All(r => state.Has(r) || state.Queue.Contains(r));
-                    tile.Locked = queueIndex < 0 && !prerequisitesQueued;
-                    tile.Expensive = !tile.Locked && world.Player(Hud.Player).Money < topic.Def.Cost;
-                    tile.Badge = queueIndex >= 0 ? (queueIndex + 1).ToString() : "";
-                    tile.Highlight = queueIndex == 0;
-                    tile.Progress = queueIndex == 0 && state.Paid ? state.Progress.ToFloat() / Math.Max(topic.Def.Ticks, 1) : -1;
+                    // The research as the HUD shows it (with commands still waiting for the next tick, GameHud.Panels.cs).
+                    var view = Hud.ResearchView;
+                    var topicState = ResearchTreeDialog.StateOf(world, view, topic.Id, out _);
+                    tile.Locked = topicState is ResearchTopicState.Chain or ResearchTopicState.Blocked;
+                    tile.Expensive = !tile.Locked && !view.IsQueued(topic.Id) && world.Player(Hud.Player).Money < world.ResearchCost(topic.Def);
+                    tile.Badge = topicState == ResearchTopicState.Paused ? "‖" : view.IsQueued(topic.Id) ? QueueNumber(view, topic.Id).ToString() : "";
+                    tile.Highlight = topic.Id == view.Current;
+                    tile.Progress = view.IsStarted(topic.Id) ? view.ProgressOf(topic.Id).ToFloat() / Math.Max(world.ResearchTicks(topic.Def), 1) : -1;
                 });
         }
     }
 
-    private static int IndexOf(IReadOnlyList<int> list, int value)
+    /// <summary>A queued topic's number among the topics not paused (the original's research numbers).</summary>
+    private static int QueueNumber(Simulation.Economy.ResearchState state, int id)
     {
-        for (var i = 0; i < list.Count; i++)
+        var number = 0;
+        foreach (var queued in state.Queue)
         {
-            if (list[i] == value)
-                return i;
+            if (!state.IsPaused(queued))
+                number++;
+            if (queued == id)
+                return number;
         }
 
-        return -1;
+        return 0;
     }
 
     private Control ResearchTooltip(ResearchTopic topic)
     {
-        var state = Hud.World.Player(Hud.Player).Research;
+        var state = Hud.ResearchView;
         var lines = new List<(string, string, Color?)>
         {
-            (UiText.L("Kosten"), $"{HudStyle.Number(topic.Def.Cost)} CR", HudStyle.Credits),
-            (UiText.L("Zeit"), HudStyle.Duration(topic.Def.Ticks), null),
+            (UiText.L("Kosten"), $"{HudStyle.Number(Hud.World.ResearchCost(topic.Def))} CR", HudStyle.Credits),
+            (UiText.L("Zeit"), HudStyle.Duration(Hud.World.ResearchTicks(topic.Def)), null),
         };
         foreach (var r in topic.Def.Requires)
         {
@@ -475,6 +500,23 @@ public partial class HudTray : PanelContainer
             lines.Add((done ? UiText.L("✓ Voraussetzung") : state.Queue.Contains(r) ? UiText.L("… Voraussetzung") : UiText.L("✗ Voraussetzung"), name, done ? HudStyle.Good : HudStyle.Bad));
         }
 
-        return HudTooltip.Build(topic.Name, HudCatalog.GroupTitle(topic.Group), lines, UiText.L("Linksklick: erforschen · Rechtsklick: letztes Thema abbrechen"));
+        // The chain a click queues, with the original research tree's totals.
+        var topicState = ResearchTreeDialog.StateOf(Hud.World, state, topic.Id, out var chain);
+        if (chain is { Count: > 1 })
+        {
+            var (cost, ticks) = Hud.World.ResearchChainTotals(Hud.Player, chain);
+            lines.Add((UiText.P("Kette: {0} Thema", "Kette: {0} Themen", chain.Count), ResearchTreeDialog.Printf(
+                Menu.MenuText.T("translateResearchTreeCostFormat", "Gesamtkosten: %d", raw: true), cost, formatThousands: true) + " CR", HudStyle.Credits));
+            lines.Add(("", ResearchTreeDialog.TotalTimeText(ticks), null));
+        }
+
+        var hint = topicState switch
+        {
+            ResearchTopicState.Researching or ResearchTopicState.Queued => Menu.MenuText.T("translateResearchTipPauseCancel", "Linksklick: PAUSE\nRechtsklick: ABBRUCH", raw: true),
+            ResearchTopicState.Paused => Menu.MenuText.T("translateResearchTipResumeCancel", "Linksklick: FORTFAHREN\nRechtsklick: ABBRUCH", raw: true),
+            ResearchTopicState.Chain => UiText.L("Linksklick: mit den fehlenden Voraussetzungen erforschen"),
+            _ => Menu.MenuText.T("translateResearchTipResearch", "Linksklick: FORSCHEN", raw: true),
+        };
+        return HudTooltip.Build(topic.Name, HudCatalog.GroupTitle(topic.Group), lines, hint.Replace("\r", ""));
     }
 }

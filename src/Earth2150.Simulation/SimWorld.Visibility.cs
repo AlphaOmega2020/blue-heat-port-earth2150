@@ -51,13 +51,21 @@ public sealed partial class SimWorld
     /// <summary>
     /// Whether <paramref name="player"/> can see <paramref name="unit"/>: always for its own and allied entities,
     /// otherwise when the unit's cell (or any footprint cell of a building) is currently visible to the player on the
-    /// unit's layer.
+    /// unit's layer. Stealth (SimWorld.Stealth): a vehicle a shadow generator hides from the player is not seen there;
+    /// an entity the player's radar, detector or screamer reaches is seen in any case. Targeting, the computer players'
+    /// knowledge, scripts and the display all ask this.
     /// </summary>
     public bool IsVisibleTo(int player, Unit unit)
     {
         if (unit.Owner == player || SharesVision(unit.Owner, player))
             return true;
         if (!VisionGrid.IsPlayer(player))
+            return false;
+        // Stealth (SimWorld.Stealth): radar-type equipment of the player's side shows the entity without sight; a shadow
+        // generator hides it from the player's sight otherwise.
+        if ((unit.DetectedBy & (1 << player)) != 0)
+            return true;
+        if ((unit.HiddenFrom & (1 << player)) != 0)
             return false;
 
         var vision = VisionFor(unit.Layer);
@@ -147,7 +155,8 @@ public sealed partial class SimWorld
             if (!unit.IsAlive || !VisionGrid.IsPlayer(unit.Owner))
                 continue;
             var (x, y) = unit.Position.Cell;
-            (unit.Layer == UndergroundLayer ? underground : vision)?.Stamp(x, y, unit.Stats.SightRadius, _viewersOf[unit.Owner]);
+            // Experience: the weapons see a level further; snow: a level less (SimWorld.Weather).
+            (unit.Layer == UndergroundLayer ? underground : vision)?.Stamp(x, y, WeatherSight(unit, unit.SightRadius), _viewersOf[unit.Owner]);
         }
 
         _reveals.RemoveAll(r => r.Until <= Tick);

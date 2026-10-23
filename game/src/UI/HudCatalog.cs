@@ -232,6 +232,9 @@ public static class HudCatalog
     {
         var faction = FactionOf(factory.TypeId);
         var all = CustomDesigns(faction).Concat(Designs(faction)).Where(d => Reachable(world, d.Stats.RequiredResearch)).ToList();
+        // A headquarters on "Konstruktion": the computer player's best designs of the researched parts come along.
+        if ((world.ActiveHeadquartersModes(factory.Owner) & HeadquartersMode.Construction) != 0)
+            all.AddRange(AutoDesigns(world, factory.Owner, faction).Where(d => all.All(a => a.Blueprint != d.Blueprint)));
         var groups = BuildingType(factory.TypeId) switch
         {
             "Base" => [DesignGroup.Civil],
@@ -244,6 +247,25 @@ public static class HudCatalog
         if (groups.Contains(DesignGroup.Water))
             return offered;
         return offered.Count > 0 ? offered : all.Where(d => d.Group != DesignGroup.Water).ToList();
+    }
+
+    /// <summary>
+    /// The headquarters' "Konstruktion" (the original's computer player designing units, feature 0x2): of the computer
+    /// player's designs (AI.FactionCatalog: legal designer combinations of each chassis and weapon) whose parts the
+    /// player has researched, the three best per movement (ground, air, water) by fighting value per credit, named like
+    /// the designer names them and marked "Auto".
+    /// </summary>
+    public static IReadOnlyList<UnitDesign> AutoDesigns(SimWorld world, int player, ParFaction faction)
+    {
+        var catalog = AI.FactionCatalog.For(faction);
+        return catalog.Combat.Concat(catalog.Naval)
+            .Where(d => world.MeetsRequirements(player, d.Stats.RequiredResearch))
+            .GroupBy(d => d.Movement == Simulation.Navigation.MovementClass.Hover ? Simulation.Navigation.MovementClass.Ground : d.Movement)
+            .OrderBy(g => g.Key)
+            .SelectMany(g => g.OrderByDescending(d => d.Score).ThenBy(d => d.Blueprint, StringComparer.Ordinal).Take(3))
+            .Select(d => new UnitDesign(d.Blueprint, UiText.F("Auto: {0}", UnitDesigner.SuggestName(faction, d.Blueprint)), EquipmentLine(d.Blueprint),
+                GroupOf(d.Blueprint), d.Stats))
+            .ToList();
     }
 
     public static string GroupTitle(DesignGroup group) => group switch
@@ -281,6 +303,18 @@ public static class HudCatalog
         BuildingCache[faction] = list;
         return list;
     }
+
+    /// <summary>The build menu's group of a building on the map (the "Gebäude" list's tabs, UI.HudRoster); Other when unknown.</summary>
+    public static BuildingGroup GroupOfStructure(string blueprint)
+    {
+        if (StructureGroupCache.TryGetValue(blueprint, out var group))
+            return group;
+        group = GameAssets.Rules.Find(ChassisOf(blueprint))?.Model is Building b ? BuildingGroupOf(b) : BuildingGroup.Other;
+        StructureGroupCache[blueprint] = group;
+        return group;
+    }
+
+    private static readonly Dictionary<string, BuildingGroup> StructureGroupCache = new(StringComparer.OrdinalIgnoreCase);
 
     private static BuildingGroup BuildingGroupOf(Building b)
     {

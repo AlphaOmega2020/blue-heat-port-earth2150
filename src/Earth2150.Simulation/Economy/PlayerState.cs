@@ -9,11 +9,24 @@ public sealed class PlayerState(int id)
     public int Money { get; internal set; }
     public int PowerProduced { get; internal set; }
     public int PowerNeeded { get; internal set; }
+    /// <summary>
+    /// Energy batteries this tick (SimWorld.AddOns): positive = power they deliver to cover a shortfall (included in
+    /// <see cref="PowerProduced"/>), negative = surplus they store.
+    /// </summary>
+    public int BatteryPower { get; internal set; }
+    /// <summary>
+    /// Buildings of the player that need power but have none (outside every power network, or cut off by an overload),
+    /// not counting those switched off (SimWorld.Power). Their demand is part of <see cref="PowerNeeded"/>.
+    /// </summary>
+    public int Unpowered { get; internal set; }
     public ResearchState Research { get; } = new();
     /// <summary>No units or buildings left.</summary>
     public bool Defeated { get; internal set; }
 
-    /// <summary>Fraction of demand covered by production (1 = fully powered); economic buildings work at this rate.</summary>
+    /// <summary>
+    /// Fraction of the demand covered by production, over all the player's power networks (a summary for displays: each
+    /// building works fully or not at all, by its own network, Unit.HasPower).
+    /// </summary>
     public Fix PowerRatio => PowerNeeded <= 0 ? Fix.One : Fix.Min(Fix.One, Fix.FromRatio(PowerProduced, PowerNeeded));
 }
 
@@ -37,6 +50,9 @@ public sealed class ResourceField
     public int this[int x, int y] => (uint)x < (uint)Width && (uint)y < (uint)Height ? _amounts[y * Width + x] : 0;
 
     public int Total => _amounts.Sum();
+
+    /// <summary>Removes all ore (a game type's RemoveResources, see SimWorld.GameRules).</summary>
+    internal void Clear() => Array.Clear(_amounts);
 
     /// <summary>Takes up to <paramref name="amount"/> from the cells nearest to (cx, cy) within <paramref name="radius"/>; returns what was taken.</summary>
     public int Take(int cx, int cy, int radius, int amount)

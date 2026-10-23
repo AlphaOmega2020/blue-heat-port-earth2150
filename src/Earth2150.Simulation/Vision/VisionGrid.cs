@@ -76,6 +76,16 @@ public sealed class VisionGrid
         Version++;
     }
 
+    /// <summary>Marks every cell as explored by <paramref name="viewers"/> (the ShowMap artefacts, see SimWorld.Artefacts).</summary>
+    internal void ExploreAll(ushort viewers)
+    {
+        if (viewers == 0)
+            return;
+        for (var i = 0; i < _explored.Length; i++)
+            _explored[i] |= viewers;
+        Version++;
+    }
+
     /// <summary>Sets the visible cells as they were at the last rebuild of a carried world (world snapshots, version 3).</summary>
     internal void RestoreVisible(ReadOnlySpan<ushort> masks, int tick)
     {

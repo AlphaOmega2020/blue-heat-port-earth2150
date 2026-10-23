@@ -14,9 +14,10 @@ public partial class SelectionController
 {
     /// <summary>
     /// Issues the repair / supply part of a right click on (<paramref name="x"/>, <paramref name="y"/>) and removes the
-    /// units it used from <paramref name="mobile"/>. True when no unit is left for a move order.
+    /// units it used from <paramref name="mobile"/>. True when no unit is left for a move order. <paramref name="queue"/>:
+    /// Shift puts the orders at the end of the units' lists.
     /// </summary>
-    private bool SupportOrder(Vector2 screen, Vector3 point, int x, int y, ref List<int> mobile)
+    private bool SupportOrder(Vector2 screen, Vector3 point, int x, int y, ref List<int> mobile, OrderQueue queue = OrderQueue.Now)
     {
         if (mobile.Count == 0)
             return false;
@@ -27,7 +28,7 @@ public partial class SelectionController
 
         var units = mobile.Select(world.Find).OfType<Unit>().ToList();
         var centre = world.IsSupplyCenterFor(target, Player);
-        var repairers = SimWorld.NeedsRepair(target)
+        var repairers = world.RepairNeeded(target)
             ? units.Where(u => u.Stats.Repair != null && world.CanRepair(u, target)).Select(u => u.Id).ToList()
             : [];
         var suppliers = centre || (SimWorld.NeedsAmmo(target) && target.Stats.Supply == null)
@@ -40,11 +41,27 @@ public partial class SelectionController
             return false;
 
         if (repairers.Count > 0)
-            IssueOrder(new RepairCommand(Player, repairers, target.Id));
+            IssueOrder(new RepairCommand(Player, repairers, target.Id, queue));
         if (suppliers.Count + reloaders.Count > 0)
-            IssueOrder(new SupplyCommand(Player, suppliers.Concat(reloaders).ToList(), target.Id));
-        MoveMarker.Spawn(View, point, new Color(0.45f, 0.95f, 0.55f));
+            IssueOrder(new SupplyCommand(Player, suppliers.Concat(reloaders).ToList(), target.Id, queue));
+        MoveMarker.Spawn(View, point, QueueColor(queue) ?? new Color(0.45f, 0.95f, 0.55f));
         mobile = mobile.Except(repairers).Except(suppliers).Except(reloaders).ToList();
         return mobile.Count == 0;
+    }
+
+    /// <summary>
+    /// Right click on an enemy: selected repair units that can take it over (it is disabled, Simulation SimWorld.Refit)
+    /// go and take it over (the original's Convert, given by the cursor); they leave <paramref name="mobile"/>, the rest
+    /// attack as usual.
+    /// </summary>
+    private void CaptureOrder(Unit enemy, Vector3 at, ref List<int> mobile)
+    {
+        var world = View.World;
+        var capturers = mobile.Select(world.Find).OfType<Unit>().Where(u => u.Stats.Repair != null && world.CanCapture(u, enemy)).Select(u => u.Id).ToList();
+        if (capturers.Count == 0)
+            return;
+        IssueOrder(new CaptureCommand(Player, capturers, enemy.Id));
+        MoveMarker.Spawn(View, at, new Color(0.45f, 0.95f, 0.55f));
+        mobile = mobile.Except(capturers).ToList();
     }
 }

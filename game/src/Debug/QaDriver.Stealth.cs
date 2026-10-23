@@ -1,0 +1,140 @@
+using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Units;
+using Earth2150.UI;
+using Earth2150.World;
+using Godot;
+
+namespace Earth2150.Debug;
+
+/// <summary>
+/// QA scenario "stealth" (Simulation SimWorld.Teleport and SimWorld.Stealth; start with a skirmish level and
+/// <c>--ai=off</c>): two teleporters (UCSBTE) with a power plant beside each are connected by a right click with the
+/// first one selected; a tank sent onto the first one's pad with a right click comes out at the second one's door. Then
+/// a UCS shadow generator (objdef's "UCSUML1 # UCSWSH1") stands next to an armed enemy tank: it is hidden from the
+/// enemy, not shot at and drawn see-through for its owner, until an enemy screamer (objdef's "EDUOH1 # EDSCREAMER1",
+/// radar and jammer) drives up: then it is seen, shot at and jammed. Screenshots: stealth_linked, stealth_teleported,
+/// stealth_hidden, stealth_detected.
+/// </summary>
+public partial class QaDriver
+{
+    private async Task StealthScenario()
+    {
+        if (!await RequireGame())
+            return;
+        _world.SetMoney(_player, 500000);
+        var anchor = _world.Units.Where(u => u.Owner == _player && u.IsAlive && !u.IsStructure).OrderBy(u => u.Id).FirstOrDefault()
+                     ?? _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive);
+        var enemy = _world.Units.Where(u => u.IsAlive && _world.AreHostile(_player, u.Owner)).Select(u => u.Owner).OrderBy(p => p).FirstOrDefault(-1);
+        if (anchor == null || enemy < 0)
+        {
+            Check("own units and an enemy player", false, $"anchor {anchor?.Id}, enemy {enemy}");
+            return;
+        }
+
+        // ---- teleporters: placed with a power plant beside each, connected by a right click
+        var teleporterBlueprint = RulesAdapter.BuildingBlueprint("UCSBTE", []);
+        var teleporterStats = RulesAdapter.ForBlueprint(teleporterBlueprint);
+        Check("UCSBTE is a teleporter with a pad and a door", teleporterStats.Structure is { Role: StructureRole.Teleporter, Entry: not null, Exit: not null },
+            $"{teleporterStats.Structure?.Role} pad {teleporterStats.Structure?.Entry} door {teleporterStats.Structure?.Exit}");
+        var home = anchor.Position.Cell;
+        var a = PlaceTeleporter((home.X + 10, home.Y), teleporterBlueprint, teleporterStats);
+        var b = PlaceTeleporter((home.X + 10, home.Y + 26), teleporterBlueprint, teleporterStats);
+        if (a == null || b == null)
+        {
+            Check("room for two teleporters", false);
+            return;
+        }
+
+        await FastForward(() => _world.IsTeleporterWorking(a) && _world.IsTeleporterWorking(b), SimWorld.PowerRetryTicks / (double)SimWorld.TicksPerSecond + 6);
+        Check("both teleporters are powered", _world.IsTeleporterWorking(a) && _world.IsTeleporterWorking(b), $"{a.HasPower} {b.HasPower}");
+        _selection.Select([a.Id]);
+        Look(b, 26);
+        await Frames(6);
+        await Click(ScreenOf(b), MouseButton.Right);
+        await FastForward(() => a.TeleportDestinationId == b.Id, 2);
+        Check("a right click on another teleporter connects the selected one", a.TeleportDestinationId == b.Id && b.TeleportDestinationId == 0,
+            $"a → {a.TeleportDestinationId}, b → {b.TeleportDestinationId}");
+        Look(a, 20);
+        _selection.Select([a.Id]);
+        await Frames(10);
+        await Shot("linked");
+
+        var design = HudCatalog.Designs(_hud.Faction).FirstOrDefault(d => d.Group == DesignGroup.Land && d.Stats.Movement == Simulation.Navigation.MovementClass.Ground)
+                     ?? HudCatalog.Designs(_hud.Faction).First(d => d.Group == DesignGroup.Land);
+        var start = FreeCellNear((a.Position.Cell.X + 6, a.Position.Cell.Y + 4), 4);
+        var tank = _world.SpawnUnit(design.Blueprint, _player, FixVec2.CellCenter(start.X, start.Y), 0, design.Stats);
+        var jumps = new List<UnitTeleported>();
+        void Jumps(IReadOnlyList<SimEvent> events) => jumps.AddRange(events.OfType<UnitTeleported>());
+        _view.TickEvents += Jumps;
+        _selection.Select([tank.Id]);
+        await Frames(4);
+        await Click(ScreenOf(a), MouseButton.Right);
+        await FastForward(() => jumps.Any(j => j.UnitId == tank.Id), 30);
+        _view.TickEvents -= Jumps;
+        var door = _world.ExitCell(b);
+        Check("a tank sent onto the pad comes out at the other teleporter", jumps.Any(j => j.UnitId == tank.Id && j.ToId == b.Id) &&
+            Math.Abs(tank.Position.Cell.X - door.X) <= 2 && Math.Abs(tank.Position.Cell.Y - door.Y) <= 2,
+            $"tank at {tank.Position.Cell}, door {door}, {jumps.Count} jumps");
+        Look(b, 18);
+        _selection.Select([tank.Id]);
+        await Frames(12);
+        await Shot("teleported");
+
+        // ---- stealth: a shadow generator beside an armed enemy, then an enemy screamer
+        var shadowStats = RulesAdapter.ForBlueprint("UCSUML1 # UCSWSH1");
+        Check("UCSWSH1 is a shadow generator", shadowStats.Sensor is { ShadowRange: 1 }, $"{shadowStats.Sensor}");
+        var spot = FreeCellNear((home.X - 12, home.Y + 12), 6);
+        var hidden = _world.SpawnUnit("UCSUML1 # UCSWSH1", _player, FixVec2.CellCenter(spot.X, spot.Y), 0, shadowStats);
+        // The generator looks around every 21 ticks: the guard comes once it has.
+        await FastForward(() => hidden.HiddenFrom != 0, 3);
+        var guardSpot = FreeCellNear((spot.X + 4, spot.Y), 2);
+        var guardBlueprint = _world.Units.Any(u => u.Owner == enemy && u.TypeId.StartsWith("UCS", StringComparison.Ordinal)) ? "UCSUSL1 # UCSWTCH1" : "EDUST1 # EDWCA1";
+        var guard = _world.SpawnUnit(guardBlueprint, enemy, FixVec2.CellCenter(guardSpot.X, guardSpot.Y), 32768, RulesAdapter.ForBlueprint(guardBlueprint));
+        await FastForward(() => false, 3);
+        Check("the shadowed unit is hidden from the enemy", !_world.IsVisibleTo(enemy, hidden) && _world.IsHiddenFrom(enemy, hidden) &&
+                                                            _world.IsCellVisible(enemy, spot.X, spot.Y), $"hidden from {hidden.HiddenFrom:X}");
+        Check("and the enemy does not shoot at it", hidden.Hp == hidden.MaxHp, $"{hidden.Hp}/{hidden.MaxHp}");
+        var presenter = _view.GetNodeOrNull<StealthPresenter>("Stealth");
+        await Frames(4);
+        Check("its owner sees it drawn see-through", presenter is { CloakedShown: >= 1 }, $"{presenter?.CloakedShown}");
+        _selection.Select([hidden.Id]);
+        Look(hidden, 16);
+        await Frames(10);
+        await Shot("hidden");
+
+        var screamerStats = RulesAdapter.ForBlueprint("EDUOH1 # EDSCREAMER1");
+        Check("EDSCREAMER1 detects and jams", screamerStats.Sensor is { DetectRange: 1, JamRange: 1 }, $"{screamerStats.Sensor}");
+        var screamerSpot = FreeCellNear((spot.X + 2, spot.Y + 2), 2);
+        _world.SpawnUnit("EDUOH1 # EDSCREAMER1", enemy, FixVec2.CellCenter(screamerSpot.X, screamerSpot.Y), 0, screamerStats);
+        await FastForward(() => _world.IsVisibleTo(enemy, hidden), 4);
+        Check("an enemy screamer reveals it", _world.IsVisibleTo(enemy, hidden) && !_world.IsHiddenFrom(enemy, hidden));
+        Check("and jams it", hidden.IsJammed);
+        await FastForward(() => hidden.Hp < hidden.MaxHp, 15);
+        Check("then it is shot at", hidden.Hp < hidden.MaxHp, $"{hidden.Hp}/{hidden.MaxHp}");
+        await Frames(10);
+        await Shot("detected");
+        Check("the guard stands", guard.IsAlive);
+    }
+
+    /// <summary>An own teleporter on open ground near <paramref name="near"/> with a UCS power plant beside it.</summary>
+    private Unit? PlaceTeleporter((int X, int Y) near, string blueprint, UnitStats stats)
+    {
+        var plantBlueprint = RulesAdapter.BuildingBlueprint("UCSBPP", []);
+        foreach (var site in FreeCells(near, 200, 0))
+        {
+            var cells = LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128);
+            var plant = (X: site.X - 4, Y: site.Y);
+            var plantCells = LevelLoader.FootprintCells(plantBlueprint, plant.X, plant.Y, 128);
+            var heading = LevelLoader.SimHeading(128);
+            var door = SimWorld.ExitCellOf(stats, site, heading, cells);
+            if (!cells.Concat(plantCells).Append(door).All(c => _world.Nav.IsPassable(c.X, c.Y)) || cells.Intersect(plantCells).Any() ||
+                plantCells.Contains(door))
+                continue;
+            _world.SpawnStructure(plantBlueprint, _player, plant, heading, RulesAdapter.ForBlueprint(plantBlueprint), plantCells);
+            return _world.SpawnStructure(blueprint, _player, site, heading, stats, cells);
+        }
+
+        return null;
+    }
+}

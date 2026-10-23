@@ -18,6 +18,20 @@ public sealed class RepairStats
     public bool RepairsUnits { get; init; } = true;
     /// <summary>RepairerCapabilities CanRepairBuildings (0x2).</summary>
     public bool RepairsBuildings { get; init; } = true;
+    /// <summary>RepairerCapabilities 0x4: takes over disabled enemy units (Convert, "Übernahme"; see SimWorld.Refit).</summary>
+    public bool CapturesUnits { get; init; }
+    /// <summary>RepairerCapabilities 0x8: takes over disabled enemy buildings.</summary>
+    public bool CapturesBuildings { get; init; }
+    /// <summary>RepairerCapabilities 0x10: repaints own and allied units in another side colour.</summary>
+    public bool Repaints { get; init; }
+    /// <summary>RepairerCapabilities 0x20 (only the UPG1 repairers): refits own units with researched parts.</summary>
+    public bool Upgrades { get; init; }
+    /// <summary>Ticks to take over a target (EFTBP field 23, Earth2150.exe repairer params +0x5C: 50, UPG1 25).</summary>
+    public int CaptureTicks { get; init; } = 50;
+    /// <summary>Ticks to repaint a target (field 24, params +0x60: 50, UPG1 20).</summary>
+    public int RepaintTicks { get; init; } = 50;
+    /// <summary>Ticks to upgrade a target (field 25, params +0x64: 100, UPG1 70).</summary>
+    public int UpgradeTicks { get; init; } = 100;
 }
 
 /// <summary>

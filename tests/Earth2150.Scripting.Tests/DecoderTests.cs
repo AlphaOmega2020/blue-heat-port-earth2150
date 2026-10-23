@@ -127,9 +127,9 @@ public class DecoderTests
     public void Native_table_is_consistent()
     {
         var all = NativeFunctions.All;
-        Assert.Equal(483, all.Count);
+        Assert.Equal(484, all.Count);
         Assert.Equal(364, all.Count(f => f.Confidence == NativeConfidence.Verified));
-        Assert.Equal(119, all.Count(f => f.Confidence == NativeConfidence.Inferred));
+        Assert.Equal(120, all.Count(f => f.Confidence == NativeConfidence.Inferred)); // 1225 SetPriceDivider from the executable's registration
         Assert.Equal(12, all.Count(f => f.Form == NativeForm.Helper));
         var create = NativeFunctions.Get(374)!;
         Assert.Equal("CreateGamePlayer", create.Name);

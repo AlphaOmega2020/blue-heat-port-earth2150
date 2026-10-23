@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Earth2150.Simulation/Earth2150.Simulation.csproj" />
+    <!-- Presentation rules without engine calls: the ore glints, the player's known ore and the mine catchment. -->
+    <Compile Include="../../game/src/World/OreDisplay.cs" Link="Linked/OreDisplay.cs" />
   </ItemGroup>
 
 </Project>

@@ -125,6 +125,8 @@ Every form contains the number, since [0] also serves 21, 101 ….
 | message history (HUD panel, F7) | Nachrichten und Meldungen | сообщения и оповещения | |
 | tunnel view / fog of war | Tunnelansicht / Nebel des Krieges | вид туннелей / туман войны | |
 | tab of a panel | Reiter | вкладка | |
+| research window | Forschungsbaum; Thema, Voraussetzung, Kette; Warteschlange, eingereiht, angehalten; Gesamtkosten, Gesamtzeit | Дерево исследований; тема, требование, цепочка; очередь, в очереди, приостановлено; Общая стоимость, Общее время | counts after a colon or in brackets avoid case agreement («Недостающих требований: {0}») |
+| interface tabs and lists | Selektiert, Bauen, Gebäude, Einheiten; …-Register | Выбранное, Строительство, Здания, Единицы; Вкладка «…» | |
 | computer, machine | PC | ПК | keeps it apart from the computer player |
 | program version | Spielversion | версия игры | |
 | world map, chapter | Weltkarte, Kapitel | карта мира, глава | |

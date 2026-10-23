@@ -281,7 +281,14 @@ public partial class LobbyPage : Control
     {
         var slots = map.StartPositions.Select((p, i) => new SkirmishSlot(p.Index, i == 0 ? SlotController.Human : SlotController.Computer,
             p.Race is >= 1 and <= 3 ? (ParFaction)p.Race : ParFaction.ED, p.Index % MenuIcons.PlayerColors, 0, AiDifficulty.Normal)).ToList();
-        return new SkirmishSettings(map.Id, slots[0].Player, slots, previous?.StartingMoney ?? SkirmishSettings.DefaultMoney, previous?.Fog ?? true);
+        var settings = new SkirmishSettings(map.Id, slots[0].Player, slots, previous?.StartingMoney ?? SkirmishSettings.DefaultMoney, previous?.Fog ?? true)
+        {
+            UnitLimit = GameSettings.OriginalUnitLimit, // the host's option; the start message carries it to every peer
+            // The game type stays when the map changes (default: Kill'em all, Scripts\Gametypes\HarvestAndKill).
+            GameType = previous?.GameType ?? SkirmishPage.Last?.GameType, GameOptions = previous?.GameType != null ? previous.GameOptions : SkirmishPage.Last?.GameOptions,
+        };
+        // A game type's unit-limit choice decides the original's unit limit; the start message carries it to every peer.
+        return GameTypeSetup.ApplyUnitLimit(GameTypeSetup.Ensure(settings, multiplayer: true));
     }
 
     // ------------------------------------------------------------------ lobby
@@ -328,8 +335,12 @@ public partial class LobbyPage : Control
             }).ToList();
         }
 
-        left.AddChild(MenuWidgets.Section(MenuText.T("translateMultiplayerGameOptions", "Spiel-Optionen"), _accent));
-        if (session.IsHost)
+        // With a game type the options go under the players (BuildGameOptions); without (no game types in the archives)
+        // the port's own start credits stay here.
+        var hasGameType = GameTypeSetup.Find(settings.GameType) != null;
+        if (!hasGameType)
+            left.AddChild(MenuWidgets.Section(MenuText.T("translateMultiplayerGameOptions", "Spiel-Optionen"), _accent));
+        if (!hasGameType && session.IsHost)
         {
             var moneyIndex = Math.Max(0, Array.IndexOf(SkirmishSettings.MoneyOptions, settings.StartingMoney));
             left.AddChild(MenuWidgets.Row(MenuText.T("translateGameMenuStartingMoney", "Startcredits"),
@@ -338,7 +349,7 @@ public partial class LobbyPage : Control
             left.AddChild(MenuWidgets.Row(UiText.L("Nebel des Krieges"), MenuWidgets.Options([UiText.L("An"), UiText.L("Aus")], settings.Fog ? 0 : 1,
                 i => session.SetSettings(session.Settings! with { Fog = i == 0 })), labelWidth: 170));
         }
-        else
+        else if (!hasGameType)
         {
             left.AddChild(MenuWidgets.Text(settings.Fog
                 ? UiText.F("Startcredits: {0} CR   ·   Nebel des Krieges: an", MenuText.Number(settings.StartingMoney))
@@ -363,6 +374,8 @@ public partial class LobbyPage : Control
             13, MenuStyle.TextFaint);
         hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         right.AddChild(hint);
+        if (hasGameType)
+            BuildGameOptions(session, settings, right);
 
         right.AddChild(MenuWidgets.Section(UiText.L("Chat"), _accent));
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -384,6 +397,35 @@ public partial class LobbyPage : Control
         var problem = session.CanStart();
         _start.Disabled = problem != null;
         _status.Text = session.IsHost ? problem ?? "" : UiText.L("Warte auf den Host …");
+    }
+
+    /// <summary>
+    /// The game type and its options (generated from the script, Menu.GameTypeSetup) in two columns: the host sets them,
+    /// guests see them.
+    /// </summary>
+    private void BuildGameOptions(NetSession session, SkirmishSettings settings, VBoxContainer column)
+    {
+        column.AddChild(MenuWidgets.Section(MenuText.T("translateMultiplayerGameOptions", "Spiel-Optionen"), _accent));
+        var rows = new VBoxContainer();
+        GameTypeSetup.Build(rows, multiplayer: true, settings, session.IsHost,
+            (type, values) => session.SetSettings(GameTypeSetup.ApplyUnitLimit(session.Settings! with { GameType = type, GameOptions = values })));
+        if (session.IsHost)
+            rows.AddChild(MenuWidgets.Row(UiText.L("Nebel des Krieges"), MenuWidgets.Options([UiText.L("An"), UiText.L("Aus")], settings.Fog ? 0 : 1,
+                i => session.SetSettings(session.Settings! with { Fog = i == 0 })), labelWidth: 170));
+        else
+            rows.AddChild(MenuWidgets.Text(settings.Fog ? UiText.L("Nebel des Krieges: an") : UiText.L("Nebel des Krieges: aus"), 15, MenuStyle.TextDim));
+        var grid = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        grid.AddThemeConstantOverride("h_separation", MenuStyle.Px(28));
+        grid.AddThemeConstantOverride("v_separation", 0);
+        foreach (var row in rows.GetChildren().Cast<Control>().ToList())
+        {
+            rows.RemoveChild(row);
+            row.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            grid.AddChild(row);
+        }
+
+        rows.QueueFree();
+        column.AddChild(grid);
     }
 
     private Control ColumnHeader()

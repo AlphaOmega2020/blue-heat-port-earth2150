@@ -14,6 +14,13 @@ public sealed class WeaponStats
     /// <summary>Ticks between shots.</summary>
     public int ShootDelay { get; init; } = 20;
     /// <summary>
+    /// The rules' ShootDelay, which experience shortens (Earth2150.exe 0x44FE6A); -1 = <see cref="ShootDelay"/>. The shot
+    /// then waits at least <see cref="BeamTicks"/> (see SimWorld.ExperiencedDelay).
+    /// </summary>
+    public int BaseShootDelay { get; init; } = -1;
+    /// <summary>How long one shot lasts (the missile's TimeOfShoot: a laser beam); experience does not shorten it.</summary>
+    public int BeamTicks { get; init; }
+    /// <summary>
     /// The original's ShootDelay plus its missile's TimeOfShoot: the cycle the original rates damage per second by (its
     /// designer and unit info, see <see cref="Combat.CombatMath.RatedDamage"/>). Display only; 0 = use <see cref="ShootDelay"/>.
     /// </summary>
@@ -71,7 +78,47 @@ public sealed class WeaponStats
     public int MountYaw { get; init; }
     /// <summary>Allowed deviation from the mount centre (binary angle); 32768 = unrestricted.</summary>
     public int YawHalfRange { get; init; } = 32768;
+    /// <summary>
+    /// Height of the barrel above the ground the unit stands on, in cells (the chassis' cannon mount plus the weapon's
+    /// muzzle marker): where range and the line of fire are measured from (see SimWorld.WeaponDistance).
+    /// </summary>
+    public Fix MountHeight { get; init; }
+    /// <summary>
+    /// The shot needs a clear line through the terrain (the original's direct-fire missile types: laser, electro,
+    /// chain gun and cannon, ion, plasma; see SimWorld.HasLineOfFire). Rockets, artillery, bombs and sonic fire freely.
+    /// </summary>
+    public bool LineOfFire { get; init; }
+    /// <summary>Range is measured on the ground (2D) instead of in space (the original: bombs and sonic waves).</summary>
+    public bool FlatRange { get; init; }
+    /// <summary>
+    /// The original's missile type (the weapon's AmmoType; the unit scripts' GetCannonType): 7 artillery (idle artillery
+    /// waits for orders), 12 ion (passes over disabled targets); 0 = unknown. See SimWorld.Behaviour.
+    /// </summary>
+    public int AmmoType { get; init; }
+    /// <summary>
+    /// Fires only on command, never at units on its own (a missile silo's ballistic missile; SimWorld.SuperWeapons). Its
+    /// rounds still come by supply.
+    /// </summary>
+    public bool Manual { get; init; }
+    /// <summary>
+    /// Anti-missile weapon (missile types 2 SDI laser and 9 anti-rocket; Earth2150.exe 0x44C95B flags those cannons): it
+    /// shoots down interceptable missiles in flight instead of units (SimWorld.SuperWeapons).
+    /// </summary>
+    public bool AntiMissile { get; init; }
+    /// <summary>Its shots can be shot down by anti-missile weapons (the missile's IsAntiRocketTarget: rockets, artillery).</summary>
+    public bool Interceptable { get; init; }
+    /// <summary>Research a round needs before supply delivers it (a silo's MIS_HR4: RES_ED_MHR4); empty: none.</summary>
+    public IReadOnlyList<int> RoundResearch { get; init; } = [];
+
+    /// <summary>Not a weapon that picks units to fire at (<see cref="Manual"/> or <see cref="AntiMissile"/>).</summary>
+    public bool NoUnitTargets => Manual || AntiMissile;
 }
+
+/// <summary>
+/// A point a unit is aimed at, relative to its position with the model at heading 0 (X ahead, Y to the right) and its
+/// height above the ground, in cells: the mesh's hit-target markers (HT1..HT4).
+/// </summary>
+public readonly record struct AimPoint(Fix X, Fix Y, Fix Z);
 
 public enum StructureRole
 {
@@ -103,6 +150,11 @@ public enum StructureRole
     LandingZone,
     /// <summary>Space port (original SpaceStation: EDBSS, UCSBSS "Kosmodrom", LCBSS): launches credits to orbit (evacuation).</summary>
     SpacePort,
+    /// <summary>
+    /// Teleporter (original BuildingType Teleport: UCSBTE): a vehicle driving onto its pad comes out at the door of the
+    /// teleporter it is connected to (see SimWorld.Teleport).
+    /// </summary>
+    Teleporter,
 }
 
 /// <summary>Rules of a building.</summary>
@@ -133,6 +185,12 @@ public sealed class StructureStats
     /// </summary>
     public (int X, int Y)? Exit { get; init; }
     /// <summary>
+    /// Teleporters: the pad vehicles drive onto, in model space like <see cref="Exit"/>, from the mesh's PR slot (the
+    /// original's entrance point, vfunc 0x528 reads attachment 0x2E; UCSBTE (1, 1)). Null: the anchor cell. The door they
+    /// come out of at the other end is <see cref="Exit"/> (MV, attachment 0x2F).
+    /// </summary>
+    public (int X, int Y)? Entry { get; init; }
+    /// <summary>
     /// Credits per transport (the rules' ResourcesPerTransport): a transport base's resource transporter load (2000), a
     /// space port's shuttle (10,000). 0: not given.
     /// </summary>
@@ -147,6 +205,58 @@ public sealed class StructureStats
     /// the original model of the two-world campaign puts over a zone (see SimWorld.Transporter). Null: not given.
     /// </summary>
     public string? Transporter { get; init; }
+    /// <summary>
+    /// Add-on buildings this one takes (the rules' SlaveBuildingId with MaxSubBuildingCount): LC solar power plants
+    /// solar cells (LCBSB, 10), UCS nuclear plants reactors (UCSBPR, 4), ED ballistic control silos (EDBSI), UCS plasma
+    /// control cannons (UCSBPC). Null: none. See SimWorld.AddOns.
+    /// </summary>
+    public string? AddOn { get; init; }
+    /// <summary>How many add-ons it takes at most (MaxSubBuildingCount).</summary>
+    public int MaxAddOns { get; init; }
+    /// <summary>
+    /// The building is an add-on of another (a master's SlaveBuildingId): its <see cref="PowerProduced"/> only counts
+    /// while it is attached to a finished master of its owner (SimWorld.AddOns).
+    /// </summary>
+    public bool IsAddOn { get; init; }
+    /// <summary>
+    /// Energy battery (LC LCBBA): energy it stores, in power units times ticks (the rules' FullEnergyPowerInDay times
+    /// a day of 16,384 ticks). 0: no battery. See SimWorld.AddOns.
+    /// </summary>
+    public int BatteryCapacity { get; init; }
+    /// <summary>
+    /// A building of the mass-destruction line (ED missile control and silos, UCS plasma control and cannons, LC weather
+    /// control), or null. See SimWorld.SuperWeapons.
+    /// </summary>
+    public SuperWeaponStats? Super { get; init; }
+    /// <summary>
+    /// Solar power (LC solar cells): its output is scaled down under clouds, 40 % + 60 % × (255 − cloud density) / 255
+    /// (Earth2150.exe 0x423020). See SimWorld.Weather.
+    /// </summary>
+    public bool Solar { get; init; }
+
+    // ---- power networks (SimWorld.Power)
+
+    /// <summary>
+    /// Power plants and transmitters: buildings within this many cells of it (the original's octagonal distance between
+    /// the positions) can draw power from its network (the rules' PowerTransmitterRange: ED plant 10, UCS plant and
+    /// transmitter 8, LC solar plant 500).
+    /// </summary>
+    public int PowerRange { get; init; }
+    /// <summary>
+    /// Power plants and transmitters: other plants and transmitters within this many cells join its network
+    /// (ConnectTransmitterRange: ED plant 10, UCS plant and transmitter 16, LC solar plant 500).
+    /// </summary>
+    public int ConnectRange { get; init; }
+    /// <summary>Energy transmitter (UCS UCSBET, BuildingType EnergyTransmitter): carries a network on without power of its own.</summary>
+    public bool Transmitter { get; init; }
+    /// <summary>Headquarters (BuildingType Headquater): its commands automate parts of the player's game (SimWorld.Power).</summary>
+    public bool Headquarters { get; init; }
+
+    /// <summary>A power plant of a network: produces power (its own or its add-ons') and is not an add-on itself.</summary>
+    public bool IsPowerPlant => !IsAddOn && (Role == StructureRole.PowerPlant || PowerProduced > 0);
+
+    /// <summary>The building takes part in a power network: a plant, a transmitter, a battery or a consumer.</summary>
+    public bool NeedsNetwork => !IsAddOn && (PowerNeeded > 0 || IsPowerPlant || Transmitter || BatteryCapacity > 0);
 }
 
 public enum HarvestMode
@@ -196,6 +306,27 @@ public sealed class UnitStats
     public int Armor { get; init; }
     /// <summary>Cells per second.</summary>
     public Fix Speed { get; init; } = Fix.FromInt(2);
+    /// <summary>
+    /// The rules' movement delay (ticks per cell) <see cref="Speed"/> comes from; experience lowers it (see
+    /// <see cref="Unit.Speed"/>). 0 = unknown: experience leaves the speed alone.
+    /// </summary>
+    public int MoveDelay { get; init; }
+    /// <summary>
+    /// Sight radius in cells when experience raises the weapons' sight by a level (EXPERIENCE_PARAM [4]); 0 = as
+    /// <see cref="SightRadius"/>.
+    /// </summary>
+    public int VeteranSightRadius { get; init; }
+    /// <summary>A banner on board (see SimWorld.Experience), or null.</summary>
+    public BannerStats? Banner { get; init; }
+    /// <summary>Radar, detector, screamer or shadow generator on board (see SimWorld.Stealth), or null.</summary>
+    public SensorStats? Sensor { get; init; }
+    /// <summary>Minelayer chassis (see SimWorld.Mines), or null.</summary>
+    public SapperStats? Sapper { get; init; }
+    /// <summary>
+    /// Sets off enemy mines it stands on (the original spares entities whose StandType is 0 or 2, the hovering LC units,
+    /// Earth2150.exe 0x498544; aircraft only on the ground).
+    /// </summary>
+    public bool TriggersMines { get; init; } = true;
     /// <summary>Binary-angle units per second.</summary>
     public int TurnRate { get; init; } = 32768;
     /// <summary>
@@ -238,8 +369,36 @@ public sealed class UnitStats
     /// its own commands are those of SimWorld.Transporter.
     /// </summary>
     public int TransportCapacity { get; init; }
+    /// <summary>
+    /// Counts towards the original's military unit limit (Earth2150.exe 0x52B570, 0x4CBA20): a weapon in any slot, or a
+    /// minelayer chassis. Builders, harvesters, transporters and repair units without weapons do not. See SimWorld.UnitLimit.
+    /// </summary>
+    public bool Military { get; init; }
+    /// <summary>
+    /// Where shots aim (the mesh's hit-target markers HT1..HT4): units are aimed at the first one's height above their
+    /// position; buildings at the marker nearest to the shooter (see SimWorld.AimPointOf). Empty: the position itself.
+    /// </summary>
+    public IReadOnlyList<AimPoint> AimPoints { get; init; } = [];
 
-    public Fix MaxRange => Weapons.Count == 0 ? Fix.Zero : Weapons.Max(w => w.Range);
+    public Fix MaxRange => ReachWeapon?.Range ?? Fix.Zero;
+
+    /// <summary>The weapon with the longest range (the first of them), or null: the one movement and engagement measure by.</summary>
+    public WeaponStats? ReachWeapon
+    {
+        get
+        {
+            WeaponStats? best = null;
+            for (var i = 0; i < Weapons.Count; i++)
+            {
+                if (Weapons[i].NoUnitTargets)
+                    continue; // silos' missiles and anti-missile weapons never engage units (SimWorld.SuperWeapons)
+                if (best == null || Weapons[i].Range > best.Range)
+                    best = Weapons[i];
+            }
+
+            return best;
+        }
+    }
 }
 
 /// <summary>Mutable state of one weapon on a unit.</summary>

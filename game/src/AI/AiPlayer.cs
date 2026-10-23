@@ -95,8 +95,9 @@ public sealed partial class AiPlayer
     private readonly List<Unit> _damagedStructures = [];
     private bool _enemyHasAir;
 
-    public AiPlayer(SimWorld world, int player, FactionCatalog catalog, AiDifficulty difficulty, int seed = 0)
+    public AiPlayer(SimWorld world, int player, FactionCatalog catalog, AiDifficulty difficulty, int seed = 0, bool assistant = false)
     {
+        Assistant = assistant; // a human player's headquarters automation (AiPlayer.Headquarters.cs)
         World = world;
         Player = player;
         Catalog = catalog;
@@ -110,6 +111,10 @@ public sealed partial class AiPlayer
         _nextThinkTick = world.Tick + player % Math.Max(Profile.ThinkInterval, 1);
         _waveSize = Profile.FirstWaveSize;
         DirectivesSource = DefaultDirectives;
+        // The original gives computer players' units the computer unit scripts (units\Ai\*.eco: their attacker first,
+        // flight without ammunition; Simulation.SimWorld.Behaviour). A human's headquarters automation leaves them human.
+        if (!assistant)
+            world.SetComputerPlayer(player);
     }
 
     /// <summary>
@@ -127,6 +132,12 @@ public sealed partial class AiPlayer
 
     private void Think()
     {
+        if (Assistant)
+        {
+            ThinkAssistant(); // a human player's headquarters automation (AiPlayer.Headquarters.cs)
+            return;
+        }
+
         ReadDirectives();
         if (!Active)
             return;
@@ -161,8 +172,10 @@ public sealed partial class AiPlayer
         FollowAttackOrders();
         Measure("economy", ThinkEconomy);
         Measure("research", ThinkResearch);
+        Measure("refit", ThinkRefit); // towers' weapon refits, repair units to disabled units (AiPlayer.Refit.cs)
         Measure("production", ThinkProduction);
         Measure("offence", ThinkOffence);
+        Measure("super", ThinkSuperWeapons); // missile and plasma control, weather control (AiPlayer.SuperWeapons.cs)
         Measure("naval", ThinkNaval);
     }
 
@@ -202,14 +215,18 @@ public sealed partial class AiPlayer
     private bool BuildingPermitted(string type) =>
         World.Scripting.Players.FirstOrDefault(p => p.Player == Player)?.IsBuildingEnabled(type) ?? true;
 
-    /// <summary>Mission cap on armed units (SetMilitaryUnitsLimit) reached, counting queued ones like the simulation does.</summary>
+    /// <summary>
+    /// The original's military unit limit (only with the option, Simulation.SimWorld.UnitLimit) leaves no room for another
+    /// combat unit: the credits left, less the military items queued and not yet started, are below the cheapest design.
+    /// Without the option nothing limits the army.
+    /// </summary>
     private bool AtMilitaryLimit()
     {
-        var state = World.Scripting.Players.FirstOrDefault(p => p.Player == Player);
-        if (state is not { MilitaryUnitsLimitEnabled: true, MilitaryUnitsLimit: > 0 })
+        if (World.MilitaryLimitLeft(Player) is not { } left || Catalog.Combat.Count == 0)
             return false;
-        var queued = _factories.Sum(f => f.ProductionQueue.Count(bp => Catalog.Stats(bp).Weapons.Count > 0));
-        return _army.Count + queued >= state.MilitaryUnitsLimit;
+        var queued = _factories.Concat(_shipyards).Sum(f => f.ProductionQueue.Skip(f.LimitReserved > 0 ? 1 : 0)
+            .Select(Catalog.Stats).Where(s => s.Military).Sum(s => (long)s.Cost));
+        return left - queued < Catalog.Combat.Min(d => d.Cost);
     }
 
     private void Snapshot()
@@ -476,6 +493,12 @@ public sealed class AiCounters
     public int Raids { get; set; }
     public int ScoutTrips { get; set; }
     public int BuildingsSold { get; set; }
+    /// <summary>Energy transmitters placed to carry a power network to a site (AiPlayer.Power).</summary>
+    public int TransmittersPlaced { get; set; }
+    /// <summary>Power plants placed next to a site no network reached (AiPlayer.Power).</summary>
+    public int RemotePlants { get; set; }
     public int WallsOrdered { get; set; }
     public int AllyAssists { get; set; }
+    /// <summary>Super weapon shots and weather made (AiPlayer.SuperWeapons).</summary>
+    public int SuperShots { get; set; }
 }

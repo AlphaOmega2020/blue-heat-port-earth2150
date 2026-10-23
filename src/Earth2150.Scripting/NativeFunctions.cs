@@ -237,6 +237,8 @@ public static class NativeFunctions
         new(899, "mission", "GetWorldNum", "int", "", NativeForm.Method, NativeConfidence.Verified),
         new(1126, "mission", "SetConsoleTextCol", "void", "int sideColor, string text, int arg2, int arg3, int arg4", NativeForm.Method, NativeConfidence.Verified), // format arguments: int or string pointer, see NativeCall.TryGetString
         new(1224, "mission", "SetTimeDivider", "void", "int divider", NativeForm.Static, NativeConfidence.Verified),
+        // No shipped script calls it; Earth2150.exe registers 0x5912F0 as native 1225, which stores the research price divider.
+        new(1225, "mission", "SetPriceDivider", "void", "int divider", NativeForm.Static, NativeConfidence.Inferred),
         new(1230, "mission", "SelectUnit", "void", "unitex unit, int addToSelection", NativeForm.Static, NativeConfidence.Verified),
         new(1235, "mission", "CreateArtefact", "void", "string artefactID, int x, int y, int z, int artefactNumber, int artefactSpecialType, int playerNum", NativeForm.Method, NativeConfidence.Verified),
         // ---- player: money, diplomacy, research/build permissions, unit creation and computer-AI configuration

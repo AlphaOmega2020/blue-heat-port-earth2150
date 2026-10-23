@@ -142,7 +142,8 @@ public partial class CutscenePlayer : Control
 
         LayoutSubtitle();
         var length = _video.GetStreamLength();
-        _subtitle.Text = _cues != null && length > 0 ? _cues.TextAt((float)(_video.StreamPosition / length)) ?? "" : "";
+        // Option "Untertitel" (Menu.GameSettings.Subtitles), live.
+        _subtitle.Text = Menu.GameSettings.Subtitles && _cues != null && length > 0 ? _cues.TextAt((float)(_video.StreamPosition / length)) ?? "" : "";
     }
 
     public override void _Input(InputEvent @event)

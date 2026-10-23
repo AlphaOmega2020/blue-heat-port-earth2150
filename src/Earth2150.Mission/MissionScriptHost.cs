@@ -74,7 +74,8 @@ public sealed class MissionScriptHost : IScriptHost
         switch (c.Name)
         {
             case "GetPlayer":
-                result = c.Arg(0) is >= 0 and < 16 ? MissionHandles.Player(c.Arg(0)) : 0;
+                // Game types: null for slots nobody plays (the original's mission keeps a player pointer per slot, 0x5907E0).
+                result = c.Arg(0) is >= 0 and < 16 && _rt.Context.Players?.Contains(c.Arg(0)) != false ? MissionHandles.Player(c.Arg(0)) : 0;
                 return true;
             case "RegisterGoal":
                 _rt.RegisterGoal(c.Arg(0), c.GetString(1), FormatArgs(c, 2));
@@ -174,6 +175,26 @@ public sealed class MissionScriptHost : IScriptHost
                     World.ScriptHideArea(c.Arg(0), c.Arg(1), c.Arg(2), c.ArgumentCount > 3 ? Layer(c.Arg(3)) : null);
                 _rt.Present(c.Name, IntArgs(c));
                 return true;
+            // The weather plays in the simulation (Simulation.SimWorld.Weather: clouds, snow's sight, lightning, meteors);
+            // the presentation follows its fronts and strikes.
+            case "Rain" or "Snow" when c.ArgumentCount >= 7:
+                World.ScriptPrecipitation(c.Name == "Snow", c.Arg(0), c.Arg(1), c.Arg(2), c.Arg(3), c.Arg(4), c.Arg(5), c.Arg(6));
+                return true;
+            case "Storm" when c.ArgumentCount >= 9:
+                World.ScriptStorm(c.Arg(0), c.Arg(1), c.Arg(2), c.Arg(3), c.Arg(4), c.Arg(5), c.Arg(6), c.Arg(7), c.Arg(8));
+                return true;
+            case "Wind" when c.ArgumentCount >= 5:
+                World.ScriptWind(c.Arg(0), c.Arg(1), c.Arg(2), c.Arg(3), c.Arg(4));
+                return true;
+            case "MeteorRain" when c.ArgumentCount >= 8:
+                World.ScriptMeteorRain(c.Arg(0), c.Arg(1), c.Arg(2), c.Arg(3), c.Arg(4), c.Arg(5), c.Arg(6), c.Arg(7));
+                return true;
+            case "Meteor" when c.ArgumentCount >= 3:
+                World.ScriptMeteor(c.Arg(0), c.Arg(1), c.Arg(2));
+                return true;
+            case "Lighting" when c.ArgumentCount >= 3:
+                World.ScriptLightning(c.Arg(0), c.Arg(1), c.Arg(2));
+                return true;
             case "Rain" or "Snow" or "Storm" or "Wind" or "MeteorRain" or "Lighting" or "Meteor"
                 or "SetTime" or "EnableMissionGoalsButton" or "EnableInterface" or "EnableCameraMovement":
                 _rt.Present(c.Name, IntArgs(c));
@@ -189,14 +210,25 @@ public sealed class MissionScriptHost : IScriptHost
                 _rt.Present(c.Name, [Resolve(c.Arg(0))?.Id ?? 0, c.Arg(1)]);
                 return true;
             case "CreateArtefact": // type, x, y, z (layer), number, special type [, player]
-                _rt.CreateArtefact(new MissionArtefact(c.GetString(0), c.Arg(1), c.Arg(2), c.Arg(4), c.Arg(5),
-                    c.ArgumentCount > 6 ? c.Arg(6) : -1, Layer(c.Arg(3))));
+                _rt.CreateArtefact(c.GetString(0), c.Arg(1), c.Arg(2), Layer(c.Arg(3)), c.Arg(4), c.Arg(5), c.ArgumentCount > 6 ? c.Arg(6) : -1);
                 return true;
             case "ResourcesLeftInMoney":
-                // Same conversion as the sim's refineries (ore → credits); see the scale note in docs/formats/ECO.md.
-                result = (int)Math.Min(int.MaxValue, (long)World.Resources.Total * SimWorld.CreditsPerContainer / SimWorld.OrePerContainer);
+                // Same conversion as the sim's refineries (ore → credits, with the game type's ore per container); see
+                // the scale note in docs/formats/ECO.md.
+                result = World.CreditsForOre(World.Resources.Total);
                 return true;
-            case "ResourcesPerContainer" or "SetPriceDivider" or "SetTimeDivider" or "SetAvailableWorlds":
+            case "ResourcesPerContainer": // the original stores it unchecked (0x5912E0); SimWorld.GameRules
+                World.ResourcesPerContainer = c.Arg(0);
+                _rt.Record(c.Name, c.Arg(0));
+                return true;
+            case "SetTimeDivider" or "SetPriceDivider": // research time and price divided (0x591310, 0x5912F0); n > 0 only
+                if (c.Name == "SetTimeDivider")
+                    World.SetResearchTimeDivider(c.Arg(0));
+                else
+                    World.SetResearchPriceDivider(c.Arg(0));
+                _rt.Record(c.Name, c.Arg(0));
+                return true;
+            case "SetAvailableWorlds":
                 _rt.Record(c.Name, c.Arg(0));
                 return true;
             case "GetAvailableWorlds":
@@ -308,13 +340,18 @@ public sealed class MissionScriptHost : IScriptHost
             }
             case "GetNumberOfBuildings":
             {
+                // Walls and bridge pieces are passive objects in the original (class 0x201), not buildings (0x10101): a
+                // player left with walls is out (Kill'em all and the other game types count buildings and units).
                 var type = c.ArgumentCount == 1 ? c.Arg(0) : -1;
-                result = c.ArgumentCount == 1 ? World.Units.Count(u => u.IsAlive && u.Owner == p && u.IsStructure && _rt.BuildingTypeOf(u) == type)
-                    : World.Units.Count(u => u.IsAlive && u.Owner == p && u.IsStructure);
+                result = c.ArgumentCount == 1 ? World.Units.Count(u => u.IsAlive && u.Owner == p && IsBuilding(u) && _rt.BuildingTypeOf(u) == type)
+                    : World.Units.Count(u => u.IsAlive && u.Owner == p && IsBuilding(u));
                 return true;
             }
             case "IsAlive":
-                result = script.Outcome != PlayerOutcome.Defeat && World.Units.Any(u => u.IsAlive && u.Owner == p && !World.IsTransporterUnit(u.Id)) ? 1 : 0;
+                // Game types: the original's alive flag (0x58E180), set at the start and cleared by Defeat only; a player
+                // whose units are all gone is still in the game (Arena brings new ones). Missions also need a unit.
+                result = script.Outcome != PlayerOutcome.Defeat &&
+                         (_rt.IsGameType || World.Units.Any(u => u.IsAlive && u.Owner == p && !World.IsTransporterUnit(u.Id))) ? 1 : 0;
                 return true;
             case "LoadScript":
                 // The original runs the computer-player script's first state right here (the native calls the scheduler
@@ -347,6 +384,17 @@ public sealed class MissionScriptHost : IScriptHost
                     .Any(u => u.Owner == p) ? 1 : 0;
                 return true;
             case "Victory" or "Defeat":
+                if (_rt.IsGameType)
+                {
+                    // Per player, for every player (0x5883C0, 0x588260): only while the player is in the game; the first
+                    // decision counts, the game goes on for the others (and the script with it).
+                    if (script.Outcome != PlayerOutcome.None)
+                        return true;
+                    script.Outcome = c.Name == "Victory" ? PlayerOutcome.Victory : PlayerOutcome.Defeat;
+                    World.DeclareOutcome(p, c.Name == "Victory");
+                    return true;
+                }
+
                 script.Outcome = c.Name == "Victory" ? PlayerOutcome.Victory : PlayerOutcome.Defeat;
                 if (p == _rt.LocalPlayer)
                     _rt.End(c.Name == "Victory", c.Name);
@@ -441,6 +489,8 @@ public sealed class MissionScriptHost : IScriptHost
 
         return false;
     }
+
+    private static bool IsBuilding(Unit u) => u.IsStructure && u.Stats.Works is not (WorksKind.Wall or WorksKind.Bridge);
 
     private bool MatchesUnitFlags(Unit u, int flags)
     {
@@ -576,19 +626,34 @@ public sealed class MissionScriptHost : IScriptHost
                 return true;
             case "RegenerateShield" or "RegenerateElectronics" or "RegenerateTemperature":
                 return true;
-            case "CommandMove" or "CommandPatrol" or "CommandAttackOnPoint" or "CommandSetHarvestPoint": // x, y, z (layer)
+            case "CommandMove" or "CommandSetHarvestPoint": // x, y, z (layer)
                 World.Issue(new MoveCommand(u.Owner, [u.Id], c.Arg(0), c.Arg(1), c.ArgumentCount > 2 ? Layer(c.Arg(2)) : u.Layer));
                 return true;
-            case "CommandStop" or "CommandHoldPosition" or "CommandLand":
+            // The unit scripts' own orders (Simulation.SimWorld.Behaviour): patrol between where the unit stands and the
+            // point, fire at a ground point, hold the position, escort a unit.
+            case "CommandPatrol":
+                World.Issue(new PatrolCommand(u.Owner, [u.Id], c.Arg(0), c.Arg(1), c.ArgumentCount > 2 ? Layer(c.Arg(2)) : u.Layer));
+                return true;
+            case "CommandAttackOnPoint":
+                World.Issue(new FireAtPointCommand(u.Owner, [u.Id], c.Arg(0), c.Arg(1), c.ArgumentCount > 2 ? Layer(c.Arg(2)) : u.Layer));
+                return true;
+            case "CommandHoldPosition":
+                World.Issue(new HoldPositionCommand(u.Owner, [u.Id]));
+                return true;
+            case "CommandStop" or "CommandLand":
                 World.Issue(new StopCommand(u.Owner, [u.Id]));
                 return true;
             case "CommandAttack":
                 if (Resolve(c.Arg(0)) is { } target)
                     World.Issue(new AttackCommand(u.Owner, [u.Id], target.Id));
                 return true;
-            case "CommandEscort" or "CommandEnter":
-                if (Resolve(c.Arg(0)) is { } escort)
-                    World.Issue(new MoveCommand(u.Owner, [u.Id], escort.Position.Cell.X, escort.Position.Cell.Y, escort.Layer));
+            case "CommandEscort":
+                if (Resolve(c.Arg(0)) is { } escorted)
+                    World.Issue(new EscortCommand(u.Owner, [u.Id], escorted.Id));
+                return true;
+            case "CommandEnter":
+                if (Resolve(c.Arg(0)) is { } entrance)
+                    World.Issue(new MoveCommand(u.Owner, [u.Id], entrance.Position.Cell.X, entrance.Position.Cell.Y, entrance.Layer));
                 return true;
         }
 
@@ -660,6 +725,7 @@ public sealed class MissionScriptHost : IScriptHost
             "EnableEndMissionButton", "EnableNextMission", "SetTimer", "GetMissionTime", "GetWorldNum", "GetDifficultyLevel",
             "GetPointX", "GetPointY", "GetPointZ", "PointExist", "GetUnit", "GetLeft", "GetTop", "GetRight", "GetBottom",
             "KillArea", "DamageArea", "CreateArtefact", "ResourcesLeftInMoney", "SendCustomEvent", "Distance",
+            "ResourcesPerContainer", "SetPriceDivider", "SetTimeDivider",
             "GetEntranceX", "GetEntranceY", "GetEntranceZ", "GetMaxSideColor", "IsPlayer", "EndGame",
             "SetMoney", "AddMoney", "GetMoney", "SetEnemy", "SetNeutral", "SetAlly", "IsEnemy", "IsAlly", "IsNeutral",
             "SetScriptData", "GetScriptData", "SetScriptUnit", "GetScriptUnit", "GiveAllUnitsTo", "GiveAllBuildingsTo", "GiveTo",
@@ -677,7 +743,7 @@ public sealed class MissionScriptHost : IScriptHost
             "Rain", "Snow", "Storm", "Wind", "MeteorRain", "Lighting", "Meteor", "SetTime",
             "EnableMissionGoalsButton", "EnableInterface", "EnableCameraMovement", "ShowVideo", "SelectUnit", "Repaint", "TraceD");
         Set(NativeSupport.Recorded,
-            "ResourcesPerContainer", "SetPriceDivider", "SetTimeDivider", "SetAvailableWorlds", "GetAvailableWorlds",
+            "SetAvailableWorlds", "GetAvailableWorlds",
             "EnableAI", "EnableAIFeatures", "EnableAIFeatures2", "ChooseEnemy", "GetMainEnemy",
             "SetMaxTankPlatoonSize", "SetMaxShipPlatoonSize", "SetMaxHelicopterPlatoonSize", "SetNumberOfOffensiveTankPlatoons",
             "SetNumberOfOffensiveShipPlatoons", "SetNumberOfOffensiveHelicopterPlatoons", "SetNumberOfDefensiveTankPlatoons",

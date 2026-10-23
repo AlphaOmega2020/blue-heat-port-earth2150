@@ -19,7 +19,6 @@ Labels: `features`, `performance` and `multiplayer` sort the issues by area; `bu
 - [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) Finish: Original / Blue Heat Port play-style switch, original key layout, Shift queue
 - [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Finish: aircraft landing and rearming, harvest and supply routes
 - [#7](https://github.com/N2Devil/blue-heat-port-earth2150/issues/7) Finish: mods and custom maps, cutscene archive
-- [#8](https://github.com/N2Devil/blue-heat-port-earth2150/issues/8) Translate the buildings package texts
 
 ### From the original, still missing
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using Earth2150.AI;
 using Earth2150.Core;
 using Earth2150.Formats.Par;
+using Earth2150.Simulation;
 
 namespace Earth2150.Menu;
 
@@ -54,6 +55,55 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
     /// </summary>
     public ulong Seed { get; init; }
 
+    /// <summary>
+    /// The original's military unit limit applies (option "Einheitenlimit wie im Original", the host's in network
+    /// games; Simulation.SimWorld.OriginalUnitLimit). Carried with the setup, so saves, replays and every peer agree.
+    /// </summary>
+    public bool UnitLimit { get; init; }
+
+    /// <summary>
+    /// The rules of "Spielweise" (Original or Blue Heat Port, Simulation.PlayRules: solar clock, repair step, Profi
+    /// default, neutral computer players, their alliance answers, the network pause limit), the host's in network games.
+    /// Carried with the setup (<c>rules=</c>), so saves, replays and every peer agree; none for older setups.
+    /// </summary>
+    public PlayRules Rules { get; init; }
+
+    /// <summary>The game type is Arena (its script clears ai2NeutralAI: the computer players fight each other there).</summary>
+    public bool IsArena => GameType != null && GameType.Split('\\', '/').Last().Equals("Arena", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The pairs of computer players that start neutral to each other (<see cref="PlayRules.NeutralComputers"/>, the
+    /// original's ai2NeutralAI): every two computer slots that are not on one team, when the setup has a human player and
+    /// the game type is not Arena. A setup without humans (the main menu's battle, AI test runs) gets none, so they fight.
+    /// </summary>
+    public IReadOnlyList<(int A, int B)> NeutralComputerPairs()
+    {
+        if (!Rules.HasFlag(PlayRules.NeutralComputers) || IsArena || !ActiveSlots.Any(s => s.IsHuman))
+            return [];
+        var computers = ComputerSlots.OrderBy(s => s.Player).ToList();
+        var pairs = new List<(int, int)>();
+        for (var i = 0; i < computers.Count; i++)
+        {
+            for (var j = i + 1; j < computers.Count; j++)
+            {
+                if (!computers[i].IsAlliedWith(computers[j]))
+                    pairs.Add((computers[i].Player, computers[j].Player));
+            }
+        }
+
+        return pairs;
+    }
+
+    /// <summary>
+    /// The game type (Mission.GameType.Name: <c>Single\HarvestAndKill</c> in a single-player skirmish, <c>Arena</c> in
+    /// multiplayer), whose script runs the game with <see cref="GameOptions"/> (Main, World.MissionBridge); null: none, the
+    /// port's own rules (start credits from <see cref="StartingMoney"/>, destroy everything; test setups and older saves).
+    /// </summary>
+    public string? GameType { get; init; }
+
+    /// <summary>The game type's setup choices, one per option in Combo order (null: the script's defaults).</summary>
+    public IReadOnlyList<int>? GameOptions { get; init; }
+
     /// <summary>A fresh game seed (setup time, not simulation time: it is recorded with the setup).</summary>
     public static ulong NewSeed() => (ulong)Random.Shared.Next(1, int.MaxValue);
 
@@ -79,7 +129,9 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
     /// Compact text form, e.g. for <c>--skirmish=</c> test runs:
     /// <c>_Skirmish8;money=20000;local=1;p0=normal/ED/0/0;p1=human/UCS/1/0;p2=hard/ED/2/1;p3=open</c>
     /// (controller human|easy|normal|hard|expert|open / faction / colour / team; <c>fog=0</c> turns fog of war off; <c>seed=N</c>
-    /// is the game seed, see <see cref="Seed"/>).
+    /// is the game seed, see <see cref="Seed"/>; <c>unitlimit=1</c> applies the original's unit limit, see <see cref="UnitLimit"/>;
+    /// <c>rules=solar+repair+neutral+pauselimit</c> the play style's rules, see <see cref="Rules"/>;
+    /// <c>type=Single/HarvestAndKill</c> is the game type and <c>opts=0,1,1,1,2,1</c> its choices, see <see cref="GameType"/>).
     /// </summary>
     public string Serialize()
     {
@@ -88,6 +140,14 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
             parts.Add("fog=0");
         if (Seed != 0)
             parts.Add($"seed={Seed.ToString(CultureInfo.InvariantCulture)}");
+        if (UnitLimit)
+            parts.Add("unitlimit=1");
+        if (Rules != PlayRules.None)
+            parts.Add($"rules={PlayRuleSet.Format(Rules)}");
+        if (GameType != null)
+            parts.Add($"type={GameType.Replace('\\', '/')}");
+        if (GameType != null && GameOptions is { Count: > 0 })
+            parts.Add($"opts={string.Join(',', GameOptions.Select(o => o.ToString(CultureInfo.InvariantCulture)))}");
         foreach (var s in Slots)
         {
             var controller = s.Controller switch
@@ -114,6 +174,10 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
         var local = -1;
         var fog = true;
         ulong seed = 0;
+        var unitLimit = false;
+        var rules = PlayRules.None;
+        string? gameType = null;
+        int[]? gameOptions = null;
         var slots = new List<SkirmishSlot>();
         foreach (var part in parts.Skip(1))
         {
@@ -135,6 +199,29 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
             else if (key == "fog")
             {
                 fog = value is not ("0" or "off" or "false" or "no");
+            }
+            else if (key == "unitlimit")
+            {
+                unitLimit = value is "1" or "on" or "true" or "yes";
+            }
+            else if (key == "rules")
+            {
+                if (!PlayRuleSet.TryParse(value, out rules))
+                    return false;
+            }
+            else if (key == "type")
+            {
+                gameType = value.Length > 0 ? value.Replace('/', '\\') : null;
+            }
+            else if (key == "opts")
+            {
+                var items = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                gameOptions = new int[items.Length];
+                for (var i = 0; i < items.Length; i++)
+                {
+                    if (!int.TryParse(items[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out gameOptions[i]))
+                        return false;
+                }
             }
             else if (key == "seed")
             {
@@ -170,7 +257,10 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
 
         if (local < 0)
             local = slots.FirstOrDefault(s => s.IsHuman)?.Player ?? slots.FirstOrDefault()?.Player ?? 0;
-        settings = new SkirmishSettings(parts[0], local, slots, money, fog) { Seed = seed };
+        settings = new SkirmishSettings(parts[0], local, slots, money, fog)
+        {
+            Seed = seed, UnitLimit = unitLimit, Rules = rules, GameType = gameType, GameOptions = gameType != null ? gameOptions : null,
+        };
         return true;
     }
 }

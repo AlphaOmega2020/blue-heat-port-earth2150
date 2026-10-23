@@ -40,7 +40,7 @@ internal static class HeadlessLevel
             ore[i] = land.Resources[i];
         var world = new SimWorld(nav, 2150, new ResourceField(land.Width, land.Height, ore))
         {
-            StatsResolver = blueprint => Stats(rules, blueprint),
+            StatsResolver = blueprint => Stats(rules, blueprint, fs),
             ResearchCatalog = rules.Research.ToDictionary(r => r.Id, r => new ResearchDef(r.Id, r.Name, Math.Max(r.CampaignCost, 0),
                 Math.Max(r.CampaignTime, 1) * 60 * SimWorld.TicksPerSecond, r.RequiredResearch.Where(i => i != r.Id).ToArray(), r.IsSelfReferencing)),
         };
@@ -64,10 +64,21 @@ internal static class HeadlessLevel
             var blueprint = obj.Addons.Count > 0 ? $"{obj.Type} # {string.Join(' ', obj.Addons)}" : obj.Type;
             var layer = obj.Layer == 1 ? SimWorld.UndergroundLayer : SimWorld.SurfaceLayer;
             if (entity?.Category == ParCategory.Unit)
-                world.SpawnUnit(blueprint, obj.Player, FixVec2.CellCenter(obj.X, obj.Y), 0, Stats(rules, blueprint), layer);
+                world.SpawnUnit(blueprint, obj.Player, FixVec2.CellCenter(obj.X, obj.Y), 0, Stats(rules, blueprint, fs), layer);
             else if (entity?.Category == ParCategory.Building && entity.Faction != ParFaction.Neutral)
-                world.SpawnStructure(blueprint, obj.Player, (obj.X, obj.Y), ((obj.Heading - 64) * 256) & 0xFFFF, Stats(rules, blueprint),
+                world.SpawnStructure(blueprint, obj.Player, (obj.X, obj.Y), ((obj.Heading - 64) * 256) & 0xFFFF, Stats(rules, blueprint, fs),
                     FootprintCells(fs, entity, obj), layer);
+        }
+
+        // Teleporters: each names the partner its pad sends vehicles to (MIS links; LevelLoader does the same).
+        foreach (var obj in mission.Objects)
+        {
+            if (obj.LinkA is not { } partner)
+                continue;
+            var layer = obj.Layer == 1 ? SimWorld.UndergroundLayer : SimWorld.SurfaceLayer;
+            Unit? At(int x, int y) => world.Units.FirstOrDefault(u => u.IsStructure && u.Layer == layer && u.Position.Cell == (x, y));
+            if (At(obj.X, obj.Y) is { Stats.Structure.Role: StructureRole.Teleporter } teleporter && At(partner.X, partner.Y) is { } destination)
+                world.LinkTeleporters(teleporter.Id, destination.Id);
         }
 
         return (world, mission);
@@ -109,6 +120,18 @@ internal static class HeadlessLevel
     }
 
     private static readonly Dictionary<string, UnitStats> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A mesh attachment slot as a cell offset in model space (x ahead, y to the right), like RulesAdapter.ExitOf.</summary>
+    private static (int X, int Y)? Slot(GameFileSystem fs, ParEntity entity, int slot)
+    {
+        if (fs.Find($"meshes\\{entity.Mesh ?? entity.Name}.msh") is not { } entry ||
+            MeshDecoder.Decode(entry.Archive.ReadFramed(entry)).Value is not EarthTool.MSH.Assets.StaticMeshAsset asset)
+            return null;
+        var table = asset.CommonBaseHeader.AttachmentTable.ToArray();
+        if ((slot + 1) * 8 > table.Length || BitConverter.ToInt16(table, slot * 8) == short.MinValue)
+            return null;
+        return ((int)MathF.Round(BitConverter.ToInt16(table, slot * 8) / 256f), (int)MathF.Round(BitConverter.ToInt16(table, slot * 8 + 2) / 256f));
+    }
     private static readonly Dictionary<string, MeshFootprint?> Footprints = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -135,7 +158,7 @@ internal static class HeadlessLevel
         return footprint is { IsEmpty: false } ? footprint.Offsets(obj.Heading).Select(o => (obj.X + o.X, obj.Y + o.Y)).ToList() : [(obj.X, obj.Y)];
     }
 
-    private static UnitStats Stats(ParDatabase rules, string blueprint)
+    private static UnitStats Stats(ParDatabase rules, string blueprint, GameFileSystem fs)
     {
         lock (Cache)
         {
@@ -151,7 +174,16 @@ internal static class HeadlessLevel
                 Structure = chassis?.Model is Building b
                     ? new StructureStats
                     {
-                        Role = b.BuildingType.ToString() switch { "TransportCenter" => StructureRole.LandingZone, "SpaceStation" => StructureRole.SpacePort, _ => StructureRole.None },
+                        Role = b.BuildingType.ToString() switch
+                        {
+                            "TransportCenter" => StructureRole.LandingZone, "SpaceStation" => StructureRole.SpacePort, "Teleport" => StructureRole.Teleporter,
+                            // Lift pads: a unit sent to the other layer rides down or up where both ends stand (SimWorld.Underground).
+                            "TunnelEntrance" => StructureRole.TunnelEntrance,
+                            _ => StructureRole.None,
+                        },
+                        // A teleporter's pad (PR slot) and door (MV slot), as RulesAdapter takes them from the mesh.
+                        Entry = b.BuildingType.ToString() == "Teleport" ? Slot(fs, chassis!, 46) : null,
+                        Exit = b.BuildingType.ToString() == "Teleport" ? Slot(fs, chassis!, 47) : null,
                         ShipmentSize = Math.Max(b.ResourcesPerTransport, 0),
                         Transporter = b.BuildingType.ToString() == "TransportCenter" && !string.IsNullOrWhiteSpace(b.TransporterId) ? b.TransporterId.Trim() : null,
                     }

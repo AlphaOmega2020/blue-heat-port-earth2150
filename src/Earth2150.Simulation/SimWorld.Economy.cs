@@ -7,7 +7,8 @@ namespace Earth2150.Simulation;
 /// <summary>
 /// Economy: power balance, mines, refineries, mining refineries and harvester/transporter trips.
 /// Ore â†’ credits conversion is a working assumption until confirmed from the original engine:
-/// one container = <see cref="OrePerContainer"/> ore from the field = <see cref="CreditsPerContainer"/> credits.
+/// one container = <see cref="OrePerContainer"/> ore from the field = <see cref="CreditsPerContainer"/> credits. Game types
+/// change the ore a container takes (ResourcesPerContainer, <see cref="OreTakenPerContainer"/>; SimWorld.GameRules).
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -68,16 +69,8 @@ public sealed partial class SimWorld
 
     private void UpdateEconomy()
     {
-        foreach (var player in _players.Values)
-            player.PowerProduced = player.PowerNeeded = 0;
-        foreach (var unit in _units)
-        {
-            if (unit.Stats.Structure is not { } s || !unit.IsAlive || unit.UnderConstruction)
-                continue;
-            var player = Player(unit.Owner);
-            player.PowerProduced += s.PowerProduced;
-            player.PowerNeeded += s.PowerNeeded;
-        }
+        // Power networks: who has power, the batteries, the players' power totals (SimWorld.Power).
+        UpdatePower();
 
         foreach (var unit in _units)
         {
@@ -95,14 +88,15 @@ public sealed partial class SimWorld
 
     private void UpdateStructureEconomy(Unit building, StructureStats s)
     {
-        var ratio = Player(building.Owner).PowerRatio;
+        // A building works at full speed while its power network supplies it, and not at all without (SimWorld.Power).
+        var ratio = building.HasPower ? Fix.One : Fix.Zero;
         var (ax, ay) = building.Position.Cell;
         switch (s.Role)
         {
             case StructureRole.Mine when building.Containers < s.Storage && s.TicksPerContainer > 0:
                 if (building.WorkProgress < Fix.FromInt(s.TicksPerContainer))
                     building.WorkProgress += ratio;
-                if (building.WorkProgress >= Fix.FromInt(s.TicksPerContainer) && Resources.Take(ax, ay, MineRadius, OrePerContainer) > 0)
+                if (building.WorkProgress >= Fix.FromInt(s.TicksPerContainer) && Resources.Take(ax, ay, MineRadius, OreTakenPerContainer) > 0)
                 {
                     building.Containers++;
                     building.WorkProgress -= Fix.FromInt(s.TicksPerContainer);
@@ -126,9 +120,9 @@ public sealed partial class SimWorld
                 if (building.WorkProgress >= Fix.FromInt(s.TicksPerContainer))
                 {
                     building.WorkProgress = Fix.Zero;
-                    var ore = Resources.Take(ax, ay, MineRadius, OrePerContainer);
+                    var ore = Resources.Take(ax, ay, MineRadius, OreTakenPerContainer);
                     if (ore > 0)
-                        Earn(building, ore * CreditsPerContainer / OrePerContainer);
+                        Earn(building, CreditsForOre(ore));
                 }
 
                 break;
@@ -219,7 +213,7 @@ public sealed partial class SimWorld
                 return;
             unit.WorkProgress = Fix.Zero;
             var (cx, cy) = unit.HarvestCell;
-            if (Resources.Take(cx, cy, 1, OrePerContainer) > 0)
+            if (Resources.Take(cx, cy, 1, OreTakenPerContainer) > 0)
                 unit.Containers++;
             if (unit.Containers >= h.Capacity || !Resources.HasAny(cx, cy, 1))
                 unit.Harvest = HarvestState.Idle;

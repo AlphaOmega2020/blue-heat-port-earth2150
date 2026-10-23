@@ -380,6 +380,8 @@ public sealed partial class SimWorld
             BuildWallCommand c => c.BuilderIds, BuildBridgeCommand c => c.BuilderIds, DigTunnelCommand c => c.BuilderIds,
             FlattenCommand c => c.BuilderIds, DigTrenchCommand c => c.BuilderIds, RepairCommand c => c.UnitIds,
             SupplyCommand c => c.UnitIds, FetchSupplyCommand c => c.UnitIds,
+            HoldPositionCommand c => c.UnitIds, PatrolCommand c => c.UnitIds, EscortCommand c => c.UnitIds, FireAtPointCommand c => c.UnitIds,
+            RetreatCommand c => c.UnitIds, ExecuteOrdersCommand c => c.UnitIds,
             _ => null,
         };
         if (ids == null)
