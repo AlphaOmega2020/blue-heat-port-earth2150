@@ -1,53 +1,57 @@
 # To do
 
-Open work on Blue Heat Port, in this order: features, performance, multiplayer. Architecture, status and every finished feature with its evidence are in [docs/ROADMAP.md](docs/ROADMAP.md).
+Open work on Blue Heat Port, in this order: features, performance, multiplayer. Each point is a GitHub issue; tick it off and discuss it there.
+Architecture, status and every finished feature with its evidence are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Features
 
 ### Controls
-- [ ] **Alternative control scheme** (option, next to the current one):
-  - hold the right mouse button to rotate the camera;
-  - left + right mouse button together to move the camera closer or further;
-  - middle mouse button to pan the camera (left/right/up/down);
-  - numpad keys enabled for camera and commands.
-- [ ] Tutorial texts for the new controls (own hint texts; the tutorials' original messages describe the original controls).
 
-### Finish the features started on 2026-10-22
-- [ ] Stealth and detection (shadow generators, screamer, LC detector, radar range) and the UCS teleporter.
-- [ ] Building shields, the building upgrade dialog, the ED/UCS power network with transmitter range, HQ automation.
-- [ ] The "Original / Blue Heat Port" play-style switch on the main menu, the original key layout, and the Shift order queue for build, repair and supply orders.
-- [ ] Aircraft landing and rearming mid-attack; player-set harvest points, mines, refineries and supply routes.
-- [ ] Mods and custom maps (load order, `CustomWDFiles`, loose levels), the cutscene archive.
-- [ ] Translate the new texts of the buildings package (HQ automation, power network, building upgrades) into English, French, Polish and Russian.
+- [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme as an option
+- [#2](https://github.com/N2Devil/blue-heat-port-earth2150/issues/2) Tutorial texts for the new controls
+
+### Finish features started on 2026-10-22
+
+- [#3](https://github.com/N2Devil/blue-heat-port-earth2150/issues/3) Finish: stealth, detection and the teleporter
+- [#4](https://github.com/N2Devil/blue-heat-port-earth2150/issues/4) Finish: building shields, building upgrade dialog, power network, HQ automation
+- [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) Finish: Original / Blue Heat Port play-style switch, original key layout, Shift queue
+- [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Finish: aircraft landing and rearming, harvest and supply routes
+- [#7](https://github.com/N2Devil/blue-heat-port-earth2150/issues/7) Finish: mods and custom maps, cutscene archive
+- [#8](https://github.com/N2Devil/blue-heat-port-earth2150/issues/8) Translate the buildings package texts
 
 ### From the original, still missing
-- [ ] Fog of war as the original's "fog box": unexplored areas covered from the ground up to the map's highest point.
-- [ ] Platoons and formations.
-- [ ] Map editor.
-- [ ] Research paid gradually and shared between home base and mission area.
-- [ ] Night lowers sight by one level.
-- [ ] LC buildings flown in by the LC builder transporter.
+
+- [#9](https://github.com/N2Devil/blue-heat-port-earth2150/issues/9) Fog of war as the original's "fog box"
+- [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons and formations
+- [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor
+- [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area
+- [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level
+- [#14](https://github.com/N2Devil/blue-heat-port-earth2150/issues/14) LC buildings flown in by the LC builder transporter
 
 ### Known bugs
-- [ ] Edge scrolling in windowed mode and in the editor's embedded game view (the "keep the mouse in the window" option is not yet confirmed in play).
-- [ ] Buildings handed over by mission scripts lose their shield and energy state.
-- [ ] Research tree: the leftmost column can be cut off.
-- [ ] The AI fires all its weather control centres at the same target.
+
+- [#15](https://github.com/N2Devil/blue-heat-port-earth2150/issues/15) Edge scrolling in windowed mode and in the editor's embedded game view
+- [#16](https://github.com/N2Devil/blue-heat-port-earth2150/issues/16) Buildings handed over by mission scripts lose shield and energy state
+- [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
+- [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
 
 ### Later
-- [ ] Support for older systems: a fallback renderer for older graphics cards, a 32-bit build (decision pending).
-- [ ] Tests with English, Polish and Russian installs of the original.
+
+- [#19](https://github.com/N2Devil/blue-heat-port-earth2150/issues/19) Support for older systems (decision pending)
+- [#20](https://github.com/N2Devil/blue-heat-port-earth2150/issues/20) Test with English, Polish and Russian installs of the original
 
 ## Performance
-- [ ] **FPS optimization**, probably stemming from the map generation beyond the map edge and the increased zoom range: profile far views, reduce draw calls, level of detail and culling for the outskirts.
-- [ ] Unit lights at night and in storms (4–6 ms in big battles): draw headlight flares and beams batched (MultiMesh).
-- [ ] Reuse effect and projectile objects (pooling) instead of creating them on busy ticks.
-- [ ] One-time hitches: the AI's first update, the first model of a unit type, the HUD rebuild when selecting units, the main menu's first seconds.
-- [ ] Large group orders: shared paths and spread-out re-planning to avoid single slow ticks; path smoothing.
+
+- [#21](https://github.com/N2Devil/blue-heat-port-earth2150/issues/21) FPS optimization: map generation beyond the edge and the increased zoom range
+- [#22](https://github.com/N2Devil/blue-heat-port-earth2150/issues/22) Batch unit lights at night and in storms
+- [#23](https://github.com/N2Devil/blue-heat-port-earth2150/issues/23) Reuse effect and projectile objects (pooling)
+- [#24](https://github.com/N2Devil/blue-heat-port-earth2150/issues/24) Remove one-time hitches
+- [#25](https://github.com/N2Devil/blue-heat-port-earth2150/issues/25) Large group orders: shared paths and spread-out re-planning
 
 ## Multiplayer
-- [ ] Multiplayer over the internet (today LAN only).
-- [ ] LAN game list, password and random start positions; sending a missing map to a player in the lobby (started on 2026-10-22).
-- [ ] Shared pause and game speed in network games, with the original's pause limit (started on 2026-10-22).
-- [ ] Continuing a saved multiplayer game.
-- [ ] Player profiles.
+
+- [#26](https://github.com/N2Devil/blue-heat-port-earth2150/issues/26) Multiplayer over the internet
+- [#27](https://github.com/N2Devil/blue-heat-port-earth2150/issues/27) LAN game list, password, random start positions, map transfer
+- [#28](https://github.com/N2Devil/blue-heat-port-earth2150/issues/28) Shared pause and game speed in network games
+- [#29](https://github.com/N2Devil/blue-heat-port-earth2150/issues/29) Continue a saved multiplayer game
+- [#30](https://github.com/N2Devil/blue-heat-port-earth2150/issues/30) Player profiles
