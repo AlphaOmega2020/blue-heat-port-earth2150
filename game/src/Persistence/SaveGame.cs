@@ -12,7 +12,7 @@ namespace Earth2150.Persistence;
 /// <see cref="Menu.SkirmishSettings.Serialize"/> text), the local player, the computer players' level for non-skirmish
 /// starts, and for campaign levels the campaign context (see <see cref="SaveCampaign"/>).
 /// </summary>
-public sealed record SaveLaunch(string LevelId, string? Skirmish, int LocalPlayer, string AiLevel, SaveCampaign? Campaign = null);
+public sealed record SaveLaunch(string LevelId, string? Skirmish, int LocalPlayer, string AiLevel, SaveCampaign? Campaign = null, bool UnitLimit = false);
 
 /// <summary>
 /// The campaign context of a campaign level: faction, difficulty, and for a campaign mission its number, attempt and
@@ -36,6 +36,8 @@ public sealed class SaveGame
 
     public const string KindSave = "save";
     public const string KindQuickSave = "quicksave";
+    /// <summary>Written by the autosave (GameSession.Autosave.cs) into one of its rotating slots.</summary>
+    public const string KindAutosave = "autosave";
     public const string KindReplay = "replay";
 
     public string Kind { get; set; } = KindSave;
@@ -101,6 +103,8 @@ public sealed class SaveGame
                 w.WriteString("skirmish", Launch.Skirmish);
             w.WriteNumber("localPlayer", Launch.LocalPlayer);
             w.WriteString("ai", Launch.AiLevel);
+            if (Launch.UnitLimit)
+                w.WriteBoolean("unitLimit", true); // the original's military unit limit (skirmish setups carry it themselves too)
             if (Launch.Campaign is { } c)
             {
                 w.WriteStartObject("campaign");
@@ -151,7 +155,8 @@ public sealed class SaveGame
         }
 
         var launch = new SaveLaunch(l.GetProperty("level").GetString() ?? "", l.TryGetProperty("skirmish", out var sk) ? sk.GetString() : null,
-            l.GetProperty("localPlayer").GetInt32(), l.TryGetProperty("ai", out var ai) ? ai.GetString() ?? "normal" : "normal", campaign);
+            l.GetProperty("localPlayer").GetInt32(), l.TryGetProperty("ai", out var ai) ? ai.GetString() ?? "normal" : "normal", campaign,
+            l.TryGetProperty("unitLimit", out var unitLimit) && unitLimit.ValueKind == JsonValueKind.True);
         return new SaveGame
         {
             Kind = Text(root, "kind") ?? KindSave,

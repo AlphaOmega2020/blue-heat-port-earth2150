@@ -30,7 +30,8 @@ public sealed class DebriefingInfo
 
 /// <summary>
 /// End-of-mission screen: outcome, goals, statistics (the original's labels: units built/lost/destroyed, buildings,
-/// research, credits sent to base), and for campaign missions what changed in the campaign (newly available missions,
+/// research, credits sent to base, the score; „Statistik …“ opens the original's statistics window with every player and
+/// all its tabs, <see cref="StatisticsScreen"/>), and for campaign missions what changed in the campaign (newly available missions,
 /// chapter, evacuation progress, the end of the campaign). Actions: back to the home base (as in the original: "Nach
 /// einer erfolgreichen Mission wird man immer zur Hauptbasis zurückbeordert"; the next mission is chosen on its globe),
 /// retry or accept a defeat, watch the outro, or (free play) restart / keep playing / main menu. Also the end of a
@@ -194,8 +195,19 @@ public partial class DebriefingScreen : CanvasLayer
         right.AddChild(StatRow(UiText.L("Gebäude errichtet"), stats?.BuildingsBuilt));
         right.AddChild(StatRow(UiText.L("Gebäude verloren"), stats?.BuildingsLost));
         right.AddChild(StatRow(MenuText.T("translateStatisticsTabBuildings", "Gebäude zerstört"), stats?.EnemyBuildingsDestroyed));
-        right.AddChild(StatRow(MenuText.T("translateStatisticsResearches", "Forschungen"), stats?.Research.Count));
+        right.AddChild(StatRow(MenuText.T("translateStatisticsResearches", "Forschungen"), stats?.Researches));
         right.AddChild(StatRow(MenuText.T("translateStatisticsMoneySentToBase", "Credits zur Basis"), $"{MenuText.Number((int)Math.Min(int.MaxValue, Info.MoneySentToBase))} CR"));
+        right.AddChild(StatRow(MenuText.T("translateStatisticsTotalScore", "Punkte gesamt"), stats?.Score));
+        if (stats != null)
+        {
+            // The original's statistics window with every player of the mission (StatisticsScreen); --debrief-auto=stats.
+            _actions["stats"] = ShowStatistics;
+            right.AddChild(MenuWidgets.Spacer(8));
+            var all = MenuWidgets.Button(UiText.L("Statistik …"), ShowStatistics, minWidth: 220);
+            all.Name = "StatisticsButton";
+            all.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+            right.AddChild(all);
+        }
 
         column.AddChild(MenuWidgets.Spacer(18));
         var footer = new HBoxContainer();
@@ -372,6 +384,18 @@ public partial class DebriefingScreen : CanvasLayer
     {
         GetTree().Paused = _wasPaused;
         QueueFree();
+    }
+
+    /// <summary>The original's statistics window over the debriefing: every player of the mission, all five tabs.</summary>
+    private void ShowStatistics()
+    {
+        if (Info.Statistics is not { } stats || GetNodeOrNull("Statistics") != null)
+            return;
+        StatisticsScreen.Open(this, new StatisticsInfo
+        {
+            World = stats.World, LocalPlayer = stats.Player, LevelId = Info.LevelId, Ticks = Info.Ticks, Overlay = true, Faction = Faction,
+            Kicker = Faction is { } faction ? MenuStyle.CampaignName(faction) : "",
+        });
     }
 
     /// <summary>

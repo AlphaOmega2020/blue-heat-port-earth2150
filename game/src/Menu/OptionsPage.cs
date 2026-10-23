@@ -68,6 +68,8 @@ public partial class OptionsPage : Control
         // "Steuerung & Oberfläche" first: its first row is the UI language, easy to find in either language.
         BuildControls(left);
         left.AddChild(MenuWidgets.Spacer(18));
+        BuildGame(left); // OptionsPage.Game.cs
+        left.AddChild(MenuWidgets.Spacer(18));
         BuildAudio(left);
         BuildGraphics(right);
         right.AddChild(MenuWidgets.Spacer(18));
@@ -156,6 +158,7 @@ public partial class OptionsPage : Control
             UiText.L("Einheiten antworten auf Auswahl und Befehle.")));
         column.AddChild(MenuWidgets.Row(MenuText.T("translateOptionsBuildingsSpeech", "Basismeldungen"), Toggle(GameSettings.AdvisorMessages, on => { GameSettings.AdvisorMessages = on; GameSettings.ApplyAudio(); }),
             UiText.L("Angriffe, Produktion und Forschung werden angesagt.")));
+        column.AddChild(WeatherSoundsRow()); // OptionsPage.Game.cs
     }
 
     private static Control Volume(string label, float value, Action<float> set) =>
@@ -185,6 +188,9 @@ public partial class OptionsPage : Control
             "(Einheiten, Befehle, Missionen) kommen aus der Installation und bleiben in deren Sprache.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Rand-Scrollen"), Toggle(GameSettings.EdgeScroll, on => { GameSettings.EdgeScroll = on; GameSettings.Apply(display: false); }),
             UiText.L("Die Kamera bewegt sich, wenn der Mauszeiger den Bildschirmrand berührt.")));
+        column.AddChild(MenuWidgets.Row(UiText.L("Mauszeiger im Fenster halten"), Toggle(GameSettings.ConfineMouse, on => { GameSettings.ConfineMouse = on; GameSettings.Apply(display: false); }),
+            UiText.L("Im Spiel bleibt der Mauszeiger im Spielfenster, damit das Rand-Scrollen auch im Fenster, neben einem zweiten Bildschirm " +
+            "und im Godot-Editor funktioniert. Alt+Tab oder ein Klick in ein anderes Fenster gibt ihn frei.")));
         column.AddChild(MenuWidgets.Row(MenuText.T("translateOptionsScrollingSpeed", "Scrollgeschwindigkeit"),
             MenuWidgets.Slider(0.25, 3, 0.05, GameSettings.ScrollSpeed, v => UiText.F("{0:0.00}×", v), v =>
             {
@@ -265,6 +271,8 @@ public partial class OptionsPage : Control
             UiText.L("Die Landschaft geht über den spielbaren Bereich hinaus weiter (Hügel, Berge, Meer); der Kartenrand ist leicht abgedunkelt. Aus: schwarzer Rand wie im Original. Gilt ab dem nächsten Laden einer Karte.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Kartengrenze anzeigen"), Toggle(GameSettings.MapBoundary, on => GameSettings.MapBoundary = on),
             UiText.L("Eine feine, leicht leuchtende Linie zeigt den Rand des spielbaren Bereichs; nah an der Kamera und bei eigenen Einheiten in Randnähe heller, weit herausgezoomt kaum sichtbar. Das Land dahinter ist etwas blasser und dunkler. Nur mit der Umgebung jenseits des Kartenrands.")));
+        column.AddChild(MenuWidgets.Row(UiText.L("Rohstoffvorkommen anzeigen"), Toggle(GameSettings.OreDeposits, on => GameSettings.OreDeposits = on),
+            UiText.L("Erzfelder glitzern wie im Original: Je mehr Erz ein Feld hat, desto größer sein Glanzpunkt; abgebaute Felder werden kleiner, leere verschwinden. Reiche Felder sind auch auf der Minikarte weiß markiert. Gezeigt wird nur Erforschtes, außer Sicht der zuletzt gesehene Stand. Ab der Texturqualität „Mittel“ funkeln die Glanzpunkte leicht.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Neues Wasser"), Toggle(GameSettings.NewWater, on => { GameSettings.NewWater = on; GameSettings.ApplyWorld(); }),
             UiText.L("Wasser mit Tiefenfärbung (türkis im Flachen, tiefblau draußen), Lichtmustern am Grund, Wellen und Schaumkronen je nach Wind, Brandung am Ufer, Regenringen und Spiegelung von Himmel und Wolken. Aus: bisheriges Wasser.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Transport zwischen den Welten"),
@@ -272,6 +280,8 @@ public partial class OptionsPage : Control
                 GameSettings.TransportMode == Simulation.TransportMode.Auto ? 1 : 0,
                 i => GameSettings.TransportMode = i == 1 ? Simulation.TransportMode.Auto : Simulation.TransportMode.Original),
             UiText.L("Kampagne, Hauptbasis und Einsatzgebiet: Original: wie in Earth 2150 gibt es einen Transporter. Er schwebt über der Landezone; Einheiten fahren hin und steigen ein, „Zur Mission“ / „Zur Basis“ schickt ihn los, „Entladen“ setzt sie ab, „5000 ein/aus“ lädt Credits, und die Landezone der anderen Welt ruft ihn („Transporter rufen“). Automatisch: Einheiten, die zur Landezone geschickt werden, holt für jeden Flug ein Transporter ab und setzt sie drüben ab. Gilt ab der nächsten Mission; ein laufendes Spiel, seine Spielstände und Wiederholungen behalten ihre Art.")));
+        column.AddChild(MenuWidgets.Row(UiText.L("Einheitenlimit wie im Original"), Toggle(GameSettings.OriginalUnitLimit, on => GameSettings.OriginalUnitLimit = on),
+            UiText.L("Wie in Earth 2150 dürfen die Kampfeinheiten eines Spielers zusammen nur eine bestimmte Summe an Credits wert sein (die Missionen legen sie fest, sonst 150.000 CR); ist sie erreicht, wartet die Fabrik, bis Einheiten zerstört werden. Die Waffenfabrik zeigt, wie viel noch frei ist. Aus: keine Obergrenze für Armeen. Gilt ab dem nächsten Spiel; im Netzwerkspiel gilt die Einstellung des Hosts.")));
     }
 
     private void BuildGraphics(VBoxContainer column)
@@ -320,6 +330,7 @@ public partial class OptionsPage : Control
             GameSettings.RenderScale = (float)v;
             GameSettings.ApplyRendering();
         }), UiText.L("3D-Auflösung relativ zum Fenster; unter 100 % wird mit AMD FSR hochskaliert.")));
+        column.AddChild(GammaRow()); // OptionsPage.Game.cs
         var antiAliasing = new[] { UiText.L("Aus"), "FXAA", "SMAA", "MSAA 4×", "MSAA 4× + SMAA", "MSAA 8× + SMAA", "TAA (FSR 2)" };
         column.AddChild(MenuWidgets.Row(UiText.L("Kantenglättung"), MenuWidgets.Options(antiAliasing, (int)GameSettings.AntiAliasing, i =>
         {
@@ -369,6 +380,7 @@ public partial class OptionsPage : Control
         column.AddChild(MenuWidgets.Section(UiText.L("Musik & Videos"), _accent));
         column.AddChild(MenuWidgets.Row(MenuText.T("translateSetupMiscPlayIntro", "Intro beim Start"), Toggle(GameSettings.PlayIntro, on => GameSettings.PlayIntro = on),
             UiText.L("Das Intro des Originals läuft beim Spielstart (Esc oder Klick überspringt).")));
+        column.AddChild(SubtitlesRow()); // OptionsPage.Game.cs
         var info = MenuWidgets.Text(UiText.L("Die Musik (MP2) und die Videos (MPEG/AVI) des Originals kann Blue Heat Port nicht direkt abspielen. " +
                                     "Sie werden dazu einmalig mit ffmpeg umgewandelt und im Medien-Cache gespeichert."), 14, MenuStyle.TextDim);
         info.AutowrapMode = TextServer.AutowrapMode.WordSmart;

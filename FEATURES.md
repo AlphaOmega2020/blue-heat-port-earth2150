@@ -85,7 +85,6 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 
 ## Languages
 - ✅ German, English, French, Polish and Russian, chosen automatically from the installation; the original's texts come from the player's copy.
-- 🚧 [#8](https://github.com/N2Devil/blue-heat-port-earth2150/issues/8) Translations of the buildings package texts.
 
 ## Saves, replays and modding
 - ✅ Save and load, quick save, automatic replays of every game.

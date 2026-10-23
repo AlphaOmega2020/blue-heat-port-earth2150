@@ -429,14 +429,6 @@ msgstr "Группа {0}"
 msgid "Taste: Gruppe wählen (zweimal: Kamera dorthin). Strg+Taste: speichern. Shift+Taste: hinzufügen."
 msgstr "Клавиша: выбрать группу (дважды: камера к ней). Ctrl+клавиша: назначить. Shift+клавиша: добавить."
 
-#: game/src/Controls/KeyActions.cs
-msgid "Anhalten"
-msgstr "Стоять"
-
-#: game/src/Controls/KeyActions.cs
-msgid "Alle ausgewählten Einheiten halten an."
-msgstr "Все выбранные единицы останавливаются."
-
 #: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
 msgid "Stop"
 msgstr "Стоп"
@@ -1525,6 +1517,14 @@ msgid "Die Kamera bewegt sich, wenn der Mauszeiger den Bildschirmrand berührt."
 msgstr "Камера движется, когда указатель мыши касается края экрана."
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Mauszeiger im Fenster halten"
+msgstr "Удерживать курсор в окне"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Im Spiel bleibt der Mauszeiger im Spielfenster, damit das Rand-Scrollen auch im Fenster, neben einem zweiten Bildschirm und im Godot-Editor funktioniert. Alt+Tab oder ein Klick in ein anderes Fenster gibt ihn frei."
+msgstr "Во время игры курсор остаётся в окне игры, чтобы прокрутка у края экрана работала и в оконном режиме, рядом со вторым монитором и в редакторе Godot. Alt+Tab или щелчок в другом окне освобождает его."
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Scrollgeschwindigkeit"
 msgstr "Скорость прокрутки"
 
@@ -1714,6 +1714,22 @@ msgstr "Показывать границу карты"
 #: game/src/Menu/OptionsPage.cs
 msgid "Eine feine, leicht leuchtende Linie zeigt den Rand des spielbaren Bereichs; nah an der Kamera und bei eigenen Einheiten in Randnähe heller, weit herausgezoomt kaum sichtbar. Das Land dahinter ist etwas blasser und dunkler. Nur mit der Umgebung jenseits des Kartenrands."
 msgstr "Тонкая, слегка светящаяся линия показывает границу игровой области; ярче вблизи камеры и возле ваших единиц у края, при сильном отдалении почти не видна. Земля за ней немного бледнее и темнее. Только вместе с местностью за краем карты."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Rohstoffvorkommen anzeigen"
+msgstr "Показывать месторождения"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Erzfelder glitzern wie im Original: Je mehr Erz ein Feld hat, desto größer sein Glanzpunkt; abgebaute Felder werden kleiner, leere verschwinden. Reiche Felder sind auch auf der Minikarte weiß markiert. Gezeigt wird nur Erforschtes, außer Sicht der zuletzt gesehene Stand. Ab der Texturqualität „Mittel“ funkeln die Glanzpunkte leicht."
+msgstr "Месторождения руды сверкают, как в оригинале: чем больше руды в клетке, тем крупнее её блеск; выработанные клетки уменьшаются, пустые исчезают. Богатые месторождения отмечены белым и на миникарте. Показывается только разведанное, вне поля зрения — в последнем увиденном состоянии. Начиная с качества текстур «Средний» блики слегка мерцают."
+
+#: game/src/UI/HudWorld.cs
+msgid "Rohstoffe in Reichweite: {0} CR"
+msgstr "Ресурсы в радиусе: {0} CR"
+
+#: game/src/UI/HudWorld.cs
+msgid "Keine Rohstoffe in Reichweite"
+msgstr "Нет ресурсов в радиусе"
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Neues Wasser"
@@ -2222,10 +2238,6 @@ msgid "{0} hat das Spiel verlassen. Die Einheiten bleiben stehen."
 msgstr "Игрок {0} покинул игру. Его единицы остаются на месте."
 
 #: game/src/Net/NetGame.cs
-msgid "Nachricht an alle (Enter: senden, Esc: abbrechen)"
-msgstr "Сообщение всем (Enter: отправить, Esc: отмена)"
-
-#: game/src/Net/NetGame.cs
 msgid "Warte auf {0} … ({1:0} s)"
 msgstr "Ожидание игрока {0}… ({1:0} с)"
 
@@ -2631,6 +2643,18 @@ msgstr "Давать имя автоматически"
 msgid "Werte"
 msgstr "Параметры"
 
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Update"
+msgstr "Обновить"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Gebäude-Upgrade: {0}"
+msgstr "Улучшение здания: {0}"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Zentrum für Gebäude-Upgrades"
+msgstr "Центр улучшения зданий"
+
 #: game/src/UI/Designer/UnitDesigner.cs
 msgid "Neu"
 msgstr "Создать"
@@ -2691,6 +2715,26 @@ msgstr "Наземная техника"
 msgid "Ausrüstung %d"
 msgstr "Оборудование %d"
 
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "jetzt: {0}"
+msgstr "сейчас: {0}"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "jetzt leer"
+msgstr "сейчас пусто"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "eingebaut"
+msgstr "установлено"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Bauzeit {0}"
+msgstr "Время постройки {0}"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Noch nicht erforscht"
+msgstr "Ещё не изучено"
+
 #: game/src/UI/Designer/UnitDesigner.cs
 msgid "Weitere Ausrüstung %d"
 msgstr "Доп. оборудование %d"
@@ -2735,6 +2779,30 @@ msgstr "на {0}"
 msgid "Leer"
 msgstr "Пусто"
 
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Waffe ausbauen"
+msgstr "Снять оружие"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Schildgenerator"
+msgstr "Генератор щита"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "wirkt sofort, voll geladen"
+msgstr "действует сразу, полностью заряжен"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Kein Schild"
+msgstr "Без щита"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "ausbauen: kein Geld zurück"
+msgstr "снятие: деньги не возвращаются"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "{0} Schildpunkte · {1:0.#}/s"
+msgstr "{0} ед. щита · {1:0.#}/с"
+
 #: game/src/UI/Designer/UnitDesigner.cs
 msgid "Platz frei lassen"
 msgstr "Оставить слот пустым"
@@ -2752,10 +2820,6 @@ msgid "Container-Transport"
 msgstr "Перевозка контейнеров"
 
 #: game/src/UI/Designer/UnitDesigner.cs
-msgid "Banner: Erfahrung für Truppen"
-msgstr "Знамя: опыт для войск"
-
-#: game/src/UI/Designer/UnitDesigner.cs
 msgid "Regeneration"
 msgstr "Регенерация"
 
@@ -2764,8 +2828,84 @@ msgid "Schild-Akku"
 msgstr "Батарея щита"
 
 #: game/src/UI/Designer/UnitDesigner.cs
-msgid "Sensor · RW {0}"
-msgstr "Сенсор · дальн. {0}"
+msgid "Tarnung · RW {0}"
+msgstr "Маскировка · дальн. {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Störsender · RW {0}"
+msgstr "Помехи · дальн. {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ortung · RW {0}"
+msgstr "Обнаружение · дальн. {0}"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Tarnung"
+msgstr "Маскировка"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Störsender"
+msgstr "Постановщик помех"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ortung"
+msgstr "Обнаружение"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "verbirgt eigene und verbündete Fahrzeuge in etwa {0} Feldern vor dem Feind (Gebäude nicht)"
+msgstr "скрывает от врага свои и союзные машины в радиусе около {0} клеток (кроме зданий)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "feindliche Fahrzeuge in etwa {0} Feldern nehmen keine Befehle an"
+msgstr "вражеские машины в радиусе около {0} клеток не принимают приказы"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "zeigt feindliche Einheiten in etwa {0} Feldern, auch getarnte"
+msgstr "показывает вражеские юниты в радиусе около {0} клеток, даже замаскированные"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf einen eigenen oder verbündeten Teleporter: Ziel festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по своему или союзному телепорту: задать цель   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ziel festlegen"
+msgstr "Задать цель"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielteleporter festlegen"
+msgstr "Задать телепорт назначения"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einen eigenen oder verbündeten Teleporter anklicken (auch: Rechtsklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel."
+msgstr "Щёлкните свой или союзный телепорт (или ПКМ по нему). Машины, въехавшие на платформу, выезжают там; для обратного пути другому телепорту нужна своя цель."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ziel zeigen"
+msgstr "Показать цель"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielteleporter zeigen"
+msgstr "Показать телепорт назначения"
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Nicht verbunden"
+msgstr "Не подключён"
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Verbunden"
+msgstr "Подключён"
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Ziel bei {0}, {1}"
+msgstr "цель в {0}, {1}"
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Gestört – nimmt keine Befehle an"
+msgstr "Подавлен – не принимает приказы"
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Getarnt"
+msgstr "Замаскирован"
 
 #: game/src/UI/Designer/UnitDesigner.cs
 msgid "Ausrüstung"
@@ -3036,10 +3176,6 @@ msgid "{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   {2}Shi
 msgstr "{0} ({1} CR)   ·   ЛКМ: разместить (Shift: несколько)   ·   {2}Shift+колесо мыши: повернуть   ·   ПКМ / Esc: отмена"
 
 #: game/src/UI/GameHud.cs
-msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
-msgstr "ЛКМ по противнику: атаковать   ·   ПКМ / Esc: отмена"
-
-#: game/src/UI/GameHud.cs
 msgid "Linksklick: Zielort setzen   ·   Rechtsklick / Esc: abbrechen"
 msgstr "ЛКМ: задать точку сбора   ·   ПКМ / Esc: отмена"
 
@@ -3051,9 +3187,6 @@ msgstr "ЛКМ по своей единице или зданию: ремонт�
 msgid "Warteschlange voll"
 msgstr "Очередь заполнена"
 
-#: game/src/UI/GameHud.cs
-msgid "Voraussetzung fehlt: {0}"
-msgstr "Требуется: {0}"
 
 #: game/src/UI/GameHud.cs
 msgid "Bauplatz blockiert"
@@ -3184,12 +3317,24 @@ msgid "Alle Gegner wurden besiegt."
 msgstr "Все противники побеждены."
 
 #: game/src/UI/GameOverOverlay.cs
+msgid "Das Ziel des Spieltyps ist erreicht."
+msgstr "Цель типа игры достигнута."
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Das Spiel ist nach den Regeln des Spieltyps entschieden."
+msgstr "Игра решена по правилам типа игры."
+
+#: game/src/UI/GameOverOverlay.cs
 msgid "Niederlage!"
 msgstr "Поражение!"
 
 #: game/src/UI/GameOverOverlay.cs
 msgid "Alle Einheiten und Gebäude wurden zerstört."
 msgstr "Все единицы и здания уничтожены."
+
+#: game/src/UI/HudCatalog.cs
+msgid "Auto: {0}"
+msgstr "Авто: {0}"
 
 #: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
 msgid "Luft"
@@ -3513,6 +3658,14 @@ msgstr "Энергия"
 msgid "Forschung"
 msgstr "Исследования"
 
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatische Forschung"
+msgstr "Автоматическое исследование"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Das Hauptquartier wählt die Forschung selbst, solange es Strom hat. Jedes Hauptquartier führt einen Auftrag, jeden Auftrag nur eines."
+msgstr "Штаб сам выбирает исследования, пока у него есть энергия. Каждый штаб выполняет одну задачу, и каждую задачу — только один штаб."
+
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Panzerung: %d%%"
 msgstr "Броня: %d%%"
@@ -3549,17 +3702,10 @@ msgstr "ПКМ: отмена (стоимость возвращается)"
 msgid "Keine Forschung – Thema im Forschungsmenü wählen"
 msgstr "Нет исследований — выберите тему в меню исследований"
 
-#: game/src/UI/HudSelectionPanel.cs
-msgid "Rechtsklick: abbrechen"
-msgstr "ПКМ: отмена"
 
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Im Bau – {0:0} %"
 msgstr "Строится — {0:0} %"
-
-#: game/src/UI/HudSelectionPanel.cs
-msgid "   ·   Energie {0:0} %"
-msgstr "   ·   энергия {0:0} %"
 
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Warte auf Credits ({0} CR)"
@@ -3582,27 +3728,16 @@ msgid "Container {0}/{1}{2}"
 msgstr "Контейнеры {0}/{1}{2}"
 
 #: game/src/UI/HudSelectionPanel.cs
-msgid "Verarbeitet – {0} Container{1}"
-msgid_plural "Verarbeitet – {0} Container{1}"
-msgstr[0] "Переработка — {0} контейнер{1}"
-msgstr[1] "Переработка — {0} контейнера{1}"
-msgstr[2] "Переработка — {0} контейнеров{1}"
-
-#: game/src/UI/HudSelectionPanel.cs
-msgid "Wartet auf Container{0}"
-msgstr "Ожидание контейнеров{0}"
-
-#: game/src/UI/HudSelectionPanel.cs
 msgid "Fördert Erz{0}"
 msgstr "Добыча руды{0}"
 
 #: game/src/UI/HudSelectionPanel.cs
-msgid "Energie +{0}   ·   Netz {1} / {2}"
-msgstr "Энергия +{0}   ·   сеть {1} / {2}"
-
-#: game/src/UI/HudSelectionPanel.cs
 msgid "Keine Energie"
 msgstr "Нет энергии"
+
+#: game/src/UI/HudSelectionPanel.Power.cs
+msgid "Netzwerk: %d/%d"
+msgstr "Сеть: %d/%d"
 
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Bereit"
@@ -3701,6 +3836,54 @@ msgstr[2] "{0} заводов"
 #: game/src/UI/HudTray.cs
 msgid "Konstruktion"
 msgstr "Конструктор"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatische Einheitenkonstruktion"
+msgstr "Автоматическое конструирование единиц"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Das Hauptquartier entwirft Einheiten aus den besten erforschten Teilen; sie erscheinen in den Bauleisten der Fabriken (Reiter „Auto“)."
+msgstr "Штаб проектирует единицы из лучших изученных деталей; они появляются на панелях постройки заводов (вкладка «Авто»)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Autoupgrade"
+msgstr "Автоулучшение"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Auto-Upgrade Gebäude/Waffen"
+msgstr "Автоулучшение зданий/оружия"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Alle 10 Sekunden bekommen Gebäude mit einer besseren erforschten Waffe ihrer Reihe das Waffenupgrade (halber Preis), solange die Credits reichen."
+msgstr "Каждые 10 секунд здания, для которых изучено лучшее оружие их линейки, получают улучшение оружия (за полцены), пока хватает кредитов."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatische Basisverteidigung durch Platoons"
+msgstr "Автоматическая оборона базы взводами"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Untätige eigene Kampfeinheiten nahe der Basis greifen Feinde an, die in die Basis eindringen, und kehren danach zurück."
+msgstr "Ваши бездействующие боевые единицы рядом с базой атакуют врагов, вторгшихся на базу, а затем возвращаются."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Beenden der automatischen Einstellungen"
+msgstr "Отключить автоматические настройки"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "*Strom aus"
+msgstr "*Энергия выкл."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Stromversorgung aus"
+msgstr "Энергоснабжение выключено"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Stromversorgung an"
+msgstr "Энергоснабжение включено"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ausgeschaltete Gebäude verlassen ihr Energienetz und arbeiten nicht; ihr Strom geht an andere Gebäude im Netz."
+msgstr "Выключенные здания выходят из своей энергосети и не работают; их энергия идёт другим зданиям сети."
 
 #: game/src/UI/HudTray.cs
 msgid "Neuer Entwurf"
@@ -3837,9 +4020,6 @@ msgstr "… Требование"
 msgid "✗ Voraussetzung"
 msgstr "✗ Требование"
 
-#: game/src/UI/HudTray.cs
-msgid "Linksklick: erforschen · Rechtsklick: letztes Thema abbrechen"
-msgstr "ЛКМ: исследовать · ПКМ: отменить последнюю тему"
 
 #: game/src/UI/MissionPanel.cs
 msgid "Mission beenden"
@@ -4246,6 +4426,26 @@ msgstr "Щелчок: показать весь текст"
 msgid "Klick: Kamera dorthin"
 msgstr "Щелчок: перенести туда камеру"
 
+#: game/src/UI/HudPower.cs
+msgid "Verbindet sich mit dem Energienetz"
+msgstr "Подключается к энергосети"
+
+#: game/src/UI/HudPower.cs
+msgid "Neues Energienetz"
+msgstr "Новая энергосеть"
+
+#: game/src/UI/HudPower.cs
+msgid "Kein Energienetz in Verbindungsreichweite"
+msgstr "Нет энергосети в радиусе подключения"
+
+#: game/src/UI/HudPower.cs
+msgid "Im Energienetz"
+msgstr "В энергосети"
+
+#: game/src/UI/HudPower.cs
+msgid "Außer Reichweite der Energie"
+msgstr "Вне зоны энергоснабжения"
+
 #: game/src/Audio/VoicePresenter.cs
 msgid "Schwer beschädigt: {0}"
 msgstr "Тяжёлые повреждения: {0}"
@@ -4261,3 +4461,2034 @@ msgstr "Замечен противник: {0}"
 #: game/src/UI/HudCompass.cs
 msgid "Blickrichtung {0}° (0° = Norden) · Neigung {1}° (90° = von oben)"
 msgstr "Направление {0}° (0° = север) · наклон {1}° (90° = сверху)"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Rohstoffe"
+msgstr "Ресурсы"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Gebäude"
+msgstr "Здания"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Einheiten"
+msgstr "Единицы"
+
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
+msgid "Punkte gesamt"
+msgstr "Всего очков"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Credits ausgegeben"
+msgstr "Потрачено кредитов"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Gebäudekosten"
+msgstr "Стоимость зданий"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Kosten für Einheiten"
+msgstr "Стоимость единиц"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Forschungskosten"
+msgstr "Стоимость исследований"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Kosten für Munition"
+msgstr "Стоимость боеприпасов"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Credits gesendet"
+msgstr "Передано кредитов"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Erfahrungsstufe"
+msgstr "Уровень опыта"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Insgesamt zerstört"
+msgstr "Всего уничтожено"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Zusammenfassung"
+msgstr "Сводка"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Finanzen"
+msgstr "Финансы"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Einheiten zerstört"
+msgstr "Уничтоженные единицы"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Spielzeit {0}"
+msgstr "Время игры {0}"
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Statistik …"
+msgstr "Статистика…"
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Wie im Original: 2 Punkte je gebaute Einheit, 4 je Gebäude, 10 je Forschung, 2 je zerstörte Einheit und 5 je zerstörtes Gebäude eines anderen Spielers und 1 je übernommene Einheit; 3 Punkte Abzug je eigene Einheit oder eigenes Gebäude, das der Spieler selbst zerstört hat. Wer mehr zerstört als gebaut hat, bekommt für jedes Objekt darüber 4 Punkte mehr."
+msgstr "Как в оригинале: 2 очка за построенную единицу, 4 за здание, 10 за исследование, 2 за уничтоженную единицу и 5 за уничтоженное здание другого игрока и 1 за перешедшую единицу; минус 3 очка за каждую свою единицу или здание, уничтоженные самим игроком. Кто уничтожил больше, чем построил, получает ещё 4 очка за каждый объект сверх того."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Verfolgungskamera ein/aus"
+msgstr "Камера слежения вкл./выкл."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Kamera folgt den ausgewählten Einheiten, bis die Taste noch einmal gedrückt oder die Kamera bewegt wird. Im Original lag sie auf F."
+msgstr "Камера следует за выбранными единицами, пока клавиша не будет нажата снова или камера не будет сдвинута. В оригинале это была клавиша F."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kamera zur Auswahl"
+msgstr "Камера к выбранным"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zeigt die ausgewählten Einheiten (wie im Original Num 0)."
+msgstr "Показать выбранные единицы (Num 0, как в оригинале)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Einheiten wählen"
+msgstr "Выбрать видимые единицы"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eigene Einheiten auf dem Bildschirm, ohne Gebäude. Shift+Taste: zur Auswahl hinzufügen."
+msgstr "Свои единицы на экране, без зданий. Shift+клавиша: добавить к выбранным."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Kampfeinheiten wählen"
+msgstr "Выбрать видимые боевые единицы"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Bewaffnete eigene Einheiten auf dem Bildschirm. Shift+Taste: hinzufügen."
+msgstr "Свои вооружённые единицы на экране. Shift+клавиша: добавить."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Bodeneinheiten wählen"
+msgstr "Выбрать видимые наземные единицы"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eigene Fahrzeuge und Schiffe auf dem Bildschirm, ohne Flugeinheiten. Shift+Taste: hinzufügen."
+msgstr "Своя техника и корабли на экране, без авиации. Shift+клавиша: добавить."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Flugeinheiten wählen"
+msgstr "Выбрать видимые воздушные единицы"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eigene Flugeinheiten auf dem Bildschirm. Shift+Taste: hinzufügen."
+msgstr "Свои воздушные единицы на экране. Shift+клавиша: добавить."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Zivileinheiten wählen"
+msgstr "Выбрать видимые гражданские единицы"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Unbewaffnete eigene Einheiten auf dem Bildschirm (Bauen, Ernten, Reparieren, Versorgen, Transport). Shift+Taste: hinzufügen."
+msgstr "Свои невооружённые единицы на экране (строительство, добыча, ремонт, снабжение, транспорт). Shift+клавиша: добавить."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Hält das Spiel an; Befehle, Bauaufträge und Forschung lassen sich weiter geben und laufen beim Fortsetzen an. Nicht im Netzwerkspiel."
+msgstr "Приостановить игру; приказы, строительство и исследования можно отдавать и дальше, они начнутся после продолжения. Не в сетевой игре."
+
+#: game/src/Controls/KeyActions.cs game/src/World/GameClock.cs
+msgid "Spiel schneller"
+msgstr "Ускорить"
+
+#: game/src/Controls/KeyActions.cs
+msgid "In Schritten von 25 % bis 250 %. Nicht im Netzwerkspiel."
+msgstr "Шагами по 25 % до 250 %. Не в сетевой игре."
+
+#: game/src/Controls/KeyActions.cs game/src/World/GameClock.cs
+msgid "Spiel langsamer"
+msgstr "Замедлить"
+
+#: game/src/Controls/KeyActions.cs
+msgid "In Schritten von 25 % bis hinunter auf 25 %. Nicht im Netzwerkspiel."
+msgstr "Шагами по 25 % вплоть до 25 %. Не в сетевой игре."
+
+#: game/src/Controls/KeyActions.cs game/src/World/GameClock.cs
+msgid "Normale Spielgeschwindigkeit"
+msgstr "Обычная скорость"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zurück auf 100 %."
+msgstr "Вернуть 100 %."
+
+#: game/src/World/GameClock.cs
+msgid "Im Netzwerkspiel nicht möglich"
+msgstr "Недоступно в сетевой игре"
+
+#: game/src/World/GameClock.cs
+msgid "{0} ({1} %)"
+msgstr "{0} ({1} %)"
+
+#: game/src/World/GameClock.cs
+msgid "Befehle werden beim Fortsetzen ausgeführt · {0}: weiter"
+msgstr "Приказы будут выполнены после продолжения · {0}: продолжить"
+
+#: game/src/World/GameClock.cs
+msgid "Befehle werden beim Fortsetzen ausgeführt"
+msgstr "Приказы будут выполнены после продолжения"
+
+#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+msgid "Pause im Konstruktionsfenster"
+msgstr "Пауза в конструкторе техники"
+
+#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+msgid "Pause im Forschungsfenster"
+msgstr "Пауза в окне исследований"
+
+#: game/src/World/GameClock.cs
+msgid "{0}: {1} %"
+msgstr "{0}: {1} %"
+
+#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+msgid "Spielgeschwindigkeit"
+msgstr "Скорость игры"
+
+#: game/src/Persistence/GameSession.Autosave.cs
+msgid "Autosave"
+msgstr "Автосохранение"
+
+#: game/src/Persistence/GameSession.Autosave.cs
+msgid "Automatisch gespeichert"
+msgstr "Автосохранение выполнено"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Spielablauf"
+msgstr "Ход игры"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Tastenbelegung). Nicht im Netzwerkspiel."
+msgstr "Скорость, с которой начинается игра; 100 % — как в оригинале. В игре её меняют клавиши «Ускорить», «Замедлить» и «Обычная скорость» шагами по 25 % (Настройки › Назначение клавиш). Не в сетевой игре."
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Meldung bei Geschwindigkeitswechsel"
+msgstr "Сообщение при смене скорости"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Die Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, wie im Original."
+msgstr "Клавиши скорости игры сообщают новую скорость, как в оригинале."
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Das Spiel hält an, solange das Konstruktionszentrum offen ist."
+msgstr "Игра стоит на паузе, пока открыт конструктор техники."
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Das Spiel hält an, solange die Forschungsthemen eines Forschungszentrums angezeigt werden."
+msgstr "Игра стоит на паузе, пока показаны темы исследовательского центра."
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Alle %d Min. automatisch speichern"
+msgstr "Автосохранение каждые %d мин"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Automatisch speichern"
+msgstr "Автосохранение"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Speichert ein laufendes Spiel nach dieser Spielzeit abwechselnd in {0} Spielstände („Autosave 1“ bis „Autosave {0}“), wie im Original alle 5 Minuten. Pausen zählen nicht. Nicht im Netzwerkspiel und nicht beim Ansehen einer Wiederholung."
+msgstr "Сохранять текущую игру через это игровое время, по очереди в {0} сохранения («Автосохранение 1» … «Автосохранение {0}»), как в оригинале каждые 5 минут. Паузы не учитываются. Не в сетевой игре и не при просмотре записи."
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Gamma-Korrektur"
+msgstr "Гамма-коррекция"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "{0:0.00}"
+msgstr "{0:0.00}"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Hellt die Mitteltöne des Spielbilds auf (über 1) oder dunkelt sie ab (unter 1), etwa für dunkle Nächte. Menüs und HUD bleiben unverändert."
+msgstr "Осветлить средние тона изображения игры (больше 1) или затемнить их (меньше 1), например для тёмных ночей. Меню и HUD не меняются."
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Wettergeräusche"
+msgstr "Звуки погоды"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Regen, Wind und Donner."
+msgstr "Дождь, ветер и гром."
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Untertitel"
+msgstr "Субтитры"
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Untertitel in den Filmen des Originals."
+msgstr "Субтитры в видеороликах оригинала."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Einheitenlimit wie im Original"
+msgstr "Лимит единиц как в оригинале"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie in Earth 2150 dürfen die Kampfeinheiten eines Spielers zusammen nur eine bestimmte Summe an Credits wert sein (die Missionen legen sie fest, sonst 150.000 CR); ist sie erreicht, wartet die Fabrik, bis Einheiten zerstört werden. Die Waffenfabrik zeigt, wie viel noch frei ist. Aus: keine Obergrenze für Armeen. Gilt ab dem nächsten Spiel; im Netzwerkspiel gilt die Einstellung des Hosts."
+msgstr "Как в Earth 2150, боевые единицы игрока вместе могут стоить лишь определённую сумму кредитов (её задают миссии, иначе 150 000 CR); когда она достигнута, завод ждёт, пока единицы не будут уничтожены. Оружейный завод показывает, сколько ещё осталось. Выкл.: никакого предела для армий. Действует со следующей игры; в сетевой игре действует настройка хоста."
+
+#: game/src/UI/GameHud.cs
+msgid "Kein Platz für weitere Anbauten"
+msgstr "Нет места для новых пристроек"
+
+#: game/src/UI/GameHud.cs
+msgid "Der Anbau muss an das Gebäude oder einen seiner Anbauten grenzen"
+msgstr "Пристройка должна примыкать к зданию или к одной из его пристроек"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zerstörung"
+msgstr "Уничтожение"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Selbstzerstörung"
+msgstr "Самоуничтожение"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Das Gebäude zerstört sich nach 10 Sekunden; noch einmal klicken bricht ab. Eine Baustelle wird so aufgegeben, die Credits für den noch nicht gebauten Teil kommen zurück."
+msgstr "Здание самоуничтожится через 10 секунд; повторный щелчок отменяет. Так можно бросить стройку: кредиты за ещё не построенную часть вернутся."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Wiederholen"
+msgstr "Повтор"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Produktionsschleife"
+msgstr "Цикл производства"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Die Fabrik baut ihre Warteschlange immer wieder: Jede fertige Einheit wird hinten wieder eingereiht."
+msgstr "Завод выпускает свою очередь снова и снова: каждая готовая единица снова встаёт в конец очереди."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Solarzelle"
+msgstr "Солнечная батарея"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Solarzelle hinzufügen"
+msgstr "Добавить солнечную батарею"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neben dem Kraftwerk oder einer seiner Solarzellen platzieren (höchstens 10). Nur angeschlossene Solarzellen liefern Strom."
+msgstr "Разместите рядом с электростанцией или одной из её солнечных батарей (не больше 10). Энергию дают только подключённые солнечные батареи."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Atomreaktor"
+msgstr "Ядерный реактор"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neuen Atomreaktor hinzufügen"
+msgstr "Добавить новый ядерный реактор"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neben dem Kraftwerk oder einem seiner Reaktoren platzieren (höchstens 4); jeder Reaktor liefert zusätzlichen Strom."
+msgstr "Разместите рядом с электростанцией или одним из её реакторов (не больше 4); каждый реактор даёт дополнительную энергию."
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "%ds"
+msgstr "%d с"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "CR für Einheiten: %d"
+msgstr "CR на единицы: %d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "%d Rohstoffe"
+msgstr "%d ресурсов"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Mine erschöpft"
+msgstr "Шахта истощена"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Container übrig: %d"
+msgstr "Осталось контейнеров: %d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Verbleibende Rohstoffe: %d"
+msgstr "Осталось ресурсов: %d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Energie: %d"
+msgstr "Энергия: %d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Verfügbar: %d"
+msgstr "Доступно: %d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Verbrauch: %d"
+msgstr "Потребление: %d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Solarzellen: %d/%d"
+msgstr "Солнечные батареи: %d/%d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Reaktoren: %d/%d"
+msgstr "Реакторы: %d/%d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "%d%% aufgeladen"
+msgstr "Заряд %d%%"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Status: lade auf..."
+msgstr "Состояние: зарядка..."
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Status: entladen..."
+msgstr "Состояние: разрядка..."
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Strom: %d"
+msgstr "Энергия: %d"
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Ohne Kraftwerk – liefert keinen Strom"
+msgstr "Без электростанции – не даёт энергии"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Spieltyp"
+msgstr "Тип игры"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Kill'em all!"
+msgstr "Kill'em all!"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Gebäude vernichten"
+msgstr "Уничтожение зданий"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Uncle Sam"
+msgstr "Дядя Сэм"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "MoneyMoneyMoney"
+msgstr "MoneyMoneyMoney"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Capture the Flag"
+msgstr "Захват флага"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Arena"
+msgstr "Арена"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Zeitbegrenzung"
+msgstr "Ограничение времени"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Ohne Begrenzung"
+msgstr "Без ограничения"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "15 Minuten"
+msgstr "15 минут"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "30 Minuten"
+msgstr "30 минут"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "45 Minuten"
+msgstr "45 минут"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "1 Stunde"
+msgstr "1 час"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "1,5 Stunden"
+msgstr "1,5 часа"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Rohstoffmenge"
+msgstr "Количество ресурсов"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Wenig"
+msgstr "Мало"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Normal"
+msgstr "Обычно"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Viel"
+msgstr "Много"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Sehr viel"
+msgstr "Очень много"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Einheiten zu Beginn"
+msgstr "Стартовые единицы"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Wie auf der Karte"
+msgstr "Как на карте"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Nur ein Baufahrzeug"
+msgstr "Только строитель"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Einheitenlimit"
+msgstr "Лимит единиц"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Sieg mit Verbündeten"
+msgstr "Победа с союзниками"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Credits zum Sieg"
+msgstr "Кредиты для победы"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Credits je Zahlung"
+msgstr "Кредиты за выплату"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Zahlungsabstand"
+msgstr "Интервал выплат"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "1 Minute"
+msgstr "1 минута"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "3 Minuten"
+msgstr "3 минуты"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "5 Minuten"
+msgstr "5 минут"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "10 Minuten"
+msgstr "10 минут"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Technologiestand"
+msgstr "Уровень технологий"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Einnahmen"
+msgstr "Доход"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Durch Abbau"
+msgstr "Добычей"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Siegbedingung"
+msgstr "Условие победы"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Alle Gebäude vernichten"
+msgstr "Уничтожить все здания"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Hauptgebäude vernichten"
+msgstr "Уничтожить главные здания"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Kraftwerke vernichten"
+msgstr "Уничтожить электростанции"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Fabriken vernichten"
+msgstr "Уничтожить заводы"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Forschungsdauer"
+msgstr "Время исследований"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "2× so schnell"
+msgstr "в 2 раза быстрее"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "4× so schnell"
+msgstr "в 4 раза быстрее"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "8× so schnell"
+msgstr "в 8 раз быстрее"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Erlaubte Forschung"
+msgstr "Разрешённые исследования"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Alle"
+msgstr "Все"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Ohne Bomben"
+msgstr "Без бомб"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Ohne Massenvernichtungswaffen"
+msgstr "Без оружия массового уничтожения"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Ohne Bomben und Massenvernichtungswaffen"
+msgstr "Без бомб и оружия массового уничтожения"
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "{0} CR/min"
+msgstr "{0} CR/мин"
+
+#: game/src/Net/LobbyPage.cs
+msgid "Nebel des Krieges: an"
+msgstr "Туман войны: вкл."
+
+#: game/src/Net/LobbyPage.cs
+msgid "Nebel des Krieges: aus"
+msgstr "Туман войны: выкл."
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Artefakt entdeckt: {0}"
+msgstr "Обнаружен артефакт: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Artefakt aufgenommen: {0}"
+msgstr "Артефакт подобран: {0}"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ausgeschaltete feindliche Einheit übernehmen"
+msgstr "Захватить выведенную из строя вражескую единицу"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Auto-Übern."
+msgstr "Автозахват"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Auto-Übernahme ein/aus"
+msgstr "Автозахват вкл./выкл."
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Auto-Übernahme"
+msgstr "Автозахват"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Bereit   ·   {0}   ·   {1}"
+msgstr "Готов   ·   {0}   ·   {1}"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Eigene Einheit oder Gebäude anklicken: Chassis, Schild und Waffen werden durch die besten erforschten ersetzt (Waffen zum halben Preis, Schild zum Aufpreis, Chassis kostenlos)."
+msgstr "Щёлкнуть по своей единице или зданию: шасси, щит и оружие заменяются лучшими изученными (оружие за полцены, щит за доплату, шасси бесплатно)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Eigene oder verbündete Einheit anklicken: Sie bekommt die gewählte Farbe."
+msgstr "Щёлкнуть по своей или союзной единице: она получит выбранный цвет."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ein: Reparatureinheiten übernehmen gelähmte Feinde in Sichtweite von selbst, wenn nichts zu reparieren ist."
+msgstr "Вкл.: ремонтные единицы сами захватывают парализованных врагов в поле зрения, если ремонтировать нечего."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einheit upgraden"
+msgstr "Улучшить единицу"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit verbessern"
+msgstr "Улучшить единицу"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einstellungen der Reparatureinheiten: welche Teile ein Upgrade ersetzt (Waffen, Chassis, Schild) und die Farbe zum Umfärben."
+msgstr "Настройки ремонтных единиц: какие части заменяет улучшение (оружие, шасси, щит) и цвет для перекраски."
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Entfernen"
+msgstr "Убрать"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Farbe von Spieler {0}"
+msgstr "Цвет игрока {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zum Umfärben: {0}"
+msgstr "Едет перекрашивать: {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zum Upgrade: {0}"
+msgstr "Едет улучшать: {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zur Übernahme: {0}"
+msgstr "Едет захватывать: {0}"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Färbt {0} um"
+msgstr "Перекрашивает: {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gebäudebewaffnung ändern"
+msgstr "Сменить вооружение здания"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gebäudewaffen verbessern"
+msgstr "Улучшить оружие здания"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts."
+msgstr "Щёлкнуть по парализованной вражеской единице или зданию (также: ПКМ по ним). Ремонтная единица захватит цель через короткое время; это бесплатно."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Jede Waffe des Gebäudes wird durch die beste erforschte ihrer Reihe ersetzt, jeweils zum halben Preis."
+msgstr "Каждое оружие здания заменяется лучшим изученным из его линейки, каждое за полцены."
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Kann nicht umgefärbt werden"
+msgstr "Перекраска невозможна"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Kann nicht übernommen werden"
+msgstr "Захват невозможен"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene Einheit oder Gebäude: verbessern   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по своей единице или зданию: улучшить   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene oder verbündete Einheit: umfärben   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по своей или союзной единице: перекрасить   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf gelähmte feindliche Einheit oder Gebäude: übernehmen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по парализованной вражеской единице или зданию: захватить   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Nichts zu verbessern"
+msgstr "Нечего улучшать"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Nur gelähmte feindliche Einheiten und Gebäude"
+msgstr "Только парализованные вражеские единицы и здания"
+
+#: game/src/UI/GameHud.Refit.cs game/src/UI/HudCommandCard.cs
+msgid "Rasse best."
+msgstr "Выбор цвета"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten UPG1: eigene Einheit oder Gebäude anklicken; sie bekommt die besten erforschten Teile."
+msgstr "Ремонтные единицы UPG1: щёлкнуть по своей единице или зданию; она получит лучшие изученные части."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: eigene oder verbündete Einheit anklicken."
+msgstr "Ремонтные единицы: щёлкнуть по своей или союзной единице."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf)."
+msgstr "Ремонтные единицы: щёлкнуть по парализованной вражеской единице или зданию (также: ПКМ по ним)."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Umfärben"
+msgstr "Перекрасить"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Upgrade"
+msgstr "Улучшение"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Upgrading"
+msgstr "Улучшение"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Verbessert {0}"
+msgstr "Улучшает: {0}"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Verbessert: {0}"
+msgstr "Улучшено: {0}"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Vom Gegner übernommen: {0}"
+msgstr "Захвачено противником: {0}"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Waffen verbessern"
+msgstr "Улучшить оружие"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Waffenposition {0}: {1}"
+msgstr "Огневая позиция {0}: {1}"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Waffenupgrade"
+msgstr "Улучшение оружия"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Waffenwechsel"
+msgstr "Смена оружия"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Öffnet das Zentrum für Gebäude-Upgrades: für jede Waffenposition eine erforschte Waffe wählen (ihr Preis, eine bessere derselben Reihe den halben; sie wird unter einer Kuppel gebaut, die Position ist so lange unbewaffnet) und den Schildgenerator (der Preisunterschied; wirkt sofort)."
+msgstr "Открывает центр улучшения зданий: выбрать изученное оружие для каждой огневой позиции (его цена, лучшее той же линейки — половина; оно строится под куполом, до тех пор позиция безоружна) и генератор щита (разница в цене; действует сразу)."
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "leer"
+msgstr "пусто"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "{0} s"
+msgstr "{0} с"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Übernahme aus"
+msgstr "Захват выкл."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Übernahme"
+msgstr "Захват"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Übernahmemodus ändern. Außer Gefecht gesetzte feindl. Einheiten und Gebäude können übernommen werden"
+msgstr "Изменить режим захвата. Выведенные из строя вражеские единицы и здания можно захватить"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Übernehmen"
+msgstr "Захватить"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Übernimmt {0}"
+msgstr "Захватывает: {0}"
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Übernommen: {0}"
+msgstr "Захвачено: {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Position halten"
+msgstr "Удерживать позицию"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Einheiten halten an und bleiben stehen; sie feuern auf Feinde in Reichweite, verfolgen aber keine (Reaktion „Feste Position“)."
+msgstr "Единицы останавливаются и стоят на месте; они стреляют по противникам в радиусе, но не преследуют их (реакция «Стоять на месте»)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Patrouille"
+msgstr "Патруль"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielpunkt anklicken: zwischen dem Standort und dem Ziel hin und her fahren."
+msgstr "Щёлкните точку назначения: ездить туда и обратно между текущей позицией и целью."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eskortieren"
+msgstr "Сопровождать"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eigene Einheit anklicken: neben ihr bleiben und Angreifer bekämpfen."
+msgstr "Щёлкните свою единицу: держаться рядом с ней и отбивать нападающих."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Rückzug"
+msgstr "Отступление"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript „Profi“: vom nächsten Feind wegfahren, bis keiner mehr in Sicht ist."
+msgstr "Скрипт «Профи»: отъезжать от ближайшего противника, пока ни одного не останется в поле зрения."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reaktion wechseln"
+msgstr "Сменить реакцию"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Feind folgen, Gebiet halten (Profi) oder Feste Position."
+msgstr "Преследовать противника, удерживать район («Профи») или стоять на месте."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Angriffsart wechseln"
+msgstr "Сменить режим огня"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript „Profi“: Feuer frei, Verteidigung oder Feuerpause."
+msgstr "Скрипт «Профи»: огонь по готовности, ответный огонь или прекращение огня."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielsuche wechseln"
+msgstr "Сменить выбор цели"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript „Profi“: nächstes oder schwächstes Ziel."
+msgstr "Скрипт «Профи»: ближайшая или самая слабая цель."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Rückzugsmodus wechseln"
+msgstr "Сменить режим отступления"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 % Trefferpunkten."
+msgstr "Скрипт «Профи»: без отступления, при пустом боезапасе, при 50 % или 25 % прочности."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript ändern"
+msgstr "Сменить скрипт"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gefechtseinheit (Normal) oder (Profi). Im Original Alt+S; S fährt hier die Kamera."
+msgstr "Боевая единица (Обычный) или («Профи»). В оригинале Alt+S; здесь S двигает камеру."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Befehle aufzeichnen"
+msgstr "Записать приказы"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Start und Ende der Aufnahme: Befehle an die ausgewählten Einheiten werden gespeichert statt ausgeführt. Im Original R."
+msgstr "Начало и конец записи: приказы выделенным единицам сохраняются, а не выполняются. В оригинале R."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Schnellaufzeichnung (gedrückt halten)"
+msgstr "Быстрая запись (удерживать)"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gedrückt halten und Befehle geben; beim Loslassen werden sie ausgeführt."
+msgstr "Удерживайте клавишу и отдавайте приказы; при отпускании они выполняются."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Befehlsliste ausführen"
+msgstr "Выполнить список приказов"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die aufgezeichneten Befehle ausführen. Im Original X."
+msgstr "Выполнить записанные приказы. В оригинале X."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Befehle wiederholen"
+msgstr "Повторять приказы"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wiederholen ein/aus: die Befehlsliste läuft immer wieder von vorn (z. B. Wegpunkte abfahren). Im Original Z (deutsch: Y)."
+msgstr "Повтор вкл./выкл.: список приказов выполняется снова и снова с начала (например, объезд путевых точек). В оригинале Z (на немецкой клавиатуре Y)."
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Linksklick: zweiter Punkt der Patrouille   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ: вторая точка патруля   ·   Shift: добавить в очередь   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Linksklick auf eigene oder verbündete Einheit: eskortieren   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по своей или союзной единице: сопровождать   ·   Shift: добавить в очередь   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Aufnahme beendet"
+msgstr "Запись завершена"
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Aufnahme läuft: Befehle werden gespeichert"
+msgstr "Идёт запись: приказы сохраняются"
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Keine Befehle aufgezeichnet"
+msgstr "Нет записанных приказов"
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Befehle wiederholen: ein"
+msgstr "Повтор приказов: вкл."
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Befehle wiederholen: aus"
+msgstr "Повтор приказов: выкл."
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по противнику: атаковать   ·   Ctrl+ЛКМ: огонь по земле   ·   Shift: добавить в очередь   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zwischen zwei Punkten patrouillieren"
+msgstr "Патрулировать между двумя точками"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielpunkt anklicken. Die Einheiten fahren zwischen ihrem Standort und dem Ziel hin und her und bekämpfen, was sie treffen."
+msgstr "Щёлкните точку назначения. Единицы ездят туда и обратно между своей позицией и целью и вступают в бой со всем, что встретят."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Eskorte"
+msgstr "Сопровождение"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einheit begleiten"
+msgstr "Сопровождать единицу"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Eigene Einheit anklicken. Die Einheiten bleiben neben ihr (höchstens 2 Felder) und bekämpfen, was sie unterwegs treffen."
+msgstr "Щёлкните свою единицу. Единицы держатся рядом с ней (не дальше 2 клеток) и вступают в бой со всем, что встретят в пути."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Feste Position"
+msgstr "Стоять на месте"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Anhalten und stehen bleiben: Feinde in Reichweite werden beschossen, aber nicht verfolgt."
+msgstr "Остановиться и стоять: по противникам в радиусе ведётся огонь, но их не преследуют."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort zurück"
+msgstr "Немедленно назад"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Skript „Profi“: vom nächsten Feind in Sicht wegfahren, bis keiner mehr zu sehen ist."
+msgstr "Скрипт «Профи»: отъезжать от ближайшего видимого противника, пока ни одного не будет видно."
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Verhalten"
+msgstr "Поведение"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Skript der Einheit ändern"
+msgstr "Сменить скрипт единицы"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Gefechtseinheit (Normal)"
+msgstr "Боевая единица (Обычный)"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Gefechtseinheit (Profi)"
+msgstr "Боевая единица (Профи)"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Reaktion"
+msgstr "Реакция"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Bewegungsmodus ändern"
+msgstr "Сменить режим движения"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feind folgen"
+msgstr "Преследовать"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Gebiet halten"
+msgstr "Удерживать район"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Angriffsart"
+msgstr "Режим огня"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feuermodus ändern"
+msgstr "Изменить режим огня"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feuer frei!"
+msgstr "Огонь по готовности!"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feuer erwidern"
+msgstr "Ответный огонь"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feuerpause"
+msgstr "Не стрелять"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Zielsuche"
+msgstr "Выбор цели"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Zielmodus ändern"
+msgstr "Изменить выбор цели"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Nächstes Ziel"
+msgstr "Ближайшая цель"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Schwächstes Ziel"
+msgstr "Самая слабая цель"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Automatischer Rückzug der Einheiten"
+msgstr "Автоматическое отступление единиц"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Kein Rückzug"
+msgstr "Без отступления"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Rückzug: Munition"
+msgstr "Отступление: боеприпасы"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Rückzug: HP 50 %"
+msgstr "Отступление: HP 50 %"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Rückzug: HP 25 %"
+msgstr "Отступление: HP 25 %"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Angriffsmodus"
+msgstr "Режим атаки"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Angriffsmodus ändern"
+msgstr "Сменить режим атаки"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Dynamischer Angriff"
+msgstr "Динамическая атака"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Statischer Angriff"
+msgstr "Статическая атака"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Aufnahme starten oder beenden"
+msgstr "Начать или закончить запись"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Befehle an die ausgewählten Einheiten werden gespeichert statt ausgeführt, bis die Taste noch einmal gedrückt wird. Gedrückt gehaltene Schnellaufzeichnung: beim Loslassen ausführen."
+msgstr "Приказы выделенным единицам сохраняются, а не выполняются, пока клавиша не будет нажата снова. Быстрая запись (удерживать): выполнение при отпускании."
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Aufnahme ausführen"
+msgstr "Выполнить запись"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Die Einheiten führen die aufgezeichneten Befehle der Reihe nach aus."
+msgstr "Единицы выполняют записанные приказы по очереди."
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Befehlsliste wiederholen"
+msgstr "Повторять список приказов"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Die Befehlsliste läuft immer wieder von vorn, etwa um Wegpunkte abzufahren."
+msgstr "Список приказов выполняется снова и снова с начала, например для объезда путевых точек."
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Liste: {0}"
+msgstr "Список: {0}"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Aufnahme: {0}"
+msgstr "Записано: {0}"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Nur im Skript „Profi“ (Skript ändern)"
+msgstr "Только в скрипте «Профи» (сменить скрипт)"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Klick: nächster Zustand · Rechtsklick: voriger"
+msgstr "Щелчок: следующее состояние · ПКМ: предыдущее"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Mine legen"
+msgstr "Поставить мину"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Minenleger: Felder anklicken, auf denen sie Minen legen (Shift: weitere Felder). Im Original M."
+msgstr "Минные заградители: щёлкните клетки для мин (Shift: ещё клетки). В оригинале M."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Minenfeld"
+msgstr "Минное поле"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Minenleger: Rechteck aufziehen. Nochmal drücken: jedes Feld, jedes zweite oder etwa jedes dritte."
+msgstr "Минные заградители: выделите прямоугольник. Нажмите ещё раз: каждая клетка, каждая вторая или примерно каждая третья."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Minenlinie"
+msgstr "Линия мин"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Minenleger: Anfang und Ende der Linie anklicken (oder ziehen)."
+msgstr "Минные заградители: щёлкните начало и конец линии (или протяните)."
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Mine"
+msgstr "Мина"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} × {1} Schaden"
+msgstr "{0} × {1} урона"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Banner: +{0} Erfahrungsstufen in der Nähe"
+msgstr "Знамя: +{0} уровня опыта рядом"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Erfahrung"
+msgstr "Опыт"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "+{0} Stufen (Schaden, Feuerrate, Reichweite)"
+msgstr "+{0} уровня (урон, скорострельность, дальность)"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Wirkt auf"
+msgstr "Действует на"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "eigene und verbündete Einheiten in etwa {0} Feldern"
+msgstr "свои и союзные юниты в радиусе около {0} клеток"
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Banner +{0} Stufen"
+msgstr "Знамя +{0} уровня"
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Minenlegen 100%"
+msgstr "Минирование 100%"
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Minenlegen 50%"
+msgstr "Минирование 50%"
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Minenlegen 25%"
+msgstr "Минирование 25%"
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "Linksklick: Mine hierhin (Shift: weitere Felder)"
+msgstr "ЛКМ: мина сюда (Shift: ещё клетки)"
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "   ·   {0}: 100 / 50 / 25 %"
+msgstr "   ·   {0}: 100 / 50 / 25 %"
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "   ·   Schaltfläche nochmal: 100 / 50 / 25 %"
+msgstr "   ·   кнопка ещё раз: 100 / 50 / 25 %"
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "{0}{1}   ·   {2}   ·   {3}{4}   ·   Rechtsklick / Esc: abbrechen"
+msgstr "{0}{1}   ·   {2}   ·   {3}{4}   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "Minen an Bord: {0}"
+msgstr "Мин на борту: {0}"
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "Hier können keine Minen gelegt werden"
+msgstr "Здесь нельзя ставить мины"
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "Keine Minen an Bord: Munition anfordern"
+msgstr "Нет мин на борту: запросите боеприпасы"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Felder anklicken: die Minenleger fahren hin und legen je eine Mine (Shift: weitere Felder)."
+msgstr "Щёлкните клетки: минные заградители едут туда и ставят по мине (Shift: ещё клетки)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Rechteck aufziehen. Nochmal drücken wechselt zwischen jedem Feld, jedem zweiten (Schachbrett) und etwa jedem dritten Feld (zufällig)."
+msgstr "Выделите прямоугольник. Повторное нажатие переключает: каждая клетка, каждая вторая (шахматный порядок) или примерно каждая третья (случайно)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Anfang und Ende anklicken (oder ziehen): eine Mine auf jedem Feld der Linie."
+msgstr "Щёлкните начало и конец (или протяните): мина на каждой клетке линии."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Minenlegen in jedem Feld der ausgewählten Gegend"
+msgstr "Мина на каждой клетке выбранной области"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} Schaden je Mine; Versorgungstransporter füllen nach ({1} CR je Mine)."
+msgstr "{0} урона на мину; транспорт снабжения пополняет их ({1} CR за мину)."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Minen {0}/{1}"
+msgstr "Мины {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Stufe {0}"
+msgstr "Уровень {0}"
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "{0} Abschuss"
+msgid_plural "{0} Abschüsse"
+msgstr[0] "{0} уничтожение"
+msgstr[1] "{0} уничтожения"
+msgstr[2] "{0} уничтожений"
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Schaden +{0} %, Schussfolge −{1} %, Trefferpunkte +{2} %"
+msgstr "Урон +{0} %, задержка выстрела −{1} %, HP +{2} %"
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Reichweite +{0}, Sicht +{1} Stufe, Bewegung −{2} Takte je Feld"
+msgstr "Дальность +{0}, обзор +{1} уровень, движение −{2} такта на клетку"
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Nächste Stufe nach {0} Abschüssen ({1} bisher)"
+msgstr "Следующий уровень после {0} уничтожений (пока {1})"
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Höchste Stufe ({0} Abschüsse)"
+msgstr "Высший уровень ({0} уничтожений)"
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Banner in der Nähe: +{0} Stufen (nicht für Trefferpunkte)"
+msgstr "Знамя рядом: +{0} уровня (не для HP)"
+
+#: game/src/UI/HudSelectionPanel.Power.cs
+msgid "Strom: aus"
+msgstr "Энергия: выкл."
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Linksklick: Ziel für die Superwaffe wählen (Reichweite: ganze Karte)   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ: выбрать цель супероружия (дальность: вся карта)   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Linksklick: Richtung des Windes wählen (vom Wetterkontrollzentrum aus)   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ: выбрать направление ветра (от центра управления погодой)   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Linksklick: Ort für das Wetter wählen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ: выбрать место для погоды   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Keine Superwaffe"
+msgstr "Это не супероружие"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Keine Silos oder Kanonen angeschlossen"
+msgstr "Нет подключённых шахт или пушек"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Nicht an ein Kontrollzentrum angeschlossen"
+msgstr "Не подключено к центру управления"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Ziel außer Reichweite"
+msgstr "Цель вне досягаемости"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Ziel außerhalb der Karte"
+msgstr "Цель за пределами карты"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Kein Wetterkontrollzentrum"
+msgstr "Это не центр управления погодой"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "In diesem Klima nicht möglich"
+msgstr "Невозможно в этом климате"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Noch nicht genug aufgeladen"
+msgstr "Ещё недостаточно заряжено"
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Dort sind keine Wolken"
+msgstr "Там нет облаков"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neben dem Raketenkontrollzentrum oder einem seiner Silos platzieren (höchstens 4). Ein Versorgungstransporter bringt jedem Silo seine Rakete (5.000 CR, Forschung „ballistische Atomrakete“)."
+msgstr "Поставьте рядом с центром управления ракетами или одной из его шахт (не больше 4). Транспорт снабжения доставляет каждой шахте её ракету (5000 CR, исследование «баллистическая ядерная ракета»)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neben dem Plasmakontrollzentrum oder einer seiner Kanonen platzieren (höchstens 4). Jede Kanone lädt sich nach dem Bau und nach jedem Schuss 200 Sekunden lang auf."
+msgstr "Поставьте рядом с центром управления плазмой или одной из его пушек (не больше 4). Каждая пушка заряжается 200 секунд после постройки и после каждого выстрела."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielpunkt anklicken, überall auf der Karte. Das Kontrollzentrum gibt den Schuss an seinen nächsten Anbau weiter (Silo oder Kanone), der feuert, sobald er bereit ist. Trifft alle Einheiten im Umkreis, auch eigene."
+msgstr "Щёлкните по точке цели в любом месте карты. Центр управления передаёт выстрел своей следующей пристройке (шахте или пушке), которая стреляет, как только будет готова. Поражает все единицы в зоне, в том числе ваши."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ab halber Ladung. Regenwolken über dem Ziel (Umkreis 30 Felder, 2 Minuten): Solarzellen darunter liefern bis zu 60 % weniger Strom."
+msgstr "С половины заряда. Дождевые облака над целью (радиус 30 клеток, 2 минуты): солнечные батареи под ними дают до 60 % меньше энергии."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ab halber Ladung. Schneewolken über dem Ziel (Umkreis 30 Felder, 2 Minuten): Einheiten im dichten Schnee sehen eine Sichtstufe weniger, Solarzellen liefern weniger Strom."
+msgstr "С половины заряда. Снежные облака над целью (радиус 30 клеток, 2 минуты): единицы в густом снегу видят на один уровень обзора меньше, солнечные батареи дают меньше энергии."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Volle Ladung. Ein Gewitter über dem Ziel (Umkreis 30 Felder, anderthalb Minuten): Blitze schlagen auf Anhöhen ein und treffen, was dort steht (meist 800 Schaden), auch eigene Einheiten."
+msgstr "Полный заряд. Гроза над целью (радиус 30 клеток, полторы минуты): молнии бьют в возвышенности и поражают всё, что там стоит (чаще всего 800 урона), в том числе ваши единицы."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Volle Ladung. Ein Meteoritenschauer über dem Ziel (Umkreis 30 Felder, anderthalb Minuten): jeder Meteorit trifft alles im Umkreis von 2 bis 4 Feldern (meist 800 Schaden), auch eigene Einheiten."
+msgstr "Полный заряд. Метеоритный дождь над целью (радиус 30 клеток, полторы минуты): каждый метеорит поражает всё в радиусе от 2 до 4 клеток (чаще всего 800 урона), в том числе ваши единицы."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ab halber Ladung. Wind in Richtung des angeklickten Punkts (anderthalb Minuten): er treibt die Wolken vor sich her."
+msgstr "С половины заряда. Ветер в сторону выбранной точки (полторы минуты): он гонит облака перед собой."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Volle Ladung. Löst die Regen- oder Schneewolke am angeklickten Ort auf (auch ein Gewitter)."
+msgstr "Полный заряд. Рассеивает дождевое или снежное облако в выбранном месте (и грозу тоже)."
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Rakete wird scharf gemacht"
+msgstr "Ракета приводится в боевую готовность"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Abschuss"
+msgstr "Пуск"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Rakete noch nicht erforscht"
+msgstr "Ракета ещё не исследована"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "wartet auf einen Versorgungstransporter"
+msgstr "ждёт транспорт снабжения"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Schuss befohlen"
+msgstr "Выстрел приказан"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Silos: {0}/{1}"
+msgstr "Шахты: {0}/{1}"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "bereit: {0}"
+msgstr "готовы: {0}"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Wetter wird erzeugt"
+msgstr "Создание погоды"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Silo hinzu"
+msgstr "Шахта"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Silo hinzufügen"
+msgstr "Добавить шахту"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Kanone hinzu"
+msgstr "Пушка"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Plasmakanone hinzufügen"
+msgstr "Добавить плазменную пушку"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Objekt oder Punkt angreifen"
+msgstr "Атаковать объект или точку"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Regen"
+msgstr "Дождь"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Schnee"
+msgstr "Снег"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gewitter"
+msgstr "Гроза"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gewitter auslösen"
+msgstr "Вызвать грозу"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Meteoriten"
+msgstr "Метеориты"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Meteoritenschauer starten"
+msgstr "Вызвать метеоритный дождь"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Wind"
+msgstr "Ветер"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Klarer Himmel"
+msgstr "Ясное небо"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Status: Bereit"
+msgstr "Состояние: готов"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Status: Leer"
+msgstr "Состояние: пусто"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Status: lade auf"
+msgstr "Состояние: зарядка"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Plasmakanonen: %d/%d"
+msgstr "Плазменные пушки: %d/%d"
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Status: %d%% aufgeladen"
+msgstr "Состояние: заряд %d%%"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Allianzen"
+msgstr "Союзы"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Mitspieler mit ihrem Status: Allianz anbieten, neutral oder Feind; Angebote annehmen oder ablehnen; Verbündeten Credits oder Einheiten senden. Im Original F5."
+msgstr "Другие игроки и их статус: предложить союз, нейтралитет или вражду; принять или отклонить предложения; отправить союзникам кредиты или единицы. В оригинале F5."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/DiplomacyPanel.cs
+msgid "Credits an Verbündete"
+msgstr "Кредиты союзникам"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Öffnet die Allianzen beim Betrag für den ersten Verbündeten. Im Original F6."
+msgstr "Открывает союзы на сумме для первого союзника. В оригинале F6."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/GameHud.Power.cs
+msgid "Energiereichweite zeigen"
+msgstr "Показать зону энергоснабжения"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zeigt, wie weit Kraftwerke und Energietransmitter Gebäude mit Strom versorgen. Im Original F9."
+msgstr "Показывает, на каком расстоянии электростанции и передатчики энергии снабжают здания энергией. В оригинале F9."
+
+#: game/src/Menu/PauseMenu.cs game/src/UI/DiplomacyPanel.cs
+msgid "Verbündete"
+msgstr "Союзники"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Keine Verbündeten"
+msgstr "Нет союзников"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s bietet eine Allianz an"
+msgstr "Игрок %s предлагает союз"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s hat die Allianz abgelehnt"
+msgstr "Игрок %s отклонил союз"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s ist jetzt verbündet"
+msgstr "Игрок %s теперь союзник"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s ist jetzt neutral"
+msgstr "Игрок %s теперь нейтрален"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s ist jetzt Feind"
+msgstr "Игрок %s теперь враг"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "{0} hat Ihnen {1} Credits gesendet."
+msgstr "Игрок {0} прислал вам {1} CR."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "{0} Credits an {1} gesendet."
+msgstr "{0} CR отправлено игроку {1}."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Status"
+msgstr "Статус"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Annehmen"
+msgstr "Принять"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Ablehnen"
+msgstr "Отклонить"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Allianzen …"
+msgstr "Союзы…"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Nachricht von"
+msgstr "Сообщение от"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Möchten Sie sich mit mir verbünden?"
+msgstr "Хотите заключить со мной союз?"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Keine anderen Spieler im Spiel."
+msgstr "В игре нет других игроков."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Allianzen und Geschenke gibt es nur im Skirmish und im Multiplayer."
+msgstr "Союзы и подарки есть только в схватке и мультиплеере."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Dieser Spieltyp erlaubt keine Credits an Verbündete."
+msgstr "Этот тип игры не разрешает передавать кредиты союзникам."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Dieser Spieltyp erlaubt keine Einheiten an Verbündete."
+msgstr "Этот тип игры не разрешает передавать единицы союзникам."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Verbündete teilen ihre Sicht und kämpfen nicht gegeneinander; Neutrale greifen nicht an, teilen aber keine Sicht. Eine Allianz braucht die Zustimmung des anderen."
+msgstr "Союзники делятся обзором и не воюют друг с другом; нейтральные не нападают, но и обзором не делятся. Для союза нужно согласие другого игрока."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Ihnen gegenüber: {0}"
+msgstr "По отношению к вам: {0}"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Das Angebot wartet auf die Antwort."
+msgstr "Предложение ждёт ответа."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Bereits verbündet."
+msgstr "Уже в союзе."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Eine Allianz anbieten. Computerspieler antworten sofort; wie im Original lehnen sie Angebote von Menschen ab, solange ihr Skript es nicht anders bestimmt."
+msgstr "Предложить союз. Компьютерные игроки отвечают сразу; как в оригинале, они отклоняют предложения людей, если их скрипт не решает иначе."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Eine Allianz anbieten: der andere Spieler nimmt sie an oder lehnt sie ab."
+msgstr "Предложить союз: другой игрок примет или отклонит его."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Verbündeter"
+msgstr "Союзник"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Neutraler"
+msgstr "Нейтральный"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Feind"
+msgstr "Враг"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Warte"
+msgstr "Ожидание"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Beendet die Allianz: beide sind dann neutral."
+msgstr "Разрывает союз: обе стороны становятся нейтральными."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Nicht mehr angreifen. Neutrale teilen keine Sicht."
+msgstr "Больше не нападать. Нейтральные не делятся обзором."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Beendet die Allianz: beide sind dann Feinde."
+msgstr "Разрывает союз: обе стороны становятся врагами."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Diesen Spieler wieder angreifen."
+msgstr "Снова нападать на этого игрока."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "CR senden"
+msgstr "Отправить CR"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Credits an den Verbündeten senden."
+msgstr "Отправить кредиты союзнику."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Höchstens so viel, wie Sie haben ({0} CR)."
+msgstr "Не больше, чем у вас есть ({0} CR)."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Einheit senden"
+msgstr "Отправить единицу"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Ausgewählte Einheiten dem Verbündeten übergeben."
+msgstr "Передать выбранные единицы союзнику."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Die ausgewählten eigenen Fahrzeuge; Gebäude lassen sich nicht übergeben."
+msgstr "Ваши выбранные машины; здания передать нельзя."
+
+#: game/src/Net/NetGame.cs
+msgid "Nachricht (Tab: Empfänger, Enter: senden, Esc: abbrechen)"
+msgstr "Сообщение (Tab: получатели, Enter: отправить, Esc: отмена)"
+
+#: game/src/Net/NetGame.cs
+msgid "Sie"
+msgstr "вы"
+
+#: game/src/Net/NetGame.cs
+msgid "An alle:"
+msgstr "Всем:"
+
+#: game/src/Net/NetGame.cs
+msgid "An Verbündete:"
+msgstr "Союзникам:"
+
+#: game/src/Net/NetGame.cs
+msgid "An Neutrale:"
+msgstr "Нейтральным:"
+
+#: game/src/Net/NetGame.cs
+msgid "An %s:"
+msgstr "Игроку %s:"
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "{0} hat Ihnen {1} Einheit gesendet."
+msgid_plural "{0} hat Ihnen {1} Einheiten gesendet."
+msgstr[0] "Игрок {0} прислал вам {1} единицу."
+msgstr[1] "Игрок {0} прислал вам {1} единицы."
+msgstr[2] "Игрок {0} прислал вам {1} единиц."
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "{1} Einheit an {0} gesendet."
+msgid_plural "{1} Einheiten an {0} gesendet."
+msgstr[0] "{1} единица отправлена игроку {0}."
+msgstr[1] "{1} единицы отправлены игроку {0}."
+msgstr[2] "{1} единиц отправлено игроку {0}."
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Linksklick: mit fehlenden Voraussetzungen einreihen, eingereiht: Pause / weiter · Rechtsklick: abbrechen"
+msgstr "ЛКМ: в очередь вместе с недостающими требованиями, в очереди: пауза / продолжить · ПКМ: отмена"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Erforscht"
+msgstr "Исследовано"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "In Forschung"
+msgstr "Исследуется"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Eingereiht"
+msgstr "В очереди"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Angehalten"
+msgstr "Приостановлено"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Verfügbar"
+msgstr "Доступно"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Mit Voraussetzungen"
+msgstr "С требованиями"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Gesperrt"
+msgstr "Заблокировано"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Forschungsbaum · {0} von {1} Themen erforscht"
+msgstr "Дерево исследований · исследовано тем: {0} из {1}"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Kein Forschungszentrum: Die Forschung wartet, bis eines steht"
+msgstr "Нет исследовательского центра: исследования ждут, пока он не появится"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "{0} Forschungszentrum"
+msgid_plural "{0} Forschungszentren"
+msgstr[0] "{0} исследовательский центр"
+msgstr[1] "{0} исследовательских центра"
+msgstr[2] "{0} исследовательских центров"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "{0} % der Zeit"
+msgstr "{0} % времени"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "{0} von {1} erforscht"
+msgstr "Исследовано: {0} из {1}"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Maus über ein Thema bewegen"
+msgstr "Наведите мышь на тему"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Voraussetzungen"
+msgstr "Требования"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Ein Klick reiht {0} Thema ein:"
+msgid_plural "Ein Klick reiht {0} Themen ein:"
+msgstr[0] "Щелчок поставит в очередь {0} тему:"
+msgstr[1] "Щелчок поставит в очередь {0} темы:"
+msgstr[2] "Щелчок поставит в очередь {0} тем:"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudTray.cs
+msgid "Linksklick: mit den fehlenden Voraussetzungen erforschen"
+msgstr "ЛКМ: исследовать вместе с недостающими требованиями"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "kein Forschungszentrum"
+msgstr "нет исследовательского центра"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Platz {0}"
+msgstr "место {0}"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Fehlende Voraussetzungen: {0}"
+msgstr "Недостающих требований: {0}"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "In diesem Spiel nicht erforschbar"
+msgstr "В этой игре недоступно для исследования"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Warteschlange ({0})"
+msgstr "Очередь ({0})"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Nichts eingereiht"
+msgstr "Очередь пуста"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Klick: im Baum zeigen · Rechtsklick: abbrechen"
+msgstr "Щелчок: показать в дереве · ПКМ: отмена"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Abbrechen (mit allem, was darauf aufbaut)"
+msgstr "Отменить (вместе со всем, что от этого зависит)"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Kosten: %d"
+msgstr "Стоимость: %d"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Gutschrift: {0} CR"
+msgstr "Возврат: {0} CR"
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Unter einer Kuppel wird gerade umgebaut; weitere Positionen kommen hinzu."
+msgstr "Под куполом уже идёт переоборудование; новые позиции добавятся к нему."
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Zeit: %d:%02d"
+msgstr "Время: %d:%02d"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudTray.cs
+msgid "Gesamtkosten: %d"
+msgstr "Общая стоимость: %d"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudTray.cs
+msgid "Linksklick: FORSCHEN"
+msgstr "ЛКМ: ИССЛЕДОВАТЬ"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudTray.cs
+msgid "Linksklick: PAUSE\nRechtsklick: ABBRUCH"
+msgstr "ЛКМ: ПАУЗА\nПКМ: ОТМЕНА"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudTray.cs
+msgid "Linksklick: FORTFAHREN\nRechtsklick: ABBRUCH"
+msgstr "ЛКМ: ПРОДОЛЖИТЬ\nПКМ: ОТМЕНА"
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Status: Forschung"
+msgstr "Статус: исследование"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudSelectionPanel.cs
+msgid "Status: Pause"
+msgstr "Статус: пауза"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudTray.cs
+msgid "Gesamtzeit: %ds"
+msgstr "Общее время: %d с"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudTray.cs
+msgid "Gesamtzeit: %dmin"
+msgstr "Общее время: %d мин"
+
+#: game/src/UI/ResearchTreeDialog.cs game/src/UI/HudTray.cs
+msgid "Gesamtzeit: %dmin %02d"
+msgstr "Общее время: %d мин %02d"
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Baufahrzeuge und was sie bauen: eines wählen, das Baumenü öffnet sich – die Kamera bleibt, wo sie ist."
+msgstr "Строители и то, что они строят: выберите одного — откроется меню строительства, камера останется на месте."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Alle eigenen Gebäude. Linksklick wählt eines, ohne die Kamera zu bewegen (so produziert eine Fabrik von hier aus); Rechtsklick springt hin."
+msgstr "Все ваши здания. ЛКМ выбирает здание, не двигая камеру (так завод производит прямо отсюда); ПКМ переносит туда камеру."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Alle eigenen Einheiten nach Typ und Aufgabe. Linksklick wählt die Gruppe, Rechtsklick springt zur nächsten Einheit der Gruppe."
+msgstr "Все ваши единицы по типу и задаче. ЛКМ выбирает группу, ПКМ переносит камеру к следующей единице группы."
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Die ausgewählten Einheiten und Gebäude."
+msgstr "Выбранные единицы и здания."
+
+#: game/src/UI/HudRoster.cs
+msgid "Im Bau"
+msgstr "Строится"
+
+#: game/src/UI/HudRoster.cs
+msgid "{0} Gebäude"
+msgid_plural "{0} Gebäude"
+msgstr[0] "{0} здание"
+msgstr[1] "{0} здания"
+msgstr[2] "{0} зданий"
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen und Baumenü öffnen · Doppelklick: zu „Selektiert“ · Rechtsklick: hinspringen"
+msgstr "ЛКМ: выбрать и открыть меню строительства · двойной щелчок: на вкладку «Выбранное» · ПКМ: перейти туда"
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen (Kamera bleibt) · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: hinspringen"
+msgstr "ЛКМ: выбрать (камера на месте) · двойной щелчок: на вкладку «Выбранное» · Shift: добавить · ПКМ: перейти туда"
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: Gruppe wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zur nächsten springen"
+msgstr "ЛКМ: выбрать группу · двойной щелчок: на вкладку «Выбранное» · Shift: добавить · ПКМ: к следующей"
+
+#: game/src/UI/HudRoster.cs
+msgid "Keine Baufahrzeuge"
+msgstr "Нет строителей"
+
+#: game/src/UI/HudRoster.cs
+msgid "Keine Gebäude"
+msgstr "Нет зданий"
+
+#: game/src/UI/HudRoster.cs
+msgid "Keine Einheiten"
+msgstr "Нет единиц"
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen · Rechtsklick: zur nächsten springen"
+msgstr "ЛКМ: выбрать · ПКМ: к следующей"
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen und Baumenü öffnen · Rechtsklick: hinspringen"
+msgstr "ЛКМ: выбрать и открыть меню строительства · ПКМ: перейти туда"
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen · Rechtsklick: hinspringen"
+msgstr "ЛКМ: выбрать · ПКМ: перейти туда"
+
+#: game/src/UI/HudRoster.cs
+msgid "Selektiert"
+msgstr "Выбранное"
+
+#: game/src/UI/HudRoster.cs
+msgid "Baufahrzeuge"
+msgstr "Строители"
+
+#: game/src/UI/HudRoster.cs
+msgid "Erntefahrzeuge"
+msgstr "Добывающие машины"
+
+#: game/src/UI/HudRoster.cs
+msgid "Transportfahrzeuge"
+msgstr "Транспортировщики контейнеров"
+
+#: game/src/UI/HudRoster.cs
+msgid "Reparatureinheiten"
+msgstr "Ремонтные единицы"
+
+#: game/src/UI/HudRoster.cs
+msgid "Versorgungstransporter"
+msgstr "Транспорт снабжения"
+
+#: game/src/UI/HudRoster.cs
+msgid "Minenleger"
+msgstr "Минные заградители"
+
+#: game/src/UI/HudRoster.cs
+msgid "Radarsysteme"
+msgstr "Радары"
+
+#: game/src/UI/HudRoster.cs
+msgid "Screamer"
+msgstr "Генераторы шума"
+
+#: game/src/UI/HudRoster.cs
+msgid "Shadower"
+msgstr "Генераторы тени"
+
+#: game/src/UI/GameHud.Panels.cs
+msgid "{1}: mit {0} Voraussetzung eingereiht"
+msgid_plural "{1}: mit {0} Voraussetzungen eingereiht"
+msgstr[0] "{1}: в очереди вместе с требованиями ({0})"
+msgstr[1] "{1}: в очереди вместе с требованиями ({0})"
+msgstr[2] "{1}: в очереди вместе с требованиями ({0})"
+
+#: game/src/UI/GameHud.Panels.cs
+msgid "{1} abgebrochen, mit {0} Thema, das darauf aufbaut"
+msgid_plural "{1} abgebrochen, mit {0} Themen, die darauf aufbauen"
+msgstr[0] "Отменено: {1} и зависимые темы ({0})"
+msgstr[1] "Отменено: {1} и зависимые темы ({0})"
+msgstr[2] "Отменено: {1} и зависимые темы ({0})"
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Energiereichweite aus"
+msgstr "Зона энергоснабжения скрыта"
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: Auto-Forschung"
+msgstr "Статус: автоисследование"
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: Auto-Konstruktion"
+msgstr "Статус: автоконструирование"
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: Waffenupgrade"
+msgstr "Статус: улучшение оружия"
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: Auto-Verteidigung"
+msgstr "Статус: автооборона"
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: -inaktiv-"
+msgstr "Статус: -неактивен-"
+
+#: game/src/UI/HudTray.cs
+msgid "Forschungsbaum"
+msgstr "Дерево исследований"
+
+#: game/src/UI/HudTray.cs
+msgid "Alle Themen"
+msgstr "Все темы"
+
+#: game/src/UI/HudTray.cs
+msgid "Alle Themen der Rasse mit ihren Voraussetzungen, Ketten und der Warteschlange"
+msgstr "Все темы фракции с требованиями, цепочками и очередью"
+
+#: game/src/UI/HudTray.cs
+msgid "Kette: {0} Thema"
+msgid_plural "Kette: {0} Themen"
+msgstr[0] "Цепочка: {0} тема"
+msgstr[1] "Цепочка: {0} темы"
+msgstr[2] "Цепочка: {0} тем"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: im Forschungsbaum zeigen · Rechtsklick: abbrechen"
+msgstr "Щелчок: показать в дереве исследований · ПКМ: отмена"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Forschungsfenster öffnen"
+msgstr "Открыть окно исследований"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Der Forschungsbaum, von überall: Linksklick reiht ein Thema mit allen fehlenden Voraussetzungen ein, Rechtsklick bricht ab. Im Original F2."
+msgstr "Дерево исследований из любого места: ЛКМ ставит тему в очередь со всеми недостающими требованиями, ПКМ отменяет. В оригинале F2."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Selektiert-Register"
+msgstr "Вкладка «Выбранное»"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Bau-Register"
+msgstr "Вкладка «Строительство»"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gebäude-Register"
+msgstr "Вкладка «Здания»"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheiten-Register"
+msgstr "Вкладка «Единицы»"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Interface-Register wechseln"
+msgstr "Следующая вкладка интерфейса"

@@ -52,6 +52,3 @@ public sealed record MissionOutcome(int Tick, bool Won, string Reason);
 /// <see cref="Kind"/> is the native's name; arguments are raw script values (cells, ticks, intensities).
 /// </summary>
 public sealed record PresentationRequest(int Tick, string Kind, IReadOnlyList<int> Args, string? Text = null);
-
-/// <summary>An artefact placed by CreateArtefact; picked up when a unit of a player enters its cell on its layer.</summary>
-public sealed record MissionArtefact(string Type, int X, int Y, int Number, int SpecialType, int Player, int Layer = 0);

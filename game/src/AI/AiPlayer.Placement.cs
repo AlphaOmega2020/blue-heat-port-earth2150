@@ -97,6 +97,8 @@ public sealed partial class AiPlayer
             StructureRole.Factory => AiBuildingKind.Factory,
             StructureRole.ResearchCenter => AiBuildingKind.ResearchCenter,
             StructureRole.SupplyCenter => AiBuildingKind.SupplyCenter, // repair/supply hook (AiPlayer.Support.cs)
+            StructureRole.PowerPlant => AiBuildingKind.Power,
+            _ when s.IsAddOn => null, // solar cells, reactors: part of their plant
             _ when s.PowerProduced > 0 => AiBuildingKind.Power,
             _ when structure.Weapons.Count > 0 => AiBuildingKind.Tower,
             _ => null,
@@ -122,6 +124,9 @@ public sealed partial class AiPlayer
         Func<int, int, bool>? cellFilter = null, int builders = 1)
     {
         if (!Meets(option.Stats))
+            return false;
+        // A building that needs power goes where a power network reaches; else the network is carried there first (AiPlayer.Power.cs).
+        if (!PowerReady(option, anchor, maxRadius))
             return false;
         if (_money < option.Cost)
         {
@@ -175,6 +180,7 @@ public sealed partial class AiPlayer
     {
         var margin = option.Kind is AiBuildingKind.Factory or AiBuildingKind.Refinery or AiBuildingKind.MiningRefinery ? 2 : 1;
         var oreAllowed = option.Kind is AiBuildingKind.Mine or AiBuildingKind.MiningRefinery;
+        var reach = NeedsReach(option.Stats) ? ReachSources() : null; // power networks (AiPlayer.Power.cs)
         (int X, int Y, IReadOnlyList<(int X, int Y)> Cells)? best = null;
         var bestScore = double.MinValue;
         for (var r = 0; r <= maxRadius; r++)
@@ -187,6 +193,8 @@ public sealed partial class AiPlayer
                         continue;
                     int x = anchor.X + dx, y = anchor.Y + dy;
                     if (!World.Nav.InBounds(x, y) || _blacklist.GetValueOrDefault((x, y)) > World.Tick)
+                        continue;
+                    if (reach != null && !PowerCovered((x, y), reach))
                         continue;
                     var cells = Catalog.Footprint(option.Blueprint, x, y, BuildingHeading);
                     if (!ValidSite(cells, margin, oreAllowed, cellFilter))

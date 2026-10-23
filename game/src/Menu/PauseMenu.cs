@@ -170,6 +170,13 @@ public partial class PauseMenu : CanvasLayer
         var entries = new VBoxContainer();
         entries.AddThemeConstantOverride("separation", MenuStyle.Px(2));
         entries.AddChild(Entry(UiText.L("Fortsetzen"), Close));
+        // The original's in-game menu entry "Verbündete" (UI.DiplomacyPanel).
+        if (UI.DiplomacyPanel.Current is { } diplomacy && IsInstanceValid(diplomacy))
+            entries.AddChild(Entry(MenuText.T("translateMenuGameAlliance", "Verbündete"), () =>
+            {
+                Close();
+                diplomacy.Open();
+            }));
         // Save games (Persistence.GameSession): saving in a live game, loading always.
         if (Persistence.GameSession.Current is { } session)
         {

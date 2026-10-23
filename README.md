@@ -65,10 +65,10 @@ Or open `game/project.godot` in Godot 4.7.1 .NET and press Play. Some tests need
 
 - **The original content**: all 109 levels, the three campaigns run by their original mission and campaign scripts (compiled x86 code executed by a small interpreter, see [docs/formats/ECO.md](docs/formats/ECO.md)), the original rules, models, textures, sounds, voices and texts from your installation.
 - **The campaign as in the original**: a campaign starts in its home base, which runs with its base script for the whole campaign (the evacuation money, the space port, the deadline). The Earth in the HUD opens the globe, which starts the next mission next to the running base; switch between the two worlds with a key, the bar under the Earth or the globe, and fly units and credits between them by transporter. After the debriefing you are back in the base, which ran on meanwhile.
-- **Gameplay**: economy (mines, transporters, harvesters, refineries, LC solar power), construction, research tree, the unit designer (Konstruktionszentrum), shields, laser heat, ion/electro paralysis, repair units and ammunition supply, walls, bridges, trenches, the underground tunnel layer with entrances and digging, fog of war, ships and aircraft. Combat follows the original's rules for armour, shields, heat, paralysis and area damage.
+- **Gameplay**: economy (mines, transporters, harvesters, refineries, LC solar power), construction, research tree, the unit designer (Konstruktionszentrum), shields, laser heat, ion/electro paralysis, repair units and ammunition supply, walls, bridges, trenches, the underground tunnel layer with entrances and digging, fog of war, ships and aircraft. Ore fields glitter as in the original (bigger glints for richer cells, rich fields white on the minimap), and a mine being placed shows the cells it will mine and what their ore is worth. Combat follows the original's rules for armour, shields, heat, paralysis and area damage.
 - **Skirmish** against computer players (Leicht / Mittel / Schwer / Expert) configured by the original's AI scripts, with teams, faction choice per slot and starting credits.
 - **Modern presentation**: free camera with rotation, tilt and deep zoom; day/night cycle with unit and building lights; rain, snow, storms and ash; remastered terrain, water, lava and materials; optional sharper textures for units, buildings, scenery and terrain, upscaled once on your PC with a free AI upscaler of your choice: [waifu2x](https://github.com/nihui/waifu2x-ncnn-vulkan) (recommended: true to the original, only sharper), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (smoother, "remastered", more terrain detail) or [RealSR](https://github.com/nihui/realsr-ncnn-vulkan) (sharpest, can look grainy) (Optionen › Grafik › "Texturen hochskalieren": downloads the official tool, 33-61 MB, on request and checks it; switches live; the originals stay the default); unit voices and advisor announcements.
-- **Modern conveniences**: rebindable keys, options for graphics/audio/controls, pause menu, save/load with quick save, automatic replays, a history of the last messages and alerts, campaign progress with debriefings.
+- **Modern conveniences**: rebindable keys, options for graphics/audio/controls, pause menu, save/load with quick save and the original's autosave, the original's game speed keys and its pause in which orders can still be given, automatic replays, a history of the last messages and alerts, campaign progress with debriefings.
 - **Five languages, picked automatically**: the port's own menus, options, HUD texts and hints come in German, English, French, Polish or Russian, the five editions GOG sells. The default "Automatisch" follows your installation (GOG's info file, else the language of the game's texts, else your Windows language; any other language gets English); Optionen › Steuerung & Oberfläche › "Sprache der Oberfläche" / Options › Controls & Interface › "Interface language" picks one by hand. Texts of the original game (unit names, commands, briefings, and the menu terms the original had) always come from your installation, in its language. Numbers follow the language ("20.000", "20,000", "20 000"). Translations are welcome: see "Adding a language" in [docs/STYLE.md](docs/STYLE.md#adding-a-language). The installer speaks the same five languages.
 - **Multiplayer prototype**: deterministic lockstep on LAN or the same PC (host/join, lobby, chat).
 
@@ -80,14 +80,24 @@ Not yet: the original unit-behaviour scripts, multiplayer over the internet. Sav
 | --- | --- |
 | Scroll / rotate / tilt / zoom | WASD or arrows, edge scrolling · Q/E · R/F · mouse wheel, Bild↑/↓ |
 | Rotate and tilt with the mouse | hold the middle mouse button (Shift + middle button drags the map) |
-| Select | left click, drag a box, double-click for all of a type · Strg+1–9 stores a group, 1–9 recalls it |
-| Orders | right click: move, attack, continue building a site, harvest, repair, supply |
+| Select | left click, drag a box, double-click for all of a type · Strg+1–9, 0 stores a group (ten, as in the original), 1–9, 0 recalls it |
+| Select all visible units: all / combat / ground / air / civil (Shift adds) | F10 · F11 · - (German keyboard; / on US) · F12 · Ä (' on US) |
+| Camera to the selection, follow camera on/off | Num 0 · Ende (End) |
+| Orders | right click: move, attack, continue building a site, harvest, repair, supply · Shift + right click: at the end of the unit's order list |
+| Hold position · patrol · escort · retreat (Profi script) | H (as in the original) · Strg+P · Strg+G · Strg+H |
+| Fire at the ground (artillery) | X, then Strg + left click on the ground |
+| Order list: record on/off · play back · repeat on/off · quick recording (hold) | Shift+C · Shift+X · Shift+Z (the original's R, X, Z) · Feststell (Caps Lock, as in the original) |
+| Unit behaviour: script, reaction, fire mode, target, retreat mode | the buttons under the command card (left click: next, right click: previous) · Strg+K · Strg+B · Strg+O · Strg+T · Strg+U |
 | Commands | the command card in the lower right; its letters show your current keys |
 | Designer, tunnel view, last alert | G · U · Space |
+| Research window (the whole tree, from anywhere; left click queues a topic with its missing prerequisites or pauses it, right click cancels) | Strg+F2 (the original's F2 repairs here) · also the "Forschungsbaum" tile of a research centre |
+| Interface tabs: Selektiert · Bauen · Gebäude · Einheiten · next tab | Alt+Z · Alt+B · Alt+X · Alt+V · Num 7 (as in the original) · also the strip left of the selection panel |
 | Messages and alerts (the last 50; also the ✉ button at the bottom left) | F7 |
+| Pause (orders can still be given; they run on resume) | Num (NumLock) or Pause |
+| Game speed: faster / slower / normal (25–250 %, single player) | Einfg (Ins) · Entf (Del) · Num * |
 | Help, quick save, quick load, menu | F1 · F5 · F9 · Esc |
 
-All keys can be changed in Optionen › Tastenbelegung. On a German keyboard the labels follow the printed keys.
+All keys can be changed in Optionen › Tastenbelegung. On a German keyboard the labels follow the printed keys. Where the original's key is free in the port, it is the default (NumLock, Num *, Num 0, 0, -, Ä); where the port uses it already (F for tilting, Num +/- for zooming, Komma/Punkt/Ö for walls, bridges and terraforming), a free key stands in.
 
 ## Credits
 

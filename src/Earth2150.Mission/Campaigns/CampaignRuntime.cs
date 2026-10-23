@@ -184,7 +184,7 @@ public sealed class CampaignRuntime
             CampaignTicks = State.CampaignTicks, MoneySentToBase = outcome.MoneySentToBase,
             UnitsBuilt = stats?.UnitsBuilt ?? 0, UnitsLost = stats?.UnitsLost ?? 0, BuildingsBuilt = stats?.BuildingsBuilt ?? 0,
             BuildingsLost = stats?.BuildingsLost ?? 0, EnemyUnitsDestroyed = stats?.EnemyUnitsDestroyed ?? 0,
-            EnemyBuildingsDestroyed = stats?.EnemyBuildingsDestroyed ?? 0, ResearchCompleted = stats?.Research.Count ?? 0,
+            EnemyBuildingsDestroyed = stats?.EnemyBuildingsDestroyed ?? 0, ResearchCompleted = stats?.Researches ?? 0,
         };
         State.History.Add(record);
 

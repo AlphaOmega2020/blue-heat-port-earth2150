@@ -32,8 +32,19 @@ public sealed record BatchMessage(TurnBatch Batch) : NetMessage;
 /// <summary>A player's state hash before the step of <paramref name="Tick"/> (desync detection).</summary>
 public sealed record HashMessage(int Player, int Tick, ulong Hash) : NetMessage;
 
-/// <summary>Chat line (player -1 = lobby/system).</summary>
-public sealed record ChatMessage(int Player, string Name, string Text) : NetMessage;
+/// <summary>
+/// Chat line (player -1 = lobby/system). <paramref name="To"/>: the players it is for, a bit per slot (the original's
+/// chat targets "An alle", "An Verbündete", "An Neutrale", "An %s", 0x656B57); <see cref="Everyone"/> = all. The host
+/// passes a line on only to the peers of its players.
+/// </summary>
+public sealed record ChatMessage(int Player, string Name, string Text, int To = ChatMessage.Everyone) : NetMessage
+{
+    /// <summary>Every player (the lobby, system lines and "An alle").</summary>
+    public const int Everyone = -1;
+
+    /// <summary>Whether the line is for <paramref name="player"/> (its sender sees it too).</summary>
+    public bool IsFor(int player) => To == Everyone || player == Player || (player is >= 0 and < 31 && (To & (1 << player)) != 0);
+}
 
 /// <summary>Host → all: <paramref name="Player"/> left; their batches end before <paramref name="FromTurn"/>.</summary>
 public sealed record LeftMessage(int Player, int FromTurn) : NetMessage;
@@ -107,6 +118,8 @@ public static class NetProtocol
                     w.WriteNumber("p", m.Player);
                     w.WriteString("name", m.Name);
                     w.WriteString("text", m.Text);
+                    if (m.To != ChatMessage.Everyone)
+                        w.WriteNumber("to", m.To);
                     break;
                 case LeftMessage m:
                     w.WriteString("k", "left");
@@ -144,7 +157,8 @@ public static class NetProtocol
                 "batch" => new BatchMessage(new TurnBatch(e.GetProperty("p").GetInt32(), e.GetProperty("t").GetInt32(),
                     e.GetProperty("c").EnumerateArray().Select(CommandCodec.Read).ToArray())),
                 "hash" => new HashMessage(e.GetProperty("p").GetInt32(), e.GetProperty("t").GetInt32(), CommandLog.ParseHex(e.GetProperty("h").GetString())),
-                "chat" => new ChatMessage(e.GetProperty("p").GetInt32(), e.GetProperty("name").GetString() ?? "", e.GetProperty("text").GetString() ?? ""),
+                "chat" => new ChatMessage(e.GetProperty("p").GetInt32(), e.GetProperty("name").GetString() ?? "", e.GetProperty("text").GetString() ?? "",
+                    e.TryGetProperty("to", out var to) ? to.GetInt32() : ChatMessage.Everyone),
                 "left" => new LeftMessage(e.GetProperty("p").GetInt32(), e.GetProperty("from").GetInt32()),
                 _ => null,
             };

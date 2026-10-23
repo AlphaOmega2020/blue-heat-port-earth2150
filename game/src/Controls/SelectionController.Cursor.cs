@@ -21,8 +21,11 @@ public partial class SelectionController
             return null;
 
         var mobile = _selected.Count > 0 ? MobileSelection() : [];
-        if (mobile.Count > 0 && UnitAt(screen, enemies: true) != null)
-            return CursorKind.Attack;
+        if (mobile.Count > 0 && UnitAt(screen, enemies: true) is { } enemy)
+        {
+            // Repair units over a disabled enemy they can take over: the repair cursor (SelectionController.Support.CaptureOrder).
+            return mobile.Any(id => world.Find(id) is { Stats.Repair: not null } u && world.CanCapture(u, enemy.Unit)) ? CursorKind.Repair : CursorKind.Attack;
+        }
 
         var own = UnitAt(screen);
         var point = _selected.Count > 0 ? GroundPicker(screen) : null;
@@ -47,7 +50,7 @@ public partial class SelectionController
         var units = mobile.Select(world.Find).OfType<Unit>().ToList();
         if (!target.UnderConstruction)
         {
-            if (SimWorld.NeedsRepair(target) && units.Any(u => u.Stats.Repair != null && world.CanRepair(u, target)))
+            if (world.RepairNeeded(target) && units.Any(u => u.Stats.Repair != null && world.CanRepair(u, target)))
                 return CursorKind.Repair;
             if (world.IsSupplyCenterFor(target, Player) &&
                 units.Any(u => (u.Stats.Supply != null && u.Id != target.Id) || (u.Stats.Supply == null && SimWorld.NeedsAmmo(u))))

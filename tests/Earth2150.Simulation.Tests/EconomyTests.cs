@@ -103,21 +103,26 @@ public class EconomyTests
     }
 
     [Fact]
-    public void Missing_power_slows_production()
+    public void A_building_its_network_cannot_supply_does_not_work()
     {
-        int MoneyAfter(int powerProduced)
+        // The original's power is all or nothing per building (SimWorld.Power): a network takes a consumer only with
+        // power to spare, and a building without power does not work at all.
+        int MoneyAfter(int powerProduced, int range = 500)
         {
             var world = World();
-            world.SpawnStructure("PLANT", 1, (40, 40), 0, Building(StructureRole.PowerPlant, power: powerProduced), Square(40, 40));
+            world.SpawnStructure("PLANT", 1, (40, 40), 0, new UnitStats
+            {
+                MaxHp = 1000, Speed = Fix.Zero,
+                Structure = new StructureStats { Role = StructureRole.PowerPlant, PowerProduced = powerProduced, PowerRange = range, ConnectRange = range },
+            }, Square(40, 40));
             world.SpawnStructure("LCREF", 1, (10, 10), 0, Building(StructureRole.MiningRefinery, ticksPerContainer: 40, need: 100), Square(10, 10));
             Run(world, 30 * SimWorld.TicksPerSecond);
             return world.Player(1).Money;
         }
 
-        var full = MoneyAfter(100);
-        var half = MoneyAfter(50);
-        Assert.True(full > 0);
-        Assert.InRange(half, full / 2 - SimWorld.CreditsPerContainer, full / 2 + SimWorld.CreditsPerContainer);
+        Assert.True(MoneyAfter(100) > 0);
+        Assert.Equal(0, MoneyAfter(50)); // not enough to spare: it never connects
+        Assert.Equal(0, MoneyAfter(100, range: 20)); // out of the plant's reach (45 cells)
     }
 
     [Fact]

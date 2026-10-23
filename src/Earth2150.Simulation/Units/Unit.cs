@@ -19,6 +19,17 @@ public enum UnitOrder
     Repair,
     /// <summary>Supply transporter on a delivery or loading trip, or a unit driving to a supply centre to reload (SimWorld.Support).</summary>
     Supply,
+    // Combat unit scripts' orders (SimWorld.Behaviour); numbered apart so other new orders keep their own numbers.
+    /// <summary>Patrolling between two points (original Patrol, "Patrouille zwischen zwei Punkten").</summary>
+    Patrol = 20,
+    /// <summary>Escorting <see cref="UnitBehaviour.EscortId"/> (original Escort, "Einheit eskortieren").</summary>
+    Escort = 21,
+    /// <summary>Firing at a ground point (original AttackOnPoint, CannonFireGround).</summary>
+    FireAtPoint = 22,
+    /// <summary>Withdrawing from the nearest enemy in sight (Profi script: "Rückzug", automatic retreat; computer players without ammunition).</summary>
+    Retreat = 23,
+    /// <summary>Minelayer working through its mining points (original MineTerrainClose/Medium/Far/Line, AddPoint; SimWorld.Mines).</summary>
+    LayMines = 30,
 }
 
 /// <summary>A mobile entity. State is only mutated by <see cref="SimWorld"/> during a tick.</summary>
@@ -26,11 +37,23 @@ public sealed class Unit
 {
     private static readonly UnitStats DefaultStats = new() { MaxHp = 100 };
 
+    private string _typeId = "";
+    private UnitStats _stats = DefaultStats;
+
     public required int Id { get; init; }
-    public required string TypeId { get; init; }
+    /// <summary>The blueprint ("CHASSIS # WEAPON@SUB ..." or a plain entity); changes when the unit is refitted (SimWorld.Refit).</summary>
+    public required string TypeId { get => _typeId; init => _typeId = value; }
     /// <summary>Player slot (changes when a unit is given or captured).</summary>
     public int Owner { get; internal set; }
-    public UnitStats Stats { get; init; } = DefaultStats;
+    /// <summary>Rules of <see cref="TypeId"/>; change with it when the unit is refitted (SimWorld.Refit).</summary>
+    public UnitStats Stats { get => _stats; init => _stats = value; }
+
+    /// <summary>Gives the unit another blueprint and its rules (refitting; weapons and shield are the caller's job).</summary>
+    internal void Retype(string typeId, UnitStats stats)
+    {
+        _typeId = typeId;
+        _stats = stats;
+    }
 
     public FixVec2 Position { get; internal set; }
     /// <summary>Binary angle (see <see cref="BinaryAngle"/>).</summary>
@@ -71,7 +94,10 @@ public sealed class Unit
     /// <summary>Ticks until the unit works again (0: not disabled; int.MaxValue: only a repair unit helps).</summary>
     public int DisabledTicks => !IsDisabled ? 0 : ElectronicsDestroyed ? int.MaxValue : Electronics - DisableThreshold;
 
-    public Fix Speed => Stats.Speed;
+    /// <summary>Cells per second: the rules', faster with experience (the movement delay per cell less the level's bonus, 0x4B51E8).</summary>
+    public Fix Speed => Bonus.MoveDelay > 0 && Stats.MoveDelay > 0
+        ? Fix.FromRatio(SimWorld.TicksPerSecond, System.Math.Max(Stats.MoveDelay - Bonus.MoveDelay, 1))
+        : Stats.Speed;
     public int TurnRate => Stats.TurnRate;
     public IReadOnlyList<WeaponState> Weapons { get; internal set; } = [];
 
@@ -133,6 +159,50 @@ public sealed class Unit
     public ShieldStats? ProductionShield { get; internal set; }
     /// <summary>Where new units drive after leaving the factory, if set.</summary>
     public (int X, int Y)? RallyPoint { get; internal set; }
+    /// <summary>
+    /// Production loop (original "Wiederholen", command ProductionContinuous): a finished item goes to the back of the
+    /// queue instead of leaving it, so the factory repeats its queue.
+    /// </summary>
+    public bool ProductionLoop { get; internal set; }
+    /// <summary>
+    /// Credits of the military unit limit the current item holds (reserved when its production starts, see
+    /// SimWorld.UnitLimit); 0 = none.
+    /// </summary>
+    public int LimitReserved { get; internal set; }
+    /// <summary>Credits this unit counts against its owner's military unit limit (0 = it does not count).</summary>
+    public int LimitValue { get; internal set; }
+
+    // ---- add-ons, batteries, self-destruction (see SimWorld.AddOns)
+    /// <summary>The master building this add-on is attached to (a solar cell's power plant, a reactor's plant), or 0.</summary>
+    public int AddOnOf { get; internal set; }
+    /// <summary>Energy batteries: energy stored (power units times ticks, up to UnitStats.Structure.BatteryCapacity).</summary>
+    public int StoredEnergy { get; internal set; }
+    /// <summary>Energy batteries: power flowing in this tick (positive: charging, negative: covering a shortfall).</summary>
+    public int BatteryFlow { get; internal set; }
+    /// <summary>Ticks left until the building destroys itself (original Autodestruction); 0 = no countdown.</summary>
+    public int SelfDestructTicks { get; internal set; }
+
+    // ---- power networks, headquarters automation (SimWorld.Power)
+
+    /// <summary>The power network the building belongs to: the id of its master (the plant that formed it); 0 = none.</summary>
+    public int PowerNetwork { get; internal set; }
+    /// <summary>When it joined its network (the original's member lists keep that order; overloads cut the earliest consumers first).</summary>
+    internal long PowerOrder { get; set; }
+    /// <summary>Ticks until a building outside a network tries to connect again; -1 = not waiting.</summary>
+    public int PowerRetry { get; internal set; } = -1;
+    /// <summary>Switched off by its player (the original's "Strom aus"): it leaves its network and does not work.</summary>
+    public bool PowerOff { get; internal set; }
+    /// <summary>A network master: the plants, transmitters and batteries its network has; one gone takes the network apart.</summary>
+    internal int PowerNodes { get; set; }
+
+    /// <summary>
+    /// Whether the building has power and works: not switched off and, when it takes part in power networks, connected to
+    /// one (Earth2150.exe 0x4254A1: only then does its work and its weapons run). Units and buildings that need no power: true.
+    /// </summary>
+    public bool HasPower => Stats.Structure is not { } s || Owner == SimWorld.NeutralOwner || (!PowerOff && (!s.NeedsNetwork || PowerNetwork != 0));
+
+    /// <summary>A headquarters' automation (the original's HQ commands, one at a time per HQ); None when off.</summary>
+    public HeadquartersMode HeadquartersMode { get; internal set; }
 
     // ---- construction (builders)
     internal int BuildTargetId { get; set; }
@@ -164,6 +234,27 @@ public sealed class Unit
     public int RepairTargetId { get; internal set; }
     /// <summary>Repair units: repair damaged units and buildings nearby on their own when idle (original "*AutoReparatur").</summary>
     public bool AutoRepair { get; internal set; } = true;
+    /// <summary>Repair units: what they do to <see cref="RepairTargetId"/> (repair, take over, repaint, upgrade; SimWorld.Refit).</summary>
+    public RepairOperation RepairOperation { get; internal set; }
+    /// <summary>
+    /// Repair units: take over disabled enemies nearby on their own when idle and nothing needs repair (original
+    /// "*CaptureModus"; the player's repairer script switches it on, the computer player's off).
+    /// </summary>
+    public bool AutoCapture { get; internal set; } = true;
+    /// <summary>Repair units: the parts their upgrade changes (original "*Waffen-Upg.", "*Chassis-Upg.", "*Schild-Upg."; all by default).</summary>
+    public UpgradeParts UpgradeParts { get; internal set; } = UpgradeParts.All;
+    /// <summary>Repair units: the side colour (a player slot) they repaint in; -1 = the next player's after their own.</summary>
+    public int RepaintColor { get; internal set; } = -1;
+    /// <summary>The side colour the entity wears (a player slot whose colour it shows), -1 = its owner's (SimWorld.Refit: repaint).</summary>
+    public int SideColor { get; internal set; } = -1;
+    /// <summary>The player slot whose colour the entity shows: <see cref="SideColor"/>, else its owner.</summary>
+    public int ColorOwner => SideColor >= 0 ? SideColor : Owner;
+    /// <summary>Buildings: ticks left until the weapon change under an upgrade copula is done (0 = none; SimWorld.Refit).</summary>
+    public int RefitTicks { get; internal set; }
+    /// <summary>Buildings: the blueprint the weapon change under way ends with, or null.</summary>
+    public string? RefitBlueprint { get; internal set; }
+    /// <summary>Buildings: a weapon is being changed under an upgrade copula (original state "Upgrading").</summary>
+    public bool IsRefitting => RefitBlueprint != null;
     internal int RepairTicks { get; set; }
     /// <summary>Last tick a repair unit restored hit points of this entity (presentation: "wird repariert").</summary>
     public int LastRepairedTick { get; internal set; } = int.MinValue / 2;
@@ -182,8 +273,66 @@ public sealed class Unit
     /// <summary>Last tick this entity received ammunition (presentation: "Munition wird geladen").</summary>
     public int LastSuppliedTick { get; internal set; } = int.MinValue / 2;
 
+    // ---- experience and banners (see SimWorld.Experience)
+    /// <summary>Enemy units and buildings this entity destroyed (the original's kill counter, entity+0xC0).</summary>
+    public int Kills { get; internal set; }
+    /// <summary>Experience level from the kills, 0..8 (the original's byte at entity+0xC2): what the hit point bonus follows.</summary>
+    public int ExperienceLevel { get; internal set; }
+    /// <summary>
+    /// The level its weapons, sight and engine use: <see cref="ExperienceLevel"/> plus the levels of a banner nearby, up to
+    /// 8 (the original's level getter, 0x4102A0).
+    /// </summary>
+    public int EffectiveLevel { get; internal set; }
+    /// <summary>Levels the last banner pass gave (0 = none; the original's nibble at entity+0xCC).</summary>
+    public int BannerLevels { get; internal set; }
+    /// <summary>Banner passes that reached the entity: bit 0 the current 21-tick window, bit 1 the one before (entity+0xCB).</summary>
+    internal int BannerSeen { get; set; }
+    /// <summary>Under a banner's aura (this window or the last one).</summary>
+    public bool UnderBanner => BannerSeen != 0 && BannerLevels > 0;
+    /// <summary>The bonuses of <see cref="EffectiveLevel"/> (refreshed whenever it changes).</summary>
+    internal ExperienceBonus Bonus { get; set; } = ExperienceBonus.None;
+    /// <summary>Hit point bonus of <see cref="ExperienceLevel"/> in percent (banners give none).</summary>
+    internal int HpBonusPercent { get; set; }
+    /// <summary>Hit points at full health: the rules' plus the experience bonus (Earth2150.exe 0x410220).</summary>
+    public int MaxHp => HpBonusPercent == 0 ? Stats.MaxHp : (int)System.Math.Min(Stats.MaxHp + (long)Stats.MaxHp * HpBonusPercent / 100, int.MaxValue);
+    /// <summary>Sight radius in cells: the rules', or with experience the weapons' sight one level higher.</summary>
+    public int SightRadius => Bonus.SightLevels > 0 && Stats.VeteranSightRadius > Stats.SightRadius ? Stats.VeteranSightRadius : Stats.SightRadius;
+
+    // ---- stealth and teleporters (see SimWorld.Stealth, SimWorld.Teleport)
+    /// <summary>
+    /// Players (bit per slot) a shadow generator hid the vehicle from in the current 21-tick window (the original's
+    /// entity+0xC6) and in the one before (+0xC8).
+    /// </summary>
+    internal ushort HiddenNow { get; set; }
+    internal ushort HiddenBefore { get; set; }
+    /// <summary>Players whose radar, detector or screamer reached the entity in the current and the last window (entity+0x60 and +0xC4 for radar marks).</summary>
+    internal ushort DetectedNow { get; set; }
+    internal ushort DetectedBefore { get; set; }
+    /// <summary>An enemy screamer reached the vehicle: bit 0 the current 21-tick window, bit 1 the one before (entity+0xCB bits 0x01/0x10).</summary>
+    internal int JammedWindows { get; set; }
+    /// <summary>Players a shadow generator hides the vehicle from (this window or the last one).</summary>
+    public ushort HiddenFrom => (ushort)(HiddenNow | HiddenBefore);
+    /// <summary>Players whose radar-type equipment detects the entity (this window or the last one), hidden or not.</summary>
+    public ushort DetectedBy => (ushort)(DetectedNow | DetectedBefore);
+    /// <summary>An enemy screamer jams the vehicle: it takes no orders (original 0x535910).</summary>
+    public bool IsJammed => JammedWindows != 0;
+    /// <summary>Teleporters: the teleporter its pad sends vehicles to (0 = not connected; original building+0x290).</summary>
+    public int TeleportDestinationId { get; internal set; }
+
+    // ---- minelayers (see SimWorld.Mines)
+    /// <summary>Mines on board (minelayers, up to UnitStats.Sapper.MaxMines; supply refills them like rounds).</summary>
+    public int Mines { get; internal set; }
+    /// <summary>What the minelayer does with its mining points.</summary>
+    public MineWork MineWork { get; internal set; }
+    internal int MineTicks { get; set; }
+    internal MinePlan? MinePlan { get; set; }
+    /// <summary>The cell the minelayer heads for or works on, or null.</summary>
+    public (int X, int Y)? MinePoint => MinePlan is { } plan ? (plan.X, plan.Y) : null;
+
     /// <summary>True while following a path (player orders, attacks and harvesting trips).</summary>
     public bool IsMoving => Path.Count > 0;
+    /// <summary>Unit script, its settings and what it keeps track of (combat units; see SimWorld.Behaviour).</summary>
+    public UnitBehaviour Behaviour { get; } = new();
     public IReadOnlyList<(int X, int Y)> CurrentPath => Path;
 }
 

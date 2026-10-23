@@ -1,0 +1,253 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// Weapon reach as the original measures it (Earth2150.exe; docs/formats/PAR.md "Combat model", "Range and line of
+/// fire"):
+/// <list type="bullet">
+/// <item>Range is compared with the distance from the barrel (the unit's ground plus the weapon's mount height) to the
+/// target's aim point (its hit-target marker: units HT1, buildings the marker nearest to the shooter), measured in space
+/// with the original's integer approximation: the largest of |dx|, |dy|, |dz| plus half the middle one plus a quarter of
+/// the smallest (0x453763). Bombs and sonic waves measure on the ground (largest plus half the other, 0x45384B).
+/// Aircraft are measured on the ground too (their altitude is presentation only).</item>
+/// <item>Direct-fire weapons (laser, electro, chain gun and cannon, ion, plasma) need a clear line through the terrain:
+/// the original traces the shot in quarter-cell steps from the barrel to the aim point and holds fire when the ground
+/// is in the way ("inRangeBadHit", 0x44DC40, 0x453BF0); its unit scripts then move the unit until the line is clear.
+/// Here units with an attack keep closing in on the target instead.</item>
+/// </list>
+/// Everything is integer arithmetic on the deterministic terrain heights (<see cref="Heights"/>); without heights the
+/// ground is flat and nothing blocks.
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>Step of the line-of-fire trace: a quarter cell, as the original's (0x44DC40: 64 of 256 units).</summary>
+    private const long LineStepRaw = Fix.OneRaw / 4;
+
+    /// <summary>
+    /// The ground must rise this much above the line before it blocks it (1/8 cell): bumps of the terrain between two
+    /// units on a slope, whose barrels and aim points are only 0.1-0.4 cells above the ground, do not block.
+    /// </summary>
+    public static readonly Fix LineOfFireTolerance = Fix.FromRatio(1, 8);
+
+    /// <summary>The start of the line, inside the shooter's own body, is not traced.</summary>
+    private static readonly Fix LineStartSkip = Fix.FromRatio(1, 4);
+
+    /// <summary>The end of the line, inside the target's body, is not traced (the original's trace ends where it meets the target).</summary>
+    private static readonly Fix LineEndSkip = Fix.Half;
+
+    /// <summary>
+    /// Height of the surface (the ground, or water above it, or a bridge deck) at a position, in cells: bilinear over the
+    /// terrain's vertices like the drawn terrain. Zero without heights and underground (the tunnels' floor is flat).
+    /// </summary>
+    public Fix SurfaceHeight(FixVec2 position, int layer = SurfaceLayer)
+    {
+        var heights = Heights;
+        if (heights == null || layer != SurfaceLayer)
+            return Fix.Zero;
+        var x = System.Math.Clamp(position.X.Raw, 0, (long)(heights.VerticesX - 1) << Fix.FractionBits);
+        var y = System.Math.Clamp(position.Y.Raw, 0, (long)(heights.VerticesY - 1) << Fix.FractionBits);
+        int ix = (int)(x >> Fix.FractionBits), iy = (int)(y >> Fix.FractionBits);
+        long h00 = Surface(heights, ix, iy), h10 = Surface(heights, ix + 1, iy);
+        long h01 = Surface(heights, ix, iy + 1), h11 = Surface(heights, ix + 1, iy + 1);
+        if (Nav.IsDeck(ix, iy))
+            return Fix.FromRaw(System.Math.Max(System.Math.Max(h00, h10), System.Math.Max(h01, h11)) << (Fix.FractionBits - 8));
+        long fx = x & (Fix.OneRaw - 1), fy = y & (Fix.OneRaw - 1);
+        var top = h00 * (Fix.OneRaw - fx) + h10 * fx;
+        var bottom = h01 * (Fix.OneRaw - fx) + h11 * fx;
+        // Vertex heights are 8.8 (256 per cell); the two weights add 32 fraction bits: 8 + 32 - 16 = 24 to drop.
+        return Fix.FromRaw((top * (Fix.OneRaw - fy) + bottom * fy) >> 24);
+
+        static long Surface(Navigation.TerrainHeights h, int vx, int vy) => System.Math.Max(h[vx, vy], h.WaterAt(vx, vy));
+    }
+
+    /// <summary>The original's distance approximation in space: largest + middle / 2 + smallest / 4 of the absolute differences.</summary>
+    public static Fix OctagonalDistance(Fix dx, Fix dy, Fix dz)
+    {
+        long a = System.Math.Abs(dx.Raw), b = System.Math.Abs(dy.Raw), c = System.Math.Abs(dz.Raw);
+        if (a < b)
+            (a, b) = (b, a);
+        if (b < c)
+            (b, c) = (c, b);
+        if (a < b)
+            (a, b) = (b, a);
+        return Fix.FromRaw(a + (b >> 1) + (c >> 2));
+    }
+
+    /// <summary>The original's distance approximation on the ground: largest + smallest / 2 of the absolute differences.</summary>
+    public static Fix OctagonalDistance(Fix dx, Fix dy)
+    {
+        long a = System.Math.Abs(dx.Raw), b = System.Math.Abs(dy.Raw);
+        return Fix.FromRaw(a >= b ? a + (b >> 1) : b + (a >> 1));
+    }
+
+    /// <summary>
+    /// Where a shot from <paramref name="from"/> at <paramref name="target"/> aims, and that point's height above the
+    /// ground there: a unit at its position, at the height of its first hit-target marker; a building at the marker
+    /// nearest to the shooter (the original's nearest present HT slot, 0x41D1F0), turned with the building in quarter
+    /// turns. Without markers: the position at ground height.
+    /// </summary>
+    public (FixVec2 Point, Fix Height) AimPointOf(FixVec2 from, Unit target)
+    {
+        var points = target.Stats.AimPoints;
+        if (points.Count == 0)
+            return (target.Position, Fix.Zero);
+        if (!target.IsStructure)
+            return (target.Position, points[0].Z);
+
+        var quarter = ((target.Heading + 8192) >> 14) & 3;
+        var best = target.Position;
+        var height = Fix.Zero;
+        var bestDistance = Fix.MaxValue;
+        foreach (var point in points)
+        {
+            var offset = quarter switch
+            {
+                1 => new FixVec2(-point.Y, point.X),
+                2 => new FixVec2(-point.X, -point.Y),
+                3 => new FixVec2(point.Y, -point.X),
+                _ => new FixVec2(point.X, point.Y),
+            };
+            var candidate = target.Position + offset;
+            var distance = OctagonalDistance(candidate.X - from.X, candidate.Y - from.Y);
+            if (distance < bestDistance)
+            {
+                best = candidate;
+                height = point.Z;
+                bestDistance = distance;
+            }
+        }
+
+        return (best, height);
+    }
+
+    /// <summary>
+    /// Distance from <paramref name="unit"/>'s barrel (<paramref name="weapon"/>'s mount height above its ground; none
+    /// given: the ground) to an aim point, as the original measures it (see the class summary).
+    /// </summary>
+    public Fix WeaponDistance(Unit unit, WeaponStats? weapon, Unit target, FixVec2 aim, Fix aimHeight)
+    {
+        var dx = aim.X - unit.Position.X;
+        var dy = aim.Y - unit.Position.Y;
+        if (weapon is { FlatRange: true } || unit.IsAirborne || target.IsAirborne || unit.Layer != target.Layer)
+            return OctagonalDistance(dx, dy);
+        var barrel = SurfaceHeight(unit.Position, unit.Layer) + (weapon?.MountHeight ?? Fix.Zero);
+        var point = SurfaceHeight(aim, target.Layer) + aimHeight;
+        return OctagonalDistance(dx, dy, point - barrel);
+    }
+
+    /// <summary>Whether <paramref name="weapon"/> of <paramref name="unit"/> reaches <paramref name="target"/> (range only, see <see cref="WeaponDistance"/>).</summary>
+    public bool InWeaponRange(Unit unit, WeaponStats weapon, Unit target)
+    {
+        var (aim, height) = AimPointOf(unit.Position, target);
+        return WeaponDistance(unit, weapon, target, aim, height) <= RangeOf(unit, weapon);
+    }
+
+    /// <summary>The original's missile type of sonic weapons, whose range is three quarters of RangeOfFire (0x4554CC).</summary>
+    private const int SonicAmmoType = 8;
+
+    /// <summary>
+    /// Range of <paramref name="weapon"/> on <paramref name="unit"/> in cells: the weapon's plus the experience bonus
+    /// (EXPERIENCE_PARAM [5]), which the original adds to RangeOfFire before the sonic weapons' three quarters
+    /// (Earth2150.exe 0x4554C0). Every range check of the unit goes through here.
+    /// </summary>
+    public static Fix RangeOf(Unit unit, WeaponStats weapon)
+    {
+        var bonus = unit.Bonus.RangeCells;
+        if (bonus == 0)
+            return weapon.Range;
+        return weapon.Range + (weapon.AmmoType == SonicAmmoType ? Fix.FromRatio(bonus * 3, 4) : Fix.FromInt(bonus));
+    }
+
+    /// <summary>The longest range of the unit's weapons with its experience (see <see cref="RangeOf"/>).</summary>
+    public static Fix MaxRangeOf(Unit unit)
+    {
+        if (unit.Bonus.RangeCells == 0)
+            return unit.Stats.MaxRange;
+        var best = Fix.Zero;
+        foreach (var weapon in unit.Stats.Weapons)
+            best = Fix.Max(best, RangeOf(unit, weapon));
+        return best;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="target"/> lies within <paramref name="range"/> of the unit, measured from its longest-range
+    /// weapon's barrel (movement and engagement: close in until in range).
+    /// </summary>
+    private bool InRange(Unit unit, Unit target, Fix range)
+    {
+        var (aim, height) = AimPointOf(unit.Position, target);
+        return WeaponDistance(unit, unit.Stats.ReachWeapon, target, aim, height) <= range;
+    }
+
+    /// <summary>
+    /// Whether a shot of <paramref name="weapon"/> from <paramref name="unit"/> at <paramref name="target"/> clears the
+    /// terrain (always for weapons that do not need it, aircraft, underground and without heights).
+    /// </summary>
+    public bool HasLineOfFire(Unit unit, WeaponStats weapon, Unit target)
+    {
+        var (aim, height) = AimPointOf(unit.Position, target);
+        return HasLineOfFire(unit, weapon, target, aim, height);
+    }
+
+    private bool HasLineOfFire(Unit unit, WeaponStats weapon, Unit target, FixVec2 aim, Fix aimHeight)
+    {
+        if (!weapon.LineOfFire || Heights == null || unit.Layer != SurfaceLayer || target.Layer != SurfaceLayer || unit.IsAirborne || target.IsAirborne)
+            return true;
+        return LineIsClear(unit.Position, SurfaceHeight(unit.Position) + weapon.MountHeight, aim, SurfaceHeight(aim) + aimHeight);
+    }
+
+    /// <summary>
+    /// Traces the straight line from (<paramref name="from"/>, <paramref name="fromHeight"/>) to (<paramref name="to"/>,
+    /// <paramref name="toHeight"/>) over the surface in quarter-cell steps: false where the surface rises above it by more
+    /// than <see cref="LineOfFireTolerance"/> (the ends inside the shooter's and the target's bodies are skipped).
+    /// </summary>
+    public bool LineIsClear(FixVec2 from, Fix fromHeight, FixVec2 to, Fix toHeight)
+    {
+        var delta = to - from;
+        var length = delta.Length.Raw;
+        if (length <= LineStartSkip.Raw + LineEndSkip.Raw)
+            return true;
+        var steps = (length + LineStepRaw - 1) / LineStepRaw;
+        var rise = toHeight.Raw - fromHeight.Raw;
+        for (long i = 1; i < steps; i++)
+        {
+            var along = length * i / steps;
+            if (along < LineStartSkip.Raw)
+                continue;
+            if (length - along < LineEndSkip.Raw)
+                break;
+            var point = new FixVec2(Fix.FromRaw(from.X.Raw + delta.X.Raw * i / steps), Fix.FromRaw(from.Y.Raw + delta.Y.Raw * i / steps));
+            var line = fromHeight.Raw + rise * i / steps;
+            if (line + LineOfFireTolerance.Raw < SurfaceHeight(point).Raw)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether one of the unit's weapons can fire at <paramref name="target"/> from where it stands: it can hit that kind
+    /// of target, the target is in its range and the line of fire is clear. When nothing on board can hit the target at
+    /// all (an aircraft for ground-only guns), the reach weapon's range alone decides, as before.
+    /// </summary>
+    internal bool CanEngage(Unit unit, Unit target)
+    {
+        if (target.Layer != unit.Layer)
+            return false;
+        var (aim, height) = AimPointOf(unit.Position, target);
+        var any = false;
+        foreach (var state in unit.Weapons)
+        {
+            var weapon = state.Stats;
+            if (target.IsAirborne && !weapon.CanTargetAir)
+                continue;
+            any = true;
+            if (WeaponDistance(unit, weapon, target, aim, height) <= RangeOf(unit, weapon) && HasLineOfFire(unit, weapon, target, aim, height))
+                return true;
+        }
+
+        return !any && WeaponDistance(unit, unit.Stats.ReachWeapon, target, aim, height) <= MaxRangeOf(unit);
+    }
+}

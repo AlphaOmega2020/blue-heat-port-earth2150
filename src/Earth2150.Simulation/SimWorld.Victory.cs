@@ -5,7 +5,7 @@ namespace Earth2150.Simulation;
 
 /// <summary>
 /// Skirmish end conditions: a player that has had entities is defeated once none of its units or buildings remain;
-/// when no two undefeated players are hostile any more (one player, or one team of allies), they all win. Checked
+/// when the undefeated players are one player or all allies (alliances may change during the game), they all win. Checked
 /// once per second. Missions may override via scripts.
 /// </summary>
 public sealed partial class SimWorld
@@ -24,7 +24,8 @@ public sealed partial class SimWorld
 
     private void UpdateVictory()
     {
-        if (Tick % VictoryCheckInterval != 0 || Winner != null)
+        // A game-type script decides who wins and who is out (SimWorld.GameRules.DeclareOutcome).
+        if (Tick % VictoryCheckInterval != 0 || Winner != null || ScriptedOutcome)
             return;
 
         var alive = new HashSet<int>();
@@ -52,7 +53,9 @@ public sealed partial class SimWorld
         var remaining = _everHadEntities.Where(p => !Player(p).Defeated).OrderBy(p => p).ToList();
         if (remaining.Count == 0 || _everHadEntities.Count < 2 || remaining.Count == _everHadEntities.Count)
             return;
-        if (remaining.Any(a => remaining.Any(b => AreHostile(a, b))))
+        // Allies win together, as the game types' allied victory: every pair of the remaining players allied in the eyes of the
+        // lower slot (the scripts' i.IsAlly(j), i < j). A neutral player left over keeps the game going (SimWorld.Diplomacy).
+        if (remaining.Any(a => remaining.Any(b => a < b && RelationTowards(a, b) != Earth2150.Simulation.Scripting.Relation.Ally)))
             return;
         Winner = remaining[0];
         Winners = remaining;

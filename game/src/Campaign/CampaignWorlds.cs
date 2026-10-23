@@ -203,6 +203,7 @@ public partial class CampaignWorlds : Node
         var underground = new Node3D { Name = "UndergroundObjects", Visible = false };
         _baseRoot.AddChild(underground);
         var level = LevelLoader.Load(baseLevel, statics, undergroundRoot: underground);
+        level.World.OriginalUnitLimit = missionLevel.World.OriginalUnitLimit; // one launch setting for both worlds of the game
         var animator = _host.GetNodeOrNull<PartAnimator>("PartAnimator");
         animator?.Register(statics);
         animator?.Register(underground);
@@ -241,6 +242,9 @@ public partial class CampaignWorlds : Node
         var combat = new CombatPresenter { Name = "Combat" };
         _baseRoot.AddChild(combat);
         combat.Attach(_baseView);
+        var super = new SuperWeaponPresenter { Name = "SuperWeapons", LocalPlayer = localPlayer };
+        _baseRoot.AddChild(super);
+        super.Attach(_baseView); // super weapons and the weather's strikes in the home base (SimWorld.SuperWeapons)
         _baseRoot.AddChild(new TransporterPresenter
         {
             Name = "Transporters", Link = Link, World = level.World, WorldNumber = worldNumber, View = _baseView, Animator = animator, LocalPlayer = localPlayer,

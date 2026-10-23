@@ -11,9 +11,12 @@ namespace Earth2150.Controls;
 /// - Left click selects a unit, left drag draws a selection box; Shift adds, Ctrl+click toggles.
 /// - Double click selects all visible units of the same type.
 /// - Right click orders a move (formation spread around the target), or an attack when clicking an enemy; selected
-///   factories get their rally point set instead.
-/// - Ctrl+1..9 stores a control group, 1..9 recalls it (pressing twice centers the camera).
-/// - H halts the selection (S is camera movement).
+///   factories get their rally point set instead. Shift+right click puts the order at the end of the units' order lists
+///   (the port's queue); while "Befehle aufzeichnen" is on, orders are recorded (Simulation SimWorld.Behaviour).
+/// - Ctrl+1..9, 0 stores a control group (10 groups as in the original), 1..9, 0 recalls it (pressing twice centers the camera).
+/// - H holds the position (the original's "Feste Position", UI.GameHud.Orders); S is camera movement.
+/// - The original's "select all visible" keys (all, military, ground, air, civil), the camera to the selection and the
+///   follow camera (Controls.KeyActions).
 /// A HUD mode (building placement, targeting) can take over the mouse through <see cref="ModalInput"/>.
 /// </summary>
 public partial class SelectionController : Control
@@ -45,6 +48,12 @@ public partial class SelectionController : Control
 
     /// <summary>Raised for every order the local player gives units (move, attack, stop, harvest, build, ...), e.g. for voice responses.</summary>
     public event Action<Command>? OrderIssued;
+
+    /// <summary>"Befehle aufzeichnen" is on (UI.GameHud.Orders): orders go into the units' recordings.</summary>
+    public bool RecordingOrders { get; set; }
+
+    /// <summary>How an order joins the units' order lists: recorded while recording, at the end with Shift, else now.</summary>
+    public OrderQueue QueueFor(bool shift) => RecordingOrders ? OrderQueue.Record : shift ? OrderQueue.Append : OrderQueue.Now;
 
     /// <summary>Issues a player's unit order to the simulation and raises <see cref="OrderIssued"/> (the HUD's orders go through here too).</summary>
     public void IssueOrder(Command order)
@@ -126,7 +135,7 @@ public partial class SelectionController : Control
                 break;
 
             case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } right:
-                OrderMove(right.Position);
+                OrderMove(right.Position, QueueFor(right.ShiftPressed));
                 GetViewport().SetInputAsHandled();
                 break;
 
@@ -200,7 +209,7 @@ public partial class SelectionController : Control
         SetRallyPoints(x, y);
     }
 
-    private void OrderMove(Vector2 screen)
+    private void OrderMove(Vector2 screen, OrderQueue queue = OrderQueue.Now)
     {
         if (_selected.Count == 0)
             return;
@@ -209,7 +218,10 @@ public partial class SelectionController : Control
         var mobile = MobileSelection();
         if (UnitAt(screen, enemies: true) is { } enemy && mobile.Count > 0)
         {
-            IssueOrder(new AttackCommand(Player, mobile, enemy.Unit.Id));
+            CaptureOrder(enemy.Unit, enemy.GlobalPosition, ref mobile); // repair units take a disabled enemy over (SelectionController.Support.cs)
+            if (mobile.Count == 0)
+                return;
+            IssueOrder(new AttackCommand(Player, mobile, enemy.Unit.Id, queue));
             MoveMarker.Spawn(View, enemy.GlobalPosition, new Color(1f, 0.3f, 0.25f));
             return;
         }
@@ -229,7 +241,10 @@ public partial class SelectionController : Control
 
         // Right click on a damaged own unit or building repairs it, on a unit short of ammunition supplies it, on a
         // supply centre reloads there (SelectionController.Support.cs); the rest of the selection moves as usual.
-        if (SupportOrder(screen, point, x, y, ref mobile))
+        if (SupportOrder(screen, point, x, y, ref mobile, queue))
+            return;
+        // Right click on a teleporter: selected teleporters connect to it, vehicles drive onto its pad (SelectionController.Teleport.cs).
+        if (TeleportOrder(screen, point, x, y, ref mobile))
             return;
 
         // Right click on an own building: builders (re)build an unfinished site, harvesters resume gathering at a
@@ -241,13 +256,14 @@ public partial class SelectionController : Control
             var harvesters = building.Stats.Structure?.Role is StructureRole.Mine or StructureRole.Refinery or StructureRole.MiningRefinery
                 ? mobile.Where(id => world.Find(id) is { Stats.Harvest: not null }).ToList()
                 : [];
+            // Shift: at the end of their order lists, like moves (SimWorld.Behaviour).
             if (builders.Count > 0)
-                IssueOrder(new AssistBuildCommand(Player, builders, building.Id));
+                IssueOrder(new AssistBuildCommand(Player, builders, building.Id, queue));
             if (harvesters.Count > 0)
-                IssueOrder(new HarvestCommand(Player, harvesters));
+                IssueOrder(new HarvestCommand(Player, harvesters, queue));
             if (builders.Count + harvesters.Count > 0)
             {
-                MoveMarker.Spawn(View, point, new Color(1f, 0.85f, 0.35f));
+                MoveMarker.Spawn(View, point, QueueColor(queue) ?? new Color(1f, 0.85f, 0.35f));
                 mobile = mobile.Except(builders).Except(harvesters).ToList();
                 if (mobile.Count == 0)
                     return;
@@ -255,11 +271,19 @@ public partial class SelectionController : Control
         }
 
         if (mobile.Count > 0)
-            IssueOrder(new MoveCommand(Player, mobile, x, y, LayerView.ActiveLayer)); // the layer in view (paths use tunnel entrances)
+            IssueOrder(new MoveCommand(Player, mobile, x, y, LayerView.ActiveLayer, queue)); // the layer in view (paths use tunnel entrances)
         var rally = SetRallyPoints(x, y);
         if (mobile.Count > 0 || rally)
-            MoveMarker.Spawn(View, point, mobile.Count == 0 ? new Color(1f, 0.85f, 0.35f) : null);
+            MoveMarker.Spawn(View, point, mobile.Count == 0 ? new Color(1f, 0.85f, 0.35f) : QueueColor(queue));
     }
+
+    /// <summary>Marker colour of an order: green now, light blue at the end of the list, red when recorded; null: the default.</summary>
+    public static Color? QueueColor(OrderQueue queue) => queue switch
+    {
+        OrderQueue.Append => new Color(0.45f, 0.8f, 1f),
+        OrderQueue.Record => new Color(1f, 0.35f, 0.3f),
+        _ => null,
+    };
 
     /// <summary>Own living building covering cell (x, y) on the layer in view (footprint, so the whole building is clickable).</summary>
     private Unit? OwnStructureAt(int x, int y) =>
@@ -308,14 +332,96 @@ public partial class SelectionController : Control
 
             GetViewport().SetInputAsHandled();
         }
-        else if (InputBindings.Is(KeyActions.Halt, key) && _selected.Count > 0)
+        else if (InputBindings.Is(KeyActions.CameraToSelection, key))
         {
-            IssueOrder(new StopCommand(Player, _selected.ToList()));
+            CenterCameraOnSelection();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (InputBindings.Is(KeyActions.CameraFollow, key))
+        {
+            ToggleFollow();
+            GetViewport().SetInputAsHandled();
+        }
+        else if (VisibleKindOf(key) is { } kind && Persistence.GameSession.Current is not { IsReplay: true })
+        {
+            SelectVisible(kind, key.ShiftPressed);
             GetViewport().SetInputAsHandled();
         }
     }
 
-    private void CenterCameraOnSelection()
+    /// <summary>Which units the original's "Alle sichtbaren … auswählen" keys pick.</summary>
+    public enum VisibleKind
+    {
+        All,
+        /// <summary>Armed units ("Kampfeinheiten").</summary>
+        Military,
+        /// <summary>Everything that does not fly (vehicles, ships).</summary>
+        Ground,
+        Air,
+        /// <summary>Unarmed units ("Zivileinheiten": builders, harvesters, repair, supply, transport).</summary>
+        Civil,
+    }
+
+    private static VisibleKind? VisibleKindOf(InputEventKey key) =>
+        InputBindings.Is(KeyActions.SelectVisible, key) ? VisibleKind.All
+        : InputBindings.Is(KeyActions.SelectMilitaryVisible, key) ? VisibleKind.Military
+        : InputBindings.Is(KeyActions.SelectGroundVisible, key) ? VisibleKind.Ground
+        : InputBindings.Is(KeyActions.SelectAirVisible, key) ? VisibleKind.Air
+        : InputBindings.Is(KeyActions.SelectCivilVisible, key) ? VisibleKind.Civil
+        : null;
+
+    /// <summary>Selects the own units of a kind that are on screen (no buildings or works; <paramref name="additive"/>: Shift).</summary>
+    public void SelectVisible(VisibleKind kind, bool additive = false)
+    {
+        var screen = GetViewport().GetVisibleRect();
+        var ids = OwnViews().Where(v => v.Visible && !v.Ghost && v.Unit is { IsAlive: true, IsStructure: false, Stats.Works: WorksKind.None } && Fits(kind, v.Unit) && OnScreen(v, screen))
+            .Select(v => v.Unit.Id).ToList();
+        SetSelection(ids, additive);
+    }
+
+    private static bool Fits(VisibleKind kind, Unit unit) => kind switch
+    {
+        VisibleKind.Military => unit.Stats.Weapons.Count > 0,
+        VisibleKind.Civil => unit.Stats.Weapons.Count == 0,
+        VisibleKind.Ground => !unit.IsAirborne,
+        VisibleKind.Air => unit.IsAirborne,
+        _ => true,
+    };
+
+    /// <summary>
+    /// The original's follow camera: the camera follows the units selected now (their middle) until the key is pressed
+    /// again, the camera is moved by hand or they are all gone (Camera.RtsCamera.Follow).
+    /// </summary>
+    public void ToggleFollow()
+    {
+        if (_following && Camera.Follow != null)
+        {
+            Camera.Follow = null;
+            return;
+        }
+
+        var ids = _selected.Where(id => View.World.Find(id) is { IsAlive: true }).OrderBy(id => id).ToList();
+        if (ids.Count == 0)
+            return;
+        _following = true;
+        Camera.FollowEnded -= OnFollowEnded;
+        Camera.FollowEnded += OnFollowEnded;
+        Camera.Follow = () =>
+        {
+            var views = ids.Select(View.ViewOf).Where(v => v != null && IsInstanceValid(v) && v.Unit.IsAlive).ToList();
+            return views.Count == 0 ? null : views.Aggregate(Vector3.Zero, (sum, v) => sum + v!.GlobalPosition) / views.Count;
+        };
+    }
+
+    /// <summary>Whether the camera follows units this controller picked.</summary>
+    public bool Following => _following && Camera.Follow != null;
+
+    private bool _following;
+
+    private void OnFollowEnded() => _following = false;
+
+    /// <summary>The camera to the middle of the selection (the original's Num 0, "Ausgewählte Einheit zeigen").</summary>
+    public void CenterCameraOnSelection()
     {
         var views = _selected.Select(View.ViewOf).Where(v => v != null).ToList();
         if (views.Count == 0)

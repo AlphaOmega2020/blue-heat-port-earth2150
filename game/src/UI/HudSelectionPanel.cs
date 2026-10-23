@@ -51,8 +51,10 @@ public partial class HudSelectionPanel : PanelContainer
         if (s.Units.Count == 1)
         {
             var u = s.Units[0];
-            var research = HudCatalog.IsResearchCenter(u) ? string.Join(",", Hud.World.Player(Hud.Player).Research.Queue) : "";
-            return $"1:{u.Id}:{u.UnderConstruction}:{string.Join(",", u.ProductionQueue)}:{research}";
+            var view = Hud.ResearchView;
+            var research = HudCatalog.IsResearchCenter(u) ? string.Join(",", view.Queue.Select(id => view.IsPaused(id) ? $"p{id}" : $"{id}")) + $"@{view.Current}" : "";
+            // The blueprint too: a refit (SimWorld.Refit) changes weapons and rules of the same unit.
+            return $"1:{u.Id}:{u.TypeId}:{u.UnderConstruction}:{string.Join(",", u.ProductionQueue)}:{research}";
         }
 
         return "n:" + string.Join(";", s.Units.GroupBy(u => u.TypeId).Select(g => $"{g.Key}={g.Count()}"));
@@ -115,8 +117,8 @@ public partial class HudSelectionPanel : PanelContainer
         info.AddChild(hp);
         _updaters.Add(() =>
         {
-            hp.Value = unit.Stats.MaxHp > 0 ? (float)unit.Hp / unit.Stats.MaxHp : 1;
-            hp.Caption = $"{HudStyle.Number(unit.Hp)} / {HudStyle.Number(unit.Stats.MaxHp)}";
+            hp.Value = unit.MaxHp > 0 ? (float)unit.Hp / unit.MaxHp : 1; // with the experience bonus
+            hp.Caption = $"{HudStyle.Number(unit.Hp)} / {HudStyle.Number(unit.MaxHp)}";
         });
 
         if (unit.MaxShield > 0)
@@ -177,9 +179,9 @@ public partial class HudSelectionPanel : PanelContainer
             var count = group.Count() > 1 ? $"{group.Count()}× " : "";
             // Damage as the original's unit info shows it: per second, all barrels, the owner's ammunition (WeaponRating).
             var rated = WeaponRating.Damage(Hud.World, unit.Owner, w);
-            chips.AddChild(HudChip.Create(UiText.F("{0}{1}  ·  {2} / RW {3:0}", count, HudCatalog.Name(w.Id), rated, w.Range.ToFloat()), HudStyle.Text,
+            chips.AddChild(HudChip.Create(UiText.F("{0}{1}  ·  {2} / RW {3:0}", count, HudCatalog.Name(w.Id), rated, SimWorld.RangeOf(unit, w).ToFloat()), HudStyle.Text,
                 UiText.F("Schaden {0}/s{1} ({2} je Treffer × {3})\nReichweite {4:0.#}\nFeuerrate {5:0.##}/s", rated, (w.Energy ? UiText.L(" (Energie)") : ""),
-                    Hud.World.AmmoFor(unit.Owner, w).Damage, Math.Max(w.Projectiles, 1), w.Range.ToFloat(), SimWorld.TicksPerSecond / (float)Math.Max(w.ShootDelay, 1)) +
+                    Hud.World.AmmoFor(unit.Owner, w).Damage, Math.Max(w.Projectiles, 1), SimWorld.RangeOf(unit, w).ToFloat(), SimWorld.TicksPerSecond / (float)Math.Max(w.ShootDelay, 1)) +
                 WeaponSupplyTooltip(w)));
             var states = unit.Weapons.Where(state => state.Stats.Id == group.Key).ToList();
             if (HasSupply(w) && states.Count > 0)
@@ -194,6 +196,19 @@ public partial class HudSelectionPanel : PanelContainer
             _updaters.Add(() => label.Text = UiText.F("Container {0}/{1}", unit.Containers, harvest.Capacity));
         }
 
+        // Minelayers: mines on board (Simulation SimWorld.Mines).
+        if (unit.Stats.Sapper is { } sapper)
+        {
+            var mines = HudChip.Create("", HudStyle.Text, UiText.F("{0} Schaden je Mine; Versorgungstransporter füllen nach ({1} CR je Mine).", sapper.Mine.Damage,
+                sapper.Mine.Cost));
+            chips.AddChild(mines);
+            var label = mines.GetChild<Label>(0);
+            _updaters.Add(() => label.Text = UiText.F("Minen {0}/{1}", unit.Mines, sapper.MaxMines));
+        }
+
+        // Experience (Simulation SimWorld.Experience): the level, the kills, what the level gives, a banner's share.
+        if (unit.Weapons.Count > 0 || unit.Kills > 0 || unit.EffectiveLevel > 0)
+            chips.AddChild(BuildExperienceChip(unit));
         return chips;
     }
 
@@ -255,11 +270,16 @@ public partial class HudSelectionPanel : PanelContainer
         return box;
     }
 
+    /// <summary>
+    /// The research queue (as the HUD shows it, GameHud.ResearchView): the topic researched now with its progress, the
+    /// others with their number or ‖ when paused. A click shows the topic in the research window, a right click cancels it
+    /// (and what builds on it).
+    /// </summary>
     private Control BuildResearchQueue()
     {
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", HudStyle.Px(5));
-        var state = Hud.World.Player(Hud.Player).Research;
+        var state = Hud.ResearchView;
         var queue = state.Queue.ToList();
         if (queue.Count == 0)
         {
@@ -268,27 +288,37 @@ public partial class HudSelectionPanel : PanelContainer
         }
 
         var topics = HudCatalog.ResearchTopics(Hud.World, Hud.Faction).ToDictionary(t => t.Id);
-        var head = Hud.World.ResearchCatalog.GetValueOrDefault(queue[0]);
-        var box = WithProgressBar(row, () => head != null && state.Paid ? state.Progress.ToFloat() / Math.Max(head.Ticks, 1) : 0,
-            () => head != null && !state.Paid && Hud.World.Player(Hud.Player).Money < head.Cost);
-        for (var i = 0; i < queue.Count && i < 9; i++)
+        var head = Hud.World.ResearchCatalog.GetValueOrDefault(state.Current);
+        var box = WithProgressBar(row, () => head != null && Hud.ResearchView.Paid ? Hud.ResearchView.Progress.ToFloat() / Math.Max(Hud.World.ResearchTicks(head), 1) : 0,
+            () => head != null && !Hud.ResearchView.Paid && Hud.World.Player(Hud.Player).Money < Hud.World.ResearchCost(head));
+        // The topic researched now first, then the rest in queue order.
+        var shown = queue.OrderBy(id => id == state.Current ? 0 : 1).ToList();
+        var number = 0;
+        var numbers = queue.ToDictionary(id => id, id => state.IsPaused(id) ? 0 : ++number);
+        for (var i = 0; i < shown.Count && i < 9; i++)
         {
-            var index = i;
-            var id = queue[i];
+            var id = shown[i];
+            var current = id == state.Current;
             var topic = topics.GetValueOrDefault(id);
             var name = topic?.Name ?? (Hud.World.ResearchCatalog.TryGetValue(id, out var def) ? HudCatalog.ResearchName(def.Name) : $"#{id}");
             var tile = new HudTile
             {
                 Portrait = topic?.Mesh != null ? Hud.Portraits.Get(topic.Mesh, Hud.Player) : null,
                 Glyph = topic?.Mesh == null ? "research" : null,
-                CustomMinimumSize = index == 0 ? HudStyle.Px(58, 58) : HudStyle.Px(44, 44),
+                CustomMinimumSize = current ? HudStyle.Px(58, 58) : HudStyle.Px(44, 44),
                 SizeFlagsVertical = SizeFlags.ShrinkEnd,
-                Highlight = index == 0,
-                TooltipFactory = () => HudTooltip.Build(name, null, [], index == queue.Count - 1 ? UiText.L("Rechtsklick: abbrechen") : null),
+                Highlight = current,
+                Badge = state.IsPaused(id) ? "‖" : numbers[id].ToString(),
+                TooltipFactory = () => HudTooltip.Build(name, null, [], UiText.L("Klick: im Forschungsbaum zeigen · Rechtsklick: abbrechen")),
             };
-            tile.Cancelled += Hud.CancelResearch;
-            if (index == 0 && topic != null)
-                _updaters.Add(() => tile.Progress = state.Paid ? state.Progress.ToFloat() / Math.Max(topic.Def.Ticks, 1) : 0);
+            tile.Activated += _ =>
+            {
+                Hud.OpenResearchTree();
+                Hud.ResearchTree?.Reveal(id);
+            };
+            tile.Cancelled += () => Hud.CancelResearchTopic(id);
+            if (current && topic != null)
+                _updaters.Add(() => tile.Progress = Hud.ResearchView.Paid ? Hud.ResearchView.Progress.ToFloat() / Math.Max(Hud.World.ResearchTicks(topic.Def), 1) : 0);
             row.AddChild(tile);
         }
 
@@ -301,7 +331,11 @@ public partial class HudSelectionPanel : PanelContainer
     private (string Text, Color Color) StatusOf(Unit u)
     {
         var player = Hud.World.Player(Hud.Player);
-        var powered = player.PowerRatio.ToFloat();
+        // A building works fully while its power network supplies it, and not at all without (Simulation.SimWorld.Power).
+        const float powered = 1f; // times shown at full speed; an unpowered building says so instead (PowerNote)
+        // Self-destruction countdown (HudSelectionPanel.Economy.cs), also on construction sites being cancelled.
+        if (u.IsStructure && u.SelfDestructTicks > 0)
+            return (SelfDestructText(u), HudStyle.Bad);
         if (u.UnderConstruction)
         {
             var total = Math.Max(u.Stats.BuildTicks, 1);
@@ -314,8 +348,10 @@ public partial class HudSelectionPanel : PanelContainer
 
         if (u.Stats.Structure is { } s)
         {
-            var lowPower = s.PowerNeeded > 0 && powered < 0.999f;
-            var powerNote = lowPower ? UiText.F("   ·   Energie {0:0} %", powered * 100) : "";
+            var lowPower = s.PowerNeeded > 0 && !u.HasPower;
+            var powerNote = PowerNote(u); // "Keine Energie" / "Strom: aus" (HudSelectionPanel.Power.cs)
+            if (s.Headquarters)
+                return (GameHud.HeadquartersStatus(u) + powerNote, u.HeadquartersMode != HeadquartersMode.None && !lowPower ? HudStyle.Good : HudStyle.TextDim);
             var color = lowPower ? HudStyle.Warn : HudStyle.Good;
             switch (s.Role)
             {
@@ -323,36 +359,45 @@ public partial class HudSelectionPanel : PanelContainer
                 {
                     var stats = Stats(u.ProductionQueue[0]);
                     var price = Hud.World.ProductionCost(u.Owner, stats); // with the shield generator production fits
+                    // The original's military unit limit (only with the option): the factory waits for destroyed units.
+                    if (Hud.World.WaitsForUnitLimit(u))
+                        return (LimitReachedText + LimitNote(u), HudStyle.Bad);
                     if (!u.ProductionPaid && player.Money < price)
-                        return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(price)), HudStyle.Bad);
+                        return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(price)) + LimitNote(u), HudStyle.Bad);
                     var remaining = (stats.BuildTicks - u.ProductionProgress.ToFloat()) / Math.Max(powered, 0.05f);
-                    return (UiText.F("Produziert {0}   ·   {1}{2}", HudCatalog.DisplayName(u.ProductionQueue[0]), HudStyle.Duration(remaining), powerNote), color);
+                    return (UiText.F("Produziert {0}   ·   {1}{2}", HudCatalog.DisplayName(u.ProductionQueue[0]), HudStyle.Duration(remaining), powerNote) + LimitNote(u), color);
                 }
                 case StructureRole.Factory:
-                    return (UiText.F("Bereit{0}", powerNote), lowPower ? HudStyle.Warn : HudStyle.TextDim);
+                    return (UiText.F("Bereit{0}", powerNote) + LimitNote(u), lowPower ? HudStyle.Warn : HudStyle.TextDim);
                 case StructureRole.ResearchCenter:
                 {
-                    var research = player.Research;
+                    var research = Hud.ResearchView;
                     if (research.Queue.Count == 0)
                         return (UiText.F("Bereit{0}", powerNote), lowPower ? HudStyle.Warn : HudStyle.TextDim);
-                    if (!Hud.World.ResearchCatalog.TryGetValue(research.Queue[0], out var def))
-                        return (UiText.L("Forschung"), HudStyle.Good);
-                    if (!research.Paid && player.Money < def.Cost)
-                        return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(def.Cost)), HudStyle.Bad);
-                    var centres = Hud.World.Units.Count(x => x.Owner == Hud.Player && HudCatalog.IsResearchCenter(x));
-                    var remaining = (def.Ticks - research.Progress.ToFloat()) / Math.Max(powered * Math.Max(centres, 1), 0.05f);
+                    if (!Hud.World.ResearchCatalog.TryGetValue(research.Current, out var def))
+                        return (Menu.MenuText.T("translateResearchStatusPaused", "Status: Pause"), HudStyle.Warn); // everything queued is on hold
+                    var cost = Hud.World.ResearchCost(def);
+                    if (!research.Paid && player.Money < cost)
+                        return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(cost)), HudStyle.Bad);
+                    // Up to three centres speed research up: 85 % of the time with two, 70 % with three (SimWorld.Research).
+                    var share = SimWorld.ResearchTimePercent(Hud.World.ResearchCentres(Hud.Player)) / 100f;
+                    var remaining = (Hud.World.ResearchTicks(def) - research.Progress.ToFloat()) * share / Math.Max(powered, 0.05f);
                     return (UiText.F("Forscht: {0}   ·   {1}{2}", HudCatalog.ResearchName(def.Name), HudStyle.Duration(remaining), powerNote), color);
                 }
+                // Resources left around mines, what refineries still hold (the original's texts, HudSelectionPanel.Economy.cs).
                 case StructureRole.Mine:
-                    return (UiText.F("Container {0}/{1}{2}", u.Containers, s.Storage, powerNote), color);
+                    return (UiText.F("Container {0}/{1}{2}", u.Containers, s.Storage, powerNote) + "   ·   " + OreLeftText(u), color);
                 case StructureRole.Refinery:
-                    return (u.Containers > 0 ? UiText.P("Verarbeitet – {0} Container{1}", "Verarbeitet – {0} Container{1}", u.Containers, u.Containers, powerNote) : UiText.F("Wartet auf Container{0}", powerNote), u.Containers > 0 ? color : HudStyle.TextDim);
+                    return (RefineryText(u) + powerNote, u.Containers > 0 ? color : HudStyle.TextDim);
                 case StructureRole.MiningRefinery:
-                    return (UiText.F("Fördert Erz{0}", powerNote), color);
+                    return (UiText.F("Fördert Erz{0}", powerNote) + "   ·   " + OreLeftText(u), color);
                 case StructureRole.PowerPlant:
-                    return (UiText.F("Energie +{0}   ·   Netz {1} / {2}", s.PowerProduced, player.PowerProduced, player.PowerNeeded), HudStyle.Power);
+                    return PlantStatus(u, s);
+                case StructureRole.Teleporter:
+                    return TeleportStatus(u); // HudSelectionPanel.Stealth.cs
                 default:
-                    return (lowPower ? Menu.MenuText.T("translateBuildingNoPower", "Keine Energie") : UiText.L("Bereit"), lowPower ? HudStyle.Warn : HudStyle.TextDim);
+                    return SuperStatus(u, s) ?? AddOnStatus(u, s) ?? // HudSelectionPanel.SuperWeapons.cs, .Economy.cs
+                           (lowPower ? PowerNote(u).Trim(' ', '·') : UiText.L("Bereit") + NetworkNote(u), lowPower ? HudStyle.Warn : HudStyle.TextDim);
             }
         }
 
@@ -361,6 +406,9 @@ public partial class HudSelectionPanel : PanelContainer
             return (UiText.F("{0} – Reparatur nötig", DisabledText), DisabledColor);
         if (u.IsDisabled)
             return (UiText.F("{0} – {1:0.0} s", DisabledText, u.DisabledTicks / (float)SimWorld.TicksPerSecond), DisabledColor);
+        // Jammed by an enemy screamer, hidden by a shadow generator (HudSelectionPanel.Stealth.cs).
+        if (StealthStatus(u) is { } stealth)
+            return stealth;
 
         if (u.Stats.Harvest != null && u.AutoHarvest && u.Order is UnitOrder.Harvest or UnitOrder.Idle)
         {

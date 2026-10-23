@@ -14,12 +14,16 @@ namespace Earth2150.World;
 /// Runs the original mission script of a loaded level (campaign missions, tutorials, base worlds): ticks the
 /// <see cref="MissionRuntime"/> right after every simulation step and feeds the <see cref="MissionPanel"/> and the
 /// camera. Created by <see cref="Attach"/>; inert levels (skirmish without a game type) get no bridge.
+/// <para>Skirmish and multiplayer: the setup's game type (<see cref="SkirmishSettings.GameType"/>, Scripts\Gametypes) with
+/// its options. It decides the game per player (the simulation's PlayerWon/PlayerDefeated, shown by GameOverOverlay) and
+/// runs on for everyone; there is no mission end, banner or debriefing of the bridge.</para>
 /// <para>Campaign flow: a level started from the campaign page (<see cref="CampaignSession.ContextFor"/>) gets the
 /// campaign's difficulty and base-world scripts, and campaign missions get the carried research, permissions, script
 /// data and evacuation money (<see cref="CampaignCarryOver"/>). When the mission ends, a won campaign mission is
 /// committed to the campaign at once, and a <see cref="DebriefingScreen"/> follows the result banner. Direct starts
 /// (<c>--level=!NNN</c>) keep the banner only. Mission videos (ShowVideo) play when converted.</para>
-/// <para>Artefacts (<see cref="ArtefactPresenter"/>) and the home-base stand-in's deliveries are presented here too.</para>
+/// <para>The home-base stand-in's deliveries and the local player's mission artefacts ("Artefakt gefunden.") are
+/// presented here too; the artefacts themselves are the simulation's (<see cref="ArtefactPresenter"/>).</para>
 /// <para>Debug: <c>--mission-end=won|lost[@SECONDS]</c> ends the mission after SECONDS of mission time (default 1), as a
 /// forced script end (a forced win unlocks the mission's registered next missions); it also shows the debriefing on
 /// direct starts.</para>
@@ -36,9 +40,11 @@ public partial class MissionBridge : Node
     private MissionStatistics? _statistics;
     private (bool Won, int Tick)? _forcedEnd;
     private bool _debriefingShown;
-    private ArtefactPresenter? _artefacts;
 
     public MissionRuntime Runtime { get; private set; } = null!;
+
+    /// <summary>The script is a skirmish or multiplayer game type (not a campaign mission).</summary>
+    public bool IsGameType => Runtime.IsGameType;
 
     /// <summary>
     /// The bridge of a world that runs in the background of another (a campaign's home base, see
@@ -71,9 +77,12 @@ public partial class MissionBridge : Node
     /// <paramref name="localPlayer"/> overrides <see cref="LoadedLevel.LocalPlayer"/> (Main's --player).
     /// </summary>
     public static MissionBridge? Attach(Node host, LoadedLevel level, RtsCamera camera, CanvasLayer hudLayer, int? localPlayer = null,
-        int difficulty = 1, string? gameType = null, string? campaign = null)
+        int difficulty = 1, string? gameType = null, string? campaign = null, SkirmishSettings? skirmish = null)
     {
         var local = localPlayer ?? level.LocalPlayer;
+        // Skirmish and multiplayer: the setup's game type with its options, players, races and names.
+        gameType ??= skirmish?.GameType;
+        var active = gameType != null ? skirmish?.ActiveSlots.ToList() : null;
         // Started from the campaign page: the campaign's difficulty, base-world scripts and carried state.
         var context = CampaignSession.ContextFor(GameLaunch.Current, level.Id);
         // The campaign's home base between missions runs the campaign's base script with its carried state
@@ -102,6 +111,10 @@ public partial class MissionBridge : Node
             GameType = gameType,
             Campaign = campaign,
             Log = message => GD.Print(message),
+            GameTypeOptions = gameType != null ? skirmish?.GameOptions : null,
+            Players = active?.Select(s => s.Player).ToList(),
+            PlayerRaces = active?.ToDictionary(s => s.Player, s => (int)s.Faction),
+            PlayerNames = active?.Where(s => s.Name != null).ToDictionary(s => s.Player, s => s.Name!),
             CarryOver = context?.Mission?.CarryOver,
             // The home base runs alongside as a second world (Campaigns.CampaignWorlds): units come by transporter, no stand-in.
             HomeBaseDelivery = !Campaigns.CampaignWorlds.WillRun(GameLaunch.Current, level.Id),
@@ -118,10 +131,13 @@ public partial class MissionBridge : Node
             Name = "Mission", Runtime = runtime, _view = view, _camera = camera, _panel = panel, _campaign = context,
             _statistics = new MissionStatistics(level.World, runtime.LocalPlayer), _forcedEnd = ForcedEndArgument(),
         };
-        // The script decides the end of a mission: the skirmish victory banner stays away.
-        if (hudLayer.GetNodeOrNull<GameOverOverlay>("GameOver") is { } gameOver)
+        // The script decides the end of a mission: the skirmish victory banner stays away. A game type's Victory and
+        // Defeat are the simulation's own results, which the banner shows.
+        if (!runtime.IsGameType && hudLayer.GetNodeOrNull<GameOverOverlay>("GameOver") is { } gameOver)
             gameOver.Suppressed = true;
         host.AddChild(bridge);
+        if (runtime.GameType is { } type)
+            GD.Print($"Game type {type.Name} for {level.Id}: options [{string.Join(", ", type.Normalize(skirmish?.GameOptions))}], players {string.Join(",", active?.Select(s => s.Player) ?? [])}.");
         if (context != null)
             GD.Print($"Mission {level.Id}: {(context.IsCampaignMission ? $"campaign mission {context.Mission!.Mission.Number} of {context.CampaignName}" : $"free play ({context.CampaignName})")}, difficulty {difficulty}.");
         GD.Print($"Mission script {runtime.Script!.Name} started for {level.Id} (local player {runtime.LocalPlayer}).");
@@ -159,8 +175,17 @@ public partial class MissionBridge : Node
         _panel.EndMissionPressed = Runtime.PressEndMission;
         if (!Background)
             _panel.EndMissionQuestion = EndMissionQuestion;
-        _artefacts = new ArtefactPresenter { Name = "Artefacts", View = _view };
-        _view.AddChild(_artefacts);
+        // The world's artefacts (Main adds the presenter to the game's view; a campaign's base view gets it here).
+        if (_view.GetNodeOrNull("Artefacts") == null)
+            _view.AddChild(new ArtefactPresenter { Name = "Artefacts", View = _view, Player = Runtime.LocalPlayer });
+        if (_view.GetNodeOrNull("Mines") == null)
+            _view.AddChild(new MinePresenter { Name = "Mines", View = _view, Player = Runtime.LocalPlayer }); // SimWorld.Mines
+        if (_view.GetNodeOrNull("Stealth") == null)
+        {
+            var stealth = new StealthPresenter { Name = "Stealth", Player = Runtime.LocalPlayer }; // SimWorld.Stealth, SimWorld.Teleport
+            _view.AddChild(stealth);
+            stealth.Attach(_view);
+        }
         // Units flown in from the home base (stand-in; delivered before the script's first tick).
         if (Runtime.Delivered.Count > 0)
             _panel.AddMessage(ConsoleLine(Runtime.Hero != 0
@@ -346,14 +371,10 @@ public partial class MissionBridge : Node
 
         switch (request.Kind)
         {
-            case "CreateArtefact" when request.Args.Count >= 3:
-                _artefacts?.Add(new MissionArtefact(request.Text ?? "", request.Args[0], request.Args[1], request.Args[2],
-                    request.Args.Count > 3 ? request.Args[3] : 0, request.Args.Count > 4 ? request.Args[4] : -1,
-                    request.Args.Count > 5 ? request.Args[5] : 0));
-                return;
-            case "ArtefactTaken" when request.Args.Count >= 3:
-                _artefacts?.Take(request.Args[0], request.Args[1], request.Args[2]);
-                if (request.Args.Count > 3 && request.Args[3] == Runtime.LocalPlayer)
+            case "CreateArtefact":
+                return; // shown by the ArtefactPresenter from the simulation's artefacts
+            case "ArtefactTaken" when request.Args.Count >= 4:
+                if (request.Args[3] == Runtime.LocalPlayer)
                     _panel.AddMessage(ConsoleLine(UiText.L("Artefakt gefunden.")));
                 return;
             case "HeroReturnHint":

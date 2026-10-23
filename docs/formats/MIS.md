@@ -140,7 +140,9 @@ bridge N2BRIDGE4 131, 64, 64, 3541, -1
   * buildings: a banner (`EDBANNERB`).
 * Common prefixes:
   * `PA_TREE*` / `PA_STONE*`: passive scenery (33 k records);
-  * `NEA*`: pick-up artifacts (ammo, energy, max HP, money, shield, show map);
+  * `NEA*`: pick-up artifacts (ammo, energy, max HP, money, shield, show map; 674 records in 14 campaign levels and
+    `_Skirmish1`; their `player` field is 0 like other neutral objects). The remake places them in the simulation without a player; their
+    rules and pickup are in [ECO.md](ECO.md#artefacts);
   * `NEB*`: neutral buildings and ruins (walls, city, pyramids);
   * `NEX*`: wrecks and trash;
   * `ED*` / `UCS*` / `LC*`, with `…B…` for buildings, `…U…` for units and `…W…` for weapons.

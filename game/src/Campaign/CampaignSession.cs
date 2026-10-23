@@ -205,7 +205,7 @@ public static class CampaignSession
             Faction = faction, LevelId = level, CampaignName = state.Campaign, LocalPlayer = state.LocalPlayer, Difficulty = state.Difficulty,
             Runtime = runtime, IsBasePhase = true, VideosBefore = videos, AfterMission = afterMission,
         };
-        context.Launch = launch ?? new GameLaunch(level, LocalPlayer: state.LocalPlayer);
+        context.Launch = launch ?? new GameLaunch(level, LocalPlayer: state.LocalPlayer) { OriginalUnitLimit = GameSettings.OriginalUnitLimit };
         return context;
     }
 
@@ -230,7 +230,7 @@ public static class CampaignSession
             Faction = faction, LevelId = mission.Mission.Level, CampaignName = runtime.State.Campaign, LocalPlayer = runtime.State.LocalPlayer,
             Difficulty = runtime.State.Difficulty, Runtime = runtime, Mission = mission, VideosBefore = videos,
         };
-        context.Launch = new GameLaunch(context.LevelId, LocalPlayer: context.LocalPlayer);
+        context.Launch = new GameLaunch(context.LevelId, LocalPlayer: context.LocalPlayer) { OriginalUnitLimit = GameSettings.OriginalUnitLimit };
         Active = context;
         GD.Print($"Campaign {context.CampaignName}: starting mission {missionNumber} ({context.LevelId}), attempt {mission.Mission.Attempts}" +
                  (videos.Count > 0 ? $", videos {string.Join(", ", videos)}" : ""));
@@ -250,7 +250,7 @@ public static class CampaignSession
         {
             Faction = faction, LevelId = levelId, CampaignName = CampaignName(faction), LocalPlayer = localPlayer, Difficulty = difficulty,
         };
-        context.Launch = new GameLaunch(levelId, LocalPlayer: localPlayer);
+        context.Launch = new GameLaunch(levelId, LocalPlayer: localPlayer) { OriginalUnitLimit = GameSettings.OriginalUnitLimit };
         Active = context;
         return context;
     }

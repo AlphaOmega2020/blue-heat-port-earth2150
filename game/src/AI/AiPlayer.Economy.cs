@@ -45,6 +45,7 @@ public sealed partial class AiPlayer
         KeepHarvesting();
         SellDrySites();
         SellWhenBroke();
+        KeepPowered(); // buildings no power network reaches (AiPlayer.Power.cs)
         PlanBuildings();
         AssistConstruction();
     }
@@ -240,15 +241,23 @@ public sealed partial class AiPlayer
         }
     }
 
-    /// <summary>Power balance including buildings under construction.</summary>
+    /// <summary>
+    /// Power balance including buildings under construction and add-ons just ordered (add-ons count only on their plant,
+    /// Simulation.SimWorld.AddOns).
+    /// </summary>
     private (int Produced, int Needed) ProjectedPower()
     {
         int produced = 0, needed = 0;
         foreach (var s in _structures)
         {
-            produced += s.Stats.Structure!.PowerProduced;
-            needed += s.Stats.Structure.PowerNeeded;
+            var structure = s.Stats.Structure!;
+            if (!structure.IsAddOn || (s.AddOnOf != 0 && World.Find(s.AddOnOf) is { IsAlive: true }))
+                produced += structure.PowerProduced;
+            needed += structure.PowerNeeded;
         }
+
+        foreach (var (_, power, _) in _pendingAddOns)
+            produced += power;
 
         foreach (var p in _pending)
         {
@@ -269,7 +278,7 @@ public sealed partial class AiPlayer
         var options = Catalog.OfKind(kind).Where(o => Meets(o.Stats) && BuildingPermitted(o.Name));
         return kind switch
         {
-            AiBuildingKind.Power => options.OrderByDescending(o => (double)o.PowerProduced / Math.Max(o.Cost, 1)).ThenBy(o => o.Cost).FirstOrDefault(),
+            AiBuildingKind.Power => options.OrderByDescending(o => (double)o.FullPower / Math.Max(o.FullCost, 1)).ThenBy(o => o.Cost).FirstOrDefault(),
             AiBuildingKind.Refinery => options.OrderBy(o => o.BuildingType == "Refinery" ? 0 : 1).ThenBy(o => o.Cost).FirstOrDefault(),
             AiBuildingKind.Tower => options.OrderByDescending(o => FactionCatalog.Dps(o.Stats) * o.Stats.MaxHp / FactionCatalog.CostWeight(Math.Max(o.Cost, 1))).FirstOrDefault(),
             _ => options.OrderBy(o => o.Cost).FirstOrDefault(),
@@ -289,9 +298,96 @@ public sealed partial class AiPlayer
 
     private BuildResult BuildPower()
     {
+        // A free slot on a plant first: a solar cell (100 CR for 100) or a reactor (500 CR for 200) is cheaper power than
+        // a new plant, and an LC solar power plant gives none without cells.
+        if (AddPowerAddOn() is { } added)
+            return added;
         if (Option(AiBuildingKind.Power) is not { } option)
             return BuildResult.Skipped;
+        // Where it joins the base's power network (AiPlayer.Power.cs), else near home as before.
+        var (x, y, filter) = PlantSite();
+        if (filter != null && TryBuild(option, (x, y), 12, cellFilter: filter))
+            return BuildResult.Built;
         return Result(TryBuild(option, HomeOffset(-4), 16), option);
+    }
+
+    /// <summary>Add-ons ordered and not seen yet: (master id, power, tick ordered).</summary>
+    private readonly List<(int Master, int Power, int Tick)> _pendingAddOns = [];
+
+    /// <summary>
+    /// Orders the next power add-on (solar cell, reactor) for a finished plant with room, one at a time per plant, on the
+    /// free site touching the plant or its add-ons nearest to home. Null when no plant has room or no site fits.
+    /// </summary>
+    private BuildResult? AddPowerAddOn()
+    {
+        _pendingAddOns.RemoveAll(p => World.Tick > p.Tick + 3); // applied (the add-on shows as a site) or rejected
+        if (!CanBuildPower || _commandsLeft <= 0)
+            return null;
+        foreach (var plant in _structures.Where(s => !s.UnderConstruction && s.Stats.Structure is { AddOn: not null } && World.AddOnRoom(s) > 0).OrderBy(s => s.Id))
+        {
+            var type = plant.Stats.Structure!.AddOn!;
+            var blueprint = Earth2150.World.RulesAdapter.BuildingBlueprint(type, []);
+            var stats = Catalog.Stats(blueprint);
+            if (stats.Structure is not { PowerProduced: > 0 } addOn || World.AddOnsOf(plant).Any(a => a.UnderConstruction) ||
+                _pendingAddOns.Any(p => p.Master == plant.Id))
+                continue;
+            if (_money < stats.Cost)
+            {
+                _reserve = Math.Max(_reserve, stats.Cost);
+                _criticalReserve = true;
+                return BuildResult.NoMoney;
+            }
+
+            if (AddOnSite(plant, blueprint, stats) is not { } site)
+                continue;
+            if (!Order(new AddOnCommand(Player, plant.Id, site.X, site.Y, Catalog.SimHeading(BuildingHeading), site.Cells)))
+                return null;
+            _pendingAddOns.Add((plant.Id, addOn.PowerProduced, World.Tick));
+            foreach (var c in site.Cells)
+                _reserved.Add(c);
+            _money -= stats.Cost;
+            Counters.BuildingsPlaced++;
+            Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s adds {type} to {plant.TypeId.Split('#')[0].Trim()} at ({site.X},{site.Y}), {_money} cr left");
+            return BuildResult.Built;
+        }
+
+        return null;
+    }
+
+    /// <summary>The free add-on site of <paramref name="plant"/> nearest to home (rings around the plant, the simulation's rule).</summary>
+    private (int X, int Y, IReadOnlyList<(int X, int Y)> Cells)? AddOnSite(Unit plant, string blueprint, UnitStats stats)
+    {
+        var (px, py) = plant.Position.Cell;
+        var heading = Catalog.SimHeading(BuildingHeading);
+        (int X, int Y, IReadOnlyList<(int X, int Y)> Cells)? best = null;
+        var bestDistance = long.MaxValue;
+        for (var r = 1; r <= 7; r++)
+        {
+            for (var dy = -r; dy <= r; dy++)
+            {
+                for (var dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r)
+                        continue;
+                    int x = px + dx, y = py + dy;
+                    var cells = Catalog.Footprint(blueprint, x, y, BuildingHeading);
+                    if (cells.Any(c => _reserved.Contains(c) || _unitCells.Contains(c) || World.Resources[c.X, c.Y] > 0) ||
+                        World.AddOnSiteProblem(plant, stats, cells, heading, (x, y)) != null)
+                        continue;
+                    var distance = AiMap.DistanceSquared((x, y), _home);
+                    if (distance < bestDistance)
+                    {
+                        best = (x, y, cells);
+                        bestDistance = distance;
+                    }
+                }
+            }
+
+            if (best != null)
+                return best;
+        }
+
+        return null;
     }
 
     private BuildResult BuildNearHome(AiBuildingKind kind)
@@ -454,8 +550,8 @@ public sealed partial class AiPlayer
                     return ore < 300 ? double.MinValue / 2 : ore - 40 * AiMap.Distance((x, y), _home) / 10.0;
                 }))
                 return BuildResult.Built;
-            if (_commandsLeft <= 0 || (!Catalog.SelfAssembling && !IdleBuilders().Any()))
-                return BuildResult.Skipped;
+            if (_commandsLeft <= 0 || (!Catalog.SelfAssembling && !IdleBuilders().Any()) || _powerBlockedTick == World.Tick)
+                return BuildResult.Skipped; // (waiting for power to reach the field, AiPlayer.Power.cs)
             // No room left on this field (or it is mined out around every free spot): look elsewhere for a while.
             _clusterCooldown[cluster.Id] = World.Tick + 90 * SimWorld.TicksPerSecond;
         }

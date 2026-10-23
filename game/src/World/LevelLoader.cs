@@ -59,9 +59,20 @@ public static class LevelLoader
         var mission = MisFile.Load(fs, id);
         var terrain = LevelTerrain.Build(land, Formats.Lnd.TileSet.Load(fs, land.TileSet));
         var nav = BuildNavGrid(terrain);
-        var world = new SimWorld(nav, seed, BuildResources(land, terrain))
+        // The setup's game type (Mission.GameType): its RemoveUnits and RemoveResources answers drop the level's player
+        // units and buildings and its ore while loading, as the original's loader does (Earth2150.exe 0x640706, 0x46A3A0).
+        var removals = skirmish?.GameType is { } gameTypeName && Earth2150.Mission.GameTypeCatalog.Find(fs, gameTypeName) is { } gameType
+            ? gameType.Removals(skirmish.GameOptions)
+            : (RemoveUnits: false, RemoveResources: false);
+        var world = new SimWorld(nav, seed, removals.RemoveResources ? new ResourceField(terrain.CellsX, terrain.CellsY) : BuildResources(land, terrain))
         {
             StatsResolver = RulesAdapter.ForBlueprint,
+            // Upgrade lines, prices, hard points and copulas for refitting (SimWorld.Refit).
+            PartResolver = RulesAdapter.PartOf,
+            // Artefacts (NEAAMMO, NEAMAXHP, ...) with their rules' effects and respawn time (SimWorld.Artefacts).
+            ArtefactResolver = type => Earth2150.Mission.ArtefactRules.Of(GameAssets.Rules, type),
+            // What experience levels give: the rules' EXPERIENCE_PARAM0-8 (SimWorld.Experience).
+            ExperienceTable = RulesAdapter.ExperienceTable(),
             ResearchCatalog = RulesAdapter.ResearchCatalog(skirmish: id.StartsWith("_Skirmish", StringComparison.OrdinalIgnoreCase)),
             // Heights for builders' flatten and trench orders (the nav grid above follows the same rules).
             Heights = new TerrainHeights(land.Width, land.Height, land.Heights.Select(h => (int)h).ToArray(),
@@ -71,6 +82,10 @@ public static class LevelLoader
         // (every level has one: builders can dig new tunnels below entrances they build).
         var tunnels = TunnelMap.FromLand(land);
         world.SetUnderground(BuildUndergroundNav(tunnels), tunnels.CopyCells());
+        // The weather's lightning and meteors, and the season the weather control centres need (SimWorld.Weather): the
+        // tile set (TEREN1..7, LND 0..6) is the season 0..6 (winter .. lava pits).
+        world.WeatherRules = RulesAdapter.Weather();
+        world.Season = Math.Clamp(land.TileSet, 0, 7);
         var rules = GameAssets.Rules;
         GameAssets.SetPlayerColorFrames(skirmish?.ActiveSlots.ToDictionary(s => s.Player, s => s.Color));
         foreach (var player in mission.Players.Where(p => p.Active && (skirmish == null || skirmish.Slot(p.Index)?.IsActive == true)))
@@ -91,11 +106,14 @@ public static class LevelLoader
 
         // Skirmish setup: a player's placed objects are dropped when the slot is open or plays another faction.
         bool Dropped(int owner) =>
-            skirmish != null && (skirmish.Slot(owner) is not { IsActive: true } slot || placedFaction.GetValueOrDefault(owner) != slot.Faction);
+            removals.RemoveUnits ||
+            (skirmish != null && (skirmish.Slot(owner) is not { IsActive: true } slot || placedFaction.GetValueOrDefault(owner) != slot.Faction));
 
         var placed = 0;
         var placedUnderground = 0;
         var laserPosts = new Dictionary<(int X, int Y), int>();
+        // Faction buildings by cell and layer: add-ons (solar cells, reactors, silos) attach to the building their link names.
+        var buildingsAt = new Dictionary<(int X, int Y, int Layer), int>();
         foreach (var obj in mission.Objects)
         {
             var entity = rules.Find(obj.Type);
@@ -122,10 +140,18 @@ public static class LevelLoader
                 var structure = world.SpawnStructure(blueprint, obj.Player, (obj.X, obj.Y), SimHeading(obj.Heading), stats, footprint, layer);
                 if (structure.Stats.Works == Simulation.Units.WorksKind.LaserWall)
                     laserPosts[(obj.X, obj.Y)] = structure.Id;
+                buildingsAt[(obj.X, obj.Y, layer)] = structure.Id;
                 continue;
             }
 
-            // Scenery, artifacts, wrecks and neutral buildings are presentation only for now.
+            // Artefacts are simulated (SimWorld.Artefacts: vehicles pick them up) and shown by the ArtefactPresenter.
+            if (entity is { Kind: ParEntityKind.Artifact })
+            {
+                world.PlaceArtefact(obj.Type, obj.X, obj.Y, layer);
+                continue;
+            }
+
+            // Scenery, wrecks and neutral buildings are presentation only for now.
             if (layer == SimWorld.UndergroundLayer && undergroundRoot == null)
                 continue;
             var model = obj.Addons.Count > 0 ? UnitComposer.Compose($"{obj.Type} # {string.Join(' ', obj.Addons)}") : InstantiateEntity(obj.Type, entity);
@@ -176,6 +202,28 @@ public static class LevelLoader
             }
         }
 
+        // Teleporters (UCSBTE): each names the partner its pad sends vehicles to (docs/formats/MIS.md §3.1; SimWorld.Teleport).
+        foreach (var obj in mission.Objects)
+        {
+            var layer = obj.Layer == 1 && world.HasUnderground ? SimWorld.UndergroundLayer : SimWorld.SurfaceLayer;
+            if (obj.LinkA is { } partner && buildingsAt.TryGetValue((obj.X, obj.Y, layer), out var teleporter) &&
+                world.Find(teleporter)?.Stats.Structure?.Role == Simulation.Units.StructureRole.Teleporter &&
+                buildingsAt.TryGetValue((partner.X, partner.Y, layer), out var destination))
+                world.LinkTeleporters(teleporter, destination);
+        }
+
+        // Add-ons a level places (LC solar cells, UCS reactors, ED silos, UCS plasma cannons) link to their master building
+        // (docs/formats/MIS.md §3.1): attach them, so their power counts with it (SimWorld.AddOns). Unlinked ones stay
+        // without a master, as in the original.
+        foreach (var obj in mission.Objects)
+        {
+            if (obj.LinkA is not { } master || !RulesAdapter.IsAddOnType(obj.Type))
+                continue;
+            var layer = obj.Layer == 1 && world.HasUnderground ? SimWorld.UndergroundLayer : SimWorld.SurfaceLayer;
+            if (buildingsAt.TryGetValue((obj.X, obj.Y, layer), out var addOn) && buildingsAt.TryGetValue((master.X, master.Y, layer), out var plant))
+                world.AttachAddOn(addOn, plant);
+        }
+
         foreach (var bridge in mission.Bridges)
         {
             if (InstantiateEntity(bridge.Type, rules.Find(bridge.Type)) is not { } model)
@@ -194,7 +242,9 @@ public static class LevelLoader
         {
             foreach (var slot in skirmish.ActiveSlots)
             {
-                if (placedFaction.GetValueOrDefault(slot.Player) != slot.Faction && mission.Players.FirstOrDefault(p => p.Index == slot.Player) is { } start)
+                // Not when the game type removes the level's units: its script gives each player its default unit.
+                if (!removals.RemoveUnits && placedFaction.GetValueOrDefault(slot.Player) != slot.Faction &&
+                    mission.Players.FirstOrDefault(p => p.Index == slot.Player) is { } start)
                     StartingKit.Spawn(world, slot.Player, slot.Faction, (start.StartX, start.StartY), placedHeading.GetValueOrDefault(slot.Player, 64));
                 foreach (var other in skirmish.ActiveSlots.Where(o => skirmish.AreAllied(slot.Player, o.Player)))
                     world.Scripting.SetRelation(slot.Player, other.Player, Relation.Ally);

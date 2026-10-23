@@ -165,7 +165,7 @@ public sealed partial class SimWorld
     /// </summary>
     private void BringGunsToBear(Unit unit, Unit target)
     {
-        if (unit.IsMoving || unit.IsDisabled || unit.Weapons.Count == 0 || !InRange(unit, target, unit.Stats.MaxRange))
+        if (unit.IsMoving || unit.IsDisabled || unit.Weapons.Count == 0 || !InRange(unit, target, MaxRangeOf(unit)))
             return;
         var toTarget = target.Position - unit.Position;
         var absolute = BinaryAngle.Atan2(toTarget.Y, toTarget.X);
@@ -224,7 +224,7 @@ public sealed partial class SimWorld
             return true;
         var regions = PathfinderFor(unit.Layer).RegionMap(movement);
         int width = Nav.Width, height = Nav.Height;
-        var range = unit.Stats.MaxRange;
+        var range = MaxRangeOf(unit);
         var rangeSquared = range * range;
         var reach = range.FloorToInt() + 1;
         var (tx, ty) = target.Position.Cell;

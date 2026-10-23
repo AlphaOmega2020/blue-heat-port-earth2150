@@ -51,6 +51,9 @@ public sealed class ScriptingState
             _relations[(from, to)] = relation;
     }
 
+    /// <summary>Forgets every relation set (a world snapshot's diplomacy replaces them; SimWorld.Diplomacy).</summary>
+    internal void ClearRelations() => _relations.Clear();
+
     /// <summary>Explicitly set relations, ordered (for UI, AI and save games).</summary>
     public IEnumerable<(int From, int To, Relation Relation)> Relations =>
         _relations.OrderBy(kv => kv.Key.From).ThenBy(kv => kv.Key.To).Select(kv => (kv.Key.From, kv.Key.To, kv.Value));
@@ -71,11 +74,20 @@ public sealed class PlayerScriptState(int player)
     public string? Name { get; set; }
     /// <summary>Whether the player appears in end-of-mission statistics (EnableStatistics).</summary>
     public bool Statistics { get; set; } = true;
+    /// <summary>The engine's limit before a script sets one (Earth2150.exe 0x46BBF6: enabled, 150,000 CR).</summary>
+    public const int DefaultMilitaryUnitsLimit = 150_000;
+
+    /// <summary>Whether the military unit limit applies (EnableMilitaryUnitsLimit; see SimWorld.UnitLimit).</summary>
     public bool MilitaryUnitsLimitEnabled { get; set; } = true;
-    /// <summary>Military unit cap (SetMilitaryUnitsLimit); 0 = no cap set.</summary>
-    public int MilitaryUnitsLimit { get; set; }
+    /// <summary>
+    /// Military unit limit in credits (SetMilitaryUnitsLimit): what the player's military units may be worth together
+    /// (SimWorld.UnitLimit; only with SimWorld.OriginalUnitLimit).
+    /// </summary>
+    public int MilitaryUnitsLimit { get; set; } = DefaultMilitaryUnitsLimit;
     public bool SendingToBaseEnabled { get; set; } = true;
+    /// <summary>Whether the player may give its allies units (SetAllowGiveUnits, player+0x224; Arena turns it off). See SimWorld.Diplomacy.</summary>
     public bool AllowGiveUnits { get; set; } = true;
+    /// <summary>Whether the player may give its allies credits (SetAllowGiveMoney, player+0x228; MoneyMoneyMoney turns it off).</summary>
     public bool AllowGiveMoney { get; set; } = true;
     public PlayerOutcome Outcome { get; set; }
     /// <summary>Configuration of the built-in computer player for this slot.</summary>

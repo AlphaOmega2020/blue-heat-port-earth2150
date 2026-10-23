@@ -437,8 +437,12 @@ with `Graph.Fog.A0..C5`, `Graph.SunLightAngle`, `Graph.Lights`, `Graph.Tunnels.A
 `world.AddWind` / `weather.add{rain,snow,storm,rainstorm,meteorrain,wind}` / `weather.removecloud`. Their default
 values live in code and were not recovered.
 
-The remake presents all of these (`game/src/Environment`, `EnvironmentController.OnMissionRequest`). Weather is
-local as in the original: a front fades out over 24 cells beyond its range, measured at the camera focus.
+The weather natives play in the simulation since 2026-10-22 (`SimWorld.Weather`, see
+[PAR.md](PAR.md#super-weapons-and-weather-read-2026-10-22)): `Rain`, `Snow`, `Storm`, `Wind`, `MeteorRain`, `Meteor` and
+`Lighting` create the same fronts and strikes as the LC weather control centre (clouds that dim solar cells, snow that
+takes a sight level, lightning and meteors that hit), deterministic and saved. The presentation follows the simulation's
+fronts (`EnvironmentController.SimWeather`, `game/src/Environment`); weather is local as in the original: a front fades
+out over 24 cells beyond its range, measured at the camera focus.
 
 ## Native API
 
@@ -740,8 +744,10 @@ Full campaigns win over tutorials, and tutorials over demos (`CampaignED-Demo` r
 worlds, and only the campaign's home base has goals. `Registrations` lists all of them (92 scripts on 82 levels).
 
 Unregistered `!NNN` levels fall back to `\Missions\MissionNNN.eco` if one exists. `!225` and `!246` have no script.
-Skirmish levels get a script only when `MissionContext.GameType` names one in `Scripts\Gametypes\single\`. Their
-computer players run their `AIPlayers` script on their own ([Computer-player scripts](#computer-player-scripts-aiplayerseco)).
+Skirmish levels get a script only when `MissionContext.GameType` names a game type: `Single\HarvestAndKill` from
+`Scripts\Gametypes\Single\` in a single-player skirmish, `Arena` from `Scripts\Gametypes\` in multiplayer (see
+[Game types](#game-types-skirmish-and-multiplayer)). Their computer players run their `AIPlayers` script on their own
+([Computer-player scripts](#computer-player-scripts-aiplayerseco)).
 `MissionContext.ScriptPath` overrides everything.
 
 ### API
@@ -780,8 +786,8 @@ int/string arguments. The speaker is taken from the briefing's "From:" line.
    * `CreditsEarned` adds to the player's "money sent to base".
 3. Fly the LC hero home if he waits at a landing zone while "hero back to base" is open (stand-in, see
    [Mission playability](#mission-playability)).
-4. Raise `Artefact(number, player)` for a unit of the artefact's player (the local player when it has none) standing on
-   an artefact cell on its layer.
+4. (Within the step's events) a vehicle on a mission artefact (`SimWorld.Artefacts`, checked every 11 ticks) raises
+   `Artefact(number, player)`; a true result takes the artefact (see [Artefacts](#artefacts)).
 5. Raise the timers: `TimerN` fires at `setTime + k·interval`.
 6. Raise queued custom events.
 7. Run the scheduler (`ScriptInstance.Tick`). A `ScriptFaultException` is recorded in `Faults` and stops the script;
@@ -791,7 +797,8 @@ int/string arguments. The speaker is taken from the briefing's "From:" line.
 9. Raise `GoalsChanged` if any goal changed, then advance `MissionTime`.
 
 Before the first tick, `Create` applies the campaign bootstrap, the carry-over, the per-level set-up fixes and the
-home-base delivery, in that order.
+home-base delivery, in that order. A game type instead runs its `Initialize` command, `Combo1..6` with the setup's
+choices and the `RemoveUnits`/`RemoveResources` events (and step 1 does not run `Initialize` again).
 
 ### Handles and sim access
 
@@ -824,9 +831,10 @@ A level started without its campaign (e.g. `--level=!111`) gets two things the c
 ### Native coverage
 
 * **Host support table:** 181 names, in three kinds:
-  * 101 implemented (they change the sim or the mission state; `LoadScript` runs the computer-player script);
+  * 104 implemented (they change the sim or the mission state; `LoadScript` runs the computer-player script; since
+    2026-10-22 also the game types' `ResourcesPerContainer`, `SetTimeDivider` and `SetPriceDivider`);
   * 26 presentation-only (they only emit an event);
-  * 54 recorded (stored as values or AI directives).
+  * 51 recorded (stored as values or AI directives).
 * **Shipped mission-class scripts** (103 files, including demos and game types): they use 105 distinct
   non-helper natives at 8,397 call sites, plus 2,256 helper sites that the VM handles itself. None of these natives is
   missing from the host.
@@ -846,7 +854,7 @@ surface.
 | `CommandEscort/Enter(unit)` | the target's layer |
 | `CreateUnit(x, y, z, …)`, `CreateDefaultUnit(x, y, z)` | spawn layer |
 | `ShowArea/HideArea(mask, x, y, z, range)`, `KillArea/DamageArea(mask, x, y, z, range)` | the layer's vision, or the units on it |
-| `CreateArtefact(type, x, y, z, …)` | the artefact is picked up only by units on its layer |
+| `CreateArtefact(type, x, y, z, …)` | the artefact is picked up only by vehicles on its layer |
 | `unit.GetLocationZ()`, `GetEntranceZ(unit)`, `GetPointZ(marker)` | return the layer |
 | `LookAt(x, y, z, alpha, view, tunnel, …)`, `DelayedLookAt(…)` | **`tunnel`** picks the view layer; `z` is not a layer but the camera distance (6, 8 or 10 in every call), `alpha` the camera yaw (0 or 128) |
 
@@ -880,8 +888,9 @@ The game switches its view (`LayerView.RequestLayer`) when a script's camera ask
 * **Unit transfer re-creates the unit:** `GiveAllUnitsTo` and `ChangePlayer` give it a new id, because
   `Unit.Owner` is init-only.
 * **Presented by the game** (`game/src/World/MissionBridge.cs`): mission videos (`ShowVideo`, over the paused game
-  when converted, skipped otherwise), artefacts (`ArtefactPresenter`) and weather (`Rain`, `Snow`, `Storm`, `Wind`,
-  `Lighting`, by the environment controller). `Meteor`/`MeteorRain` are not presented; no campaign mission calls them.
+  when converted, skipped otherwise), artefacts (`ArtefactPresenter`, from the simulation's) and weather (`Rain`, `Snow`, `Storm`, `Wind`,
+  `MeteorRain`, `Meteor`, `Lighting`: simulation fronts and strikes since 2026-10-22, shown by the environment controller and
+  `SuperWeaponPresenter`; no campaign mission calls the last four).
 * **Fog of war:** `ShowArea(iFFMask, x, y, z, range)` reveals the area to the players in the mask (bit per player) for
   10 seconds (`SimWorld.ShowAreaTicks`; scripts that track something repeat the call, e.g. `!264` every 5 seconds),
   with `range` in sight levels of 4 cells like the rules' `SightRange` (see [PAR.md](PAR.md#sight-fog-of-war)).
@@ -899,14 +908,14 @@ money sent to base, diplomacy, research and building permissions, which all work
 
 | Feature | Missions | State |
 |---|---|---|
-| Artefacts (`CreateArtefact`, event `Artefact(number, player)`) | UCS 124, 132, 141, 143; ED 211, 212, 214, 222, 231, 233, 235, 243 | The runtime raises the event when a unit enters the cell on the artefact's layer. **New:** shown with the rules' mesh (`NEASPECIAL1` → `NEALOC`, `NEASPECIAL2` → `NEAALIEN1`), turning, bobbing and glowing on its layer, appearing once seen and flashing away when taken (`ArtefactPresenter`). Artefacts without a player (the 6-argument form, every campaign call) are picked up by the local player only: the scripts ignore anyone else, so a computer unit walking over one would lose the goal for good. 12 of the 17 calls lie underground (z = 1); every such map has a tunnel entrance or gives the player a builder with an entrance it may build (checked by a test) |
+| Artefacts (`CreateArtefact`, event `Artefact(number, player)`) | UCS 124, 132, 141, 143; ED 211, 212, 214, 222, 231, 233, 235, 243 | The simulation checks every 11 ticks for a vehicle on the artefact's cell and layer, any player's; the runtime raises the event and a true result takes the artefact, as in the original ([Artefacts](#artefacts)). The scripts check the player and return false for anyone else, so a computer unit walking over one leaves it lying (2026-10-22; before, only the local player's units could take them). Shown with the rules' mesh (`NEASPECIAL1` → `NEALOC`, `NEASPECIAL2` → `NEAALIEN1`), turning, bobbing and glowing on its layer, appearing once seen and flashing away when taken (`ArtefactPresenter`). 12 of the 17 calls lie underground (z = 1); every such map has a tunnel entrance or gives the player a builder with an entrance it may build (checked by a test) |
 | `ShowVideo` | UCS 121, 123, 143; ED 223, 244, 262; LC 333, 354, 361, 362 | Played over the paused game by `CutsceneSequence` when converted, skipped otherwise ("Cutscene CS212: not converted; skipped"); not replayed while a save loads |
 | The LC hero (`GetScriptUnit(0)`, `IsInWorld(GetWorldNum())`, goal `translateGoalHeroBackToBase`) | LC 312, 314, 321, 322, 331, 333, 334, 341, 352, 353, 354 | **Was blocked**: script unit 0 was null, so every goal that needs the hero failed. Now a stand-in (below) |
 | Units from the home base (the mission starts with a landing zone only) | ED 271, 272; LC 312, 314, 331, 342, 344, 353, 354; UCS 123 (a base without units) | **Was blocked**: nothing to build or fight with. Now a stand-in (below) |
 | A builder (a landing zone and units, but no builder) | UCS 121, 124, 141, 142, 143; ED 234, 235, 241, 252, 254 | UCS 141's artefact lies underground and the map has no entrance: **was blocked**, now a stand-in builder |
 | `GetAttacker` in `UnitDestroyed` | ED 253, 261 | **Was blocked**: it always returned 0, so the second goal never opened. Now implemented from the sim's attacker tracking |
 | `SetAlly` called one way only | ED 264 (the guide); LC 312, 323 (escorting LC players), 341 (Neo) | **Was blocked or broken**: the partner stayed an enemy and attacked. An alliance is now mutual |
-| Teleporters (`UCSBTE`) | UCS 113, 122, 134 ("Teleport testen") | Not simulated. The goals only ask a unit to reach the far teleporter's area, which can be reached by ground (checked on the LND passability) |
+| Teleporters (`UCSBTE`) | UCS 113, 122, 134 ("Teleport testen") | Simulated (`SimWorld.Teleport`, PAR.md "Teleporters"): the levels link each teleporter to its partner, a vehicle sent onto the home teleporter's pad comes out beside point 2, and the goals complete that way (`TeleportMissionTests`, 2026-10-22). The scripts use no teleport natives: they wait for the mech near point 2, which driving there also reaches |
 | Final evacuation money (`GetMoneySentToOrbit`) | UCS 165, 171, 172; ED 271–273; LC 363, 371, 372 | From the campaign carry-over (campaign tests); a direct start asks for 0 CR |
 
 **Stand-ins and fixes.** All are deterministic: they run before the script's first tick or on sim ticks, so saves and
@@ -927,7 +936,11 @@ replays repeat them.
   opens ("Bringen Sie den Helden zur Landezone: dort wird er zur Hauptbasis geflogen.") and confirms the flight ("Der
   Held wurde zur Basis geflogen.").
 * **`SetAlly` is mutual.** `SetEnemy` and `SetNeutral` stay directional: the scripts call them both ways and use
-  one-sided neutrality on purpose (e.g. `!312`).
+  one-sided neutrality on purpose (e.g. `!312`). In the original the three natives send the diplomacy commands a player
+  gives in the alliance window (471 `SetAlly` → 0x11F, an offer; 472 → 0x11E; 473 → 0x11D; 0x586AF0-0x586C8F), so
+  `SetAlly` towards a computer player is answered by its RejectAlliance bit and towards a human waits for an answer the
+  campaign never shows (the messages are off with two worlds). The port keeps the scripts' alliances immediate and
+  mutual (see ROADMAP.md "Diplomacy").
 * **Set-up fix for `!244`** (`MissionRuntime.Fixups.cs`). The MIS places the ion cannon prototype and its escort in
   the tunnels among 32 UCS units of player 4, which the script never addresses. With the default enmity they destroyed
   the escort in one second and the prototype within five, and the mission was lost at tick 100. Player 4 now starts
@@ -942,16 +955,16 @@ its goals headless with scripted orders; "reachable" = the goal conditions were 
 |---|---|---|---|
 | UCS 111 | find resources; send 20,000 CR | point located, money sent | OK, tested (ore field located, two missions unlocked, money goal reachable) |
 | UCS 112 | defend the base for 2 days | `Timer2` after 32,766 ticks | OK, tested (won) |
-| UCS 113 | test the tunnel teleporter; test the long-range teleporter | a unit underground and back; reach point 2 | OK (teleporters not simulated, reachable by ground) |
+| UCS 113 | test the tunnel teleporter; test the long-range teleporter | a unit underground and back; reach point 2 | OK, tested (the tunnel lift, then the mech of point 1 teleported beside point 2) |
 | UCS 114 | find resources; send 30,000 CR | money sent | OK |
 | UCS 121 | contact the mechs; destroy all ED forces | `ShowVideo CS111` | OK (+ builder) |
-| UCS 122 | test the tunnel entrance; teleport; destroy the test mech | `ChangePlayer` | OK (teleporter as in 113) |
+| UCS 122 | test the tunnel entrance; teleport; destroy the test mech | `ChangePlayer` | OK, tested up to the teleport (the given teleporters keep their link) |
 | UCS 123 | destroy all ED forces | `ShowVideo CS112`; a base without units | stand-in (home-base units) |
 | UCS 124 | find the plans in time; destroy the hackers' base | artefact | fixed (artefact shown), tested (+ builder) |
 | UCS 131 | destroy the enemy forces | | OK |
 | UCS 132 | find the prototypes; destroy the ED base | underground artefact, via the ED base's entrance | OK, reachable |
 | UCS 133 | destroy the enemy; defend three civilian factories | | OK |
-| UCS 134 | test the teleport | | OK (teleporter as in 113) |
+| UCS 134 | test the teleport | | OK, tested (there and back through the pair) |
 | UCS 141 | load the LC base computer's data | underground artefact, no entrance on the map | stand-in (the builder digs in), reachable |
 | UCS 142 | secure the meeting with the LC; protect the LC unit | `ChangePlayer` | OK (+ builder) |
 | UCS 143 | defend the LC base; destroy the ED forces; secure the power shield artefact | artefact, `ShowVideo CS110` | OK, reachable |
@@ -971,7 +984,7 @@ its goals headless with scripted orders; "reachable" = the goal conditions were 
 | ED 235 | find the UFO; four energy cells; back | underground artefacts | OK, reachable (+ builder) |
 | ED 243 | load the LC base computer's data | underground artefact, UCS entrances | OK, reachable |
 | ED 244 | escort the prototype to the landing zone | `ShowVideo CS212`; the prototype must live | fixed (set-up fix), tested (survives; video skipped) |
-| ED 251, 252, 254, 263, 265 | convoy and UCS base / enemy bases | | OK (252, 254 + builder) |
+| ED 251, 252, 254, 263, 265 | convoy and UCS base / enemy bases | | OK (252, 254 + builder); 251 tested in the game with the escort order (QA `escortmission`: goal reached after 5:50, the convoy whole) |
 | ED 253 | destroy the UCS base; the LC base | `GetAttacker` | fixed |
 | ED 261 | destroy the UCS base; all tribal units and buildings | `GetAttacker` | fixed, tested (the goal opens after a kill) |
 | ED 262 | destroy all silos and buildings | `ShowVideo CS211` | OK |
@@ -1059,8 +1072,8 @@ uses, V for the others]:
 | Bit | Flag | Bit | Flag |
 |---|---|---|---|
 | 0x10 | build mines and refineries | 0x10000 | build repair units |
-| 0x20 | build harvesters / container transporters | 0x20000 | build shadows |
-| 0x40 | keep them working | 0x40000 | build screamers |
+| 0x20 | build harvesters / container transporters | 0x20000 | build shadows (never runs in the original, see PAR.md "Stealth and detection") |
+| 0x40 | keep them working | 0x40000 | build screamers (ED: `EDUOH1 # EDSCREAMERn`) |
 | 0x80 | build supply centres | 0x80000 | super attack (mass-destruction weapon) |
 | 0x100 | build supply units | 0x100000 | AI enabled |
 | 0x200 | send supply units | 0x200000 | build ground units |
@@ -1073,6 +1086,13 @@ uses, V for the others]:
 | | | 0x20000000 | upgrade cannons |
 | | | 0x40000000 | defence towers |
 | | | 0x80000000 | reject alliance offers |
+
+RejectAlliance [V]: an offer of an alliance to a computer player is answered at once (0x576EE0): yes from another
+computer player, from a human only while 0x80000000 is off (0x580320 tests it). It starts on with every other bit and no
+shipped script clears it, so computer players turn human offers down (ROADMAP.md "Diplomacy").
+`SetAllowGiveUnits` / `SetAllowGiveMoney` (1227, 1233) [V]: player+0x224 and +0x228, on from the player's constructor
+(0x46BC79), checked on the giver of units (0x4CA671) and credits (0x4CA76B); Arena turns the units off, MoneyMoneyMoney
+the credits, both for every player in Initialize.
 
 `EnableAIFeatures2` in the same way: 0x2 towers next to heavily attacked buildings [V], 0x4 build near the start
 point, 0x8 sappers mine the area, 0x10 the AI picks its enemy itself [H], 0x20 other computer players count as neutral
@@ -1120,9 +1140,100 @@ player's versions in `units\`. They are the same work cycles, shorter: the tank 
 withdraw modes, engages the nearest enemy or its attacker (`FindClosestEnemy`, `GetAttacker`), fires at aircraft when
 its cannon can, and asks for supply when its ammunition runs low (`CannonRequiresSupply`, `GetAmmoCount`). The
 repairer refits weapons (`CallUpgrade`), the sapper lays mine fields (`AddMineArea…`), the platoon script leads
-formations. Nothing names them: the player's script list reads `Units\*.eco`, which is not recursive, so the
-`units\Ai\` folder is presumably assigned by the engine to computer players' units. The remake runs no unit scripts;
-its simulation does unit behaviour natively for everyone.
+formations. Nothing names them: the player's script list reads `Units\*.eco`, which is not recursive. The engine
+assigns the defaults by GUID: see [Combat unit scripts](#combat-unit-scripts-tank-advancedtank-aitank-helicopter). The
+remake runs no unit scripts; its simulation follows the combat scripts' rules natively (`SimWorld.Behaviour`).
+
+## Combat unit scripts (Tank, AdvancedTank, Ai\Tank, Helicopter)
+
+Read from the 2.8.7 bytecode (`Update001.wd`, decompiled with `tools/re/eco_disasm.py`) and `Earth2150.exe`; the SDK
+pages were used for the natives' meaning only. The remake implements these rules in `SimWorld.Behaviour`
+(`Units.UnitBehaviour`, tests in `BehaviourTests`).
+
+### Which script a unit runs [V]
+
+Every WD entry under `Scripts\units\` carries a GUID. `Earth2150.exe` holds two tables of ten script GUIDs at
+`0x748D48` (human players: `eaeaeaea-5021-5021-0000-0000000000NN`, NN = 00 tank … 09 platoon) and `0x748DE8` (computer
+players: `…01NN`, the `units\Ai\` scripts). `units\AdvancedTank`, `SimpleTank`, `TankHoldPos`, `TankLightsOff` and
+`CivilLightsOff` have GUIDs the executable never references: the player reaches them only with "Skript ändern"
+(`SpecialChangeUnitsScript`, Alt+S). So a human player's tank runs `units\Tank` ("Gefechtseinheit (Normal)") and a
+computer player's `units\Ai\Tank`; aircraft run `units\Helicopter` / `units\Ai\Helicopter`.
+
+| Script (name) | Settings (members) | Defaults |
+|---|---|---|
+| `units\Tank` "Gefechtseinheit (Normal)" | `SetMovementMode` (m_48): "*Feind folgen", "*Feste Position"; lights | follow enemy |
+| `units\TankHoldPos` "(Position halten)" | as Tank | hold position, withdraw locked |
+| `units\SimpleTank` "(Anfänger)" | none: never moves for enemies, fires at the nearest in range | |
+| `units\AdvancedTank` "(Profi)" | `SetAttackMode` (m_4C): "*Feuer frei!", "*Verteidigung", "*Feuerpause"; `SetMovementMode` (m_48): "*Feind folgen", "*Gebiet halten", "*Feste Position"; `UserOneParam1` (m_50): "*Nächstes Ziel", "*Schwächstes Z."; `UserOneParam2` (m_54): "*Kein Rückzug", "*RZ: Munition", "*RZ: HP 50%", "*RZ: HP 25%"; order `UserNoParam0` "Rückzug" ("Sofort zurück!") | all first values (Initialize zeroes them) |
+| `units\Ai\Tank` | none (lights hidden) | |
+| `units\Helicopter`, `Ai\Helicopter` | `SetMovementMode`: follow / hold; `SetAttackMode` (m_58): "*Dyn. Angriff", "*Stat. Angriff" | follow, static (Initialize sets 1) |
+
+Orders of the human tank scripts: Stop, Move, Attack, `AttackOnPoint` (hidden: the attack button on the ground),
+`HoldPosition` (H: Stop plus "Feste Position", `ChangedCommandValue`), Patrol, Escort, Enter, SendSupplyRequest.
+`Ai\Tank` has Stop, Move, Attack, AttackOnPoint, Enter and SendSupplyRequest only; the helicopters have no patrol or
+escort. The default key table (`0x7422B0`) binds HoldPosition H, Escort E, Record R, QuickRecord Caps Lock, Repeat Z,
+Execute X, SetLights L, ChangeUnitsScript Alt+S (DIK codes, physical keys); Patrol and Retreat have none.
+
+### Rules [V unless marked]
+
+* **Idle (S0, every 20 ticks):** the target is `FindClosestEnemyUnitOrBuilding(5)` (ground and water units in the
+  unit's sight, a building only when there is none; `7` adds aircraft for anti-aircraft weapons), else `GetAttacker()`
+  (then `ClearAttacker`). Ion cannons (`GetCannonType(0) == 12`) take the first not disabled target of the sorted
+  `BuildTargetsArray`. Artillery (`GetCannonType(0) == 7`) does nothing idle in Tank and AdvancedTank (not in Ai\Tank).
+  With a target the script stores its position (m_1C, the anchor) and chases (S4).
+* **Chase (S4):** beyond `Distance(anchor, here) > 12` (Tank, Ai\Tank; AdvancedTank only on "Gebiet halten" with `> 8`;
+  helicopters `> 18`) it drops the target and drives back (`SetCannonFireMode(-1, 1)`: the cannons fire on their own on
+  the way). `Distance` (`0x537110`) is largest + smallest / 2 of the cell differences. When the target dies it takes the
+  next one (S0's search, then the attacker); with none it drives back when `Distance > 0` (AdvancedTank only on
+  "Gebiet halten"; on "Feind folgen" it stops where it is), else idles. `func_012d` closes in, turns for a bad alpha and
+  moves aside for a bad beta or a blocked line.
+* **Feste Position (S1):** `AllowScriptWithdraw(0)`; target by `FindTarget(13, enemy, nearest, any)` (Tank) or the
+  AdvancedTank choice, then the attacker; it fires only when `IsTargetInCannonRange == inRangeGoodHit`, turns for a bad
+  alpha and otherwise drops the target. It never moves.
+* **Fire modes (AdvancedTank):** "Verteidigung" skips the search and takes only `GetAttacker()`; `OnHit` with no target
+  fires back at once (`CannonFireToTarget(-2, attacker)`), also on the move (S3). "Feuerpause" does nothing idle. Both
+  keep the cannons out of automatic mode (`OnCannonFoundTarget` returns 1). Patrol and escort search on every mode.
+* **Target choice (AdvancedTank):** "*Schwächstes Z." uses `FindTarget(13, enemy, findWeakestUnit = 2, any)` (fewest hit
+  points [H]: the SDK separates it from `findSickestUnit`, the lowest share of MaxHP); on hold position a target not in
+  reach is replaced by `FindTarget(…, nearest, …)`.
+* **Retreat (AdvancedTank):** "RZ: Munition" on `OnCannonNoAmmo`; `OnHit`: `MaxHP > 4 × HP` for both HP modes,
+  `MaxHP ≥ 2 × HP` for "RZ: HP 50%"; the order "Rückzug" too. S10: when m_34 is 0 it looks up `FindClosestEnemy()`; none:
+  stop, idle; else `CallMoveToPoint(2·here − enemy)` (as far beyond as the enemy is before it). m_34 counts state cycles
+  (mod 16) while moving and is 0 when standing, so it looks again when it stops or after 16 cycles; every hit resets it.
+  It does not head for a base or a repair unit.
+* **Computer players (Ai\Tank):** the attacker first (S0 and S4), then the closest enemy; the same 12-cell leash. With
+  `OnCannonNoAmmo` of a supply weapon, or `OnHit` with `GetAmmoCount() == 0` and a supply weapon, it flees like S10
+  (every 100 ticks when standing) until no enemy is in sight. `Attack` is refused with nothing in its supply weapons or
+  against a helicopter it cannot hit.
+* **Patrol (S7):** A = where the order was given, B = the target; `CallMoveToPoint(B)`; whenever it stands it drives to
+  the other point; enemies met are chased without a limit (`func_012d`), then it goes on.
+* **Escort (S8):** the offset `here − escorted` clamped to ±2 per axis; every cycle it drives to escorted + offset
+  unless it is there (`Distance ≤ 0`); enemies met are chased, then it returns; when the escorted unit dies it stops
+  and takes its next order.
+* **AttackOnPoint (S6, `func_003b`):** out of the first cannon's reach (or the line blocked) it drives to the point; in
+  reach it stops, turns for a bad alpha and calls `CannonFireGround(-1, x, y, z, 1)` each cycle: one shot of every
+  cannon per 20 ticks, for ever.
+* **Helicopter attack modes:** static flies into reach and hovers; dynamic (`func_0083`) flies 7 cells past the target on
+  its main axis, then low over it to the far side, and repeats (the remake: runs over the target to points 7 cells
+  past it on alternating sides [M]).
+* **Order lists:** `NextCommand(status)` ends every command (states S3, S5, S8 call it; Patrol and AttackOnPoint never
+  do, so a list stops there). The interface records orders (`translateShortcutRecord` "Befehle aufzeichnen",
+  `QuickRecord` "Schnellaufzeichnung (gedrückt halten)"), plays them back (`Execute`) and loops them
+  (`translateInterfaceOrderListRepeat` "Wiederholen"); tips.htm: R, then the points, the repeat icon, X [V: text].
+
+### In the remake (`SimWorld.Behaviour`)
+
+* `UnitScript` per unit: `Auto` (the owner's default: `Computer` for players that registered as computer players,
+  `SimWorld.SetComputerPlayer`, else `Normal`), `Normal`, `Advanced`; the settings above, carried with the unit
+  (`EntitySnapshot.Stance`) and their state in world snapshots (`EntityActivity.Script`: anchor, engagement, patrol,
+  escort, ground fire, retreat, order lists). `TankHoldPos` and `SimpleTank` are Normal on "Feste Position";
+  `TankLightsOff` is Normal (lights are presentation).
+* Orders: `HoldPositionCommand`, `PatrolCommand`, `EscortCommand`, `FireAtPointCommand`, `RetreatCommand`,
+  `SetStanceCommand`, `RecordOrdersCommand`, `ExecuteOrdersCommand`, `SetOrderRepeatCommand`, and `OrderQueue` (Now,
+  Append, Record) on Move, AttackMove, Attack and the new orders. The mission natives `CommandPatrol`,
+  `CommandHoldPosition`, `CommandEscort` and `CommandAttackOnPoint` issue them (no shipped mission script calls them).
+* Not modelled: lights, `AllowScriptWithdraw` (units holding their position are still pushed aside by others),
+  moving aside for a blocked line (`func_012d` bad beta / bad hit), platoons.
 
 ### In the remake
 
@@ -1139,6 +1250,140 @@ its simulation does unit behaviour natively for everyone.
   full, rush) and the feature bits described above; its own design stays around them (see ROADMAP.md).
 * Tests: 21 in `AiScriptTests` (which scripts skirmish uses, platoons, the attack frequency loop, feature bits, top-up and unit limit,
   Expert's research, `LoadScript` order in Mission222, the computer players' seed).
+
+## Game types (skirmish and multiplayer)
+
+The original's skirmish and multiplayer games are run by a mission-class script, the **game type**; the remake runs the
+same scripts (2026-10-22). Evidence: Earth2150.exe 2.8.7 (GOG) read with the disassembly in the RE scratch notes, the
+2.8.7 bytecode (`Update001.wd`) and the SDK sources (reference only).
+
+### Which game types there are [V]
+
+| Script | Name id (WD) | In | Combos (Combo1..6, defaults from the Initialize command in bold) | RemoveUnits / RemoveResources | Win condition (Timer0) |
+|---|---|---|---|---|---|
+| `HarvestAndKill` | `translateGameTypeHarvestAndKill` "Kill'em all!" | skirmish (`Single\`), multiplayer | start credits **20**/30/40/50 k; time limit **none**/15/30/45 min/1/1.5 h; resources 16/**8**/4/2 per container; starting units default/**builder only**; unit limit none/10/**20**/30/50 k CR; allied victory no/**yes** | starting units / false | from minute 1 (Timer1 sets the check), every 100 ticks: a player without units and buildings is defeated; the last one (allies together) wins. Time limit: everyone still in is defeated and KillArea'd |
+| `DestroyEnemyStructures` | `translateGameTypeDestroyStructures` | both | money **by mining**/2.5/5/10/20 k CR per minute; victory **all buildings**/main buildings/power plants/factories; research time **normal**/2×/4×/8× (`SetTimeDivider`); research **all**/no bombs/no mass destruction/neither; unit limit **20 k**; allied victory **yes** | true / money by the minute | every 100 ticks: a player that had buildings of the condition's types and has none left is defeated and KillArea'd (one that never had any: when it has no units); the last side wins. 25 000 start credits, `ResourcesPerContainer(2)`, money by the minute below 100 000 CR (Timer2), mining buildings and the UCS harvesters disabled when the money comes by the minute |
+| `UncleSam` | `translateGameTypeUncleSam` | both | start credits **10**/15/20/30/40/50 k; cash 1/2.5/**5**/10/15/20 k; every **1**/3/5/10/15 min; starting units default/**builder only**; unit limit **20 k**; allied victory **yes** | starting units / true | as Kill'em all (no first-minute delay); the cash every period below 100 000 CR; mining buildings disabled |
+| `EarnMoney` | `translateGameTypeEarnMoney` "MoneyMoneyMoney" | multiplayer | start credits **20**/30/40 k; credits to win **25**/40/50/75/100 k (never below the start credits: Combo1 and Combo2 adjust each other); time limit; resources **normal**; starting units **builder only**; unit limit **20 k** | starting units / false | every 100 ticks: credits to win → victory, everyone else defeated and KillArea'd; no units and buildings → defeated |
+| `CaptureTheFlag` | `translateGameTypeCaptureTheFlag` | multiplayer | as Kill'em all | starting units / false | each player's flag (`NEABANNERUCS/ED/LC`, `CreateArtefact(…, number = player, special 0, player)`) on its start point: a vehicle of a non-allied player on it (event Artefact) defeats the flag's owner and KillArea's it; Timer0 (every 300 ticks) as Kill'em all |
+| `Arena` | `translateGameTypeArena` | multiplayer | tech level **low**/medium/high; starting units 1/**2**/3; time limit | true / true | no money, no building; units by tech level and race, again when a player has none left (Timer0 every 23 ticks); a kill scores (script data 0); the last player in wins; at the time limit the best score wins, everyone else is defeated. Ten artefacts at each start point (ammunition, energy, repair, the surface map) |
+
+`Single\X` and `X` are byte-identical in 2.8.7; `Scripts.wd` (1.0) had the multiplayer ones only, with plain numbers
+as some labels. `DieHard412` and `HarvestAndKillDemo` exist as SDK sources only.
+
+### The setup and the start [V unless marked]
+
+* **Lists:** resource strings 6147 `GameTypes\%s.eco` with `*` (multiplayer) and 6148 `GameTypes\Single\%s.eco`
+  (skirmish), listed by WD name id (see [Who loads which script](#who-loads-which-script-h-read-from-earth2150exe)).
+  Which game type the original's dialog selects first was not read; the remake starts with Kill'em all [assumption].
+* **Options:** the dialog keeps one instance of the chosen script (`0xA3CEF4`). Each combo is a command slot 4..9 with
+  a button descriptor: the enum's translate ids (one per choice) and the title, plus the offset of the enum member that
+  holds the choice ([Entry-point tables](#entry-point-tables), `EcoFile.GetCommandButton`). The script's `Initialize`
+  command sets the defaults, every change runs `ComboN(value)`, and what is shown is the member read back.
+* **Start** (`0x640706`): on the same instance the game raises `RemoveUnits` (event 9), then `RemoveResources` (event
+  8), and passes both to the level start (`0x46A3A0`: game flags `+0xC4` = `0x40000000` for RemoveUnits, the low nibble
+  0 for RemoveResources, 0xF otherwise), which hands them to the level loader (`0x468060`). What the loader drops: the
+  level's player units and buildings and its ore [H, by the SDK's event descriptions and the scripts' use: a player
+  without units and buildings gets `CreateDefaultUnit`]. During the setup, RemoveUnits also switches a control per
+  start position (`0x63BE21`, `0x63F325`) [M: probably whether the map's race is fixed for the slot].
+* **New game** (`0x4645AC`, multiplayer and skirmish): `building.resourcesPerContainer` = 8,
+  `building.moneyPerContainer` = 250, `artefactRespawnDivide` = 4, the research price and time dividers = 1.
+* **Natives:** `ResourcesPerContainer` (868, `0x5912E0`) stores the value unchecked; `SetTimeDivider` (1224,
+  `0x591310`) and `SetPriceDivider` (1225, `0x5912F0`, no script calls it) store theirs when > 0. The research price
+  (`0x531EB0`: the campaign column when more than one world runs, else the skirmish one) and time (`0x531F20`: minutes
+  × 1200 ticks) are divided by them with integer division; production is not touched. The console cheats set both
+  dividers to 10 (`0x404540`, `0x404570`).
+* **Players:** `GetPlayer(n)` (`0x5907E0`) returns the mission's player of slot n, null for an empty slot.
+  `IsAlive` (`0x58E180`) is bit 0 of the player's flags (`+0x1C4`), set at the start. `Defeat` (`0x588260`) clears it;
+  `Victory` (`0x5883C0`) keeps it; both act only while it is set, show the end screen when the player is the local one
+  and report the result to EarthNet when bit 31 of `+0x1C8` is set (the scripts clear it with
+  `EnableAIFeatures2(ai2BNSendResult, false)` for allied victories). The game goes on for the others.
+
+### In the remake
+
+* `Earth2150.Mission.GameType` / `GameTypeCatalog` (`src/Earth2150.Mission/GameTypes.cs`) list the scripts, build the
+  options from the combo descriptors, compute choices by running the script's commands on a scratch instance
+  (`With`, `Normalize`) and answer RemoveUnits/RemoveResources (`Removals`). The skirmish setup and the network lobby
+  generate their rows from them (`game/src/Menu/GameTypeSetup.cs`, labels through `MenuText.T` with the port's own
+  fallbacks). The setup text carries `type=Single/HarvestAndKill;opts=0,0,1,1,2,1`, so saves, replays and the network
+  start message have it; setups without `type` (older saves, test specs) run without a game type as before.
+* `LevelLoader` applies the removals while loading (no player units, buildings or starting kits; an empty ore field);
+  `MissionRuntime.StartGameType` runs Initialize, the combos and both events on the game's instance and applies them
+  again (idempotent, for headless use).
+* `MissionContext.Players`, `PlayerRaces` and `PlayerNames` come from the setup: GetPlayer answers null for other
+  slots, GetRace and CreateDefaultUnit follow the chosen race. For game types `IsAlive` is the alive flag (a player
+  whose units are all gone stays in: Arena brings new ones); missions keep their unit check.
+* `Victory`/`Defeat` call `SimWorld.DeclareOutcome` for every player: the first decision per player counts and becomes
+  a `PlayerWon`/`PlayerDefeated` event of the next step; `SimWorld.ScriptedOutcome` stops the simulation's own
+  victory rule. The runtime is never "ended" by a game type, so every machine of a network game runs the same script
+  to the end; the local player's result is the skirmish banner (`GameOverOverlay`).
+* `ResourcesPerContainer(n)`: a container takes `40 × n / 8` of the port's ore (`SimWorld.OreTakenPerContainer`; the
+  port's ore unit is five of the original's, see ROADMAP.md, economy) and still pays 500 CR. Research uses
+  `SimWorld.ResearchCost`/`ResearchTicks` (the dividers); the HUD shows the divided values.
+* The unit limit combos (`SetMilitaryUnitsLimit`, `EnableMilitaryUnitsLimit`) set the player's limit, which binds only
+  with the option "Einheitenlimit wie im Original" (`SimWorld.OriginalUnitLimit`, default off).
+* Computer players run their `AIPlayers` scripts in game types as in a plain skirmish.
+* `GetNumberOfBuildings` leaves out walls and bridge pieces (missions too): in the original they are passive objects
+  (class `0x201`), not buildings (`0x10101`) [V for the classes, H for the native's count]. Before, a player left
+  with a few walls stayed in a Kill'em all game for good (seen in an AI-vs-AI run).
+* Tests: `tests/Earth2150.Mission.Tests/GameTypeTests.cs` (options, linked combos, removals, each game type's end on a
+  headless level), `tests/Earth2150.Simulation.Tests/GameRulesTests.cs`.
+* Not done: Arena's `CreateUnitEx(…, shieldUpdateNum)` fits no shield (the port ignores the tenth argument).
+
+## Artefacts
+
+Read from Earth2150.exe (2026-10-22) [V unless marked]:
+
+* **Rules** (PAR `Artifact`: `ArtifactMask`, `ArtifactParam`, `RespawnTime`):
+
+  | Entity | Mesh | Mask | Param | RespawnTime | Placed in levels |
+  |---|---|---|---|---|---|
+  | `NEAAMMO` | `NEAAMMO` | 0x10 external ammunition | 0 | 6000 | 346 |
+  | `NEAENERGY` | `NEAENERGY` | 0x28 shield + energy weapons | 0 | 6000 | 137 |
+  | `NEAMAXHP` | `NEAMAXHP` | 0x1 hit points | 0 | 30000 | 88 |
+  | `NEAGIVEMONEY` | `NEAMONEY` | 0x80 money | 10000 | -1 | 58 |
+  | `NEAGIVESHIELD` | `NEASHIELD` | 0x40 shield generator | 2 | -1 | 34 |
+  | `NEASHOWMAP0` / `1` | `NEAMAP` | 0x100 show map | layer 0 / 1 | -1 | 11 |
+  | `NEASPECIAL1..5`, `NEABANNERUCS/ED/LC` | `NEALOC`, `NEAALIEN1/2`, `NEATECH3/4`, banners | 0x8000 mission | 0 | -1 | (scripts) |
+
+  Levels with bonus artefacts: UCS 123, 132, 133, 141, 143; ED 214, 222, 233, 243, 244, 253; LC 322, 333, 353;
+  `_Skirmish1`; the Arena game type creates its own.
+* **When:** every passive object with a pickup checks its cell (`0x54FDB0`, the artefact's tick `0x416590` calls it): a
+  countdown byte (`+0x74`, 10 from the constructor `0x54FAF0`) runs down one per tick; at 0 it is set to 10 and, when
+  the cell's occupancy bits for the artefact's layer say something stands there, the object on the cell is looked up
+  (`0x54FEC0`) and touched (`0x416710`, vtable slot `0x51C`). So the first check is 11 ticks after the artefact
+  appeared, then every 11 ticks.
+* **Who:** the touch needs an object of the unit classes (`(class & 0x101) == 0x101`: vehicles `0x…C00101` and
+  buildings `0x10101`, not walls, bridges or scenery `0x201`), any player's: in practice a vehicle, or a building put up
+  on the cell. Aircraft in flight do not stand on the cell [M: the occupancy bits are per ground layer].
+* **What** (bits tested in this order, each returns whether it changed something; the artefact is taken only then):
+  0x1 hit points to the maximum (`0x4152F0`); 0x2 temperature, 0x4 electronics (`0x415310`, `0x415340`; no shipped
+  artefact); 0x8 the shield generator's points to full (`0x415370`); 0x10 every weapon with external ammunition
+  (NeedExternal) reloaded to its maximum, and a minelayer's mines (`0x4154F0`); 0x20 every other weapon (`0x415640`);
+  0x40 a shield generator of level min(param, the chassis' biggest), unless the unit's is that big already; nothing
+  for chassis without shields (`0x415750`); 0x80 param credits for the owner, counted in its statistics (`0x4C9090`),
+  always taken; 0x100 the whole map of layer param explored for the owner (`0x46FBC0`), always taken.
+* **Then:** the owner's advisor message 0x12 (ArtifactRecovered, `0x4107D0`) at the artefact; with RespawnTime -1 or
+  `artefactRespawnDivide` -1 the artefact is gone; with RespawnTime 0 it stays (and keeps working); otherwise it
+  comes back on the same cell after RespawnTime / `artefactRespawnDivide` ticks (unsigned division; the console
+  variable `artefactRespawnDivide` at `0x74112C` is 4 at every new game): NEAAMMO and NEAENERGY after 1500 ticks
+  (75 s), NEAMAXHP after 7500 (6 min 15 s). The respawn list (`0x568470`, ticked by the world at `0x5686E0`) keeps
+  type, cell, layer, number and special type; the new artefact has no player.
+* **Mission artefacts** (0x8000): the mission script's `Artefact(number, player)` (`0x5B54F0`, event 10) decides; a
+  true result takes it (the SDK: "If this event returns true the artefact will be removed"); no script: it stays.
+  Special type 1 and 2 then give the owner the advisor messages 0x13 (NewAreaLocationFound) and 0x14
+  (EnemyMainBaseLocated) instead of 0x12.
+* **Seen:** players who see an artefact for the first time get the advisor message 0x11 (ArtifactLocated,
+  `0x416A70`), except for those a script created for a player (the 7-argument `CreateArtefact`), which that player
+  sees like its own building (SDK).
+
+In the remake: `SimWorld.Artefacts` (`src/Earth2150.Simulation/SimWorld.Artefacts.cs`, part of the state hash when
+there are any) with `ArtefactStats` from the rules (`Earth2150.Mission.ArtefactRules`); the level loader places the
+`NEA*` objects there instead of as scenery, `CreateArtefact` too. Events `ArtefactVisited` (mission artefacts, for the
+runtime) and `ArtefactTaken`; the advisor messages and a HUD line for the local player (`VoicePresenter`); the
+`ArtefactPresenter` shows them with the original mesh and its animation and a glow, and flashes them away when taken.
+Not modelled: a minelayer's mines (the port has no mine stock) and the statistics' artefact credits.
+Tests: `tests/Earth2150.Simulation.Tests/ArtefactTests.cs`.
 
 ## Campaign flow
 
@@ -1547,6 +1792,7 @@ documents them. A few names exist in several classes with separate ids (e.g. uni
 | 899 | 0x383 | ✓ | `int GetWorldNum()` | v | 24 / 24 |
 | 1126 | 0x466 | ✓ | `void SetConsoleTextCol(int sideColor, string text, int arg2, int arg3, int arg4)` | v | 1 / 1 |
 | 1224 | 0x4C8 |  | `void SetTimeDivider(int divider)` | v | 6 / 0 |
+| 1225 | 0x4C9 |  | `void SetPriceDivider(int divider)`: no script calls it; Earth2150.exe registers `0x5912F0` (the research price divider) as native 1225 | i | 0 / 0 |
 | 1230 | 0x4CE |  | `void SelectUnit(unitex unit, int addToSelection)` | v | 7 / 0 |
 | 1235 | 0x4D3 | ✓ | `void CreateArtefact(string artefactID, int x, int y, int z, int artefactNumber, int artefactSpecialType, int playerNum)` | v | 3 / 0 |
 

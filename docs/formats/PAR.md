@@ -201,7 +201,7 @@ The underground ([LND.md §2.6](LND.md#26-tunnel-u8-the-underground-layer)):
 | `BarrelCount` | barrels; how many fire per shot depends on `FireType` | H |
 | `AmmoId` → Missile entity, `AmmoType` (= missile type) | projectile | H |
 | `TargetType` | 1 = can also engage air (chain guns, rockets, SDI); 0 = ground only (lasers, cannons, plasma, sonic). EarthTool calls 1 "Ground", which is misleading here | M |
-| `RangeOfFire` | range (4–10, probably cells; artillery 17 and 32) | H (unit M) |
+| `RangeOfFire` | range in cells (4–12; artillery 17 and 32): × 256 position units, sonic weapons three quarters of it, see [Combat model](#combat-model-damage-shields-heat-disabling) | V |
 | `RangeOfSight` | sight level of the weapon (2–4), see [Sight](#sight-fog-of-war) | H (unit M) |
 | `FireType` | barrels fired per shot: 0 Single (one, alternating), 1 Full (all), 2 Half (half of them) | V (see [Combat model](#combat-model-damage-shields-heat-disabling)) |
 | `ShootDelay` | ticks between shots (lasers 0: the beam duration, missile `TimeOfShoot`, sets the cadence) | H |
@@ -224,7 +224,10 @@ jam, everything else damages the hull.
 * `OmnidirectionalEquipment`: radar range `LookRoundRange`, `BannerAddExperienceLevel`, `RegenerationHPMultiple`,
   `ShieldReloadAdd` (H layout, M meaning). Like every equipment it also has a sight level `RangeOfSight` (radars
   `EDRADAR1-3` 6, banners 3, others 2–3). `LookRoundRange` grows with the upgrade level (radar 3/4/5, banner 2/3,
-  shadow/screamer 1/2/3), so it is most likely the effect radius in the same levels.
+  shadow/screamer 1/2/3). For banners the code confirms it: the reach in blocks of 4 × 4 cells (V, see
+  [Experience and banners](#experience-and-banners)); `LookRoundTypeMask` bit 1 marks a banner, 2 a radar, 4 a screamer,
+  8 a shadow, 0x10 a regenerator, 0x20 a shield charger (the aura routine 0x497A30 tests them in that order; radar,
+  screamer and shadow: [Stealth and detection](#stealth-and-detection)).
 * `ContainerTransporter`: harvester/transport container animations.
 * `ShieldGenerator` (typeless): `ShieldCost`, `ShieldValue` (shield points, taken one per damage point), `ReloadTime`
   (ticks per regained point), `ShieldMeshName` (`NEMPS1-3`); V. `language.lan` names the generators by a third of
@@ -237,14 +240,18 @@ EFTBP layout after the 19 Equipment fields:
 
 | # | Field | Conf. |
 | --- | --- | --- |
-| 19 | `RepairerCapabilities` (31 = repair units+buildings, convert units+buildings, repaint; 63 adds upgrade) | H |
-| 20–22 | `RepairHPPerTick`, `RepairElectronicsPerTick`, `TicksPerRepair` (meaning: HP and electronics per repair step, ticks per step, M; see [Repair and supply](#repair-and-supply)) | H |
-| 23–24 | `ConvertTankTime`, `ConvertBuildingTime` (50/50 → 25/20 for the level-2 repairer) | M |
-| 25 | `RepaintTankTime`? (100 → 70). It could also be `UpgradeTankTime`; the exe has both `CommandRepaint` and `CommandUpgrade` | L/M |
+| 19 | `RepairerCapabilities` (31 = repair units+buildings, convert units+buildings, repaint; 63 adds upgrade; the exe's `CanUpgrade` tests params+0x4C bit 0x20, 0x531030) | V |
+| 20–22 | `RepairHPPerTick`, `RepairElectronicsPerTick`, `TicksPerRepair`: HP and electronics per repair step, ticks per step (the repair state counts params+0x58 down and then calls 0x40FF20 with +0x50/+0x54, 0x52F330) | V |
+| 23 | take-over (convert) time in ticks, for units and buildings alike: 50 → 25 for UPG1 (the convert state counts params+0x5C down, 0x52F221) | V |
+| 24 | repaint time: 50 → 20 (params+0x60, 0x52F258) | V |
+| 25 | upgrade time: 100 → 70 (params+0x64, 0x52F2CC) | V |
 | 26–43 | animation frames: repair, convert, repaint (start/work/end × start/end) | H |
 
-TMP adds `ConvertHealthyTankTime`, `ConvertHealthyBuildingTime`, `RepaintBuildingTime` and `UpgradeTankTime`. The
-adapter sets these to 0 and puts field 25 into `RepaintTankTime`. Raw `Fields[25]` always holds the original value.
+The exe reads fields 23-25 as convert, repaint and upgrade time (record offset = field × 4: params+0x4C is field 19).
+EarthTool's TMP names (`ConvertTankTime`, `ConvertBuildingTime`, `RepaintTankTime`) do not fit EFTBP. TMP adds
+`ConvertHealthyTankTime`, `ConvertHealthyBuildingTime`, `RepaintBuildingTime` and `UpgradeTankTime`. The adapter sets
+these to 0 and puts field 25 into `RepaintTankTime`; the port reads raw `Fields[23..25]`, which always hold the
+original values (`RulesAdapter.RepairOf`). See [Repair units: take-over, repaint, upgrade](#repair-units-take-over-repaint-upgrade).
 
 ### Sight (fog of war)
 
@@ -263,7 +270,8 @@ level 2 could not see their targets.
 `RulesAdapter` computes a unit's or building's sight radius as the highest level of its chassis and every mounted
 weapon and equipment, at least 2, times 4, plus 2 cells for aircraft. Typical results: ED tanks 8 cells (12 with
 rockets or a heavy cannon), UCS and LC units 16, buildings 8 (more with tower weapons), ED radars 24.
-`LookRoundRange` (radar 3/4/5) is not used yet. Confidence: M (consistent with all data, not verified against the
+`LookRoundRange` (radar 3/4/5) is the reach of the radar-type detection, not sight: see
+[Stealth and detection](#stealth-and-detection). Confidence: M (consistent with all data, not verified against the
 original engine).
 
 ### Map objects, effects, markers
@@ -362,8 +370,9 @@ the depth is not in the rules).
 ### Parameters (group 10)
 
 `TALKPACKDELAYS`, `PLAYERTALKPACKDELAYS` (voice cooldowns), `MUSIC_PACK_{UCS,ED,LC}` (19 track names),
-`SPACEVIDEO_PACK_*`, `EXPERIENCE_PARAM0-8` (6 ints per veterancy level: [2] damage %, [3] shoot-delay reduction %,
-[4] sight, [5] range; see [Combat model](#combat-model-damage-shields-heat-disabling)), `MESHB_P_*`/`MSHB_C_*`
+`SPACEVIDEO_PACK_*`, `EXPERIENCE_PARAM0-8` (6 ints per experience level: [0] movement delay −ticks, [1] hit points %,
+[2] damage %, [3] shoot-delay reduction %, [4] sight levels, [5] range cells; see
+[Experience and banners](#experience-and-banners)), `MESHB_P_*`/`MSHB_C_*`
 (5 values, mostly floats: build-icon camera), `PLAYER_INTERFACE_SPECIAL_MESHES` (wall/bridge/tunnel/trench cursor
 meshes), `SPECIAL_MESH_NEW_OBJECT`, `NAME_*ONLY_RES` (names of the game-mode research gates).
 
@@ -405,6 +414,14 @@ in `CombatTuning`). Confidence **V** = read from the code of `Earth2150.exe` (2.
   +0x4C; missile `HitRange` +0x7C, `TypeOfDamage` +0x80, `Damage` +0x84; weapon `BarrelCount` +0x5C, `PlusDamage`
   +0x74, `FireType` +0x78, `ShootDelay` +0x7C, `NeedExternal` +0x80, `ReloadDelay` +0x84, `MaxAmmo` +0x88;
   shield generator `ShieldValue` +4, `ReloadTime` +8.
+* **Range and line of fire** (2026-10-22, same disassembly): the cannon's range (0x4554C0: weapon `AmmoType` +0x68,
+  `RangeOfFire` +0x70, the ammunition's `PlusRangeOfFire` +0x74), the range checks behind the script natives
+  `IsPointInCannonRange` (0x452C80) and `IsTargetInCannonRange` (0x453580, cached in 0x453620; results `notInRange`,
+  `inRangeBadAngleAlpha`, `inRangeBadAngleBeta`, `inRangeBadHit`, `inRangeGoodHit`), the line-of-fire check per
+  missile type (0x453BF0, a jump table at 0x453CA8), the shot's trace (0x44DC40) through the point test (0x4A3020:
+  below the ground or inside an entity), the firing routine (0x451CFA-0x451F99) and the entities' aim points (vtable
+  +0x58 0x549EF0, +0x5C 0x549F20 and 0x41D1F0: the meshes' `HT1`-`HT4` markers). The unit script's reaction to
+  `inRangeBadHit` ("Zaslanianie", moving aside) is in the tank scripts.
 * **Executable debug strings**: `CActive::Hit: shield decreased to %d`, `... laserMissile increased calorific capacity
   to %d/%d`, `... electricMissile/ionMissile set disabled counter to %d`; the script natives
   `GetShield/GetTemperature/GetElectronics` and the selection display options Temperatur, Elektronik, Energieschild.
@@ -417,7 +434,7 @@ in `CombatTuning`). Confidence **V** = read from the code of `Earth2150.exe` (2.
 | Rule | Remake | Conf. |
 | --- | --- | --- |
 | Tick | 20 per second (`TimeOfBuild` 600 = Pamir 30 s on InsideEARTH; the designer rates damage per second as × 20 / delay ticks) | V |
-| Damage per projectile | missile `Damage` + weapon `PlusDamage` (0x49BEF9), plus the experience bonus (see below, not modelled) | V |
+| Damage per projectile | missile `Damage` + weapon `PlusDamage` (0x49BEF9), plus the experience bonus `Damage` × percent / 100 (0x4512BB; see [Experience and banners](#experience-and-banners)) | V |
 | Projectiles per shot | `FireType` Single 1, Full `BarrelCount`, Half `BarrelCount/2` (0x45576E), each a hit of its own dealing `Damage` and using one round or charge. Every upgrade is an upgrade only this way: `EDWHL1` 1×120 → `EDWHL2` Full 2×90 → `EDWHL3` Full 4×60, `EDWCA1` 25 per 20 ticks → `EDWCA2` Full 2×25 per 26 ticks | V |
 | Order of a hit | shield, then by missile `Type`: laser heat, ion electronics, electro electronics and hull, everything else hull (0x40D9A1-0x40DBE1) | V |
 | Armour | hull damage × (100 − `Armor`) / 100, rounded down, per projectile, unless `TypeOfDamage` has bit 1 (NoArmour: lasers, electro, sonic, plasma, ion, the LC heavy cannon); no minimum, so damage below 4 does nothing against 75 % (0x54A1C0). The hull is destroyed at 0 HP | V |
@@ -434,8 +451,11 @@ in `CombatTuning`). Confidence **V** = read from the code of `Earth2150.exe` (2.
 | Cadence | one shot per `ShootDelay` ticks (0x44FE8E); lasers (`ShootDelay` 0) per beam (`TimeOfShoot` 20). The remake waits max(`ShootDelay`, `TimeOfShoot`, 5) ticks. The original's display divides by `ShootDelay` + `TimeOfShoot`, which differs only for the LC electro cannons (12 + 8: 20 ticks shown, 12 in the remake); whether the shot waits for the bolt was not decoded | V (display) / M (electro) |
 | HP regeneration | `HpRegeneration` every **16 ticks** (the tick counter's low four bits 0, 0x40E983), × the LC regenerator's `RegenerationHPMultiple` within its reach | V |
 | Area hits (`HitType` area) | everything within **`HitRange` cells** (× 256 position units, 0x49DACC) of the impact; damage × (R − d) / R, full at the impact and nothing at the edge; the wave spreads a quarter cell per tick (0x49E220). Artillery 4-7 cells, bombs 3-6, sonic 5-10. The original's sonic wave spares allies, the others hit everyone; the remake hits enemies only | V (friendly fire not modelled) |
-| Ranges, projectile speed | cells; `Speed`/64 cells per tick. A direct hit needs the target within half a cell of the impact (0x49D9F0, 128 of 256 units); non-homing projectiles fly to where the target was and miss if it moved | V (half cell) / M (speed) |
-| Experience | `EXPERIENCE_PARAM0`-`8` (one per level, six values): [2] damage +0-80 %, [3] `ShootDelay` −0-80 %, [4] sight +0-1, [5] range +0-2 (0x426BE9, 0x44FE6A, 0x455564, 0x4554D2); [0] and [1] not identified. Not modelled: remake units stay at level 0 | V (2, 3) / M (4, 5) |
+| Range | `RangeOfFire` cells (× 256 units) plus the experience bonus and the ammunition's `PlusRangeOfFire`; sonic weapons (`AmmoType` 8) get three quarters of it (0x4554C0). It is compared with the distance from the **barrel** (the unit's position and ground height plus the weapon's mount height, 0x452D09) to the target's **aim point**, measured **in space** with the integer approximation largest + middle / 2 + smallest / 4 of \|dx\|, \|dy\|, \|dz\| (0x453763); bombs (11) and sonic (8) measure on the ground, largest + smallest / 2 (0x45384B). The approximation is never shorter than the true distance and up to 12 % longer (diagonals: a 6-cell weapon reaches (4, 4) but not (5, 3)), and a target 3 cells up a slope 5 cells away is out of reach of a 6-cell weapon. The remake uses the same rule (`SimWorld.WeaponDistance`, the range with experience from `SimWorld.RangeOf`); aircraft are measured on the ground (their altitude is presentation only). Not applied: `PlusRangeOfFire` (MIS_CH3/4, rockets MR2-4, artillery HR2-4 +1 to +45) | V / remake (aircraft) |
+| Aim points | a shot aims at the target's hit-target marker: a unit's `HT1` (0x549F20; 0.07-0.32 cells above the ground), a building's `HT1`-`HT4` nearest to the shooter (0x41D1F0, the same octagonal distance on the ground; the factories' markers lie up to 2.3 cells from their position, so range counts to the building's side). Barrels sit 0.13-0.41 cells high on tanks, 0.55-1.46 on towers and buildings (the mesh's cannon mount plus the weapon's muzzle marker `MI1`). Read by `RulesAdapter` (`AimPoints`, `MountHeight`) | V (code) / H (mesh data) |
+| Line of fire | before a shot the original traces it in a straight line from the barrel to the aim point in quarter-cell steps (0x44DC40) and stops at the first entity other than the shooter or where the line runs below the ground (0x4A3020). Lasers (`AmmoType` 1), electro (3), chain guns and cannons (4), ion (12) and plasma (13) need that line (0x453BF0): when the ground is in the way the weapon holds fire ("inRangeBadHit") and the tank script moves the unit aside. Rockets (6) and grenades (10) are traced along their own flight (not decoded), artillery (7, 14), SDI, sonic and bombs not at all. When the line meets an **enemy** first, the shot fires and hits that one; an own or allied unit in the way holds the fire (0x451E8C). The remake traces the terrain the same way (`SimWorld.HasLineOfFire`, bilinear over the vertex heights like the drawn terrain, the first quarter cell and the last half cell, inside the two bodies, skipped) and lets the ground block once it rises **1/8 cell** above the line: on Grey Valley, Summer Bay, Deadly Heat and `_Skirmish4` 22-30 % of random pairs of driveable cells 3-7 cells apart are blocked that way, 8-10 % by more than half a cell. Units with an attack (ordered or automatic) close in until the line is clear, and give up when no way leads closer (a target up on a cliff); towers pick the nearest enemy they can hit, units follow their unit script (which enemy, how far, see [ECO.md](ECO.md#combat-unit-scripts-tank-advancedtank-aitank-helicopter)). Units in the way do not block (no unit sizes in the simulation; the original's moving aside is not modelled) | V (rule) / M (tolerance) |
+| Hits, projectile speed | `Speed`/64 cells per tick. Instant weapons (lasers, SDI, sonic) hit what they were fired at: the original's laser follows its target for `TimeOfShoot` and only fires with a clear line, so it does not miss. A direct hit needs the target within half a cell of the impact (0x49D9F0, 128 of 256 units); non-homing projectiles fly to where the target was and miss if it moved; buildings cannot dodge | V (half cell) / M (speed) |
+| Experience | `EXPERIENCE_PARAM0`-`8` (one per level, six values): [0] movement delay −0-2 ticks, [1] hit points +0-80 %, [2] damage +0-80 %, [3] `ShootDelay` −0-80 %, [4] sight +0-1 level, [5] range +0-2 cells; levels from kills, banners +2. See [Experience and banners](#experience-and-banners) | V |
 
 What the original shows (V, 0x455750, 0x455580, 0x509770): the designer's "Schaden: %d" and the unit info's "SCHAD:
 %d" are the sum over all weapons of (`Damage` + `PlusDamage`) of the best researched ammunition × projectiles per shot ×
@@ -456,9 +476,21 @@ mesh `disable` (a cloud of blue sparks, referenced by no entity) sits next to `N
 executable's interface strings, so it is most likely the disabled-electronics effect. The remake plays both
 (`CombatPresenter.Status`).
 
-Not modelled yet: experience and banners, the base temperature, friendly fire of area weapons, the ammunition
+Not modelled yet: the base temperature, friendly fire of area weapons, the ammunition
 upgrades' extra range, LC shield chargers (`LCSSHR*` auras), shields on buildings, the laser beam's damage spread over
-its duration. Supply, repair and the LC regenerators: see [Repair and supply](#repair-and-supply).
+its duration, units in the line of fire (an enemy in the way taking the shot, an own unit holding it) and the rockets'
+own flight check. Supply, repair and the LC regenerators: see [Repair and supply](#repair-and-supply). The super
+weapons apply their missiles' `PlusRangeOfFire` and hit friend and foe; anti-missile weapons (SDI lasers, missile type
+2, and anti-rocket launchers, type 9) shoot down rockets and shells in flight instead of firing at units: see
+[Super weapons and weather](#super-weapons-and-weather-read-2026-10-22).
+
+Before 2026-10-22 (evening) the remake compared the distance on the ground between the two positions (Pythagoras)
+with `RangeOfFire`, fired through hills, aimed buildings at their anchor cell and drew every beam from 0.45 cells above
+the shooter's position; worse, it handed the beam effect the target's world position as its local endpoint, so every
+laser ran from the muzzle to muzzle + target position: far past its target, ending in mid-air, all of them parallel.
+Shots are now drawn from the weapon model's muzzle markers on the turret to the target's aim point on its model, beams
+follow both while they last, and projectiles fly the straight line between them (`CombatPresenter.Shots`,
+`ShotGeometry`).
 
 Before 2026-10-22 the remake assumed three shield points per damage point, 1 % shield regeneration per step, cooling
 one point per tick, a disable of `Damage`/`DisableResist` × 10 s (at most 10 s, electro the same), `HitRange` in
@@ -469,6 +501,120 @@ Balance measurements: `res://scenes/debug/Balance.tscn` (equal-cost duels per te
 kill against the original's rules) and `tools/balance/Run-AiSeries.ps1` (AI-vs-AI series); both take
 `--legacy-rules`/`-Legacy` for the conversion before the first review. Results are summarised in
 [ROADMAP.md](../ROADMAP.md#balance).
+
+## Experience and banners
+
+Read from `Earth2150.exe` (2.8.7/IEO 2.9, `dumpbin /disasm`) on 2026-10-22; **V** = read from the code. The port:
+`SimWorld.Experience`, `Units/Experience.cs`, `RulesAdapter.ExperienceTable`.
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Kills | An entity gets a kill when its shot destroys an entity of a player its own player is at war with: the missile's hit handler calls 0x4109A0 with the shooter (the missile's owner, +0xC0) whenever `CActive::Hit` reports the target destroyed (direct hits 0x49D765, 0x49D814, 0x49D894; area hits 0x49E319, 0x49E469). The test is the shooter's player's enemy mask (+0x44 of its player data) against the victim's player bit (+0x30): own, allied and ownerless entities give nothing. Units, buildings and mines all count, towers too; the counter is a word at entity+0xC0 | V |
+| Level | the byte at entity+0xC2: 0 until the first kill, then after every kill the number of entries of the table at 0x740FD0 (0, 4, 12, 28, 60, 124, 252, 508, 1020) the kills reach: level 1 after 1 kill, 2 after 4, 3 after 12, 4 after 28, 5 after 60, 6 after 124, 7 after 252, 8 after 508. 1020 kills would give 9, past the nine `EXPERIENCE_PARAM` entries; the port stops at 8 | V |
+| What a level gives | `EXPERIENCE_PARAMn`, read as `table[level × 6 + i]` (0x410B80; values in the rules: [0] 0/0/0/1/1/1/2/2/2, [1]-[3] 0, 10 … 80, [4] 0/0/0/0/1/1/1/1/1, [5] 0/0/1/1/1/2/2/2/2): [0] the movement delay per cell less that many ticks (0x4B51E8, the speed by terrain); [1] hit points + percent (0x410220, the maximum; regeneration and repair stop there, 0x40E9C4); [2] + missile `Damage` × percent / 100 per projectile, rounded down, before `PlusDamage` (0x4512BB, towers 0x426BE9); [3] `ShootDelay` less `ShootDelay` × percent / 100, rounded down (0x44FE6A); [4] the weapon's sight level `RangeOfSight` + n (0x455560); [5] `RangeOfFire` + n cells, before the sonic weapons' three quarters (0x4554D2). The unit info's "SCHAD" adds [2] (0x4555E6) | V |
+| Promotion | when the level changes, the hit points are scaled with the maximum: hp × new / old, so a unit at full health stays full (0x410A4B) | V |
+| Banners | an `OmnidirectionalEquipment` with `LookRoundTypeMask` bit 1 (`EDBANNER`, `UCSBANNER`, `LCBANNER` on a unit's small turret slot, `EDBANNERB`/`UCSBANNERB`/`LCBANNERB` on buildings) looks around every 21 ticks (its countdown, 0x497A13) for entities of the players its owner shares sight with (own and allied, player+0x24), on its layer, in the blocks of 4 × 4 cells whose offset (dx, dy) from its own block satisfies \|dx\| ≤ ⌊√(R² − dy²)⌋ with R = `LookRoundRange` (0x497A30; the circle table is built at 0x40CF2B). Each gets `BannerAddExperienceLevel` (2 in every banner) as its banner levels; a second banner overwrites them, so banners do not add up (0x4105A0). The level getter (0x4102A0) adds them, up to 8, while the mark was set in the current or the previous 21-tick window (the windows shift every 21 ticks, 0x469715 and 0x4103E0): an entity keeps it for 21 to 42 ticks after leaving. A banner raises damage, shoot delay, sight, range and movement; hit points follow the kills only (0x410220 reads the byte at +0xC2 itself). Reach: R = 2 (unit banners) is 13 blocks, about 4 to 12 cells from the carrier; R = 3 (building banners) 29 blocks | V |
+| Statistics | every unit lost counts at its level (0x4CB988, player statistics +0x220); when the statistics are taken, every unit still standing too (0x4C93DE) | V |
+| Display | the selection display option „Erfahrung“ (`Graph.Selection.Show.Experience`, bit 0x10 of the selection bars' mask, 0x404B22); its drawing was not decoded. The install has no rank texture (`Textures\leader.tex` is the leader mark next to the effect `disable`) | H |
+| Tutorials | the LC tutorial asks players to keep experienced units alive; units keep their experience on the way between the worlds of a campaign (the port carries the kills with the unit) | H (text) |
+
+The port follows these rules: `Unit.Kills`, `ExperienceLevel` (the stored level), `EffectiveLevel` (with a banner),
+`MaxHp`, `Speed`, `SightRadius`; every range check goes through `SimWorld.RangeOf` / `MaxRangeOf` (the line-of-fire
+range rule). Port choices: all banners look at the same tick (every 21 ticks) instead of each at its own phase; the
+movement bonus applies to the speed from the lowest movement delay (the port has one speed per unit); kills are
+carried with the entity (`EntitySnapshot.Kills`, also through transporters and `ScriptTransferUnit`), banner marks
+with its activity; the state hash covers them once anybody has a kill. Display: one pip per level over the health bar
+(gold for the unit's own levels, light blue for a banner's), „Stufe n · k Abschüsse“ in the unit info with the bonuses
+in its tooltip, the statistics' experience rows (`PlayerStatistics.CountExperience`), the designer's banner line
+(„Banner: +2 Erfahrungsstufen in der Nähe“). `Balance.tscn --ttk` prints VET and DUELVET lines (ROADMAP, Balance).
+
+## Mines and minelayers
+
+Read from `Earth2150.exe` on 2026-10-22 (**V**), the rules (**H**) and the unit scripts `Units\Sapper.eco` and
+`Units\Ai\Sapper.eco` (the same cycle; the computer player's has no lights). The port: `SimWorld.Mines`,
+`Units/Mines.cs`, `GameHud.Mines.cs`, `World/MinePresenter.cs`.
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Minelayers | the `Sapper` chassis `EDUMI1/2` „ZT 200/210 Minenleger“ and `UCSUMI1/2` „Minenleger“: `MineId` EDMINE, `MaxMinesCount` 10 / 20 (full when built, 0x532084), `MinesLookRange` 1, put animation frames 0-49 down and 50-99 up, `PutMineSmokeId` SMOKE_MINER. They count as military for the unit limit (0x52B570) | V / H |
+| The mine | `EDMINE` (class Mine 0x801): `MineDamage` 1000, `MineTypeOfDamage` 2 (NoShield: passes shields, armour counts), HP 1, `Cost` 50, `KillExplosionId` EXP_FIRE_MED1, mesh EDWMI. The levels place no mines | H (data) |
+| Laying | `CallPutMine` (0x5327A0) needs a mine on board and no mine on the cell on its layer (bit 8 << layer of the cell grid 0x8080A0). The arm goes down (AnimDownEnd − frame ticks), the mine is created on the minelayer's cell for its player, seen by the player's allies (0x5324B3), the arm goes up: the mine lies 51 ticks after the start, the next point follows 101 ticks after it. When the last mine is laid the minelayer asks for supply (0x53255D) | V |
+| Orders | `MineTerrainClose` / `Medium` / `Far` over a rectangle („Minenlegen 100%“, „50%“, „25%“), `MineTerrainLine` („Minenlinie“), `UserPoint0` (button „Mine legen“, key M: adds a point and drops an area in progress). Every other command resets the points. For each point the script drives there (`CallMoveToPointForce`) and puts the mine; without mines it waits on the point (`WaitForMines`) | V (script) |
+| Areas | 0x532F50 starts in the corner nearest to the minelayer and walks along x when the area is at least as wide as it is high, else along y, turning at the edges like a plough (eight directions). 100 % takes every cell (0x533200); 50 % moves two cells a step and starts the next row one cell in, or on the edge, so the field is a chessboard (0x533480); „25 %“ walks every cell and takes one when the game's random number mod 3 is 0, but never skips more than three in a row (0x533880): about 41 % of the cells. A cell is skipped when the minelayer cannot stand on it or something else stands there (0x533BF0; mines do not count) | V |
+| Lines | 0x411EA0 walks from cell centre to cell centre in half-cell steps of the octagonal length (largest + smallest / 2); where a step changes both coordinates, the cell along the steeper axis of travel comes first: a 4-connected line, a mine on every cell | V |
+| Going off | every mine looks every 7 ticks (a countdown of 6, 0x498170) whether something stands on its cell, and takes the first entity there that belongs to a player its owner is at war with, is not an aircraft in the air (vtable +0xB4/+0xB8), stands on the cell (a moving unit with its cell, a standing one with its footprint) and is a building or a unit whose `StandType` is neither 0 nor 2 (every LC ground unit has 2: they hover over mines). It deals one hit of `MineDamage` with `MineTypeOfDamage` (vtable +0x4B0) and is gone; the kill counts for the owner's statistics, no unit gains experience | V |
+| Seen | by the owner and its allies only. A minelayer uncovers the other players' mines within `MinesLookRange` blocks (the disc of the banners) for its side every 19 ticks, with the sight update (0x532CA0, 0x469737); the mark lasts the current and the previous 21-tick window (0x4986C0). Radars do not uncover mines (the mine's radar mark is a no-op, vtable +0x4D8 = 0x547AC0) | V |
+| Destroyed | HP 1: area hits of enemies destroy them (0x49DA90 hits every entity in reach) and count as a kill for the shooter | M |
+| Supply | a minelayer's ammunition is its weapons' rounds plus its mines (vtable +0xE8/+0xEC, 0x533DA0, 0x533DC0); supply transporters hand mines over like rounds (0x533DE0 from 0x54E584); the script native `RegenerateAmmo` refills them with the rounds (0x587CC0 calls 0x4153B0) | V |
+| Computer players | `EnableAIFeatures2` bit 0x8 („sappers mine the area“) exists, but no shipped AI or mission script sets it, and the computer player's factory list has no minelayer. The minelayers the levels place (`EDUMI1 # EDWCH1` / `UCSUMI1 # UCSWTCH1` in !142, !144, !165, !263, !344, !372 and _skirmish12) only fire their chain gun | V (scripts) / H |
+
+The port follows these rules. Port choices: a mine resupplied costs its `Cost` (50 CR, as a round costs its missile's
+price; M); a point the minelayer cannot reach is given up after three tries (the original script retries for ever, its
+comment suggests a counter); several minelayers given one order each work through it (cells already mined are skipped
+when they get there, as in the original); the 25 % field draws from the world's random generator; units do not drive
+around mines they know of (no avoidance was found in the executable). HUD: „Mine legen“ (Ctrl+M; the original's M is a
+tray key here), „Minenfeld“ (Ctrl+F; pressing it again switches 100 / 50 / 25 %), „Minenlinie“ (Ctrl+L), with a preview
+of the cells; mines on board in the unit info; minelayers ask for supply like other ammunition units („Munition“,
+„Nachladen“). Mines are part of world snapshots (`WorldSnapshot.Mines`), the mines on board go with the unit, the
+points with its activity, all in the state hash. Not modelled: the put smoke; whether the ammunition artefact refills mines was not checked (the port's does not).
+
+## Stealth and detection
+
+Read from `Earth2150.exe` on 2026-10-22 (**V**; the aura routine 0x497A30 and the entity vtable slots 0x4C0-0x4EC).
+The port: `SimWorld.Stealth`, `Units/SensorStats.cs`, `SimWorld.IsVisibleTo`, `World/StealthPresenter.cs`.
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Equipment | `OmnidirectionalEquipment` with `LookRoundTypeMask` bit 2 („radar“): `EDRADAR1-3` on the ED radar `EDBRA` (`LookRoundRange` 3/4/5), `UCSRADAR1` (1), the LC detector `LCSOB1/2` (1/2); bit 4 („screamer“) together with 2: the ED screamer `EDSCREAMER1-3` „Geräuschgenerator“ (mask 6, 1/2/3); bit 8 („shadow“): `UCSSHADOW1-3` on the shadow tower `UCSBSH` and `UCSWSH1-3` on units (1/2/3). objdef's designs: `EDUOH1: EDSCREAMER1`, `UCSUML1: UCSWSH1`, `LCUOB1: LCSOB2` | V / H (data) |
+| Look-around | every 21 ticks (the equipment's countdown, 0x4979E0) the carrier visits the entities on its layer in the blocks of 4 × 4 cells within `LookRoundRange` (the banners' disc, see [Experience and banners](#experience-and-banners)); blocks its owner has not explored are skipped (the block mask 0x767F70 against the owner's player bit, 0x497C6D) | V |
+| Radar (2) | every entity of another player in reach (player bit not the owner's, `~[player+8]+0x30`) gets the owner's sight-sharing mask (player+0x24: own and allied) in its seen-by mask entity+0x60 (vtable +0x4D8 = 0x410560). That needs no line of sight and ignores shadows. Mines are not marked (their slot is a no-op) | V |
+| Screamer (4) | every vehicle of a player the owner is at war with (`[player+8]+0x44`) in reach is marked jammed (vtable +0x4E0 = 0x410590, entity+0xCB bit 0x01). A jammed vehicle's command entry (vtable +0x568 = 0x535910) drops every command 5..0x7C (0x5359E0 is not called): it takes no orders, from players, scripts or groups (0x4C2845 forwards a group's orders the same way), and goes on with what it does. Buildings are not jammed (their slot is an empty `ret`, 0x4A7DA0). A screamer is also a radar (mask 6). The renderer draws a mark on jammed units (0x5D4E3A) | V |
+| Shadow (8) | every vehicle of the owner and its allies (player+0x24) in reach is hidden from every other player: entity+0xC6 \|= ~(player+0x24) (vtable +0x4DC = 0x410570), unless its lights are on (byte entity+0x40, which follows the time of day: on at night). Buildings are not hidden (their slot is a no-op, 0x547AC0), the shadow tower neither | V |
+| Hidden | the sight pass of every viewer (0x40ED90) skips an entity whose shadow mask (entity+0xC6 \| +0xC8, 0x410490) holds the viewer's player (0x40F0D2, also 0x40F4ED, 0x40F915): a hidden vehicle is not seen by sight, so it cannot be targeted or shown, unless a radar mark of that side (entity+0x60) shows it. Firing does not reveal it | V |
+| Windows | the marks of the current 21-tick window move to the previous one every 21 ticks (0x4103E0: +0xC4 ← +0x60, +0xC8 ← +0xC6, the jammed bit 0x01 → 0x10): a mark lasts 21 to 42 ticks after the equipment last reached the entity | V |
+| Own display | an own vehicle that is hidden from somebody and that no player outside its alliance sees gets a mark drawn on it (0x4104C0 → 0x5D4BE9) | V |
+| Scripts | the unit natives `HaveShadow` / `HaveScreamer` (333/334) test for a mounted shadow / screamer (0x4B6C50, 0x4B6BC0); the port runs no unit scripts | V |
+| Computer players | aiBuildScreamers (0x40000): every 20 ticks (phase 15) the AI queues one unit of its design kind 3 when its platoon units without a screamer outnumber the kind-3 units it has queued and none is pending (0x582BB7-0x582D31). aiBuildShadows (0x20000): the same for kind 2, but the check divides the tick by 10 and compares the remainder with 10 (0x582A0F), so it never runs: computer players never build shadow units | V / H (the design kinds) |
+
+The port follows these rules (`Unit.HiddenFrom`, `DetectedBy`, `IsJammed`; `SimWorld.IsHiddenFrom`, `IsCloaked`).
+`SimWorld.IsVisibleTo` is the one test targeting (`AutoEngage`, attack orders, line of fire checks only what it lets
+through), the computer players' knowledge (`AiPlayer.Intel`), scripts (`IsVisible`) and the display ask: an entity a
+radar mark of the player's side reaches is seen even out of sight, a vehicle a shadow hides from the player is not
+seen anywhere. A jammed vehicle is left out of every order (`SimWorld.OwnedUnits`, the order lists), so it cannot be
+given away either while jammed. Port choices: all carriers look at the same tick (every 21 ticks); explored is checked
+per block from the port's per-cell explored mask; the lights rule is not modelled (the simulation has no time of day:
+the port's day and night are presentation); carriers work while finished, as banners do (no power check). Marks are
+part of world snapshots and the state hash. Display: hidden own and allied vehicles are drawn half transparent
+(„Getarnt“ in the unit info), jammed ones show „Gestört – nimmt keine Befehle an“; the designer names the roles
+(„Tarnung“, „Störsender“, „Ortung“ with their reach in cells). Computer players: ED with aiBuildScreamers keeps one
+screamer unit (`EDUOH1 # EDSCREAMERn`) per 8 armed units, at most 3, and lets it escort the army (port choice: the
+original's rule would keep queueing them); no shadow units, as in the original.
+
+## Teleporters
+
+Read from `Earth2150.exe` on 2026-10-22 (**V**), the levels (`!113`, `!122`, `!134` …) and the briefings. The port:
+`SimWorld.Teleport`, `GameHud.Teleport.cs`, `SelectionController.Teleport.cs`, `HudSelectionPanel.Stealth.cs`.
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Building | `UCSBTE` „Teleport“, `BuildingType` 16, 2 × 3 cells, HP 1500, cost 1500, `NeedPower` 50, `ShootExplosionId` EXP_TELEPORT_B; no charge, delay or capacity fields | V (data) |
+| Connection | building command 0xFA „Zielort“ (translateCommandSetTeleportDestination, „Zielteleporter festlegen“) with a target (0x42435D): the target must be a building of type 16, not the teleporter itself, of the same player or an ally (the target's player bit in the owner's player+0x24); 0x430BA0 then sets building+0x290 and replaces any earlier one. One way: the briefing of `!122` says „Dadurch wird eine Verbindung in eine Richtung aufgebaut … für beide Richtungen den zweiten Teleport auswählen und auf den ersten klicken“. The levels link each UCSBTE to its partner (MIS linkA) | V |
+| Show | command 0x91 „Ziel zeigen“ is offered only while a destination is set (0x435DB7) | V |
+| Status | „Verbunden“ while a destination is set, else „Nicht verbunden“ (translateBuildingTeleportConnected/NotConnected Long/Short, 0x4DD62F) | V |
+| Working | the pad becomes a transfer cell (cell flag 0x40000 at the entrance point, 0x430BA0, 0x41D752) only while the teleporter and its destination both work (building+0x114, the switch-on routine 0x41D6A0 that power drives); either stopping clears it (0x41DDF9, 0x420D85). Briefings: V1.5 in `!122` „hat eine eigene Energiequelle“, V2.0 in `!134` „muß noch an die zentrale Energieversorgung angeschlossen werden“; every level puts an energy transmitter by the home teleporter and a power plant by the far one | V |
+| Pad and door | the entrance point is the mesh's attachment 0x2E (PR, vtable +0x528 = 0x42FFD0), the exit 0x2F (MV, +0x52C); UCSBTE: PR (1, 1) on the building, MV (2, 1) in front of it. The same transfer flag marks tunnel entrances (type 25) | V |
+| Pathfinding | the region graph links the regions at transfer cells (0x561180, 0x563A60), so the original's pathfinder can route through a working teleporter | V (structure) / H |
+| Tests | `!113`: the second goal asks the mech of point 1 to reach point 2 beside the far teleporter after the home one was given to the player; `!122` the same for the tunnel-test mech; `!134`: there and back through the pair | V (scripts) |
+
+The port: a ground or hover vehicle (any player's, as with tunnel entrances) standing on the pad of a teleporter whose
+destination stands and both work (finished, not disabled, `Unit.HasPower`) comes out at once at the destination's
+door, or the nearest open cell, facing out; a move onto the pad is then done. The pad leaves the footprint when the
+teleporter is finished, so vehicles can be sent onto it (right click on an own or allied teleporter). HUD: „Zielort“
+(click a teleporter; also a right click with the teleporter selected) and „Ziel zeigen“ on the command card, „Verbunden
+· Ziel bei x, y“ / „Nicht verbunden“ (and „Keine Energie“) in the unit info, the teleport effect at both ends. Port
+choices: no waiting time or charge (the rules have none); the port's pathfinder does not route through teleporters, a
+vehicle uses one when sent onto its pad. Connections are part of world snapshots and the state hash and follow an
+entity given to another player.
 
 ## Repair and supply
 
@@ -489,7 +635,8 @@ statistics page and the unit-script natives of the executable ([ECO.md](ECO.md):
   (0xA00). objdef has `EDUOH1 # EDREPAIR2` and `UCSUSL1 # UCSREPAIR1`. `language.lan` also names an `EDREPAIR3`
   "UPG2" that the rules do not contain.
 * `RepairerCapabilities` (EarthTool flags): 0x1 repair units, 0x2 repair buildings, 0x4/0x8 convert (capture) units /
-  buildings, 0x10 repaint, 0x20 upgrade. The remake implements repairing (0x1, 0x2) only.
+  buildings, 0x10 repaint, 0x20 upgrade. All are implemented (2026-10-22); take-over, repaint and upgrade are in
+  [Repair units: take-over, repaint, upgrade](#repair-units-take-over-repaint-upgrade).
 * **Rate.** 5 HP every 4 ticks = 25 HP per second (UPG1: 50). The field name says "per tick", but the separate
   `TicksPerRepair` makes "per repair step" the consistent reading (M). `RepairElectronicsPerTick` repairs the
   "Elektronik" status (the selection display option next to Temperatur and Energieschild): the code subtracts it from
@@ -533,7 +680,7 @@ statistics page and the unit-script natives of the executable ([ECO.md](ECO.md):
 | Rule | Remake | Conf. |
 | --- | --- | --- |
 | Repair | a repair unit next to (2 cells from) an own or allied unit or finished building restores `RepairHPPerTick` HP and removes `RepairElectronicsPerTick` electronics damage every `TicksPerRepair` ticks, free of charge; it drives there first | M |
-| Auto repair | on by default; an idle repair unit takes the nearest damaged own or allied entity within 8 cells | M (radius L) |
+| Auto repair | on by default; an idle repair unit takes the nearest damaged own or allied ship, ground unit or building within its sight radius (no aircraft): the shipped repairer script calls `BuildTargetsArray(13, 10, 15)` without a distance limit, and that searches the unit's sight range (0x4B7370 → 0x40ED30, in 4-cell blocks, 0x4136B0); the SDK script's "distance < 6" and its return to the post did not ship | V (search) / M (radius in cells) |
 | Requests | a unit asks for supply when a weapon is down to half its rounds or less, or when ordered ("Munition anfordern"); ordered requests are served first | M (threshold L) |
 | Transporters | leave the factory loaded; serve the asking unit nearest to them that no other transporter serves, hand over after the put animation (32 ticks), fly back to their centre when empty or idle and not full, and load for 32 ticks to `AmmoCapacity` | M |
 | Supply centre | finished centres (own or allied) reload units within 3 cells by a fifth of each magazine per second (an assumption standing in for transporters waiting on the pad); idle aircraft out of ammunition fly to the nearest one ("Nachladen") | L |
@@ -543,6 +690,205 @@ statistics page and the unit-script natives of the executable ([ECO.md](ECO.md):
 | Power | supply centres work without power (their `NeedPower` 50 only counts towards the grid) | L |
 | LC regenerator | own and allied entities with `HpRegeneration` within `LookRoundRange` sight levels (1 → 4 cells) of a regenerator regenerate `RegenerationHPMultiple` times as fast; the strongest regenerator in reach counts | M (radius L) |
 | Scripts | `GetAmmo` / `GetMaxAmmo` return the rounds of the unit's ammunition weapons, `RegenerateAmmo` refills them | M |
+| Mines | a minelayer's mines count as its ammunition (`AmmoOf`, `NeedsAmmo`): it asks when the last one is laid or when told to, transporters and supply centres refill them at the mine's `Cost` each (see [Mines and minelayers](#mines-and-minelayers)) | V (rule) / M (price) |
+
+## Repair units: take-over, repaint, upgrade
+
+Read from `Earth2150.exe` (IEO 2.9, `dumpbin /disasm`, 2026-10-22) and the shipped unit scripts (`Scripts\units\Repairer.eco`,
+`Scripts\units\Ai\Repairer.eco`, decompiled). Levels: **V** read from the code, **H** consistent evidence, **M**
+inferred, **L** assumed. The port's code is `src/Earth2150.Simulation/SimWorld.Refit.cs` (with the repair loop in
+`SimWorld.Support.cs`), the HUD `game/src/UI/GameHud.Refit.cs`, the computer player `game/src/AI/AiRefit.cs`.
+
+The repairer class (vtable 0x7355E0) keeps its operation in a byte (+0x1A4: 1 repair, 2 convert, 3 repaint, 4
+upgrade) and counts the work down in +0x1A6; its equipment's params are the Repairer record (fields above). The
+script natives `CallConvert`/`CallRepaint`/`CallUpgrade` issue unit commands 0x14-0x16; `CanBeConverted` and friends
+are vtable 0x3A8-0x3B4 (0x531060-0x531330).
+
+### Take-over (Convert, „Übernahme“)
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Who | a repair unit with capability 0x4 (units) or 0x8 (buildings); as compiled, a building is also taken over by equipment that only takes units (`(building && 0x8) \|\| 0x4`, 0x531160). Both repairers have 31 or 63, so all take over both | V |
+| Target | a living unit or building (type 0x101) of another player that is an enemy (relation mask +0x44) or neutral (+0x42), never an ally, never an entity without a player, not the repair unit itself, **and disabled** (entity flag 8, set while the electronics damage exceeds `DisableResist`, the same flag the repair code re-enables at 0x40FF94). Damage does not matter | V |
+| Time | the convert state counts field 23 down (50 ticks, UPG1 25 = 2.5 s / 1.25 s) while the target stays disabled and in the same world; the repair unit stands next to it (it drives there first, `GetOperateOnTargetLocation`) | V |
+| Effect | the target's player changes (vtable 0x5A0, ChangePlayer: a non-allied target stops what it did) and its electronics are cleared and re-enabled (0x410200). It keeps its hit points, weapons and ammunition. Free of charge | V |
+| Statistics | ChangePlayer books the unit for the receiver like a unit handed over (+0x58); the port counts `UnitsReceived` | M |
+| Automatic | the player's repairer script switches capture mode on in `Initialize` (`m_2C = 1`): when nothing needs repair, an idle repair unit takes the first enemy (`BuildTargetsArray(13, 1, 15)`: ships, ground units, buildings; enemies only, not neutrals) in its sight that `CanBeConverted` accepts. The computer player's script (`units\Ai\Repairer`) sets it off (`m_2C = 0`). Repair goes first | V |
+| Commands | `Convert` (hidden button, given by the cursor: right click on a disabled enemy) and `UserOneParam1` „*CaptureModus“ / „*Capture aus“ (`translateCommandStateCaptureModeDescription` „Übernahmemodus ändern …“) | V |
+
+### Repaint
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Who, target | capability 0x10; an own or allied (mask +0x24) living unit or building, not the repair unit | V |
+| Colour | `SetRepaintSideColor` accepts a player slot up to the highest slot in use (0x5316D0); the script's `Initialize` starts with the slot after the own, `(GetSideColor() + 1) % (GetMaxSideColor() + 1)`; the „Rasse best.“ button (`SpecialSetRepaintSideColorDialog`, described as „Ausgeschaltete feindliche Einheit übernehmen“ in the German lan) opens the colour dialog | V |
+| Time, effect | field 24 (50, UPG1 20 ticks), then the target wears that side colour (0x40DEB0); nothing else changes. The script repaints again while the colour differs | V |
+| Lan oddity | the German `language.lan` calls the Repaint button „Capture“ and describes it as „Farbe des Fahrzeugs ändern / Übernahme“; the port's own label is „Umfärben“ | H |
+
+### Upgrade
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Who | capability 0x20: only `EDREPAIR2` / `UCSREPAIR2` (63) | V |
+| Target | the repair unit's **own** player's unit or building (player bits equal, 0x531330), not an ally's, that has something better for one of the parts the toggles cover: a weapon or equipment part whose PAR group has a later member the owner has researched (0x411280: each slot and sub-slot against the player's best researched part of the group, 0x52C0D0), a chassis likewise (0x411330, 0x52C1A0), a shield generator below the chassis' `MaxShieldUpgrade` (0x410C90) | V |
+| Toggles | „*Waffen-Upg.“ / „*Chassis-Upg.“ / „*Schild-Upg.“ (`SetUpgradeWeapons/Chasis/Shield`, bits 1/2/4 of +0x19C), all on when the unit is made (0x52E8DF) | V |
+| Time | field 25 (100, UPG1 70 ticks) | V |
+| Chassis | the best researched chassis of the line, if its record is of the same kind; **free**; the hit points keep their share of the maximum (HP × new max / old max), mesh and disable resistance follow (0x411CE0) | V |
+| Shield | the best researched generator up to `MaxShieldUpgrade`; costs **the price difference** (new `ShieldCost` − old); a unit without a shield gets one (0x411B30) | V |
+| Weapons | each upgradable part (weapons, sub-weapons and equipment such as the repairer itself; not upgrade copulas) becomes the best of its group researched for **half the new part's price**; the new weapon takes over the old one's rounds (0x4113B0, 0x41177F) | V |
+| Money | each part is paid when it is fitted; one the owner cannot pay for is left as it is and its owner gets the lack-of-money message (0x4CB420). The script upgrades again while `CanBeUpgraded` still holds | V |
+| Statistics | spending category 0xB (units, +0x2C) or 0xA (buildings, +0x28) | V |
+| Buildings | a building's weapons are changed under upgrade copulas (see below), also when a repair unit upgrades them | V |
+
+### Buildings' weapons („Waffenwechsel“, „Waffenupgrade“)
+
+Every building with hard points (`Slot1Type`..`Slot4Type`: towers 0x10/0x20/0x30, but also bases, factories, mines,
+headquarters and the UCS fortress) takes weapons and equipment on them. The building's command card shows
+`translateCommandChangeWeapon` „Waffenwechsel“ (command 0x8C, hidden while the building is being built or changed) and,
+when a weapon has a better one researched, `translateCommandUpgradeAllWeapons` „Waffenupgrade“ (command 0x101; keys
+`translateShortcutChangeWeapon` „Gebäudebewaffnung ändern“, `translateShortcutUpgrade`). The option
+`translateOptionsPauseInUpgradeDialog` „Pause im Waffenwechselfenster“ pauses the game while the dialog is open.
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Weapon change | the dialog sends command 0x11B (hard point, main and sub part) per changed hard point (0x504B5B); the building pays the new part's `Cost`, **half** when it is of the same group as the part it replaces (0x410D60); without the credits nothing happens and the owner gets the message | V |
+| Copula | the hard point gets the building's upgrade copula (`UpgradeCopulaSmallId`/`BigId`, `EDCBU1/2`, `UCSCBU1/2`, `LCCBU1/2`; UpgradeCopula entities 0x1002), the old weapon is removed; the copula counts the new parts' `TimeOfBuild` down (0x550DB0: params+0x14 of main and sub part, one per update, 0x550A93), then fits them. Without a copula the parts are fitted at once | V |
+| Upgrade all | the repairer's weapon upgrade on the building (0x4242ED → 0x4113B0): every part with a better researched one, half price each, under copulas | V |
+| Shield | buildings have `ShieldGeneratorId`/`MaxShieldUpgrade` too; the dialog's shield choice sends command 0x11C (0x411B30, the price difference) | V (not in the port) |
+| Copula size | which copula a hard point gets is decided by the building (vtable 0x584); the port takes the small one for a hard point with bit 0x10, else the big one | L |
+
+### The computer player
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| aiUpgradeCannons (0x20000000) | every 200 ticks (at tick % 200 = 75) the computer player goes through its buildings and sends command 0x11B for each hard point whose best weapon (its own choice, 0x576F50) differs from the fitted one (0x57A50F, 0x58DD80). The human player's headquarters does the same with „Autoupgrade“ („Auto-Upgrade Gebäude/Waffen“, status „Status: Waffenupgrade“, 0x582382). Easy's script turns the bit off | V |
+| Repair units | the computer player's repair units run `units\Ai\Repairer`: automatic repair on, automatic take-over off. The engine's computer player never issues Repair, Convert, Repaint or Upgrade commands (only the script natives create command objects 0xE-0x11) | V |
+
+### What the port does (2026-10-22)
+
+| Rule | Port | Conf. |
+| --- | --- | --- |
+| Take-over, repaint, upgrade | as above, in `SimWorld.Refit`; the target keeps its id (the original changes the player of the same object); the work time counts while the repair unit stands within 2 cells and starts over when it has to move; the animations' start and end frames are not added | V / M (timing within ±1 s) |
+| Building weapon change | `ChangeWeaponCommand` (one hard point, a mount "WEAPON" or "WEAPON@SUB", empty removes it) and `UpgradeAllWeaponsCommand`; the copula is shown on the hard point (its mesh); several hard points changed at once all finish with the longest. Shields on buildings are not offered | V / M |
+| HUD | repair units: „Übernahme“ (Shift+F2, also right click on a disabled enemy), „Upgrade“ (Shift+F4, UPG1), „Umfärben“ (Shift+F6), „Auto-Übern.“ (Shift+F3), „Rasse best.“ (the upgrade toggles and the repaint colour); buildings: „Waffenwechsel“ (Shift+F7, a menu of the researched parts that fit each hard point with their price) and „Waffenupgrade“ (Ctrl+F4). Status lines „Übernimmt …“, „Verbessert …“, `translateBuildingStateUpgrading` „Upgrading“. The game does not pause in the weapon menu | M (keys are the port's) |
+| Computer player | aiUpgradeCannons: every 200 ticks „Waffenupgrade“ for every own building with a better researched weapon of its line, while affordable (the original also re-arms with weapons of other lines and empty hard points by its own choice: not modelled); its repair units' automatic take-over is switched off; the port adds sending the nearest free repair unit to an own unit knocked out by ion or electro hits (48 cells). The ammunition research the port had tied to aiUpgradeCannons now follows aiControlResearches | V (refit rule) / M |
+| Repair steps | the original alternates per step between hit points first and electronics first (0x40FF20 with +0x1B8 toggled each step) and finishes at full health with the electronics at or below half the `DisableResist`; the port still repairs both every step until both are whole | V (not in the port) |
+
+## Economy and production rules (read 2026-10-22)
+
+Read from `Earth2150.exe` (IEO 2.9, `dumpbin /disasm`; addresses below) and the install's `ReadMe.txt`. Levels: **V**
+read from the code, **H** consistent evidence, **M** inferred, **L** low/assumed. The port's code is in
+`src/Earth2150.Simulation/SimWorld.UnitLimit.cs` and `SimWorld.AddOns.cs`.
+
+### Military unit limit
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| What it is | a credit budget per player, not a unit count: ReadMe "Unit Limits" ("a 10000 limit means you can build 10000 credits worth of units"), the mission text "Du kannst insgesamt einen Wert von 10,000 CR an Kampfeinheiten auf dem Schlachtfeld nutzen. Sobald eine Einheit im Gefecht zerstört wird, wird deren CR-Wert wieder in den CR-Pool überwiesen", the game-menu choices `translateGameMenuUnitsLimit10000CR` … `50000CR` / `NoLimit` | V |
+| State | the player's settings object holds enabled (+0x60), limit (+0x64) and used (+0x68); `EnableMilitaryUnitsLimit`/`SetMilitaryUnitsLimit`/`GetMilitaryUnitsLimit` (0x586A60-0x586AE5 → 0x473510, 0x473520, 0x6320B0) set and read them; credits left = limit − used, never below 0 (0x4734C0) | V |
+| Default | enabled, 150,000 CR (constructor 0x46BBF0: +0x60 = 1, +0x64 = 0x249F0); the skirmish AI scripts switch their own limit off, campaign scripts set 15,000-40,000 for the player (25 missions, `MissionUnitLimitTests`) | V |
+| What counts | a design is military when a slot or sub-slot holds a part of the Cannon group (a weapon), or its chassis is a minelayer (class 0x08C00101, `Sapper`): 0x52B570 sets design flag 0x10, otherwise 0x20; a living unit counts by the same test (0x4CBA20: unit+0xCA bit 0, set when a weapon is mounted, 0x40D11C). Builders, harvesters, transporters, repair and supply units without weapons do not count | V |
+| Value | the design price: chassis plus every mounted part plus the shield generator (0x52B1D0 sums `Cost` at params+0x10 into design+0x14; 0x4CBA20 sums the same for a living unit) | V |
+| When | a factory reserves the full price when it starts a military item (0x425786 → 0x4C9170); with less left it does not start and waits ("Einheitenlimit erreicht!", `translateUnitLimitReached`; 0x42EE80 for the panel). The finished unit keeps the credits (the reservation is cleared without being returned, 0x42596C); cancelling the item or losing the factory returns them (0x42F70C, 0x42F77B, 0x42ED20); a destroyed or removed military unit returns its value (0x4CB9BA, 0x46DCD7). Orders are never refused | V |
+| Other units | units added while an engine flag (0x767B28) is set count too; level objects are created without it, so pre-placed units do not count (the flag's other uses are not read) | M |
+| Display | factories, shipyards and the LC base show "CR für Einheiten: %d" (`translateBuildingUnitsLimitLeftLong`, short "Limit: %d") while the limit is enabled (0x4DB177, building types Factory, WaterBase, MinningResourceTransportBase; not the ED/UCS base) | V |
+| Port | only with the option "Einheitenlimit wie im Original" (default off, carried in the launch setup: `SimWorld.OriginalUnitLimit`); off, nothing limits armies. Counted are factory-produced military units (their reservation) | port |
+
+### Add-on buildings
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Masters | `SlaveBuildingId` + `MaxSubBuildingCount`: `LCBPP` → `LCBSB` ×10, `UCSBPP` → `UCSBPR` ×4, `EDBBC` → `EDBSI` ×4, `UCSBPB` → `UCSBPC` ×4. The add-ons require a `*_NOT_FOR_BUILD` topic, so they never appear in the build menus | V (data) |
+| Command | "Solarzelle" (`AddSolarBattery`), "Atomreaktor" (`AddGenerator`), "Silo hinzu", "Kanone hinzu": building command 0xF9 with a cell (0x424274 → 0x41DF00), offered for power plants, solar plants, BBC and plasma control while attached + pending < `MaxSubBuildingCount` (0x41EA40) | V |
+| Placement | ED/UCS: the add-on is created at the chosen cell, linked to its master (add-on+0x154) and built through a copula, one at a time per master; the cell must be orthogonally next to the master's footprint or an attached add-on (0x41E210). LC: the order goes to LC's building transporter, which brings the cell (0x41DF29: a pending count +0x138 and a cell list +0x13C). ReadMe: "placing the solar cell near the plant … each plant can have a maximum of 10 solar cells" | V (ED/UCS), H (LC adjacency) |
+| Power | the master's power = its own `PowerLevel` + the add-ons' (0x41ED8F adds a Generator's or SolarBattery's power when it is attached, 0x41EF02 takes it off when it is removed). `UCSBPP` 400 + 4 × 200, `LCBPP` 0 + 10 × 100; an add-on without a master gives nothing to any network | V |
+| Levels | MIS records link `LCBSB`, `UCSBPR`, `EDBSI`, `UCSBPC` to their master (MIS.md §3.1): 540 of 611 solar cells and 200 of 203 reactors; the rest have no link | V (data) |
+| Port | `AddOnCommand`: one rule for every faction (touching the master or an attached add-on, room counted with sites still building), paid when placed, self-assembling; several sites may build at once (the computer players add one at a time per plant). Silos and plasma cannons take the same command once their buildings work | port |
+
+### Solar output and batteries
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Daylight | solar plants and cells scale their `PowerLevel` by a daylight percentage of the game clock `t = (tick >> 6) & 255` (one day = 16,384 ticks = 13 min 39 s at 20 ticks/s, starting at tick 0x1800, 09:00): 0 until t = 70, rising 4 % per step to 100 at 95, 100 until 180, falling to 0 at 210 (0x4C95D0, the same inline at 0x4C8AB6). LC players recompute it whenever t changes (0x4C898E) | V |
+| Clouds | each cell's output is further scaled by 40 % + 60 % × (255 − c) / 255, c the 64 × 64 weather density map at 0x78B09C (the one that rains above 0xCC, 0x5683FB): power = `PowerLevel` × factor × daylight / 10,000 (0x423020) | V |
+| Battery | `LCBBA` (`EnergyBattery`): capacity `FullEnergyPowerInDay` << 14 (500 × 16,384, 0x417D82); with surplus the network shares it among batteries that are not full (state 0x27 "lade auf"), with a shortfall among batteries holding more than 1 % (state 0x28 "entladen"), each moving its share every tick (0x41F69F, 0x41F817, 0x4255D0); the panel shows "%d%% aufgeladen" | V |
+| Port | add-ons attach and give power only on their finished master; batteries per player (the port has one network per player). No daylight or cloud factor (see ROADMAP "Economy and production") | port |
+
+### Self-destruction, cancelled sites, production loop, building info
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Self-destruction | command 0x103 toggles: on, the countdown (+0x122) is set to 10 × 20 ticks; again, it is cancelled (0x4246E2). At 0 the building takes 32,767 damage (0x4251FD) and is destroyed. "Zerstörung" / "Selbstzerstörung", "%ds", "Linksklick um Selbstzerstörung abzubrechen"; no shortcut | V |
+| Cancelled sites | ReadMe "Canceling Building Construction": ED/UCS select the partly built building and click "Autodestruction"; "Any unused resources will be returned". ED/UCS sites pay as they are built (the copula shows "Benötigte Credits: %d" = price − paid, 0x4DABFB); LC can only cancel a building not yet on its way down | H |
+| Port | sites are paid when placed, so a site destroyed by its countdown refunds its price × the share of its build time not built yet | port |
+| Production loop | "Wiederholen" / "Produktionsschleife" (`ProductionContinuous`) toggles factory+0x1C8 for Base, Factory, WaterBase and the LC base (0x424745); a finished item stays and the queue index moves on, wrapping to the first (0x425A11, 0x425C5B) | V |
+| Mines | "%d Rohstoffe" / "Verf.: %d", "Mine erschöpft" for mines, recyclers and mining refineries: the ore of the 7 × 7 cells around the building, in whole containers (the last rounded up) of `building.resourcesPerContainer` (8) at `building.moneyPerContainer` (250) (0x423620, 0x423530, 0x4DB7D9) | V |
+| Refineries | with a container input or output (`ResourceInputOutput` 0x1 or 0x10: ED) "Container übrig: %d", otherwise (UCS sluice) "Verbleibende Rohstoffe: %d" (0x4DC4DF) | V |
+
+## Super weapons and weather (read 2026-10-22)
+
+The mass-destruction line and the weather, read from `Earth2150.exe` (IEO 2.9, `dumpbin /disasm`; addresses below), the
+rules and the shipped scripts. Levels: **V** read from the code, **H** consistent evidence, **M** inferred, **port** the
+port's own decision. Code: `src/Earth2150.Simulation/SimWorld.SuperWeapons.cs`, `SimWorld.Weather.cs`,
+`game/src/World/RulesAdapter.SuperWeapons.cs`, the HUD in `game/src/UI/GameHud.SuperWeapons.cs`, the computer player in
+`game/src/AI/AiPlayer.SuperWeapons.cs`.
+
+All buildings share one class; the building type is kept at `unit+0xFC` (14 BBC, 15 PlasmaControl, 17 SDIDefence, 20
+Silos, 21 PlasmaCannon, 24 WeatherControl), the cycle state at `+0x150` and a counter at `+0x1A0`. The building fields
+used: `RangeOfBuildingFire` params `+0x11C`, `BuildingAmmoId` `+0x118`, `AmmoReloadingTime` `+0x128`,
+`ShootExplosionId` `+0x124`; the missile's `IsAntiRocketTarget` `+0x68`, `PlusRangeOfFire` `+0x74`, `Damage` `+0x84`.
+
+### Missile silos, plasma cannons
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Buildings | ED missile control centre `EDBBC` (needs `RES_ED_WHR1`, the heavy artillery) with up to 4 silos `EDBSI` (`BuildingAmmoId` `MIS_HR4`); UCS plasma control `UCSBPB` (`RES_UCS_PC`) with up to 4 plasma cannons `UCSBPC` (`MIS_PCP`, `AmmoReloadingTime` 4000). Silos and cannons need the never-researched `*_NOT_FOR_BUILD` topic: they come only by the centre's command, „Silo hinzu“ / „Kanone hinzu“ (`translateCommandAddSilos`, `translateCommandAddPlasmaCannon`; building command 0xF9, see [Add-on buildings](#add-on-buildings)) | V |
+| A new silo | empty (state 0x0D, `+0x220` = `BuildingAmmoId`; 0x417F63). Its missile comes **by supply**: the supply unit's delivery hands a silo its round (0x54E51E → 0x42F5B0), which then arms for **90 ticks** (state 0x29) and is ready (0x0A). The missile `MIS_HR4` costs **5000 CR** and needs `RES_ED_MHR4` („ballistische Atomrakete“) | V (delivery, arming), H (price, research: the rules) |
+| A new plasma cannon | recharges for `AmmoReloadingTime` = **4000 ticks** (200 s) from its completion (state 0x0C, 0x417F84), then ready | V |
+| Firing | command 0xF8 („Angreifen“, `translateCommandAttack`, offered on the centre while it has add-ons and on an add-on with a centre; 0x435817). The centre hands the shot to the **first add-on of its list** and moves that one to the end (0x42F115, 0x42F250); an add-on fires itself. The shot is a request (+0x228) with the target cell: the add-on takes it in its ready state only, so a shot ordered for an empty silo waits until it is armed (0x426AEC) | V |
+| Reach | the larger plus half the smaller cell distance from the add-on (0x42F3B0) up to `RangeOfBuildingFire` (255) + the missile's `PlusRangeOfFire` (45) + an experience bonus (0x42F060): **300 cells**, every map. No line of sight or fog check: any point | V |
+| Cycle | silo: open (half its door animation), launch, **40 ticks**, close, empty (0x426CA8-0x426E7B); cannon: launch with `ShootExplosionId` (`SHT_PL_BIG`), close, recharge 4000 ticks (0x426FAC-0x427248) | V (port: 20 ticks for each animation) |
+| Damage | the missile's `Damage` × the experience bonus (buildings: none): `MIS_HR4` **5000**, area **7 cells**; `MIS_PCP` **2000**, area **5**; damage × (R − d) / R as for every area hit ([Combat model](#combat-model-damage-shields-heat-disabling)). `MIS_HR4` is physical (`TypeOfDamage` 2: passes shields, armour counts), `MIS_PCP` energy (5: shields first, no armour) | V |
+| Flight | the missile flies to the cell at its `Speed`/64 cells per tick (`MIS_HR4` 0.5, `MIS_PCP` 0.7). Its path's height is not read; the port flies an arc of a quarter of the distance (ballistic) or an eighth (plasma), 3-40 cells high | V (speed), port (arc) |
+| Who is hit | everyone in the area, the owner's own units and buildings too (the area hit spares no one, 0x49DA90) | V |
+| Status | silo „Status: Bereit“ / „Status: Leer“ (0x4DCBD8), cannon „Status: Bereit“ / „Status: lade auf“ (0x4DD127), plasma control „Plasmakanonen: %d/%d“ (0x4DC9D6); the port adds the arming, „Rakete noch nicht erforscht“ and the cannon's charge percentage | V (texts) |
+| Port | the silo's missile is an ammunition weapon of one round that never fires at units on its own (`WeaponStats.Manual`); the supply transporters of [Repair and supply](#repair-and-supply) bring it like any round and its owner pays the 5000 CR. A round that needs research is not delivered before (`WeaponStats.RoundResearch`). Timers run with the owner's power ratio, like production and research. A centre or add-on given to another player by a script (`GiveAllBuildingsTo`, `ChangePlayer`; re-created with a new id in the port) keeps its add-on links, its charge or missile and its place in the firing order, as the original keeps the object (!354 depends on it) | port |
+
+### Anti-missile defence (SDI)
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Weapons | SDI defence `LCBSD` (`RES_LC_SDIDEF`) with `LCCSD` (1 barrel, battery 1 charge per 10 ticks, `ShootDelay` 10, range 10) and `UCSBSD` (`RES_UCS_WSD`) with `UCSCSD` (3 barrels fired together, 3 charges, one per 3 ticks, `ShootDelay` 10, range 10), both firing `MIS_SDI` (the SDI laser, missile type 2, `TimeOfShoot` 20); the ED anti-rocket launcher `EDWANTI` / tower `EDCANTI` (2 barrels, 16 rounds, `ShootDelay` 5, range 6) firing `MIS_RANTI` (type 9) | V (data) |
+| What they engage | a cannon whose missile type is 2 or 9 is flagged as anti-rocket (0x44C95B, cannon +0x79 bit 0x80); missiles with `IsAntiRocketTarget` register with the world as targets at launch (0x49CF82). Those are the rockets `MIS_MR1`-`4` and the shells and missiles `MIS_HR1`-`4`; not the plasma blast, bombs or the weather. The engagement itself was not followed; the port lets these weapons fire at such missiles only, never at units | V (flags), H (missiles only) |
+| A hit | missiles have no hit points of their own (HP 0 in the rules): one hit destroys it | H |
+| Ballistic missiles | type 7 is left out of the registration at launch (0x49CF89) and registered later in flight (0x4A13B0); read as: shot at on its way down | M |
+| Port | each tick after the weapons, an anti-missile weapon that is ready shoots the nearest hostile interceptable missile within its range, measured in space with the original's distance (largest + middle / 2 + smallest / 4) from the barrel; super missiles at their arc's height, rockets and shells on the ground. With the arc, an SDI 10 cells away reaches a ballistic missile in its last 6-7 cells, about 13 ticks: one SDI laser stops one missile | port |
+
+### Weather control and the weather
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Building | LC weather control centre `LCBWC` (`RES_LC_BWC`): charges from completion (state 0x24, 0x418011) by one per tick to **18,000** (15 min, state 0x25, 0x427489); the panel „Status: %d%% aufgeladen“ / „Status: Bereit“ (0x4DDE21, 0x434A30) | V |
+| Orders | „Regen“ (0x106), „Schnee“ (0x107), „Wind“ (0x10A) from **9,000**; „Gewitter“ (0x108), „Meteoriten“ (0x109), „Klarer Himmel“ (0x10B) at **18,000**; each uses the whole charge (0x4247DA-0x424B8B) and starts after the centre's animation (state 0x26) | V |
+| Season | the level's climate byte (0x78B098, read from the level; temperature table 0x73A8D0): snow only in winter (0), rain and thunderstorms in 1-3, meteors in 5-7, wind except in 7, clear sky in 0-3 and only over a rain or snow cloud (0x568100-0x5681A0, 0x56ED80). The port takes the TEREN tile set (0-6) | V |
+| What they make | rain / snow at the cell: range 30, up 300, hold 2000, down 300 ticks, intensity 10; thunderstorm: that rain plus a storm of intensity 2, power 5, hold 1200; meteor shower: range 30, 300 / 1200 / 300, intensity 2, power 5, a random direction and steepness; wind: 300 / 1200 / 300, intensity 10, towards the clicked point from the centre; clear sky: removes the clouds at the cell (0x434770 → the weather manager 0x56E270-0x56EA30, the scripts' `weather.add*`) | V |
+| Clouds | rain and snow lay a cloud on the 64 × 64 map of 4-cell blocks: intensity × 255 / 10 over range / 4 blocks, 75 % on the ring before the edge, 50 % on the edge, ramped up and down with the front (0x56F1B0); they drift with the wind, a block per 1024 × 4 / wind ticks (0x56EE40). Density from 204 (0xCC) counts as rain or snow at a block (0x5683E0, 0x568420) | V |
+| Effects on play | **solar power** of each cell × (40 % + 60 % × (255 − density) / 255) (0x423020); **snow** takes one sight level from units standing in it while they have more than one (0x40EE4D); the night does the same (outside 0x50-0xC3 of the day, not modelled here). Rain otherwise only switches lights and effects; wind only moves clouds; neither slows units or affects weapons (no other reader of the cloud map) | V |
+| Lightning | a storm strikes every rand % d + d / 2 ticks, d = 400 / (range × current intensity) (0x56DFAF): at full strength every 3-8 ticks. At a random point within the range (distance rand % (range + 1), direction rand & 255), moved to the highest ground within 4-6 or 6-8 cells (0x570120). Its power: 20 values per front power (table 0x74947C) pick `WEATHER_LIGHTNING_FIRST`..`5` by index (count − 1) × power / 10; at power 5: 800 damage 80 %, 1200 15 %, 1500 5 %. A direct hit (`HitType` 0) on what stands there, energy damage (`TypeOfDamage` 5) | V |
+| Meteors | a meteor shower drops one every rand % d + d / 2 ticks, d = 500 / (range × intensity): at full strength every 4-11 ticks, at a random point within the range, from 16 cells above (at most 31, 0x56FD82) out of the shower's direction ± 4 at its steepness; the same power table picks `WEATHER_METEOR_FIRST`..`5` (800-3000 damage, area 2-6 cells; at power 5 mostly 800 over 2 cells) | V |
+| A storm or shower in numbers | about 220 lightning strikes or 160 meteors in 90 s over a disc of 30 cells: roughly one strike per 13 cells² | V (rates), port (count) |
+| Scripts | the mission natives `Rain`, `Snow`, `Storm`, `Wind`, `MeteorRain`, `Meteor(x, y, power)`, `Lighting(x, y, power)` go to the same weather manager ([ECO.md](ECO.md#weather-time-and-season-natives)) | V |
+| Port | the weather is simulation state (`SimWorld.Weather`, in the state hash, snapshots and replays): fronts, the cloud map rebuilt every tick from them, strikes from each front's own `rand()` sequence seeded from the game seed and the front id. The mission natives create these fronts; the presentation follows them (`EnvironmentController.SimWeather`); the random climate weather stays presentation only and has no effect on play | port |
+
+### The computer player's „super attack“
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Feature | `EnableAIFeatures` bit 0x80000 (`aiBuildSuperAttack`); every computer player starts with it on; the skirmish scripts `Easy` and `medium` switch it off, `hard` only for odd IFF numbers (`if((GetIFFNumber()&1)==1)`), so in a skirmish only every other Hard and every Expert player uses super weapons; the campaign's `single*` scripts keep it, and missions switch it on or off per player ([ECO.md](ECO.md#feature-bits)) | V |
+| Building | every 200 ticks (phase 175, 0x582598): LC keeps up to 4 weather control centres; ED and UCS one centre, then its add-ons up to 4 (0x580830) | V |
+| Firing | with each attack check (needs aiControlOffense, 0x57F066): the first centre of each kind fires at, in order, a building of the script's preferred types, else the enemy's power plants (type 1), then its solar plants (2), then the first of its entities known (0x580B30); LC makes a thunderstorm where it may rain, else a meteor shower (0x580EA8) | V |
+| Missions | `!262` (ED, „Alle Silos und Gebäude zerstören“, „Zeit bis Abschuß“): player 4 has 2 centres and 8 silos but no supply, so nothing loads them; its AI is switched on after 40 minutes. `!354` (LC): a UCS plasma control with 2 cannons (charging under player 6 from the start) that `GiveAllBuildingsTo` hands to the player when the hero comes within 10 cells; 60 ticks later the script gives the control back to the UCS and destroys it (`ChangePlayer`, `KillArea`), so the player has three seconds to fire both cannons. `!144` (UCS): an allied LC computer player with a weather control centre and super attack on; `!165`, `!171`, `!213`: LC centres of computer players; `!312`, `!323`: centres of a disabled player | V (scripts, MIS) |
+| Port | the same rules, plus: it builds from minute 10 (Hard), 14 (Normal) or 20 (Easy) and researches from 5 minutes earlier: the centre's topics (ED also the ballistic missile), keeps a supply centre for its silos, fires only when an add-on is ready and every charged weather centre fires (the original only the first) | port |
 
 ## Unit designer rules (Konstruktionszentrum)
 

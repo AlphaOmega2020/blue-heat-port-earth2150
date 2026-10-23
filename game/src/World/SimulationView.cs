@@ -32,6 +32,9 @@ public partial class SimulationView : Node3D
     /// <summary>Fog of war presenter, or null without a <see cref="LocalPlayer"/>.</summary>
     public FogOfWar? Fog { get; private set; }
 
+    /// <summary>Ore deposits as the local player knows them (glints, minimap marks, mine catchments); set by <see cref="Initialize"/>.</summary>
+    public OreDeposits? Ore { get; private set; }
+
     /// <summary>Interpolation factor between the previous and current tick for this frame.</summary>
     public float Alpha { get; private set; }
 
@@ -298,7 +301,7 @@ public partial class SimulationView : Node3D
             return plain;
         var model = UnitComposer.Compose(unit.TypeId);
         if (model != null)
-            UnitComposer.ApplyPlayer(model, unit.Owner, UnitComposer.FactionOf(unit.TypeId));
+            UnitComposer.ApplyPlayer(model, unit.ColorOwner, UnitComposer.FactionOf(unit.TypeId)); // a repainted unit wears another side colour
         return model;
     }
 
@@ -358,6 +361,9 @@ public partial class SimulationView : Node3D
             Fog = new FogOfWar { Name = "FogOfWar", World = world, Player = player };
             AddChild(Fog);
         }
+
+        Ore = new OreDeposits { Name = "OreDeposits", World = world };
+        AddChild(Ore);
 
         SyncViews();
         foreach (var view in _views.Values)
@@ -571,6 +577,9 @@ public partial class SimulationView : Node3D
             if (!view.Unit.UnderConstruction && view.Unit.IsStructure && (view.IsConstructionSite || view.HeightScale < 0.999f) &&
                 IsLive(view))
                 (finished ??= []).Add(id);
+            // Refitted (other weapons, an upgrade copula), taken over or repainted (SimWorld.Refit): build the model anew.
+            else if (!view.IsConstructionSite && (view.BuiltType != view.Unit.TypeId || view.BuiltColor != view.Unit.ColorOwner) && IsLive(view))
+                (finished ??= []).Add(id);
         }
 
         if (finished != null)
@@ -715,6 +724,10 @@ public partial class UnitView : Node3D
     /// <summary>The model is a construction site or placeholder (<see cref="SimulationView.ConstructionSiteMeta"/>, set at creation).</summary>
     public bool IsConstructionSite { get; }
 
+    /// <summary>The blueprint and side colour the model was built with (a refit, take-over or repaint rebuilds it).</summary>
+    public string BuiltType { get; } = "";
+    public int BuiltColor { get; }
+
     /// <summary>The view that presents this unit (its <see cref="SimulationView.HealthBarsAllowed"/>).</summary>
     internal SimulationView? OwnerView { get; init; }
 
@@ -742,6 +755,8 @@ public partial class UnitView : Node3D
         }
 
         IsConstructionSite = model.HasMeta(SimulationView.ConstructionSiteMeta);
+        BuiltType = unit.TypeId;
+        BuiltColor = unit.ColorOwner;
         _model = model;
         // Far model (FarModels): finished units and buildings with their own geometry; walls, bridges, fences and
         // construction sites change their meshes and keep the full model.
@@ -749,7 +764,7 @@ public partial class UnitView : Node3D
         {
             _detailMeshes = model.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false).OfType<MeshInstance3D>()
                 .Where(m => m.Mesh != null && m.Visible).ToArray();
-            _farKey = $"{unit.TypeId}|{GameAssets.ColorFrameOf(unit.Owner)}";
+            _farKey = $"{unit.TypeId}|{GameAssets.ColorFrameOf(unit.ColorOwner)}";
         }
 
         _motion = new UnitMotion(unit, model);
@@ -1006,7 +1021,7 @@ public partial class UnitView : Node3D
 
     private void UpdateHealthBar()
     {
-        var ratio = Unit.Stats.MaxHp > 0 ? (float)Unit.Hp / Unit.Stats.MaxHp : 1f;
+        var ratio = Unit.MaxHp > 0 ? (float)Unit.Hp / Unit.MaxHp : 1f; // a veteran's maximum includes its experience bonus
         // Shown when useful (Menu.GameSettings.HealthBars): selected or hovered, by default also when damaged.
         var show = _selected || _hovered || Menu.GameSettings.HealthBars switch
         {

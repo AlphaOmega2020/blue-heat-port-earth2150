@@ -243,6 +243,9 @@ public partial class VoicePresenter : Node
                 case CommandRejected rejected when rejected.Player == Player && rejected.Reason == "not enough credits":
                     Advise(AdvisorEvent.LowMaterials);
                     break;
+                case ArtefactTaken taken when taken.Player == Player:
+                    OnArtefactTaken(taken);
+                    break;
                 case PlayerDefeated defeated when defeated.Player == Player:
                     End("defeated");
                     return;
@@ -255,7 +258,10 @@ public partial class VoicePresenter : Node
         TrackOwnUnits();
         UpdateFactories(produced);
         if (world.Tick % SimWorld.VisionInterval == 0)
+        {
             UpdateSightings();
+            UpdateArtefactSightings();
+        }
         if (world.Tick % Tps == 0)
             UpdatePower();
         DemoTick();
@@ -439,6 +445,42 @@ public partial class VoicePresenter : Node
     /// ENEMY: the first enemy unit to come into the local player's sight (or back after a long absence) is reported by the
     /// nearest own unit that sees it. The first enemy headquarters, base or factory seen locates that enemy's main base.
     /// </summary>
+    private readonly HashSet<int> _artefactsLocated = [];
+
+    /// <summary>
+    /// The original's advisor messages about artefacts (Earth2150.exe 0x416A70, 0x416887, 0x416781): "located" the first
+    /// time the player sees one (not for those a script gave a player), "recovered" when one of the player's vehicles
+    /// picks one up; a mission artefact of special type 1 or 2 reports a new area or the enemy's main base instead.
+    /// </summary>
+    private void UpdateArtefactSightings()
+    {
+        var world = View.World;
+        if (world.Artefacts.Count == 0)
+            return;
+        var warmup = world.Tick - _startTick < WarmupTicks;
+        foreach (var artefact in world.Artefacts)
+        {
+            if (artefact.Player >= 0 || _artefactsLocated.Contains(artefact.Id) || !world.IsCellVisible(Player, artefact.X, artefact.Y, artefact.Layer))
+                continue;
+            // Those in sight at the start are known without a message (as the enemy bases, see UpdateSightings).
+            _artefactsLocated.Add(artefact.Id);
+            if (!warmup)
+                Advise(AdvisorEvent.ArtifactLocated, UiText.F("Artefakt entdeckt: {0}", HudCatalog.DisplayName(artefact.Type)), HudStyle.Good,
+                    View.ToWorld(Simulation.Math.FixVec2.CellCenter(artefact.X, artefact.Y), artefact.Layer, 0f));
+        }
+    }
+
+    private void OnArtefactTaken(ArtefactTaken taken)
+    {
+        var at = View.ToWorld(Simulation.Math.FixVec2.CellCenter(taken.X, taken.Y), taken.Layer, 0f);
+        if ((taken.Effects & ArtefactEffects.Special) == 0)
+            Advise(AdvisorEvent.ArtifactRecovered, UiText.F("Artefakt aufgenommen: {0}", HudCatalog.DisplayName(taken.Type)), HudStyle.Good, at);
+        else if (taken.SpecialType == 1)
+            Advise(AdvisorEvent.NewAreaLocationFound, null, default, at);
+        else if (taken.SpecialType == 2)
+            Advise(AdvisorEvent.EnemyMainBaseLocated, null, default, at);
+    }
+
     private void UpdateSightings()
     {
         var world = View.World;

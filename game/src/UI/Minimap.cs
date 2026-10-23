@@ -6,8 +6,9 @@ using Godot;
 namespace Earth2150.UI;
 
 /// <summary>
-/// Minimap: hillshaded terrain overview (each cell coloured with its tile's average colour), units as player-coloured
-/// dots, and the camera's real view footprint. Left click/drag moves the camera; right click orders the selection.
+/// Minimap: hillshaded terrain overview (each cell coloured with its tile's average colour), rich ore cells in white
+/// (World.OreDeposits), units as player-coloured dots, and the camera's real view footprint. Left click/drag moves the
+/// camera; right click orders the selection.
 /// The terrain, fog and unit dots are redrawn <see cref="RedrawInterval"/> apart (hundreds of dots are not worth
 /// re-recording every frame); the view footprint is an overlay child redrawn every frame.
 /// </summary>
@@ -95,6 +96,9 @@ public partial class Minimap : Control
             return;
 
         DrawTextureRect(LayerView.IsUnderground && UndergroundTexture != null ? UndergroundTexture : _terrainTexture, area, false);
+        // Ore: cells rich in ore in white, as on the original's minimap (World.OreDeposits; surface only, before the fog).
+        if (!LayerView.IsUnderground && Simulation?.Ore?.MinimapOverlay is { } ore)
+            DrawTextureRect(ore, area, false);
         // Fog of war: unexplored cells are black (as in the original, both styles); in the Modern style explored cells out
         // of sight are dimmed (FogOfWar.MinimapOverlay). Hidden enemies are left out below.
         if (Simulation?.Fog?.MinimapOverlay is { } fog)

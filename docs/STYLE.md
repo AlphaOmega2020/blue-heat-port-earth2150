@@ -75,6 +75,7 @@ One term per concept. "lan" names the language.lan id the term comes from; "port
 | computer, machine | PC | port | Rechner |
 | program version | Spielversion, Version | port | Build |
 | hit points, credits | HP, CR, Credits | lan | |
+| diplomacy | Allianz, Allianzen; Verbündeter, Verbündete; neutral; Feind; Angebot | lan `translateDialogAllianceRequest`, `translateShortcutAlliances`, `translateAllianceStatus*` | Bündnis |
 
 ## Writing rules
 
@@ -211,6 +212,7 @@ English game's word as far as it could be inferred without an English install (m
 | disabled by ion/electro hits | Gelähmt | Paralyzed | |
 | program version | Spielversion | game version | |
 | hit points, credits | HP, CR, Credits | HP, CR, credits | |
+| diplomacy | Allianz, Verbündeter, neutral, Feind, Angebot; „An Verbündete“ | alliance, ally, neutral, enemy, offer; "To allies" | |
 
 ### Writing rules
 

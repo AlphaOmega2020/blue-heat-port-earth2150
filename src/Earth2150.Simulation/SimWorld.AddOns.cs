@@ -1,0 +1,193 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// Add-on buildings, energy batteries and self-destruction (Earth2150.exe, read 2026-10-22; docs/formats/PAR.md
+/// "Add-on buildings, batteries and self-destruction").
+/// <para>
+/// Add-ons: a master building (the rules' SlaveBuildingId and MaxSubBuildingCount: LC solar power plant LCBPP takes 10
+/// solar cells LCBSB, UCS nuclear plant UCSBPP 4 reactors UCSBPR, ED ballistic control EDBBC silos EDBSI, UCS plasma
+/// control UCSBPB cannons UCSBPC) gets them by its own command ("Solarzelle", "Atomreaktor", ...): the player places
+/// each one next to the master or next to one of its add-ons. A solar cell or reactor gives its power only while it is
+/// attached to its finished master of the same owner; a solar power plant itself gives none. Levels attach their
+/// pre-placed add-ons by the MIS link (World.LevelLoader).
+/// </para>
+/// <para>
+/// Batteries (LC LCBBA): each holds the rules' FullEnergyPowerInDay for one day of the original clock (500 power for
+/// 16,384 ticks); they charge and cover shortfalls within their power network (SimWorld.Power).
+/// </para>
+/// <para>
+/// Self-destruction (original Autodestruction): a countdown of 10 seconds, cancelled by the same command; then the
+/// building takes 32,767 damage and is destroyed. A construction site destroyed that way gives back the credits of the
+/// part not built yet (ReadMe "Canceling Building Construction": "Any unused resources will be returned").
+/// </para>
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>One day of the original clock in ticks (tick >> 6 &amp; 255 is the time of day): a battery's capacity unit.</summary>
+    public const int TicksPerDay = 16384;
+
+    /// <summary>Self-destruction countdown: 10 seconds (Earth2150.exe 0x424718: 10 × ticks per second).</summary>
+    public const int SelfDestructTicks = 10 * TicksPerSecond;
+
+    private void ApplyAddOns(Command command)
+    {
+        switch (command)
+        {
+            case AddOnCommand add:
+                PlaceAddOn(add);
+                break;
+
+            case SelfDestructCommand self when Find(self.StructureId) is { IsAlive: true, IsStructure: true } building && building.Owner == self.Player &&
+                                               building.Stats.Works is WorksKind.None or WorksKind.LaserWall:
+                if (!self.On)
+                    building.SelfDestructTicks = 0;
+                else if (building.SelfDestructTicks == 0)
+                    building.SelfDestructTicks = SelfDestructTicks;
+                break;
+        }
+    }
+
+    /// <summary>The add-ons attached to a master (finished or being built), in id order.</summary>
+    public IEnumerable<Unit> AddOnsOf(Unit master)
+    {
+        foreach (var unit in _units)
+        {
+            if (unit.IsAlive && unit.AddOnOf == master.Id)
+                yield return unit;
+        }
+    }
+
+    /// <summary>How many more add-ons <paramref name="master"/> takes (0 for buildings without add-ons or unfinished ones).</summary>
+    public int AddOnRoom(Unit master)
+    {
+        if (master is not { IsAlive: true, UnderConstruction: false } || master.Stats.Structure is not { AddOn: not null, MaxAddOns: > 0 } s)
+            return 0;
+        return System.Math.Max(s.MaxAddOns - AddOnsOf(master).Count(), 0);
+    }
+
+    /// <summary>
+    /// Why an add-on of <paramref name="master"/> can't stand on <paramref name="footprint"/>, or null: the building
+    /// rules (<see cref="SiteProblem"/>), and it must touch the master or one of its add-ons (Earth2150.exe 0x41E210:
+    /// a cell orthogonally next to one of theirs).
+    /// </summary>
+    public string? AddOnSiteProblem(Unit master, UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int heading, (int X, int Y)? anchor = null)
+    {
+        if (footprint.Count == 0)
+            return "not a building";
+        if (SiteProblem(stats, footprint, heading, anchor) is { } problem)
+            return problem;
+        var neighbours = new HashSet<(int X, int Y)>();
+        foreach (var owner in AddOnsOf(master).Prepend(master))
+        {
+            foreach (var (x, y) in owner.Footprint.Count > 0 ? owner.Footprint : [owner.Position.Cell])
+            {
+                neighbours.Add((x + 1, y));
+                neighbours.Add((x - 1, y));
+                neighbours.Add((x, y + 1));
+                neighbours.Add((x, y - 1));
+            }
+        }
+
+        return footprint.Any(neighbours.Contains) ? null : "add-on must touch its building";
+    }
+
+    private void PlaceAddOn(AddOnCommand add)
+    {
+        if (Find(add.MasterId) is not { IsAlive: true } master || master.Owner != add.Player)
+            return;
+        if (AddOnRoom(master) == 0)
+        {
+            Reject(add.Player, "no room for add-ons");
+            return;
+        }
+
+        var blueprint = master.Stats.Structure!.AddOn!;
+        var stats = Resolve(blueprint);
+        if (stats.Structure == null)
+        {
+            Reject(add.Player, "not a building");
+            return;
+        }
+
+        if (AddOnSiteProblem(master, stats, add.Footprint, add.Heading, (add.X, add.Y)) is { } problem)
+        {
+            Reject(add.Player, problem);
+            return;
+        }
+
+        var player = Player(add.Player);
+        if (player.Money < stats.Cost)
+        {
+            Reject(add.Player, "not enough credits");
+            return;
+        }
+
+        // Paid when placed like other buildings; it assembles itself (the original's plant builds its reactors, LC's
+        // building transporter brings the cells). Research: add-ons need none of their own (they require the
+        // never-researched NOT_FOR_BUILD topics, which only keep them out of the build menus).
+        player.Money -= stats.Cost;
+        var site = StartSite(blueprint, add.Player, (add.X, add.Y), add.Heading, stats, add.Footprint);
+        site.SelfBuild = true;
+        site.AddOnOf = master.Id;
+    }
+
+    /// <summary>Attaches a pre-placed add-on to its master (level links); false when either is missing or does not fit.</summary>
+    public bool AttachAddOn(int addOnId, int masterId)
+    {
+        if (Find(addOnId) is not { IsAlive: true } addOn || Find(masterId) is not { IsAlive: true } master || addOn.Owner != master.Owner ||
+            master.Stats.Structure is not { AddOn: { } type, MaxAddOns: > 0 } s ||
+            !string.Equals(addOn.TypeId.Split('#')[0].Trim(), type.Split('#')[0].Trim(), StringComparison.OrdinalIgnoreCase) ||
+            AddOnsOf(master).Count() >= s.MaxAddOns)
+            return false;
+        addOn.AddOnOf = master.Id;
+        return true;
+    }
+
+    /// <summary>An add-on's power counts while it is attached to its finished master of the same owner.</summary>
+    private bool AddOnPowered(Unit addOn) =>
+        addOn.AddOnOf != 0 && Find(addOn.AddOnOf) is { IsAlive: true, UnderConstruction: false } master && master.Owner == addOn.Owner;
+
+    /// <summary>Power a finished building gives its owner now (add-ons only while attached).</summary>
+    public int PowerOutput(Unit building) =>
+        building.Stats.Structure is not { } s || !building.IsAlive || building.UnderConstruction || (s.IsAddOn && !AddOnPowered(building))
+            ? 0
+            : SolarPower(building, DaylightPower(building, s.PowerProduced)); // the original's solar clock (SimWorld.Rules), less under clouds (SimWorld.Weather)
+
+    /// <summary>A master's power: its own and that of its attached, finished add-ons.</summary>
+    public int PlantOutput(Unit master) => PowerOutput(master) + AddOnsOf(master).Sum(PowerOutput);
+
+    /// <summary>Self-destruction countdowns (before construction): at zero the building is destroyed, a site refunds its unbuilt part.</summary>
+    private void UpdateSelfDestruct()
+    {
+        foreach (var building in _units)
+        {
+            if (building.SelfDestructTicks <= 0 || !building.IsAlive)
+                continue;
+            if (--building.SelfDestructTicks > 0)
+                continue;
+            if (building.UnderConstruction)
+            {
+                var refund = UnusedCredits(building);
+                Player(building.Owner).Money += refund;
+                CountSpending(building.Owner, Economy.Spending.Buildings, -refund); // SimWorld.Statistics
+                _events.Add(new ConstructionCancelled(Tick, building.Id, building.Owner, refund, building.Position));
+            }
+
+            building.LastAttackerId = 0;
+            building.Hp = 0; // destroyed (it explodes like any destroyed building)
+        }
+    }
+
+    /// <summary>Credits of a construction site's part not built yet: its price times the share of the build time left.</summary>
+    public static int UnusedCredits(Unit site)
+    {
+        if (!site.UnderConstruction)
+            return 0;
+        var total = System.Math.Max(site.Stats.BuildTicks, 1);
+        var done = System.Math.Clamp(site.BuildProgress.FloorToInt(), 0, total);
+        return (int)((long)site.Stats.Cost * (total - done) / total);
+    }
+}

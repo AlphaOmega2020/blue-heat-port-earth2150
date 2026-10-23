@@ -22,7 +22,9 @@ namespace Earth2150.Net;
 /// <item>A stall longer than a moment shows "Warte auf ..." with the missing players.</item>
 /// <item>A player who leaves: the host announces from which turn their batches end (after the last one it received), and
 /// their units stay passive from then on (no computer player takes over: replays stay exact).</item>
-/// <item>Enter opens the chat. The pause menu does not pause the game in multiplayer (the others play on).</item>
+/// <item>Enter opens the chat; Tab picks who reads it, as the original's chat targets ("An alle", "An Verbündete", "An
+/// Neutrale", "An %s"; Earth2150.exe 0x656B57): a line for some players reaches only their peers. The pause menu does not
+/// pause the game in multiplayer (the others play on).</item>
 /// </list>
 /// Save games and replays record every human player's commands at the tick they run (GameSession treats commands
 /// issued by <see cref="Feeding"/> as live input), so a multiplayer replay plays back alone.
@@ -368,6 +370,8 @@ public partial class NetGame : Node
     private Label _banner = null!;
     private VBoxContainer _chatLog = null!;
     private LineEdit _chatInput = null!;
+    private Label _chatTo = null!;
+    private int _chatTarget;
     private double _infoClock;
     private readonly List<(Label Label, double Age)> _chatLines = [];
 
@@ -427,8 +431,8 @@ public partial class NetGame : Node
         chat.AddChild(_chatLog);
         _chatInput = new LineEdit
         {
-            Visible = false, PlaceholderText = UiText.L("Nachricht an alle (Enter: senden, Esc: abbrechen)"), MaxLength = 200,
-            CustomMinimumSize = new Vector2(520, 0),
+            Visible = false, PlaceholderText = UiText.L("Nachricht (Tab: Empfänger, Enter: senden, Esc: abbrechen)"), MaxLength = 200,
+            CustomMinimumSize = new Vector2(400, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
         _chatInput.TextSubmitted += SubmitChat;
         _chatInput.GuiInput += e =>
@@ -438,8 +442,20 @@ public partial class NetGame : Node
                 CloseChat();
                 _chatInput.AcceptEvent();
             }
+            else if (e is InputEventKey { Pressed: true, Keycode: Key.Tab } tab)
+            {
+                NextChatTarget(tab.ShiftPressed ? -1 : 1);
+                _chatInput.AcceptEvent();
+            }
         };
-        chat.AddChild(_chatInput);
+        var inputRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(520, 0) };
+        inputRow.AddThemeConstantOverride("separation", 6);
+        _chatTo = HudLabel(15, HudStyle.Text);
+        _chatTo.Visible = false;
+        _chatTo.VerticalAlignment = VerticalAlignment.Center;
+        inputRow.AddChild(_chatTo);
+        inputRow.AddChild(_chatInput);
+        chat.AddChild(inputRow);
     }
 
     private void UpdateUi(double delta)
@@ -486,6 +502,8 @@ public partial class NetGame : Node
             _chatInput.Visible = true;
             _chatInput.Text = "";
             _chatInput.GrabFocus();
+            _chatTo.Visible = true;
+            NextChatTarget(0);
             // The camera polls its keys (WASD/arrows): hold it while typing.
             if (GetParent()?.GetNodeOrNull<Node>("RtsCamera") is { } camera)
                 camera.ProcessMode = ProcessModeEnum.Disabled;
@@ -496,25 +514,114 @@ public partial class NetGame : Node
     private void SubmitChat(string text)
     {
         if (text.Trim().Length > 0)
-            _net.Say(text, _local);
+            Say(text, _chatTarget);
         CloseChat();
     }
+
+    /// <summary>Sends a chat line to one of <see cref="ChatTargets"/> (nothing when nobody would read it).</summary>
+    public void Say(string text, int target)
+    {
+        var targets = ChatTargets();
+        var mask = targets[Math.Clamp(target, 0, targets.Count - 1)].Mask;
+        if (mask != 0)
+            _net.Say(text, _local, mask);
+    }
+
+    /// <summary>
+    /// Who can read a line: everyone, the players this one regards as allies or as neutral, or one human player (the
+    /// original's order, 0x656B57). The masks hold human players only (computer players read no chat).
+    /// </summary>
+    public List<(string Label, int Mask)> ChatTargets()
+    {
+        var targets = new List<(string Label, int Mask)> { (Menu.MenuText.T("translateChatToAll", "An alle:", stripColon: false), ChatMessage.Everyone) };
+        int allies = 0, neutral = 0;
+        var others = _humans.Where(p => p != _local && !Lockstep.HasLeft(p)).Order().ToList();
+        foreach (var player in others)
+        {
+            var relation = _world.RelationTowards(_local, player);
+            if (relation == Simulation.Scripting.Relation.Ally)
+                allies |= 1 << player;
+            else if (relation == Simulation.Scripting.Relation.Neutral)
+                neutral |= 1 << player;
+        }
+
+        targets.Add((Menu.MenuText.T("translateChatToAllies", "An Verbündete:", stripColon: false), allies));
+        targets.Add((Menu.MenuText.T("translateChatToNeutral", "An Neutrale:", stripColon: false), neutral));
+        foreach (var player in others)
+        {
+            var name = _names.GetValueOrDefault(player, UiText.F("Spieler {0}", player + 1));
+            targets.Add((Menu.MenuText.T("translateChatToUser", "An %s:", stripColon: false, raw: true).Replace("%s", name).Trim(), 1 << player));
+        }
+
+        return targets;
+    }
+
+    /// <summary>
+    /// Tab: the next target somebody would read (Shift+Tab: the one before); 0 keeps the current one while it has readers
+    /// (relations change during the game), else "An alle".
+    /// </summary>
+    public void NextChatTarget(int step)
+    {
+        var targets = ChatTargets();
+        var index = Math.Clamp(_chatTarget, 0, targets.Count - 1);
+        if (step == 0)
+        {
+            if (targets[index].Mask == 0)
+                index = 0;
+        }
+        else
+        {
+            for (var i = 1; i <= targets.Count; i++)
+            {
+                var candidate = ((index + step * i) % targets.Count + targets.Count) % targets.Count;
+                if (targets[candidate].Mask != 0)
+                {
+                    index = candidate;
+                    break;
+                }
+            }
+        }
+
+        _chatTarget = index;
+        _chatTo.Text = targets[index].Label;
+    }
+
+    /// <summary>The chat target chosen now (an index into <see cref="ChatTargets"/>).</summary>
+    public int ChatTargetIndex => _chatTarget;
 
     private void CloseChat()
     {
         _chatInput.ReleaseFocus();
         _chatInput.Visible = false;
+        _chatTo.Visible = false;
         if (GetParent()?.GetNodeOrNull<Node>("RtsCamera") is { } camera)
             camera.ProcessMode = ProcessModeEnum.Inherit;
     }
 
     private void OnChat(ChatMessage chat)
     {
+        // The host hears every line it passes on; a line for other players is not shown here.
+        if (chat.Player >= 0 && !chat.IsFor(_local))
+            return;
         if (chat.Player < 0)
             AddChatLine(NetText.Show(chat.Text), HudStyle.TextDim);
         else
-            AddChatLine($"{_names.GetValueOrDefault(chat.Player, chat.Name)}: {chat.Text}", GameAssets.PlayerColor(chat.Player).Lerp(Colors.White, 0.35f));
-        GD.Print($"NET chat P{chat.Player} {chat.Name}: {chat.Text}");
+            AddChatLine($"{_names.GetValueOrDefault(chat.Player, chat.Name)}{Readers(chat)}: {chat.Text}", GameAssets.PlayerColor(chat.Player).Lerp(Colors.White, 0.35f));
+        ChatLinesShown++;
+        GD.Print($"NET chat P{chat.Player} {chat.Name}{(chat.To == ChatMessage.Everyone ? "" : $" to 0x{chat.To:X}")}: {chat.Text}");
+    }
+
+    /// <summary>Chat lines shown in this game (the self-test counts the ones for allies).</summary>
+    public int ChatLinesShown { get; private set; }
+
+    /// <summary>" → Anna, Ben" for a line not meant for everyone (the human players it is for, its sender left out).</summary>
+    private string Readers(ChatMessage chat)
+    {
+        if (chat.To == ChatMessage.Everyone)
+            return "";
+        var names = _humans.Where(p => p != chat.Player && chat.IsFor(p)).Order()
+            .Select(p => p == _local ? UiText.L("Sie") : _names.GetValueOrDefault(p, UiText.F("Spieler {0}", p + 1)));
+        return $" → {string.Join(", ", names)}";
     }
 
     private void AddChatLine(string text, Color color)
