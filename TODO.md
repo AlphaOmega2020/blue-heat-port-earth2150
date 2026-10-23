@@ -1,9 +1,9 @@
 # To do
 
-Open work on Blue Heat Port, in this order: features, performance, multiplayer. Each point is a GitHub issue; tick it off and discuss it there. What already works, and the goal of parity with the original: [FEATURES.md](FEATURES.md). Code rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+Open work on Blue Heat Port, in this order: features, performance, multiplayer, then mod ideas. Each point is a GitHub issue; tick it off and discuss it there. What already works, and the goal of parity with the original: [FEATURES.md](FEATURES.md). Code rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 Architecture, status and every finished feature with its evidence are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Labels: `features`, `performance` and `multiplayer` sort the issues by area; `bug` marks known bugs, `from-original` something the original had that the port still lacks.
+Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by area; `bug` marks known bugs, `from-original` something the original had that the port still lacks.
 
 ## Features
 
@@ -57,3 +57,9 @@ Labels: `features`, `performance` and `multiplayer` sort the issues by area; `bu
 - [#28](https://github.com/N2Devil/blue-heat-port-earth2150/issues/28) Shared pause and game speed in network games
 - [#29](https://github.com/N2Devil/blue-heat-port-earth2150/issues/29) Continue a saved multiplayer game
 - [#30](https://github.com/N2Devil/blue-heat-port-earth2150/issues/30) Player profiles
+
+## Mods
+
+Mod ideas from players, with what the port needs to support them.
+
+- [#33](https://github.com/N2Devil/blue-heat-port-earth2150/issues/33) Mod idea: 1v1 hotkey battle (UCS vs ED, squads spawned by key)
