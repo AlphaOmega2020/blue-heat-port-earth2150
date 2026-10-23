@@ -1021,7 +1021,7 @@ keeps "enemy unless set" and patches `!244`).
 
 The seven `player`-class scripts configure the built-in AI and nothing else. The remake runs them with the interpreter
 (`src/Earth2150.Mission/AiPlayerScript.cs`) and feeds their calls into `AiDirectives`, which the native AI reads
-(see [ROADMAP.md](../ROADMAP.md), skirmish computer players).
+(see [roadmap/ai.md](../roadmap/ai.md), skirmish computer players).
 
 ### Who loads which script [H, read from `Earth2150.exe`]
 
@@ -1499,7 +1499,7 @@ From `translateStartFirstMission`, the space station texts and the scripts:
   has room; its buttons are "Zur Mission" / "Zur Basis", "Entladen", "5000 ein" (fills up to 5000 CR on board) and
   "5000 aus" (pays all out); the active landing zone of the other world has "Transporter rufen". No script reads the
   transporter (there is no `transporter` class script); "Landen" belongs to helicopters and supply transporters. Details
-  and the port's model in the ROADMAP's [Two-world campaign](../ROADMAP.md#two-world-campaign).
+  and the port's model in the ROADMAP's [Two-world campaign](../roadmap/campaign.md#two-world-campaign).
 * In "almost every mission" a **transport base** ships resources automatically to the space port of the main base
   (`GetMoneySentToBase`). The space port shows them as "Mission-CR: %d" (`translateBuildingSpaceStationFromMissions*`,
   `GetMoneyFromFinishedMissions`), launches them to orbit (`GetMoneySentToOrbit`) and can give 5,000 back ("5000 aus").
@@ -1511,7 +1511,7 @@ From `translateStartFirstMission`, the space station texts and the scripts:
 ### The engine between missions [V for the code read]
 
 Read from `Earth2150.exe` 2.9 (reference only; details and addresses in the ROADMAP's
-[Two-world campaign](../ROADMAP.md#two-world-campaign), "The flow between missions"):
+[Two-world campaign](../roadmap/campaign.md#two-world-campaign), "The flow between missions"):
 
 * The base world runs from the campaign's start; world 0 (the mission area) is empty until `LoadMission(0, n)`. The
   globe is the mission choice ("Einsatzgebiet wählen", `translateChooseMission`); the campaign script closes it while a
@@ -1581,7 +1581,7 @@ Remake decisions:
   missions it runs on its own (`CampaignWorldLink` without a mission world), each mission started from its globe runs
   next to it as a second world, and it is carried across these launches as a snapshot (`CampaignState.BaseWorld`,
   `CampaignRuntime.ContinueBase` adds the base's time and research; see the ROADMAP's
-  [Two-world campaign](../ROADMAP.md#two-world-campaign)). Its natives answer from that world: `GetWorldNum` 1-3,
+  [Two-world campaign](../roadmap/campaign.md#two-world-campaign)). Its natives answer from that world: `GetWorldNum` 1-3,
   `IsInWorld` where a unit is now (followed across worlds), `GetMoneySentToOrbit` the space port's launches,
   `GetMoneyFromFinishedMissions` its store; in the mission `GetMoneySentToBase` counts what the transport bases shipped.
   The base script's `EnableNextMission(0, code)` reaches the campaign script when the mission ends, and between missions

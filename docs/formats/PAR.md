@@ -500,7 +500,7 @@ quarter cells with full damage, armour on a whole salvo with at least 1 damage, 
 Balance measurements: `res://scenes/debug/Balance.tscn` (equal-cost duels per tech tier, weapon table, `--ttk` time to
 kill against the original's rules) and `tools/balance/Run-AiSeries.ps1` (AI-vs-AI series); both take
 `--legacy-rules`/`-Legacy` for the conversion before the first review. Results are summarised in
-[ROADMAP.md](../ROADMAP.md#balance).
+[roadmap/balance.md](../roadmap/balance.md).
 
 ## Experience and banners
 

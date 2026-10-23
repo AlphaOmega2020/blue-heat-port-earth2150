@@ -1,0 +1,322 @@
+# Interface, menus and languages
+
+Part of the [roadmap](../ROADMAP.md).
+
+## Status
+
+- RTS camera, box/click/double-click selection, control groups, move orders, and a minimap with view footprint.
+- Command HUD (`game/src/UI/Hud*`):
+  - selection panel with model portraits, German names, status and queue progress;
+  - 3×3 command card with hotkeys (Stop, Angreifen = attack-move, Ernten, Bauen, Zielort);
+  - production, construction and research trays with original names, costs, research locks and tooltips;
+  - placement ghost with footprint validity and rotation;
+  - rally flag, floating credit gains and German feedback messages;
+  - faction-coloured styling that scales with resolution; F1 toggles help.
+- Menus (`game/src/Menu`, `scenes/Menu.tscn`). A plain start opens the main menu, which shows a battle on a random showcase map behind it (or the plain level fly-over). The pages are:
+  - campaign: three factions with their progress and campaign videos, missions by chapter with their state, map preview, goals, briefing and campaign status; "Kampagne starten" / "Fortsetzen" enters the home base, where the campaign runs;
+  - skirmish setup, per start position: human, computer (Leicht/Mittel/Schwer) or open, plus faction, colour and team; the game type and its options for the game (see Game types below; the port's own starting credits only when the archives have no game types);
+  - options: audio, camera (edge scrolling; "Mauszeiger im Fenster halten", default on, `[controls] confine_mouse`: during a game the mouse is confined to the game window while it has focus, so edge scrolling also works in a window, beside a second monitor and in the editor's embedded game view, never in capture or QA runs; scroll speed, "Maximaler Zoom": how far the camera may zoom out, 19-100 % of the 320-cell maximum, `[controls] camera_max_distance`, `RtsCamera.ZoomOutLimit`; the tilt over the zoom range stays the same), UI scale, health bars, display, shadows, SSAO, render scale, anti-aliasing, texture quality, the menu's background battle and texture upscaling with waifu2x, Real-ESRGAN or RealSR (download, conversion, a choice that switches live; see the visual remaster), key bindings ("Tastenbelegung", see below), plus the music/video conversion;
+  - an in-game pause menu on Esc.
+
+  The background battle (attract mode; `Menu/MenuBattle`, `MenuDirector`, `MenuBackground`; option "Gefecht im Hintergrund" in Einstellungen › Grafik, `[graphics] menu_battle`, default on, applies at once; `--menu-battle=off|on|sync`):
+  - 2-4 computer players (Normal, a third of them Hard) on neighbouring start positions of the showcase map, each with the base the map places there, 50 000 credits, free for all, with the normal skirmish AI. Nothing is recorded: no game session, replay recorder, save, campaign state, network session or setting; the simulation code is unchanged (the battle uses the game-layer hooks only);
+  - pre-warm: the level loads as before (about a second, behind the menu's fade-in from black), and every effect the factions' weapons can show is spawned once out of sight then, so its shaders are ready. While the orbit shows the starting bases, the battle reads the meshes and builds the players' catalogs a slice per frame (about 1.2 s, 158-203 meshes), then steps the world with the AI on a background thread (below-normal priority) until at least 4 game minutes have passed and a fight is going on (at most 8; a 6 s real-time cap outside capture runs): 4:00 game minutes took 0.5-1.5 s here. The AI's rules lookups that may decode meshes are memoised and, on a miss, run on the main thread (0-3 per warm-up). Then the models it needs are built a few per frame, the backdrop (not the menu) dips to black for half a second and the battle runs on at 1.5× speed;
+  - camera (`MenuDirector`): shots of 20-28 s with a slow sweep (1.2-1.8°/s) around a fight (where shots and kills were recent), an army on the move, a harvester or transporter on its way, or the next player's base, never the same spot twice in a row and at most two fights in a row; a big fight cuts a calmer shot short. It glides between subjects (at most 14 cells/s), looks inward over the map from within 4 cells of it, keeps the subject right of centre and stays clear of hills. The plain orbit is the fallback (campaign levels, maps with fewer than two start positions, a failed warm-up);
+  - audio: the menu music only; battle sounds are off (`CombatPresenter.Sounds`), no voices or advisor;
+  - the battle stops when the menu leaves the tree (a game starts, the scene changes, quit) and waits for its warm-up thread ("Menu battle stopped" in the log);
+  - measured (RTX 3080, 1080p, Canyon with 4 players, hidden runs at below-normal priority alongside other runs): 160-275 frames per second uncapped (the fly-over: about 300), GPU 2.8-3 ms per frame; simulation 4-5 ms and AI 2-4 ms per second of menu time (under 1 % of one core); with VSync the whole process uses 27-41 % of one core (fly-over 9-22 %). Frame spikes: the first frame after loading (130-150 ms, as before, behind the fade-in), the frame that builds the battle's views (40-80 ms, behind the dip) and new unit models (50-70 ms); the menu itself stays under 100 ms. Switching the option reloads the backdrop behind a dip (about 0.5 s);
+  - `--menu-perf[=vsync]` prints MENU PERF lines (frame rate, worst frame, GPU, simulation, AI, CPU, current shot) every 10 s, MENU SPIKE lines for frames over 50 ms and MENU SHOT lines; `--menu-seed=N` repeats a battle; movie captures (`--write-movie`) pre-warm on the main thread so the battle is there from the first frame.
+
+  Skirmish setups are honoured by the loader:
+  - open slots stay empty;
+  - a slot playing another faction than the map placed gets that faction's starting base (`StartingKit`);
+  - colours, team alliances and credits follow the setup;
+  - allies win together.
+
+  Game types (2026-10-22; evidence and details in [ECO.md](../formats/ECO.md#game-types-skirmish-and-multiplayer)): the
+  original runs every skirmish and multiplayer game through a game-type script, and so does the remake:
+  - the skirmish setup lists `Scripts\Gametypes\Single\*.eco` (Kill'em all, Gebäude zerstören, Uncle Sam), the
+    network lobby `Scripts\Gametypes\*.eco` (also MoneyMoneyMoney, Capture the Flag, Arena), with the install's names;
+    the default is Kill'em all [assumption: the original's first selection was not read];
+  - each Combo command of the script is a choice in the setup, labelled with the script's translate ids (the port's own
+    words when the UI language differs, translated in the four tables), its defaults from the script's Initialize
+    command and every change read back from the script (MoneyMoneyMoney's two money choices adjust each other); the
+    lobby's host sets them, guests see them. Code: `Mission.GameType`/`GameTypeCatalog`, `Menu/GameTypeSetup`;
+  - the setup text carries `type=` and `opts=`, so saves, replays and the network start message have them; specs
+    without a type run without one as before (test specs, older saves);
+  - at the start: the script's Initialize, Combo1..6 and the RemoveUnits/RemoveResources events (the loader drops the
+    level's player units and buildings or its ore), then its states and timers; `ResourcesPerContainer` (ore per
+    container 16/8/4/2: a container takes 40 × n / 8 of the port's ore and pays the same credits),
+    `SetTimeDivider`/`SetPriceDivider` (research time and price) apply exactly as the executable does;
+  - Victory/Defeat count per player for every player (`SimWorld.DeclareOutcome`: PlayerWon/PlayerDefeated, the skirmish
+    banner for the local player); the script keeps running for everyone, also in network games. GetPlayer answers only
+    for the game's players, IsAlive is the original's alive flag, GetRace/CreateDefaultUnit follow the chosen race,
+    GetNumberOfBuildings leaves out walls and bridges (passive objects in the original);
+  - the unit-limit choices set the original's credit budget, which binds only with "Einheitenlimit wie im Original"
+    (default off);
+  - computer players run their `AIPlayers` scripts as in a plain skirmish;
+  - AI-vs-AI runs on Summer Bay (`AiSkirmish.tscn --skirmish=…;type=…`, which prints `GAMETYPE … RESULT`): Kill'em
+    all ended at 15:45 (Expert ED over Normal UCS), Gebäude zerstören (power plants) at 8:35, MoneyMoneyMoney at 2:25
+    (25 000 CR), Arena at its 15-minute limit (best score), Capture the Flag at 14:45, Uncle Sam (1000 CR every 5
+    minutes) at 67:30 (Normal LC over Expert ED; with 10 000 CR a minute the loser rebuilt for 75 minutes); a network
+    self-test (two processes) with Arena kept equal hashes (180 checks), the replay self-test with Kill'em all passes;
+  - not done: Arena's `CreateUnitEx` shield argument (no shield fitted).
+
+  Bonus artefacts (2026-10-22; [ECO.md](../formats/ECO.md#artefacts)): the levels' `NEAAMMO` (346), `NEAENERGY` (137),
+  `NEAMAXHP` (88), `NEAGIVEMONEY` (58), `NEAGIVESHIELD` (34) and `NEASHOWMAP0/1` (11) are simulated
+  (`SimWorld.Artefacts`) instead of scenery: every 11 ticks an artefact looks for a unit on its cell (any player's
+  vehicle, or a building standing there; aircraft in flight not), applies its `ArtifactMask` with `ArtifactParam`
+  (ammunition, energy weapons and shield, full repair, 10 000 credits, a shield generator, the surface or tunnel map)
+  and is taken only when that changed something; it comes back after RespawnTime / 4 ticks (75 s for ammunition and
+  energy, 6:15 for repair), never with RespawnTime -1. Mission artefacts go to the script's Artefact event as
+  before. The advisor says "Artefakt entdeckt"/"aufgenommen" (ArtifactLocated/Recovered, the original's messages
+  0x11/0x12) with a HUD line; the model shows its own animation and flashes away. Deterministic, part of the state
+  hash. Not modelled: a minelayer's mines from the ammunition artefact.
+- Texts and languages: the port's own texts are German ("Sie", the original's terms first; glossary and rules in
+  [STYLE.md](../STYLE.md)); texts of the original come from the install's language.lan through `MenuText.T(id, fallback)`.
+  Other editions (English, French, Polish, ...): ids instead of words, fallbacks, code page detection (1250/1251), font
+  coverage and install detection are in [AUDIO_TEXT.md](../formats/AUDIO_TEXT.md#other-language-installs);
+  `tests/Earth2150.Mission.Tests/LanguageTests.cs` checks every id the code names. Debug `--lang-test=upper` shows the
+  install's texts in capitals.
+- UI languages (Optionen › Steuerung & Oberfläche › „Sprache der Oberfläche“: Automatisch, Deutsch, English, Français,
+  Polski, Русский; `[interface] language = auto|de|en|fr|pl|ru`; rules and how to add a language:
+  [STYLE.md](../STYLE.md#languages)):
+  - gettext style, German stays the source text: code wraps its literals in `UiText.L("…")` (a text),
+    `UiText.F("{0} von {1} Dateien umgewandelt", done, total)` (a whole sentence with placeholders, never stitched),
+    `UiText.P("{0} Mission", "{0} Missionen", n)` (a count: `msgid_plural` and `msgstr[i]`, per-language plural rules:
+    de/en `n != 1`, fr `n > 1`, pl and ru gettext's three forms) or `UiText.N("…")` (marked where a table is built,
+    translated later with `UiText.L`: key action names, column titles, key names, texts sent to other peers). The literal
+    fallback of `MenuText.T(id, fallback)` (and the helpers built on it) is shown through `UiText.L` too.
+    `game/src/Core/UiText.cs` is Godot-free (the tables, plural rules, number formats, the language choice and a .po
+    reader, also linked into the tests); `UiText.Godot.cs` loads `res://i18n/<code>.po` (exported through the preset's
+    include filter);
+  - the tables are `game/i18n/<code>.po` (en, fr, pl, ru; 951 msgids on 2026-10-21, 39 of them with plural forms),
+    keyed by the German text; `game/i18n/template.pot` lists every msgid and is rewritten by `dotnet test`. A text a table
+    lacks shows in English, else German; a missing table falls back to English, then German. `UiText.F`, `UiText.P` and
+    `UiText.Number` format numbers in the UI language (German „20.000“ and „1,5“, English "20,000" and "1.5", French,
+    Polish and Russian „20 000“ and „1,5“ with U+00A0; also `HudStyle.Number`, `MenuText.Number`);
+  - default „Automatisch (wie das Originalspiel: Deutsch)“: the install's language from GOG's `goggame-*.info`
+    ("language": "German"), else language.lan's common words (`LanguageFile.GuessLanguage`, for Steam), else the
+    system's; a language without a table becomes English (`GameSettings.AutoUiLanguage`, `UiText.Detect`). A language the
+    player picks stays picked. Choosing a language rebuilds the main menu and the options page at once (in a game the
+    pause menu and the HUD; the F1 help follows). `--ui-lang=de|en|fr|pl|ru|auto` forces it for a run (QA and
+    captures). Texts of the original (language.lan: unit and building names, commands, briefings, and the port's labels
+    that use the original's term through `MenuText.T`: 199 language.lan ids in all, `LanguageTests`) follow the install, so with a UI language other
+    than the install's both languages show side by side;
+  - network texts that travel between peers (refusals, chat system lines) carry the German source and its arguments
+    (`NetText.Pack`), so every peer shows them in its own UI language; saved replay results are stored as German source
+    text and shown with `UiText.L`;
+  - `tests/Earth2150.Mission.Tests/UiTextTests.cs` scans `game/src` and `src` and checks every table in `game/i18n`:
+    valid PO with the language's `Language` and `Plural-Forms` header, an entry for every wrapped literal, no unused
+    entry, placeholders that match and stay valid formats, the language's number of plural forms; a wrapped argument
+    that is not a constant (an interpolated string, a literal joined with a variable) fails. It also covers the plural
+    rules, the number formats and the automatic choice (`LanguageTests` the language guess of Polish cp1250, Russian
+    cp1251, Czech, French, English and German samples). English terms and style: [STYLE.md](../STYLE.md#english).
+  - not translated on purpose: log lines and debug tools (`GD.Print`, `--qa`, self-tests, galleries), the brand and title
+    texts, and the mission runtime's fallback player name („Spieler N“, `src/Earth2150.Mission`), which the scripts read.
+- Rebindable hotkeys (`game/src/Controls`):
+  - one action map for every gameplay key (`KeyActions`: id, German name, category, scope, up to two default chords). Keys are physical positions (US layout), so they stay in place on QWERTZ/AZERTY. Labels show the key printed on the player's own layout (`DisplayServer.KeyboardGetLabelFromPhysical`): physical Z shows "Y" on a German keyboard, physical `;` shows "Ö". Chords may need Strg, Shift or Alt; Shift is otherwise left to the action (Shift+tray key builds five, Shift+rotate turns back) unless another action is bound to Shift+key;
+  - every handler asks `InputBindings.Is(action, event)`: camera keys (mirrored into the InputMap and polled), control groups (Strg stores, Shift adds), halt, the command card, works, designer, tray tiles and tab, building rotation (it suspends the camera key on the same key while placing), tunnel view, jump to the last alert, F1 help, quick save/load and the replay controls. The mouse and Esc are fixed;
+  - conflicts are checked per scope: the global keys clash with everything; the live HUD's commands and the replay controls never run together (P is tray tile 5 and replay pause); building rotation shares R with the camera tilt by design;
+  - options → "Tastenbelegung" (`Menu/KeyBindingsPage`): grouped Kamera, Auswahl & Befehle, Bauen, Ansicht, System, with two fields per action. Click a field, press a key (Esc cancels, right click clears). A key already in use asks "Tauschen" (the other action gets the old key), "Dort entfernen" or "Abbrechen"; leftover clashes are shown in red. ↺ resets one action, "Alle zurücksetzen" all of them. The fixed mouse controls are listed for reference;
+  - the HUD rebuilds on a change, so the command card's corner letters, tray tiles, tooltips, the mode hints, the tunnel button, the replay bar and the F1 help always show the current keys;
+  - saved in the settings file's `[keys]` section, only actions that differ from their defaults (`cmd_stop=PackedStringArray("X", "")`; a plain `"K, Ctrl+J"` string also works); unknown or invalid entries are skipped with a warning; nothing is written under `--no-save`;
+  - defaults (US key position, German label in brackets): camera W A S D / arrows, Q E rotate, R F tilt, Bild↑ Bild↓ and Num +/- zoom, Pos1 / Rücktaste reset, Shift fast, follow camera Ende, camera to the selection Num 0; groups 1-9 and 0 (group 10), select visible F10, military F11, ground `/` [-], air F12, civil `'` [Ä], halt H, stop Z [Y], attack X, harvest C, rally V; build menu B, wall `,`, bridge `.`, terraform `;` [Ö], rotate R, designer G, next tab Tab, tray T Y [Z] I O P J K L N M, research window Strg+F2; tunnel view U, last alert Space, interface tabs Alt+Z [Alt+Y] / Alt+B / Alt+X / Alt+V and Num 7, messages and alerts F7 (the original had no such key), help F1, home base / mission area `` ` `` [^] or F8 (the original used Q, which turns the camera here; its description says so); quick save F5, quick load F9, pause NumLock or Pause, game speed Einfg / Entf / `Num *`, replay pause P, faster `]` or `=` [+ or ´], slower `/` or `-` [- or ß]. Changed from the hard-coded keys: keyboard zoom lost `=`/`-` (´/ß on German keyboards) to the replay speed, and the replay speed keys moved off Num +/- (which also zoomed the camera), so German keyboards now use + and -;
+  - tests: 13 tests in `tests/Earth2150.Controls.Tests` (default table without clashes, scopes, swap/clear, modifiers, the settings format), and `res://scenes/Menu.tscn -- --keys-selftest --no-save` (14 headless checks through Godot: ConfigFile round trip, key events, InputMap mirror, suspension, `--no-save`). Debug: `--menu-demo=keys --menu-keys=capture:ACTION|conflict:ACTION=KEY|press:ACTION=KEY[=swap|clear]`.
+- The original's game flow (2026-10-22; read from `Earth2150.exe` 2.9 as reference only, V = seen in the code, H = inferred). Its default key table (0x742454: name, DirectInput scan code, command) gave the keys; where the port already uses the original's key, a free one stands in (all rebindable, names from the install's `translateShortcut*`, hints in the tooltips):
+  - game speed (`World/GameSpeed`, `World/GameClock`): the original's `gamerate` is ticks per real second, default 20 (0x740F20) [V]; "faster" adds 5 up to 50, "slower" takes 5 down to 5, "Grundeinstellung" sets 20 (0x65A860, 0x65A890, 0x65A8C0) [V], so 25-250 % in steps of 25 %. Keys: the original's `Num +` / `Num -` / `Num *` (DIK 0x4E, 0x4A, 0x37) [V]; `Num +` and `Num -` zoom the port's camera, so Einfg / Entf, and `Num *` stays. In single player the original shows `translateMessageSpeedUp|Down|Default` while `interface.ShowSetSpeedTextInSingle` (default 1, 0x74570C) is on [V] (option „Meldung bei Geschwindigkeitswechsel“, `[interface] speed_messages`); the port adds the percentage and shows a line „Spielgeschwindigkeit: 150 %“ under the top bar while it is not 100 %. Option „Spielgeschwindigkeit“ (`[game] speed`, the rate 5..50) is the speed a game starts at and applies live. The port's simulation always runs 20 ticks per game second; only `SimulationView.TimeScale` (ticks per real second) changes, so a game plays the same ticks at any speed, and the day, the clock, the weather and mission timers follow the ticks;
+  - pause (`PauseReason`, `GameClock`): the original's NumLock (DIK 0x45) [V], and the ReadMe and tips: orders, research and production can still be given [V: text]. The port's view stops stepping (time scale 0) while the camera, selection, HUD and designer keep working. Orders go into the world's queue as always, are recorded at the paused tick and run with the next tick on resume, exactly as a replay feeds them; a „PAUSE“ banner (`translatePauseMode`) with the hint pulses meanwhile. Keys NumLock or Pause. The original's options „Pause im Konstruktionsfenster“ and „Pause im Forschungsfenster“ (`[game] pause_in_designer`, `pause_in_research`, default off [H: their defaults were not found]) pause while the unit designer or a research centre's topics in the tray or the research window (Strg+F2) are shown;
+  - network games: the original paused and changed the speed for everyone (`translateNetMessagePauseOn` „%s hat das Spiel angehalten“, a per-player pause limit `translateNetMessagePauseLimitExeeded`, and „%s hat die Spielgeschwindigkeit erhöht“: the key handlers send a network command, 0x4862A0, and every peer changes its rate on receipt, 0x492FC5) [V]. The port keeps both off in network games for now (a toast says so): the lockstep has no message for it yet. Since the lockstep decouples the simulation from wall time, a shared pause and speed would not risk a desync, only need a new message type;
+  - autosave (`Persistence/GameSession.Autosave.cs`, `AutosaveSlots`): the original's `Game.UseAutoSave` (default 1) and `Game.AutoSaveTime` (default 5 minutes) [V]; it saves when the tick count is a multiple of rate × minutes × 60, so every N minutes of play at the running speed, not in network games (0x4696BD, 0x464BB5), named „Autosave: `Spielzeit`“ with the message `translateAutosaveMessage` [V]. The port counts real playing time (not while paused, in the pause menu or while a save loads), writes between ticks like every save (a campaign mission's home base goes into the same log), and rotates three slots `saves/autosave1-3.e2save` („Autosave 1-3“), replacing the oldest. Option „Automatisch speichern“ (Aus, 2, 5, 10, 15, 30 minutes; `[game] autosave_minutes`, default 5); never under `--no-save` without `--save-dir`, in replays, network games, after the game ended or in the replay self-test. `--autosave-seconds=N` for tests;
+  - selection and camera: „Alle sichtbaren Einheiten auswählen“ and its military, ground, air and civil variants (the original's `,` `.` `/` `;` `'`: Komma, Punkt, - , Ö, Ä on a German keyboard) [V]. Komma, Punkt and Ö build walls, bridges and terraform here, so F10 (all), F11 (military), F12 (air); ground keeps - and civil Ä. They pick the own units on screen, without buildings and works; Shift adds; not while watching a replay. The follow camera (`translateShortcutFollow`, the original's F [V], tips.htm: pressed again it ends) is on Ende: the camera glides after the selected units' middle until the key is pressed again, the camera is moved by hand (keys, screen edge, dragging), it jumps elsewhere or the units are gone (`RtsCamera.Follow`). „Ausgewählte Einheit zeigen“: Num 0 as in the original (DIK 0x52) [V]. Control group 10 on 0 (Strg+0 stores it), as the original's `SelectGroup10`/`CreateGroup10` (DIK 0x0B) [V];
+  - music by situation (`Audio/MusicRules`, `MusicDirector`, `MusicPlayer`): the original's rule (0x4B89C0, every 60 ticks) [V]: a hit on one of the player's units or buildings (0x40D880 → 0x4B89B0) switches to war at the next check, cutting a day or night track short; otherwise the music changes only at the end of a track: war again if the last hit was less than 20 s ago, else day for day phases 64-202 of 256 (06:00 to about 19:00) and night otherwise. Each mood plays a playlist from the rules' `MUSIC_PACK_ED|UCS|LC` in order and starts over (0x4B8A80) [V]: day = day_1, day_2 and three times the ambient track, night = night_1, night_2 and three times ambient, war = war_1-3 (UCS has no ambient track: its slots name the generic theme `Main`). So all 20 situation tracks play now (before: day only). The first check, 60 ticks into a game, picks the first track (the menu's music plays on until then). Screens ask for a mood with `MusicPlayer.RequestMood(MusicMood.Statistics)` (the faction's `*stat` track) and give it back with `MusicPlayer.ReleaseMood()`; the in-game rule leaves a requested mood alone;
+  - small options: „Gamma-Korrektur“ (Grafik, 0.5-2, `[graphics] gamma`; a per-channel colour-correction lookup on the game world's picture, so the HUD and menus keep their colours; the original set the hardware gamma ramp), „Wettergeräusche“ (Lautstärke, `[audio] weather_sounds`: rain, wind and thunder), „Untertitel“ (Musik & Videos, `[audio] subtitles`);
+  - tests: 6 in `tests/Earth2150.Controls.Tests/GameClockTests.cs` (the default keys against the original's table and without clashes, the speed steps and limits, the pause reasons, the autosave rotation, the music rule and pack layout), 2 in `tests/Earth2150.Simulation.Tests/PauseTests.cs` (orders given during a pause run on resume exactly as without one, recorded at the paused tick; such a recording replays tick for tick); the replay self-test pauses once in its first phase for 30 frames while two orders are given (`--replay-selftest=600` on Summer Bay: recorded at the paused tick 1200, load and replay matched every checkpoint); QA scenario `clock` (33 checks, see QA).
+- Unit designer, the EFTBP "Konstruktionszentrum" (`game/src/UI/Designer`):
+  - opened from a factory's production tray ("Konstruktion" tile) or with G;
+  - pick a chassis, then a part for each slot and sub-slot. Each upgrade line offers its newest researched level; locked lines are greyed and name the missing research;
+  - a turning 3D preview of the assembled unit, with cost, build time, HP, armour, speed and each weapon's damage, range and air capability;
+  - automatic names ("Kaukasus Schw. Lasergeschütz") that can be changed;
+  - saved designs show up in the faction's production list at once and can be deleted. They are kept per faction in `user://designs.json` (not written with `--no-save`) and produced like any other blueprint;
+  - the slot and part rules are in [PAR.md](../formats/PAR.md#unit-designer-rules-konstruktionszentrum). All 84 objdef loadouts pass them, and the self-test builds 1874 designs; 8 designer tests;
+  - debug: `--hud-demo=designer|designer-unit|designer-check`.
+
+## End-of-game statistics
+
+What the original showed, read from Earth2150.exe (`dumpbin /disasm`; addresses below) and `language.lan`; tags as in
+[Two-world campaign](campaign.md#two-world-campaign): **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
+**[port]** the port's own decision.
+
+- **When [V].** When a game ends, the game copies every player's statistics record into a list (0x46A1C0, called at the
+  end of a network game 0x571544 and of a game 0x655D17) and shows the statistics window (built by 0x51B3C0, five pages
+  0x51A6F6-0x51A80E). A player is listed only while its statistics flag is set (player+0x130, the script's
+  `EnableStatistics`; set by default; 113 calls in the campaign scripts turn it off for neutral, allied and helper
+  players). Every faction has a statistics track, `*stat.mp2` [H: file names].
+- **Layout [V].** Five tabs (the switch at 0x51B457; labels `translateStatisticsTab*`): Zusammenfassung, Credits,
+  Einheiten, Einheiten zerstört, Gebäude zerstört. The rows are the statistics, the columns the listed players (the
+  value reader 0x51F140 takes a player and a value id); per row the window sums the players and finds the maximum
+  (0x51E5EC), the maximum sizing the column widths. Tables only: the `Graph.*` strings are render console variables.
+  With at most four players the rows get two more style flags (0x51B687; what they look like was not read). The rows by
+  tab, with the record field each reads:
+  - Zusammenfassung: Rohstoffe (value 0: +0x04 plus +0x38), Gebäude (+0x3C), Einheiten (+0x54), Forschungen (+0x50),
+    Punkte gesamt (+0x110).
+  - Credits: Credits ausgegeben (+0x10), and indented under it Gebäudekosten (+0x14, +0x1C, +0x24, +0x28), Kosten für
+    Einheiten (+0x18, +0x2C), Forschungskosten (+0x20), Kosten für Munition (+0x30), Credits gesendet (+0x34) and Credits
+    zur Basis (+0x38). `translateStatisticsMoneyTotal` (+0x00, all income) is looked up but never shown.
+  - Einheiten: Gebaute Einheiten (+0x54), Zerstörte Einheiten (+0x118), Verlorene Einheiten (+0x60), then the heading
+    Erfahrungsstufe with one row per level "0" to "8" (+0xEC, nine counters: every unit lost at its level, 0x4CB988, and
+    at the end every unit still alive, 0x4C93C4).
+  - Einheiten zerstört and Gebäude zerstört: one row per listed player (its name), each cell how many of that player's
+    units (+0xAC, one counter per slot) or buildings (+0x6C) the column's player destroyed, own ones included, then
+    Insgesamt zerstört (+0x118 / +0x114).
+- **The counters [V].** A record of 83 dwords at player+0x134 (copied by 0x46B270, completed at the end by 0x4C93A0:
+  the destroyed totals, the experience levels, the score, name, colour and money). Credits: `AddMoney(amount, category)`
+  0x4C9090 adds to the money, the category and +0x00; `SpendMoney` 0x4C9110 takes the money and adds to the category and
+  to +0x10; the refund 0x4C90D0 books both back (cancelled production, research, a payment queue 0x4727xx).
+  Categories met: 1 refined, 6 and 11 units (factories), 5, 7, 9, 10 buildings, 8 research, 12 ammunition (supply), 13
+  given, 14 sent to base (the transport base, in steps of 5000, 0x424603). Objects: 0x4CB670 (an object added: built
+  +0x54; received through ChangePlayer +0x58 or +0x5C), 0x4CB810 (removed: lost +0x60 and its experience level; given
+  away +0x64 or +0x68), research done +0x50 (0x4CDA4D), buildings +0x3C (0x419DB8; four building classes count in
+  +0x44 instead, 0x419D99).
+- **Score [V]** (0x4C9540): 2 per unit built, 4 per building, 10 per research topic, 2 per unit and 5 per building of
+  another player destroyed, 1 per unit received (+0x58), minus 3 per own unit or building the player destroyed itself;
+  and when the player destroyed more units and buildings of others than it built, 4 more for every one beyond that.
+  "Another player" is any other slot, allies included. In short:
+  `2·Ub + 4·Bb + 10·R + 2·Ue + 5·Be + Rx − 3·(Uo + Bo) + 4·max(0, Ue + Be − Ub − Bb)`.
+- **In the port** (`src/Earth2150.Simulation/Economy/PlayerStatistics.cs`, `SimWorld.Statistics.cs`): the simulation
+  counts per player, once per step just before destroyed entities are removed, from the step's events: units from
+  factories (`UnitProduced`), finished buildings (`ConstructionCompleted`; walls, bridge pieces and fence posts are left
+  out [M]: the original counts four building classes apart), sites paid when placed (`ConstructionStarted`: buildings and
+  every piece of a wall, bridge or fence), research done, refined credits (`CreditsEarned`), credits shipped to the base
+  (`ResourcesShipped`), ammunition bought (`UnitResupplied`) and selling (a refund of building costs [port]). Factory and
+  research payments and their refunds are booked where they happen (`CountSpending`, as the original's categories; the
+  economy's self-destruct refund too). Losses go to the owner and kills, by the victim's owner, to the player whose shot
+  hit last; a shooter already removed is remembered (the owners of the last 512 removed entities), so a shot in flight
+  still counts. Units handed over by a script (`ScriptTransferUnit`, the original's ChangePlayer) count as received [M].
+  Experience: every unit lost counts at its level, every unit still standing when the statistics window opens
+  (`SimWorld.CountSurvivorExperience`, once per world). Credits given to an ally count as in the original (2026-10-22, [Diplomacy](diplomacy.md#diplomacy)):
+  „Credits gesendet“ (+0x34) and spent (+0x10) for the giver, income category 2 (+0x08, `MoneyReceived`, not shown) for
+  the receiver; a vehicle given counts as given away (+0x68) and received as a gift (+0x5C), not as the score's
+  „received“ (+0x58) [V: 0x4A7E20 with the gift flag]. The counters are carried in world snapshots
+  (`WorldSnapshot.Statistics`, `RemovedOwners`) and stay out of the state hash (nothing in the game reads them); save
+  games replay their inputs and count again. `MissionStatistics` (the debriefing, the campaign's history) reads them
+  from the mission's start.
+- **The window** (`game/src/UI/StatisticsScreen.cs`): 2.5 s after the victory or defeat banner of a skirmish or network
+  game (`GameOverOverlay`) and from the campaign debriefing („Statistik …“, which also shows the mission's score). The
+  original's tabs and rows with its labels (`MenuText.T`; the narrow columns' „Gebäude- kosten“ is joined again), one
+  column per listed player with its colour and name (script name, network name, skirmish setup), the local player's
+  column tinted and the highest value of a row highlighted [port], the game time, the score formula as the score row's
+  tooltip. Tab and Shift+Tab switch tabs, Esc closes. It pauses a single-player game (not a network game), plays the
+  statistics music (`MusicPlayer.RequestMood(MusicMood.Statistics)`, released with `ReleaseMood` when it closes) and offers
+  „Hauptmenü“, „Weiterspielen“ (the game goes on, the banner gone) and „Neustart“; over the debriefing only „Zurück“.
+- **Tests:** 10 in `StatisticsTests` (the score formula, factory units and their refund, research, sites, buildings and
+  selling, kills and losses by owner, a shot landing after its shooter is gone, refined credits, the players listed and
+  `EnableStatistics(0)`, snapshots through JSON with the state hash unchanged by the counters, the same game twice) and
+  `MissionStatisticsTests` (counting from the mission's start); QA `victory`, `defeat`, `statistics` and `debrief-stats`.
+  Results on 2026-10-22: QA `victory` and `defeat` 10 of 10 each, `statistics` 10 of 10 (Summer Bay, four computer
+  players for 9 game minutes: 31-37 units, 6-13 buildings and 32 000-45 000 credits spent each, scores 124-342),
+  `debrief-stats` 10 of 10 on `!111` and on `!211` (there only the player is listed: the script turns the enemy's
+  statistics on once its base is found, as in the original); smoke 109 of 109; `--replay-selftest=600` passes (63
+  checkpoints, replay watched to the end); two separate PerfBench processes (Summer Bay, four computer players,
+  12 minutes) printed the same 13 state hashes.
+
+## Research window and interface tabs
+
+The research window with the whole tree, research from anywhere, and the panel tabs of the original's interface
+(2026-10-22; read from Earth2150.exe 2.9 as reference only; V = seen in the code, H = from the ReadMe and the editor
+manual's tips).
+
+**The original:**
+
+- **The research queue [V].** One queue per player of 44-byte entries (topic, state, what it paid in each world, time
+  left, its number), the topic researched and the research centres per world in the player object:
+  - queueing a topic (0x46E880) first queues every prerequisite neither researched nor queued, depth first in the order
+    of its prerequisite list, then the topic: one click queues the whole chain;
+  - the topic researched is the first entry that is neither paused nor waiting for a prerequisite (the search in
+    0x46F0F0's callers), so a waiting topic never blocks an independent one behind it;
+  - cancelling (0x46EA90) gives back what the entry paid in each world and cancels every queued topic that lists it as a
+    prerequisite, all the way down (0x46EE30);
+  - pausing (0x46EC50): waiting → paused, researching → paused (the next one starts), paused → waiting (first again if it
+    is queued first); the entry keeps its time left and what it paid. The numbers shown (`interface.ShowResearchNumbers`)
+    count the entries not paused;
+  - research centres (0x46EF20 with the table at 0x7455A4: 1.0, 1.0, 0.85, 0.7): a topic takes its full time with one
+    centre, 85 % with two and 70 % with three or more; when a centre comes or goes, the time left is rescaled, so what is
+    done stays done. The tips: "Bis zu drei Zentren beschleunigen die Forschung" [H];
+  - the price is paid in parts every 20 ticks (0x46F200, 0x46F5C0), split over the worlds by their research centres
+    ("werden die benötigten Credits von Hauptbasis und Einsatzgebiet geteilt", tips [H]); a world without the credits
+    holds the research until it has them.
+- **The windows [V names, H use].** F2 (`translateShortcutResearch` "Forschungsfenster öffnen", DIK 0x3C in the key
+  table at 0x742454) opens the research screen (`translateResearchesDialogTitle` "Forschungszentrum", tabs Chassis,
+  Waffen, Munition, Spezialausrüstung) from anywhere; its button top right, or F2 again, shows the tree
+  (`translateResearchTreeDialogTitle`, "ResearchTree" even in the German install) with "Gesamtkosten: %d" and
+  "Gesamtzeit: %dmin %02d" ("%dmin", "%ds"). The ReadMe: left click queues technologies, right click cancels one. The
+  topic tips: "Linksklick: FORSCHEN", "Linksklick: PAUSE / Rechtsklick: ABBRUCH", "Linksklick: FORTFAHREN / Rechtsklick:
+  ABBRUCH"; the statuses "Status: warte", "Status: Pause", "Status: Forschung". Settings (registered at 0x4D3000, defaults
+  read from the data): `interface.ShowResearchTreeDialogFirst` 0, `OldResearchNextDialogButton` 0,
+  `ShowResearchTreeToolTips` 1, `ShowResearchNumbers` 1, `ShowResearchToolTips` 1.
+- **The interface tabs [V keys and names, H the buildings list].** Five tabs: "Selektiert" (`translateTabUnits*`),
+  "Bauen" (`translateTabBuild*`: the build and production menus with their groups), "Gebäude" (`translateTabBuildings*`),
+  "Platoons" and "Einheiten" (`translateTabSelection*`), on Alt+Z, Alt+B, Alt+X, Alt+C, Alt+V, and Num 7 for the next tab
+  (the key table: DIK 0x2C, 0x30, 0x2D, 0x2E, 0x2F with Alt, 0x47). The unit list's categories are
+  `translateSelectionListItem*` (Baufahrzeuge, Erntefahrzeuge, Transportfahrzeuge, Reparatureinheiten,
+  Versorgungstransporter, Minenleger, Radarsysteme, Screamer, Shadower, Schild- and HP-Generatoren, Raketenwerfer). The
+  tips on the "Gebäude-Register": a left click on a factory lets it produce while the camera stays over a battle, a
+  right click jumps to the building. Settings: `interface.SwitchToSelectionTabOnDblClick` 1 (0x47B440),
+  `UseRightListClickToSwitchNextTab` 1.
+
+**In the port:**
+
+- **Simulation** (`src/Earth2150.Simulation/SimWorld.Research.cs`, `Economy/Research.cs`): the queue rules above, through
+  commands as always: `ResearchCommand(Player, Id, Chain)` (with `Chain` the missing prerequisites first; refused as a
+  whole when a gated, forbidden or unknown topic is in the chain), `CancelResearchCommand(Player, Id)` (the topic and its
+  dependants, refunded), `PauseResearchCommand(Player, Id, Paused)`. Logs from before replay as before (no chain, the
+  last topic). `ResearchState.Current` is the topic researched; every queued topic keeps its progress. Helpers for the
+  HUD: `ResearchChain`, `ResearchChainTotals` (prices with the price divider; times with the time divider and the
+  centres' share), `ResearchDependants`, `ResearchCentres`, `ResearchTimePercent` and `PreviewResearch` (the research
+  as commands still waiting for the next tick will leave it). Research centres: one as before, two 85 %, three or more
+  70 % of the time, the progress kept when the count changes (until now n centres were n times as fast). The queue holds
+  up to 100 topics (the original has no limit; the port had 10). The state hash and world snapshots take paused topics
+  and paid topics waiting behind the current one only when there are any (`ResearchStarted`, `ResearchPaused`), so
+  games and snapshots without them hash and save as before. [port] The price is still paid in full when a topic starts
+  (and refunded in full), and each world keeps its own queue and money, so the original's payment in parts split over
+  the worlds' centres is not modelled.
+- **The research window** (`game/src/UI/ResearchTreeDialog.cs`, `ResearchTreeLayout.cs`, `GameHud.Panels.cs`): the
+  faction's topics (with the shared ammunition topics) on the original's four tabs, each tab a left-to-right tree: a
+  topic sits right of its first prerequisite in the tab, a line of upgrades along one row, branches below; a dashed stub
+  marks a prerequisite on another tab. Every topic shows its portrait, name, price and time (with the centres there are),
+  its state in colour (researched, researching with its progress, queued with its number, paused ‖, available, with
+  prerequisites "+n", locked), the legend under the tree. The panel beside shows the topic under the mouse (or clicked):
+  the original's "Kosten"/"Zeit" and status texts, its prerequisites, and, when it lacks some, the chain a click queues
+  with the original's "Gesamtkosten" and "Gesamtzeit"; under it the queue (a click shows the topic, ✕ or a right click
+  cancels). The chain under the mouse lights up in the tree. Clicks as in the original: left on a topic queues it with
+  its chain, on a queued one pauses it, on a paused one resumes it; right cancels it with what builds on it. The window
+  opens with Strg+F2 from anywhere (the original's F2 repairs here, as its F5/F6 save and reload; F2 itself stays with
+  repair) and with the "Forschungsbaum" tile first in a research centre's tray; the key, ✕ or Esc close it. The
+  research tray, the selection panel's queue and its status follow the same rules (chain on a click, pause, a right
+  click cancels that topic; the queue's first tile is the topic researched; the time left with the centres' share).
+  "Pause im Forschungsfenster" also holds the game while the window is open; clicks then show at once (the preview)
+  and run when the game goes on. Not taken over: the original's two windows (the tray is the research screen, the
+  window the tree) and its five research settings (tooltips and numbers are always on).
+- **The interface tabs** (`game/src/UI/HudRoster.cs`): a strip of four glyph tabs left of the selection panel
+  (Selektiert, Bauen, Gebäude, Einheiten; the names and keys in their tooltips) and their lists in the selection panel's
+  place, a little taller. "Gebäude": every own building (no walls, bridges or add-ons) on the build menu's groups
+  (Produktion, Wirtschaft, Verteidigung, Andere, with counts), with health, construction, production and research
+  progress; a left click selects it without moving the camera, so a factory produces from the list through the tray (its
+  keys work), a right click takes the camera there. "Einheiten": combat units by type, then the original's civil
+  categories (builders, harvesters, container transporters, repair units, supply transporters, minelayers, radars,
+  screamers, shadowers; the regenerators and "Raketenwerfer" stay with their types); a click selects the whole group, a
+  right click goes to its next unit, round and round. "Bauen": the builders (and LC bases) and the sites under
+  construction; a click selects a builder and opens its build menu. Shift+click adds or takes away, a double click
+  switches to "Selektiert" (the original's default), and a selection made in the world (a click, a box, a group key)
+  shows "Selektiert" again. Platoons do not exist in the port, so neither does their tab.
+- **Keys** (rebindable, Optionen › Tastenbelegung): research window Strg+F2 (Bauen); Alt+Z, Alt+B, Alt+X, Alt+V and
+  Num 7 (Ansicht), the original's own keys.
+- **Tests:** `ResearchTests` (14 tests, 17 cases: chain resolution, the chain command, totals with dividers and centres,
+  cancel with dependants and refunds, pause keeping progress, the centres' 100/85/70 % and the rescaling, the preview,
+  snapshot and codec round trips), `ResearchPanelTests` in the controls tests (3: the keys against the original's table
+  without clashes, the tree layout, loops). The replay self-test's scripted player now queues chains, pauses, resumes
+  and cancels research. Debug: `--hud-demo=research-tree` and `--hud-demo=panels-buildings|panels-units|panels-build`.
+- **Checks (2026-10-22):** QA `panels` (see QA) 32 of 32 on Summer Bay as player 1 (UCS) and as player 0; smoke 109 of
+  109; `--replay-selftest=600` with Hard computer players passes (14 chains, 11 pauses or resumes and 2 cancels among
+  its 174 inputs; load 60 of 60 checkpoints, replay 63). Screenshots of the window for ED, UCS and LC at 1080p, ED at
+  720p and LC at 1440p, and of the three lists, looked at for overlaps and legibility.

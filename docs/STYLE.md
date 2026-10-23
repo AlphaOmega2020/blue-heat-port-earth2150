@@ -169,7 +169,7 @@ sells. Texts of the original always come from the install's language.lan.
 ## English
 
 The port's own texts in English: `game/i18n/en.po`, keyed by the German text (mechanism and tests in
-[ROADMAP.md](ROADMAP.md), "UI languages", and [Languages](#languages)). Texts of the original keep coming from the install's language.lan, so with an
+[roadmap/interface.md](roadmap/interface.md), "UI languages", and [Languages](#languages)). Texts of the original keep coming from the install's language.lan, so with an
 English install the game's own English terms sit next to these; where this glossary names an original term, it is the
 English game's word as far as it could be inferred without an English install (marked "assumed").
 
