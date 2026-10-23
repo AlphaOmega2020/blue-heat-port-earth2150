@@ -48,7 +48,7 @@ Needs Windows 10 or 11 (64-bit), a graphics card with Vulkan support, and *Earth
 
 ## Build and run
 
-Requirements: [Godot 4.7.1 .NET](https://godotengine.org/download) and the .NET 8 SDK or newer. Clone with `--recursive`, because `third_party/EarthTool` is a submodule.
+Requirements: [Godot 4.7.1 .NET](https://godotengine.org/download) and the .NET 10 SDK. Clone with `--recursive`, because `third_party/EarthTool` is a submodule.
 
 ```text
 git clone --recursive https://github.com/N2Devil/blue-heat-port-earth2150.git

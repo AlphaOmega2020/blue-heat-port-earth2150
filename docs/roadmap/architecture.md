@@ -5,7 +5,7 @@ Part of the [roadmap](../ROADMAP.md).
 ## Architecture
 
 ```
-src/Earth2150.Formats     engine-agnostic readers for the original data (net8.0, no Godot)
+src/Earth2150.Formats     engine-agnostic readers for the original data (no Godot)
   Wd/                     WD archives + GameFileSystem (UpdateNNN.wd overrides base archives)
   Tex/                    TEX textures (RGBA8 + mip chains, containers, terrain tile sets)
   Msh/                    MSH meshes via EarthTool.MSH (third_party/EarthTool, MIT)
