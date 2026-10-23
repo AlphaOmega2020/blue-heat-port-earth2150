@@ -1,6 +1,6 @@
 # To do
 
-Open work on Blue Heat Port, in this order: features, performance, multiplayer. Each point is a GitHub issue; tick it off and discuss it there. Code rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+Open work on Blue Heat Port, in this order: features, performance, multiplayer. Each point is a GitHub issue; tick it off and discuss it there. What already works, and the goal of parity with the original: [FEATURES.md](FEATURES.md). Code rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 Architecture, status and every finished feature with its evidence are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Features

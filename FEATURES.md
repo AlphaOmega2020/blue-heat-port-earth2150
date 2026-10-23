@@ -1,0 +1,105 @@
+# Features
+
+**Goal:** parity with the original *Earth 2150: Escape from the Blue Planet*, as close as possible. Rules, units, AI, missions and the interface behave as in the original wherever its data, scripts and code show how; every finding and its evidence is documented in [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/formats/](docs/formats/). Modern additions (camera, controls, visuals, quality-of-life features) never change the original's gameplay rules and are optional where they would change how the game plays.
+
+**Legend:** ✅ done · 🚧 started, not finished · ⬜ missing. Every 🚧 and ⬜ links to its issue; the open work is listed in [TODO.md](TODO.md).
+
+Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the current build and land in the repository with the next code push.
+
+## Original content
+- ✅ All 109 levels: the ED, UCS and LC campaigns, the three tutorials, every skirmish map.
+- ✅ The original mission and campaign scripts, run by an x86 interpreter ([docs/formats/ECO.md](docs/formats/ECO.md)).
+- ✅ The original rules, models, textures, sounds, voices, music, videos and texts, read from the player's installation.
+- ⬜ [#9](https://github.com/N2Devil/blue-heat-port-earth2150/issues/9) Fog of war as the original's full-height "fog box".
+- ⬜ [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor.
+
+## Campaign
+- ✅ The campaign lives in its running home base; missions start next to it from the globe.
+- ✅ Switching between home base and mission area; the transporter flies units and credits between them (the original's single transporter).
+- ✅ Evacuation money, space port, deadline countdown, debriefings, the original's end-mission and restart questions.
+- ⬜ [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area.
+
+## Units and combat
+- ✅ Armour, shields, laser heat, ion and electro paralysis, area damage: values and formulas from the original's code.
+- ✅ Weapon range and line of fire over the terrain; beams and shots drawn from barrel to target.
+- ✅ Experience levels from kills, and banners.
+- ✅ Mines and minelayers (single mines, fields, lines; only enemy minelayers uncover them).
+- ✅ Unit scripts and stances: Normal and Profi scripts, fire modes, hold area/position, target choice, automatic retreat; patrol, escort, retreat, ground fire; recording and repeating orders; Shift order queue.
+- ✅ Repair units: repair, capture of paralysed enemies, upgrade to the best researched parts, repaint.
+- ✅ Changing and upgrading building weapons.
+- 🚧 [#3](https://github.com/N2Devil/blue-heat-port-earth2150/issues/3) Stealth and detection (shadow generators, screamer, LC detector, radar), teleporter.
+- 🚧 [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Aircraft landing and rearming mid-attack.
+- ⬜ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons and formations.
+- ⬜ [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level.
+
+## Economy and buildings
+- ✅ Mines, harvesters, container transporters, refineries, LC mining refineries, transport bases.
+- ✅ Ore deposits glint on the ground and on the minimap, as in the original; mine placement shows its catchment (port addition).
+- ✅ Power add-ons: LC solar cells and UCS reactors on their power plant; LC batteries.
+- ✅ Self-destruct, cancelling a construction site with refund, production loop, building info (ore left, containers, battery).
+- ✅ The original's unit limit (a credit budget) as an option, off by default.
+- ✅ Walls, bridges, trenches, flattening, the tunnel layer with entrances and digging.
+- 🚧 [#4](https://github.com/N2Devil/blue-heat-port-earth2150/issues/4) Building shields, building upgrade dialog, power network with transmitter range, HQ automation.
+- 🚧 [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Player-set harvest points, mines, refineries and supply routes.
+- ⬜ [#14](https://github.com/N2Devil/blue-heat-port-earth2150/issues/14) LC buildings flown in by the LC builder transporter.
+
+## Research
+- ✅ The research tree window: chain queueing, pause, cancel with dependants, chain totals.
+- ✅ Several research centres speed research up as in the original (100 / 85 / 70 %).
+- ✅ The unit designer.
+
+## Super weapons and weather
+- ✅ ED missile silos, UCS plasma cannons, LC weather control (rain, snow, wind, storm, meteor rain, clear sky).
+- ✅ Weather affects play: snow lowers sight, clouds dim solar power.
+- ✅ Anti-missile defence (SDI, ED anti-rocket launcher).
+
+## Computer players
+- ✅ Driven by the original AI configuration scripts: platoons, attack frequency, rush, research and money settings.
+- ✅ Easy, Normal, Hard and Expert; campaign difficulty reaches the AI.
+- ✅ The AI refits its buildings, uses super weapons, plays naval where there is sea, and doesn't cheat on fog of war.
+
+## Skirmish and game types
+- ✅ The six original game types (Kill 'em All, Destroy Structures, MoneyMoneyMoney, Arena, Capture the Flag, Uncle Sam) with their setup options.
+- ✅ Bonus artefacts on the maps (ammo, energy, repair, money, shield, map reveal), with respawn.
+- ✅ Diplomacy during play: alliances, neutrality, gifts of credits and vehicles.
+- ✅ End-of-game statistics with the original's tabs and score.
+- 🚧 [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) The "Original / Blue Heat Port" play-style switch.
+
+## Interface and controls
+- ✅ HUD with command card, selection panel, minimap, compass (true camera heading and tilt), clock (24-hour or the original's 12-hour).
+- ✅ Interface tabs: buildings list, unit roster, build, selected.
+- ✅ Message history of the last 50 messages and alerts.
+- ✅ Game speed and a pause in which orders can still be given; autosave.
+- ✅ Select all visible units, follow camera, centre on selection, 10 control groups.
+- ✅ Rebindable keys; the original cursor as an option.
+- 🚧 [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) The original key layout as a choice.
+- ⬜ [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme (right mouse button rotates, both buttons zoom, middle button pans, numpad).
+- ⬜ [#2](https://github.com/N2Devil/blue-heat-port-earth2150/issues/2) Tutorial hints for the new controls.
+
+## Presentation (port additions)
+- ✅ Free camera with rotation, tilt and deep zoom; landscape beyond the map edge with a light map barrier.
+- ✅ Day and night cycle with unit and building lights; rain, snow, storms, ash, clouds, ground fog.
+- ✅ Remastered terrain, water, lava and materials.
+- ✅ Optional AI-upscaled textures (waifu2x, Real-ESRGAN or RealSR), switchable live.
+- ✅ Background battle behind the main menu.
+
+## Languages
+- ✅ German, English, French, Polish and Russian, chosen automatically from the installation; the original's texts come from the player's copy.
+- 🚧 [#8](https://github.com/N2Devil/blue-heat-port-earth2150/issues/8) Translations of the buildings package texts.
+
+## Saves, replays and modding
+- ✅ Save and load, quick save, automatic replays of every game.
+- ✅ glTF model overrides.
+- 🚧 [#7](https://github.com/N2Devil/blue-heat-port-earth2150/issues/7) Mods and custom maps (load order, `CustomWDFiles`, loose levels), cutscene archive.
+
+## Multiplayer
+- ✅ LAN or same-PC lockstep: host and join, lobby with teams, chat with targets, diplomacy.
+- 🚧 [#27](https://github.com/N2Devil/blue-heat-port-earth2150/issues/27) LAN game list, password, random start positions, map transfer.
+- 🚧 [#28](https://github.com/N2Devil/blue-heat-port-earth2150/issues/28) Shared pause and game speed.
+- ⬜ [#26](https://github.com/N2Devil/blue-heat-port-earth2150/issues/26) Multiplayer over the internet.
+- ⬜ [#29](https://github.com/N2Devil/blue-heat-port-earth2150/issues/29) Continuing a saved multiplayer game.
+- ⬜ [#30](https://github.com/N2Devil/blue-heat-port-earth2150/issues/30) Player profiles.
+
+## Installation
+- ✅ Windows installer that finds GOG and Steam installations, desktop icon, optional ffmpeg; portable zip.
+- ⬜ [#19](https://github.com/N2Devil/blue-heat-port-earth2150/issues/19) Support for older systems (decision pending).
