@@ -1,6 +1,6 @@
 # To do
 
-Open work on Blue Heat Port, in this order: features, performance, multiplayer. Each point is a GitHub issue; tick it off and discuss it there.
+Open work on Blue Heat Port, in this order: features, performance, multiplayer. Each point is a GitHub issue; tick it off and discuss it there. Code rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 Architecture, status and every finished feature with its evidence are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Features
@@ -47,6 +47,7 @@ Architecture, status and every finished feature with its evidence are in [docs/R
 - [#23](https://github.com/N2Devil/blue-heat-port-earth2150/issues/23) Reuse effect and projectile objects (pooling)
 - [#24](https://github.com/N2Devil/blue-heat-port-earth2150/issues/24) Remove one-time hitches
 - [#25](https://github.com/N2Devil/blue-heat-port-earth2150/issues/25) Large group orders: shared paths and spread-out re-planning
+- [#31](https://github.com/N2Devil/blue-heat-port-earth2150/issues/31) Try ReadyToRun compilation to cut JIT hitches
 
 ## Multiplayer
 

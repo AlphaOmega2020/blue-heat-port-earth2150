@@ -1,0 +1,11 @@
+<Project>
+  <!--
+    Shared build rules for Blue Heat Port's own projects (see CONTRIBUTING.md). Third-party code under third_party/
+    (EarthTool) keeps its own settings.
+  -->
+  <PropertyGroup Condition="!$(MSBuildProjectDirectory.Replace('\', '/').Contains('/third_party/'))">
+    <!-- Nullable reference types everywhere; a nullable warning fails the build. -->
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+  </PropertyGroup>
+</Project>
