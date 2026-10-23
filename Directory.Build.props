@@ -1,11 +1,25 @@
 <Project>
   <!--
     Shared build rules for Blue Heat Port's own projects (see CONTRIBUTING.md). Third-party code under third_party/
-    (EarthTool) keeps its own settings.
+    (EarthTool) keeps its own settings: it has its own Directory.Build.props, and the condition keeps these rules off it
+    should that ever change. A project's own values override these.
   -->
   <PropertyGroup Condition="!$(MSBuildProjectDirectory.Replace('\', '/').Contains('/third_party/'))">
-    <!-- Nullable reference types everywhere; a nullable warning fails the build. -->
+    <!-- The libraries, tools and tests. The Godot project (game/) names its own, as the Godot editor expects. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Nullable reference types everywhere; a nullable warning fails the build even where warnings are allowed. -->
     <Nullable>enable</Nullable>
     <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+
+    <!-- Zero warnings (rule 4): every warning fails the build. NuGet's vulnerability audit stays a warning, so that a
+         newly published advisory for a package does not break every build at once. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 </Project>

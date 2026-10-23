@@ -6,9 +6,6 @@
     IScriptHost. No Godot, no third-party packages. See docs/formats/ECO.md.
   -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Earth2150.Scripting</RootNamespace>
     <!-- The interpreter runs mission and computer-player scripts every tick: JIT-optimised in Debug (editor) runs too, as
          the simulation is (identical results). -->

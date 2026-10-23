@@ -5,9 +5,6 @@
     produce identical worlds on every machine (lockstep multiplayer, replays, desync detection).
   -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Earth2150.Simulation</RootNamespace>
     <!-- The simulation is the game's hot path (pathfinding, targeting, vision for hundreds of units) and pure integer
          code, so it is always JIT-optimised, also in Debug builds (Godot runs from the editor use Debug): about 3x

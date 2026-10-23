@@ -2,18 +2,12 @@
 
   <!-- Rebindable hotkeys (game/src/Controls, engine-free parts): default table, conflicts, swap/clear, [keys] settings format.
        Only the Godot.Key enum is used from GodotSharp; no engine calls. -->
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <IsPackable>false</IsPackable>
-  </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
-    <PackageReference Include="xunit" Version="2.9.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
-    <PackageReference Include="GodotSharp" Version="4.7.1" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="GodotSharp" />
   </ItemGroup>
 
   <ItemGroup>

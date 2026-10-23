@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    Central package versions for Blue Heat Port's own projects: a PackageReference names the package, its version is
+    set here. Third-party code under third_party/ (EarthTool) has its own Directory.Packages.props.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup Label="Tests">
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageVersion Include="xunit" Version="2.9.2" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <!--
+    Godot's C# API for tests that use engine types without the engine (Earth2150.Controls.Tests). Keep it equal to the
+    Godot.NET.Sdk version in game/Earth2150.csproj. The Godot project itself gets its Godot packages from that SDK, which
+    defines them implicitly, so the version is not offered to it.
+  -->
+  <ItemGroup Label="Godot" Condition=" '$(UsingGodotNETSdk)' != 'true' ">
+    <PackageVersion Include="GodotSharp" Version="4.7.1" />
+  </ItemGroup>
+</Project>

@@ -9,8 +9,6 @@
          identical (same state hashes). Breakpoints still work, but some locals may show as optimised away; set this to
          false while stepping through game code. -->
     <Optimize>true</Optimize>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
   <ItemGroup>
