@@ -114,6 +114,8 @@ public sealed partial class SimWorld
         UpdateVision();
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Vision, t);
         BuildSpatialIndex(); // positions are fixed until movement (see SimWorld.Spatial)
+        if (_platoonOrder.Count > 0)
+            UpdatePlatoonEngagement(); // platoons pick targets as groups (SimWorld.PlatoonCombat); their members are skipped below
         foreach (var unit in _units)
             AutoEngage(unit);
         _spatialValid = false;
@@ -218,20 +220,7 @@ public sealed partial class SimWorld
 
             case AttackCommand attack when Find(attack.TargetUnitId) is { IsAlive: true } target:
                 foreach (var unit in OwnedUnits(attack.Player, attack.UnitIds))
-                {
-                    if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0)
-                        continue;
-                    unit.AttackOrderTargetId = target.Id;
-                    // The order itself tells where the target is; out of sight the unit heads there (see UpdateMovement).
-                    unit.AttackLastSeen = target.Position.Cell;
-                    unit.ChasingLastSeen = false;
-                    unit.AttackMoving = false;
-                    unit.AutoHarvest = false;
-                    unit.Harvest = HarvestState.Idle;
-                    unit.Order = UnitOrder.Attack;
-                    unit.RepathCountdown = 0;
-                }
-
+                    OrderAttack(unit, target);
                 break;
 
             case StopCommand stop:
@@ -269,7 +258,7 @@ public sealed partial class SimWorld
                 break;
 
             case CreatePlatoonCommand or AddToPlatoonCommand or RemoveFromPlatoonCommand or DisposePlatoonCommand or SetPlatoonFormationCommand
-                or RotatePlatoonCommand or SetPlatoonTypeCommand or SetPlatoonMovementModeCommand or SetPlatoonLightsCommand:
+                or RotatePlatoonCommand or SetPlatoonTypeCommand or SetPlatoonMovementModeCommand or SetPlatoonLightsCommand or SetPlatoonWallsCommand:
                 ApplyPlatoons(command);
                 break;
 
@@ -291,6 +280,22 @@ public sealed partial class SimWorld
 
                 break;
         }
+    }
+
+    /// <summary>Sends a unit to attack a target (the attack order, also given to platoons by themselves, see SimWorld.PlatoonCombat).</summary>
+    private void OrderAttack(Unit unit, Unit target)
+    {
+        if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0)
+            return;
+        unit.AttackOrderTargetId = target.Id;
+        // The order itself tells where the target is; out of sight the unit heads there (see UpdateMovement).
+        unit.AttackLastSeen = target.Position.Cell;
+        unit.ChasingLastSeen = false;
+        unit.AttackMoving = false;
+        unit.AutoHarvest = false;
+        unit.Harvest = HarvestState.Idle;
+        unit.Order = UnitOrder.Attack;
+        unit.RepathCountdown = 0;
     }
 
     private List<Unit> OwnedUnits(int player, IReadOnlyList<int>? ids) =>
@@ -519,8 +524,8 @@ public sealed partial class SimWorld
             return;
         if (OnlyEmptyAmmunition(unit))
             return; // nothing left to fire until supplied (SimWorld.Support)
-        if (unit.PlatoonId != 0 && HoldsFireOnPlatoonMove(unit))
-            return; // waiting for its platoon's next chunk of path
+        if (unit.PlatoonId != 0 && PlatoonDecidesTargets(unit))
+            return; // its platoon looks for targets and chases them as a group (SimWorld.PlatoonCombat)
 
         var target = NearestEnemy(unit, unit.Stats.MaxRange + AcquisitionBonus);
         if (target == null || InRange(unit, target, unit.Stats.MaxRange) || !CanChase(unit, target))
@@ -589,6 +594,8 @@ public sealed partial class SimWorld
             return ordered;
 
         var range = unit.Stats.MaxRange;
+        if (unit.PlatoonId != 0 && PlatoonFocus(unit) is { } focus && InRange(unit, focus, range))
+            return focus; // every member that can reach the platoon's target fires at it
         if (unit.TargetId != 0 && Find(unit.TargetId) is { IsAlive: true } current && current.Layer == unit.Layer && InRange(unit, current, range) &&
             IsVisibleTo(unit.Owner, current))
             return current;

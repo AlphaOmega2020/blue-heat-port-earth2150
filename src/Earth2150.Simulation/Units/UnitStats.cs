@@ -239,7 +239,8 @@ public sealed class UnitStats
     /// </summary>
     public int TransportCapacity { get; init; }
 
-    public Fix MaxRange => Weapons.Count == 0 ? Fix.Zero : Weapons.Max(w => w.Range);
+    private Fix? _maxRange;
+    public Fix MaxRange => _maxRange ??= Weapons.Count == 0 ? Fix.Zero : Weapons.Max(w => w.Range); // the weapons never change after construction
 }
 
 /// <summary>Mutable state of one weapon on a unit.</summary>

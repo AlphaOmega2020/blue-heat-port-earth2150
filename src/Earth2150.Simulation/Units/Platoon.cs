@@ -23,6 +23,19 @@ public enum PlatoonFlags
     KeepFormation = 0x2000_0000,
     /// <summary>Defensive platoon: answers threats at the base (the original's type "Defensive", "Normal" without the flag).</summary>
     HqDefense = 0x4000_0000,
+    /// <summary>(Port) Walls count as targets too (the script's switch that takes the search from mask 13 to mask 29).</summary>
+    TargetWalls = 0x0100_0000,
+}
+
+/// <summary>What the platoon is doing about enemies (the states of the original script that search and attack).</summary>
+public enum PlatoonEngagement
+{
+    /// <summary>Looking: for whoever attacked a member, then (FollowEnemy) for whatever a member sees.</summary>
+    Idle = 0,
+    /// <summary>Has picked a target itself: the member that has it in range leads, the others close in (FollowEnemy only) and all fire at it.</summary>
+    Chase = 1,
+    /// <summary>Attacking what it was ordered to attack until that is dead.</summary>
+    Ordered = 2,
 }
 
 [Flags]
@@ -133,6 +146,13 @@ public sealed class Platoon
     public (int X, int Y) TargetCell { get; internal set; }
     public int TargetLayer { get; internal set; }
     public int TargetUnitId { get; internal set; }
+
+    // ---- behaviour (see SimWorld.PlatoonCombat)
+    public PlatoonEngagement Engagement { get; internal set; }
+    /// <summary>The target of <see cref="PlatoonEngagement.Chase"/> or <see cref="PlatoonEngagement.Ordered"/> (the script's m_18).</summary>
+    public int EngageTargetId { get; internal set; }
+    /// <summary>The first unit that damaged a member since the platoon last looked for targets (0 = none).</summary>
+    public int AttackerId { get; internal set; }
 
     // ---- movement as a group (see SimWorld.PlatoonMovement)
     /// <summary>Most steps of the shared path handed out at a time (the original keeps 19; longer ways go in chunks).</summary>

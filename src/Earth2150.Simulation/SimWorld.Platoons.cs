@@ -114,6 +114,10 @@ public sealed partial class SimWorld
                     platoon.MovementMode = mode.Mode;
                 break;
 
+            case SetPlatoonWallsCommand walls when OwnPlatoon(walls.Player, walls.PlatoonId) is { } platoon:
+                platoon.Flags = walls.On ? platoon.Flags | PlatoonFlags.TargetWalls : platoon.Flags & ~PlatoonFlags.TargetWalls;
+                break;
+
             case SetPlatoonLightsCommand lights when OwnPlatoon(lights.Player, lights.PlatoonId) is { } platoon:
                 if (lights.Lights is PlatoonLights.Auto or PlatoonLights.On or PlatoonLights.Off)
                     platoon.Lights = lights.Lights;
@@ -356,6 +360,8 @@ public sealed partial class SimWorld
             var free = order is PlatoonOrder.Attack or PlatoonOrder.Enter || (order is PlatoonOrder.Move or PlatoonOrder.None && platoon.Kind == PlatoonKind.Air);
             platoon.Flags = free ? platoon.Flags | PlatoonFlags.FreeUnits : platoon.Flags & ~PlatoonFlags.FreeUnits;
             _orderedPlatoons.Add((platoon, renewed));
+            platoon.Engagement = order == PlatoonOrder.Attack ? PlatoonEngagement.Ordered : PlatoonEngagement.Idle;
+            platoon.EngageTargetId = targetId;
             if (order is PlatoonOrder.Attack or PlatoonOrder.Enter)
                 FreePlatoon(platoon);
         }
@@ -398,7 +404,8 @@ public sealed partial class SimWorld
     /// </summary>
     private void RestorePlatoons(WorldSnapshot snapshot)
     {
-        const PlatoonFlags allFlags = PlatoonFlags.OutOnAttack | PlatoonFlags.FreeUnits | PlatoonFlags.KeepFormation | PlatoonFlags.HqDefense;
+        const PlatoonFlags allFlags = PlatoonFlags.OutOnAttack | PlatoonFlags.FreeUnits | PlatoonFlags.KeepFormation | PlatoonFlags.HqDefense |
+                                      PlatoonFlags.TargetWalls;
         const PlatoonMemberFlags allMemberFlags = PlatoonMemberFlags.Arrived | PlatoonMemberFlags.PathValid | PlatoonMemberFlags.Blocked |
                                                   PlatoonMemberFlags.OnPlatoonPath | PlatoonMemberFlags.Placed | PlatoonMemberFlags.Detached;
         const PlatoonMoveFlags allMoveFlags = PlatoonMoveFlags.FinalChunk | PlatoonMoveFlags.Individual;
@@ -448,6 +455,9 @@ public sealed partial class SimWorld
             platoon.MoveFlags = (PlatoonMoveFlags)saved.MoveFlags & allMoveFlags;
             platoon.Deadline = System.Math.Clamp(saved.Deadline, 0, Tick + 10 * 60 * TicksPerSecond);
             platoon.Settles = System.Math.Clamp(saved.Settles, 0, PlatoonMaxSettles);
+            platoon.Engagement = Enum.IsDefined((PlatoonEngagement)saved.Engagement) ? (PlatoonEngagement)saved.Engagement : PlatoonEngagement.Idle;
+            platoon.EngageTargetId = System.Math.Max(saved.EngageTarget, 0); // checked again at the first look
+            platoon.AttackerId = System.Math.Max(saved.Attacker, 0);
             var steps = saved.Steps ?? "";
             for (var i = 0; i < steps.Length && platoon.ChunkCount < Platoon.ChunkSteps; i++)
             {
@@ -505,6 +515,9 @@ public sealed partial class SimWorld
             hash = hash * 31 + (int)platoon.MoveFlags;
             hash = hash * 31 + platoon.Deadline;
             hash = hash * 31 + platoon.Settles;
+            hash = hash * 31 + (int)platoon.Engagement;
+            hash = hash * 31 + platoon.EngageTargetId;
+            hash = hash * 31 + platoon.AttackerId;
             foreach (var member in platoon.MembersInternal)
             {
                 hash = hash * 31 + member.UnitId;

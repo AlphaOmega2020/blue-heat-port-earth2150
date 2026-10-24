@@ -136,6 +136,8 @@ public sealed partial class SimWorld
     private void Damage(Unit unit, WeaponStats weapon, int damage, int count, int attackerId)
     {
         unit.LastAttackerId = attackerId;
+        if (unit.PlatoonId != 0 && attackerId != 0)
+            NotePlatoonAttacked(unit, attackerId);
         int shielded = 0, hull = 0;
         for (var i = 0; i < System.Math.Max(count, 1) && hull < unit.Hp; i++)
         {

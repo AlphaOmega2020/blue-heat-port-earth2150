@@ -140,3 +140,6 @@ public sealed record SetPlatoonTypeCommand(int Player, int PlatoonId, bool Defen
 public sealed record SetPlatoonMovementModeCommand(int Player, int PlatoonId, Units.PlatoonMovementMode Mode) : Command(Player);
 
 public sealed record SetPlatoonLightsCommand(int Player, int PlatoonId, Units.PlatoonLights Lights) : Command(Player);
+
+/// <summary>Walls count as targets for the platoon (the script's option that widens its search from mask 13 to mask 29), or not.</summary>
+public sealed record SetPlatoonWallsCommand(int Player, int PlatoonId, bool On) : Command(Player);

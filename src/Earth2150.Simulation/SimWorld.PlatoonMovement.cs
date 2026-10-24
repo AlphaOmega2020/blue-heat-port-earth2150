@@ -87,8 +87,9 @@ public sealed partial class SimWorld
     }
 
     /// <summary>The order to move (or attack-move) to a cell: the leader's place goes there, the others stand around it as they are laid out.</summary>
-    private void StartPlatoonMove(Platoon platoon, int tx, int ty, int layer, bool attackMove)
+    private void StartPlatoonMove(Platoon platoon, int tx, int ty, int layer, bool attackMove, bool ownOrder = true)
     {
+        // ownOrder: false when the platoon sends itself (chasing a target): members set apart or busy are left as they are.
         var nav = NavFor(layer);
         platoon.GoalCell = (System.Math.Clamp(tx, 0, nav.Width - 1), System.Math.Clamp(ty, 0, nav.Height - 1));
         platoon.GoalLayer = layer;
@@ -99,6 +100,8 @@ public sealed partial class SimWorld
         var individual = platoon.Kind == PlatoonKind.Air || platoon.Has(PlatoonFlags.FreeUnits);
         for (var i = 0; i < members.Count; i++)
         {
+            if (!ownOrder && (Find(members[i].UnitId) is not { } held || !UnderPlatoonControl(members[i], held)))
+                continue;
             members[i] = members[i] with { Flags = PlatoonMemberFlags.None };
             if (Find(members[i].UnitId) is not { IsAlive: true } unit)
                 continue;
@@ -142,7 +145,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Stop, Rotate and Form at rest: every member that is not at its place (around the leader) steps to it.</summary>
-    private void BeginForming(Platoon platoon)
+    private void BeginForming(Platoon platoon, bool keepDetached = false)
     {
         if (platoon.Motion == PlatoonMotion.None)
             return;
@@ -167,7 +170,7 @@ public sealed partial class SimWorld
         platoon.ChunkCount = 0;
         platoon.Settles = 0;
         for (var i = 0; i < members.Count; i++)
-            members[i] = members[i] with { Flags = PlatoonMemberFlags.None };
+            members[i] = members[i] with { Flags = keepDetached ? members[i].Flags & PlatoonMemberFlags.Detached : PlatoonMemberFlags.None };
         FormPlatoon(platoon, onlyUnplaced: false);
     }
 
@@ -559,23 +562,5 @@ public sealed partial class SimWorld
                 break;
             }
         }
-    }
-
-    /// <summary>
-    /// A member standing idle in a platoon that is marching (not attack-moving) does not chase enemies: it waits for the
-    /// next chunk and its place in the column, as it would for a plain move order.
-    /// </summary>
-    private bool HoldsFireOnPlatoonMove(Unit unit)
-    {
-        if (unit.Order != UnitOrder.Idle || unit.AttackMoving || !_platoons.TryGetValue(unit.PlatoonId, out var platoon) ||
-            platoon.Motion != PlatoonMotion.Moving || platoon.Order == PlatoonOrder.AttackMove)
-            return false;
-        foreach (var member in platoon.MembersInternal)
-        {
-            if (member.UnitId == unit.Id)
-                return (member.Flags & PlatoonMemberFlags.Detached) == 0;
-        }
-
-        return false;
     }
 }

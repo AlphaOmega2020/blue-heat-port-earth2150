@@ -331,6 +331,11 @@ public sealed class PlatoonSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MoveFlags { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Deadline { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Settles { get; set; }
+
+    // Behaviour (absent while the platoon is idle and nobody hit it).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Engagement { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int EngageTarget { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Attacker { get; set; }
 }
 
 public sealed partial class SimWorld
@@ -673,6 +678,7 @@ public sealed partial class SimWorld
                     StartX = platoon.ChunkStart.X, StartY = platoon.ChunkStart.Y, EndX = platoon.ChunkEnd.X, EndY = platoon.ChunkEnd.Y,
                     Steps = platoon.ChunkCount == 0 ? null : string.Concat(platoon.ChunkCodes.Take(platoon.ChunkCount).Select(c => (char)('0' + c))),
                     MoveFlags = (int)platoon.MoveFlags, Deadline = platoon.Deadline, Settles = platoon.Settles,
+                    Engagement = (int)platoon.Engagement, EngageTarget = platoon.EngageTargetId, Attacker = platoon.AttackerId,
                 });
             }
         }
