@@ -35,6 +35,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#16](https://github.com/N2Devil/blue-heat-port-earth2150/issues/16) Buildings handed over by mission scripts lose shield and energy state
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
+- [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34) Buildings on slopes float or sink into the terrain
 
 ### Later
 
