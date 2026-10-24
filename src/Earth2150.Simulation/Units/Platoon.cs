@@ -113,6 +113,8 @@ public enum PlatoonOrder
     AttackMove,
     Attack,
     Enter,
+    /// <summary>Shelling a cell (fire at the ground); the units act on their own, like after an attack order.</summary>
+    AttackPoint,
 }
 
 /// <param name="UnitId">The unit.</param>

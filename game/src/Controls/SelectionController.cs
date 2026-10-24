@@ -57,6 +57,36 @@ public partial class SelectionController : Control
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore; // draw-only overlay; input arrives via _UnhandledInput
+        View.TickEvents += OnTickEvents;
+    }
+
+    public override void _ExitTree()
+    {
+        if (View != null)
+            View.TickEvents -= OnTickEvents;
+    }
+
+    private readonly List<int> _closure = [];
+    private readonly List<Platoon> _platoonList = [];
+
+    /// <summary>Membership of platoons changes on ticks (units join, are taken over, leave): the selection stays closed over them.</summary>
+    private void OnTickEvents(IReadOnlyList<SimEvent> events)
+    {
+        if (_selected.Count == 0)
+            return;
+        var world = View.World;
+        if (PlatoonSelection.Close(world, _selected, _closure))
+        {
+            RefreshRings();
+            return;
+        }
+
+        // The leader may have changed (it died, or another member took the lead): only selected units show the marker.
+        foreach (var id in _selected)
+        {
+            if (View.ViewOf(id) is { } view && world.Find(id) is { } unit)
+                view.Leader = LeadsPlatoon(world, unit);
+        }
     }
 
     private UnitView? _hovered;
@@ -169,8 +199,7 @@ public partial class SelectionController : Control
 
         if (toggle && _selected.Contains(hit.Unit.Id))
         {
-            _selected.Remove(hit.Unit.Id);
-            RefreshRings();
+            Deselect([hit.Unit.Id]); // a platoon goes as a whole
         }
         else
         {
@@ -289,6 +318,19 @@ public partial class SelectionController : Control
 
     private void HandleKey(InputEventKey key)
     {
+        var platoonKey = InputBindings.PlatoonOf(key); // Alt+1..0: the platoons in the order of the tray; Shift adds
+        if (platoonKey > 0)
+        {
+            SelectPlatoon(platoonKey - 1, key.ShiftPressed);
+            var now = Time.GetTicksMsec() / 1000.0;
+            if (_lastPlatoonKey == platoonKey && now - _lastPlatoonKeyTime < 0.4 && _selected.Count > 0)
+                CenterCameraOnSelection();
+            _lastPlatoonKey = platoonKey;
+            _lastPlatoonKeyTime = now;
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         var group = InputBindings.GroupOf(key); // rebindable keys; Ctrl stores, Shift adds
         if (group > 0)
         {
@@ -315,21 +357,36 @@ public partial class SelectionController : Control
         }
     }
 
-    private void CenterCameraOnSelection()
+    private int _lastPlatoonKey;
+    private double _lastPlatoonKeyTime;
+
+    private void CenterCameraOnSelection() => CenterCameraOn(_selected);
+
+    /// <summary>Looks at the middle of some units (the platoons tab, the select-platoon keys pressed twice).</summary>
+    public void CenterCameraOn(IEnumerable<int> ids)
     {
-        var views = _selected.Select(View.ViewOf).Where(v => v != null).ToList();
+        var views = ids.Select(View.ViewOf).Where(v => v != null).ToList();
         if (views.Count == 0)
             return;
         var center = views.Aggregate(Vector3.Zero, (sum, v) => sum + v!.GlobalPosition) / views.Count;
         Camera.LookAtPoint(center, instant: false);
     }
 
+    /// <summary>Selects the player's N-th platoon (0-based, id order: the order of the tray); false when there is none.</summary>
+    public bool SelectPlatoon(int index, bool additive)
+    {
+        PlatoonSelection.OwnPlatoons(View.World, Player, _platoonList);
+        if (index < 0 || index >= _platoonList.Count)
+            return false;
+        SetSelection(_platoonList[index].Members.Select(m => m.UnitId), additive);
+        return true;
+    }
+
     private void SetSelection(IEnumerable<int> ids, bool additive)
     {
         if (!additive)
             _selected.Clear();
-        foreach (var id in ids)
-            _selected.Add(id);
+        PlatoonSelection.Expand(View.World, ids, _selected); // whole platoons
         RefreshRings();
     }
 
@@ -342,7 +399,9 @@ public partial class SelectionController : Control
     /// <summary>Removes ids from the selection.</summary>
     public void Deselect(IEnumerable<int> ids)
     {
-        foreach (var id in ids)
+        var all = new HashSet<int>();
+        PlatoonSelection.Expand(View.World, ids, all); // a platoon is deselected as a whole
+        foreach (var id in all)
             _selected.Remove(id);
         RefreshRings();
     }
@@ -355,10 +414,18 @@ public partial class SelectionController : Control
 
     private void RefreshRings()
     {
+        var world = View.World;
         foreach (var view in View.Views)
+        {
             view.Selected = _selected.Contains(view.Unit.Id);
+            view.Leader = LeadsPlatoon(world, view.Unit);
+        }
+
         SelectionChanged?.Invoke();
     }
+
+    private static bool LeadsPlatoon(SimWorld world, Unit unit) =>
+        unit.PlatoonId != 0 && world.FindPlatoon(unit.PlatoonId) is { } platoon && platoon.LeaderId == unit.Id;
 
     /// <summary>Own units on the layer in view (units on the other layer are hidden and cannot be picked).</summary>
     private IEnumerable<UnitView> OwnViews() => View.Views.Where(v => v.Unit.Owner == Player && LayerView.Shows(v.Unit.Layer));

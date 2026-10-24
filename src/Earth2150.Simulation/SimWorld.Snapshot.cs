@@ -74,6 +74,9 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int Target { get; set; }
     [JsonIgnore(Condition = Skip)] public int AttackTarget { get; set; }
     [JsonIgnore(Condition = Skip)] public string? LastSeen { get; set; }
+    /// <summary>The cell an AttackPoint order shells, and its layer.</summary>
+    [JsonIgnore(Condition = Skip)] public string? PointCell { get; set; }
+    [JsonIgnore(Condition = Skip)] public int PointLayer { get; set; }
     [JsonIgnore(Condition = Skip)] public bool Chasing { get; set; }
     [JsonIgnore(Condition = Skip)] public string? Path { get; set; }
     [JsonIgnore(Condition = Skip)] public int PathIndex { get; set; }
@@ -356,6 +359,7 @@ public sealed partial class SimWorld
     private static EntityActivity CaptureActivity(Unit unit) => new()
     {
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
+        PointCell = unit.Order == UnitOrder.AttackPoint ? CellText(unit.AttackPoint) : null, PointLayer = unit.Order == UnitOrder.AttackPoint ? unit.AttackPointLayer : 0,
         Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Stuck = unit.StuckTicks,
         ProgressCell = unit.ProgressCell == (-1, -1) ? null : $"{unit.ProgressCell.X},{unit.ProgressCell.Y}",
         ProgressBest = unit.ProgressBest == Fix.MaxValue ? null : unit.ProgressBest.Raw, AttackMove = unit.AttackMoving,
@@ -381,6 +385,14 @@ public sealed partial class SimWorld
         unit.TargetId = a.Target;
         unit.AttackOrderTargetId = a.AttackTarget;
         unit.AttackLastSeen = ParseCell(a.LastSeen);
+        // The order is one that shells a cell only with a cell and a weapon that can; anything else would stand there for ever.
+        if ((UnitOrder)a.Order == UnitOrder.AttackPoint)
+        {
+            unit.AttackPoint = ParseCell(a.PointCell);
+            unit.AttackPointLayer = a.PointLayer & 1;
+            if (a.PointCell == null || unit.Stats.AreaWeaponRange <= Fix.Zero || unit.IsStructure)
+                unit.Order = UnitOrder.Idle;
+        }
         unit.ChasingLastSeen = a.Chasing;
         unit.Path.Clear();
         unit.Path.AddRange(ParseCells(a.Path));

@@ -84,7 +84,7 @@ public sealed partial class SimWorld
                 platoon.MembersInternal.Clear();
                 _platoons.Remove(platoon.Id);
                 RebuildPlatoonOrder();
-                _events.Add(new PlatoonDisbanded(Tick, platoon.Id, platoon.Owner, Emptied: false));
+                _events.Add(new PlatoonDisbanded(Tick, platoon.Id, platoon.Owner, Emptied: false, platoon.Banner, platoon.Number));
                 break;
 
             case SetPlatoonFormationCommand form when OwnPlatoon(form.Player, form.PlatoonId) is { } platoon:
@@ -193,7 +193,7 @@ public sealed partial class SimWorld
         platoon.GoalLayer = _platoonScratch[0].Layer;
         _platoons.Add(platoon.Id, platoon);
         RebuildPlatoonOrder();
-        _events.Add(new PlatoonCreated(Tick, platoon.Id, player, kind));
+        _events.Add(new PlatoonCreated(Tick, platoon.Id, player, kind, platoon.Banner, platoon.Number));
     }
 
     private void AddToPlatoon(Platoon platoon, IReadOnlyList<int>? ids)
@@ -280,7 +280,9 @@ public sealed partial class SimWorld
             _platoons.Remove(id);
             RebuildPlatoonOrder();
             if (!silent)
-                _events.Add(died ? new PlatoonLost(Tick, id, platoon.Owner) : new PlatoonDisbanded(Tick, id, platoon.Owner, Emptied: true));
+                _events.Add(died
+                    ? new PlatoonLost(Tick, id, platoon.Owner, platoon.Banner, platoon.Number, unit.Id, unit.Position, unit.Layer)
+                    : new PlatoonDisbanded(Tick, id, platoon.Owner, Emptied: true, platoon.Banner, platoon.Number));
             return;
         }
 
@@ -329,6 +331,9 @@ public sealed partial class SimWorld
             case TravelCommand travel:
                 (ids, order) = (travel.UnitIds, PlatoonOrder.Enter);
                 break;
+            case AttackPointCommand point:
+                (ids, order, cell, layer) = (point.UnitIds, PlatoonOrder.AttackPoint, (point.X, point.Y), point.Layer);
+                break;
             default:
                 return;
         }
@@ -357,12 +362,12 @@ public sealed partial class SimWorld
             platoon.TargetCell = cell;
             platoon.TargetLayer = layer;
             platoon.TargetUnitId = targetId;
-            var free = order is PlatoonOrder.Attack or PlatoonOrder.Enter || (order is PlatoonOrder.Move or PlatoonOrder.None && platoon.Kind == PlatoonKind.Air);
+            var free = order is PlatoonOrder.Attack or PlatoonOrder.Enter or PlatoonOrder.AttackPoint || (order is PlatoonOrder.Move or PlatoonOrder.None && platoon.Kind == PlatoonKind.Air);
             platoon.Flags = free ? platoon.Flags | PlatoonFlags.FreeUnits : platoon.Flags & ~PlatoonFlags.FreeUnits;
             _orderedPlatoons.Add((platoon, renewed));
             platoon.Engagement = order == PlatoonOrder.Attack ? PlatoonEngagement.Ordered : PlatoonEngagement.Idle;
             platoon.EngageTargetId = targetId;
-            if (order is PlatoonOrder.Attack or PlatoonOrder.Enter)
+            if (order is PlatoonOrder.Attack or PlatoonOrder.Enter or PlatoonOrder.AttackPoint)
                 FreePlatoon(platoon);
         }
 

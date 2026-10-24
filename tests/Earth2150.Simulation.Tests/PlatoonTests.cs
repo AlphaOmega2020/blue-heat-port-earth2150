@@ -360,6 +360,9 @@ public class PlatoonTests
         world.Step();
         Assert.Empty(world.Platoons);
         Assert.Single(world.Events, e => e is PlatoonLost { Owner: 1 } lost && lost.PlatoonId == platoon.Id);
+        var gone = world.Events.OfType<PlatoonLost>().Single();
+        Assert.Equal((platoon.Banner, platoon.Number, 3), (gone.Banner, gone.Number, gone.LastUnitId)); // the last unit to go
+        Assert.Equal(FixVec2.CellCenter(7, 10), gone.At);
         AssertConsistent(world);
     }
 

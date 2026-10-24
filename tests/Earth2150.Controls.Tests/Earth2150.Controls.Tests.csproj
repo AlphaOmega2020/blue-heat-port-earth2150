@@ -11,6 +11,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Platoon selection and info (issue #10) read the simulation's platoons. -->
+    <ProjectReference Include="../../src/Earth2150.Simulation/Earth2150.Simulation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../../game/src/Controls/PlatoonSelection.cs" Link="Linked/PlatoonSelection.cs" />
+    <Compile Include="../../game/src/UI/PlatoonInfo.cs" Link="Linked/PlatoonInfo.cs" />
     <Compile Include="../../game/src/Controls/KeyBindingMap.cs" Link="Linked/KeyBindingMap.cs" />
     <Compile Include="../../game/src/Controls/KeyActions.cs" Link="Linked/KeyActions.cs" />
     <!-- Action names and hints are German source text read through Core.UiText (Godot-free part). -->

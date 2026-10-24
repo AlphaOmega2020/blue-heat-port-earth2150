@@ -596,7 +596,8 @@ clears the bit, so a new platoon is Normal (and starts with KeepFormation on and
 `PlatoonRotateLeft` **[**, `PlatoonRotateRight` **]**, `SelectPlatoon1-10` **Alt+1..0**, `SelectPlatoonsTab` **Alt+C**.
 For comparison `CreateGroup1-10` is Ctrl+1..0, `SelectGroup1-10` is 1..0 (no modifier), `Attack` A, `Stop` S. The ids of
 `CreatePlatoon` (`0x25`) and `KeepFormation` (`0x115`, the same as the form-platoon command) suggest the two names may be
-crossed over; not settled.
+crossed over; not settled. **Port:** keeps the table as read: **P** forms a platoon (the form-platoon command), **K** cycles the
+formation (line / square); the tray letters that clashed moved to F10 and F11.
 
 **Not found / open:** a platoon count limit; any speed synchronisation; which action the `KeepFormation` shortcut really
 triggers (see above).

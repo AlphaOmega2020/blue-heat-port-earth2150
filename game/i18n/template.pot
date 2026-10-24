@@ -35,6 +35,18 @@ msgstr ""
 msgid "Einheit fertig: {0}"
 msgstr ""
 
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug gebildet: {0}"
+msgstr ""
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug aufgelöst: {0}"
+msgstr ""
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug verloren: {0}"
+msgstr ""
+
 #: game/src/Audio/VoicePresenter.cs game/src/Campaign/CampaignWorlds.cs
 msgid "Raumhafen wird angegriffen!"
 msgstr ""
@@ -571,11 +583,11 @@ msgstr ""
 msgid "Nach rechts scrollen"
 msgstr ""
 
-#: game/src/Controls/KeyActions.cs
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.Platoons.cs
 msgid "Links drehen"
 msgstr ""
 
-#: game/src/Controls/KeyActions.cs
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.Platoons.cs
 msgid "Rechts drehen"
 msgstr ""
 
@@ -613,6 +625,14 @@ msgstr ""
 
 #: game/src/Controls/KeyActions.cs
 msgid "Taste: Gruppe wählen (zweimal: Kamera dorthin). Strg+Taste: speichern. Shift+Taste: hinzufügen."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug {0} auswählen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Alt+Taste: Zug wählen (zweimal: Kamera dorthin). Shift+Alt+Taste: hinzufügen. Gezählt wird in der Reihenfolge der Züge im Reiter."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
@@ -673,6 +693,46 @@ msgstr ""
 
 #: game/src/Controls/KeyActions.cs
 msgid "Zum Versorgungsdepot fahren (fliegen) und Munition laden."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zug bilden"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation, folgen einem Anführer und führen Befehle gemeinsam aus."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zugformation wechseln"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wechselt zwischen Linie und Quadrat."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit zum Zug hinzufügen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit aus dem Zug entfernen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zug auflösen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug nach links drehen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug nach rechts drehen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reiter „Züge“"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
@@ -773,6 +833,10 @@ msgstr ""
 
 #: game/src/Controls/KeyActions.cs
 msgid "Auswahl & Befehle"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudTray.Platoons.cs
+msgid "Züge"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs game/src/UI/HudTray.cs
@@ -1173,6 +1237,14 @@ msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Esc / Rechtsklick"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Zug auswählen"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick auf ein Mitglied wählt den ganzen Zug"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -3067,7 +3139,7 @@ msgstr ""
 msgid "Reichweite"
 msgstr ""
 
-#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
 msgid "Luft"
 msgstr ""
 
@@ -3207,6 +3279,30 @@ msgstr ""
 msgid "Entwurf gelöscht: {0}"
 msgstr ""
 
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Das ist schon ein Zug"
+msgstr ""
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Keine Einheiten für einen Zug ausgewählt"
+msgstr ""
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Zuerst einen Zug auswählen"
+msgstr ""
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Schon in diesem Zug"
+msgstr ""
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Diese Einheit kann keinem Zug beitreten"
+msgstr ""
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Diese Einheit ist in keinem Zug"
+msgstr ""
+
 #: game/src/UI/GameHud.Support.cs
 msgid "Kann nicht repariert werden"
 msgstr ""
@@ -3324,6 +3420,10 @@ msgid "{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   {2}Shi
 msgstr ""
 
 #: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: Boden beschießen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
 msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
 msgstr ""
 
@@ -3333,6 +3433,14 @@ msgstr ""
 
 #: game/src/UI/GameHud.cs
 msgid "Linksklick auf eigene Einheit oder Gebäude: reparieren   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene Einheit: zum Zug hinzufügen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf ein Mitglied: aus dem Zug entfernen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
@@ -3480,6 +3588,10 @@ msgid "Alle Einheiten und Gebäude wurden zerstört."
 msgstr ""
 
 #: game/src/UI/HudCatalog.cs
+msgid "Zug {0}"
+msgstr ""
+
+#: game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
 msgid "Wasser"
 msgstr ""
 
@@ -3553,6 +3665,110 @@ msgstr[1] ""
 msgid "Wie im Original zählt die Hauptbasis die Tage bis zum Ende der Frist ({0} Ticks);\nein Tag sind 16.383 Ticks, etwa 13:39 min Spielzeit.\nKampagnenzeit bisher: {1} (Hauptbasis und Einsätze).\nLäuft die Frist ab, ist die Kampagne verloren."
 msgstr ""
 
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation und führen Befehle gemeinsam aus."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Einheit hinzufügen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Weitere Einheiten dem ausgewählten Zug hinzufügen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Einheit entfernen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Eine Einheit aus dem ausgewählten Zug nehmen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den ausgewählten Zug auflösen; die Einheiten bleiben ausgewählt."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die Aufstellung des Zuges nach links drehen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs
+msgid "Linie"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den Zug in einer Linie aufstellen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs
+msgid "Quadrat"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den Zug im Quadrat aufstellen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die Aufstellung des Zuges nach rechts drehen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+msgid "Defensiv"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+msgid "Normal"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zugtyp: Ein defensiver Zug antwortet auf Bedrohungen an der Basis."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+msgid "Verfolgen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+msgid "Halten"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Bewegungsmodus: Verfolgen – der Zug sucht und verfolgt Feinde selbst. Halten – er feuert nur von seiner Position aus."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht an"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht aus"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht auto"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Scheinwerfer des Zuges: automatisch, an oder aus."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Mauern"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Der Zug greift auch Mauern an (sonst werden sie nur auf Befehl beschossen)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zug"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudCommandCard.cs
+msgid "Taste: {0}"
+msgstr ""
+
 #: game/src/UI/HudCommandCard.cs
 msgid "Alle laufenden Aktionen abbrechen"
 msgstr ""
@@ -3623,10 +3839,6 @@ msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Befehle"
-msgstr ""
-
-#: game/src/UI/HudCommandCard.cs
-msgid "Taste: {0}"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -3949,9 +4161,27 @@ msgstr ""
 msgid "Ernte angehalten"
 msgstr ""
 
+#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+msgid "Boden"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Reihen"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Freie Aufstellung"
+msgstr ""
+
 #: game/src/UI/HudSelectionPanel.cs
 msgid "{0} ausgewählt"
 msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+msgid "{0} Zug"
+msgid_plural "{0} Züge"
+msgstr[0] ""
+msgstr[1] ""
 
 #: game/src/UI/HudSelectionPanel.cs
 msgid "{0} Typ"
@@ -3960,11 +4190,47 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur dieses Feld   ·   Shift+Klick: abwählen"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
 msgid "Klick: nur diesen Typ   ·   Shift+Klick: Typ abwählen"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur diesen Zug · Shift+Klick: Zug abwählen"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
 msgid "Klick: nur diesen Typ · Shift+Klick: abwählen"
+msgstr ""
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Noch kein Zug gebildet"
+msgstr ""
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Einheiten"
+msgstr ""
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Art"
+msgstr ""
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Typ"
+msgstr ""
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Modus"
+msgstr ""
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Linksklick: auswählen (nochmal: Kamera dorthin) · Rechtsklick: Kamera dorthin"
+msgstr ""
+
+#: game/src/UI/HudTray.Platoons.cs game/src/UI/HudTray.cs
+msgid " · Taste: {0}"
 msgstr ""
 
 #: game/src/UI/HudTray.cs
@@ -3991,10 +4257,6 @@ msgstr ""
 
 #: game/src/UI/HudTray.cs
 msgid "Eigene Einheiten aus Chassis und Waffen entwerfen"
-msgstr ""
-
-#: game/src/UI/HudTray.cs
-msgid " · Taste: {0}"
 msgstr ""
 
 #: game/src/UI/HudTray.cs

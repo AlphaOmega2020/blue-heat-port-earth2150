@@ -84,6 +84,8 @@ public enum KeyCategory
 {
     Camera,
     Commands,
+    /// <summary>Platoons (issue #10): forming, changing and selecting them.</summary>
+    Platoons,
     Build,
     View,
     System,
@@ -139,7 +141,18 @@ public sealed record KeyActionDef(string Id, string Name, KeyCategory Category, 
     public static string Original(string id, string german) => LanText?.Invoke(id, german) ?? Core.UiText.L(german);
 
     /// <summary>The name in the UI language (the install's text when <see cref="Lan"/> is set).</summary>
-    public string Name => NameArg is { } arg ? Core.UiText.F(_name, arg) : Lan != null ? Original(Lan, _name) : Core.UiText.L(_name);
+    public string Name
+    {
+        get
+        {
+            if (NameArg is not { } arg)
+                return Lan != null ? Original(Lan, _name) : Core.UiText.L(_name);
+            // A numbered action has the install's text of its own when it has one ("Zug 3 auswählen"); otherwise the numbered German format.
+            if (Lan != null && Original(Lan, _name) is var original && original != Core.UiText.L(_name))
+                return original;
+            return Core.UiText.F(_name, arg);
+        }
+    }
 
     /// <summary>The tooltip in the UI language (null: none).</summary>
     public string? Hint => _hint == null ? null : Core.UiText.L(_hint);

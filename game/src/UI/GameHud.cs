@@ -4,6 +4,7 @@ using Earth2150.Core;
 using Earth2150.Formats.Lnd;
 using Earth2150.Formats.Par;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 using Earth2150.UI.Designer;
 using Earth2150.World;
@@ -26,6 +27,9 @@ public sealed class HudSelection
     public List<Unit> Repairers { get; } = [];
     public List<Unit> Suppliers { get; } = [];
     public List<Unit> AmmoUnits { get; } = [];
+    /// <summary>The platoons the selection holds (whole ones, see Controls.PlatoonSelection) and the loose units that could join one (GameHud.Platoons.cs).</summary>
+    public List<Platoon> Platoons { get; } = [];
+    public List<Unit> Joinable { get; } = [];
     public Unit? Primary => Units.Count > 0 ? Units[0] : null;
 }
 
@@ -39,6 +43,10 @@ public enum HudMode
     Line,
     /// <summary>Repair target: click a damaged own unit or building (see GameHud.Support.cs).</summary>
     Repair,
+    /// <summary>Add to a platoon: click own units (GameHud.Platoons.cs).</summary>
+    PlatoonAdd,
+    /// <summary>Remove from a platoon: click a member (GameHud.Platoons.cs).</summary>
+    PlatoonRemove,
 }
 
 /// <summary>
@@ -213,10 +221,14 @@ public partial class GameHud : Control
         {
             HudMode.Place => UiText.F("{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   " +
                              "{2}Shift+Mausrad: drehen   ·   Rechtsklick / Esc: abbrechen", _ghost.Design?.Name, HudStyle.Number(_ghost.Design?.Stats.Cost ?? 0), RotateHint()),
-            HudMode.Attack => UiText.L("Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Attack => Current.Armed.Any(u => u.Stats.AreaWeaponRange > Fix.Zero)
+                ? UiText.L("Linksklick auf Feind: angreifen   ·   Strg+Linksklick: Boden beschießen   ·   Rechtsklick / Esc: abbrechen")
+                : UiText.L("Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Rally => UiText.L("Linksklick: Zielort setzen   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Repair => UiText.L("Linksklick auf eigene Einheit oder Gebäude: reparieren   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Line => _lineHint,
+            HudMode.PlatoonAdd => UiText.L("Linksklick auf eigene Einheit: zum Zug hinzufügen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.PlatoonRemove => UiText.L("Linksklick auf ein Mitglied: aus dem Zug entfernen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"),
             _ => "",
         };
         _hint.Visible = Mode != HudMode.None;
@@ -258,7 +270,8 @@ public partial class GameHud : Control
         if (key != _selectionKey)
         {
             _selectionKey = key;
-            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair || (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()))
+            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.PlatoonAdd or HudMode.PlatoonRemove ||
+                (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()))
                 CancelMode();
         }
 
@@ -292,6 +305,8 @@ public partial class GameHud : Control
                 s.ResearchCenters.Add(unit);
             ClassifySupport(s, unit);
         }
+
+        PlatoonSelection.Split(World, s.Units.Select(u => u.Id), s.Platoons, s.Joinable);
 
         // Primary: buildings that offer a panel first, then the most common type.
         s.Units.Sort((a, b) => Rank(a).CompareTo(Rank(b)) is var c && c != 0 ? c : a.Id.CompareTo(b.Id));
@@ -631,7 +646,14 @@ public partial class GameHud : Control
                 break;
 
             case HudMode.Attack:
-                if (Selection.UnitAtScreen(screen, enemies: true) is { } enemy)
+                if (Input.IsKeyPressed(Key.Ctrl) && PickGround(screen) is { } shelled && Current.Armed.Any(u => u.Stats.AreaWeaponRange > Fix.Zero))
+                {
+                    // Fire at the ground (the original's AttackOnPoint): only units with area weapons take part.
+                    Selection.IssueOrder(new AttackPointCommand(Player, Current.Armed.Where(u => u.Stats.AreaWeaponRange > Fix.Zero).Select(u => u.Id).ToList(),
+                        Mathf.FloorToInt(shelled.X), Mathf.FloorToInt(shelled.Z), LayerView.ActiveLayer));
+                    MoveMarker.Spawn(View, shelled, new Color(1f, 0.3f, 0.25f));
+                }
+                else if (Selection.UnitAtScreen(screen, enemies: true) is { } enemy)
                 {
                     Selection.IssueOrder(new AttackCommand(Player, Current.Armed.Select(u => u.Id).ToList(), enemy.Unit.Id));
                     MoveMarker.Spawn(View, enemy.GlobalPosition, new Color(1f, 0.3f, 0.25f));
@@ -650,6 +672,10 @@ public partial class GameHud : Control
 
             case HudMode.Repair:
                 ConfirmRepair(screen, keep);
+                break;
+
+            case HudMode.PlatoonAdd or HudMode.PlatoonRemove:
+                ConfirmPlatoon(screen, keep);
                 break;
 
             case HudMode.Rally:
@@ -715,6 +741,8 @@ public partial class GameHud : Control
             CancelMode();
         else if (escape && BuildMenuRequested)
             BuildMenuRequested = false;
+        else if (escape && PlatoonsTabRequested)
+            PlatoonsTabRequested = false;
         else if (Current.Mobile.Count > 0 && InputBindings.Is(KeyActions.Stop, key))
             Stop();
         else if (Current.Armed.Count > 0 && InputBindings.Is(KeyActions.Attack, key))
@@ -728,6 +756,10 @@ public partial class GameHud : Control
         else if (HandleSupportKey(key))
         {
             // repair / supply commands (GameHud.Support.cs)
+        }
+        else if (HandlePlatoonKey(key))
+        {
+            // platoon commands (GameHud.Platoons.cs)
         }
         else if (InputBindings.Is(KeyActions.Wall, key) && WallBlueprintFor(Current) != null)
             BeginWall();

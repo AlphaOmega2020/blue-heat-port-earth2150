@@ -58,13 +58,27 @@ public static class InputBindings
     public static bool Is(string action, InputEvent @event) =>
         @event is InputEventKey key && Map.Matches(action, PhysicalOf(key), ModsOf(key));
 
-    /// <summary>Control group 1..9 whose key this is (any modifiers), or 0.</summary>
+    /// <summary>Control group 1..9 whose key this is (Ctrl and Shift allowed; Alt+digit is a platoon), or 0.</summary>
     public static int GroupOf(InputEventKey key)
     {
+        if (key.AltPressed)
+            return 0;
         var physical = PhysicalOf(key);
         for (var i = 1; i <= KeyActions.GroupCount; i++)
         {
             if (Map.MatchesKey(KeyActions.Group(i), physical))
+                return i;
+        }
+
+        return 0;
+    }
+
+    /// <summary>Select-platoon key 1..10 this is (Shift adds to the selection), or 0.</summary>
+    public static int PlatoonOf(InputEventKey key)
+    {
+        for (var i = 1; i <= KeyActions.PlatoonKeyCount; i++)
+        {
+            if (Is(KeyActions.SelectPlatoon(i), key))
                 return i;
         }
 

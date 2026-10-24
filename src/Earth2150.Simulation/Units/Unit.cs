@@ -19,6 +19,8 @@ public enum UnitOrder
     Repair,
     /// <summary>Supply transporter on a delivery or loading trip, or a unit driving to a supply centre to reload (SimWorld.Support).</summary>
     Supply,
+    /// <summary>Shelling a cell (<see cref="Unit.AttackPoint"/>) with its area weapons; moves into their range first.</summary>
+    AttackPoint,
 }
 
 /// <summary>A mobile entity. State is only mutated by <see cref="SimWorld"/> during a tick.</summary>
@@ -80,6 +82,9 @@ public sealed class Unit
     public int TargetId { get; internal set; }
     /// <summary>Explicit attack order target, or 0.</summary>
     public int AttackOrderTargetId { get; internal set; }
+    /// <summary>The cell shelled by an <see cref="UnitOrder.AttackPoint"/> order, and its layer.</summary>
+    public (int X, int Y) AttackPoint { get; internal set; }
+    public int AttackPointLayer { get; internal set; }
     /// <summary>Cell where the attack target was last seen; the unit heads there while the target is out of sight.</summary>
     internal (int X, int Y) AttackLastSeen { get; set; }
     /// <summary>The attack target is out of sight and the unit is on its way to <see cref="AttackLastSeen"/>.</summary>

@@ -170,6 +170,7 @@ public partial class VoicePresenter : Node
             MoveCommand move => (move.UnitIds, UnitVoiceEvent.Moving),
             AttackCommand attack => (attack.UnitIds, UnitVoiceEvent.Attack),
             AttackMoveCommand attackMove => (attackMove.UnitIds, UnitVoiceEvent.Attack),
+            AttackPointCommand attackPoint => (attackPoint.UnitIds, UnitVoiceEvent.Attack),
             StopCommand stop => (stop.UnitIds, UnitVoiceEvent.Command),
             HarvestCommand harvest => (harvest.UnitIds, UnitVoiceEvent.Command),
             BuildCommand build => (build.BuilderIds, UnitVoiceEvent.Command),
@@ -208,6 +209,9 @@ public partial class VoicePresenter : Node
 
     // ------------------------------------------------------------------ simulation events
 
+    /// <summary>The last unit of a platoon that was just lost (0 = none); its own "unit lost" line is skipped.</summary>
+    private int _platoonLostUnit;
+
     private void OnTickEvents(IReadOnlyList<SimEvent> events)
     {
         if (_ended)
@@ -239,6 +243,17 @@ public partial class VoicePresenter : Node
                     break;
                 case ResearchCompleted research when research.Player == Player:
                     Advise(AdvisorEvent.ResearchComplete);
+                    break;
+                // Platoons (issue #10): the computer players' platoons stay silent (only the local player's events are announced).
+                case PlatoonCreated made when made.Owner == Player:
+                    Advise(AdvisorEvent.PlatoonCreated, UiText.F("Zug gebildet: {0}", HudCatalog.PlatoonName(_faction, made.Banner, made.Number)), HudStyle.Good);
+                    break;
+                case PlatoonDisbanded gone when gone.Owner == Player:
+                    Advise(AdvisorEvent.PlatoonDisbanded, UiText.F("Zug aufgelöst: {0}", HudCatalog.PlatoonName(_faction, gone.Banner, gone.Number)), HudStyle.TextDim);
+                    break;
+                case PlatoonLost lost when lost.Owner == Player:
+                    _platoonLostUnit = lost.LastUnitId; // the line for that unit's loss would be a second one for the same event
+                    Advise(AdvisorEvent.PlatoonLost, UiText.F("Zug verloren: {0}", HudCatalog.PlatoonName(_faction, lost.Banner, lost.Number)), HudStyle.Bad, View.ToWorld(lost.At));
                     break;
                 case CommandRejected rejected when rejected.Player == Player && rejected.Reason == "not enough credits":
                     Advise(AdvisorEvent.LowMaterials);
@@ -376,6 +391,11 @@ public partial class VoicePresenter : Node
             own = new OwnUnit(GameAssets.Rules.Find(HudCatalog.ChassisOf(destroyed.TypeId))?.Category == ParCategory.Building, false);
         if (own.Works)
             return;
+        if (destroyed.UnitId == _platoonLostUnit)
+        {
+            _platoonLostUnit = 0;
+            return; // announced as the loss of the platoon
+        }
 
         var name = HudCatalog.DisplayName(destroyed.TypeId);
         var at = View.ToWorld(destroyed.At);

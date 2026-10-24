@@ -297,6 +297,67 @@ public static class HudIcons
             case "move":
                 ci.DrawColoredPolygon([P(0.1f, 0.4f), P(0.55f, 0.4f), P(0.55f, 0.15f), P(0.95f, 0.5f), P(0.55f, 0.85f), P(0.55f, 0.6f), P(0.1f, 0.6f)], c);
                 break;
+
+            // Platoons (issue #10): the units as dots in their layout, with a sign for what the button does.
+            case "platoon":
+                foreach (var (x, y) in new[] { (0.5f, 0.2f), (0.25f, 0.55f), (0.75f, 0.55f), (0.12f, 0.88f), (0.5f, 0.88f), (0.88f, 0.88f) })
+                    ci.DrawCircle(P(x, y), w * 1.25f, c);
+                break;
+            case "platoon_add" or "platoon_remove":
+                foreach (var (x, y) in new[] { (0.12f, 0.2f), (0.38f, 0.2f), (0.12f, 0.5f) })
+                    ci.DrawCircle(P(x, y), w * 1.1f, c);
+                ci.DrawLine(P(0.55f, 0.72f), P(0.95f, 0.72f), c, w * 1.4f);
+                if (name == "platoon_add")
+                    ci.DrawLine(P(0.75f, 0.5f), P(0.75f, 0.94f), c, w * 1.4f);
+                break;
+            case "platoon_dispose":
+                foreach (var (x, y) in new[] { (0.14f, 0.2f), (0.84f, 0.3f), (0.3f, 0.85f), (0.78f, 0.82f) })
+                    ci.DrawCircle(P(x, y), w * 1.1f, c);
+                ci.DrawLine(P(0.35f, 0.4f), P(0.65f, 0.6f), c, w);
+                ci.DrawLine(P(0.65f, 0.4f), P(0.35f, 0.6f), c, w);
+                break;
+            case "platoon_left" or "platoon_right":
+            {
+                var flip = name == "platoon_right";
+                ci.DrawArc(cx, r.Size.X * 0.36f, flip ? Mathf.Pi * 1.25f : Mathf.Pi * -0.25f, flip ? Mathf.Pi * 2.5f : Mathf.Pi * 1.0f, 18, c, w * 1.2f, true);
+                ci.DrawColoredPolygon(flip
+                    ? [P(0.96f, 0.46f), P(0.74f, 0.4f), P(0.88f, 0.66f)]
+                    : [P(0.04f, 0.46f), P(0.26f, 0.4f), P(0.12f, 0.66f)], c);
+                break;
+            }
+            case "platoon_line":
+                foreach (var x in new[] { 0.08f, 0.29f, 0.5f, 0.71f, 0.92f })
+                    ci.DrawCircle(P(x, 0.5f), w * 1.15f, c);
+                break;
+            case "platoon_square":
+                foreach (var (x, y) in new[] { (0.22f, 0.22f), (0.5f, 0.22f), (0.78f, 0.22f), (0.22f, 0.5f), (0.5f, 0.5f), (0.78f, 0.5f), (0.22f, 0.78f), (0.5f, 0.78f), (0.78f, 0.78f) })
+                    ci.DrawCircle(P(x, y), w * 1.0f, c);
+                break;
+            case "platoon_normal" or "platoon_defensive":
+                // A shield; the defensive one has a bar across it.
+                ci.DrawPolyline([P(0.18f, 0.12f), P(0.82f, 0.12f), P(0.82f, 0.55f), P(0.5f, 0.92f), P(0.18f, 0.55f), P(0.18f, 0.12f)], c, w, true);
+                if (name == "platoon_defensive")
+                    ci.DrawColoredPolygon([P(0.18f, 0.12f), P(0.82f, 0.12f), P(0.82f, 0.55f), P(0.5f, 0.92f), P(0.18f, 0.55f)], c with { A = c.A * 0.55f });
+                break;
+            case "platoon_follow":
+                ci.DrawColoredPolygon([P(0.05f, 0.35f), P(0.5f, 0.35f), P(0.5f, 0.1f), P(0.95f, 0.5f), P(0.5f, 0.9f), P(0.5f, 0.65f), P(0.05f, 0.65f)], c);
+                break;
+            case "platoon_hold":
+                ci.DrawRect(new Rect2(P(0.2f, 0.15f), new Vector2(r.Size.X * 0.2f, r.Size.Y * 0.7f)), c);
+                ci.DrawRect(new Rect2(P(0.6f, 0.15f), new Vector2(r.Size.X * 0.2f, r.Size.Y * 0.7f)), c);
+                break;
+            case "platoon_lights":
+                // A lamp with rays.
+                ci.DrawCircle(P(0.5f, 0.42f), r.Size.X * 0.2f, c);
+                ci.DrawRect(new Rect2(P(0.4f, 0.66f), new Vector2(r.Size.X * 0.2f, r.Size.Y * 0.16f)), c);
+                foreach (var (x0, y0, x1, y1) in new[] { (0.5f, 0.02f, 0.5f, 0.12f), (0.1f, 0.42f, 0.2f, 0.42f), (0.8f, 0.42f, 0.9f, 0.42f), (0.2f, 0.1f, 0.27f, 0.17f), (0.8f, 0.1f, 0.73f, 0.17f) })
+                    ci.DrawLine(P(x0, y0), P(x1, y1), c, w * 0.8f);
+                break;
+            case "platoon_walls":
+                ci.DrawRect(new Rect2(P(0.05f, 0.5f), new Vector2(r.Size.X * 0.9f, r.Size.Y * 0.4f)), c with { A = c.A * 0.7f });
+                ci.DrawArc(P(0.5f, 0.3f), r.Size.X * 0.16f, 0, Mathf.Tau, 14, c, w, true);
+                ci.DrawCircle(P(0.5f, 0.3f), w * 0.8f, c);
+                break;
             default:
                 ci.DrawArc(cx, r.Size.X * 0.4f, 0, Mathf.Tau, 24, c, w, true);
                 break;

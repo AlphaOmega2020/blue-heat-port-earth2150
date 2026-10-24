@@ -24,6 +24,8 @@ public partial class HudTray : PanelContainer
         Production,
         Build,
         Research,
+        /// <summary>The player's platoons (HudTray.Platoons.cs).</summary>
+        Platoons,
     }
 
     private sealed class Item
@@ -129,6 +131,9 @@ public partial class HudTray : PanelContainer
 
     private (TrayKind, string) Decide(HudSelection s)
     {
+        // The platoons tab asked for with its key wins over everything else.
+        if (Hud.PlatoonsTabRequested)
+            return (TrayKind.Platoons, "Z:" + PlatoonSignature());
         // B (build menu) wins, so the LC base (factory and constructor) can switch between both.
         var build = (TrayKind.Build, "B:" + (s.Constructors.Count > 0 ? HudCatalog.FactionOf(s.Constructors[0].TypeId).ToString() : ""));
         if (s.Constructors.Count > 0 && (Hud.BuildMenuRequested || Hud.Mode == HudMode.Place))
@@ -139,6 +144,9 @@ public partial class HudTray : PanelContainer
             return (TrayKind.Research, "R");
         if (s.Constructors.Count > 0 && s.Constructors.Count == s.Units.Count)
             return build;
+        // A selection of whole platoons and nothing else: the platoons tab, by itself.
+        if (s.Platoons.Count > 0 && s.Units.Count > 0 && s.Platoons.Sum(p => p.Members.Count) == s.Units.Count)
+            return (TrayKind.Platoons, "Z:" + PlatoonSignature());
         return (TrayKind.None, "");
     }
 
@@ -158,7 +166,7 @@ public partial class HudTray : PanelContainer
     public bool ActivateHotkey(InputEventKey key)
     {
         var index = InputBindings.TrayIndexOf(key);
-        if (index < 0 || index >= _items.Count)
+        if (index < 0 || index >= _items.Count || _kind == TrayKind.Platoons)
             return false;
         _items[index].Run(key.ShiftPressed);
         return true;
@@ -190,10 +198,19 @@ public partial class HudTray : PanelContainer
             case TrayKind.Research:
                 BuildResearch();
                 break;
+            case TrayKind.Platoons:
+                BuildPlatoons();
+                break;
         }
 
         for (var i = 0; i < _items.Count; i++)
-            _items[i].Tile.Hotkey = i < KeyActions.TrayCount ? InputBindings.Label(KeyActions.Tray(i)) : "";
+        {
+            // The platoons tab is selected with the select-platoon keys, not the tray letters.
+            _items[i].Tile.Hotkey = _kind == TrayKind.Platoons
+                ? i < KeyActions.PlatoonKeyCount ? InputBindings.Label(KeyActions.SelectPlatoon(i + 1)) : ""
+                : i < KeyActions.TrayCount ? InputBindings.Label(KeyActions.Tray(i)) : "";
+        }
+
         ApplyTileSizes();
         _scroll.ScrollVertical = 0;
     }

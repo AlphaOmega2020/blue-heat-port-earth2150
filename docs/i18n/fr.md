@@ -59,6 +59,7 @@ fichiers », « 0 sur 1 fichier »). Texts with a count but no plural entry avoi
 | chat | Chat | Discussion | |
 | single game against the computer | Skirmish; Einzelspieler | Escarmouche; Solo | |
 | campaign | Kampagne; Projekt EXODUS, Project MARS, Projekt KATHARSIS | Campagne; Projet EXODUS, Projet MARS, Projet KATHARSIS | |
+| platoon | Zug (Züge); Linie, Quadrat; Normal, Defensiv; Verfolgen, Halten | Peloton (pelotons); ligne, carré; normal, défensif; poursuivre, tenir | not « groupe » (Ctrl+1…0); the original French terms could not be checked |
 | factions | Rasse; ED, UCS, LC, Eurasian Dynasty … | Faction; names kept in English | as in German |
 | home base | Hauptbasis | base principale | enemy's: base principale ennemie |
 | mission area | Einsatzgebiet | zone de mission | |

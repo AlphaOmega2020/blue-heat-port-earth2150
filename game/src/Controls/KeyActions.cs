@@ -39,6 +39,18 @@ public static class KeyActions
     public const string SupplyRequest = "cmd_supply_request";
     public const string FetchSupply = "cmd_fetch_supply";
 
+    // Züge (issue #10). The keys are the original's (docs/formats/ECO.md, "Platoons in the engine").
+    public const string PlatoonCreate = "platoon_create";
+    public const string PlatoonFormation = "platoon_formation";
+    public const string PlatoonAdd = "platoon_add";
+    public const string PlatoonRemove = "platoon_remove";
+    public const string PlatoonDispose = "platoon_dispose";
+    public const string PlatoonRotateLeft = "platoon_rotate_left";
+    public const string PlatoonRotateRight = "platoon_rotate_right";
+    /// <summary>Opens and closes the platoons tab of the tray.</summary>
+    public const string PlatoonsTab = "platoons_tab";
+    public const string SelectPlatoonPrefix = "platoon_select_";
+
     // Bauen
     public const string Build = "cmd_build";
     public const string Wall = "cmd_wall";
@@ -67,15 +79,23 @@ public static class KeyActions
 
     public const int GroupCount = 9;
     public const int TrayCount = 10;
+    /// <summary>Platoons that have a key of their own (Alt+1..Alt+0): the first ten.</summary>
+    public const int PlatoonKeyCount = 10;
 
     /// <summary>Control group action (1..9).</summary>
     public static string Group(int number) => GroupPrefix + number;
 
+    /// <summary>Select platoon action (1..10; the tenth is on the 0 key).</summary>
+    public static string SelectPlatoon(int number) => SelectPlatoonPrefix + number;
+
     /// <summary>Tray tile action (0-based index, left to right, top to bottom).</summary>
     public static string Tray(int index) => TrayPrefix + (index + 1);
 
-    /// <summary>Default tray keys: the letters left over by the camera, commands and groups (U is the tunnel view).</summary>
-    private static readonly Key[] TrayDefaults = [Key.T, Key.Y, Key.I, Key.O, Key.P, Key.J, Key.K, Key.L, Key.N, Key.M];
+    /// <summary>
+    /// Default tray keys: the letters left over by the camera, commands and groups (U is the tunnel view). P and K are the
+    /// original's keys for forming a platoon and keeping its formation, so the fifth and seventh tile are on F10 and F11.
+    /// </summary>
+    private static readonly Key[] TrayDefaults = [Key.T, Key.Y, Key.I, Key.O, Key.F10, Key.J, Key.F11, Key.L, Key.N, Key.M];
 
     private static KeyChord K(Key key, KeyMods mods = KeyMods.None) => new(key, mods);
 
@@ -84,6 +104,7 @@ public static class KeyActions
     private static List<KeyActionDef> Create()
     {
         const KeyCategory cam = KeyCategory.Camera, cmd = KeyCategory.Commands, build = KeyCategory.Build, view = KeyCategory.View, sys = KeyCategory.System;
+        const KeyCategory platoon = KeyCategory.Platoons;
         const KeyActionFlags held = KeyActionFlags.Held;
         var list = new List<KeyActionDef>
         {
@@ -107,6 +128,13 @@ public static class KeyActions
                 Hint: UiText.N("Taste: Gruppe wählen (zweimal: Kamera dorthin). Strg+Taste: speichern. Shift+Taste: hinzufügen.")));
         }
 
+        for (var i = 1; i <= PlatoonKeyCount; i++)
+        {
+            list.Add(new KeyActionDef(SelectPlatoon(i), UiText.N("Zug {0} auswählen"), platoon, KeyScope.Global, K(i == 10 ? Key.Key0 : Key.Key0 + i, KeyMods.Alt),
+                NameArg: i, Lan: $"translateShortcutSelectPlatoon{i}",
+                Hint: UiText.N("Alt+Taste: Zug wählen (zweimal: Kamera dorthin). Shift+Alt+Taste: hinzufügen. Gezählt wird in der Reihenfolge der Züge im Reiter.")));
+        }
+
         list.AddRange(
         [
             new(Halt, UiText.N("Anhalten"), cmd, KeyScope.Commands, K(Key.H), Hint: UiText.N("Alle ausgewählten Einheiten halten an.")),
@@ -119,6 +147,19 @@ public static class KeyActions
             new(SupplyRequest, UiText.N("Munition anfordern"), cmd, KeyScope.Commands, K(Key.F4), Hint: UiText.N("Versorgungstransporter bringen den ausgewählten Einheiten zuerst Munition."),
                 Lan: "translateShortcutSupplyRequest"),
             new(FetchSupply, UiText.N("Nachladen"), cmd, KeyScope.Commands, K(Key.F6), Hint: UiText.N("Zum Versorgungsdepot fahren (fliegen) und Munition laden."), Lan: "translateCommandGetSupply"),
+
+            // Platoons: the original's keys (its shortcut table). The names are the install's texts when it has them.
+            new(PlatoonCreate, UiText.N("Zug bilden"), platoon, KeyScope.Commands, K(Key.P),
+                Hint: UiText.N("Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation, folgen einem Anführer und führen Befehle gemeinsam aus."),
+                Lan: "translateShortcutCreatePlatoon"),
+            new(PlatoonFormation, UiText.N("Zugformation wechseln"), platoon, KeyScope.Commands, K(Key.K),
+                Hint: UiText.N("Wechselt zwischen Linie und Quadrat."), Lan: "translateShortcutKeepFormation"),
+            new(PlatoonAdd, UiText.N("Einheit zum Zug hinzufügen"), platoon, KeyScope.Commands, K(Key.Equal), Lan: "translateShortcutPlatoonAddUnit"),
+            new(PlatoonRemove, UiText.N("Einheit aus dem Zug entfernen"), platoon, KeyScope.Commands, K(Key.Minus), Lan: "translateShortcutPlatoonRemoveUnit"),
+            new(PlatoonDispose, UiText.N("Zug auflösen"), platoon, KeyScope.Commands, K(Key.Backslash, KeyMods.Shift), Lan: "translateShortcutPlatoonDispose"),
+            new(PlatoonRotateLeft, UiText.N("Zug nach links drehen"), platoon, KeyScope.Commands, K(Key.Bracketleft), Lan: "translateShortcutPlatoonRotateLeft"),
+            new(PlatoonRotateRight, UiText.N("Zug nach rechts drehen"), platoon, KeyScope.Commands, K(Key.Bracketright), Lan: "translateShortcutPlatoonRotateRight"),
+            new(PlatoonsTab, UiText.N("Reiter „Züge“"), platoon, KeyScope.Commands, K(Key.C, KeyMods.Alt), Lan: "translateShortcutSelectPlatoonsTab"),
 
             new(Build, UiText.N("Baumenü"), build, KeyScope.Commands, K(Key.B)),
             new(Wall, UiText.N("Mauer / Laserzaun"), build, KeyScope.Commands, K(Key.Comma)),
@@ -160,6 +201,7 @@ public static class KeyActions
     {
         KeyCategory.Camera => UiText.L("Kamera"),
         KeyCategory.Commands => UiText.L("Auswahl & Befehle"),
+        KeyCategory.Platoons => KeyActionDef.Original("translateTabPlatoonsLong", "Züge"),
         KeyCategory.Build => KeyActionDef.Original("translateTabBuildLong", "Bauen"),
         KeyCategory.View => KeyActionDef.Original("translateInterfaceBarView", "Ansicht"),
         _ => UiText.L("System"),

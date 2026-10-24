@@ -111,8 +111,8 @@ public sealed partial class SimWorld
     {
         var attackerId = platoon.AttackerId;
         platoon.AttackerId = 0; // ClearAttacker(-1)
-        if (platoon.Order == PlatoonOrder.Enter || (platoon.Motion == PlatoonMotion.Moving && platoon.Order is PlatoonOrder.Move or PlatoonOrder.AttackMove))
-            return; // boarding, or marching on an order
+        if (platoon.Order is PlatoonOrder.Enter or PlatoonOrder.AttackPoint || (platoon.Motion == PlatoonMotion.Moving && platoon.Order is PlatoonOrder.Move or PlatoonOrder.AttackMove))
+            return; // boarding, shelling the ground, or marching on an order
         var lead = FirstControlled(platoon);
         if (lead < 0)
             return;
@@ -369,7 +369,7 @@ public sealed partial class SimWorld
             {
                 var platoon = _platoonOrder[i];
                 if (platoon.Owner != owner || !platoon.Has(PlatoonFlags.HqDefense) || platoon.Motion == PlatoonMotion.None ||
-                    platoon.Engagement != PlatoonEngagement.Idle || platoon.Order == PlatoonOrder.Enter ||
+                    platoon.Engagement != PlatoonEngagement.Idle || platoon.Order is PlatoonOrder.Enter or PlatoonOrder.AttackPoint ||
                     (platoon.Motion == PlatoonMotion.Moving && platoon.Order is PlatoonOrder.Move or PlatoonOrder.AttackMove))
                     continue;
                 var lead = FirstControlled(platoon);

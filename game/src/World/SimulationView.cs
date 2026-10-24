@@ -772,6 +772,21 @@ public partial class UnitView : Node3D
         }
     }
 
+    private bool _leader;
+
+    /// <summary>The unit leads its platoon: while selected, its ring gets a second ring outside (the original draws its leader apart too).</summary>
+    public bool Leader
+    {
+        get => _leader;
+        set
+        {
+            if (_leader == value)
+                return;
+            _leader = value;
+            UpdateRing();
+        }
+    }
+
     /// <summary>The mouse is over this unit (see SelectionController): faint ring and health bar.</summary>
     public bool Hovered => _hovered;
 
@@ -1077,6 +1092,7 @@ public partial class UnitView : Node3D
         if (_selectionRing == null)
             return;
         _selectionRing.Visible = show;
+        _selectionRing.Leader = _selected && _leader;
         _selectionRing.Color = _selected ? SelectedColor : _hoveredEnemy ? HoverEnemyColor : SelectedColor with { A = 0.45f };
     }
 }

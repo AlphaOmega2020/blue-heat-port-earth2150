@@ -4221,3 +4221,265 @@ msgstr "Enemy sighted: {0}"
 #: game/src/UI/HudCompass.cs
 msgid "Blickrichtung {0}° (0° = Norden) · Neigung {1}° (90° = von oben)"
 msgstr "Heading {0}° (0° = north) · tilt {1}° (90° = from above)"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug gebildet: {0}"
+msgstr "Platoon formed: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug aufgelöst: {0}"
+msgstr "Platoon disbanded: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug verloren: {0}"
+msgstr "Platoon lost: {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug {0} auswählen"
+msgstr "Select platoon {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Alt+Taste: Zug wählen (zweimal: Kamera dorthin). Shift+Alt+Taste: hinzufügen. Gezählt wird in der Reihenfolge der Züge im Reiter."
+msgstr "Alt+key: select a platoon (twice: move the camera there). Shift+Alt+key: add. Platoons are counted in the order of the platoons tab."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug bilden"
+msgstr "Form a platoon"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation, folgen einem Anführer und führen Befehle gemeinsam aus."
+msgstr "Combine the selected units into a platoon: they keep their formation, follow a leader and carry out orders together."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zugformation wechseln"
+msgstr "Change platoon formation"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wechselt zwischen Linie und Quadrat."
+msgstr "Switches between line and square."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit zum Zug hinzufügen"
+msgstr "Add a unit to the platoon"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit aus dem Zug entfernen"
+msgstr "Remove a unit from the platoon"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug auflösen"
+msgstr "Disband the platoon"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug nach links drehen"
+msgstr "Rotate the platoon left"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug nach rechts drehen"
+msgstr "Rotate the platoon right"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reiter „Züge“"
+msgstr "“Platoons” tab"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Züge"
+msgstr "Platoons"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Zug auswählen"
+msgstr "Select platoon"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick auf ein Mitglied wählt den ganzen Zug"
+msgstr "Left-clicking a member selects the whole platoon"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Das ist schon ein Zug"
+msgstr "That is already a platoon"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Keine Einheiten für einen Zug ausgewählt"
+msgstr "No units selected for a platoon"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Zuerst einen Zug auswählen"
+msgstr "Select a platoon first"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Schon in diesem Zug"
+msgstr "Already in this platoon"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Diese Einheit kann keinem Zug beitreten"
+msgstr "This unit cannot join a platoon"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Diese Einheit ist in keinem Zug"
+msgstr "This unit is not in a platoon"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: Boden beschießen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Left-click an enemy: attack   ·   Ctrl+left-click: shell the ground   ·   right-click / Esc: cancel"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene Einheit: zum Zug hinzufügen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Left-click one of your units: add it to the platoon (Shift: several)   ·   right-click / Esc: cancel"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf ein Mitglied: aus dem Zug entfernen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Left-click a member: remove it from the platoon (Shift: several)   ·   right-click / Esc: cancel"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Zug {0}"
+msgstr "Platoon {0}"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation und führen Befehle gemeinsam aus."
+msgstr "Combine the selected units into a platoon: they keep their formation and carry out orders together."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Einheit hinzufügen"
+msgstr "Add unit"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Weitere Einheiten dem ausgewählten Zug hinzufügen."
+msgstr "Add more units to the selected platoon."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Einheit entfernen"
+msgstr "Remove unit"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Eine Einheit aus dem ausgewählten Zug nehmen."
+msgstr "Take a unit out of the selected platoon."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den ausgewählten Zug auflösen; die Einheiten bleiben ausgewählt."
+msgstr "Disband the selected platoon; the units stay selected."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die Aufstellung des Zuges nach links drehen."
+msgstr "Rotate the platoon's formation to the left."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Linie"
+msgstr "Line"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den Zug in einer Linie aufstellen."
+msgstr "Form the platoon in a line."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Quadrat"
+msgstr "Square"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den Zug im Quadrat aufstellen."
+msgstr "Form the platoon in a square."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die Aufstellung des Zuges nach rechts drehen."
+msgstr "Rotate the platoon's formation to the right."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Defensiv"
+msgstr "Defensive"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Normal"
+msgstr "Normal"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zugtyp: Ein defensiver Zug antwortet auf Bedrohungen an der Basis."
+msgstr "Platoon type: a defensive platoon responds to threats at the base."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Verfolgen"
+msgstr "Pursue"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Halten"
+msgstr "Hold"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Bewegungsmodus: Verfolgen – der Zug sucht und verfolgt Feinde selbst. Halten – er feuert nur von seiner Position aus."
+msgstr "Movement mode: Pursue – the platoon seeks out and chases enemies by itself. Hold – it fires only from its position."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht an"
+msgstr "Lights on"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht aus"
+msgstr "Lights off"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht auto"
+msgstr "Lights auto"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Scheinwerfer des Zuges: automatisch, an oder aus."
+msgstr "The platoon's headlights: automatic, on or off."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Mauern"
+msgstr "Walls"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Der Zug greift auch Mauern an (sonst werden sie nur auf Befehl beschossen)."
+msgstr "The platoon also attacks walls (otherwise they are only fired at on command)."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zug"
+msgstr "Platoon"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Boden"
+msgstr "Ground"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Reihen"
+msgstr "Rows"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Freie Aufstellung"
+msgstr "Free formation"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur dieses Feld   ·   Shift+Klick: abwählen"
+msgstr "Click: only this tile   ·   Shift+click: deselect"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur diesen Zug · Shift+Klick: Zug abwählen"
+msgstr "Click: only this platoon · Shift+click: deselect the platoon"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Noch kein Zug gebildet"
+msgstr "No platoon formed yet"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} Zug"
+msgid_plural "{0} Züge"
+msgstr[0] "{0} platoon"
+msgstr[1] "{0} platoons"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Einheiten"
+msgstr "Units"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Art"
+msgstr "Kind"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Typ"
+msgstr "Type"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Modus"
+msgstr "Mode"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Linksklick: auswählen (nochmal: Kamera dorthin) · Rechtsklick: Kamera dorthin"
+msgstr "Left-click: select (again: move the camera there) · right-click: move the camera there"

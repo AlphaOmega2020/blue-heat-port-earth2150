@@ -239,6 +239,10 @@ public sealed class UnitStats
     /// </summary>
     public int TransportCapacity { get; init; }
 
+    private Fix? _areaRange;
+    /// <summary>The longest range among the weapons that do area damage (they are the ones that can shell the ground); zero when there is none.</summary>
+    public Fix AreaWeaponRange => _areaRange ??= Weapons.Where(w => w.AreaRadius > Fix.Zero).Select(w => w.Range).DefaultIfEmpty(Fix.Zero).Max();
+
     private Fix? _maxRange;
     public Fix MaxRange => _maxRange ??= Weapons.Count == 0 ? Fix.Zero : Weapons.Max(w => w.Range); // the weapons never change after construction
 }

@@ -143,3 +143,10 @@ public sealed record SetPlatoonLightsCommand(int Player, int PlatoonId, Units.Pl
 
 /// <summary>Walls count as targets for the platoon (the script's option that widens its search from mask 13 to mask 29), or not.</summary>
 public sealed record SetPlatoonWallsCommand(int Player, int PlatoonId, bool On) : Command(Player);
+
+/// <summary>
+/// Fire at the ground (the original's AttackOnPoint): units with area-damage weapons (rockets, shells, bombs) close in to
+/// their range of the cell and shell it, into the fog too, until stopped or given another order. Units without such a
+/// weapon are left alone. Area damage hits hostile units around the point.
+/// </summary>
+public sealed record AttackPointCommand(int Player, IReadOnlyList<int> UnitIds, int X, int Y, int Layer = 0) : Command(Player);

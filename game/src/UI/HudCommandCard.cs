@@ -101,6 +101,8 @@ public partial class HudCommandCard : PanelContainer
             _slots[i] = tile;
             Show(i, _commands.FirstOrDefault(c => c.Slot == i));
         }
+
+        BuildPlatoonBlock(box);
     }
 
     /// <summary>Puts a command on its slot's tile (glyph, caption, current key, tooltip).</summary>
@@ -143,6 +145,8 @@ public partial class HudCommandCard : PanelContainer
             if (_commands.All(c => c.Slot != index))
                 tile.Modulate = new Color(1, 1, 1, 0.25f);
         }
+
+        RefreshPlatoonBlock(selection);
     }
 }
 

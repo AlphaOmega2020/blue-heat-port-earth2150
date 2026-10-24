@@ -52,6 +52,7 @@ One term per concept. "lan" names the language.lan id the term comes from; "port
 | retry after a defeat | Mission wiederholen | lan `translateRestartMissionMessage` | |
 | credits film | Credits | lan `translateMainMenuCredits` | Abspann |
 | campaign ending film | Schlussvideo | port | Abspann, Outro |
+| platoon | Zug (Züge); Formation: Linie, Quadrat; Typ: Normal, Defensiv; Modus: Verfolgen, Halten | lan `translateTabPlatoonsLong`, `translateCommandPlatoon*`, `translateCommandState*` | Gruppe (that is Strg+1…0), Trupp, Staffel |
 | music/video conversion | umwandeln, Umwandlung | port | konvertieren, Konvertierung |
 | computer player | Computer, Computergegner; Leicht, Mittel, Schwer, Expert | lan `translateAIPlayerEasy/Medium/Hard/Expert` | KI, Bot, Experte |
 | human player | Mensch | port | |
@@ -192,6 +193,7 @@ English game's word as far as it could be inferred without an English install (m
 | replay | Wiederholung, Wiederholungen | replay, Replays | |
 | restart / retry | Neustart; „Mission neu starten?“ / Mission wiederholen | Restart; "Restart mission?" / Retry mission | |
 | campaign ending film | Schlussvideo | ending video | |
+| platoon (group of combat units that keeps a formation) | Zug (Züge; Reiter „Züge“) | platoon | lan `translateTabPlatoonsLong`, `translateCommandFormPlatoon`; not Gruppe (that is Strg+1…0) |
 | music/video conversion | umwandeln, Umwandlung | convert, conversion; "Converting…" | also for the upscaled textures (waifu2x, Real-ESRGAN, RealSR) |
 | computer player | Computer, Computergegner; Leicht, Mittel, Schwer, Expert | computer, computer player; Easy, Medium, Hard, Expert | |
 | human player / start position | Mensch / Startposition, Platz | Human / start position, slot ("Take" on the lobby's button) | |

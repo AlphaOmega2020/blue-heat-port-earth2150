@@ -121,7 +121,7 @@ The meaning of each slot comes from the field names. It was cross-checked in thr
 | 10 | ProductionStarted | 2 | "… angelaufen" | a factory queue grows |
 | 11 | ProductionCompleted | 2 | "… abgeschlossen" | `UnitProduced`, and `ConstructionCompleted` (no message of its own exists) |
 | 12 | ProductionCanceled | 2 | "… abgebrochen" | a queue shrinks without a unit coming out |
-| 13–15 | PlatoonLost / Created / Disbanded | 2 / 1 / 1 | 15: "… aufgelöst" | not triggered (no platoons) |
+| 13–15 | PlatoonLost / Created / Disbanded | 2 / 1 / 1 | 15: "… aufgelöst" | triggered by `PlatoonLost` / `PlatoonCreated` / `PlatoonDisbanded` of the local player (issue #10) |
 | 16 | UnitLost | 4 | "… verloren" | own unit destroyed |
 | 17 | TransporterArrived | 1 | "… angekommen" | not triggered |
 | 18–19 | ArtifactLocated / Recovered | 2 / 2 | "… lokalisiert" / "… geborgen" | not triggered (no artefacts yet) |
@@ -385,6 +385,7 @@ Godot plays only Ogg Theora (`VideoStreamTheora`), so none of these play nativel
 - A new unit line cuts an older unit line. Acknowledgements (SELECTED, orders) are dropped while an advisor line plays or waits. Reports (ENEMY, HELP) and advisor lines queue (`PlayVoice` keeps at most 2 waiting).
 - Advisor messages follow the triggers and repeat intervals in the table above. For a lasting shortage (power, a factory waiting for credits), the message comes at the onset and then every 3 × its interval. A new attack on buildings is always announced. An ongoing one (hits less than 15 s apart) is announced again only after 60 s, and only while it is off screen. The first 5 s of a game count as its starting state. Units, buildings and power are not reported then.
 - German HUD lines (`GameHud.Toast`) appear where the HUD shows none of its own: "Unsere Basis wird angegriffen!", "Gebäude wird angegriffen: X", "Raumhafen wird angegriffen!", "Einheit fertig: X", "Einheit verloren: X", "Gebäude verloren: X", "Energie knapp: a / b", "Zu wenig Credits: X wartet" and "Feindliche Hauptbasis entdeckt". The original has no strings for these.
+- Platoon events (`PlatoonCreated`, `PlatoonDisbanded`, `PlatoonLost`, issue #10) are announced for the local player only, with the advisor lines 13-15 of the table above, and a German HUD line "Zug gebildet / aufgelöst / verloren: Zug N" (the original has no strings for these). When a whole platoon is lost, the "Einheit verloren" line for its last member is dropped. The computer players' platoons stay silent.
 - Missions: briefings and message boxes from the mission script hold the advisor for 8 s (`HoldAdvisor(seconds)`, which future scripted speech can also call). The HUD lines still show. When the local player wins or loses, the voices stop.
 - Space moves the camera to the last alert (attack, loss or sighting), as described in the original tutorial.
 - Static toggles for the options page: `VoicePresenter.UnitVoicesEnabled` and `VoicePresenter.AdvisorEnabled`.

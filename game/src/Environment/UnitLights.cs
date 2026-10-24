@@ -157,8 +157,10 @@ public partial class UnitLights : Node3D
             if (!IsInstanceValid(rig.View))
                 continue;
             // Remembered buildings in the fog keep their last look, but not their (live) lights.
+            // A platoon with its lights switched off (the platoon's lights button) shows none; "on" and "auto" both follow the darkness.
             var live = rig.View.IsVisibleInTree() &&
-                       (fog == null || (!rig.View.Ghost && (fog.IsFriendly(rig.View.Unit) || fog.Reveals(rig.View.Unit))));
+                       (fog == null || (!rig.View.Ghost && (fog.IsFriendly(rig.View.Unit) || fog.Reveals(rig.View.Unit)))) &&
+                       !(rig.View.Unit.PlatoonId != 0 && View.World.FindPlatoon(rig.View.Unit.PlatoonId)?.Lights == PlatoonLights.Off);
             if (live != rig.Live)
             {
                 rig.Live = live;

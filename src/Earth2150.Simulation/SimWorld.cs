@@ -257,6 +257,10 @@ public sealed partial class SimWorld
                 ApplyDig(dig);
                 break;
 
+            case AttackPointCommand attackPoint:
+                ApplyAttackPoint(attackPoint);
+                break;
+
             case CreatePlatoonCommand or AddToPlatoonCommand or RemoveFromPlatoonCommand or DisposePlatoonCommand or SetPlatoonFormationCommand
                 or RotatePlatoonCommand or SetPlatoonTypeCommand or SetPlatoonMovementModeCommand or SetPlatoonLightsCommand or SetPlatoonWallsCommand:
                 ApplyPlatoons(command);
@@ -365,6 +369,8 @@ public sealed partial class SimWorld
             return; // electronics knocked out (ion/electro hit)
         if (unit.PlatoonHoldTick == Tick)
             return; // a platoon member waiting for the one ahead of it (SimWorld.PlatoonMovement)
+        if (unit.Order == UnitOrder.AttackPoint && UpdateAttackPointMovement(unit))
+            return; // in range of the cell it shells (SimWorld.GroundFire)
         if (unit.Order == UnitOrder.Attack)
         {
             var target = Find(unit.AttackOrderTargetId);
@@ -559,6 +565,11 @@ public sealed partial class SimWorld
             RechargeWeapon(weapon);
             if (unit.IsDisabled)
                 continue;
+            if (unit.Order == UnitOrder.AttackPoint && stats.AreaRadius > Fix.Zero)
+            {
+                UpdateGroundWeapon(unit, i, weapon); // shells the ordered cell (SimWorld.GroundFire)
+                continue;
+            }
 
             // Aim: desired yaw relative to the mount centre, limited by the mount's traverse; idle turrets re-centre.
             var desiredRelative = 0;
@@ -829,6 +840,13 @@ public sealed partial class SimWorld
             Mix(unit.Temperature);
             Mix(unit.Electronics);
             Mix((int)unit.Order);
+            if (unit.Order == UnitOrder.AttackPoint)
+            {
+                Mix(unit.AttackPoint.X); // only a unit that shells a cell has one (hashes of games without ground fire stay as they were)
+                Mix(unit.AttackPoint.Y);
+                Mix(unit.AttackPointLayer);
+            }
+
             Mix(unit.PathIndex);
             Mix(unit.TargetId);
             Mix(unit.Containers);
