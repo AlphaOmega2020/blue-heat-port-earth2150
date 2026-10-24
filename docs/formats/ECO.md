@@ -517,6 +517,89 @@ Addresses are for the GOG build of `Earth2150.exe` (3,589,328 bytes, 2024). File
 The console commands `ai.loadscript`, `ai.local n`, `display.show 1` (shows `TraceD` output) and `world.endmission`
 are documented in the SDK tips.
 
+### Platoons in the engine [H, read from `Earth2150.exe`, 2026-10-24]
+
+The `platoon` script (`units\Platoon.eco`) only issues orders; the group, its layout and the path are the engine's. The
+class lives at `0x4C0000`-`0x4C7000` (constructor `0x4C12D0`, vtable `0x733594`, per-tick `0x4C42C0`, object size
+`0x160`). The platoon natives 285-348 are registered in id order, so id N is the N-th call of `0x6D13B0`; they are thin
+wrappers over the methods below (`-1` as the member index means "all members").
+
+**Object.** `+0x0C` banner id (an entity of the `Platoon` category, `PLATOON_{ED,UCS,LC}1-5`), `+0x118` array of members
+(24 bytes each), `+0x11C` count, `+0x130` the shared path (8 bytes), `+0x138..0x140` target cell (x, y, layer),
+`+0x144..0x14C` cell the current path chunk ends in, `+0x154` flags, `+0x158` number. `+0xF8..0x110` hold the *minimum* over
+the members of seven movement limits of the unit class (`class+124..148`), so the weakest member decides which terrain the
+group may use.
+
+| Member entry | |
+|---|---|
+| `+0` | unit |
+| `+4`, `+6` | int16 `dx`, `dy`: offset from the leader **in cells** (one cell is `0x100` position units, the cell is `pos >> 8`) |
+| `+20` | flags: `0x01` native `KeepFormation` (sets it and zeroes the offset), `0x04` arrived, `0x08` path valid, `0x10` blocked (waits for a neighbour), `0x20` moves along the platoon path, `0x40` to be removed |
+
+Platoon flags at `+0x154`: bits 0-2 the type returned by `GetType()`, set by the first member's class (`(class+152 >> 3) & 7`:
+0 or 1 gives 2, 2 gives 4, 3-5 gives 1 = aircraft); `0x10` "out on an attack" (the AI's free-place count skips such platoons);
+`0x10000000` FreeUnits, `0x20000000` KeepFormation, `0x40000000` HQDefense (`EnableFeatures` masks with `0x70000000`).
+A new platoon starts with `0x8`.
+
+**Layout.**
+* The grid step is **one cell**. `SetPosition(i, dx, dy)` stores the two int16s unchecked (index bounds only).
+* Right after creation the layout is **not a formation of the engine's choosing**: every added member gets
+  `(its cell - member 0's cell)`, so the group keeps the shape the units stood in (`0x4C2A70`). The first member is the leader.
+* `Turn(angle)` uses `angle & 0xE0`: `0x40` maps `(dx, dy)` to `(dy, -dx)`, `0xC0` to `(-dy, dx)`, `0x80` only negates `dx`
+  (a mirror, not a half turn), the other multiples of 32 do nothing. The script only calls `Turn(64)` and `Turn(-64)`.
+  **The layout never turns by itself with the direction of travel**, only by this command.
+* `SetLeader(i)` (`0x4C23D0`): shifts every offset by `-(offset of i)` and swaps entries 0 and `i`. The shape is unchanged; the
+  new leader is at (0, 0) and the old leader takes slot `i`.
+* The AI's own platoons (`0x583B40`) are laid out four wide: member `i` at `(i % 4, i / 4)`.
+
+**Members.** A unit joins only if it is alive, the platoon's type (set by the first member) matches its class, and it is a
+tank-like object (`mask 0xC00101`); a unit of another kind is skipped, not an error. No size limit exists in this code (the
+AI limits sizes through `SetMax*PlatoonSize`). Removing a member (`0x4C25A0`, also used when it dies): if it was the
+leader and more than one remain, `SetLeader(1)` runs first, so **the next member in order becomes the leader** with the
+geometry kept; when the last one goes the platoon deletes itself. `Dispose` ends the platoon, the units keep their orders.
+
+**Movement** (`MoveToPoint`, `0x4C3840`).
+* Aircraft type (platoon bit `0x1`) or `FreeUnits`: every unit gets its own order to
+  `(x + dx, y + dy)` clamped to its own map limits.
+* Otherwise **one path is computed for the group** (`0x564E10`, from the first member's cell, with the group's weakest limits),
+  as a list of up to 19 steps in 8 directions. The platoon keeps it (`+0x130`) and each unit asks for it (`0x4C59F0`),
+  then follows the same step list from **its own** cell (`0x4C5560` checks every step against the unit's passability;
+  if that fails the unit finds an individual path). The path is limited in length: when it ends before the target
+  (`+0x138` differs from `+0x144`) the tick orders the next chunk.
+* **No speed matching was found**: units walk at their own speed. What the group does is wait on arrival (below) and handle
+  collisions: a unit blocked by a member that has not arrived marks itself blocked (`0x10`) and waits (`0x4C5B40`); it is not
+  pushed through one that has arrived.
+* When every member has arrived at the end of the path and the platoon has `KeepFormation` and neither `FreeUnits` nor the
+  aircraft type, **each unit steps to its own slot** `(target + offset)` if the unit is not there and the cell is passable for
+  its class (`0x4C42C0`, "rebuild in place"). The wanted cell is clamped to the map; there is no search for the nearest free one.
+* `RotateLeft/Right` and the two form commands only rewrite offsets; the script then calls `CallStopMoving` when the group
+  is idle, and the tick above moves the units into the new slots.
+
+**Selection.** Clicking a member selects **the whole platoon** as one object (`0x47FED0`; deselecting works the same way,
+`0x480330`). The leader is drawn with a marker of its own (`0x5D6220` passes an "is leader" flag to the unit marker).
+Forming a platoon from a selection (`command 0x115`, `0x4CA340`) needs a first selected object that is not a building, owned by
+the player; it merges selected platoons into the new one (the emptied platoon's banner and number are kept) and plays the
+"created" message with a kind byte 0 / 1 / 2 chosen from the members' kind bits (1, 2, 4; anything else 0).
+
+**Banner and number** (`0x4CC940`): the banner is the **least used** of the race's five (`PLATOON_*1-5`, lowest on a tie);
+the number (`+0x158`) is the lowest free number among platoons of that banner. No upper limit on the count was found in the
+creation code; `SelectPlatoon1-10` are ten hotkeys, not a cap that was seen enforced.
+
+**HQDefense** [M]. The player object's tick (`0x57C510`) collects enemy objects seen near the player's base and builds an
+order to the first of them; it sends it (`0x4C2820`, each member's order handler) to every platoon with `0x40000000`. The
+script's default type "Defensive" therefore means "reacts to threats at the base"; "Normal" does not.
+
+**Shortcuts** (the table at `0x7422B0`: type, name, key, modifier, id; keys are DirectInput scancodes, modifier `0x1D` Ctrl,
+`0x38` Alt, `0x2A` Shift) [H for key and modifier, M for which action the id selects]:
+`CreatePlatoon` **P**, `KeepFormation` **K**, `PlatoonAddUnit` **=**, `PlatoonRemoveUnit` **-**, `PlatoonDispose` **Shift+\\**,
+`PlatoonRotateLeft` **[**, `PlatoonRotateRight` **]**, `SelectPlatoon1-10` **Alt+1..0**, `SelectPlatoonsTab` **Alt+C**.
+For comparison `CreateGroup1-10` is Ctrl+1..0, `SelectGroup1-10` is 1..0 (no modifier), `Attack` A, `Stop` S. The ids of
+`CreatePlatoon` (`0x25`) and `KeepFormation` (`0x115`, the same as the form-platoon command) suggest the two names may be
+crossed over; not settled.
+
+**Not found / open:** a platoon count limit; any speed synchronisation; which action the `KeepFormation` shortcut really
+triggers (see above).
+
 ## Is EarthC source available?
 
 **Yes, for EFTBP (Q3).** [InsideEarth2150/Documentation](https://github.com/InsideEarth2150/Documentation) (branch
