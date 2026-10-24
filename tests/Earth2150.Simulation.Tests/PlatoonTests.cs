@@ -380,7 +380,7 @@ public class PlatoonTests
     // ---------------------------------------------------------------- orders
 
     [Fact]
-    public void An_order_naming_every_member_is_noted_on_the_platoon_and_the_units_move_as_before()
+    public void An_order_naming_every_member_is_noted_on_the_platoon_and_marches_it()
     {
         var withPlatoon = NewWorld();
         var plain = NewWorld();
@@ -400,8 +400,8 @@ public class PlatoonTests
             plain.Step();
         }
 
-        foreach (var id in new[] { 1, 3, 7 })
-            Assert.Equal((plain.Find(id)!.Position, plain.Find(id)!.Order), (withPlatoon.Find(id)!.Position, withPlatoon.Find(id)!.Order));
+        // The platoon marches as a group (PlatoonMovementTests); loose units are not touched by it.
+        Assert.Equal(PlatoonMotion.Moving, platoon.Motion);
 
         withPlatoon.Issue(new AttackCommand(1, [1, 3, 7], 2));
         withPlatoon.Step();

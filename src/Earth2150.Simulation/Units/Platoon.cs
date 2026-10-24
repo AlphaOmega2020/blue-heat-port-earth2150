@@ -29,12 +29,41 @@ public enum PlatoonFlags
 public enum PlatoonMemberFlags
 {
     None = 0,
-    /// <summary>Arrived at its place (set by the movement of stage 2).</summary>
+    /// <summary>Arrived at its place: has taken its path and walked it to the end.</summary>
     Arrived = 0x04,
+    /// <summary>Has taken the current chunk of the platoon's path (or its way to its slot).</summary>
     PathValid = 0x08,
-    /// <summary>Waits for a neighbour.</summary>
+    /// <summary>Waits this tick for a member ahead of it.</summary>
     Blocked = 0x10,
+    /// <summary>Its path is the platoon's shared chunk, translated to its own cell (not a path of its own).</summary>
     OnPlatoonPath = 0x20,
+    /// <summary>(Port) Has been sent to its slot since the last order.</summary>
+    Placed = 0x100,
+    /// <summary>(Port) Was given an order of its own; the platoon leaves it alone until the next order to the whole platoon.</summary>
+    Detached = 0x200,
+}
+
+/// <summary>What the platoon is doing as a group.</summary>
+public enum PlatoonMotion
+{
+    /// <summary>Not moving as a group (platoons from before the movement existed, until their next order).</summary>
+    None,
+    /// <summary>Walking to the goal in chunks of path; the first controlled member sets the pace.</summary>
+    Moving,
+    /// <summary>Members are stepping into their places around the goal.</summary>
+    Forming,
+    /// <summary>Arrived and in formation.</summary>
+    Holding,
+}
+
+[Flags]
+public enum PlatoonMoveFlags
+{
+    None = 0,
+    /// <summary>The current chunk reaches the goal.</summary>
+    FinalChunk = 1,
+    /// <summary>The way is not one the platoon can share (other layer, tunnels, a leader standing where it cannot move): every member plans its own.</summary>
+    Individual = 2,
 }
 
 /// <summary>The layouts the original's platoon script builds, plus the computer player's.</summary>
@@ -104,6 +133,36 @@ public sealed class Platoon
     public (int X, int Y) TargetCell { get; internal set; }
     public int TargetLayer { get; internal set; }
     public int TargetUnitId { get; internal set; }
+
+    // ---- movement as a group (see SimWorld.PlatoonMovement)
+    /// <summary>Most steps of the shared path handed out at a time (the original keeps 19; longer ways go in chunks).</summary>
+    public const int ChunkSteps = 32;
+    public PlatoonMotion Motion { get; internal set; }
+    /// <summary>Where the leader's place is at the end of the move; members stand at this cell plus their offset (clamped to the map).</summary>
+    public (int X, int Y) GoalCell { get; internal set; }
+    public int GoalLayer { get; internal set; }
+    /// <summary>The leader's place where the current chunk of path starts and ends.</summary>
+    public (int X, int Y) ChunkStart { get; internal set; }
+    public (int X, int Y) ChunkEnd { get; internal set; }
+    /// <summary>The steps of the chunk as 8-direction codes (see <see cref="StepDelta"/>); only the first <see cref="ChunkCount"/> count.</summary>
+    internal byte[] ChunkCodes { get; } = new byte[ChunkSteps];
+    public int ChunkCount { get; internal set; }
+    public PlatoonMoveFlags MoveFlags { get; internal set; }
+    /// <summary>Tick at which the pace setter is not waited for any longer (or the forming is over).</summary>
+    public int Deadline { get; internal set; }
+    /// <summary>Times the platoon at rest has sent members back to their places since the last order (a few times at most).</summary>
+    public int Settles { get; internal set; }
+
+    /// <summary>Direction codes in the pathfinder's neighbour order: E, W, S, N, SE, SW, NE, NW.</summary>
+    internal static (int Dx, int Dy) StepDelta(int code) => code switch
+    {
+        0 => (1, 0), 1 => (-1, 0), 2 => (0, 1), 3 => (0, -1), 4 => (1, 1), 5 => (-1, 1), 6 => (1, -1), _ => (-1, -1),
+    };
+
+    internal static int StepCode(int dx, int dy) => (dx, dy) switch
+    {
+        (1, 0) => 0, (-1, 0) => 1, (0, 1) => 2, (0, -1) => 3, (1, 1) => 4, (-1, 1) => 5, (1, -1) => 6, _ => 7,
+    };
 
     internal List<PlatoonMember> MembersInternal { get; } = [];
     /// <summary>The members, leader first.</summary>
@@ -186,5 +245,9 @@ public sealed class Platoon
         for (var i = 0; i < MembersInternal.Count; i++)
             MembersInternal[i] = MembersInternal[i] with { Dx = MembersInternal[i].Dx - ox, Dy = MembersInternal[i].Dy - oy };
         (MembersInternal[0], MembersInternal[index]) = (MembersInternal[index], MembersInternal[0]);
+        // The anchors are the leader's place: every slot (anchor + offset) stays where it was.
+        GoalCell = (GoalCell.X + ox, GoalCell.Y + oy);
+        ChunkStart = (ChunkStart.X + ox, ChunkStart.Y + oy);
+        ChunkEnd = (ChunkEnd.X + ox, ChunkEnd.Y + oy);
     }
 }

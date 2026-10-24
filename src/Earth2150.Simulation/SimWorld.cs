@@ -118,6 +118,9 @@ public sealed partial class SimWorld
             AutoEngage(unit);
         _spatialValid = false;
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.AutoEngage, t);
+        if (_platoonOrder.Count > 0)
+            UpdatePlatoons(); // chunks of path for marching platoons, members stepping to their places (SimWorld.PlatoonMovement)
+        t = Mark(profiler, Diagnostics.SimProfiler.Phase.Platoons, t);
         foreach (var unit in _units)
             UpdateMovement(unit);
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Movement, t);
@@ -169,6 +172,7 @@ public sealed partial class SimWorld
             case MoveCommand move:
             {
                 var units = OwnedUnits(move.Player, move.UnitIds);
+                DropOrderedPlatoonMembers(units); // a platoon ordered as a whole moves in formation
                 var goals = FormationCells(move.TargetX, move.TargetY, units, move.TargetLayer);
                 for (var i = 0; i < units.Count; i++)
                 {
@@ -180,12 +184,14 @@ public sealed partial class SimWorld
                     PlanPath(units[i], goals[i], move.TargetLayer);
                 }
 
+                StartPlatoonMoves(move.TargetX, move.TargetY, move.TargetLayer, attackMove: false);
                 break;
             }
 
             case AttackMoveCommand attackMove:
             {
                 var units = OwnedUnits(attackMove.Player, attackMove.UnitIds);
+                DropOrderedPlatoonMembers(units);
                 var goals = FormationCells(attackMove.TargetX, attackMove.TargetY, units, attackMove.TargetLayer);
                 for (var i = 0; i < units.Count; i++)
                 {
@@ -206,6 +212,7 @@ public sealed partial class SimWorld
                     PlanPath(units[i], goals[i], attackMove.TargetLayer);
                 }
 
+                StartPlatoonMoves(attackMove.TargetX, attackMove.TargetY, attackMove.TargetLayer, attackMove: true);
                 break;
             }
 
@@ -238,6 +245,7 @@ public sealed partial class SimWorld
                     unit.Path.Clear();
                 }
 
+                BeginFormingOrdered(); // a platoon stopped as a whole steps into shape around its leader
                 break;
 
             case ProduceCommand or CancelProductionCommand or SetRallyPointCommand or BuildCommand or AssistBuildCommand or SellCommand:
@@ -290,17 +298,17 @@ public sealed partial class SimWorld
             .Cast<Unit>().OrderBy(u => u.Id).ToList();
 
     /// <summary>Plans a path to <paramref name="goal"/> on <paramref name="layer"/> (default: the unit's own layer).</summary>
-    private void PlanPath(Unit unit, (int X, int Y) goal, int? layer = null)
+    private void PlanPath(Unit unit, (int X, int Y) goal, int? layer = null, bool weighted = false)
     {
         if (Profiler == null)
         {
-            PlanPathCore(unit, goal, layer);
+            PlanPathCore(unit, goal, layer, weighted);
             return;
         }
 
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var expanded = PathExpansions();
-        PlanPathCore(unit, goal, layer);
+        PlanPathCore(unit, goal, layer, weighted);
         Profiler.PathTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
         Profiler.PathSearches++;
         Profiler.PathExpanded += PathExpansions() - expanded;
@@ -313,7 +321,7 @@ public sealed partial class SimWorld
     /// <summary>Plans a unit's path again to where its current one ends, on that layer (a cell on it was closed).</summary>
     private void ReplanToPathEnd(Unit unit) => PlanPath(unit, unit.Path[^1], PathEndLayer(unit));
 
-    private void PlanPathCore(Unit unit, (int X, int Y) goal, int? layer)
+    private void PlanPathCore(Unit unit, (int X, int Y) goal, int? layer, bool weighted)
     {
         unit.Path.Clear();
         var start = unit.Position.Cell;
@@ -334,7 +342,7 @@ public sealed partial class SimWorld
         }
 
         if (!HasUnderground && unit.Layer == SurfaceLayer && (layer ?? SurfaceLayer) == SurfaceLayer)
-            unit.Path.AddRange(_pathfinder.FindPath(start, goal, unit.Stats.Movement));
+            _pathfinder.FindPath(start, goal, unit.Stats.Movement, unit.Path, weighted ? PlatoonPathWeight : 100);
         else
             PlanLayeredPath(unit, goal, layer ?? unit.Layer, start);
         unit.PathIndex = 0;
@@ -350,6 +358,8 @@ public sealed partial class SimWorld
             return; // riding a tunnel entrance's lift
         if (unit.IsDisabled)
             return; // electronics knocked out (ion/electro hit)
+        if (unit.PlatoonHoldTick == Tick)
+            return; // a platoon member waiting for the one ahead of it (SimWorld.PlatoonMovement)
         if (unit.Order == UnitOrder.Attack)
         {
             var target = Find(unit.AttackOrderTargetId);
@@ -509,6 +519,8 @@ public sealed partial class SimWorld
             return;
         if (OnlyEmptyAmmunition(unit))
             return; // nothing left to fire until supplied (SimWorld.Support)
+        if (unit.PlatoonId != 0 && HoldsFireOnPlatoonMove(unit))
+            return; // waiting for its platoon's next chunk of path
 
         var target = NearestEnemy(unit, unit.Stats.MaxRange + AcquisitionBonus);
         if (target == null || InRange(unit, target, unit.Stats.MaxRange) || !CanChase(unit, target))

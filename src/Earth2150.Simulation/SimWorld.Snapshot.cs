@@ -316,6 +316,21 @@ public sealed class PlatoonSnapshot
     public int TargetLayer { get; set; }
     public int TargetUnit { get; set; }
     public List<int[]> Members { get; set; } = [];
+
+    // Movement as a group (absent for a platoon that has never marched).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Motion { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int GoalX { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int GoalY { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int GoalLayer { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int StartX { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int StartY { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int EndX { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int EndY { get; set; }
+    /// <summary>The chunk's steps as digits 0-7 (direction codes), in order.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Steps { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MoveFlags { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Deadline { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Settles { get; set; }
 }
 
 public sealed partial class SimWorld
@@ -654,6 +669,10 @@ public sealed partial class SimWorld
                     Lights = (int)platoon.Lights, Banner = platoon.Banner, Number = platoon.Number, Order = (int)platoon.Order,
                     TargetX = platoon.TargetCell.X, TargetY = platoon.TargetCell.Y, TargetLayer = platoon.TargetLayer, TargetUnit = platoon.TargetUnitId,
                     Members = platoon.MembersInternal.Select(m => new[] { m.UnitId, m.Dx, m.Dy, (int)m.Flags }).ToList(),
+                    Motion = (int)platoon.Motion, GoalX = platoon.GoalCell.X, GoalY = platoon.GoalCell.Y, GoalLayer = platoon.GoalLayer,
+                    StartX = platoon.ChunkStart.X, StartY = platoon.ChunkStart.Y, EndX = platoon.ChunkEnd.X, EndY = platoon.ChunkEnd.Y,
+                    Steps = platoon.ChunkCount == 0 ? null : string.Concat(platoon.ChunkCodes.Take(platoon.ChunkCount).Select(c => (char)('0' + c))),
+                    MoveFlags = (int)platoon.MoveFlags, Deadline = platoon.Deadline, Settles = platoon.Settles,
                 });
             }
         }
@@ -729,6 +748,7 @@ public sealed partial class SimWorld
         foreach (var unit in _units.ToList())
             ScriptRemoveUnit(unit.Id);
         _platoons.Clear(); // a snapshot brings its own (the removals above have emptied them anyway)
+        RebuildPlatoonOrder();
         _nextPlatoonId = 1;
         foreach (var link in _laserLinks.Where(l => l.Active))
         {

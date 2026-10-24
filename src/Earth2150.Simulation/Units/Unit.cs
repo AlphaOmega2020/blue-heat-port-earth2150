@@ -184,6 +184,8 @@ public sealed class Unit
 
     /// <summary>The platoon the unit belongs to (<see cref="SimWorld.FindPlatoon"/>), 0 = none.</summary>
     public int PlatoonId { get; internal set; }
+    /// <summary>Tick at which the platoon holds this member back for a tick (set and read within one tick, not saved).</summary>
+    internal int PlatoonHoldTick { get; set; } = int.MinValue;
 
     /// <summary>True while following a path (player orders, attacks and harvesting trips).</summary>
     public bool IsMoving => Path.Count > 0;

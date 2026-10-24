@@ -11,7 +11,7 @@ public sealed class SimProfiler
 {
     public enum Phase
     {
-        Commands, Vision, AutoEngage, Movement, Collisions, Weapons, Projectiles, CombatStatus, Economy, Construction,
+        Commands, Vision, AutoEngage, Platoons, Movement, Collisions, Weapons, Projectiles, CombatStatus, Economy, Construction,
         Underground, Works, Production, Research, Removal, Victory,
     }
 

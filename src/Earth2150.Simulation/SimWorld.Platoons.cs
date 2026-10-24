@@ -83,6 +83,7 @@ public sealed partial class SimWorld
 
                 platoon.MembersInternal.Clear();
                 _platoons.Remove(platoon.Id);
+                RebuildPlatoonOrder();
                 _events.Add(new PlatoonDisbanded(Tick, platoon.Id, platoon.Owner, Emptied: false));
                 break;
 
@@ -91,6 +92,8 @@ public sealed partial class SimWorld
                 {
                     platoon.Form(form.Formation);
                     platoon.Flags &= ~PlatoonFlags.FreeUnits;
+                    if (platoon.Motion is PlatoonMotion.Holding or PlatoonMotion.Forming)
+                        BeginForming(platoon); // at rest the members step into the new shape around the leader
                 }
 
                 break;
@@ -98,6 +101,8 @@ public sealed partial class SimWorld
             case RotatePlatoonCommand rotate when OwnPlatoon(rotate.Player, rotate.PlatoonId) is { } platoon:
                 platoon.Turn(rotate.Angle);
                 platoon.Flags &= ~PlatoonFlags.FreeUnits;
+                if (platoon.Motion is PlatoonMotion.Holding or PlatoonMotion.Forming)
+                    BeginForming(platoon);
                 break;
 
             case SetPlatoonTypeCommand type when OwnPlatoon(type.Player, type.PlatoonId) is { } platoon:
@@ -174,11 +179,16 @@ public sealed partial class SimWorld
         foreach (var unit in _platoonScratch)
         {
             var cell = unit.Position.Cell;
-            platoon.MembersInternal.Add(new PlatoonMember(unit.Id, cell.X - leaderCell.X, cell.Y - leaderCell.Y));
+            platoon.MembersInternal.Add(new PlatoonMember(unit.Id, cell.X - leaderCell.X, cell.Y - leaderCell.Y, PlatoonMemberFlags.Placed));
             unit.PlatoonId = platoon.Id;
         }
 
+        // At rest, in the shape it was made in, around where the leader stands.
+        platoon.Motion = PlatoonMotion.Holding;
+        platoon.GoalCell = platoon.ChunkStart = platoon.ChunkEnd = leaderCell;
+        platoon.GoalLayer = _platoonScratch[0].Layer;
         _platoons.Add(platoon.Id, platoon);
+        RebuildPlatoonOrder();
         _events.Add(new PlatoonCreated(Tick, platoon.Id, player, kind));
     }
 
@@ -264,6 +274,7 @@ public sealed partial class SimWorld
         {
             members.Clear();
             _platoons.Remove(id);
+            RebuildPlatoonOrder();
             if (!silent)
                 _events.Add(died ? new PlatoonLost(Tick, id, platoon.Owner) : new PlatoonDisbanded(Tick, id, platoon.Owner, Emptied: true));
             return;
@@ -283,10 +294,13 @@ public sealed partial class SimWorld
     /// <summary>
     /// Notes an order that names every member of a platoon on the platoon (the original issues its orders to the platoon):
     /// move and stop clear FreeUnits (aircraft platoons end with it set), attack and enter set it. Orders that name only some
-    /// members act on those units alone. The units themselves are moved by the order as before.
+    /// members act on those units alone and are set apart (<see cref="PlatoonMemberFlags.Detached"/>): they obey it until the
+    /// platoon gets its next order as a whole. The platoons that got the order as a whole are left in
+    /// <c>_orderedPlatoons</c> for the cases of <c>Apply</c>, which move them in formation (SimWorld.PlatoonMovement).
     /// </summary>
     private void NotePlatoonOrder(Command command)
     {
+        _orderedPlatoons.Clear();
         if (_platoons.Count == 0)
             return;
         IReadOnlyList<int>? ids;
@@ -325,17 +339,54 @@ public sealed partial class SimWorld
                 _platoonHits[unit.PlatoonId] = _platoonHits.GetValueOrDefault(unit.PlatoonId) + 1;
         }
 
+        var partial = false;
         foreach (var (platoonId, hits) in _platoonHits)
         {
             if (!_platoons.TryGetValue(platoonId, out var platoon) || hits != platoon.MembersInternal.Count)
+            {
+                partial = true;
                 continue;
+            }
+
+            var renewed = platoon.Motion == PlatoonMotion.Moving && platoon.Order == order && platoon.TargetCell == cell && platoon.TargetLayer == layer;
             platoon.Order = order;
             platoon.TargetCell = cell;
             platoon.TargetLayer = layer;
             platoon.TargetUnitId = targetId;
             var free = order is PlatoonOrder.Attack or PlatoonOrder.Enter || (order is PlatoonOrder.Move or PlatoonOrder.None && platoon.Kind == PlatoonKind.Air);
             platoon.Flags = free ? platoon.Flags | PlatoonFlags.FreeUnits : platoon.Flags & ~PlatoonFlags.FreeUnits;
+            _orderedPlatoons.Add((platoon, renewed));
+            if (order is PlatoonOrder.Attack or PlatoonOrder.Enter)
+                FreePlatoon(platoon);
         }
+
+        if (!partial)
+            return;
+        // Units named without the rest of their platoon take the order for themselves and are left alone by the platoon.
+        _platoonSeen.Clear();
+        foreach (var id in ids)
+        {
+            if (!_platoonSeen.Add(id) || Find(id) is not { PlatoonId: not 0 } unit || unit.Owner != command.Player || !_platoons.TryGetValue(unit.PlatoonId, out var platoon) ||
+                IsOrderedPlatoon(platoon))
+                continue;
+            var members = platoon.MembersInternal;
+            for (var i = 0; i < members.Count; i++)
+            {
+                if (members[i].UnitId == id)
+                    members[i] = members[i] with { Flags = (members[i].Flags & ~StateFlags) | PlatoonMemberFlags.Detached };
+            }
+        }
+    }
+
+    private bool IsOrderedPlatoon(Platoon platoon)
+    {
+        foreach (var (ordered, _) in _orderedPlatoons)
+        {
+            if (ordered == platoon)
+                return true;
+        }
+
+        return false;
     }
 
     // ---------------------------------------------------------------- snapshot
@@ -348,7 +399,10 @@ public sealed partial class SimWorld
     private void RestorePlatoons(WorldSnapshot snapshot)
     {
         const PlatoonFlags allFlags = PlatoonFlags.OutOnAttack | PlatoonFlags.FreeUnits | PlatoonFlags.KeepFormation | PlatoonFlags.HqDefense;
-        const PlatoonMemberFlags allMemberFlags = PlatoonMemberFlags.Arrived | PlatoonMemberFlags.PathValid | PlatoonMemberFlags.Blocked | PlatoonMemberFlags.OnPlatoonPath;
+        const PlatoonMemberFlags allMemberFlags = PlatoonMemberFlags.Arrived | PlatoonMemberFlags.PathValid | PlatoonMemberFlags.Blocked |
+                                                  PlatoonMemberFlags.OnPlatoonPath | PlatoonMemberFlags.Placed | PlatoonMemberFlags.Detached;
+        const PlatoonMoveFlags allMoveFlags = PlatoonMoveFlags.FinalChunk | PlatoonMoveFlags.Individual;
+        int Cell(int value, int size) => System.Math.Clamp(value, -Platoon.MaxOffset, size - 1 + Platoon.MaxOffset);
         var maxId = 0;
         foreach (var saved in snapshot.Platoons ?? [])
         {
@@ -384,11 +438,30 @@ public sealed partial class SimWorld
             platoon.TargetCell = (saved.TargetX, saved.TargetY);
             platoon.TargetLayer = saved.TargetLayer;
             platoon.TargetUnitId = saved.TargetUnit;
+
+            // Movement: the anchors follow the leader's offset (a slot is anchor + offset), everything is cut to what can happen.
+            platoon.Motion = Enum.IsDefined((PlatoonMotion)saved.Motion) ? (PlatoonMotion)saved.Motion : PlatoonMotion.None;
+            platoon.GoalLayer = HasUnderground ? saved.GoalLayer & 1 : SurfaceLayer;
+            platoon.GoalCell = (Cell(saved.GoalX, Nav.Width) + leaderDx, Cell(saved.GoalY, Nav.Height) + leaderDy);
+            platoon.ChunkStart = (Cell(saved.StartX, Nav.Width) + leaderDx, Cell(saved.StartY, Nav.Height) + leaderDy);
+            platoon.ChunkEnd = (Cell(saved.EndX, Nav.Width) + leaderDx, Cell(saved.EndY, Nav.Height) + leaderDy);
+            platoon.MoveFlags = (PlatoonMoveFlags)saved.MoveFlags & allMoveFlags;
+            platoon.Deadline = System.Math.Clamp(saved.Deadline, 0, Tick + 10 * 60 * TicksPerSecond);
+            platoon.Settles = System.Math.Clamp(saved.Settles, 0, PlatoonMaxSettles);
+            var steps = saved.Steps ?? "";
+            for (var i = 0; i < steps.Length && platoon.ChunkCount < Platoon.ChunkSteps; i++)
+            {
+                if (steps[i] is < '0' or > '7')
+                    break;
+                platoon.ChunkCodes[platoon.ChunkCount++] = (byte)(steps[i] - '0');
+            }
+
             _platoons.Add(platoon.Id, platoon);
             maxId = System.Math.Max(maxId, platoon.Id);
         }
 
         _nextPlatoonId = System.Math.Max(System.Math.Max(snapshot.NextPlatoonId, maxId + 1), 1);
+        RebuildPlatoonOrder();
     }
 
     // ---------------------------------------------------------------- hash
@@ -402,8 +475,9 @@ public sealed partial class SimWorld
         if (_nextPlatoonId == 1)
             return 0;
         long hash = _nextPlatoonId;
-        foreach (var platoon in _platoons.Values)
+        for (var p = 0; p < _platoonOrder.Count; p++)
         {
+            var platoon = _platoonOrder[p];
             hash = hash * 31 + platoon.Id;
             hash = hash * 31 + platoon.Owner;
             hash = hash * 31 + (int)platoon.Kind;
@@ -417,6 +491,20 @@ public sealed partial class SimWorld
             hash = hash * 31 + platoon.TargetCell.Y;
             hash = hash * 31 + platoon.TargetLayer;
             hash = hash * 31 + platoon.TargetUnitId;
+            hash = hash * 31 + (int)platoon.Motion;
+            hash = hash * 31 + platoon.GoalCell.X;
+            hash = hash * 31 + platoon.GoalCell.Y;
+            hash = hash * 31 + platoon.GoalLayer;
+            hash = hash * 31 + platoon.ChunkStart.X;
+            hash = hash * 31 + platoon.ChunkStart.Y;
+            hash = hash * 31 + platoon.ChunkEnd.X;
+            hash = hash * 31 + platoon.ChunkEnd.Y;
+            hash = hash * 31 + platoon.ChunkCount;
+            for (var i = 0; i < platoon.ChunkCount; i++)
+                hash = hash * 31 + platoon.ChunkCodes[i];
+            hash = hash * 31 + (int)platoon.MoveFlags;
+            hash = hash * 31 + platoon.Deadline;
+            hash = hash * 31 + platoon.Settles;
             foreach (var member in platoon.MembersInternal)
             {
                 hash = hash * 31 + member.UnitId;
