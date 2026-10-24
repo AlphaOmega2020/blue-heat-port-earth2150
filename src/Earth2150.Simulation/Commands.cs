@@ -111,3 +111,32 @@ public sealed record RequestSupplyCommand(int Player, IReadOnlyList<int> UnitIds
 /// centre and load up; other units with ammunition weapons go to the nearest supply centre to reload.
 /// </summary>
 public sealed record FetchSupplyCommand(int Player, IReadOnlyList<int> UnitIds) : Command(Player);
+
+/// <summary>
+/// Forms a platoon of the given units. The first valid id is the leader (and fixes the kind: units of another kind are
+/// left out); each member keeps its place relative to the leader. Units that already belong to a platoon are taken over
+/// (platoons made empty by it are merged away).
+/// </summary>
+public sealed record CreatePlatoonCommand(int Player, IReadOnlyList<int> UnitIds) : Command(Player);
+
+/// <summary>Adds units to a platoon (they keep their place relative to its leader).</summary>
+public sealed record AddToPlatoonCommand(int Player, int PlatoonId, IReadOnlyList<int> UnitIds) : Command(Player);
+
+/// <summary>Takes units out of the platoons they are in.</summary>
+public sealed record RemoveFromPlatoonCommand(int Player, IReadOnlyList<int> UnitIds) : Command(Player);
+
+/// <summary>Dissolves a platoon; the units go on with their orders.</summary>
+public sealed record DisposePlatoonCommand(int Player, int PlatoonId) : Command(Player);
+
+/// <summary>Lays the platoon out as a line, a square or four to a row.</summary>
+public sealed record SetPlatoonFormationCommand(int Player, int PlatoonId, Units.PlatoonFormation Formation) : Command(Player);
+
+/// <summary>Turns the layout of the platoon (original Turn: the buttons send +64 for right and -64 for left).</summary>
+public sealed record RotatePlatoonCommand(int Player, int PlatoonId, int Angle) : Command(Player);
+
+/// <summary>Switches the platoon's type: defensive (answers threats at the base) or normal.</summary>
+public sealed record SetPlatoonTypeCommand(int Player, int PlatoonId, bool Defensive) : Command(Player);
+
+public sealed record SetPlatoonMovementModeCommand(int Player, int PlatoonId, Units.PlatoonMovementMode Mode) : Command(Player);
+
+public sealed record SetPlatoonLightsCommand(int Player, int PlatoonId, Units.PlatoonLights Lights) : Command(Player);

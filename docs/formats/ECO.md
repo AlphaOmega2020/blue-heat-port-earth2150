@@ -587,7 +587,8 @@ creation code; `SelectPlatoon1-10` are ten hotkeys, not a cap that was seen enfo
 
 **HQDefense** [M]. The player object's tick (`0x57C510`) collects enemy objects seen near the player's base and builds an
 order to the first of them; it sends it (`0x4C2820`, each member's order handler) to every platoon with `0x40000000`. The
-script's default type "Defensive" therefore means "reacts to threats at the base"; "Normal" does not.
+platoon type "Defensive" therefore means "reacts to threats at the base"; "Normal" does not. The script's `Initialize`
+clears the bit, so a new platoon is Normal (and starts with KeepFormation on and movement mode "hold position").
 
 **Shortcuts** (the table at `0x7422B0`: type, name, key, modifier, id; keys are DirectInput scancodes, modifier `0x1D` Ctrl,
 `0x38` Alt, `0x2A` Shift) [H for key and modifier, M for which action the id selects]:

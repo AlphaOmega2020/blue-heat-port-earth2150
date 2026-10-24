@@ -53,3 +53,12 @@ public sealed record UnitRepaired(int Tick, int RepairerId, int TargetId, int Am
 
 /// <summary>Ammunition was handed over (by a transporter, or at a supply centre when <paramref name="SupplierId"/> is the centre).</summary>
 public sealed record UnitResupplied(int Tick, int SupplierId, int TargetId, int Rounds, int Cost) : SimEvent(Tick);
+
+/// <summary>A platoon was formed (voice "platoon created").</summary>
+public sealed record PlatoonCreated(int Tick, int PlatoonId, int Owner, Units.PlatoonKind Kind) : SimEvent(Tick);
+
+/// <summary>A platoon ended without being destroyed: dissolved by its owner, or its last member left (<paramref name="Emptied"/>).</summary>
+public sealed record PlatoonDisbanded(int Tick, int PlatoonId, int Owner, bool Emptied) : SimEvent(Tick);
+
+/// <summary>The last member of a platoon was destroyed (voice "platoon lost").</summary>
+public sealed record PlatoonLost(int Tick, int PlatoonId, int Owner) : SimEvent(Tick);

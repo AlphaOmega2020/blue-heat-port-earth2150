@@ -1,0 +1,431 @@
+﻿using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// Platoons (issue #10): groups of combat units with a leader and a layout. This part holds the model and the commands
+/// that form, change and dissolve platoons, the rules for who may join, and the bookkeeping when a member leaves or is
+/// destroyed. The units still move on their own (movement in formation is a later stage); orders that name every member of a
+/// platoon are noted on it. The rules follow the original engine (docs/formats/ECO.md, "Platoons in the engine").
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>Banners (PLATOON_{ED,UCS,LC}1-5) a race has; a new platoon takes the least used.</summary>
+    public const int PlatoonBanners = 5;
+
+    private readonly SortedDictionary<int, Platoon> _platoons = new();
+    /// <summary>Own counter, so forming platoons never shifts the ids of units made afterwards.</summary>
+    private int _nextPlatoonId = 1;
+    private readonly HashSet<int> _platoonSeen = [];
+    private readonly Dictionary<int, int> _platoonHits = new();
+    private readonly List<Unit> _platoonScratch = [];
+    private readonly List<(int Id, int Banner, int Number)> _platoonEmptied = [];
+    private readonly int[] _bannerUse = new int[PlatoonBanners + 1];
+
+    /// <summary>All platoons, in id order.</summary>
+    public IReadOnlyCollection<Platoon> Platoons => _platoons.Values;
+
+    public Platoon? FindPlatoon(int id) => _platoons.GetValueOrDefault(id);
+
+    /// <summary>The platoon a unit belongs to, or null.</summary>
+    public Platoon? PlatoonOf(int unitId) => Find(unitId) is { PlatoonId: not 0 } unit ? FindPlatoon(unit.PlatoonId) : null;
+
+    /// <summary>
+    /// Whether a unit may be in a platoon: a living combat unit that moves (not a building, a wall or bridge piece, a
+    /// transporter between worlds, or a unit without weapons such as builders, harvesters, repair and supply units).
+    /// </summary>
+    public bool CanJoinPlatoon(Unit unit) =>
+        unit.IsAlive && !unit.IsStructure && unit.Stats.Weapons.Count > 0 && unit.Speed > Fix.Zero && unit.Stats.Works == WorksKind.None &&
+        unit.Stats.TransportCapacity == 0 && (_transporters.Count == 0 || !IsTransporterUnit(unit.Id));
+
+    public static PlatoonKind PlatoonKindOf(Unit unit) => unit.Stats.Movement switch
+    {
+        MovementClass.Air => PlatoonKind.Air,
+        MovementClass.Naval => PlatoonKind.Naval,
+        _ => PlatoonKind.Ground,
+    };
+
+    // ---------------------------------------------------------------- commands
+
+    /// <summary>
+    /// Every platoon command is total: input from other peers (null lists, unknown ids, enum values nobody defined) is
+    /// ignored without an event, as the original ignores what does not fit.
+    /// </summary>
+    private void ApplyPlatoons(Command command)
+    {
+        switch (command)
+        {
+            case CreatePlatoonCommand create:
+                CreatePlatoon(create.Player, create.UnitIds);
+                break;
+
+            case AddToPlatoonCommand add when OwnPlatoon(add.Player, add.PlatoonId) is { } platoon:
+                AddToPlatoon(platoon, add.UnitIds);
+                break;
+
+            case RemoveFromPlatoonCommand remove when remove.UnitIds != null:
+                foreach (var id in remove.UnitIds)
+                {
+                    if (Find(id) is { PlatoonId: not 0 } unit && unit.Owner == remove.Player)
+                        LeavePlatoon(unit, died: false, silent: false);
+                }
+
+                break;
+
+            case DisposePlatoonCommand dispose when OwnPlatoon(dispose.Player, dispose.PlatoonId) is { } platoon:
+                foreach (var member in platoon.MembersInternal)
+                {
+                    if (Find(member.UnitId) is { } unit)
+                        unit.PlatoonId = 0;
+                }
+
+                platoon.MembersInternal.Clear();
+                _platoons.Remove(platoon.Id);
+                _events.Add(new PlatoonDisbanded(Tick, platoon.Id, platoon.Owner, Emptied: false));
+                break;
+
+            case SetPlatoonFormationCommand form when OwnPlatoon(form.Player, form.PlatoonId) is { } platoon:
+                if (form.Formation is PlatoonFormation.Line or PlatoonFormation.Square or PlatoonFormation.Columns4)
+                {
+                    platoon.Form(form.Formation);
+                    platoon.Flags &= ~PlatoonFlags.FreeUnits;
+                }
+
+                break;
+
+            case RotatePlatoonCommand rotate when OwnPlatoon(rotate.Player, rotate.PlatoonId) is { } platoon:
+                platoon.Turn(rotate.Angle);
+                platoon.Flags &= ~PlatoonFlags.FreeUnits;
+                break;
+
+            case SetPlatoonTypeCommand type when OwnPlatoon(type.Player, type.PlatoonId) is { } platoon:
+                platoon.Flags = type.Defensive ? platoon.Flags | PlatoonFlags.HqDefense : platoon.Flags & ~PlatoonFlags.HqDefense;
+                break;
+
+            case SetPlatoonMovementModeCommand mode when OwnPlatoon(mode.Player, mode.PlatoonId) is { } platoon:
+                if (mode.Mode is PlatoonMovementMode.FollowEnemy or PlatoonMovementMode.HoldPosition)
+                    platoon.MovementMode = mode.Mode;
+                break;
+
+            case SetPlatoonLightsCommand lights when OwnPlatoon(lights.Player, lights.PlatoonId) is { } platoon:
+                if (lights.Lights is PlatoonLights.Auto or PlatoonLights.On or PlatoonLights.Off)
+                    platoon.Lights = lights.Lights;
+                break;
+        }
+    }
+
+    private Platoon? OwnPlatoon(int player, int platoonId) =>
+        _platoons.TryGetValue(platoonId, out var platoon) && platoon.Owner == player ? platoon : null;
+
+    private void CreatePlatoon(int player, IReadOnlyList<int>? ids)
+    {
+        if (ids == null)
+            return;
+        // The first valid id leads (command order, not id order) and sets the kind; other kinds are left out.
+        _platoonSeen.Clear();
+        _platoonScratch.Clear();
+        var kind = PlatoonKind.Ground;
+        foreach (var id in ids)
+        {
+            if (!_platoonSeen.Add(id) || Find(id) is not { } unit || unit.Owner != player || !CanJoinPlatoon(unit))
+                continue;
+            if (_platoonScratch.Count == 0)
+                kind = PlatoonKindOf(unit);
+            else if (PlatoonKindOf(unit) != kind)
+                continue;
+            _platoonScratch.Add(unit);
+        }
+
+        if (_platoonScratch.Count == 0)
+            return;
+
+        // Units taken over from other platoons; a platoon that is left empty is merged into the new one, which then keeps
+        // its banner and number (the lowest id first).
+        _platoonEmptied.Clear();
+        foreach (var unit in _platoonScratch)
+        {
+            if (unit.PlatoonId == 0)
+                continue;
+            if (FindPlatoon(unit.PlatoonId) is { MembersInternal.Count: 1 } old)
+                _platoonEmptied.Add((old.Id, old.Banner, old.Number));
+            LeavePlatoon(unit, died: false, silent: true);
+        }
+
+        var platoon = new Platoon { Id = _nextPlatoonId++, Owner = player, Kind = kind };
+        if (_platoonEmptied.Count > 0)
+        {
+            var first = _platoonEmptied[0];
+            foreach (var emptied in _platoonEmptied)
+            {
+                if (emptied.Id < first.Id)
+                    first = emptied;
+            }
+
+            (platoon.Banner, platoon.Number) = (first.Banner, first.Number);
+        }
+        else
+        {
+            (platoon.Banner, platoon.Number) = NextBannerAndNumber(player);
+        }
+
+        var leaderCell = _platoonScratch[0].Position.Cell;
+        foreach (var unit in _platoonScratch)
+        {
+            var cell = unit.Position.Cell;
+            platoon.MembersInternal.Add(new PlatoonMember(unit.Id, cell.X - leaderCell.X, cell.Y - leaderCell.Y));
+            unit.PlatoonId = platoon.Id;
+        }
+
+        _platoons.Add(platoon.Id, platoon);
+        _events.Add(new PlatoonCreated(Tick, platoon.Id, player, kind));
+    }
+
+    private void AddToPlatoon(Platoon platoon, IReadOnlyList<int>? ids)
+    {
+        if (ids == null || platoon.MembersInternal.Count == 0 || Find(platoon.LeaderId) is not { } leader)
+            return;
+        _platoonSeen.Clear();
+        var leaderCell = leader.Position.Cell;
+        foreach (var id in ids)
+        {
+            if (!_platoonSeen.Add(id) || Find(id) is not { } unit || unit.Owner != platoon.Owner || unit.PlatoonId == platoon.Id ||
+                !CanJoinPlatoon(unit) || PlatoonKindOf(unit) != platoon.Kind)
+                continue;
+            if (unit.PlatoonId != 0)
+                LeavePlatoon(unit, died: false, silent: true);
+            var cell = unit.Position.Cell;
+            platoon.MembersInternal.Add(new PlatoonMember(unit.Id, cell.X - leaderCell.X, cell.Y - leaderCell.Y));
+            unit.PlatoonId = platoon.Id;
+        }
+    }
+
+    /// <summary>The least used banner of the owner's platoons (the lowest on a tie) and the lowest free number within it.</summary>
+    private (int Banner, int Number) NextBannerAndNumber(int owner)
+    {
+        Array.Clear(_bannerUse);
+        foreach (var platoon in _platoons.Values)
+        {
+            if (platoon.Owner == owner && platoon.Banner is >= 1 and <= PlatoonBanners)
+                _bannerUse[platoon.Banner]++;
+        }
+
+        var banner = 1;
+        for (var b = 2; b <= PlatoonBanners; b++)
+        {
+            if (_bannerUse[b] < _bannerUse[banner])
+                banner = b;
+        }
+
+        var number = 1;
+        while (NumberTaken(owner, banner, number))
+            number++;
+        return (banner, number);
+    }
+
+    private bool NumberTaken(int owner, int banner, int number)
+    {
+        foreach (var platoon in _platoons.Values)
+        {
+            if (platoon.Owner == owner && platoon.Banner == banner && platoon.Number == number)
+                return true;
+        }
+
+        return false;
+    }
+
+    // ---------------------------------------------------------------- members leaving
+
+    /// <summary>
+    /// Takes a unit out of its platoon (it died, was removed, or was taken out by its owner). A leader that goes is replaced by
+    /// the next member with the layout kept (original <c>0x4C25A0</c>); the last one leaving ends the platoon.
+    /// </summary>
+    private void LeavePlatoon(Unit unit, bool died, bool silent)
+    {
+        var id = unit.PlatoonId;
+        unit.PlatoonId = 0;
+        if (id == 0 || !_platoons.TryGetValue(id, out var platoon))
+            return;
+        var members = platoon.MembersInternal;
+        var index = -1;
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i].UnitId == unit.Id)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+            return;
+        if (members.Count == 1)
+        {
+            members.Clear();
+            _platoons.Remove(id);
+            if (!silent)
+                _events.Add(died ? new PlatoonLost(Tick, id, platoon.Owner) : new PlatoonDisbanded(Tick, id, platoon.Owner, Emptied: true));
+            return;
+        }
+
+        if (index == 0)
+        {
+            platoon.SetLeader(1);
+            index = 1;
+        }
+
+        members.RemoveAt(index);
+    }
+
+    // ---------------------------------------------------------------- orders to a whole platoon
+
+    /// <summary>
+    /// Notes an order that names every member of a platoon on the platoon (the original issues its orders to the platoon):
+    /// move and stop clear FreeUnits (aircraft platoons end with it set), attack and enter set it. Orders that name only some
+    /// members act on those units alone. The units themselves are moved by the order as before.
+    /// </summary>
+    private void NotePlatoonOrder(Command command)
+    {
+        if (_platoons.Count == 0)
+            return;
+        IReadOnlyList<int>? ids;
+        PlatoonOrder order;
+        (int X, int Y) cell = default;
+        var layer = 0;
+        var targetId = 0;
+        switch (command)
+        {
+            case MoveCommand move:
+                (ids, order, cell, layer) = (move.UnitIds, PlatoonOrder.Move, (move.TargetX, move.TargetY), move.TargetLayer);
+                break;
+            case AttackMoveCommand attackMove:
+                (ids, order, cell, layer) = (attackMove.UnitIds, PlatoonOrder.AttackMove, (attackMove.TargetX, attackMove.TargetY), attackMove.TargetLayer);
+                break;
+            case AttackCommand attack when Find(attack.TargetUnitId) is { IsAlive: true }:
+                (ids, order, targetId) = (attack.UnitIds, PlatoonOrder.Attack, attack.TargetUnitId);
+                break;
+            case StopCommand stop:
+                (ids, order) = (stop.UnitIds, PlatoonOrder.None);
+                break;
+            case TravelCommand travel:
+                (ids, order) = (travel.UnitIds, PlatoonOrder.Enter);
+                break;
+            default:
+                return;
+        }
+
+        if (ids == null)
+            return;
+        _platoonSeen.Clear();
+        _platoonHits.Clear();
+        foreach (var id in ids)
+        {
+            if (_platoonSeen.Add(id) && Find(id) is { PlatoonId: not 0 } unit && unit.Owner == command.Player)
+                _platoonHits[unit.PlatoonId] = _platoonHits.GetValueOrDefault(unit.PlatoonId) + 1;
+        }
+
+        foreach (var (platoonId, hits) in _platoonHits)
+        {
+            if (!_platoons.TryGetValue(platoonId, out var platoon) || hits != platoon.MembersInternal.Count)
+                continue;
+            platoon.Order = order;
+            platoon.TargetCell = cell;
+            platoon.TargetLayer = layer;
+            platoon.TargetUnitId = targetId;
+            var free = order is PlatoonOrder.Attack or PlatoonOrder.Enter || (order is PlatoonOrder.Move or PlatoonOrder.None && platoon.Kind == PlatoonKind.Air);
+            platoon.Flags = free ? platoon.Flags | PlatoonFlags.FreeUnits : platoon.Flags & ~PlatoonFlags.FreeUnits;
+        }
+    }
+
+    // ---------------------------------------------------------------- snapshot
+
+    /// <summary>
+    /// Restores the platoons of a snapshot onto the restored units. A snapshot can come from anywhere, so every member is
+    /// checked (alive, same owner, in no other platoon), offsets are cut to a sane range and re-centred on the leader, and a
+    /// platoon without members is dropped.
+    /// </summary>
+    private void RestorePlatoons(WorldSnapshot snapshot)
+    {
+        const PlatoonFlags allFlags = PlatoonFlags.OutOnAttack | PlatoonFlags.FreeUnits | PlatoonFlags.KeepFormation | PlatoonFlags.HqDefense;
+        const PlatoonMemberFlags allMemberFlags = PlatoonMemberFlags.Arrived | PlatoonMemberFlags.PathValid | PlatoonMemberFlags.Blocked | PlatoonMemberFlags.OnPlatoonPath;
+        var maxId = 0;
+        foreach (var saved in snapshot.Platoons ?? [])
+        {
+            if (saved?.Members == null || saved.Id <= 0 || _platoons.ContainsKey(saved.Id))
+                continue;
+            var platoon = new Platoon { Id = saved.Id, Owner = saved.Owner };
+            foreach (var entry in saved.Members)
+            {
+                if (entry is not [var id, var dx, var dy, var flags] || Find(id) is not { IsAlive: true } unit || unit.Owner != saved.Owner ||
+                    unit.PlatoonId != 0)
+                    continue;
+                platoon.MembersInternal.Add(new PlatoonMember(id, System.Math.Clamp(dx, -Platoon.MaxOffset, Platoon.MaxOffset),
+                    System.Math.Clamp(dy, -Platoon.MaxOffset, Platoon.MaxOffset), (PlatoonMemberFlags)flags & allMemberFlags));
+                unit.PlatoonId = saved.Id;
+            }
+
+            if (platoon.MembersInternal.Count == 0)
+                continue;
+            var (leaderDx, leaderDy) = (platoon.MembersInternal[0].Dx, platoon.MembersInternal[0].Dy);
+            if (leaderDx != 0 || leaderDy != 0)
+            {
+                for (var i = 0; i < platoon.MembersInternal.Count; i++)
+                    platoon.MembersInternal[i] = platoon.MembersInternal[i] with { Dx = platoon.MembersInternal[i].Dx - leaderDx, Dy = platoon.MembersInternal[i].Dy - leaderDy };
+            }
+
+            platoon.Kind = Enum.IsDefined((PlatoonKind)saved.Kind) ? (PlatoonKind)saved.Kind : PlatoonKindOf(Find(platoon.LeaderId)!);
+            platoon.Flags = (PlatoonFlags)saved.Flags & allFlags;
+            platoon.MovementMode = Enum.IsDefined((PlatoonMovementMode)saved.Mode) ? (PlatoonMovementMode)saved.Mode : PlatoonMovementMode.HoldPosition;
+            platoon.Lights = Enum.IsDefined((PlatoonLights)saved.Lights) ? (PlatoonLights)saved.Lights : PlatoonLights.Auto;
+            platoon.Banner = saved.Banner is >= 1 and <= PlatoonBanners ? saved.Banner : 1;
+            platoon.Number = System.Math.Max(saved.Number, 1);
+            platoon.Order = Enum.IsDefined((PlatoonOrder)saved.Order) ? (PlatoonOrder)saved.Order : PlatoonOrder.None;
+            platoon.TargetCell = (saved.TargetX, saved.TargetY);
+            platoon.TargetLayer = saved.TargetLayer;
+            platoon.TargetUnitId = saved.TargetUnit;
+            _platoons.Add(platoon.Id, platoon);
+            maxId = System.Math.Max(maxId, platoon.Id);
+        }
+
+        _nextPlatoonId = System.Math.Max(System.Math.Max(snapshot.NextPlatoonId, maxId + 1), 1);
+    }
+
+    // ---------------------------------------------------------------- hash
+
+    /// <summary>
+    /// Platoon state for <see cref="StateHash"/>. Zero until a platoon has ever been made, so that a game without platoons
+    /// hashes exactly as it did before platoons existed (saves and replays are checked against hashes).
+    /// </summary>
+    private long PlatoonHash()
+    {
+        if (_nextPlatoonId == 1)
+            return 0;
+        long hash = _nextPlatoonId;
+        foreach (var platoon in _platoons.Values)
+        {
+            hash = hash * 31 + platoon.Id;
+            hash = hash * 31 + platoon.Owner;
+            hash = hash * 31 + (int)platoon.Kind;
+            hash = hash * 31 + (int)platoon.Flags;
+            hash = hash * 31 + (int)platoon.MovementMode;
+            hash = hash * 31 + (int)platoon.Lights;
+            hash = hash * 31 + platoon.Banner;
+            hash = hash * 31 + platoon.Number;
+            hash = hash * 31 + (int)platoon.Order;
+            hash = hash * 31 + platoon.TargetCell.X;
+            hash = hash * 31 + platoon.TargetCell.Y;
+            hash = hash * 31 + platoon.TargetLayer;
+            hash = hash * 31 + platoon.TargetUnitId;
+            foreach (var member in platoon.MembersInternal)
+            {
+                hash = hash * 31 + member.UnitId;
+                hash = hash * 31 + member.Dx;
+                hash = hash * 31 + member.Dy;
+                hash = hash * 31 + (int)member.Flags;
+            }
+        }
+
+        return hash == 0 ? 1 : hash;
+    }
+}

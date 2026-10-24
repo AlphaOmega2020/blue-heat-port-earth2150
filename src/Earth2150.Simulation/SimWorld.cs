@@ -163,6 +163,7 @@ public sealed partial class SimWorld
     private void Apply(Command command)
     {
         CancelTravel(command);
+        NotePlatoonOrder(command);
         switch (command)
         {
             case MoveCommand move:
@@ -259,6 +260,11 @@ public sealed partial class SimWorld
                 ApplyDig(dig);
                 break;
 
+            case CreatePlatoonCommand or AddToPlatoonCommand or RemoveFromPlatoonCommand or DisposePlatoonCommand or SetPlatoonFormationCommand
+                or RotatePlatoonCommand or SetPlatoonTypeCommand or SetPlatoonMovementModeCommand or SetPlatoonLightsCommand:
+                ApplyPlatoons(command);
+                break;
+
             case TravelCommand or SpacePortCreditsCommand or ShipCreditsCommand or TransporterCreditsCommand or LaunchTransporterCommand
                 or TransporterMoveCommand or TransporterUnloadCommand or TransporterMoneyCommand or CallTransporterCommand or ActivateLandingZoneCommand:
                 ApplyTransport(command);
@@ -279,8 +285,8 @@ public sealed partial class SimWorld
         }
     }
 
-    private List<Unit> OwnedUnits(int player, IReadOnlyList<int> ids) =>
-        ids.Select(Find).Where(u => u is { IsAlive: true } && u.Owner == player && (_transporters.Count == 0 || !IsTransporterUnit(u.Id))) // the campaign's transporter takes only its own commands
+    private List<Unit> OwnedUnits(int player, IReadOnlyList<int>? ids) =>
+        (ids ?? []).Select(Find).Where(u => u is { IsAlive: true } && u.Owner == player && (_transporters.Count == 0 || !IsTransporterUnit(u.Id))) // the campaign's transporter takes only its own commands
             .Cast<Unit>().OrderBy(u => u.Id).ToList();
 
     /// <summary>Plans a path to <paramref name="goal"/> on <paramref name="layer"/> (default: the unit's own layer).</summary>
@@ -655,6 +661,8 @@ public sealed partial class SimWorld
             var unit = _units[i];
             if (unit.IsAlive)
                 continue;
+            if (unit.PlatoonId != 0)
+                LeavePlatoon(unit, died: !unit.Sold, silent: false);
             if (!unit.Sold)
                 _events.Add(new UnitDestroyed(Tick, unit.Id, unit.TypeId, unit.Owner, unit.Position, unit.LastAttackerId, unit.Layer));
             foreach (var (x, y) in unit.Footprint)
@@ -826,6 +834,8 @@ public sealed partial class SimWorld
         Mix(SupportHash());
         if (TransportHash() is var transport and not 0)
             Mix(transport); // only games with several worlds have transport state (single-world hashes stay as they were)
+        if (PlatoonHash() is var platoons and not 0)
+            Mix(platoons); // likewise only games that made a platoon
         foreach (var player in _players.Values.OrderBy(p => p.Id))
         {
             Mix(player.Id);

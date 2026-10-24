@@ -182,6 +182,9 @@ public sealed class Unit
     /// <summary>Last tick this entity received ammunition (presentation: "Munition wird geladen").</summary>
     public int LastSuppliedTick { get; internal set; } = int.MinValue / 2;
 
+    /// <summary>The platoon the unit belongs to (<see cref="SimWorld.FindPlatoon"/>), 0 = none.</summary>
+    public int PlatoonId { get; internal set; }
+
     /// <summary>True while following a path (player orders, attacks and harvesting trips).</summary>
     public bool IsMoving => Path.Count > 0;
     public IReadOnlyList<(int X, int Y)> CurrentPath => Path;

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 using Earth2150.Simulation.Combat;
@@ -291,6 +291,31 @@ public sealed class WorldSnapshot
     public List<int> Winners { get; set; } = [];
     /// <summary>Commands issued but not applied yet (they apply with the next step), as JSON (Replay.CommandCodec).</summary>
     public List<string> Pending { get; set; } = [];
+    /// <summary>Platoons (absent when none; worlds without platoons are written as before).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PlatoonSnapshot>? Platoons { get; set; }
+    /// <summary>The id the next platoon gets (absent until a platoon was made).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int NextPlatoonId { get; set; }
+}
+
+/// <summary>A platoon (version 3): <see cref="Members"/> are [unit id, dx, dy, member flags], leader first.</summary>
+public sealed class PlatoonSnapshot
+{
+    public int Id { get; set; }
+    public int Owner { get; set; }
+    public int Kind { get; set; }
+    public int Flags { get; set; }
+    public int Mode { get; set; }
+    public int Lights { get; set; }
+    public int Banner { get; set; }
+    public int Number { get; set; }
+    public int Order { get; set; }
+    public int TargetX { get; set; }
+    public int TargetY { get; set; }
+    public int TargetLayer { get; set; }
+    public int TargetUnit { get; set; }
+    public List<int[]> Members { get; set; } = [];
 }
 
 public sealed partial class SimWorld
@@ -617,6 +642,22 @@ public sealed partial class SimWorld
             });
         }
 
+        if (_nextPlatoonId != 1)
+        {
+            snapshot.NextPlatoonId = _nextPlatoonId;
+            snapshot.Platoons = [];
+            foreach (var platoon in _platoons.Values)
+            {
+                snapshot.Platoons.Add(new PlatoonSnapshot
+                {
+                    Id = platoon.Id, Owner = platoon.Owner, Kind = (int)platoon.Kind, Flags = (int)platoon.Flags, Mode = (int)platoon.MovementMode,
+                    Lights = (int)platoon.Lights, Banner = platoon.Banner, Number = platoon.Number, Order = (int)platoon.Order,
+                    TargetX = platoon.TargetCell.X, TargetY = platoon.TargetCell.Y, TargetLayer = platoon.TargetLayer, TargetUnit = platoon.TargetUnitId,
+                    Members = platoon.MembersInternal.Select(m => new[] { m.UnitId, m.Dx, m.Dy, (int)m.Flags }).ToList(),
+                });
+            }
+        }
+
         foreach (var reveal in _reveals)
             snapshot.Reveals.Add([reveal.Viewers, reveal.X, reveal.Y, reveal.Radius, reveal.Until, reveal.Layer]);
         snapshot.Visible = Encode(Vision.VisibleMasks);
@@ -687,6 +728,8 @@ public sealed partial class SimWorld
         var exact = snapshot.Version >= 3;
         foreach (var unit in _units.ToList())
             ScriptRemoveUnit(unit.Id);
+        _platoons.Clear(); // a snapshot brings its own (the removals above have emptied them anyway)
+        _nextPlatoonId = 1;
         foreach (var link in _laserLinks.Where(l => l.Active))
         {
             foreach (var (x, y) in link.Cells)
@@ -918,6 +961,7 @@ public sealed partial class SimWorld
             _transporters[t.Owner] = state;
         }
 
+        RestorePlatoons(snapshot);
         foreach (var entry in snapshot.Reveals)
         {
             if (entry is [var viewers, var x, var y, var radius, var until, var layer])
