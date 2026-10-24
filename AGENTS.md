@@ -55,9 +55,10 @@ The full rules with reasons are in [CONTRIBUTING.md](CONTRIBUTING.md). In short:
 
 1. **Nullable reference types are on, and nullable warnings are errors.** Check for `null`; use `!` only where a value is proven non-null, with a comment saying why.
 2. **No heap allocations in hot paths**: the simulation tick, per-frame code, HUD updates, render helpers. Reuse buffers, avoid LINQ, capturing lambdas and string building there.
-3. **The simulation is deterministic.** It runs in lockstep on every network peer and replays tick for tick.
-   - Use `Fix` (48.16 fixed point), never `float`/`double` in decisions.
-   - No `Math.Pow`, `Math.Exp` or trigonometry in decisions.
+3. **The simulation is deterministic.** It runs in lockstep on every network peer and replays tick for tick. The computer players and mission scripts run on every peer too, so the rules below apply to them as well.
+   - Game state uses `Fix` (48.16 fixed point), never `float`/`double`.
+   - The computer players may score their choices with `double`, but only with + − × ÷ and `Math.Sqrt`: IEEE 754 makes these exact, so every x64 PC gets the same result. If a score ever causes a desync, move it to `Fix`.
+   - No `Math.Pow`, `Math.Exp`, `Math.Log` or trigonometry in anything that decides: their results may differ between runtimes and CPUs.
    - No unseeded randomness, no wall clock, no `string.GetHashCode()` (it differs per process).
    - The simulation never depends on a client option: presentation may differ between players, rules may not.
 4. **Zero warnings, green tests** before anything is merged.
