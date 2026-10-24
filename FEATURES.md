@@ -29,7 +29,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ Changing and upgrading building weapons.
 - 🚧 [#3](https://github.com/N2Devil/blue-heat-port-earth2150/issues/3) Stealth and detection (shadow generators, screamer, LC detector, radar), teleporter.
 - 🚧 [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Aircraft landing and rearming mid-attack.
-- ⬜ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons and formations.
+- ✅ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons and formations: a leader and a line, square or four-to-a-row layout, one shared path walked in formation, a fight as a group (pursue or hold, defensive platoons answering threats at the base), saves, replays and network play.
 - ⬜ [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level.
 
 ## Economy and buildings
@@ -54,7 +54,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ Anti-missile defence (SDI, ED anti-rocket launcher).
 
 ## Computer players
-- ✅ Driven by the original AI configuration scripts: platoons, attack frequency, rush, research and money settings.
+- ✅ Driven by the original AI configuration scripts: platoons (real platoons that the AI forms and orders as wholes), attack frequency, rush, research and money settings.
 - ✅ Easy, Normal, Hard and Expert; campaign difficulty reaches the AI.
 - ✅ The AI refits its buildings, uses super weapons, plays naval where there is sea, and doesn't cheat on fog of war.
 
@@ -71,7 +71,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ Message history of the last 50 messages and alerts.
 - ✅ Game speed and a pause in which orders can still be given; autosave.
 - ✅ Select all visible units, follow camera, centre on selection, 10 control groups.
-- ✅ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons (the original's units with a leader that keep a line or square formation): form, add, remove, dispose and rotate on the command card or with the original's keys (P, =, -, Shift+\, [ ]); a platoons tab in the tray (Alt+C, Alt+1…0 select); line or square, defensive or normal, pursue or hold, headlights, walls; leader mark; voices. Fire at the ground (Ctrl+click in attack mode) for units with area weapons.
+- ✅ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons in the interface: form, add, remove, dispose and rotate on the command card or with the original's keys (P, K, =, -, Shift+\, [ ]); the platoons tab of the panel (Alt+C) and Alt+1…0 to select one; whole-platoon selection, leader mark, type, mode, headlights and walls; voices.
 - ✅ Rebindable keys; the original cursor as an option.
 - 🚧 [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) The original key layout as a choice.
 - ⬜ [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme (right mouse button rotates, both buttons zoom, middle button pans, numpad).
@@ -86,7 +86,6 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 
 ## Languages
 - ✅ German, English, French, Polish and Russian, chosen automatically from the installation; the original's texts come from the player's copy.
-- 🚧 [#8](https://github.com/N2Devil/blue-heat-port-earth2150/issues/8) Translations of the buildings package texts.
 
 ## Saves, replays and modding
 - ✅ Save and load, quick save, automatic replays of every game.

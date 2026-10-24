@@ -142,6 +142,8 @@ public partial class Main : Node3D
         try
         {
             level = LevelLoader.Load(id, statics, skirmish: launch?.Skirmish, undergroundRoot: undergroundStatics);
+            // The original's military unit limit: a launch setting (option "Einheitenlimit wie im Original"; --unit-limit for tests).
+            level.World.OriginalUnitLimit = launch?.UnitLimit ?? _args.ContainsKey("unit-limit");
             // Menu launches decide fog of war per game (skirmish setup; campaign always on); otherwise --fog applies.
             if (launch != null)
                 FogOfWar.Enabled = launch.Skirmish?.Fog ?? true;
@@ -181,9 +183,11 @@ public partial class Main : Node3D
         if (level.Tunnels is { } tunnels)
             LayerView.Attach(this, tunnels, terrain, statics, undergroundStatics, GetNode<SimulationView>("Simulation"), _camera, _minimap,
                 GetNodeOrNull<SelectionController>("SelectionLayer/Selection"), localPlayer);
-        // Original mission/campaign scripts: goals, briefings, triggers, end conditions (skirmish maps have none).
-        var missionScript = MissionBridge.Attach(this, level, _camera, _hudLayer, localPlayer: localPlayer) != null;
-        if (missionScript && _hudLayer.GetNodeOrNull<Label>("Help") is { } help)
+        // Original mission/campaign scripts: goals, briefings, triggers, end conditions; skirmish and multiplayer: the
+        // setup's game type (Scripts\Gametypes) with its options.
+        var bridge = MissionBridge.Attach(this, level, _camera, _hudLayer, localPlayer: localPlayer, skirmish: launch?.Skirmish);
+        var missionScript = bridge is { IsGameType: false };
+        if (bridge != null && _hudLayer.GetNodeOrNull<Label>("Help") is { } help)
             help.Visible = false; // the mission goals use that corner; F1 still shows the help
 
         // Computer players: the skirmish setup's computer slots, otherwise every other slot (--ai=easy|normal|hard|expert|off).
@@ -200,12 +204,23 @@ public partial class Main : Node3D
             computers.AddRange(SkirmishAI.ForOpponents(level.World, [localPlayer], difficulty));
         foreach (var ai in computers)
         {
-            // Without a mission script each computer player runs the original's skirmish script of its level
-            // (Scripts\AIPlayers: platoons, attack frequency, feature bits, money top-up), as the original does.
+            // Without a mission script (a game type is none) each computer player runs the original's skirmish script of
+            // its level (Scripts\AIPlayers: platoons, attack frequency, feature bits, money top-up), as the original does.
             if (!missionScript)
                 ai.StartSkirmishScript();
             AddChild(ai);
             ai.Attach(simulation);
+        }
+
+        // The human players' headquarters automation (AI/AiPlayer.Headquarters.cs): idle until one of their headquarters
+        // runs a mode; after the computer players, on every lockstep peer and in replays alike.
+        var assistants = launch?.Skirmish != null
+            ? AI.HeadquartersAI.ForHumans(level.World, computers.Select(c => c.Player))
+            : AI.HeadquartersAI.ForHumans(level.World, level.World.Units.Select(u => u.Owner).Where(o => o != localPlayer));
+        foreach (var assistant in assistants)
+        {
+            AddChild(assistant);
+            assistant.Attach(simulation);
         }
 
         // --player=N playing another slot starts at that slot's base, not at the level's local player's.
@@ -223,6 +238,8 @@ public partial class Main : Node3D
         // Multiplayer: lockstep over the network session the menu started (after the session: it wraps its command gate).
         if (Net.NetGame.Attach(this, level.World, localPlayer) is { } netGame)
             Net.NetSelfTest.AttachGame(netGame);
+        // Game speed and the pause in which orders can still be given (single player; after the session and the lockstep).
+        GameClock.Attach(this);
     }
 
     /// <summary>
@@ -255,7 +272,7 @@ public partial class Main : Node3D
         AddChild(terrain);
         terrain.Build(grid);
 
-        var world = new SimWorld(new NavGrid(size, size), seed: 2150) { StatsResolver = RulesAdapter.ForBlueprint };
+        var world = new SimWorld(new NavGrid(size, size), seed: 2150) { StatsResolver = RulesAdapter.ForBlueprint, PartResolver = RulesAdapter.PartOf };
         // Armed designer units from the original sample loadouts (objdef.txt), ground units only.
         string[] Blueprints(string prefix, string airPrefix) => GameAssets.Loadouts
             .Where(e => e.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && !e.Name.StartsWith(airPrefix, StringComparison.OrdinalIgnoreCase) && e.Mounts.Count > 0)
@@ -307,6 +324,18 @@ public partial class Main : Node3D
         var combat = new CombatPresenter { Name = "Combat" };
         AddChild(combat);
         combat.Attach(view);
+        // Super weapons' missiles, impacts and interceptions, meteors (SimWorld.SuperWeapons, SimWorld.Weather).
+        var super = new SuperWeaponPresenter { Name = "SuperWeapons", LocalPlayer = localPlayer };
+        AddChild(super);
+        super.Attach(view);
+        // The level's and the scripts' artefacts (SimWorld.Artefacts).
+        view.AddChild(new ArtefactPresenter { Name = "Artefacts", View = view, Player = localPlayer });
+        // Minelayers' mines, to those who see them (SimWorld.Mines).
+        view.AddChild(new MinePresenter { Name = "Mines", View = view, Player = localPlayer });
+        // Hidden own vehicles drawn see-through, teleport flashes (SimWorld.Stealth, SimWorld.Teleport).
+        var stealth = new StealthPresenter { Name = "Stealth", Player = localPlayer };
+        view.AddChild(stealth);
+        stealth.Attach(view);
 
         _camera.HeightSampler = terrain.SampleSurface; // ground or water surface: the camera never dives under water
         _camera.Bounds = new Rect2(0, 0, grid.CellsX, grid.CellsY);
@@ -348,9 +377,12 @@ public partial class Main : Node3D
         var gameOver = new GameOverOverlay { Name = "GameOver", Player = localPlayer };
         _hudLayer.AddChild(gameOver);
         gameOver.Attach(view);
+        // The alliance window (the original's "Verbündete", F5 / F6 there): statuses, offers, gifts to allies.
+        AddChild(new DiplomacyPanel { Name = "Diplomacy", View = view, Selection = selection, Hud = hud, Player = localPlayer });
 
         var faction = world.Units.FirstOrDefault(u => u.Owner == localPlayer) is { } any ? UnitComposer.FactionOf(any.TypeId).ToString() : null;
-        MusicPlayer.Instance?.Play(faction, Formats.Audio.MusicMood.Day);
+        // In-game music by the original's rule: day or night by the clock, war when the player is hit (Audio.MusicDirector).
+        AddChild(new MusicDirector { Name = "MusicDirector", View = view, Player = localPlayer, Faction = faction });
         AddInstruments(Enum.TryParse<Formats.Par.ParFaction>(faction, out var playerFaction) ? playerFaction : Formats.Par.ParFaction.ED);
     }
 

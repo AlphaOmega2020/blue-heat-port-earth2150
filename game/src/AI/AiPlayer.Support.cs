@@ -76,6 +76,7 @@ public sealed partial class AiPlayer
     /// </summary>
     private string? NextSupportUnit(int budget)
     {
+        GuideStealthUnits(); // screamer units go with the army (AiPlayer.Stealth.cs)
         if (budget <= 0 || _supportChosenTick == World.Tick)
             return null;
         int transporters = 0, repairers = 0;
@@ -116,7 +117,7 @@ public sealed partial class AiPlayer
             return repairer;
         }
 
-        return null;
+        return NextStealthUnit(budget); // aiBuildScreamers (AiPlayer.Stealth.cs)
     }
 
     /// <summary>Cheap enough: the unit plus the reserve still leave money for the army.</summary>
@@ -149,7 +150,7 @@ public sealed partial class AiPlayer
     private int? NextSupportResearch()
     {
         if (Minutes < 8 || _army.Count < 6 || RepairDesign() is not { } repairer || Meets(Catalog.Stats(repairer)))
-            return null;
+            return NextStealthResearch(); // the screamer (AiPlayer.Stealth.cs)
         return MissingResearch(Catalog.Stats(repairer).RequiredResearch)?.Where(id => World.CanResearch(Player, id)).Select(id => (int?)id).FirstOrDefault();
     }
 }

@@ -70,10 +70,14 @@ public partial class GameHud
             case HudMode.PlatoonAdd or HudMode.PlatoonRemove:
                 return PlatoonCursorAt(mouse);
             case HudMode.Repair:
-                return Selection.UnitAtScreen(mouse) is { } view && World.Find(view.Unit.Id) is { IsAlive: true } target && SimWorld.NeedsRepair(target) &&
+                return Selection.UnitAtScreen(mouse) is { } view && World.Find(view.Unit.Id) is { IsAlive: true } target && World.RepairNeeded(target) &&
                        Current.Repairers.Any(r => World.CanRepair(r, target))
                     ? CursorKind.Repair
                     : CursorKind.Forbidden;
+            case HudMode.Capture or HudMode.Upgrade or HudMode.Repaint:
+                return RefitCursor(mouse); // GameHud.Refit.cs
+            case HudMode.SuperFire or HudMode.Weather:
+                return SuperCursor(); // GameHud.SuperWeapons.cs
         }
 
         return Selection.CursorAt(mouse);

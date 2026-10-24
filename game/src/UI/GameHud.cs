@@ -30,6 +30,8 @@ public sealed class HudSelection
     /// <summary>The platoons the selection holds (whole ones, see Controls.PlatoonSelection) and the loose units that could join one (GameHud.Platoons.cs).</summary>
     public List<Platoon> Platoons { get; } = [];
     public List<Unit> Joinable { get; } = [];
+    /// <summary>Minelayers (GameHud.Mines.cs).</summary>
+    public List<Unit> Minelayers { get; } = [];
     public Unit? Primary => Units.Count > 0 ? Units[0] : null;
 }
 
@@ -47,6 +49,24 @@ public enum HudMode
     PlatoonAdd,
     /// <summary>Remove from a platoon: click a member (GameHud.Platoons.cs).</summary>
     PlatoonRemove,
+    /// <summary>Take-over target: click a disabled enemy unit or building (see GameHud.Refit.cs).</summary>
+    Capture,
+    /// <summary>Upgrade target: click an own unit or building (UPG1 repair units, GameHud.Refit.cs).</summary>
+    Upgrade,
+    /// <summary>Repaint target: click an own or allied unit (GameHud.Refit.cs).</summary>
+    Repaint,
+    /// <summary>Patrol: click the second point (GameHud.Orders.cs).</summary>
+    Patrol,
+    /// <summary>Escort: click an own unit (GameHud.Orders.cs).</summary>
+    Escort,
+    /// <summary>Minelayers: click cells, drag a field or a line (GameHud.Mines.cs).</summary>
+    Mines,
+    /// <summary>Super weapon target: click a point anywhere (GameHud.SuperWeapons.cs).</summary>
+    SuperFire,
+    /// <summary>Weather control order: click where the weather goes (GameHud.SuperWeapons.cs).</summary>
+    Weather,
+    /// <summary>Teleporter destination: click the teleporter the selected ones send to (GameHud.Teleport.cs).</summary>
+    Teleport,
 }
 
 /// <summary>
@@ -134,7 +154,11 @@ public partial class GameHud : Control
 
         _worldRoot = new Node3D { Name = "HudWorld" };
         View.AddChild(_worldRoot);
-        _ghost = new PlacementGhost { Name = "PlacementGhost", World = World, Terrain = Terrain, Height = View.HeightSampler };
+        _ghost = new PlacementGhost
+        {
+            Name = "PlacementGhost", World = World, Terrain = Terrain, Height = View.HeightSampler,
+            KnownOre = (x, y) => View.Ore?.ShownOre(x, y) ?? 0,
+        };
         _worldRoot.AddChild(_ghost);
         _rally = new RallyMarkers { Name = "RallyMarkers", World = World, Height = View.HeightSampler, Color = HudStyle.Accent.Lightened(0.2f) };
         _worldRoot.AddChild(_rally);
@@ -204,6 +228,7 @@ public partial class GameHud : Control
             _designer.Refresh();
         }
 
+        BuildPanels(); // the research window and the panel tabs (GameHud.Panels.cs)
         _root.AddChild(_toasts);
 
         _hint = new PanelContainer { Name = "ModeHint", MouseFilter = MouseFilterEnum.Ignore, Visible = false };
@@ -221,14 +246,19 @@ public partial class GameHud : Control
         {
             HudMode.Place => UiText.F("{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   " +
                              "{2}Shift+Mausrad: drehen   ·   Rechtsklick / Esc: abbrechen", _ghost.Design?.Name, HudStyle.Number(_ghost.Design?.Stats.Cost ?? 0), RotateHint()),
-            HudMode.Attack => Current.Armed.Any(u => u.Stats.AreaWeaponRange > Fix.Zero)
-                ? UiText.L("Linksklick auf Feind: angreifen   ·   Strg+Linksklick: Boden beschießen   ·   Rechtsklick / Esc: abbrechen")
-                : UiText.L("Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Attack => UiText.L("Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Patrol or HudMode.Escort => OrderModeHint(), // GameHud.Orders.cs
             HudMode.Rally => UiText.L("Linksklick: Zielort setzen   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Repair => UiText.L("Linksklick auf eigene Einheit oder Gebäude: reparieren   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Capture => UiText.L("Linksklick auf gelähmte feindliche Einheit oder Gebäude: übernehmen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Upgrade => UiText.L("Linksklick auf eigene Einheit oder Gebäude: verbessern   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Repaint => UiText.L("Linksklick auf eigene oder verbündete Einheit: umfärben   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Line => _lineHint,
             HudMode.PlatoonAdd => UiText.L("Linksklick auf eigene Einheit: zum Zug hinzufügen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.PlatoonRemove => UiText.L("Linksklick auf ein Mitglied: aus dem Zug entfernen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.Mines => _mineHint,
+            HudMode.SuperFire or HudMode.Weather => SuperHint(), // GameHud.SuperWeapons.cs
+            HudMode.Teleport => UiText.L("Linksklick auf einen eigenen oder verbündeten Teleporter: Ziel festlegen   ·   Rechtsklick / Esc: abbrechen"),
             _ => "",
         };
         _hint.Visible = Mode != HudMode.None;
@@ -270,16 +300,19 @@ public partial class GameHud : Control
         if (key != _selectionKey)
         {
             _selectionKey = key;
-            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.PlatoonAdd or HudMode.PlatoonRemove ||
-                (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()))
+            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.PlatoonAdd or HudMode.PlatoonRemove or HudMode.Capture or HudMode.Upgrade or HudMode.Repaint or HudMode.SuperFire
+                    or HudMode.Weather ||
+                (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()) || (Mode == HudMode.Mines && Current.Minelayers.Count == 0))
                 CancelMode();
         }
 
         _selectionPanel.Refresh(Current);
         _commandCard.Refresh(Current);
         _tray.Refresh(Current);
+        RefreshPanels(); // panel tabs, their lists and the research window (GameHud.Panels.cs)
         _rally.Show(Current.Factories.Select(f => f.Id));
         UpdateMode();
+        UpdatePowerOverlay(); // the power networks' reach, the building upgrade window (GameHud.Power.cs)
         Layout();
     }
 
@@ -304,6 +337,8 @@ public partial class GameHud : Control
             if (HudCatalog.IsResearchCenter(unit))
                 s.ResearchCenters.Add(unit);
             ClassifySupport(s, unit);
+            if (unit.Stats.Sapper != null && !unit.IsStructure)
+                s.Minelayers.Add(unit); // GameHud.Mines.cs
         }
 
         PlatoonSelection.Split(World, s.Units.Select(u => u.Id), s.Platoons, s.Joinable);
@@ -320,6 +355,7 @@ public partial class GameHud : Control
         BuildMenuRequested = false;
         if (Mode == HudMode.Place && !ConstructorsAvailable())
             CancelMode();
+        OnPanelSelectionChanged(); // back to "Selektiert" (GameHud.Panels.cs)
     }
 
     private void Layout()
@@ -338,7 +374,7 @@ public partial class GameHud : Control
 
         var panelSize = new Vector2(HudStyle.Pxf(640), HudStyle.Pxf(184));
         var panelX = Mathf.Min((vp.X - panelSize.X) / 2, cardRect.Position.X - gap - panelSize.X);
-        _selectionPanel.Position = new Vector2(Mathf.Max(margin, panelX), vp.Y - margin - panelSize.Y);
+        _selectionPanel.Position = new Vector2(Mathf.Max(margin + PanelTabsWidth, panelX), vp.Y - margin - panelSize.Y); // the tab strip on its left
         _selectionPanel.Size = panelSize;
 
         var trayRight = vp.X - margin;
@@ -368,6 +404,8 @@ public partial class GameHud : Control
             _hint.Size = hintSize;
             _hint.Position = new Vector2(_selectionPanel.Position.X + (panelSize.X - hintSize.X) / 2, _selectionPanel.Position.Y - hintSize.Y - gap);
         }
+
+        LayoutPanels(vp, margin, gap, minimap); // tab strip, lists, research window (GameHud.Panels.cs)
     }
 
     // ------------------------------------------------------------------ commands (called by panels and hotkeys)
@@ -478,29 +516,8 @@ public partial class GameHud : Control
     private readonly Dictionary<int, int> _pendingQueued = new();
     private int PendingQueue(int factoryId) => _pendingQueued.GetValueOrDefault(factoryId);
 
-    public void Research(ResearchTopic topic)
-    {
-        var state = World.Player(Player).Research;
-        if (state.Has(topic.Id) || state.Queue.Contains(topic.Id))
-            return;
-        var missing = topic.Def.Requires.Where(r => !state.Has(r) && !state.Queue.Contains(r)).ToList();
-        if (missing.Count > 0)
-        {
-            Toast(UiText.F("Voraussetzung fehlt: {0}", string.Join(", ", HudCatalog.MissingResearch(World, Player, missing))), HudStyle.Warn);
-            return;
-        }
-
-        World.Issue(new ResearchCommand(Player, topic.Id));
-        PlayClick();
-    }
-
-    public void CancelResearch()
-    {
-        if (World.Player(Player).Research.Queue.Count == 0)
-            return;
-        World.Issue(new CancelResearchCommand(Player));
-        PlayClick();
-    }
+    /// <summary>A research tile's left click: queue it with its missing prerequisites, or pause / resume it (GameHud.Panels.cs).</summary>
+    public void Research(ResearchTopic topic) => ResearchClick(topic.Id);
 
     /// <summary>Starts placing a building (ED/UCS: the selected builders work on it; LC: it assembles itself).</summary>
     public void BeginPlacement(BuildingDesign design)
@@ -522,11 +539,14 @@ public partial class GameHud : Control
         PlayClick();
     }
 
-    private bool ConstructorsAvailable() => Current.Constructors.Count > 0;
+    private bool ConstructorsAvailable() => Current.Constructors.Count > 0 || AddOnMasterSelected(); // add-ons: GameHud.Economy.cs
 
     // ------------------------------------------------------------------ unit designer
 
     public bool DesignerOpen => _designer is { Visible: true };
+
+    /// <summary>A research centre's topics are shown in the tray, or the research window is open (GameHud.Panels.cs).</summary>
+    public bool ResearchShown => (_tray is { } tray && IsInstanceValid(tray) && tray.ShowsResearch) || ResearchTreeOpen;
 
     /// <summary>Opens the Konstruktionszentrum for the selected factory's faction (shipyards start on the water tab).</summary>
     public void OpenDesigner()
@@ -535,6 +555,7 @@ public partial class GameHud : Control
         var faction = factory != null ? HudCatalog.FactionOf(factory.TypeId) : Faction;
         var tab = factory != null && HudCatalog.BuildingType(factory.TypeId) == "WaterBase" ? DesignGroup.Water : DesignGroup.Land;
         CancelMode(silent: true);
+        CloseResearchTree(silent: true); // one window at a time (GameHud.Panels.cs)
         _designer.Visible = true;
         _designer.Open(faction, tab);
         PlayClick();
@@ -578,6 +599,8 @@ public partial class GameHud : Control
             _ghost.End();
         if (Mode == HudMode.Line)
             EndLine();
+        if (Mode == HudMode.Mines)
+            EndMines(); // GameHud.Mines.cs
         Mode = HudMode.None;
         RestoreSuspendedKeys();
         Input.SetDefaultCursorShape();
@@ -590,6 +613,8 @@ public partial class GameHud : Control
             UpdateGhostFromMouse();
         if (Mode == HudMode.Line)
             UpdateLine();
+        if (Mode == HudMode.Mines)
+            UpdateMinePreview(); // GameHud.Mines.cs
     }
 
     private void UpdateGhostFromMouse()
@@ -607,10 +632,13 @@ public partial class GameHud : Control
             return false;
         if (Mode == HudMode.Line && OnLineInput(@event))
             return true;
+        if (Mode == HudMode.Mines && OnMineInput(@event))
+            return true; // GameHud.Mines.cs
 
         switch (@event)
         {
             case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } left:
+                _ctrlClick = left.CtrlPressed; // attack mode: fire at the ground (GameHud.Orders.cs)
                 Confirm(left.Position, left.ShiftPressed);
                 return true;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right, Pressed: false }:
@@ -641,33 +669,46 @@ public partial class GameHud : Control
             case HudMode.Place:
                 if (PickGround(screen) is { } point)
                     _ghost.MoveTo(Mathf.FloorToInt(point.X), Mathf.FloorToInt(point.Z));
-                if (PlaceBuilding() && !keep)
+                if (PlaceBuilding(keep) && !keep)
                     CancelMode();
                 break;
 
             case HudMode.Attack:
-                if (Input.IsKeyPressed(Key.Ctrl) && PickGround(screen) is { } shelled && Current.Armed.Any(u => u.Stats.AreaWeaponRange > Fix.Zero))
+            {
+                // Shift: at the end of the units' order lists (and the mode stays); while recording: recorded.
+                var queue = Selection.QueueFor(keep);
+                if (Selection.UnitAtScreen(screen, enemies: true) is { } enemy)
                 {
-                    // Fire at the ground (the original's AttackOnPoint): only units with area weapons take part.
-                    Selection.IssueOrder(new AttackPointCommand(Player, Current.Armed.Where(u => u.Stats.AreaWeaponRange > Fix.Zero).Select(u => u.Id).ToList(),
-                        Mathf.FloorToInt(shelled.X), Mathf.FloorToInt(shelled.Z), LayerView.ActiveLayer));
-                    MoveMarker.Spawn(View, shelled, new Color(1f, 0.3f, 0.25f));
-                }
-                else if (Selection.UnitAtScreen(screen, enemies: true) is { } enemy)
-                {
-                    Selection.IssueOrder(new AttackCommand(Player, Current.Armed.Select(u => u.Id).ToList(), enemy.Unit.Id));
+                    Selection.IssueOrder(new AttackCommand(Player, Current.Armed.Select(u => u.Id).ToList(), enemy.Unit.Id, queue));
                     MoveMarker.Spawn(View, enemy.GlobalPosition, new Color(1f, 0.3f, 0.25f));
                 }
-                else if (PickGround(screen) is { } ground)
+                else if (PickGround(screen) is { } ground && _ctrlClick)
+                {
+                    FireAtGround(ground, queue); // the original's AttackOnPoint (GameHud.Orders.cs)
+                }
+                else if (PickGround(screen) is { } spot)
                 {
                     // Attack-move: engage enemies met on the way, then continue to the destination.
-                    Selection.IssueOrder(new AttackMoveCommand(Player, Current.Armed.Select(u => u.Id).ToList(), Mathf.FloorToInt(ground.X), Mathf.FloorToInt(ground.Z),
-                        LayerView.ActiveLayer));
-                    MoveMarker.Spawn(View, ground, new Color(1f, 0.45f, 0.3f));
+                    Selection.IssueOrder(new AttackMoveCommand(Player, Current.Armed.Select(u => u.Id).ToList(), Mathf.FloorToInt(spot.X), Mathf.FloorToInt(spot.Z),
+                        LayerView.ActiveLayer, queue));
+                    MoveMarker.Spawn(View, spot, SelectionController.QueueColor(queue) ?? new Color(1f, 0.45f, 0.3f));
                 }
 
                 if (!keep)
                     CancelMode();
+                break;
+            }
+
+            case HudMode.Patrol or HudMode.Escort:
+                ConfirmOrder(screen, keep); // GameHud.Orders.cs
+                break;
+
+            case HudMode.SuperFire or HudMode.Weather:
+                ConfirmSuper(screen, keep); // GameHud.SuperWeapons.cs
+                break;
+
+            case HudMode.Teleport:
+                ConfirmTeleport(screen); // GameHud.Teleport.cs
                 break;
 
             case HudMode.Repair:
@@ -676,6 +717,18 @@ public partial class GameHud : Control
 
             case HudMode.PlatoonAdd or HudMode.PlatoonRemove:
                 ConfirmPlatoon(screen, keep);
+                break;
+
+            case HudMode.Capture:
+                ConfirmCapture(screen, keep); // GameHud.Refit.cs
+                break;
+
+            case HudMode.Upgrade:
+                ConfirmUpgrade(screen, keep);
+                break;
+
+            case HudMode.Repaint:
+                ConfirmRepaint(screen, keep);
                 break;
 
             case HudMode.Rally:
@@ -697,10 +750,16 @@ public partial class GameHud : Control
     }
 
     /// <summary>Issues the BuildCommand for the ghost's site; false (with a toast) when it can't be placed.</summary>
-    private bool PlaceBuilding()
+    /// <summary>
+    /// Places the ghost's building. <paramref name="queue"/> (Shift): the builders take it after their other orders
+    /// (SimWorld.Behaviour; it is placed and paid when they get to it), so several buildings go up one after another.
+    /// </summary>
+    private bool PlaceBuilding(bool queue = false)
     {
         if (_ghost.Design is not { } design || !_ghost.HasPosition)
             return false;
+        if (_ghost.AddOnMaster is { } master)
+            return PlaceAddOn(master, design); // GameHud.Economy.cs
         if (!_ghost.Valid)
         {
             Toast(UiText.L("Bauplatz blockiert"), HudStyle.Bad);
@@ -714,9 +773,11 @@ public partial class GameHud : Control
         }
 
         var builders = Current.Constructors.Where(u => u.Stats.CanBuild).Select(u => u.Id).ToList();
+        var order = builders.Count > 0 ? Selection.QueueFor(queue) : OrderQueue.Now; // a site without builders assembles itself at once
         Selection.IssueOrder(new BuildCommand(Player, builders, design.Blueprint, _ghost.Anchor.X, _ghost.Anchor.Y,
-            LevelLoader.SimHeading(_ghost.MisHeading), _ghost.Footprint.ToList()));
-        MoveMarker.Spawn(View, new Vector3(_ghost.Anchor.X + 0.5f, View.HeightSampler(_ghost.Anchor.X + 0.5f, _ghost.Anchor.Y + 0.5f), _ghost.Anchor.Y + 0.5f), HudStyle.Accent);
+            LevelLoader.SimHeading(_ghost.MisHeading), _ghost.Footprint.ToList(), order));
+        MoveMarker.Spawn(View, new Vector3(_ghost.Anchor.X + 0.5f, View.HeightSampler(_ghost.Anchor.X + 0.5f, _ghost.Anchor.Y + 0.5f), _ghost.Anchor.Y + 0.5f),
+            SelectionController.QueueColor(order) ?? HudStyle.Accent);
         PlayClick();
         return true;
     }
@@ -731,18 +792,33 @@ public partial class GameHud : Control
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (!RunFlags.IgnoreInput && World != null && @event is InputEventKey { Pressed: false } released && HandleOrderKeyRelease(released))
+        {
+            GetViewport().SetInputAsHandled(); // the end of a quick recording (GameHud.Orders.cs)
+            return;
+        }
+
         if (RunFlags.IgnoreInput || World == null || @event is not InputEventKey { Pressed: true, Echo: false } key)
             return;
 
         // Rebindable keys (Controls.KeyActions); Esc is fixed.
         var escape = key.PhysicalKeycode == Key.Escape && !key.CtrlPressed && !key.AltPressed;
         var handled = true;
-        if (escape && Mode != HudMode.None)
+        if (escape && BuildingDialogOpen)
+            CloseBuildingDialog(); // GameHud.Power.cs
+        else if (escape && Mode != HudMode.None)
             CancelMode();
         else if (escape && BuildMenuRequested)
             BuildMenuRequested = false;
-        else if (escape && PlatoonsTabRequested)
-            PlatoonsTabRequested = false;
+
+        else if (HandlePanelKey(key))
+        {
+            // the research window and the panel tabs (GameHud.Panels.cs)
+        }
+        else if (HandlePowerKey(key))
+        {
+            // the power networks' reach (GameHud.Power.cs)
+        }
         else if (Current.Mobile.Count > 0 && InputBindings.Is(KeyActions.Stop, key))
             Stop();
         else if (Current.Armed.Count > 0 && InputBindings.Is(KeyActions.Attack, key))
@@ -753,6 +829,10 @@ public partial class GameHud : Control
             ToggleBuildMenu();
         else if (Current.Factories.Count > 0 && InputBindings.Is(KeyActions.Rally, key))
             BeginRally();
+        else if (HandleOrderKey(key))
+        {
+            // hold position, patrol, escort, retreat, the state buttons and the order lists (GameHud.Orders.cs)
+        }
         else if (HandleSupportKey(key))
         {
             // repair / supply commands (GameHud.Support.cs)
@@ -760,6 +840,10 @@ public partial class GameHud : Control
         else if (HandlePlatoonKey(key))
         {
             // platoon commands (GameHud.Platoons.cs)
+        }
+        else if (HandleMineKey(key))
+        {
+            // minelayers (GameHud.Mines.cs)
         }
         else if (InputBindings.Is(KeyActions.Wall, key) && WallBlueprintFor(Current) != null)
             BeginWall();
@@ -793,8 +877,14 @@ public partial class GameHud : Control
                 case CommandRejected rejected when rejected.Player == Player:
                     Toast(RejectionText(rejected.Reason), HudStyle.Bad);
                     break;
+                case ConstructionCancelled cancelled when cancelled.Owner == Player && cancelled.Refund > 0:
+                    FloatingText.Spawn(_worldRoot, View.ToWorld(cancelled.At, 2.2f), $"+{cancelled.Refund}", HudStyle.Credits);
+                    break;
                 case UnitRepaired or UnitResupplied:
                     ShowSupportEvent(e); // GameHud.Support.cs
+                    break;
+                case UnitCaptured or UnitUpgraded or WeaponChangeStarted:
+                    ShowRefitEvent(e); // GameHud.Refit.cs
                     break;
                 case ConstructionCompleted done when World.Find(done.StructureId) is { } building && building.Owner == Player &&
                                                      building.Stats.Works is not (WorksKind.Wall or WorksKind.Bridge): // no toast per wall segment
@@ -830,6 +920,8 @@ public partial class GameHud : Control
         "not a wall" or "no bridge builder" or "no tunnel builder" or "no builder" => UiText.L("Keine Baueinheit dafür ausgewählt"),
         "no terrain" => UiText.L("Hier ist kein passendes Gelände"),
         "unit limit reached" => UiText.L("Einheitenlimit erreicht"),
+        "no room for add-ons" => UiText.L("Kein Platz für weitere Anbauten"),
+        "add-on must touch its building" => UiText.L("Der Anbau muss an das Gebäude oder einen seiner Anbauten grenzen"),
         "hard rock" => UiText.L("Harter Fels: Hier kann nicht gegraben werden"),
         "tunnel not connected" => UiText.L("Der Tunnel muss an einen bestehenden Tunnel anschließen"),
         "tunnel not reachable" => UiText.L("Tunnel nicht erreichbar"),
@@ -847,7 +939,7 @@ public partial class GameHud : Control
         "no other world" => UiText.L("Keine zweite Welt in diesem Spiel"),
         "space port store empty" => UiText.L("Im Lager des Raumhafens sind keine Credits"),
         "transporter empty" => UiText.L("Der Transporter ist leer"),
-        _ => reason,
+        _ => SuperRejectionText(reason) ?? reason, // super weapons and weather (GameHud.SuperWeapons.cs)
     };
 
     public void Toast(string text, Color color) => _toasts.Show(text, color);
@@ -960,6 +1052,9 @@ public partial class GameHud : Control
                 break;
             case "combat":
                 StartCombatDemo();
+                break;
+            case "research-tree" or "panels-buildings" or "panels-units" or "panels-build":
+                StartPanelsDemo(demo); // GameHud.Panels.cs
                 break;
             case "repair" or "supply":
                 StartSupportDemo(demo);

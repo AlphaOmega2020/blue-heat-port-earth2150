@@ -60,19 +60,27 @@ public sealed partial class SimWorld
     private int SpatialRow(int cellY) => System.Math.Clamp(cellY >> SpatialBucketShift, 0, _spatialHeight - 1);
     private int SpatialBucket(int layer, int column, int row) => (layer * _spatialHeight + row) * _spatialWidth + column;
 
-    /// <summary>Nearest hostile unit within <paramref name="radius"/> that the unit's side can see (fog of war).</summary>
-    private Unit? NearestEnemy(Unit unit, Fix radius, EnemyFilter filter = EnemyFilter.None)
+    /// <summary>
+    /// Nearest hostile unit within <paramref name="radius"/> that the unit's side can see (fog of war); with
+    /// <paramref name="engageable"/> only one a weapon can fire at from where the unit stands (<see cref="CanEngage"/>:
+    /// in range, the line of fire clear). That test is pure and runs last, only for a unit that would be the nearest so far,
+    /// so both searches still return the same unit.
+    /// </summary>
+    private Unit? NearestEnemy(Unit unit, Fix radius, EnemyFilter filter = EnemyFilter.None, bool engageable = false)
     {
         if (!_spatialValid || (uint)unit.Layer > 1)
-            return NearestEnemyScan(unit, radius, filter);
+            return NearestEnemyScan(unit, radius, filter, engageable);
 
         var canTargetAir = CanTargetAir(unit);
         Unit? best = null;
         var bestDistance = Fix.MaxValue;
         var radiusSquared = radius * radius;
+        // Buildings are aimed at their hit-target markers, up to BuildingAimReach from their position.
+        var reach = engageable ? radius + BuildingAimReach : radius;
+        var reachSquared = reach * reach;
         var position = unit.Position;
-        int c0 = SpatialColumn((position.X - radius).FloorToInt()), c1 = SpatialColumn((position.X + radius).FloorToInt());
-        int r0 = SpatialRow((position.Y - radius).FloorToInt()), r1 = SpatialRow((position.Y + radius).FloorToInt());
+        int c0 = SpatialColumn((position.X - reach).FloorToInt()), c1 = SpatialColumn((position.X + reach).FloorToInt());
+        int r0 = SpatialRow((position.Y - reach).FloorToInt()), r1 = SpatialRow((position.Y + reach).FloorToInt());
         for (var row = r0; row <= r1; row++)
         {
             for (var column = c0; column <= c1; column++)
@@ -82,8 +90,8 @@ public sealed partial class SimWorld
                     if (!IsEnemyCandidate(unit, other, canTargetAir, filter))
                         continue;
                     var distance = (other.Position - position).LengthSquared;
-                    if ((distance < bestDistance || (distance == bestDistance && other.Id < best!.Id)) && distance <= radiusSquared &&
-                        IsVisibleTo(unit.Owner, other))
+                    if ((distance < bestDistance || (distance == bestDistance && other.Id < best!.Id)) && distance <= (other.IsStructure ? reachSquared : radiusSquared) &&
+                        IsVisibleTo(unit.Owner, other) && (!engageable || CanEngage(unit, other)))
                     {
                         best = other;
                         bestDistance = distance;
@@ -92,24 +100,26 @@ public sealed partial class SimWorld
             }
         }
 
-        if (VerifySpatialSearches && NearestEnemyScan(unit, radius, filter) is var reference && reference != best)
+        if (VerifySpatialSearches && NearestEnemyScan(unit, radius, filter, engageable) is var reference && reference != best)
             throw new InvalidOperationException($"Spatial search mismatch for unit {unit.Id} at tick {Tick}: {best?.Id} instead of {reference?.Id}");
         return best;
     }
 
     /// <summary>The reference search: every unit in id order, the first nearest wins.</summary>
-    private Unit? NearestEnemyScan(Unit unit, Fix radius, EnemyFilter filter = EnemyFilter.None)
+    private Unit? NearestEnemyScan(Unit unit, Fix radius, EnemyFilter filter = EnemyFilter.None, bool engageable = false)
     {
         var canTargetAir = CanTargetAir(unit);
         Unit? best = null;
         var bestDistance = Fix.MaxValue;
         var radiusSquared = radius * radius;
+        var reach = engageable ? radius + BuildingAimReach : radius;
+        var reachSquared = reach * reach;
         foreach (var other in _units)
         {
             if (!IsEnemyCandidate(unit, other, canTargetAir, filter))
                 continue;
             var distance = (other.Position - unit.Position).LengthSquared;
-            if (distance < bestDistance && distance <= radiusSquared && IsVisibleTo(unit.Owner, other))
+            if (distance < bestDistance && distance <= (other.IsStructure ? reachSquared : radiusSquared) && IsVisibleTo(unit.Owner, other) && (!engageable || CanEngage(unit, other)))
             {
                 best = other;
                 bestDistance = distance;
@@ -118,6 +128,9 @@ public sealed partial class SimWorld
 
         return best;
     }
+
+    /// <summary>How far from its position a building's hit-target marker lies at most (LC's main base: 2.3 cells).</summary>
+    private static readonly Fix BuildingAimReach = Fix.FromRatio(5, 2);
 
     private static bool CanTargetAir(Unit unit)
     {

@@ -21,7 +21,8 @@ namespace Earth2150.AI.Debug;
 ///     [--report-every=60 (seconds)] [--ai-log] [--map-png=DIR (top-down snapshots at each report)]
 ///     [--catalog-debug (building roles/research and weapon conversions per faction)]
 ///     [--skirmish=SPEC (slot setup as in Main, e.g. "_Skirmish8;money=20000;p0=normal/ED/0/0;p1=normal/UCS/1/0;p2=open;p3=open";
-///      every active slot, human or computer, gets an AI; used by tools/balance/Run-AiSeries.ps1)]
+///      every active slot, human or computer, gets an AI; used by tools/balance/Run-AiSeries.ps1; with type=... the game
+///      type's script runs as in Main and decides the end: "GAMETYPE ... RESULT" lists who won and who was defeated)]
 ///     [--legacy-rules (the rules conversion before the combat-model review, for before/after comparisons)]
 ///     [--battery=charge|magazine (energy weapon ammunition model, see RulesAdapter.EnergyAmmoModel)]
 ///     [--cooling=TICKS] [--shield-regen=POINTS] [--shield-damage=PERCENT] (combat experiments, see SimWorld.CombatTuning)
@@ -126,6 +127,8 @@ public partial class AiSkirmishDebug : Node3D
             ShieldDamagePercent = Tuning("shield-damage", _world.Combat.ShieldDamagePercent),
             // --ammo-fallback=1: the old timed magazine refill instead of supply only (SimWorld.Support).
             AmmoFallback = Tuning("ammo-fallback", _world.Combat.AmmoFallback ? 1 : 0) != 0,
+            // --legacy-behaviour=1: idle units as before the unit scripts (SimWorld.Behaviour), for comparisons.
+            LegacyIdleEngage = Tuning("legacy-behaviour", _world.Combat.LegacyIdleEngage ? 1 : 0) != 0,
         };
         _visual = _args.ContainsKey("visual");
         _endTick = (int)(double.Parse(_args.GetValueOrDefault("ai-minutes", "20"), System.Globalization.CultureInfo.InvariantCulture) * 60 * SimWorld.TicksPerSecond);
@@ -138,7 +141,26 @@ public partial class AiSkirmishDebug : Node3D
         var players = _world.Units.Select(u => u.Owner).Where(o => o != SimWorld.NeutralOwner).Distinct().Order().ToList();
         if (_skirmish != null)
             players = players.Where(p => _skirmish.Slot(p)?.IsActive == true).ToList();
-        if (level.Id.StartsWith('!'))
+        if (_skirmish?.GameType != null)
+        {
+            // The setup's game type, as World.MissionBridge runs it: the level's units may be gone (RemoveUnits), the
+            // script's first state gives each player its default unit, so the players come from the setup and one step
+            // runs before the AIs look at the world.
+            var active = _skirmish.ActiveSlots.ToList();
+            _mission = MissionRuntime.Create(_world, GameAssets.RequireFiles(), level.Mission, level.Id, new MissionContext
+            {
+                Rules = GameAssets.Rules, LocalPlayer = _skirmish.LocalPlayer, GameType = _skirmish.GameType, GameTypeOptions = _skirmish.GameOptions,
+                Players = active.Select(s => s.Player).ToList(), PlayerRaces = active.ToDictionary(s => s.Player, s => (int)s.Faction),
+                Log = message => GD.Print($"  [game type] {message}"),
+            });
+            if (!_mission.IsGameType)
+                GD.PushError($"Game type {_skirmish.GameType} not found");
+            _world.Step();
+            _mission.Tick();
+            players = active.Select(s => s.Player).ToList();
+            GD.Print($"Game type {_skirmish.GameType}: options [{string.Join(",", _mission.GameType?.Normalize(_skirmish.GameOptions) ?? [])}], players {string.Join(",", players)}");
+        }
+        else if (level.Id.StartsWith('!'))
         {
             var local = MissionBridge.CampaignLocalPlayer(level.Id) ?? level.LocalPlayer;
             _mission = MissionRuntime.Create(_world, GameAssets.RequireFiles(), level.Mission, level.Id, new MissionContext
@@ -167,14 +189,14 @@ public partial class AiSkirmishDebug : Node3D
             var ai = host.Brain;
             // Skirmish levels: the original's computer-player script of the level, as in Main (--no-ai-scripts: without,
             // for before/after comparisons).
-            if (_mission == null && !_args.ContainsKey("no-ai-scripts") && !host.StartSkirmishScript())
+            if (_mission is not { IsGameType: false } && !_args.ContainsKey("no-ai-scripts") && !host.StartSkirmishScript())
                 GD.PushWarning($"AI P{player}: no computer-player script {AiProfile.SkirmishScript(difficulty)} in the archives");
             if (_args.ContainsKey("ai-log"))
                 ai.Log = message => GD.Print($"  [ai] {message}");
             ai.ProfilePhases = _args.ContainsKey("ai-profile");
             ai.NavalPlay = !_args.ContainsKey("no-navy"); // before/after comparisons of the naval part
             ai.ProportionalDefence = !_args.ContainsKey("old-defence"); // before/after comparisons of the defence rules
-            ai.UsePlatoons = !_args.ContainsKey("no-ai-platoons"); // before/after comparisons of the platoons (stage 5)
+            ai.UsePlatoons = !_args.ContainsKey("no-ai-platoons"); // before/after comparisons of the platoons (issue #10)
             _ais.Add(ai);
             _stats[player] = new PlayerStats();
             var catalog = ai.Catalog;
@@ -279,6 +301,9 @@ public partial class AiSkirmishDebug : Node3D
         var combat = new CombatPresenter { Name = "Combat" };
         AddChild(combat);
         combat.Attach(view);
+        var super = new SuperWeaponPresenter { Name = "SuperWeapons", LocalPlayer = -2 };
+        AddChild(super);
+        super.Attach(view); // super weapons (SimWorld.SuperWeapons)
         foreach (var host in _hosts)
             host.Attach(view);
 
@@ -360,7 +385,7 @@ public partial class AiSkirmishDebug : Node3D
                 _nextReport += _reportTicks;
             }
 
-            if (_world.Tick >= _endTick || (_mission == null && AliveTeams() <= 1))
+            if (_world.Tick >= _endTick || (_mission == null && AliveTeams() <= 1) || GameTypeDecided())
             {
                 Finish();
                 return;
@@ -395,6 +420,10 @@ public partial class AiSkirmishDebug : Node3D
 
     /// <summary>Teams with a player that is not eliminated.</summary>
     private int AliveTeams() => _stats.Where(s => s.Value.EliminatedTick < 0).Select(s => TeamOf(s.Key)).Distinct().Count();
+
+    /// <summary>A game type decided the game: someone won (allies together), or everybody is out (a time limit).</summary>
+    private bool GameTypeDecided() =>
+        _mission is { IsGameType: true } && (_world.Winners.Count > 0 || _ais.All(a => _world.Player(a.Player).Defeated));
 
     /// <summary>Who is shooting at whom before the step, to credit kills (the simulation does not record the killer).</summary>
     private void RecordAttackers()
@@ -570,6 +599,10 @@ public partial class AiSkirmishDebug : Node3D
                 return $"P{a.Player}/{a.Catalog.Faction}/{a.Difficulty}/team{_skirmish?.Slot(a.Player)?.Team ?? 0}:" +
                        $"{(_stats[a.Player].EliminatedTick >= 0 ? "out" : "alive")}:value{own.Sum(u => u.Stats.Cost)}";
             })));
+        if (_mission is { IsGameType: true, GameType: { } type })
+            GD.Print($"GAMETYPE {type.Name} RESULT t={_world.Tick / SimWorld.TicksPerSecond} winners={string.Join(",", _world.Winners)} " +
+                     $"defeated={string.Join(",", _ais.Where(a => _world.Player(a.Player).Defeated).Select(a => a.Player))} " +
+                     $"decided={GameTypeDecided()} money={string.Join(",", _ais.Select(a => $"P{a.Player}:{_world.Player(a.Player).Money}"))}");
         // One line per game for series runs: per player faction, elimination time (or the army/building value left), kills, losses, income.
         GD.Print($"RESULT level={_level.Id} seed={_args.GetValueOrDefault("seed", "2150")} t={_world.Tick / SimWorld.TicksPerSecond} " + string.Join(" ", _ais.Select(ai =>
         {

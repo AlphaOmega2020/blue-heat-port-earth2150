@@ -20,6 +20,8 @@ public enum AiBuildingKind
     SupplyCenter,
     /// <summary>Shipyard (naval part, AiPlayer.Naval.cs; <see cref="FactionCatalog.Shipyard"/>, not in the generic lists).</summary>
     Shipyard,
+    /// <summary>Energy transmitter (power networks, AiPlayer.Power.cs; <see cref="FactionCatalog.Transmitter"/>, not in the generic lists).</summary>
+    Transmitter,
 }
 
 /// <summary>A building the AI may place: blueprint as used in <c>BuildCommand</c> plus its simulation stats.</summary>
@@ -27,6 +29,14 @@ public sealed record AiBuildingOption(string Name, string Blueprint, UnitStats S
 {
     public int Cost => Stats.Cost;
     public int PowerProduced => Stats.Structure?.PowerProduced ?? 0;
+    /// <summary>
+    /// Power the building gives with all its add-ons (LC solar power plant: 10 solar cells, UCS nuclear plant: 4 reactors;
+    /// Simulation.SimWorld.AddOns), and what it costs with them.
+    /// </summary>
+    public int FullPower => PowerProduced + (AddOnStats is { Structure: { } a } ? a.PowerProduced * (Stats.Structure?.MaxAddOns ?? 0) : 0);
+    public int FullCost => Cost + (AddOnStats?.Cost ?? 0) * (Stats.Structure?.MaxAddOns ?? 0);
+    /// <summary>Stats of the add-on the building takes, or null.</summary>
+    public UnitStats? AddOnStats => Stats.Structure?.AddOn is { } addOn ? RulesAdapter.ForBlueprint(RulesAdapter.BuildingBlueprint(addOn, [])) : null;
     public int PowerNeeded => Stats.Structure?.PowerNeeded ?? 0;
 }
 
@@ -61,6 +71,8 @@ public sealed class FactionCatalog
     public AiBuildingOption? Shipyard { get; init; }
     /// <summary>Armed ship designs (built only at shipyards), cheapest first.</summary>
     public IReadOnlyList<AiUnitDesign> Naval { get; init; } = [];
+    /// <summary>Energy transmitter that carries a power network on (UCS UCSBET), or null (ED and LC have none). AiPlayer.Power.</summary>
+    public AiBuildingOption? Transmitter { get; init; }
 
     /// <summary>Absolute footprint cells of a building blueprint at (x, y) with a MIS heading.</summary>
     public required Func<string, int, int, int, IReadOnlyList<(int X, int Y)>> Footprint { get; init; }
@@ -76,8 +88,9 @@ public sealed class FactionCatalog
     private static readonly Dictionary<ParFaction, FactionCatalog> Cache = new();
 
     /// <summary>
-    /// Building types the AI never places: supply/radar have no simulation effect yet, others are special-purpose
-    /// (tunnels, landing zones, space stations, walls, ship yards, SDI).
+    /// Building types the AI never places: special-purpose ones (tunnels, landing zones, space stations, walls, ship
+    /// yards, SDI, teleporters) and the radar and shadow tower (their equipment works, SimWorld.Stealth, but nothing shows
+    /// the original's computer players building them; its feature bits cover screamer and shadow units only).
     /// </summary>
     private static readonly HashSet<string> IgnoredBuildingTypes =
     [
@@ -110,12 +123,15 @@ public sealed class FactionCatalog
         bool Buildable(ParEntity e) => e.RequiredResearch.All(ResearchReachable);
 
         var buildings = new List<AiBuildingOption>();
-        AiBuildingOption? shipyard = null;
+        AiBuildingOption? shipyard = null, transmitter = null;
         foreach (var entity in rules.OfCategory(ParCategory.Building, faction))
         {
             if (entity.Model is not EarthTool.PAR.Models.Building model || (entity.Cost ?? 0) <= 0 || !Buildable(entity))
                 continue;
             var type = model.BuildingType.ToString();
+            if (type == "EnergyTransmitter" && transmitter == null && RulesAdapter.BuildingBlueprint(entity.Name, []) is var link &&
+                RulesAdapter.ForBlueprint(link) is { Structure.Transmitter: true } linkStats && linkStats.RequiredResearch.All(ResearchReachable))
+                transmitter = new AiBuildingOption(entity.Name, link, linkStats, AiBuildingKind.Transmitter, type);
             if (type == "WaterBase" && shipyard == null && RulesAdapter.BuildingBlueprint(entity.Name, []) is var yard &&
                 RulesAdapter.ForBlueprint(yard) is { Structure.Shipyard: true } yardStats && yardStats.RequiredResearch.All(ResearchReachable))
                 shipyard = new AiBuildingOption(entity.Name, yard, yardStats, AiBuildingKind.Shipyard, type);
@@ -132,6 +148,8 @@ public sealed class FactionCatalog
                 StructureRole.MiningRefinery => AiBuildingKind.MiningRefinery,
                 StructureRole.Factory when type != "WaterBase" => AiBuildingKind.Factory,
                 StructureRole.ResearchCenter => AiBuildingKind.ResearchCenter,
+                StructureRole.PowerPlant => AiBuildingKind.Power,
+                _ when structure.IsAddOn => null, // solar cells and reactors come with their plant (AiPlayer.AddPowerAddOn)
                 _ when structure.PowerProduced > 0 => AiBuildingKind.Power,
                 _ when stats.Weapons.Any(w => w.Damage > 1) => AiBuildingKind.Tower,
                 _ => null,
@@ -209,6 +227,7 @@ public sealed class FactionCatalog
             Builder = builder,
             Harvesters = harvesters,
             Shipyard = shipyard,
+            Transmitter = transmitter,
             Naval = naval.OrderBy(c => c.Cost).ThenBy(c => c.Blueprint, StringComparer.Ordinal).ToList(),
             Footprint = (blueprint, x, y, heading) => LevelLoader.FootprintCells(blueprint, x, y, heading),
             SimHeading = LevelLoader.SimHeading,
@@ -244,6 +263,8 @@ public sealed class FactionCatalog
         double total = 0;
         foreach (var w in stats.Weapons)
         {
+            if (w.NoUnitTargets)
+                continue; // anti-missile weapons and silos' missiles never fire at units (Simulation.SimWorld.SuperWeapons)
             var effect = w.Effect switch
             {
                 WeaponEffect.Heat => 2.0,

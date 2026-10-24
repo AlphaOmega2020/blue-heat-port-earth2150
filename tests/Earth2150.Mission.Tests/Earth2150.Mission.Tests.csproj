@@ -22,6 +22,8 @@
     <Compile Include="../../game/src/AI/AiPlatoons.cs" Link="Linked/AiPlatoons.cs" />
     <!-- The computer players' platoon roster (AiPlatoonRosterTests): Godot-free too. -->
     <Compile Include="../../game/src/AI/AiPlatoonRoster.cs" Link="Linked/AiPlatoonRoster.cs" />
+    <!-- The computer players' refitting decisions (AiRefitTests): engine-free. -->
+    <Compile Include="../../game/src/AI/AiRefit.cs" Link="Linked/AiRefit.cs" />
     <!-- The skirmish setup text that saves, replays and the network start message carry (AiScriptTests). -->
     <Compile Include="../../game/src/Menu/SkirmishSettings.cs" Link="Linked/SkirmishSettings.cs" />
   </ItemGroup>

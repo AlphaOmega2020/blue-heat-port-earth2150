@@ -1,3 +1,4 @@
+using Earth2150.Core;
 using Earth2150.Formats.Lnd;
 using Earth2150.Rendering;
 using Earth2150.Simulation;
@@ -10,15 +11,19 @@ namespace Earth2150.UI;
 /// <summary>
 /// Building placement preview: a translucent ghost of the building snapped to the cell under the cursor, tinted green
 /// or red, plus its footprint cells as a ground overlay (blocked cells red). Headings are MIS headings in 90° steps
-/// (0 north, 64 east, 128 south, 192 west).
+/// (0 north, 64 east, 128 south, 192 west). Mines and LC mining refineries also show their catchment (port: the
+/// original had none): the 7 × 7 cells they take ore from (World.MineCatchment) outlined in gold, the cells with ore the
+/// player knows of tinted by their amount, and a label with what that ore is worth.
 /// </summary>
 public partial class PlacementGhost : Node3D
 {
     private static readonly Color ValidColor = new(0.35f, 1f, 0.5f);
     private static readonly Color BlockedColor = new(1f, 0.3f, 0.25f);
+    private static readonly Color OreColor = new(1f, 0.8f, 0.32f);
 
     private Node3D? _model;
     private MeshInstance3D _overlay = null!;
+    private Label3D _label = null!;
     private StandardMaterial3D _tint = null!;
     private StandardMaterial3D _overlayMaterial = null!;
     private (int X, int Y, int Heading) _shown = (int.MinValue, 0, 0);
@@ -26,8 +31,25 @@ public partial class PlacementGhost : Node3D
     public SimWorld World { get; init; } = null!;
     public TerrainGrid Terrain { get; init; } = null!;
     public Func<float, float, float> Height { get; init; } = null!;
+    /// <summary>Ore the player knows of on a cell (World.OreDeposits.ShownOre); none without it.</summary>
+    public Func<int, int, int>? KnownOre { get; init; }
+
+    /// <summary>Whether the ghost's building takes ore from around it (a mine or an LC mining refinery).</summary>
+    public bool ShowsCatchment => Design != null && MineCatchment.Applies(Design.Stats.Structure);
+    /// <summary>Cells of the shown catchment (0 for other buildings).</summary>
+    public int CatchmentCells { get; private set; }
+    /// <summary>Known ore within the catchment, and the credits it would make.</summary>
+    public int CatchmentOre { get; private set; } = -1;
+    public int CatchmentCredits { get; private set; }
+    /// <summary>The label's text over the ghost ("" without a catchment).</summary>
+    public string CatchmentText => _label.Visible ? _label.Text : "";
 
     public BuildingDesign? Design { get; private set; }
+    /// <summary>
+    /// Placing an add-on (solar cell, reactor, ...) of this building: the site must also touch it or one of its add-ons
+    /// (Simulation.SimWorld.AddOnSiteProblem). Null: an ordinary building.
+    /// </summary>
+    public Simulation.Units.Unit? AddOnMaster { get; set; }
     public int MisHeading { get; private set; } = 128;
     public (int X, int Y) Anchor { get; private set; }
     public List<(int X, int Y)> Footprint { get; private set; } = [];
@@ -54,6 +76,23 @@ public partial class PlacementGhost : Node3D
         };
         _overlay = new MeshInstance3D { Name = "Footprint", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         AddChild(_overlay);
+        // The catchment's ore, like the floating credit texts but smaller and steady (fixed size, ~16 px at 1080p).
+        _label = new Label3D
+        {
+            Name = "CatchmentLabel",
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            FixedSize = true,
+            NoDepthTest = true,
+            PixelSize = 0.0007f,
+            FontSize = 30,
+            OutlineSize = 10,
+            OutlineModulate = new Color(0, 0, 0, 0.8f),
+            Font = HudStyle.Bold,
+            RenderPriority = 10,
+            OutlineRenderPriority = 9,
+            Visible = false,
+        };
+        AddChild(_label);
         Visible = false;
     }
 
@@ -79,6 +118,9 @@ public partial class PlacementGhost : Node3D
 
         HasPosition = false;
         _shown = (int.MinValue, 0, 0);
+        CatchmentOre = -1;
+        CatchmentCells = 0;
+        _label.Visible = false;
         Visible = true;
     }
 
@@ -87,10 +129,14 @@ public partial class PlacementGhost : Node3D
         _model?.QueueFree();
         _model = null;
         Design = null;
+        AddOnMaster = null;
         Visible = false;
         HasPosition = false;
         Footprint = [];
         _overlay.Mesh = null;
+        _label.Visible = false;
+        CatchmentOre = -1;
+        CatchmentCells = 0;
     }
 
     /// <summary>Rotates by 90° steps (positive = clockwise seen from above).</summary>
@@ -140,14 +186,21 @@ public partial class PlacementGhost : Node3D
     }
 
     private bool SiteFits(int x, int y, int misHeading) =>
-        Design != null && World.SiteProblem(Design.Stats, LevelLoader.FootprintCells(Design.Blueprint, x, y, misHeading), LevelLoader.SimHeading(misHeading), (x, y)) == null;
+        Design != null && Problem(LevelLoader.FootprintCells(Design.Blueprint, x, y, misHeading), misHeading, (x, y)) == null;
 
-    /// <summary>Validity changes as units/buildings move, so it is re-checked every frame.</summary>
+    /// <summary>The simulation's rule for the site: a building's, or an add-on's (next to its building).</summary>
+    private string? Problem(IReadOnlyList<(int X, int Y)> footprint, int misHeading, (int X, int Y) anchor) =>
+        Design == null ? "not a building"
+        : AddOnMaster is { } master ? World.AddOnSiteProblem(master, Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor)
+        : World.SiteProblem(Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor);
+
+    /// <summary>Validity changes as units/buildings move, so it is re-checked every frame (the catchment's ore too).</summary>
     private void UpdateValidity(bool rebuild = false)
     {
         // The simulation's own rule (shipyards stand on the shore line with the dock towards the water, see SimWorld.Naval).
-        var valid = Design != null && World.SiteProblem(Design.Stats, Footprint, LevelLoader.SimHeading(MisHeading), Anchor) == null;
-        if (valid != Valid || rebuild)
+        var valid = Design != null && Problem(Footprint, MisHeading, Anchor) == null;
+        var ore = UpdateCatchment();
+        if (valid != Valid || rebuild || ore)
         {
             Valid = valid;
             _tint.AlbedoColor = (valid ? ValidColor : BlockedColor) with { A = 0.2f };
@@ -155,11 +208,37 @@ public partial class PlacementGhost : Node3D
         }
     }
 
+    /// <summary>The catchment's known ore and its label; returns whether the ore changed (the overlay shows it per cell).</summary>
+    private bool UpdateCatchment()
+    {
+        if (!ShowsCatchment || !HasPosition)
+        {
+            _label.Visible = false;
+            CatchmentCells = 0;
+            return false;
+        }
+
+        var (x, y) = Anchor;
+        var ore = MineCatchment.Ore(KnownOre ?? ((_, _) => 0), x, y, Terrain.CellsX, Terrain.CellsY);
+        _label.Position = new Vector3(x + 0.5f, Height(x + 0.5f, y + 0.5f) + 3.2f, y + 0.5f);
+        _label.Visible = true;
+        CatchmentCells = MineCatchment.CellCount(x, y, Terrain.CellsX, Terrain.CellsY);
+        if (ore == CatchmentOre)
+            return false;
+        CatchmentOre = ore;
+        CatchmentCredits = MineCatchment.Credits(Design!.Stats.Structure!.Role, ore);
+        _label.Text = ore > 0 ? UiText.F("Rohstoffe in Reichweite: {0} CR", HudStyle.Number(CatchmentCredits)) : UiText.L("Keine Rohstoffe in Reichweite");
+        _label.Modulate = ore > 0 ? OreColor : new Color(0.85f, 0.85f, 0.85f);
+        return true;
+    }
+
     private void RebuildOverlay()
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         const float inset = 0.05f, lift = 0.06f;
+        if (ShowsCatchment && HasPosition)
+            AddCatchment(st, lift);
         foreach (var (x, y) in Footprint)
         {
             var passable = Design?.Stats.Structure?.Shipyard == true ? World.ShipyardCellFree(x, y) : World.Nav.IsPassable(x, y);
@@ -205,6 +284,56 @@ public partial class PlacementGhost : Node3D
 
         st.SetMaterial(_overlayMaterial);
         _overlay.Mesh = Footprint.Count > 0 ? st.Commit() : null;
+    }
+
+    /// <summary>
+    /// The catchment under the footprint: cells with known ore tinted gold by their amount (faintly where there is none),
+    /// and a thin gold line around the square, kept subtle next to the footprint's own colours.
+    /// </summary>
+    private void AddCatchment(SurfaceTool st, float lift)
+    {
+        var (ax, ay) = Anchor;
+        var footprint = Footprint.ToHashSet();
+        var cells = MineCatchment.Cells(ax, ay, Terrain.CellsX, Terrain.CellsY).ToList();
+        var area = cells.ToHashSet();
+        Vector3 V(float cx, float cy, float above) => new(cx, CornerHeight(cx, cy) + lift + above, cy);
+        foreach (var (x, y) in cells)
+        {
+            if (footprint.Contains((x, y)))
+                continue;
+            var ore = KnownOre?.Invoke(x, y) ?? 0;
+            var color = OreColor with { A = ore > 0 ? 0.12f + 0.3f * Mathf.Min(ore / 255f, 1f) : 0.035f };
+            Vector3 a = V(x, y, -0.01f), b = V(x + 1, y, -0.01f), c = V(x + 1, y + 1, -0.01f), d = V(x, y + 1, -0.01f);
+            foreach (var v in new[] { a, b, c, a, c, d })
+            {
+                st.SetColor(color);
+                st.AddVertex(v);
+            }
+        }
+
+        var edge = OreColor with { A = 0.75f };
+        const float w = 0.05f;
+        void Line(Vector2 p, Vector2 q, Vector2 inward)
+        {
+            var quad = new[] { V(p.X, p.Y, 0f), V(q.X, q.Y, 0f), V(q.X + inward.X * w, q.Y + inward.Y * w, 0f), V(p.X, p.Y, 0f), V(q.X + inward.X * w, q.Y + inward.Y * w, 0f), V(p.X + inward.X * w, p.Y + inward.Y * w, 0f) };
+            foreach (var v in quad)
+            {
+                st.SetColor(edge);
+                st.AddVertex(v);
+            }
+        }
+
+        foreach (var (x, y) in cells)
+        {
+            if (!area.Contains((x, y - 1)))
+                Line(new Vector2(x, y), new Vector2(x + 1, y), Vector2.Down);
+            if (!area.Contains((x, y + 1)))
+                Line(new Vector2(x, y + 1), new Vector2(x + 1, y + 1), Vector2.Up);
+            if (!area.Contains((x - 1, y)))
+                Line(new Vector2(x, y), new Vector2(x, y + 1), Vector2.Right);
+            if (!area.Contains((x + 1, y)))
+                Line(new Vector2(x + 1, y), new Vector2(x + 1, y + 1), Vector2.Left);
+        }
     }
 
     private float CornerHeight(float x, float y)

@@ -84,6 +84,14 @@ msgid "Energie knapp: {0} / {1}"
 msgstr ""
 
 #: game/src/Audio/VoicePresenter.cs
+msgid "Artefakt entdeckt: {0}"
+msgstr ""
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Artefakt aufgenommen: {0}"
+msgstr ""
+
+#: game/src/Audio/VoicePresenter.cs
 msgid "Feindliche Hauptbasis entdeckt"
 msgstr ""
 
@@ -133,7 +141,7 @@ msgstr ""
 msgid "Transporter gelandet ({0}): {1}"
 msgstr ""
 
-#: game/src/Campaign/CampaignWorlds.cs game/src/Campaign/TransporterPresenter.cs game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Campaign/WorldSwitchBar.cs game/src/World/MissionBridge.cs
+#: game/src/Campaign/CampaignWorlds.cs game/src/Campaign/TransporterPresenter.cs game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Campaign/WorldSwitchBar.cs game/src/UI/HudRoster.cs game/src/World/MissionBridge.cs
 msgid "{0} Einheit"
 msgid_plural "{0} Einheiten"
 msgstr[0] ""
@@ -203,7 +211,7 @@ msgstr ""
 msgid "CR an Bord: %d"
 msgstr ""
 
-#: game/src/Campaign/TransporterPresenter.cs
+#: game/src/Campaign/TransporterPresenter.cs game/src/UI/ResearchTreeDialog.cs
 msgid "Status: warte"
 msgstr ""
 
@@ -620,6 +628,22 @@ msgid "Schneller scrollen (halten)"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
+msgid "Verfolgungskamera ein/aus"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Kamera folgt den ausgewählten Einheiten, bis die Taste noch einmal gedrückt oder die Kamera bewegt wird. Im Original lag sie auf F."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kamera zur Auswahl"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zeigt die ausgewählten Einheiten (wie im Original Num 0)."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
 msgid "Gruppe {0}"
 msgstr ""
 
@@ -636,11 +660,43 @@ msgid "Alt+Taste: Zug wählen (zweimal: Kamera dorthin). Shift+Alt+Taste: hinzuf
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
-msgid "Anhalten"
+msgid "Sichtbare Einheiten wählen"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
-msgid "Alle ausgewählten Einheiten halten an."
+msgid "Eigene Einheiten auf dem Bildschirm, ohne Gebäude. Shift+Taste: zur Auswahl hinzufügen."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Kampfeinheiten wählen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Bewaffnete eigene Einheiten auf dem Bildschirm. Shift+Taste: hinzufügen."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Bodeneinheiten wählen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eigene Fahrzeuge und Schiffe auf dem Bildschirm, ohne Flugeinheiten. Shift+Taste: hinzufügen."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Flugeinheiten wählen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eigene Flugeinheiten auf dem Bildschirm. Shift+Taste: hinzufügen."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Sichtbare Zivileinheiten wählen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Unbewaffnete eigene Einheiten auf dem Bildschirm (Bauen, Ernten, Reparieren, Versorgen, Transport). Shift+Taste: hinzufügen."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
@@ -695,6 +751,170 @@ msgstr ""
 msgid "Zum Versorgungsdepot fahren (fliegen) und Munition laden."
 msgstr ""
 
+#: game/src/Controls/KeyActions.cs
+msgid "Übernehmen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf)."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Auto-Übernahme ein/aus"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit verbessern"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten UPG1: eigene Einheit oder Gebäude anklicken; sie bekommt die besten erforschten Teile."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Umfärben"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: eigene oder verbündete Einheit anklicken."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Gebäudebewaffnung ändern"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gebäudewaffen verbessern"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Mine legen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Minenleger: Felder anklicken, auf denen sie Minen legen (Shift: weitere Felder). Im Original M."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Minenfeld"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Minenleger: Rechteck aufziehen. Nochmal drücken: jedes Feld, jedes zweite oder etwa jedes dritte."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Minenlinie"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Minenleger: Anfang und Ende der Linie anklicken (oder ziehen)."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Position halten"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Einheiten halten an und bleiben stehen; sie feuern auf Feinde in Reichweite, verfolgen aber keine (Reaktion „Feste Position“)."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Patrouille"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielpunkt anklicken: zwischen dem Standort und dem Ziel hin und her fahren."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eskortieren"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Eigene Einheit anklicken: neben ihr bleiben und Angreifer bekämpfen."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs game/src/UI/HudStanceStrip.cs
+msgid "Rückzug"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript „Profi“: vom nächsten Feind wegfahren, bis keiner mehr in Sicht ist."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reaktion wechseln"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Feind folgen, Gebiet halten (Profi) oder Feste Position."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Angriffsart wechseln"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript „Profi“: Feuer frei, Verteidigung oder Feuerpause."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielsuche wechseln"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript „Profi“: nächstes oder schwächstes Ziel."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Rückzugsmodus wechseln"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 % Trefferpunkten."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudStanceStrip.cs
+msgid "Skript ändern"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gefechtseinheit (Normal) oder (Profi). Im Original Alt+S; S fährt hier die Kamera."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudStanceStrip.cs
+msgid "Befehle aufzeichnen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Start und Ende der Aufnahme: Befehle an die ausgewählten Einheiten werden gespeichert statt ausgeführt. Im Original R."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Schnellaufzeichnung (gedrückt halten)"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gedrückt halten und Befehle geben; beim Loslassen werden sie ausgeführt."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudStanceStrip.cs
+msgid "Befehlsliste ausführen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die aufgezeichneten Befehle ausführen. Im Original X."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Befehle wiederholen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wiederholen ein/aus: die Befehlsliste läuft immer wieder von vorn (z. B. Wegpunkte abfahren). Im Original Z (deutsch: Y)."
+msgstr ""
+
 #: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.Platoons.cs
 msgid "Zug bilden"
 msgstr ""
@@ -729,10 +949,6 @@ msgstr ""
 
 #: game/src/Controls/KeyActions.cs
 msgid "Zug nach rechts drehen"
-msgstr ""
-
-#: game/src/Controls/KeyActions.cs
-msgid "Reiter „Züge“"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
@@ -772,6 +988,14 @@ msgid "Shift+Taste: voriger Reiter."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
+msgid "Forschungsfenster öffnen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Der Forschungsbaum, von überall: Linksklick reiht ein Thema mit allen fehlenden Voraussetzungen ein, Rechtsklick bricht ab. Im Original F2."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
 msgid "Bauleiste: Feld {0}"
 msgstr ""
 
@@ -807,6 +1031,74 @@ msgstr ""
 msgid "Kampagne: zwischen Hauptbasis und Einsatzgebiet wechseln. Im Original war es Q; wer das möchte, legt hier Q fest (Q dreht sonst die Kamera nach links: „Tauschen“ legt die Drehung auf die alte Taste)."
 msgstr ""
 
+#: game/src/Controls/KeyActions.cs game/src/UI/DiplomacyPanel.cs
+msgid "Allianzen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Mitspieler mit ihrem Status: Allianz anbieten, neutral oder Feind; Angebote annehmen oder ablehnen; Verbündeten Credits oder Einheiten senden. Im Original F5."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/DiplomacyPanel.cs
+msgid "Credits an Verbündete"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Öffnet die Allianzen beim Betrag für den ersten Verbündeten. Im Original F6."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/GameHud.Power.cs
+msgid "Energiereichweite zeigen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zeigt, wie weit Kraftwerke und Energietransmitter Gebäude mit Strom versorgen. Im Original F9."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Selektiert-Register"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Die ausgewählten Einheiten und Gebäude."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Bau-Register"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Baufahrzeuge und was sie bauen: eines wählen, das Baumenü öffnet sich – die Kamera bleibt, wo sie ist."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Gebäude-Register"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Alle eigenen Gebäude. Linksklick wählt eines, ohne die Kamera zu bewegen (so produziert eine Fabrik von hier aus); Rechtsklick springt hin."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheiten-Register"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Alle eigenen Einheiten nach Typ und Aufgabe. Linksklick wählt die Gruppe, Rechtsklick springt zur nächsten Einheit der Gruppe."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reiter „Züge“"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
+msgid "Alle eigenen Züge in der Reihenfolge der Zugtasten. Linksklick wählt einen Zug, Rechtsklick springt zu seinem Anführer."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Interface-Register wechseln"
+msgstr ""
+
 #: game/src/Controls/KeyActions.cs
 msgid "Schnellspeichern"
 msgstr ""
@@ -827,6 +1119,38 @@ msgstr ""
 msgid "Wiederholung: langsamer"
 msgstr ""
 
+#: game/src/Controls/KeyActions.cs game/src/Menu/OptionsPage.cs game/src/Menu/PauseMenu.cs game/src/Persistence/ReplayBar.cs game/src/World/GameClock.cs
+msgid "Pause"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Hält das Spiel an; Befehle, Bauaufträge und Forschung lassen sich weiter geben und laufen beim Fortsetzen an. Nicht im Netzwerkspiel."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/Debug/QaDriver.Clock.cs game/src/World/GameClock.cs
+msgid "Spiel schneller"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "In Schritten von 25 % bis 250 %. Nicht im Netzwerkspiel."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/World/GameClock.cs
+msgid "Spiel langsamer"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "In Schritten von 25 % bis hinunter auf 25 %. Nicht im Netzwerkspiel."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/World/GameClock.cs
+msgid "Normale Spielgeschwindigkeit"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zurück auf 100 %."
+msgstr ""
+
 #: game/src/Controls/KeyActions.cs
 msgid "Kamera"
 msgstr ""
@@ -835,11 +1159,11 @@ msgstr ""
 msgid "Auswahl & Befehle"
 msgstr ""
 
-#: game/src/Controls/KeyActions.cs game/src/UI/HudTray.Platoons.cs
+#: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
 msgid "Züge"
 msgstr ""
 
-#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs game/src/UI/HudTray.cs
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs game/src/UI/HudRoster.cs game/src/UI/HudTray.cs
 msgid "Bauen"
 msgstr ""
 
@@ -853,6 +1177,26 @@ msgstr ""
 
 #: game/src/Core/GameAssets.cs
 msgid "Earth 2150: Escape from the Blue Planet wurde auf diesem PC nicht gefunden (GOG oder Steam)."
+msgstr ""
+
+#: game/src/Debug/QaDriver.Clock.cs game/src/Persistence/GameSession.Autosave.cs
+msgid "Automatisch gespeichert"
+msgstr ""
+
+#: game/src/Debug/QaDriver.Resources.cs game/src/UI/HudWorld.cs
+msgid "Keine Rohstoffe in Reichweite"
+msgstr ""
+
+#: game/src/Debug/QaDriver.Statistics.cs game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
+msgid "Weiterspielen"
+msgstr ""
+
+#: game/src/Debug/QaDriver.Statistics.cs game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
+msgid "Punkte gesamt"
+msgstr ""
+
+#: game/src/Debug/QaDriver.Statistics.cs game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/Menu/KeyBindingsPage.cs game/src/Menu/OptionsPage.cs game/src/Menu/SaveGamesPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/UI/StatisticsScreen.cs
+msgid "Zurück"
 msgstr ""
 
 #: game/src/Debug/QaDriver.Transporter.cs game/src/Debug/QaDriver.Worlds.cs
@@ -879,10 +1223,6 @@ msgstr ""
 msgid "Optionen"
 msgstr ""
 
-#: game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/Menu/KeyBindingsPage.cs game/src/Menu/OptionsPage.cs game/src/Menu/SaveGamesPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
-msgid "Zurück"
-msgstr ""
-
 #: game/src/Debug/QaDriver.cs game/src/Menu/OptionsPage.cs
 msgid "Rand-Scrollen"
 msgstr ""
@@ -903,7 +1243,7 @@ msgstr ""
 msgid "Zurück zum Hauptmenü"
 msgstr ""
 
-#: game/src/Debug/QaDriver.cs game/src/Menu/PauseMenu.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/MissionPanel.cs
+#: game/src/Debug/QaDriver.cs game/src/Menu/GameTypeSetup.cs game/src/Menu/PauseMenu.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/MissionPanel.cs
 msgid "Ja"
 msgstr ""
 
@@ -939,7 +1279,7 @@ msgstr ""
 msgid "Leicht"
 msgstr ""
 
-#: game/src/Menu/CampaignPage.cs game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+#: game/src/Menu/CampaignPage.cs game/src/Menu/GameTypeSetup.cs game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
 msgid "Mittel"
 msgstr ""
 
@@ -1191,6 +1531,222 @@ msgstr ""
 msgid "Die Kampagne beginnt in der Hauptbasis: Der Globus dort wählt das erste Einsatzgebiet."
 msgstr ""
 
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Spieltyp"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Kill'em all!"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Gebäude vernichten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Uncle Sam"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "MoneyMoneyMoney"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Capture the Flag"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Arena"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Startcredits"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Zeitbegrenzung"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Ohne Begrenzung"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "15 Minuten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "30 Minuten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "45 Minuten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "1 Stunde"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "1,5 Stunden"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Rohstoffmenge"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Wenig"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudRoster.Platoons.cs game/src/UI/HudSelectionPanel.cs
+msgid "Normal"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Viel"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Sehr viel"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Einheiten zu Beginn"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Wie auf der Karte"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Nur ein Baufahrzeug"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Einheitenlimit"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Sieg mit Verbündeten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs game/src/Menu/PauseMenu.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/MissionPanel.cs
+msgid "Nein"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Credits zum Sieg"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Credits je Zahlung"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Zahlungsabstand"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "1 Minute"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "3 Minuten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "5 Minuten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "10 Minuten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Technologiestand"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs game/src/Menu/OptionsPage.cs
+msgid "Niedrig"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs game/src/Menu/OptionsPage.cs
+msgid "Hoch"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Einnahmen"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Durch Abbau"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Siegbedingung"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Alle Gebäude vernichten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Hauptgebäude vernichten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Kraftwerke vernichten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Fabriken vernichten"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Forschungsdauer"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "2× so schnell"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "4× so schnell"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "8× so schnell"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Erlaubte Forschung"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Alle"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Ohne Bomben"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Ohne Massenvernichtungswaffen"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "Ohne Bomben und Massenvernichtungswaffen"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "{0} CR"
+msgstr ""
+
+#: game/src/Menu/GameTypeSetup.cs
+msgid "{0} CR/min"
+msgstr ""
+
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Zoomen"
 msgstr ""
@@ -1291,7 +1847,7 @@ msgstr ""
 msgid "Dort entfernen"
 msgstr ""
 
-#: game/src/Menu/KeyBindingsPage.cs game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs game/src/UI/HudCommandCard.cs
+#: game/src/Menu/KeyBindingsPage.cs game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/HudCommandCard.cs
 msgid "Abbrechen"
 msgstr ""
 
@@ -1373,7 +1929,7 @@ msgid_plural "{0} · {1} · {2}  —  {3} Missionen"
 msgstr[0] ""
 msgstr[1] ""
 
-#: game/src/Menu/MainMenu.cs game/src/Menu/SkirmishPage.cs
+#: game/src/Menu/MainMenu.cs game/src/Menu/SkirmishPage.cs game/src/UI/GameOverOverlay.cs
 msgid "Skirmish"
 msgstr ""
 
@@ -1383,7 +1939,7 @@ msgid_plural "{0} Karten gegen den Computer"
 msgstr[0] ""
 msgstr[1] ""
 
-#: game/src/Menu/MainMenu.cs game/src/Net/LobbyPage.cs
+#: game/src/Menu/MainMenu.cs game/src/Net/LobbyPage.cs game/src/UI/GameOverOverlay.cs
 msgid "Multiplayer"
 msgstr ""
 
@@ -1581,7 +2137,7 @@ msgstr ""
 msgid "Weiter"
 msgstr ""
 
-#: game/src/Menu/MediaPrompt.cs game/src/UI/HudMessageLog.cs game/src/UI/WorldMapOverlay.cs
+#: game/src/Menu/MediaPrompt.cs game/src/UI/DiplomacyPanel.cs game/src/UI/HudMessageLog.cs game/src/UI/WorldMapOverlay.cs
 msgid "Schließen"
 msgstr ""
 
@@ -1647,12 +2203,88 @@ msgstr ""
 msgid "Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."
 msgstr ""
 
-#: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs
+#: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.Game.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudRoster.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
 msgid "{0} %"
 msgstr ""
 
-#: game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Spielablauf"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+msgid "Spielgeschwindigkeit"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Tastenbelegung). Nicht im Netzwerkspiel."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Meldung bei Geschwindigkeitswechsel"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Die Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, wie im Original."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+msgid "Pause im Konstruktionsfenster"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Das Spiel hält an, solange das Konstruktionszentrum offen ist."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+msgid "Pause im Forschungsfenster"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Das Spiel hält an, solange die Forschungsthemen eines Forschungszentrums angezeigt werden."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Alle %d Min. automatisch speichern"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Automatisch speichern"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs game/src/Menu/OptionsPage.Upscale.cs game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
 msgid "Aus"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Speichert ein laufendes Spiel nach dieser Spielzeit abwechselnd in {0} Spielstände („Autosave 1“ bis „Autosave {0}“), wie im Original alle 5 Minuten. Pausen zählen nicht. Nicht im Netzwerkspiel und nicht beim Ansehen einer Wiederholung."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Gamma-Korrektur"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "{0:0.00}"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Hellt die Mitteltöne des Spielbilds auf (über 1) oder dunkelt sie ab (unter 1), etwa für dunkle Nächte. Menüs und HUD bleiben unverändert."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Wettergeräusche"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Regen, Wind und Donner."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Untertitel"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Game.cs
+msgid "Untertitel in den Filmen des Originals."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Upscale.cs
@@ -1733,10 +2365,6 @@ msgstr ""
 msgid "{0}: {1}\n{2}\nZum erneuten Umwandeln den Ordner „{3}“ in den Spieldaten löschen."
 msgstr ""
 
-#: game/src/Menu/OptionsPage.cs game/src/Menu/PauseMenu.cs game/src/Persistence/ReplayBar.cs
-msgid "Pause"
-msgstr ""
-
 #: game/src/Menu/OptionsPage.cs
 msgid "--no-save: Änderungen werden nicht gespeichert"
 msgstr ""
@@ -1807,6 +2435,14 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Die Kamera bewegt sich, wenn der Mauszeiger den Bildschirmrand berührt."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Mauszeiger im Fenster halten"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Im Spiel bleibt der Mauszeiger im Spielfenster, damit das Rand-Scrollen auch im Fenster, neben einem zweiten Bildschirm und im Godot-Editor funktioniert. Alt+Tab oder ein Klick in ein anderes Fenster gibt ihn frei."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -2004,6 +2640,14 @@ msgid "Eine feine, leicht leuchtende Linie zeigt den Rand des spielbaren Bereich
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Rohstoffvorkommen anzeigen"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Erzfelder glitzern wie im Original: Je mehr Erz ein Feld hat, desto größer sein Glanzpunkt; abgebaute Felder werden kleiner, leere verschwinden. Reiche Felder sind auch auf der Minikarte weiß markiert. Gezeigt wird nur Erforschtes, außer Sicht der zuletzt gesehene Stand. Ab der Texturqualität „Mittel“ funkeln die Glanzpunkte leicht."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Neues Wasser"
 msgstr ""
 
@@ -2025,6 +2669,14 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Kampagne, Hauptbasis und Einsatzgebiet: Original: wie in Earth 2150 gibt es einen Transporter. Er schwebt über der Landezone; Einheiten fahren hin und steigen ein, „Zur Mission“ / „Zur Basis“ schickt ihn los, „Entladen“ setzt sie ab, „5000 ein/aus“ lädt Credits, und die Landezone der anderen Welt ruft ihn („Transporter rufen“). Automatisch: Einheiten, die zur Landezone geschickt werden, holt für jeden Flug ein Transporter ab und setzt sie drüben ab. Gilt ab der nächsten Mission; ein laufendes Spiel, seine Spielstände und Wiederholungen behalten ihre Art."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Einheitenlimit wie im Original"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie in Earth 2150 dürfen die Kampfeinheiten eines Spielers zusammen nur eine bestimmte Summe an Credits wert sein (die Missionen legen sie fest, sonst 150.000 CR); ist sie erreicht, wartet die Fabrik, bis Einheiten zerstört werden. Die Waffenfabrik zeigt, wie viel noch frei ist. Aus: keine Obergrenze für Armeen. Gilt ab dem nächsten Spiel; im Netzwerkspiel gilt die Einstellung des Hosts."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -2053,14 +2705,6 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Auflösung"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Niedrig"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Hoch"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -2145,6 +2789,10 @@ msgid_plural "{0} von {1} Dateien umgewandelt"
 msgstr[0] ""
 msgstr[1] ""
 
+#: game/src/Menu/PauseMenu.cs game/src/UI/DiplomacyPanel.cs
+msgid "Verbündete"
+msgstr ""
+
 #: game/src/Menu/PauseMenu.cs game/src/Menu/SaveGamesPage.cs
 msgid "Spiel speichern"
 msgstr ""
@@ -2161,7 +2809,7 @@ msgstr ""
 msgid "Spiel neu starten?"
 msgstr ""
 
-#: game/src/Menu/PauseMenu.cs game/src/UI/DebriefingScreen.cs
+#: game/src/Menu/PauseMenu.cs game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Neustart"
 msgstr ""
 
@@ -2183,10 +2831,6 @@ msgstr ""
 
 #: game/src/Menu/PauseMenu.cs
 msgid "Nicht gespeicherter Fortschritt geht verloren."
-msgstr ""
-
-#: game/src/Menu/PauseMenu.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/MissionPanel.cs
-msgid "Nein"
 msgstr ""
 
 #: game/src/Menu/SaveGamesPage.cs
@@ -2308,27 +2952,19 @@ msgid "Karten"
 msgstr ""
 
 #: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
-msgid "Spiel-Optionen"
-msgstr ""
-
-#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
-msgid "{0} CR"
-msgstr ""
-
-#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
-msgid "Startcredits"
-msgstr ""
-
-#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
 msgid "An"
 msgstr ""
 
-#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/Net/NetSession.cs
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/Net/NetSession.cs game/src/UI/DiplomacyPanel.cs
 msgid "Spieler"
 msgstr ""
 
 #: game/src/Menu/SkirmishPage.cs
 msgid "Spieler mit gleicher Teamnummer sind verbündet. Eine bereits vergebene Farbe wird mit dem anderen Spieler getauscht."
+msgstr ""
+
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Spiel-Optionen"
 msgstr ""
 
 #: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/UI/Designer/UnitDesigner.cs
@@ -2339,7 +2975,7 @@ msgstr ""
 msgid "Steuerung"
 msgstr ""
 
-#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+#: game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/UI/DiplomacyPanel.cs
 msgid "Rasse"
 msgstr ""
 
@@ -2492,6 +3128,14 @@ msgid "Warte auf den Host …"
 msgstr ""
 
 #: game/src/Net/LobbyPage.cs
+msgid "Nebel des Krieges: an"
+msgstr ""
+
+#: game/src/Net/LobbyPage.cs
+msgid "Nebel des Krieges: aus"
+msgstr ""
+
+#: game/src/Net/LobbyPage.cs game/src/UI/StatisticsScreen.cs
 msgid "{0} (Sie)"
 msgstr ""
 
@@ -2499,7 +3143,7 @@ msgstr ""
 msgid "{0} (Host)"
 msgstr ""
 
-#: game/src/Net/LobbyPage.cs
+#: game/src/Net/LobbyPage.cs game/src/UI/DiplomacyPanel.cs
 msgid "Computer"
 msgstr ""
 
@@ -2515,7 +3159,7 @@ msgstr ""
 msgid "Nicht mehr synchron seit {0} (Tick {1}). Abweichung bei: {2}."
 msgstr ""
 
-#: game/src/Net/NetGame.cs game/src/Net/NetSession.cs
+#: game/src/Net/NetGame.cs game/src/Net/NetSession.cs game/src/UI/DiplomacyPanel.cs game/src/UI/StatisticsScreen.cs
 msgid "Spieler {0}"
 msgstr ""
 
@@ -2524,7 +3168,7 @@ msgid "{0} hat das Spiel verlassen. Die Einheiten bleiben stehen."
 msgstr ""
 
 #: game/src/Net/NetGame.cs
-msgid "Nachricht an alle (Enter: senden, Esc: abbrechen)"
+msgid "Nachricht (Tab: Empfänger, Enter: senden, Esc: abbrechen)"
 msgstr ""
 
 #: game/src/Net/NetGame.cs
@@ -2547,6 +3191,26 @@ msgstr ""
 
 #: game/src/Net/NetGame.cs
 msgid "Gast"
+msgstr ""
+
+#: game/src/Net/NetGame.cs
+msgid "An alle:"
+msgstr ""
+
+#: game/src/Net/NetGame.cs
+msgid "An Verbündete:"
+msgstr ""
+
+#: game/src/Net/NetGame.cs
+msgid "An Neutrale:"
+msgstr ""
+
+#: game/src/Net/NetGame.cs
+msgid "An %s:"
+msgstr ""
+
+#: game/src/Net/NetGame.cs
+msgid "Sie"
 msgstr ""
 
 #: game/src/Net/NetSession.cs
@@ -2603,6 +3267,10 @@ msgstr ""
 
 #: game/src/Net/NetSession.cs
 msgid "Die Spieleinstellungen des Hosts sind unlesbar."
+msgstr ""
+
+#: game/src/Persistence/GameSession.Autosave.cs
+msgid "Autosave"
 msgstr ""
 
 #: game/src/Persistence/GameSession.cs
@@ -2819,7 +3487,7 @@ msgstr ""
 msgid "Keine Missionsziele."
 msgstr ""
 
-#: game/src/UI/DebriefingScreen.cs
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Statistik"
 msgstr ""
 
@@ -2835,15 +3503,15 @@ msgstr ""
 msgid "Einsatzdauer"
 msgstr ""
 
-#: game/src/UI/DebriefingScreen.cs
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Gebaute Einheiten"
 msgstr ""
 
-#: game/src/UI/DebriefingScreen.cs
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Verlorene Einheiten"
 msgstr ""
 
-#: game/src/UI/DebriefingScreen.cs
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Zerstörte Einheiten"
 msgstr ""
 
@@ -2855,16 +3523,20 @@ msgstr ""
 msgid "Gebäude verloren"
 msgstr ""
 
-#: game/src/UI/DebriefingScreen.cs
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Gebäude zerstört"
 msgstr ""
 
-#: game/src/UI/DebriefingScreen.cs
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Forschungen"
 msgstr ""
 
-#: game/src/UI/DebriefingScreen.cs
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Credits zur Basis"
+msgstr ""
+
+#: game/src/UI/DebriefingScreen.cs
+msgid "Statistik …"
 msgstr ""
 
 #: game/src/UI/DebriefingScreen.cs
@@ -2887,7 +3559,7 @@ msgstr ""
 msgid "Zurück in der Hauptbasis wählen Sie das nächste Einsatzgebiet auf dem Globus."
 msgstr ""
 
-#: game/src/UI/DebriefingScreen.cs
+#: game/src/UI/DebriefingScreen.cs game/src/UI/StatisticsScreen.cs
 msgid "Hauptmenü"
 msgstr ""
 
@@ -2897,10 +3569,6 @@ msgstr ""
 
 #: game/src/UI/DebriefingScreen.cs
 msgid "Schlussvideo ansehen"
-msgstr ""
-
-#: game/src/UI/DebriefingScreen.cs
-msgid "Weiterspielen"
 msgstr ""
 
 #: game/src/UI/DebriefingScreen.cs
@@ -2927,15 +3595,123 @@ msgstr ""
 msgid "Es gibt keine Einsatzgebiete mehr, und die Evakuierung ist nicht gesichert."
 msgstr ""
 
-#: game/src/UI/Designer/UnitDesigner.cs
-msgid "Schließen ({0} / Esc)"
-msgstr ""
-
-#: game/src/UI/Designer/UnitDesigner.cs
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/ResearchTreeDialog.cs
 msgid "Schließen (Esc)"
 msgstr ""
 
-#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Werte"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Update"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Gebäude-Upgrade: {0}"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Zentrum für Gebäude-Upgrades"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Ausrüstung %d"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "jetzt: {0}"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "jetzt leer"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "eingebaut"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Bauzeit {0}"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Noch nicht erforscht"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Leer"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Waffe ausbauen"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Schildgenerator"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "wirkt sofort, voll geladen"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Kein Schild"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "ausbauen: kein Geld zurück"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "{0} Schildpunkte · {1:0.#}/s"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "HP"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
+msgid "Panzerung"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/GameHud.Refit.cs
+msgid "Schild"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Schaden"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/Designer/UnitDesigner.cs
+msgid "Reichweite"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/HudTray.cs
+msgid "Bauzeit"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Kosten: %d"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Gutschrift: {0} CR"
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs
+msgid "Unter einer Kuppel wird gerade umgebaut; weitere Positionen kommen hinzu."
+msgstr ""
+
+#: game/src/UI/Designer/BuildingUpgradeDialog.cs game/src/UI/GameHud.Economy.cs game/src/UI/GameHud.cs
+msgid "Nicht genug Credits"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Schließen ({0} / Esc)"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/GameHud.Refit.cs game/src/UI/HudCatalog.cs
 msgid "Chassis"
 msgstr ""
 
@@ -2947,11 +3723,7 @@ msgstr ""
 msgid "Namen automatisch vergeben"
 msgstr ""
 
-#: game/src/UI/Designer/UnitDesigner.cs
-msgid "Werte"
-msgstr ""
-
-#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/GameHud.Refit.cs game/src/UI/HudCatalog.cs
 msgid "Waffen"
 msgstr ""
 
@@ -2980,14 +3752,6 @@ msgid "Zeit"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
-msgid "HP"
-msgstr ""
-
-#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudTray.cs
-msgid "Panzerung"
-msgstr ""
-
-#: game/src/UI/Designer/UnitDesigner.cs
 msgid "Geschw."
 msgstr ""
 
@@ -2996,7 +3760,11 @@ msgid "{0:0.#}"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
-msgid "Schild"
+msgid "Mine"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "{0} × {1} Schaden"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
@@ -3029,10 +3797,6 @@ msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
 msgid "Bodenfahrzeug"
-msgstr ""
-
-#: game/src/UI/Designer/UnitDesigner.cs
-msgid "Ausrüstung %d"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
@@ -3084,10 +3848,6 @@ msgid "auf {0}"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
-msgid "Leer"
-msgstr ""
-
-#: game/src/UI/Designer/UnitDesigner.cs
 msgid "Platz frei lassen"
 msgstr ""
 
@@ -3108,7 +3868,7 @@ msgid "Container-Transport"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
-msgid "Banner: Erfahrung für Truppen"
+msgid "Banner: +{0} Erfahrungsstufen in der Nähe"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
@@ -3120,7 +3880,15 @@ msgid "Schild-Akku"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
-msgid "Sensor · RW {0}"
+msgid "Tarnung · RW {0}"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Störsender · RW {0}"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ortung · RW {0}"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
@@ -3128,18 +3896,10 @@ msgid "Ausrüstung"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
-msgid "Schaden"
-msgstr ""
-
-#: game/src/UI/Designer/UnitDesigner.cs
 msgid " (Fläche)"
 msgstr ""
 
-#: game/src/UI/Designer/UnitDesigner.cs
-msgid "Reichweite"
-msgstr ""
-
-#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs game/src/UI/HudRoster.Platoons.cs game/src/UI/HudSelectionPanel.cs
 msgid "Luft"
 msgstr ""
 
@@ -3157,6 +3917,46 @@ msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs game/src/UI/GameHud.Support.cs game/src/UI/HudCatalog.cs game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.Support.cs
 msgid "Munition"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Tarnung"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "verbirgt eigene und verbündete Fahrzeuge in etwa {0} Feldern vor dem Feind (Gebäude nicht)"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Störsender"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "feindliche Fahrzeuge in etwa {0} Feldern nehmen keine Befehle an"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Ortung"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "zeigt feindliche Einheiten in etwa {0} Feldern, auch getarnte"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Erfahrung"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "+{0} Stufen (Schaden, Feuerrate, Reichweite)"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Wirkt auf"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "eigene und verbündete Einheiten in etwa {0} Feldern"
 msgstr ""
 
 #: game/src/UI/Designer/UnitDesigner.cs
@@ -3219,7 +4019,11 @@ msgstr ""
 msgid "nie verfügbar (Forschung gesperrt)"
 msgstr ""
 
-#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
+#: game/src/UI/Designer/UnitDesigner.cs
+msgid "Banner +{0} Stufen"
+msgstr ""
+
+#: game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudCatalog.cs game/src/UI/HudRoster.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
 msgid "Produktion"
 msgstr ""
 
@@ -3279,6 +4083,276 @@ msgstr ""
 msgid "Entwurf gelöscht: {0}"
 msgstr ""
 
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Keine Verbündeten"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s bietet eine Allianz an"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s hat die Allianz abgelehnt"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s ist jetzt verbündet"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s ist jetzt neutral"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "%s ist jetzt Feind"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "{0} hat Ihnen {1} Credits gesendet."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "{0} Credits an {1} gesendet."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "{0} hat Ihnen {1} Einheit gesendet."
+msgid_plural "{0} hat Ihnen {1} Einheiten gesendet."
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "{1} Einheit an {0} gesendet."
+msgid_plural "{1} Einheiten an {0} gesendet."
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Status"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Annehmen"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Ablehnen"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Allianzen …"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Nachricht von"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Möchten Sie sich mit mir verbünden?"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Keine anderen Spieler im Spiel."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Allianzen und Geschenke gibt es nur im Skirmish und im Multiplayer."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Dieser Spieltyp erlaubt keine Credits an Verbündete."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Dieser Spieltyp erlaubt keine Einheiten an Verbündete."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Verbündete teilen ihre Sicht und kämpfen nicht gegeneinander; Neutrale greifen nicht an, teilen aber keine Sicht. Eine Allianz braucht die Zustimmung des anderen."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Ihnen gegenüber: {0}"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Das Angebot wartet auf die Antwort."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Bereits verbündet."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Eine Allianz anbieten. Computerspieler antworten sofort; wie im Original lehnen sie Angebote von Menschen ab, solange ihr Skript es nicht anders bestimmt."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Eine Allianz anbieten: der andere Spieler nimmt sie an oder lehnt sie ab."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Verbündeter"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Neutraler"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Beendet die Allianz: beide sind dann neutral."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Nicht mehr angreifen. Neutrale teilen keine Sicht."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Feind"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Beendet die Allianz: beide sind dann Feinde."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Diesen Spieler wieder angreifen."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "CR senden"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Credits an den Verbündeten senden."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Höchstens so viel, wie Sie haben ({0} CR)."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Einheit senden"
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Ausgewählte Einheiten dem Verbündeten übergeben."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Die ausgewählten eigenen Fahrzeuge; Gebäude lassen sich nicht übergeben."
+msgstr ""
+
+#: game/src/UI/DiplomacyPanel.cs
+msgid "Warte"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Minenlegen 100%"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Minenlegen 50%"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
+msgid "Minenlegen 25%"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "Linksklick: Mine hierhin (Shift: weitere Felder)"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/GameHud.Works.cs
+msgid "Linksklick: Anfang setzen"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/GameHud.Works.cs
+msgid "Linksklick: erste Ecke setzen"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/GameHud.Works.cs
+msgid "Linksklick: Ende setzen (oder ziehen)"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/GameHud.Works.cs
+msgid "Linksklick: gegenüberliegende Ecke (oder ziehen)"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs game/src/UI/GameHud.Works.cs
+msgid "{0} Feld"
+msgid_plural "{0} Felder"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "   ·   {0}: 100 / 50 / 25 %"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "   ·   Schaltfläche nochmal: 100 / 50 / 25 %"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "{0}{1}   ·   {2}   ·   {3}{4}   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "Minen an Bord: {0}"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "Hier können keine Minen gelegt werden"
+msgstr ""
+
+#: game/src/UI/GameHud.Mines.cs
+msgid "Keine Minen an Bord: Munition anfordern"
+msgstr ""
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Linksklick: zweiter Punkt der Patrouille   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Linksklick auf eigene oder verbündete Einheit: eskortieren   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Aufnahme beendet"
+msgstr ""
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Aufnahme läuft: Befehle werden gespeichert"
+msgstr ""
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Keine Befehle aufgezeichnet"
+msgstr ""
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Befehle wiederholen: ein"
+msgstr ""
+
+#: game/src/UI/GameHud.Orders.cs
+msgid "Befehle wiederholen: aus"
+msgstr ""
+
+#: game/src/UI/GameHud.Panels.cs game/src/UI/GameHud.cs
+msgid "Forschung nicht verfügbar"
+msgstr ""
+
+#: game/src/UI/GameHud.Panels.cs
+msgid "{1}: mit {0} Voraussetzung eingereiht"
+msgid_plural "{1}: mit {0} Voraussetzungen eingereiht"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/GameHud.Panels.cs
+msgid "{1} abgebrochen, mit {0} Thema, das darauf aufbaut"
+msgid_plural "{1} abgebrochen, mit {0} Themen, die darauf aufbauen"
+msgstr[0] ""
+msgstr[1] ""
+
 #: game/src/UI/GameHud.Platoons.cs
 msgid "Das ist schon ein Zug"
 msgstr ""
@@ -3301,6 +4375,138 @@ msgstr ""
 
 #: game/src/UI/GameHud.Platoons.cs
 msgid "Diese Einheit ist in keinem Zug"
+msgstr ""
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Energiereichweite aus"
+msgstr ""
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: Auto-Forschung"
+msgstr ""
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: Auto-Konstruktion"
+msgstr ""
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: Waffenupgrade"
+msgstr ""
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: Auto-Verteidigung"
+msgstr ""
+
+#: game/src/UI/GameHud.Power.cs
+msgid "Status: -inaktiv-"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Kann nicht übernommen werden"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Nur gelähmte feindliche Einheiten und Gebäude"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Nichts zu verbessern"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Kann nicht umgefärbt werden"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Auto-Übernahme"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Übernahme aus"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs game/src/UI/HudCommandCard.cs
+msgid "Upgrade"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs game/src/UI/HudCommandCard.cs
+msgid "Rasse best."
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Farbe von Spieler {0}"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Waffenposition {0}: {1}"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "leer"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Entfernen"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Übernommen: {0}"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Vom Gegner übernommen: {0}"
+msgstr ""
+
+#: game/src/UI/GameHud.Refit.cs
+msgid "Verbessert: {0}"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Linksklick: Ziel für die Superwaffe wählen (Reichweite: ganze Karte)   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Linksklick: Richtung des Windes wählen (vom Wetterkontrollzentrum aus)   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Linksklick: Ort für das Wetter wählen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Keine Superwaffe"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Keine Silos oder Kanonen angeschlossen"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Nicht an ein Kontrollzentrum angeschlossen"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Ziel außer Reichweite"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Ziel außerhalb der Karte"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Kein Wetterkontrollzentrum"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "In diesem Klima nicht möglich"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Noch nicht genug aufgeladen"
+msgstr ""
+
+#: game/src/UI/GameHud.SuperWeapons.cs
+msgid "Dort sind keine Wolken"
 msgstr ""
 
 #: game/src/UI/GameHud.Support.cs
@@ -3372,12 +4578,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: game/src/UI/GameHud.Works.cs
-msgid "{0} Feld"
-msgid_plural "{0} Felder"
-msgstr[0] ""
-msgstr[1] ""
-
-#: game/src/UI/GameHud.Works.cs
 msgid "{0} Segment"
 msgid_plural "{0} Segmente"
 msgstr[0] ""
@@ -3385,22 +4585,6 @@ msgstr[1] ""
 
 #: game/src/UI/GameHud.Works.cs
 msgid "Linksklick: Ufer (Anfang) wählen"
-msgstr ""
-
-#: game/src/UI/GameHud.Works.cs
-msgid "Linksklick: erste Ecke setzen"
-msgstr ""
-
-#: game/src/UI/GameHud.Works.cs
-msgid "Linksklick: Anfang setzen"
-msgstr ""
-
-#: game/src/UI/GameHud.Works.cs
-msgid "Linksklick: gegenüberliegende Ecke (oder ziehen)"
-msgstr ""
-
-#: game/src/UI/GameHud.Works.cs
-msgid "Linksklick: Ende setzen (oder ziehen)"
 msgstr ""
 
 #: game/src/UI/GameHud.Works.cs
@@ -3420,11 +4604,7 @@ msgid "{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   {2}Shi
 msgstr ""
 
 #: game/src/UI/GameHud.cs
-msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: Boden beschießen   ·   Rechtsklick / Esc: abbrechen"
-msgstr ""
-
-#: game/src/UI/GameHud.cs
-msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
+msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
@@ -3436,6 +4616,18 @@ msgid "Linksklick auf eigene Einheit oder Gebäude: reparieren   ·   Rechtsklic
 msgstr ""
 
 #: game/src/UI/GameHud.cs
+msgid "Linksklick auf gelähmte feindliche Einheit oder Gebäude: übernehmen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene Einheit oder Gebäude: verbessern   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene oder verbündete Einheit: umfärben   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
 msgid "Linksklick auf eigene Einheit: zum Zug hinzufügen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
 msgstr ""
 
@@ -3444,19 +4636,15 @@ msgid "Linksklick auf ein Mitglied: aus dem Zug entfernen (Shift: mehrere)   · 
 msgstr ""
 
 #: game/src/UI/GameHud.cs
+msgid "Linksklick auf einen eigenen oder verbündeten Teleporter: Ziel festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
 msgid "Warteschlange voll"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
-msgid "Voraussetzung fehlt: {0}"
-msgstr ""
-
-#: game/src/UI/GameHud.cs
 msgid "Bauplatz blockiert"
-msgstr ""
-
-#: game/src/UI/GameHud.cs
-msgid "Nicht genug Credits"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
@@ -3473,10 +4661,6 @@ msgstr ""
 
 #: game/src/UI/GameHud.cs
 msgid "Forschung erforderlich"
-msgstr ""
-
-#: game/src/UI/GameHud.cs
-msgid "Forschung nicht verfügbar"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
@@ -3499,8 +4683,16 @@ msgstr ""
 msgid "Hier ist kein passendes Gelände"
 msgstr ""
 
-#: game/src/UI/GameHud.cs
+#: game/src/UI/GameHud.cs game/src/UI/HudSelectionPanel.Economy.cs
 msgid "Einheitenlimit erreicht"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Kein Platz für weitere Anbauten"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Der Anbau muss an das Gebäude oder einen seiner Anbauten grenzen"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
@@ -3571,16 +4763,24 @@ msgstr ""
 msgid "Der Transporter ist leer"
 msgstr ""
 
-#: game/src/UI/GameOverOverlay.cs
+#: game/src/UI/GameOverOverlay.cs game/src/UI/StatisticsScreen.cs
 msgid "Sieg!"
+msgstr ""
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Das Ziel des Spieltyps ist erreicht."
 msgstr ""
 
 #: game/src/UI/GameOverOverlay.cs
 msgid "Alle Gegner wurden besiegt."
 msgstr ""
 
-#: game/src/UI/GameOverOverlay.cs
+#: game/src/UI/GameOverOverlay.cs game/src/UI/StatisticsScreen.cs
 msgid "Niederlage!"
+msgstr ""
+
+#: game/src/UI/GameOverOverlay.cs
+msgid "Das Spiel ist nach den Regeln des Spieltyps entschieden."
 msgstr ""
 
 #: game/src/UI/GameOverOverlay.cs
@@ -3591,7 +4791,11 @@ msgstr ""
 msgid "Zug {0}"
 msgstr ""
 
-#: game/src/UI/HudCatalog.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+#: game/src/UI/HudCatalog.cs
+msgid "Auto: {0}"
+msgstr ""
+
+#: game/src/UI/HudCatalog.cs game/src/UI/HudRoster.Platoons.cs game/src/UI/HudSelectionPanel.cs
 msgid "Wasser"
 msgstr ""
 
@@ -3607,7 +4811,7 @@ msgstr ""
 msgid "Wirtschaft"
 msgstr ""
 
-#: game/src/UI/HudCatalog.cs
+#: game/src/UI/HudCatalog.cs game/src/UI/HudCommandCard.cs
 msgid "Verteidigung"
 msgstr ""
 
@@ -3713,23 +4917,19 @@ msgstr ""
 msgid "Die Aufstellung des Zuges nach rechts drehen."
 msgstr ""
 
-#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudRoster.Platoons.cs game/src/UI/HudSelectionPanel.cs
 msgid "Defensiv"
-msgstr ""
-
-#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
-msgid "Normal"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.Platoons.cs
 msgid "Zugtyp: Ein defensiver Zug antwortet auf Bedrohungen an der Basis."
 msgstr ""
 
-#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudRoster.Platoons.cs game/src/UI/HudSelectionPanel.cs
 msgid "Verfolgen"
 msgstr ""
 
-#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudRoster.Platoons.cs game/src/UI/HudSelectionPanel.cs
 msgid "Halten"
 msgstr ""
 
@@ -3765,7 +4965,7 @@ msgstr ""
 msgid "Zug"
 msgstr ""
 
-#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudCommandCard.cs
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudCommandCard.cs game/src/UI/HudRoster.cs game/src/UI/HudStanceStrip.cs game/src/UI/HudTray.cs
 msgid "Taste: {0}"
 msgstr ""
 
@@ -3834,6 +5034,338 @@ msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition l
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Übernahme"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ausgeschaltete feindliche Einheit übernehmen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einheit upgraden"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Eigene Einheit oder Gebäude anklicken: Chassis, Schild und Waffen werden durch die besten erforschten ersetzt (Waffen zum halben Preis, Schild zum Aufpreis, Chassis kostenlos)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Eigene oder verbündete Einheit anklicken: Sie bekommt die gewählte Farbe."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Auto-Übern."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Übernahmemodus ändern. Außer Gefecht gesetzte feindl. Einheiten und Gebäude können übernommen werden"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ein: Reparatureinheiten übernehmen gelähmte Feinde in Sichtweite von selbst, wenn nichts zu reparieren ist."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einstellungen der Reparatureinheiten: welche Teile ein Upgrade ersetzt (Waffen, Chassis, Schild) und die Farbe zum Umfärben."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Waffenwechsel"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Öffnet das Zentrum für Gebäude-Upgrades: für jede Waffenposition eine erforschte Waffe wählen (ihr Preis, eine bessere derselben Reihe den halben; sie wird unter einer Kuppel gebaut, die Position ist so lange unbewaffnet) und den Schildgenerator (der Preisunterschied; wirkt sofort)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Waffenupgrade"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Waffen verbessern"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Jede Waffe des Gebäudes wird durch die beste erforschte ihrer Reihe ersetzt, jeweils zum halben Preis."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Forschung"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatische Forschung"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Das Hauptquartier wählt die Forschung selbst, solange es Strom hat. Jedes Hauptquartier führt einen Auftrag, jeden Auftrag nur eines."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudTray.cs
+msgid "Konstruktion"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatische Einheitenkonstruktion"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Das Hauptquartier entwirft Einheiten aus den besten erforschten Teilen; sie erscheinen in den Bauleisten der Fabriken (Reiter „Auto“)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Autoupgrade"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Auto-Upgrade Gebäude/Waffen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Alle 10 Sekunden bekommen Gebäude mit einer besseren erforschten Waffe ihrer Reihe das Waffenupgrade (halber Preis), solange die Credits reichen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Automatische Basisverteidigung durch Platoons"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Untätige eigene Kampfeinheiten nahe der Basis greifen Feinde an, die in die Basis eindringen, und kehren danach zurück."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Beenden der automatischen Einstellungen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "*Strom aus"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Stromversorgung aus"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Stromversorgung an"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ausgeschaltete Gebäude verlassen ihr Energienetz und arbeiten nicht; ihr Strom geht an andere Gebäude im Netz."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zerstörung"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Selbstzerstörung"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Das Gebäude zerstört sich nach 10 Sekunden; noch einmal klicken bricht ab. Eine Baustelle wird so aufgegeben, die Credits für den noch nicht gebauten Teil kommen zurück."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudStanceStrip.cs
+msgid "Wiederholen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Produktionsschleife"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Die Fabrik baut ihre Warteschlange immer wieder: Jede fertige Einheit wird hinten wieder eingereiht."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Solarzelle"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Solarzelle hinzufügen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neben dem Kraftwerk oder einer seiner Solarzellen platzieren (höchstens 10). Nur angeschlossene Solarzellen liefern Strom."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Atomreaktor"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neuen Atomreaktor hinzufügen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neben dem Kraftwerk oder einem seiner Reaktoren platzieren (höchstens 4); jeder Reaktor liefert zusätzlichen Strom."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ziel festlegen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielteleporter festlegen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einen eigenen oder verbündeten Teleporter anklicken (auch: Rechtsklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ziel zeigen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielteleporter zeigen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Silo hinzu"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Silo hinzufügen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neben dem Raketenkontrollzentrum oder einem seiner Silos platzieren (höchstens 4). Ein Versorgungstransporter bringt jedem Silo seine Rakete (5.000 CR, Forschung „ballistische Atomrakete“)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Kanone hinzu"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Plasmakanone hinzufügen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Neben dem Plasmakontrollzentrum oder einer seiner Kanonen platzieren (höchstens 4). Jede Kanone lädt sich nach dem Bau und nach jedem Schuss 200 Sekunden lang auf."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Objekt oder Punkt angreifen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielpunkt anklicken, überall auf der Karte. Das Kontrollzentrum gibt den Schuss an seinen nächsten Anbau weiter (Silo oder Kanone), der feuert, sobald er bereit ist. Trifft alle Einheiten im Umkreis, auch eigene."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Regen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ab halber Ladung. Regenwolken über dem Ziel (Umkreis 30 Felder, 2 Minuten): Solarzellen darunter liefern bis zu 60 % weniger Strom."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Schnee"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ab halber Ladung. Schneewolken über dem Ziel (Umkreis 30 Felder, 2 Minuten): Einheiten im dichten Schnee sehen eine Sichtstufe weniger, Solarzellen liefern weniger Strom."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gewitter"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gewitter auslösen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Volle Ladung. Ein Gewitter über dem Ziel (Umkreis 30 Felder, anderthalb Minuten): Blitze schlagen auf Anhöhen ein und treffen, was dort steht (meist 800 Schaden), auch eigene Einheiten."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Meteoriten"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Meteoritenschauer starten"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Volle Ladung. Ein Meteoritenschauer über dem Ziel (Umkreis 30 Felder, anderthalb Minuten): jeder Meteorit trifft alles im Umkreis von 2 bis 4 Feldern (meist 800 Schaden), auch eigene Einheiten."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Wind"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Ab halber Ladung. Wind in Richtung des angeklickten Punkts (anderthalb Minuten): er treibt die Wolken vor sich her."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Klarer Himmel"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Volle Ladung. Löst die Regen- oder Schneewolke am angeklickten Ort auf (auch ein Gewitter)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Felder anklicken: die Minenleger fahren hin und legen je eine Mine (Shift: weitere Felder)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Rechteck aufziehen. Nochmal drücken wechselt zwischen jedem Feld, jedem zweiten (Schachbrett) und etwa jedem dritten Feld (zufällig)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Minenlegen in jedem Feld der ausgewählten Gegend"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Anfang und Ende anklicken (oder ziehen): eine Mine auf jedem Feld der Linie."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zwischen zwei Punkten patrouillieren"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielpunkt anklicken. Die Einheiten fahren zwischen ihrem Standort und dem Ziel hin und her und bekämpfen, was sie treffen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Eskorte"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einheit begleiten"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Eigene Einheit anklicken. Die Einheiten bleiben neben ihr (höchstens 2 Felder) und bekämpfen, was sie unterwegs treffen."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudStanceStrip.cs
+msgid "Feste Position"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Anhalten und stehen bleiben: Feinde in Reichweite werden beschossen, aber nicht verfolgt."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort zurück"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Skript „Profi“: vom nächsten Feind in Sicht wegfahren, bis keiner mehr zu sehen ist."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
 msgstr ""
 
@@ -3841,7 +5373,7 @@ msgstr ""
 msgid "Befehle"
 msgstr ""
 
-#: game/src/UI/HudCommandCard.cs
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudStanceStrip.cs
 msgid "Keine Taste belegt"
 msgstr ""
 
@@ -3875,6 +5407,164 @@ msgstr ""
 
 #: game/src/UI/HudMessageLog.cs
 msgid "Klick: Kamera dorthin"
+msgstr ""
+
+#: game/src/UI/HudPower.cs
+msgid "Verbindet sich mit dem Energienetz"
+msgstr ""
+
+#: game/src/UI/HudPower.cs
+msgid "Neues Energienetz"
+msgstr ""
+
+#: game/src/UI/HudPower.cs
+msgid "Kein Energienetz in Verbindungsreichweite"
+msgstr ""
+
+#: game/src/UI/HudPower.cs
+msgid "Im Energienetz"
+msgstr ""
+
+#: game/src/UI/HudPower.cs
+msgid "Außer Reichweite der Energie"
+msgstr ""
+
+#: game/src/UI/HudRoster.Platoons.cs game/src/UI/HudSelectionPanel.cs
+msgid "Boden"
+msgstr ""
+
+#: game/src/UI/HudRoster.Platoons.cs game/src/UI/HudRoster.cs game/src/UI/StatisticsScreen.cs
+msgid "Einheiten"
+msgstr ""
+
+#: game/src/UI/HudRoster.Platoons.cs
+msgid "Art"
+msgstr ""
+
+#: game/src/UI/HudRoster.Platoons.cs
+msgid "Typ"
+msgstr ""
+
+#: game/src/UI/HudRoster.Platoons.cs
+msgid "Modus"
+msgstr ""
+
+#: game/src/UI/HudRoster.Platoons.cs game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen · Rechtsklick: hinspringen"
+msgstr ""
+
+#: game/src/UI/HudRoster.Platoons.cs game/src/UI/HudTray.cs
+msgid " · Taste: {0}"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs game/src/UI/HudTray.cs
+msgid "{0}: nächster Reiter"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs game/src/UI/StatisticsScreen.cs
+msgid "Gebäude"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Selektiert"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Baufahrzeuge"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Erntefahrzeuge"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Transportfahrzeuge"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Reparatureinheiten"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Versorgungstransporter"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Minenleger"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Radarsysteme"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Screamer"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Shadower"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Im Bau"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "{0} Gebäude"
+msgid_plural "{0} Gebäude"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/HudRoster.cs game/src/UI/HudTray.cs
+msgid "{0} Baufahrzeug"
+msgid_plural "{0} Baufahrzeuge"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/HudRoster.cs game/src/UI/HudSelectionPanel.cs
+msgid "{0} Zug"
+msgid_plural "{0} Züge"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen und Baumenü öffnen · Doppelklick: zu „Selektiert“ · Rechtsklick: hinspringen"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen (Kamera bleibt) · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: hinspringen"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: Gruppe wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zur nächsten springen"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Keine Baufahrzeuge"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Keine Gebäude"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Noch kein Zug gebildet"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Keine Einheiten"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen · Rechtsklick: zur nächsten springen"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
+msgid "Linksklick: wählen und Baumenü öffnen · Rechtsklick: hinspringen"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Combat.cs
@@ -3923,6 +5613,192 @@ msgstr ""
 msgid " – leer"
 msgstr ""
 
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "%ds"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "CR für Einheiten: %d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "%d Rohstoffe"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Mine erschöpft"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Container übrig: %d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Verbleibende Rohstoffe: %d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Energie: %d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Verfügbar: %d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Verbrauch: %d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Solarzellen: %d/%d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Reaktoren: %d/%d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "%d%% aufgeladen"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Status: lade auf..."
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Status: entladen..."
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Strom: %d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs
+msgid "Ohne Kraftwerk – liefert keinen Strom"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Economy.cs game/src/UI/HudSelectionPanel.cs
+msgid "Bereit"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Stufe {0}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "{0} Abschuss"
+msgid_plural "{0} Abschüsse"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/HudSelectionPanel.Experience.cs game/src/UI/StatisticsScreen.cs
+msgid "Erfahrungsstufe"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Schaden +{0} %, Schussfolge −{1} %, Trefferpunkte +{2} %"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Reichweite +{0}, Sicht +{1} Stufe, Bewegung −{2} Takte je Feld"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Nächste Stufe nach {0} Abschüssen ({1} bisher)"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Höchste Stufe ({0} Abschüsse)"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Experience.cs
+msgid "Banner in der Nähe: +{0} Stufen (nicht für Trefferpunkte)"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Power.cs
+msgid "Strom: aus"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Power.cs game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Keine Energie"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Power.cs
+msgid "Netzwerk: %d/%d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Nicht verbunden"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Verbunden"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Ziel bei {0}, {1}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Gestört – nimmt keine Befehle an"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Stealth.cs
+msgid "Getarnt"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Status: Bereit"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Status: Leer"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Rakete wird scharf gemacht"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Abschuss"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Rakete noch nicht erforscht"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "wartet auf einen Versorgungstransporter"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Schuss befohlen"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Status: lade auf"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Plasmakanonen: %d/%d"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Silos: {0}/{1}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "bereit: {0}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Status: %d%% aufgeladen"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.SuperWeapons.cs
+msgid "Wetter wird erzeugt"
+msgstr ""
+
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Transporter: %d"
 msgstr ""
@@ -3936,7 +5812,39 @@ msgid "Wird repariert   ·   {0}"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Upgrading"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "{0} s"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Wird repariert – {0} %"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Übernimmt {0}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zur Übernahme: {0}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Verbessert {0}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zum Upgrade: {0}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Färbt {0} um"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fährt zum Umfärben: {0}"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
@@ -3945,6 +5853,10 @@ msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Fährt zur Reparatur: {0} ({1})"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Bereit   ·   {0}   ·   {1}"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
@@ -4003,10 +5915,6 @@ msgstr ""
 msgid "Energie"
 msgstr ""
 
-#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs
-msgid "Forschung"
-msgstr ""
-
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Panzerung: %d%%"
 msgstr ""
@@ -4032,6 +5940,14 @@ msgid "Container {0}/{1}"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
+msgid "{0} Schaden je Mine; Versorgungstransporter füllen nach ({1} CR je Mine)."
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Minen {0}/{1}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
 msgid "Keine Produktion – Einheit im Produktionsmenü wählen"
 msgstr ""
 
@@ -4044,18 +5960,14 @@ msgid "Keine Forschung – Thema im Forschungsmenü wählen"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
-msgid "Rechtsklick: abbrechen"
+msgid "Klick: im Forschungsbaum zeigen · Rechtsklick: abbrechen"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Im Bau – {0:0} %"
 msgstr ""
 
-#: game/src/UI/HudSelectionPanel.cs
-msgid "   ·   Energie {0:0} %"
-msgstr ""
-
-#: game/src/UI/HudSelectionPanel.cs
+#: game/src/UI/HudSelectionPanel.cs game/src/UI/ResearchTreeDialog.cs
 msgid "Warte auf Credits ({0} CR)"
 msgstr ""
 
@@ -4067,6 +5979,10 @@ msgstr ""
 msgid "Bereit{0}"
 msgstr ""
 
+#: game/src/UI/HudSelectionPanel.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Status: Pause"
+msgstr ""
+
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Forscht: {0}   ·   {1}{2}"
 msgstr ""
@@ -4076,29 +5992,7 @@ msgid "Container {0}/{1}{2}"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
-msgid "Verarbeitet – {0} Container{1}"
-msgid_plural "Verarbeitet – {0} Container{1}"
-msgstr[0] ""
-msgstr[1] ""
-
-#: game/src/UI/HudSelectionPanel.cs
-msgid "Wartet auf Container{0}"
-msgstr ""
-
-#: game/src/UI/HudSelectionPanel.cs
 msgid "Fördert Erz{0}"
-msgstr ""
-
-#: game/src/UI/HudSelectionPanel.cs
-msgid "Energie +{0}   ·   Netz {1} / {2}"
-msgstr ""
-
-#: game/src/UI/HudSelectionPanel.cs
-msgid "Keine Energie"
-msgstr ""
-
-#: game/src/UI/HudSelectionPanel.cs
-msgid "Bereit"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
@@ -4161,10 +6055,6 @@ msgstr ""
 msgid "Ernte angehalten"
 msgstr ""
 
-#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
-msgid "Boden"
-msgstr ""
-
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Reihen"
 msgstr ""
@@ -4176,12 +6066,6 @@ msgstr ""
 #: game/src/UI/HudSelectionPanel.cs
 msgid "{0} ausgewählt"
 msgstr ""
-
-#: game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.Platoons.cs
-msgid "{0} Zug"
-msgid_plural "{0} Züge"
-msgstr[0] ""
-msgstr[1] ""
 
 #: game/src/UI/HudSelectionPanel.cs
 msgid "{0} Typ"
@@ -4205,36 +6089,148 @@ msgstr ""
 msgid "Klick: nur diesen Typ · Shift+Klick: abwählen"
 msgstr ""
 
-#: game/src/UI/HudTray.Platoons.cs
-msgid "Noch kein Zug gebildet"
+#: game/src/UI/HudStanceStrip.cs
+msgid "Verhalten"
 msgstr ""
 
-#: game/src/UI/HudTray.Platoons.cs
-msgid "Einheiten"
+#: game/src/UI/HudStanceStrip.cs
+msgid "Skript der Einheit ändern"
 msgstr ""
 
-#: game/src/UI/HudTray.Platoons.cs
-msgid "Art"
+#: game/src/UI/HudStanceStrip.cs
+msgid "Gefechtseinheit (Normal)"
 msgstr ""
 
-#: game/src/UI/HudTray.Platoons.cs
-msgid "Typ"
+#: game/src/UI/HudStanceStrip.cs
+msgid "Gefechtseinheit (Profi)"
 msgstr ""
 
-#: game/src/UI/HudTray.Platoons.cs
-msgid "Modus"
+#: game/src/UI/HudStanceStrip.cs
+msgid "Reaktion"
 msgstr ""
 
-#: game/src/UI/HudTray.Platoons.cs
-msgid "Linksklick: auswählen (nochmal: Kamera dorthin) · Rechtsklick: Kamera dorthin"
+#: game/src/UI/HudStanceStrip.cs
+msgid "Bewegungsmodus ändern"
 msgstr ""
 
-#: game/src/UI/HudTray.Platoons.cs game/src/UI/HudTray.cs
-msgid " · Taste: {0}"
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feind folgen"
 msgstr ""
 
-#: game/src/UI/HudTray.cs
-msgid "{0}: nächster Reiter"
+#: game/src/UI/HudStanceStrip.cs
+msgid "Gebiet halten"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Angriffsart"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feuermodus ändern"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feuer frei!"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feuer erwidern"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Feuerpause"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Zielsuche"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Zielmodus ändern"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Nächstes Ziel"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Schwächstes Ziel"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Automatischer Rückzug der Einheiten"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Kein Rückzug"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Rückzug: Munition"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Rückzug: HP 50 %"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Rückzug: HP 25 %"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Angriffsmodus"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Angriffsmodus ändern"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Dynamischer Angriff"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Statischer Angriff"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Aufnahme starten oder beenden"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Befehle an die ausgewählten Einheiten werden gespeichert statt ausgeführt, bis die Taste noch einmal gedrückt wird. Gedrückt gehaltene Schnellaufzeichnung: beim Loslassen ausführen."
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Aufnahme ausführen"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Die Einheiten führen die aufgezeichneten Befehle der Reihe nach aus."
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Befehlsliste wiederholen"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Die Befehlsliste läuft immer wieder von vorn, etwa um Wegpunkte abzufahren."
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Liste: {0}"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Aufnahme: {0}"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Nur im Skript „Profi“ (Skript ändern)"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Klick: nächster Zustand · Rechtsklick: voriger"
 msgstr ""
 
 #: game/src/UI/HudTray.cs
@@ -4242,10 +6238,6 @@ msgid "{0} Fabrik"
 msgid_plural "{0} Fabriken"
 msgstr[0] ""
 msgstr[1] ""
-
-#: game/src/UI/HudTray.cs
-msgid "Konstruktion"
-msgstr ""
 
 #: game/src/UI/HudTray.cs
 msgid "Neuer Entwurf"
@@ -4261,10 +6253,6 @@ msgstr ""
 
 #: game/src/UI/HudTray.cs
 msgid "Eigener Entwurf"
-msgstr ""
-
-#: game/src/UI/HudTray.cs
-msgid "Bauzeit"
 msgstr ""
 
 #: game/src/UI/HudTray.cs
@@ -4290,12 +6278,6 @@ msgstr ""
 #: game/src/UI/HudTray.cs
 msgid "Lieferung durch die Basis"
 msgstr ""
-
-#: game/src/UI/HudTray.cs
-msgid "{0} Baufahrzeug"
-msgid_plural "{0} Baufahrzeuge"
-msgstr[0] ""
-msgstr[1] ""
 
 #: game/src/UI/HudTray.cs
 msgid "Verbrauch"
@@ -4342,6 +6324,18 @@ msgid "{0} / {1} erforscht"
 msgstr ""
 
 #: game/src/UI/HudTray.cs
+msgid "Forschungsbaum"
+msgstr ""
+
+#: game/src/UI/HudTray.cs
+msgid "Alle Themen"
+msgstr ""
+
+#: game/src/UI/HudTray.cs
+msgid "Alle Themen der Rasse mit ihren Voraussetzungen, Ketten und der Warteschlange"
+msgstr ""
+
+#: game/src/UI/HudTray.cs
 msgid "✓ Voraussetzung"
 msgstr ""
 
@@ -4354,7 +6348,33 @@ msgid "✗ Voraussetzung"
 msgstr ""
 
 #: game/src/UI/HudTray.cs
-msgid "Linksklick: erforschen · Rechtsklick: letztes Thema abbrechen"
+msgid "Kette: {0} Thema"
+msgid_plural "Kette: {0} Themen"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Gesamtkosten: %d"
+msgstr ""
+
+#: game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Linksklick: PAUSE\nRechtsklick: ABBRUCH"
+msgstr ""
+
+#: game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Linksklick: FORTFAHREN\nRechtsklick: ABBRUCH"
+msgstr ""
+
+#: game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Linksklick: mit den fehlenden Voraussetzungen erforschen"
+msgstr ""
+
+#: game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+msgid "Linksklick: FORSCHEN"
+msgstr ""
+
+#: game/src/UI/HudWorld.cs
+msgid "Rohstoffe in Reichweite: {0} CR"
 msgstr ""
 
 #: game/src/UI/MissionPanel.cs
@@ -4363,6 +6383,178 @@ msgstr ""
 
 #: game/src/UI/MissionPanel.cs
 msgid "Nachricht"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Linksklick: mit fehlenden Voraussetzungen einreihen, eingereiht: Pause / weiter · Rechtsklick: abbrechen"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Erforscht"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "In Forschung"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Eingereiht"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Angehalten"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Verfügbar"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Mit Voraussetzungen"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Gesperrt"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Forschungsbaum · {0} von {1} Themen erforscht"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Kein Forschungszentrum: Die Forschung wartet, bis eines steht"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "{0} Forschungszentrum"
+msgid_plural "{0} Forschungszentren"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "{0} % der Zeit"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "{0} von {1} erforscht"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Maus über ein Thema bewegen"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Zeit: %d:%02d"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Voraussetzungen"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Ein Klick reiht {0} Thema ein:"
+msgid_plural "Ein Klick reiht {0} Themen ein:"
+msgstr[0] ""
+msgstr[1] ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Status: Forschung"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "kein Forschungszentrum"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Platz {0}"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Fehlende Voraussetzungen: {0}"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "In diesem Spiel nicht erforschbar"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Gesamtzeit: %ds"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Gesamtzeit: %dmin"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Gesamtzeit: %dmin %02d"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Warteschlange ({0})"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Nichts eingereiht"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Klick: im Baum zeigen · Rechtsklick: abbrechen"
+msgstr ""
+
+#: game/src/UI/ResearchTreeDialog.cs
+msgid "Abbrechen (mit allem, was darauf aufbaut)"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Spielzeit {0}"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Rohstoffe"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Credits ausgegeben"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Gebäudekosten"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Kosten für Einheiten"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Forschungskosten"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Kosten für Munition"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Credits gesendet"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Insgesamt zerstört"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Zusammenfassung"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Finanzen"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Einheiten zerstört"
+msgstr ""
+
+#: game/src/UI/StatisticsScreen.cs
+msgid "Wie im Original: 2 Punkte je gebaute Einheit, 4 je Gebäude, 10 je Forschung, 2 je zerstörte Einheit und 5 je zerstörtes Gebäude eines anderen Spielers und 1 je übernommene Einheit; 3 Punkte Abzug je eigene Einheit oder eigenes Gebäude, das der Spieler selbst zerstört hat. Wer mehr zerstört als gebaut hat, bekommt für jedes Objekt darüber 4 Punkte mehr."
 msgstr ""
 
 #: game/src/UI/WorldMap.cs
@@ -4431,6 +6623,26 @@ msgstr ""
 
 #: game/src/UI/WorldMapOverlay.cs
 msgid "Laufendes Spiel verlassen und starten?"
+msgstr ""
+
+#: game/src/World/GameClock.cs
+msgid "Im Netzwerkspiel nicht möglich"
+msgstr ""
+
+#: game/src/World/GameClock.cs
+msgid "{0} ({1} %)"
+msgstr ""
+
+#: game/src/World/GameClock.cs
+msgid "Befehle werden beim Fortsetzen ausgeführt · {0}: weiter"
+msgstr ""
+
+#: game/src/World/GameClock.cs
+msgid "Befehle werden beim Fortsetzen ausgeführt"
+msgstr ""
+
+#: game/src/World/GameClock.cs
+msgid "{0}: {1} %"
 msgstr ""
 
 #: game/src/World/LayerView.cs

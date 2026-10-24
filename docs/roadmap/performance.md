@@ -1,0 +1,205 @@
+# Performance
+
+Part of the [roadmap](../ROADMAP.md).
+
+Benchmark: `res://scenes/debug/PerfBench.tscn` (`game/src/Debug/PerfBench.cs`) puts a computer player in every slot. Both modes run hidden:
+
+```
+# Simulation and AI, headless. Per window it prints the time per tick for the sim, the AI and both together
+# (avg/p95/p99/max), the sim phases, path searches (count, time, nodes), ore searches, allocations and GC. A state
+# hash is printed every 60 s for determinism checks. --list-maps lists the skirmish maps by size. A computer player's
+# update slower than --spike-ms prints an AI SPIKE line (with --ai-profile: the time per decision phase in that update).
+& $godot --path game --headless res://scenes/debug/PerfBench.tscn -- --no-save --minutes=25 --seed=2150 "--skirmish=_Skirmish21;money=100000;p0=hard/LC/0/1;p1=hard/ED/1/2;p2=hard/UCS/2/1;p3=hard/ED/3/2;p4=hard/UCS/4/1;p5=hard/LC/5/2" [--ai-profile] [--spike-ms=25] [--verify-spatial] *> bench.log
+# Frame times with the Main scene (HUD, minimap, fog, lights, effects). The sim is fast-forwarded first (--warp,
+# seconds; the local slot gets a computer player too). Then FPS, frame time, GPU and render-CPU time, draw calls and
+# GC are measured over --frames frames, once for the whole map and once close to the busiest fight.
+& $godot --path game --position -32000,-32000 res://scenes/debug/PerfBench.tscn -- --capture --no-save --visual "--skirmish=_Skirmish21;money=100000;fog=0;p0=..." --warp=1200 --frames=600 [--shots=DIR] *> frames.log
+# The close-up starts at the warp time + 60 s in every run, so faster and slower runs measure the same moment of the fight.
+# A/B in one build: --no-far-models --no-mesh-batching --no-animation-driver turn the render optimisations off (see "Render
+# scalability"). Diagnostics: --node-types (node classes, the trees of the most common unit types, visible geometry by node),
+# --diag-no-shadows, --diag-hide-models (every unit model hidden), --diag-hide-glows (headlight flares and beams hidden).
+# FRAME lines: "process" is the frame's own process time (from the bench node, which runs first, to the start of rendering);
+# before 2026-10-22 it was Godot's TIME_PROCESS monitor, which is the slowest frame of the last second.
+# Frame drops in any scene (menu, skirmish, campaign, the bench above): --frame-probe[=SECONDS] (game/src/Debug/FrameProbe.cs)
+# prints a PROBE WINDOW line per window (frame avg/p50/p95/p99/max, frames over 17/33/50/100 ms, process/draw/other,
+# deferred calls and redraws, GC and allocations, ticks, the costliest node classes, tick hooks and allocating classes) and a
+# PROBE SPIKE line for every frame over --frame-probe-spike=MS (default 33). --frame-probe-uncapped turns VSync off,
+# --frame-probe-select keeps the local army selected (the HUD's panels busy), --frame-probe-quit=SECONDS ends the run.
+# --settings-file=PATH plays with a copy of a player's settings.cfg.
+& $godot --path game --position -32000,-32000 res://scenes/Menu.tscn -- --capture --no-save --no-intro --settings-file=COPY.cfg --frame-probe=10 --frame-probe-uncapped --frame-probe-quit=75 *> menu.log
+```
+
+The probe splits the process time by node class without touching the classes: Godot processes nodes by process priority, then in tree order, so it gives every processing class its own priority band (in order of first appearance) with a gate node after each band that adds up the time since the previous gate. Nodes with a priority of their own keep it. While the probe runs, `SimulationView` times its tick hooks per subscriber (AI, mission scripts, combat presenter, replay recorder, linked worlds).
+
+`SimWorld.Profiler` (`Simulation/Diagnostics/SimProfiler`) holds the per-phase timers. It is null by default, and `--load-profile` uses it for loading saves.
+
+## Before and after
+
+All figures come from a debug build run from the editor, at below-normal priority, on the shared RTX 3080 machine with other agents' runs going. Each scenario uses seed 2150 and lasts 25 game minutes. "Before" and "after" are the same source snapshot without and with these optimisations, so the AI and rules code is identical.
+
+| ms per tick | Deadly Heat 3v3, 6 Hard, 100k (250-310 entities) | Deadly Heat FFA, 6 Hard, 30k | Egypt FFA, 8 Hard, 30k |
+|---|---|---|---|
+| sim avg / p95 / p99 / max, before | 30.4 / 78.2 / 199 / 1299 | 17.0 / 46.1 / 156 / 950 | 22.0 / 52.6 / 144 / 645 |
+| sim avg / p95 / p99 / max, after | **0.47 / 1.13 / 3.1** / 210¹ | **0.29 / 0.82 / 2.2** / 25 | **0.33 / 0.57 / 1.9** / 37 |
+| AI avg / p99, before → after | 1.13 / 26.1 → 0.23 / 2.2 | 0.74 / 20.0 → 0.17 / 1.6 | 0.91 / 19.0 → 0.18 / 1.7 |
+| sim allocations per tick, before → after | 38-65 KB → 11-20 KB | | |
+| state hashes before = after | 26 of 26 | 26 of 26 | not comparable² |
+
+² The Egypt "before" run came from the working tree ten minutes before the snapshot. The AI changed in between, so the games part after 3 minutes.
+
+¹ The single worst ticks (50-210 ms, about one per 5 game minutes) are phases that did no work in those ticks, such as "Economy 210 ms" with no searches. They come from OS preemption at below-normal priority on the loaded machine, or from a GC pause. Ticks with real work peak at 50-70 ms: a 79-unit group order that plans 79 cross-map paths (6,600 nodes each) in one tick.
+
+On the current build (balance and AI changes included), Deadly Heat 3v3 runs at a sim of 0.54 / 1.05 / 2.19 ms (avg / p95 / p99). Late in the game, with 322 entities (252 mobile), it runs at 0.64 / 0.89 / 1.28 ms. The AI takes 0.23 ms average and 2.2 ms at p99.
+
+Fast-forwarding 20 game minutes of the 3v3 for the visual run used to take 591 s and now takes 15-20 s. Loading saves speeds up the same way: `--replay-selftest=600` on Summer Bay loads 10 minutes in 1.15-1.43 s (7-8.7 game minutes per second, 0.7-0.8 s of it in the simulation step) and passes with every checkpoint matched.
+
+Phase breakdown of the 3v3, minutes 10-15, in ms per tick:
+
+| Phase | Before | After |
+|---|---|---|
+| Economy | 15.2 | 0.16 |
+| Movement (paths) | 10.3 | 0.09 |
+| Weapons | 6.6 | 0.05 |
+| AutoEngage | 4.1 | 0.05 |
+| Commands | 2.3 | 0.35 |
+
+Path searches drop from 12.3 to 0.26 ms per tick (from 2,522 to 494 nodes per search).
+
+Frame times on Deadly Heat 3v3 at 20:00, with fog off (worst case: every unit and effect visible), 1080p, 270-300 entities:
+
+| | Before | After |
+|---|---|---|
+| Whole map | 36 FPS (27.8 ms, p95 46) | **107-109 FPS** (9.2 ms, p95 12) |
+| Close to the fight | 48 FPS (20.9 ms, p95 33) | **126-133 FPS** (7.5-7.9 ms, p95 9.4) |
+
+With fog on (the local player and its allies see much of the map), the whole map runs at 94 FPS (10.7 ms) and the close-up at 124 FPS (8.1 ms).
+
+The GPU needs only 1.7-2.0 ms in both cases, so frames are bound by the CPU (C# `_Process`). For reference, Summer Bay with 35 entities runs at 274 FPS on the whole map and 226 FPS close up.
+
+Stress test, on the current build: Egypt 4v4 with 8 Hard players and 100k credits, 30 minutes, seed 7. It peaks at 527 entities (351 mobile).
+
+- Sim: 0.54 / 0.98 / 2.36 ms per tick (avg / p95 / p99) over the game, and 0.69 / 1.10 / 2.03 ms in the peak window. Group orders take up to 60 ms in single ticks. The AI takes 0.28 ms average and 2.1 ms at p99.
+- Frames at 12:00, with about 555 entities (398 moving) and fog off:
+  - whole map: 48-49 FPS (20.6 ms, p95 28), with 1,900 draw calls, 8,000 objects and 2.7-4 ms on the GPU;
+  - close up: 68-86 FPS (11.6-14.8 ms).
+- With about 370 entities at 20:00, the whole map runs at 73 FPS and the close-up at 121 FPS.
+- A position write costs about 1 µs per unit view (16 nodes each) when measured on its own (`--node-types`), yet the main thread's samples show most of the frame inside those writes. Past about 400 entities the frame was bound by mesh instances (culling, depth prepass and colour pass, updates of moving instances) and by one script call per animated mesh. See "Render scalability" for what changed. The sun's shadows are not the cause at whole-map zoom: the camera is 300 cells away there, beyond the 220-cell shadow distance, and `--diag-no-shadows` leaves the draw calls unchanged. The earlier 48 → 59 FPS was run-to-run noise.
+
+## What changed
+
+All simulation changes give bit-identical results. They are covered by the before/after hashes above, by `--replay-selftest`, and by equivalence tests against the original algorithms (`FixFastPathTests`, `PathfinderEquivalenceTests`, `ResourceFieldEquivalenceTests`). `--verify-spatial` checks every indexed enemy search against the full scan. It passed in a 20-minute 8-player game with up to 367 entities.
+
+- **Optimised sim assembly**: `Earth2150.Simulation.csproj` sets `<Optimize>true</Optimize>`, so the integer-only sim is JIT-optimised in editor (Debug) runs too. This alone makes it about 3× faster.
+- **One `Step` body**: profiling only reads the clock between phases. A profiled and an unprofiled game give the same hashes.
+- **Pathfinder**:
+  - per-node state lives in one struct array, cell costs are cached per movement class until `NavGrid.Version` changes, and the open list is a reused 4-ary heap keyed by (f, insertion order), which keeps the same tie-break;
+  - for unreachable goals, the search checks reachability with connected regions after 64 expansions. It then stops as soon as it expands the reachable cell with the smallest heuristic. The path is the same one, because nothing later can replace that cell and its parent chain is already final.
+  - Attack orders on buildings (blocked centre cells, re-planned every 20 ticks) used to expand 40,000 cells per plan. In a micro-benchmark, 80 such plans now take 11 ms instead of 930 ms.
+- **Targeting**: auto-engage and weapon target searches use a spatial index of 8×8-cell buckets per layer, built before those phases (`SimWorld.Spatial`). They no longer scan every unit, and ties still go to the lowest id.
+- **`Fix` arithmetic**: 64-bit fast paths for `*`, `/` and `Sqrt` when the operands fit. They return exactly the 128-bit results.
+- **Economy**: ore ring searches visit only the ring cells (O(R²) instead of O(R³) for the radius-64 search). Ore known to be unreachable is kept as per-cell flags instead of a tuple hash set. Idle diggers next to unreachable ore had cost about 15-22 ms per tick.
+- **Separation**: flat cell buckets instead of a dictionary, with the same visiting order.
+- **AI** (`AiMap`): region labels are reused while the nav grid is unchanged and shared between computer players at the same grid version. The AI's "map" phase dropped from 3.5-4.3 s to 0.25-0.5 s per player per game.
+- **Unit views** (`SimulationView`/`UnitView`):
+  - turret mount yaws and the construction-site flag are read once instead of being looked up as metadata every frame;
+  - transforms, health-bar ratio and position, and visibility are written only when they change. Each transform write re-propagates through the model's node tree;
+  - views off screen skip model poses (tilt and bob, turrets) and transform writes, and their nodes are moved only when still on screen;
+  - from camera heights of 90 and 180 cells, model poses and mesh animation are staggered to every second and third frame.
+- **`MeshAnimation`**: visibility is asked only when a pose has to be applied, and poses wait while their unit view shows no detail.
+- **Minimap**: unit dots are redrawn 10 times a second. The view footprint is a separate overlay redrawn every frame, and its terrain ray picks are cached per camera transform.
+- **Fog of war**: the vision blend is vectorised (`Vector<byte>`) and skipped once settled. Projectile sync no longer allocates per frame.
+
+## Render scalability
+
+Before these changes, a moving unit was 6-12 mesh instances: chassis, UCS walker legs in three animated segments per side, turret, barrels and banners. That made about 2,500 instances for 390 units. Each was culled, drawn in the depth prepass and in the colour pass, and updated whenever its unit moved. Every animated mesh also ran its own script `_Process`: about 650 in an 8-player battle, at roughly 4 µs each in editor builds, which is more than the animation itself costs. Three presentation-only changes address this. Each has a switch for A/B runs in the same build:
+
+- **Far models** (`World/FarModels.cs`, `UnitView.SetFarModel` in `SimulationView.cs`): from a camera height of 180 cells, where units are a few pixels tall, each finished unit and building draws one merged mesh of its whole model instead of its parts. Views switch back below 165 cells.
+  - Turrets sit at their mount yaw, and animated parts keep the pose they had when the mesh was built. The parts are hidden and not posed (turrets, `MeshAnimation`), and their transform notifications are off while the unit moves. Back at normal zoom, each part's current transform is pushed once.
+  - The far mesh is a child of the model, so it follows tilt, altitude, the tunnel render layer, fog of war and the laser-heat overlay. It exists only while it is shown.
+  - Far meshes are shared per unit type and player colour, and built on first use: 112 meshes took about 50 ms in the Egypt battle, at most 6 per frame.
+  - These keep the full model: walls, bridges, laser fences, construction sites, models that cannot be merged (glTF replacements with skins or vertex colours), and views hidden or remembered in the fog.
+  - Switch: `--no-far-models`.
+- **Mesh batching** (`Rendering/MeshBatcher.cs`, applied in `GameAssets.InstantiateMesh`): game models merge the geometry of rigid parts into the nearest part that moves (mesh root, animated part or rotor), with one surface per material.
+  - Part nodes that carry markers or children stay, so lookups by name, markers and animation parts keep working.
+  - Exports (`--export-glb`) and effects keep the original parts, and mod replacements are not touched.
+  - This mostly helps buildings and scenery: building views drop from 7.8 to 6.6 nodes. Units lose only 3 % of their instances, because most of their parts are animated.
+  - `MeshFactory` keeps every surface's arrays on the CPU, so merging never reads them back from the GPU.
+  - Switch: `--no-mesh-batching`.
+- **One animation driver** (`Rendering/MeshAnimationDriver.cs`): every `MeshAnimation` is advanced from a single node's `_Process`, a root child that survives scene changes, instead of from its own.
+  - Pause and process modes still apply through `CanProcess`.
+  - Animations outside unit views (scenery, effects) are posed every second or third frame, staggered, from the camera heights where unit poses are staggered.
+  - Switch: `--no-animation-driver`.
+
+Results come from the Main scene at 1080p with fog off, in an editor (debug) build at below-normal priority on the shared RTX 3080 machine. Every pair ran back to back in the same build with the same simulation (identical state hashes). Each figure is the range of three runs (off) or two runs (on):
+
+| | off (all three switches) | on |
+|---|---|---|
+| Egypt 4v4 at 12:00 (night), 566 entities (390 moving), whole map | 63-64 FPS, frame 15.7-15.9 ms, p95 16.7-18.1, p99 17.7-20.0; 2,016 draw calls, 8,160 objects, GPU 3.3 ms | **99-100 FPS**, frame 10.0-10.1 ms, p95 10.8-11.1, p99 12.1-12.6; 1,958 draw calls, 5,950 objects, GPU 2.4 ms |
+| same, close to the busiest fight (563 entities) | 80-81 FPS, 12.4-12.5 ms, p95 14.3-14.8, p99 17.3-17.7; 1,776 draw calls, 10,052 objects | **98-100 FPS**, 10.0-10.2 ms, p95 10.6-11.1, p99 13.1-13.4; 1,740 draw calls, 9,924 objects |
+| Deadly Heat 3v3 at 20:00, 300 entities, whole map | 113-114 FPS, 8.8-8.9 ms, p95 9.5-10.0, p99 10.2-11.7; 833 draw calls, 4,426 objects | **183-184 FPS**, 5.4-5.5 ms, p95 6.3-6.7, p99 6.9-7.9; 760 draw calls, 2,841 objects |
+| same, close (305 entities) | 108-109 FPS, 9.2-9.3 ms, p95 9.5-9.7, p99 9.8-10.4; 834 draw calls, 4,149 objects | **126-128 FPS**, 7.8-7.9 ms, p95 8.3, p99 8.3-8.7; 828 draw calls, 4,164 objects |
+
+- Single switches on Deadly Heat, whole map: the animation driver alone goes from 113 to 131 FPS, and far models on top of it reach 174 FPS (184 once the hidden parts stopped notifying the renderer). Mesh batching adds little there. In Egypt, all `MeshAnimation` processing together had cost about 2.7 ms per frame.
+- The bench line also shows:
+  - the simulation view's presentation time: 2.7 ms per frame for 566 views at whole-map zoom, 1.8 ms close up;
+  - the animation time: 0.1-0.5 ms with the driver;
+  - how many views draw their far model.
+- Machine load moves absolute figures by about ±10 % between sessions: "off" runs on Egypt measured 54-65 FPS over two hours. Only compare pairs measured back to back.
+
+Looks: screenshot pairs of hidden runs with the switches off and on show no visible difference. They cover the Summer Bay base by day and at night with headlights (at close, 200-cell and 320-cell zoom, fog on), the combat demo with heat, disabled and shield focus, and the Egypt whole map and close-up. The pairs differ only where animation phases and effects differ between any two runs: 0.005-0.2 % of pixels, against 0.05 % between two identical "off" runs.
+
+## Frame drops (2026-10-22)
+
+The player reported frame drops. Every scenario ran hidden with a copy of the player's settings, which are the defaults plus "Neues Wasser": 1080p, VSync, MSAA 4× + SMAA, SSAO, high shadows, day and night, weather systems, clouds, ground fog, unit lights, outskirts and the map barrier. The scenarios were the main menu with its battle, a Summer Bay skirmish from the start, Deadly Heat 3v3 (6 Hard, 100k) and Egypt 4v4 (8 Hard and Expert) after 20 warped minutes at whole-map zoom and close up, storm, snow and clear weather, fog on and off, and the ED campaign from its home base into `!211` with the base stepping alongside. All runs used the frame probe, uncapped, with the local army selected.
+
+Where the drops came from:
+
+- **Unoptimised editor build**: games started from the editor use the Debug build, and the game, AI, mission-script and format assemblies ran without JIT optimisation (only the simulation had it). That was 25-35 % of every frame's process time, and slower first-time model and effect builds.
+- **First shots of each weapon**: games had no effect warm-up (only the menu's battle had one). The first explosion, muzzle flash or beam of each kind built its particles and materials and compiled shaders inside the tick: 18-55 ms in one tick, plus 10-25 ms for the first rocket of each type in flight.
+- **HUD redraws**: every command tile and HUD bar redrew itself every frame. With an army selected, the deferred redraws took 1.9-2.3 ms per frame.
+- **Garbage**: per-frame string arguments to `SetShaderParameter` and `GlobalShaderParameterSet` (25 in `EnvironmentController`, 2 in `FogOfWar`) created a new finalizable `StringName` each. Main's FPS label and a `NodePath` were also rebuilt every frame, and `GameSession` read the command line every frame (a new string array). In games almost every collection was a gen1, of 7-10 ms. Uncapped, they came every 2-4 s; at 60 FPS, every 5-15 s.
+- **Unit lights** (night, dusk, dawn, and the gloom of storms and snow; the precipitation particles cost nothing measurable): Deadly Heat close up runs at 83 FPS with the lights, 99 without the flares and beams, and 114-126 with the option off; whole map 134, 152 and 145-164. Neither the cap on real lights (16 instead of 40) nor hiding the hidden lights' transform updates changed it. The cost is the rig nodes that move with every unit: about 2 ms for the glows (2 flares and 2 beams per vehicle) and 1.5-2 ms for the real lights.
+- **One-time hitches**: the first AI update of a game (90-110 ms), the first model of a new unit type (about 36 ms), a selection change rebuilding the HUD panels (10-16 ms), and the first seconds of the main menu while its battle reads meshes and builds the computer players' catalogs (frames of 30-90 ms). A 0.9 s menu frame was machine preemption: the same setup took 85 ms in two clean runs.
+- **Not the cause**:
+  - the campaign's second world: process time stays near 0.9 ms per frame in `!211`, and the linked world's tick costs at most a few ms;
+  - fog of war, the map barrier and the HUD clock: 0.1-0.2 ms;
+  - the GPU: 3-5 ms in every scenario at 1080p with the player's settings. The frames are CPU-bound.
+- **The texture upscaling**: the player's log shows the Real-ESRGAN conversion running during a skirmish for 266 s. Its GPU work competes with the game's rendering (left to the upscaling work).
+
+What changed (presentation only; the simulation is untouched and every run printed the same state hashes):
+
+- **Optimised assemblies**: `<Optimize>true</Optimize>` in `game/Earth2150.csproj`, `Earth2150.Formats`, `Earth2150.Mission` and `Earth2150.Scripting`, as the simulation had. Deadly Heat, back to back in one tree: whole map 66 → 93 FPS (process 8.8 → 5.6 ms), close up 62 → 80 FPS (10.6 → 7.8 ms), hash `FED8CB8D2BD7FB1F` in both. Loading a save fast-forwards at 11.2 game minutes per second (7-8.7 before). Breakpoints still work in the editor, but some locals show as optimised away.
+- **Effect warm-up in games**: `CombatPresenter.WarmUp` spawns every effect of the factions on the map once, plus one of each missile body, out of sight below the first view while the level loads. It takes 45 effects in 230-380 ms. The menu's battle uses it too, which adds the missile bodies there. The combat presenter's worst tick in the measured battle stages went from 13-15 ms to 1-4 ms.
+- **HUD tiles and bars redraw on change** (`HudTile`, `HudBar`): the deferred calls and redraws went from 1.9-2.3 to 0.2-0.4 ms per frame.
+- **Less per-frame garbage**: cached parameter names in `EnvironmentController` and `FogOfWar`, the command line read once in `GameSession`, and Main's FPS label rebuilt only when it changes. Collections per 600-frame stage went from 12-15 to 4-6, with pauses of 26-45 ms instead of 61-71 at whole-map zoom and 12-13 instead of 32-36 close up.
+
+Deadly Heat 3v3 at 20:00 (252 entities), the player's settings, fog on, army selected, clear weather, 1080p, uncapped. Before = the code before these changes, after = all of them; both builds ran twice, interleaved, on a quiet GPU:
+
+| | before | after |
+|---|---|---|
+| whole map | 84-94 FPS, frame 10.6-11.9 ms, p99 16.7-19.9, process 6.0-6.8 | **114-115 FPS**, 8.7-8.8 ms, p99 13.3-13.4, process 3.8-3.9 |
+| close up | 69-76 FPS, frame 13.2-14.6 ms, p99 20.5-23.5, worst 35-85, frames over 33 ms 1-3 | **106 FPS**, 9.4 ms, p99 13.1-14.6, worst 16-17, none over 33 ms |
+
+The other scenarios after the changes:
+
+- Egypt 4v4 at 20:00 (390 entities): 113 FPS at whole-map zoom and 208 FPS close up (after the fight there had moved on).
+- Summer Bay from the start: 190-210 FPS.
+- The menu battle: 130-180 FPS.
+- `!211` with its base alongside: 200-225 FPS.
+
+Checks: all tests, smoke 109 of 109, `--replay-selftest=600` on Summer Bay (60 + 63 checkpoints matched), QA `perf`, `menu` and `units,build` pass.
+
+## Remaining hotspots
+
+- **Large group orders**: one tick plans every unit's path, about 0.5-0.85 ms per cross-map path, so 80 units take 40-70 ms (41 ms for 80 base-to-base paths on Deadly Heat, `PathfindingLevelTests`). Faster options, such as one shared path per group, hierarchical search or spreading plans over ticks, would change paths and timing, so they need an agreed behaviour change. A tie-break towards deeper nodes saves only 1-4 % of the expanded cells on the real maps.
+- **Presentation at 500+ entities**: the whole map now runs at about 100 FPS with 566 entities (see "Render scalability"). Of the 10 ms frame, the presentation loop over 566 views takes 2.7 ms, the animations 0.1 ms and render submission 2.4 ms. The rest goes to the HUD, overlays, effects, terrain and scenery. Next steps would be:
+  - unit lights at night and in storms (see "Frame drops"): the glows, 2 flares and 2 beams per vehicle that move with it, cost about 2 ms per frame close up in a 250-entity battle, and the real lights another 1.5-2 ms. One MultiMesh per material for the glows, filled from the units' positions, would leave one instance per material instead of about 1,000. Where the real lights' cost goes needs a GPU profiler: most of it lies outside the viewport's measured CPU and GPU time;
+  - views in far mode still carry their hidden part nodes. Their transforms propagate, but the renderer is no longer notified. Keeping only the far model in the tree would save the rest, but other systems hold references to those nodes (lights, effects, turrets);
+  - MultiMesh for far units (one draw per type and colour) if armies grow well beyond 600;
+  - pooled effect and projectile visuals. `EffectInstance` takes about 10 % of the managed frame time in big fights, and every new projectile instantiates its mesh. Even with the warm-up, a tick with many shots can spend 10-16 ms building effects in the menu's busy battle;
+  - the first model of a unit type nobody built before (about 36 ms), and a selection change rebuilding the HUD panels (10-16 ms);
+  - the main menu's first seconds, while its battle reads meshes and builds the computer players' catalogs on the main thread: a few frames of 30-90 ms.
+
+  The game, AI, mission-script and format assemblies are JIT-optimised in editor runs too since 2026-10-22, as the simulation was.
+- **AI**: per player over a 25-minute game, the snapshot phase takes about 0.35 s and defence 0.1-0.3 s. The first update after the start takes 70-130 ms (initialisation). On 256×256 maps a region relabel after a building change takes 20-30 ms in the update of the first player to refresh (`AiMap.Refresh`; later players copy it); an incremental relabel or one spread over ticks would remove these spikes (2026-10-21: Deadly Heat 3v3 AI p99 3.1 ms, max outside preemption 30 ms).
+- **GC**: 20-40 gen0/1 collections per 5 game minutes, totalling 10-40 ms of pauses. No gen2 storms. In games a collection is usually a gen1 of 7-10 ms. Most of the garbage left in a battle comes from the simulation tick and the AI (20-40 KB per frame at about 110 FPS); the HUD's selection read adds 4-7 KB per frame.

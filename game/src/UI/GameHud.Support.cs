@@ -48,12 +48,14 @@ public partial class GameHud
             var repairers = Current.Repairers.Where(r => World.CanRepair(r, target)).Select(r => r.Id).ToList();
             if (repairers.Count == 0)
                 Toast(UiText.L("Kann nicht repariert werden"), HudStyle.Warn);
-            else if (!SimWorld.NeedsRepair(target))
+            else if (!World.RepairNeeded(target))
                 Toast(UiText.L("Nicht beschädigt"), HudStyle.TextDim);
             else
             {
-                Selection.IssueOrder(new RepairCommand(Player, repairers, target.Id));
-                MoveMarker.Spawn(View, view.GlobalPosition, HudStyle.Good);
+                // Shift keeps the mode and puts the repair at the end of the repair units' lists.
+                var queue = Selection.QueueFor(keep);
+                Selection.IssueOrder(new RepairCommand(Player, repairers, target.Id, queue));
+                MoveMarker.Spawn(View, view.GlobalPosition, SelectionController.QueueColor(queue) ?? HudStyle.Good);
             }
         }
 
@@ -118,7 +120,7 @@ public partial class GameHud
         else if (Current.Suppliers.Count + Current.AmmoUnits.Count > 0 && InputBindings.Is(KeyActions.FetchSupply, key))
             FetchSupply();
         else
-            return false;
+            return HandleRefitKey(key); // take-over, upgrade, repaint, building weapons (GameHud.Refit.cs)
         return true;
     }
 

@@ -1,0 +1,314 @@
+using Earth2150.Simulation.Scripting;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// Rules a game is launched with where the original and the port's own choices differ (the main menu's switch
+/// "Spielweise: Original / Blue Heat Port", docs/ROADMAP.md "Original or Blue Heat Port"). They are launch settings:
+/// skirmish setups carry them (<c>rules=</c>), so saves, replays and the network start message give every peer the
+/// host's; campaign and level launches carry them in their saves. None set is how the simulation behaved before the
+/// switch (and what tests and direct <c>--level</c> starts get unless asked). The original's military unit limit is the
+/// separate <see cref="SimWorld.OriginalUnitLimit"/>.
+/// </summary>
+[Flags]
+public enum PlayRules
+{
+    None = 0,
+    /// <summary>
+    /// Solar power plants and cells follow the original's day clock from the tick alone (Earth2150.exe 0x4C95D0):
+    /// none at night (<see cref="SimWorld.DaylightPercent"/>). Original.
+    /// </summary>
+    SolarDayNight = 1,
+    /// <summary>
+    /// A repair step mends either the hull or the electronics, hull first and electronics first in turn, and the repair
+    /// ends at full health with the electronics at or below half the DisableResist (0x40FF20). Original.
+    /// </summary>
+    AlternatingRepair = 2,
+    /// <summary>
+    /// The human players' ground combat units start with the "Profi" script (units\AdvancedTank) instead of "Normal",
+    /// level units too unless a mission script sets their script. Blue Heat Port.
+    /// </summary>
+    ProfiScripts = 4,
+    /// <summary>
+    /// Skirmish and multiplayer with a human player: computer players that are not allies regard each other as neutral
+    /// (the original's ai2NeutralAI, on unless the Arena game type clears it), so they fight the humans. Applied once
+    /// when the level is set up (World.LevelLoader); the main menu's battle and Arena never get it. Original.
+    /// </summary>
+    NeutralComputers = 8,
+    /// <summary>
+    /// A computer player may accept a human player's alliance offer (the original's computer players reject every one,
+    /// RejectAlliance): see <see cref="SimWorld.AcceptsAllianceFrom"/>. Blue Heat Port.
+    /// </summary>
+    ComputerAlliances = 16,
+    /// <summary>
+    /// Network games: each player may pause the game only <see cref="PlayRuleSet.NetworkPauseLimit"/> times (the
+    /// original's limit, 0x48616C). Outside the simulation (Net.NetGame), carried with the setup like the others. Original.
+    /// </summary>
+    PauseLimit = 32,
+}
+
+/// <summary>The two presets of <see cref="PlayRules"/> and their text form (the skirmish setup's <c>rules=</c>, saves, <c>--rules=</c>).</summary>
+public static class PlayRuleSet
+{
+    /// <summary>"Spielweise: Original".</summary>
+    public const PlayRules Original = PlayRules.SolarDayNight | PlayRules.AlternatingRepair | PlayRules.NeutralComputers | PlayRules.PauseLimit;
+
+    /// <summary>"Spielweise: Blue Heat Port" (the default for new players).</summary>
+    public const PlayRules BlueHeatPort = PlayRules.ProfiScripts | PlayRules.ComputerAlliances;
+
+    /// <summary>The rules the simulation itself reads every tick (the others act at the start or outside it).</summary>
+    public const PlayRules Simulated = PlayRules.SolarDayNight | PlayRules.AlternatingRepair | PlayRules.ProfiScripts | PlayRules.ComputerAlliances;
+
+    /// <summary>Every rule.</summary>
+    public const PlayRules All = Original | BlueHeatPort;
+
+    /// <summary>Pauses a player may make in a network game with <see cref="PlayRules.PauseLimit"/> (Earth2150.exe 0x48616C: cmp [player+0x358], 5).</summary>
+    public const int NetworkPauseLimit = 5;
+
+    private static readonly (PlayRules Rule, string Name)[] Names =
+    [
+        (PlayRules.SolarDayNight, "solar"),
+        (PlayRules.AlternatingRepair, "repair"),
+        (PlayRules.ProfiScripts, "profi"),
+        (PlayRules.NeutralComputers, "neutral"),
+        (PlayRules.ComputerAlliances, "alliances"),
+        (PlayRules.PauseLimit, "pauselimit"),
+    ];
+
+    /// <summary>"solar+repair+neutral+pauselimit"; "none" for <see cref="PlayRules.None"/>.</summary>
+    public static string Format(PlayRules rules)
+    {
+        var parts = Names.Where(n => rules.HasFlag(n.Rule)).Select(n => n.Name).ToList();
+        return parts.Count == 0 ? "none" : string.Join('+', parts);
+    }
+
+    /// <summary>
+    /// Parses <see cref="Format"/> output, also "original", "bhp" (or "blueheatport") and "none"; names may be joined by
+    /// '+' or ','. Unknown names fail.
+    /// </summary>
+    public static bool TryParse(string? text, out PlayRules rules)
+    {
+        rules = PlayRules.None;
+        text = text?.Trim().ToLowerInvariant() ?? "";
+        switch (text)
+        {
+            case "" or "none" or "0":
+                return true;
+            case "original":
+                rules = Original;
+                return true;
+            case "bhp" or "blueheatport" or "blue-heat-port":
+                rules = BlueHeatPort;
+                return true;
+        }
+
+        foreach (var part in text.Split(['+', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var match = Array.FindIndex(Names, n => n.Name == part);
+            if (match < 0)
+                return false;
+            rules |= Names[match].Rule;
+        }
+
+        return true;
+    }
+}
+
+/// <summary>
+/// The launch's <see cref="PlayRules"/> as the simulation applies them: the original's solar clock, the alternating
+/// repair step, the Profi script as the human players' default and the computer players' answer to alliance offers.
+/// Integer arithmetic only; the rules and the human players are part of the state hash when set (games launched
+/// without them keep their hashes).
+/// </summary>
+public sealed partial class SimWorld
+{
+    private readonly SortedSet<int> _humanPlayers = [];
+
+    /// <summary>The launch's rules (see <see cref="PlayRules"/>); set before the first step and never during a game.</summary>
+    public PlayRules Rules { get; set; }
+
+    /// <summary>
+    /// Marks a human player (a launch setting like <see cref="SetComputerPlayer"/>: the local player, the skirmish setup's
+    /// human slots, every network peer's): with <see cref="PlayRules.ProfiScripts"/> its units start as "Profi".
+    /// </summary>
+    public void SetHumanPlayer(int player, bool human = true)
+    {
+        if (human)
+            _humanPlayers.Add(player);
+        else
+            _humanPlayers.Remove(player);
+    }
+
+    public bool IsHumanPlayer(int player) => _humanPlayers.Contains(player);
+
+    public IReadOnlyCollection<int> HumanPlayers => _humanPlayers;
+
+    /// <summary>
+    /// The script a unit without its own (<see cref="UnitScript.Auto"/>) runs when its owner is no computer player:
+    /// "Profi" for a human player's ground unit with <see cref="PlayRules.ProfiScripts"/>, else "Normal" (the original's
+    /// units\Tank). Aircraft keep their own script (they have no "Skript ändern").
+    /// </summary>
+    private UnitScript DefaultScriptOf(Unit unit) =>
+        (Rules & PlayRules.ProfiScripts) != 0 && !unit.IsAirborne && _humanPlayers.Contains(unit.Owner) ? UnitScript.Advanced : UnitScript.Normal;
+
+    // ---------------------------------------------------------------- the solar clock
+
+    /// <summary>The original's game clock starts at tick 0x1800 (09:00 of a 16,384-tick day).</summary>
+    public const int SolarClockStartTick = 0x1800;
+
+    /// <summary>
+    /// The original's daylight in percent for the clock step <paramref name="t"/> (0..255, 64 ticks each; Earth2150.exe
+    /// 0x4C95D0): 0 up to 70, 4 × (t − 70) up to 95, 100 up to 180, 100 × (210 − t) / 30 up to 210, then 0.
+    /// </summary>
+    public static int DaylightOf(int t)
+    {
+        if (t is > 70 and <= 95)
+            return 4 * (t - 70);
+        if (t is > 180 and <= 210)
+            return 100 * (210 - t) / 30;
+        return t is > 95 and <= 180 ? 100 : 0;
+    }
+
+    /// <summary>The clock step of a tick: <c>((tick + 0x1800) &gt;&gt; 6) &amp; 255</c> (the original's 0x4C898E).</summary>
+    public static int SolarClockStep(int tick) => (int)(((long)tick + SolarClockStartTick) >> 6) & 255;
+
+    /// <summary>The original's daylight at a tick (see <see cref="DaylightOf"/>).</summary>
+    public static int DaylightPercent(int tick) => DaylightOf(SolarClockStep(tick));
+
+    /// <summary>Daylight solar buildings work with now: the clock with <see cref="PlayRules.SolarDayNight"/>, else 100.</summary>
+    public int SolarDaylight => (Rules & PlayRules.SolarDayNight) != 0 ? DaylightPercent(Tick) : 100;
+
+    /// <summary>A solar building's power at the time of day (with <see cref="PlayRules.SolarDayNight"/>); other buildings unchanged.</summary>
+    private int DaylightPower(Unit building, int power) =>
+        (Rules & PlayRules.SolarDayNight) != 0 && building.Stats.Structure is { Solar: true } && power > 0
+            ? (int)((long)power * DaylightPercent(Tick) / 100)
+            : power;
+
+    // ---------------------------------------------------------------- repair steps
+
+    /// <summary>Electronics damage a repair leaves: half the DisableResist with <see cref="PlayRules.AlternatingRepair"/> (0x40FFEE), else none.</summary>
+    public int ElectronicsRepairedTo(Unit unit) => (Rules & PlayRules.AlternatingRepair) != 0 ? unit.DisableThreshold / 2 : 0;
+
+    /// <summary>Whether a repair unit would still work on the entity (see <see cref="ElectronicsRepairedTo"/>).</summary>
+    public bool RepairNeeded(Unit unit) => unit.IsAlive && (unit.Hp < unit.MaxHp || unit.Electronics > ElectronicsRepairedTo(unit));
+
+    /// <summary>
+    /// One repair step on <paramref name="target"/>; returns the hit points mended. Port: hull and electronics together.
+    /// Original (<see cref="PlayRules.AlternatingRepair"/>, 0x40FF20 with the repair unit's +0x1B8 toggled each step):
+    /// either the hull (when damaged, else the electronics) or the electronics (when damaged, else the hull), the hull
+    /// first on odd steps; <paramref name="step"/> counts the steps of this repair from 1.
+    /// </summary>
+    private int RepairStep(RepairStats repair, Unit target, int step)
+    {
+        var hullDamaged = target.Hp < target.MaxHp;
+        var electronicsDamaged = target.Electronics > 0;
+        var hp = 0;
+        if ((Rules & PlayRules.AlternatingRepair) == 0)
+        {
+            hp = System.Math.Clamp(repair.HpPerStep, 0, target.MaxHp - target.Hp);
+            target.Hp += hp;
+            target.Electronics -= System.Math.Clamp(repair.ElectronicsPerStep, 0, target.Electronics);
+            return hp;
+        }
+
+        var hullFirst = (step & 1) == 1;
+        if (hullDamaged && (hullFirst || !electronicsDamaged))
+        {
+            hp = System.Math.Clamp(repair.HpPerStep, 0, target.MaxHp - target.Hp);
+            target.Hp += hp;
+        }
+        else if (electronicsDamaged)
+        {
+            target.Electronics -= System.Math.Clamp(repair.ElectronicsPerStep, 0, target.Electronics);
+        }
+
+        return hp;
+    }
+
+    // ---------------------------------------------------------------- computer players and alliances
+
+    /// <summary>
+    /// <see cref="PlayRules.NeutralComputers"/>: two computer players regard each other as neutral (both ways; allies stay
+    /// allies). Called by the level setup before the first step.
+    /// </summary>
+    public void MakeNeutral(int a, int b)
+    {
+        if (a == b || RelationTowards(a, b) == Relation.Ally || RelationTowards(b, a) == Relation.Ally)
+            return;
+        Scripting.SetRelation(a, b, Relation.Neutral);
+        Scripting.SetRelation(b, a, Relation.Neutral);
+        _visionDirty = true;
+    }
+
+    /// <summary>
+    /// <see cref="PlayRules.ComputerAlliances"/>: whether <paramref name="computer"/> takes <paramref name="human"/>'s offer.
+    /// It does when the human is not its main enemy (the player that destroyed most of its units and buildings, if any
+    /// did), it is not losing (it lost no more units and buildings than it destroyed of others) and another enemy is left
+    /// after the alliance (so no game ends by everyone allying with the humans). Reads the statistics, which every peer
+    /// counts the same way.
+    /// </summary>
+    public bool AcceptsHumanAlliance(int computer, int human)
+    {
+        var others = false;
+        foreach (var player in AlivePlayers())
+        {
+            if (player != computer && player != human && RelationTowards(computer, player) == Relation.Enemy)
+            {
+                others = true;
+                break;
+            }
+        }
+
+        if (!others)
+            return false;
+        long byHuman = 0, byOthers = 0;
+        foreach (var player in StatisticsPlayers())
+        {
+            if (player == computer)
+                continue;
+            var stats = StatisticsOf(player);
+            long kills = stats.UnitsDestroyedOf(computer) + stats.BuildingsDestroyedOf(computer);
+            if (player == human)
+                byHuman = kills;
+            else
+                byOthers = System.Math.Max(byOthers, kills);
+        }
+
+        if (byHuman > 0 && byHuman >= byOthers)
+            return false; // the human is its main enemy
+        var own = StatisticsOf(computer);
+        long lost = own.UnitsLost + own.BuildingsLost;
+        long destroyed = own.UnitsDestroyedTotal - own.UnitsDestroyedOf(computer) + own.BuildingsDestroyedTotal - own.BuildingsDestroyedOf(computer);
+        return lost <= destroyed;
+    }
+
+    /// <summary>Players with a living unit or building (not the neutral owner), in id order.</summary>
+    private SortedSet<int> AlivePlayers()
+    {
+        var players = new SortedSet<int>();
+        foreach (var unit in _units)
+        {
+            if (unit.IsAlive && unit.Owner != NeutralOwner)
+                players.Add(unit.Owner);
+        }
+
+        return players;
+    }
+
+    /// <summary>The rules the simulation reads and, with the Profi default, the human players (0 without rules: hashes stay as they were).</summary>
+    private long RulesHash()
+    {
+        var rules = Rules & PlayRuleSet.Simulated;
+        if (rules == PlayRules.None)
+            return 0;
+        long hash = 0x52554C4553L ^ (long)rules;
+        if ((rules & PlayRules.ProfiScripts) != 0)
+        {
+            foreach (var player in _humanPlayers)
+                hash = hash * 31 + player + 1;
+        }
+
+        return hash;
+    }
+}

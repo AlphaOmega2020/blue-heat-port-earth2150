@@ -358,6 +358,204 @@ public static class HudIcons
                 ci.DrawArc(P(0.5f, 0.3f), r.Size.X * 0.16f, 0, Mathf.Tau, 14, c, w, true);
                 ci.DrawCircle(P(0.5f, 0.3f), w * 0.8f, c);
                 break;
+            case "destruct":
+                // A blast: an eight-pointed star.
+            {
+                var points = new Vector2[16];
+                for (var i = 0; i < 16; i++)
+                {
+                    var angle = i * Mathf.Pi / 8 - Mathf.Pi / 2;
+                    var radius = i % 2 == 0 ? 0.48f : 0.2f;
+                    points[i] = P(0.5f + Mathf.Cos(angle) * radius, 0.5f + Mathf.Sin(angle) * radius);
+                }
+
+                ci.DrawColoredPolygon(points, c);
+                break;
+            }
+            case "loop":
+                // Two arrows chasing each other round a circle.
+                ci.DrawArc(cx, r.Size.X * 0.34f, Mathf.Pi * 0.15f, Mathf.Pi * 0.95f, 14, c, w * 1.2f, true);
+                ci.DrawArc(cx, r.Size.X * 0.34f, Mathf.Pi * 1.15f, Mathf.Pi * 1.95f, 14, c, w * 1.2f, true);
+                ci.DrawColoredPolygon([P(0.04f, 0.42f), P(0.3f, 0.42f), P(0.17f, 0.62f)], c);
+                ci.DrawColoredPolygon([P(0.96f, 0.58f), P(0.7f, 0.58f), P(0.83f, 0.38f)], c);
+                break;
+            case "solar":
+                // A tilted panel of cells under the sun.
+                ci.DrawCircle(P(0.78f, 0.2f), r.Size.X * 0.12f, c);
+                ci.DrawColoredPolygon([P(0.08f, 0.92f), P(0.26f, 0.42f), P(0.78f, 0.42f), P(0.92f, 0.92f)], c with { A = c.A * 0.85f });
+                ci.DrawLine(P(0.5f, 0.42f), P(0.5f, 0.92f), c with { A = c.A * 0.35f }, w * 0.6f);
+                ci.DrawLine(P(0.17f, 0.67f), P(0.85f, 0.67f), c with { A = c.A * 0.35f }, w * 0.6f);
+                break;
+            case "reactor":
+                // An atom: three orbits round a core.
+                for (var i = 0; i < 3; i++)
+                {
+                    var angle = i * Mathf.Pi / 3;
+                    var orbit = new Vector2[25];
+                    for (var k = 0; k < orbit.Length; k++)
+                    {
+                        var t = k * Mathf.Tau / (orbit.Length - 1);
+                        var local = new Vector2(Mathf.Cos(t) * 0.44f, Mathf.Sin(t) * 0.16f);
+                        orbit[k] = P(0.5f + local.X * Mathf.Cos(angle) - local.Y * Mathf.Sin(angle), 0.5f + local.X * Mathf.Sin(angle) + local.Y * Mathf.Cos(angle));
+                    }
+
+                    ci.DrawPolyline(orbit, c, w * 0.8f, true);
+                }
+
+                ci.DrawCircle(cx, r.Size.X * 0.09f, c);
+                break;
+            // Super weapons and weather control (GameHud.SuperWeapons.cs).
+            case "silo":
+                // A rocket standing in its silo.
+                ci.DrawColoredPolygon([P(0.5f, 0.04f), P(0.64f, 0.26f), P(0.64f, 0.7f), P(0.36f, 0.7f), P(0.36f, 0.26f)], c);
+                ci.DrawColoredPolygon([P(0.36f, 0.52f), P(0.22f, 0.72f), P(0.36f, 0.7f)], c);
+                ci.DrawColoredPolygon([P(0.64f, 0.52f), P(0.78f, 0.72f), P(0.64f, 0.7f)], c);
+                ci.DrawLine(P(0.12f, 0.92f), P(0.88f, 0.92f), c, w * 1.4f);
+                ci.DrawLine(P(0.16f, 0.92f), P(0.16f, 0.62f), c, w);
+                ci.DrawLine(P(0.84f, 0.92f), P(0.84f, 0.62f), c, w);
+                break;
+            case "plasma":
+                // A glowing ball with rays.
+                ci.DrawCircle(cx, r.Size.X * 0.2f, c);
+                for (var i = 0; i < 8; i++)
+                {
+                    var angle = i * Mathf.Pi / 4;
+                    var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    ci.DrawLine(cx + dir * r.Size.X * 0.28f, cx + dir * r.Size.X * 0.46f, c, w);
+                }
+
+                break;
+            case "rain":
+                foreach (var (x, y) in new[] { (0.25f, 0.2f), (0.55f, 0.12f), (0.4f, 0.52f), (0.72f, 0.45f), (0.22f, 0.72f), (0.6f, 0.8f) })
+                    ci.DrawLine(P(x + 0.06f, y), P(x - 0.04f, y + 0.18f), c, w * 1.1f);
+                break;
+            case "snow":
+                for (var i = 0; i < 3; i++)
+                {
+                    var angle = i * Mathf.Pi / 3;
+                    var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * r.Size.X * 0.42f;
+                    ci.DrawLine(cx - dir, cx + dir, c, w * 1.1f);
+                }
+
+                break;
+            case "storm":
+                // A lightning bolt under a cloud.
+                ci.DrawCircle(P(0.32f, 0.26f), r.Size.X * 0.16f, c with { A = c.A * 0.7f });
+                ci.DrawCircle(P(0.58f, 0.22f), r.Size.X * 0.2f, c with { A = c.A * 0.7f });
+                ci.DrawColoredPolygon([P(0.52f, 0.36f), P(0.3f, 0.66f), P(0.48f, 0.66f), P(0.36f, 0.96f), P(0.7f, 0.56f), P(0.52f, 0.56f), P(0.66f, 0.36f)], c);
+                break;
+            case "meteor":
+                // A rock with its burning trail.
+                ci.DrawCircle(P(0.66f, 0.66f), r.Size.X * 0.16f, c);
+                ci.DrawLine(P(0.08f, 0.1f), P(0.56f, 0.56f), c with { A = c.A * 0.6f }, w * 1.6f);
+                ci.DrawLine(P(0.24f, 0.06f), P(0.6f, 0.46f), c with { A = c.A * 0.4f }, w);
+                ci.DrawLine(P(0.06f, 0.26f), P(0.48f, 0.62f), c with { A = c.A * 0.4f }, w);
+                break;
+            case "wind":
+                ci.DrawArc(P(0.62f, 0.3f), r.Size.X * 0.12f, -Mathf.Pi * 0.9f, Mathf.Pi * 0.5f, 10, c, w, true);
+                ci.DrawLine(P(0.08f, 0.42f), P(0.62f, 0.42f), c, w);
+                ci.DrawLine(P(0.08f, 0.6f), P(0.84f, 0.6f), c, w);
+                ci.DrawArc(P(0.72f, 0.72f), r.Size.X * 0.12f, -Mathf.Pi * 0.5f, Mathf.Pi * 0.9f, 10, c, w, true);
+                break;
+            case "clearsky":
+                // The sun.
+                ci.DrawCircle(cx, r.Size.X * 0.18f, c);
+                for (var i = 0; i < 12; i++)
+                {
+                    var angle = i * Mathf.Pi / 6;
+                    var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    ci.DrawLine(cx + dir * r.Size.X * 0.27f, cx + dir * r.Size.X * 0.44f, c, w * 0.9f);
+                }
+
+                break;
+            // The combat unit scripts' orders and states (GameHud.Orders.cs, HudStanceStrip).
+            case "patrol":
+                // Two flags joined by a dashed way and arrow heads at both ends.
+                ci.DrawLine(P(0.12f, 0.2f), P(0.12f, 0.9f), c, w);
+                ci.DrawColoredPolygon([P(0.12f, 0.2f), P(0.36f, 0.3f), P(0.12f, 0.4f)], c);
+                ci.DrawLine(P(0.88f, 0.2f), P(0.88f, 0.9f), c, w);
+                ci.DrawColoredPolygon([P(0.88f, 0.2f), P(0.64f, 0.3f), P(0.88f, 0.4f)], c);
+                ci.DrawDashedLine(P(0.22f, 0.7f), P(0.78f, 0.7f), c, w * 0.8f, w * 2);
+                ci.DrawColoredPolygon([P(0.22f, 0.58f), P(0.22f, 0.82f), P(0.1f, 0.7f)], c with { A = c.A * 0.8f });
+                ci.DrawColoredPolygon([P(0.78f, 0.58f), P(0.78f, 0.82f), P(0.9f, 0.7f)], c with { A = c.A * 0.8f });
+                break;
+            case "escort":
+                // A shield.
+                ci.DrawPolyline([P(0.5f, 0.05f), P(0.88f, 0.2f), P(0.82f, 0.62f), P(0.5f, 0.95f), P(0.18f, 0.62f), P(0.12f, 0.2f), P(0.5f, 0.05f)], c, w, true);
+                ci.DrawColoredPolygon([P(0.5f, 0.2f), P(0.74f, 0.3f), P(0.7f, 0.58f), P(0.5f, 0.8f)], c);
+                break;
+            case "hold":
+                // An anchor.
+                ci.DrawArc(P(0.5f, 0.14f), r.Size.X * 0.1f, 0, Mathf.Tau, 12, c, w, true);
+                ci.DrawLine(P(0.5f, 0.24f), P(0.5f, 0.92f), c, w * 1.2f);
+                ci.DrawLine(P(0.3f, 0.36f), P(0.7f, 0.36f), c, w);
+                ci.DrawArc(P(0.5f, 0.6f), r.Size.X * 0.34f, Mathf.Pi * 0.1f, Mathf.Pi * 0.9f, 16, c, w * 1.2f, true);
+                break;
+            case "retreat":
+                // A double chevron pointing back.
+                ci.DrawPolyline([P(0.5f, 0.15f), P(0.18f, 0.5f), P(0.5f, 0.85f)], c, w * 1.4f, true);
+                ci.DrawPolyline([P(0.85f, 0.15f), P(0.53f, 0.5f), P(0.85f, 0.85f)], c, w * 1.4f, true);
+                break;
+            case "record":
+                ci.DrawCircle(cx, r.Size.X * 0.34f, new Color(0.9f, 0.25f, 0.2f, c.A));
+                ci.DrawArc(cx, r.Size.X * 0.44f, 0, Mathf.Tau, 24, c, w * 0.8f, true);
+                break;
+            case "execute":
+                ci.DrawColoredPolygon([P(0.22f, 0.12f), P(0.86f, 0.5f), P(0.22f, 0.88f)], c);
+                break;
+            case "script":
+                // A list of lines with a cursor: the unit's script.
+                foreach (var y in new[] { 0.2f, 0.42f, 0.64f, 0.86f })
+                    ci.DrawLine(P(y > 0.5f ? 0.28f : 0.08f, y), P(0.92f, y), c, w);
+                ci.DrawColoredPolygon([P(0.04f, 0.56f), P(0.2f, 0.64f), P(0.04f, 0.72f)], c);
+                break;
+            case "movement":
+                // A target ring with an arrow running at it.
+                ci.DrawArc(P(0.7f, 0.5f), r.Size.X * 0.24f, 0, Mathf.Tau, 20, c, w, true);
+                ci.DrawLine(P(0.04f, 0.5f), P(0.42f, 0.5f), c, w * 1.2f);
+                ci.DrawColoredPolygon([P(0.42f, 0.36f), P(0.58f, 0.5f), P(0.42f, 0.64f)], c);
+                break;
+            case "target":
+                // Crosshairs on the weakest of three marks.
+                ci.DrawCircle(P(0.2f, 0.8f), w * 1.3f, c with { A = c.A * 0.6f });
+                ci.DrawCircle(P(0.8f, 0.8f), w * 1.3f, c with { A = c.A * 0.6f });
+                ci.DrawArc(P(0.5f, 0.38f), r.Size.X * 0.28f, 0, Mathf.Tau, 20, c, w, true);
+                ci.DrawLine(P(0.5f, 0.02f), P(0.5f, 0.74f), c, w * 0.8f);
+                ci.DrawLine(P(0.14f, 0.38f), P(0.86f, 0.38f), c, w * 0.8f);
+                break;
+            case "mine" or "minefield" or "mineline":
+            {
+                // A flat mine with its pressure plate; a field shows three in a chequer, a line three in a row.
+                void Mine(Vector2 at, float radius)
+                {
+                    ci.DrawCircle(at, radius, c);
+                    ci.DrawArc(at, radius * 1.45f, 0, Mathf.Tau, 16, c with { A = c.A * 0.7f }, w * 0.6f, true);
+                    ci.DrawCircle(at, radius * 0.35f, new Color(0, 0, 0, 0.55f));
+                }
+
+                if (name == "mine")
+                    Mine(cx, r.Size.X * 0.24f);
+                else if (name == "minefield")
+                {
+                    Mine(P(0.25f, 0.28f), r.Size.X * 0.13f);
+                    Mine(P(0.75f, 0.28f), r.Size.X * 0.13f);
+                    Mine(P(0.5f, 0.72f), r.Size.X * 0.13f);
+                }
+                else
+                {
+                    ci.DrawLine(P(0.04f, 0.5f), P(0.96f, 0.5f), c with { A = c.A * 0.5f }, w * 0.6f);
+                    foreach (var x in new[] { 0.18f, 0.5f, 0.82f })
+                        Mine(P(x, 0.5f), r.Size.X * 0.11f);
+                }
+
+                break;
+            }
+            case "attackrun":
+                // An aircraft's run passing over a mark.
+                ci.DrawCircle(P(0.5f, 0.78f), w * 1.6f, c);
+                ci.DrawArc(P(0.5f, 0.78f), r.Size.X * 0.42f, Mathf.Pi * 1.05f, Mathf.Pi * 1.95f, 18, c, w, true);
+                ci.DrawColoredPolygon([P(0.86f, 0.62f), P(0.98f, 0.82f), P(0.76f, 0.8f)], c);
+                break;
             default:
                 ci.DrawArc(cx, r.Size.X * 0.4f, 0, Mathf.Tau, 24, c, w, true);
                 break;

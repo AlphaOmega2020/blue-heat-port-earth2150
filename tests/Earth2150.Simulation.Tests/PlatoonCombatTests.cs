@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Earth2150.Simulation.Tests;
 
-/// <summary>Platoons in a fight (issue #10, stage 3): the platoon looks for targets, chases and fires as a group.</summary>
+/// <summary>Platoons in a fight (issue #10): the platoon looks for targets, chases and fires as a group.</summary>
 public class PlatoonCombatTests
 {
     private static readonly WeaponStats Gun = new()
@@ -144,6 +144,7 @@ public class PlatoonCombatTests
     public void Members_no_longer_chase_on_their_own_but_loose_units_and_set_apart_members_do()
     {
         var world = NewWorld();
+        world.Combat = world.Combat with { LegacyIdleEngage = true }; // plain test units have no unit script: this is the idle engagement they get from the old rules
         var (platoon, units) = Squad(world, 6, 10);
         var loose = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(30, 10), 0, Tank);
         Enemy(world, 38, 10); // 8 cells from the loose tank, outside its range of 6 but inside its sight for chasing

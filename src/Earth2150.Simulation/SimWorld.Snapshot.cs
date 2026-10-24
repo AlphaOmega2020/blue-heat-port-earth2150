@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 using Earth2150.Simulation.Combat;
@@ -47,6 +47,78 @@ public sealed class EntitySnapshot
     public bool AutoRepair { get; set; } = true;
     public int SupplyStock { get; set; }
 
+    // ---- add-ons, batteries, self-destruction, production loop, unit limit (SimWorld.AddOns, SimWorld.UnitLimit)
+
+    /// <summary>The master building an add-on is attached to, by id (world snapshots keep ids); 0 = none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int AddOnOf { get; set; }
+    /// <summary>Energy a battery stores.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Energy { get; set; }
+    /// <summary>Ticks left of a self-destruction countdown (0 = none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int SelfDestruct { get; set; }
+    /// <summary>A factory repeats its queue ("Wiederholen").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Loop { get; set; }
+    /// <summary>Credits of the military unit limit the unit holds, and those its factory reserved for the current item.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int LimitValue { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int LimitReserved { get; set; }
+
+    // ---- repair units' take-over, repaint and upgrade settings, side colour, weapon changes (SimWorld.Refit)
+
+    /// <summary>A repair unit's automatic take-over is off ("*Capture aus").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoAutoCapture { get; set; }
+    /// <summary>The upgrade parts a repair unit leaves out (Units.UpgradeParts bits; 0 = it upgrades everything).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int UpgradeOff { get; set; }
+    /// <summary>A repair unit's chosen repaint colour (player slot), or null for the default.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RepaintColor { get; set; }
+    /// <summary>The side colour the entity wears (player slot), or null for its owner's.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SideColor { get; set; }
+    /// <summary>A building's weapon change under way: the blueprint it ends with, and the ticks left.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Refit { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int RefitTicks { get; set; }
+
+    // ---- power networks, headquarters automation (SimWorld.Power; world snapshots only, where ids are kept)
+
+    /// <summary>The power network (its master's id) the building belongs to; 0 = none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int PowerNet { get; set; }
+    /// <summary>When it joined its network (the members' order).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long PowerOrder { get; set; }
+    /// <summary>Ticks until it tries to connect again; null: not waiting.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PowerRetry { get; set; }
+    /// <summary>Switched off by its player ("Strom aus").</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PowerOff { get; set; }
+    /// <summary>A network master's count of plants, transmitters and batteries.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int PowerNodes { get; set; }
+    /// <summary>A battery's flow in the last step (positive charging, negative delivering).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BatteryFlow { get; set; }
+    /// <summary>A headquarters' automation (Units.HeadquartersMode bits; 0 = none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Hq { get; set; }
+
+    /// <summary>Enemies it destroyed, which make its experience level (SimWorld.Experience); a unit keeps them on the way to another world.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Kills { get; set; }
+
+    /// <summary>Mines on board a minelayer (SimWorld.Mines); null: full, as it leaves the factory.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Mines { get; set; }
+
     /// <summary>
     /// The entity's id in its world (version 3): restored with it, so orders, scripts and the state hash keep referring to
     /// it. 0 in older snapshots and for units on board a transporter (they get a new id where they land).
@@ -57,6 +129,10 @@ public sealed class EntitySnapshot
     /// <summary>What the entity is doing (version 3; null in older snapshots and for units on board a transporter).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EntityActivity? Activity { get; set; }
+
+    /// <summary>Its unit script and settings ("Feste Position", fire mode, …; SimWorld.Behaviour); null: the defaults.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StanceSnapshot? Stance { get; set; }
 }
 
 /// <summary>
@@ -74,9 +150,6 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int Target { get; set; }
     [JsonIgnore(Condition = Skip)] public int AttackTarget { get; set; }
     [JsonIgnore(Condition = Skip)] public string? LastSeen { get; set; }
-    /// <summary>The cell an AttackPoint order shells, and its layer.</summary>
-    [JsonIgnore(Condition = Skip)] public string? PointCell { get; set; }
-    [JsonIgnore(Condition = Skip)] public int PointLayer { get; set; }
     [JsonIgnore(Condition = Skip)] public bool Chasing { get; set; }
     [JsonIgnore(Condition = Skip)] public string? Path { get; set; }
     [JsonIgnore(Condition = Skip)] public int PathIndex { get; set; }
@@ -104,6 +177,8 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public string? HarvestCell { get; set; }
     [JsonIgnore(Condition = Skip)] public int RepairTarget { get; set; }
     [JsonIgnore(Condition = Skip)] public int RepairTicks { get; set; }
+    /// <summary>What a repair unit does to its target (Units.RepairOperation: 0 repair, 1 take-over, 2 repaint, 3 upgrade).</summary>
+    [JsonIgnore(Condition = Skip)] public int RepairOperation { get; set; }
     [JsonIgnore(Condition = Skip)] public int? RepairedTick { get; set; }
     [JsonIgnore(Condition = Skip)] public int SupplyPhase { get; set; }
     [JsonIgnore(Condition = Skip)] public int SupplyTarget { get; set; }
@@ -112,8 +187,20 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public bool SupplyRequested { get; set; }
     [JsonIgnore(Condition = Skip)] public int? RegenTick { get; set; }
     [JsonIgnore(Condition = Skip)] public int? SuppliedTick { get; set; }
+    /// <summary>Banner marks: bit 0 this window, bit 1 the last one, the levels from bit 2 (SimWorld.Experience).</summary>
+    [JsonIgnore(Condition = Skip)] public int Banner { get; set; }
+    /// <summary>Hidden and detected marks, 16 bits per mask and window (SimWorld.Stealth.PackStealth).</summary>
+    [JsonIgnore(Condition = Skip)] public long Stealth { get; set; }
+    /// <summary>Jammed by a screamer: bit 0 this window, bit 1 the last one (SimWorld.Stealth).</summary>
+    [JsonIgnore(Condition = Skip)] public int Jammed { get; set; }
+    /// <summary>A minelayer's work (Units.MineWork), its ticks and its mining points (Units.MinePlan; SimWorld.Mines).</summary>
+    [JsonIgnore(Condition = Skip)] public int MineWork { get; set; }
+    [JsonIgnore(Condition = Skip)] public int MineTicks { get; set; }
+    [JsonIgnore(Condition = Skip)] public string? MinePlan { get; set; }
     /// <summary>Per weapon "turret yaw,cooldown,recharge ticks", in weapon order, separated by ';' (null: all at rest).</summary>
     [JsonIgnore(Condition = Skip)] public string? Weapons { get; set; }
+    /// <summary>What its unit script keeps track of: the fight's anchor, patrol, escort, ground fire, retreat, order lists (SimWorld.Behaviour).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ScriptActivity? Script { get; set; }
 }
 
 /// <summary>A player's economy and research in a <see cref="WorldSnapshot"/> (research by original names).</summary>
@@ -125,6 +212,14 @@ public sealed class PlayerSnapshot
     public List<string> ResearchQueue { get; set; } = [];
     public long ResearchProgress { get; set; }
     public bool ResearchPaid { get; set; }
+    /// <summary>
+    /// Every paid queued topic as "NAME:progress" (raw fixed point), written only when one besides the current topic is
+    /// paid or a topic is paused (SimWorld.Research); otherwise <see cref="ResearchProgress"/> and <see cref="ResearchPaid"/>
+    /// hold the current topic's, as before.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ResearchStarted { get; set; }
+    /// <summary>Paused queued topics by name (null: none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ResearchPaused { get; set; }
 
     // ---- version 3
     public int PowerProduced { get; set; }
@@ -149,6 +244,8 @@ public sealed class ProjectileSnapshot
     public int Count { get; set; } = 1;
     public int Damage { get; set; }
     public bool Homing { get; set; }
+    /// <summary>Raw height of the aim point above the ground (presentation of the hit; 0 in older snapshots).</summary>
+    public long AimHeight { get; set; }
 }
 
 /// <summary>A flatten or trench order in progress (version 3): its cells, the vertices' target heights and how far it got.</summary>
@@ -227,6 +324,8 @@ public sealed class WorldSnapshot
     public string ExploredUnderground { get; set; } = "";
     /// <summary>Linked laser fence posts as [entity index, entity index].</summary>
     public List<int[]> LaserLinks { get; set; } = [];
+    /// <summary>Teleporter connections as [teleporter entity index, destination entity index] (SimWorld.Teleport).</summary>
+    public List<int[]> TeleportLinks { get; set; } = [];
     /// <summary>Script unit slots as [player, slot, entity index].</summary>
     public List<int[]> ScriptUnits { get; set; } = [];
 
@@ -294,6 +393,33 @@ public sealed class WorldSnapshot
     public List<int> Winners { get; set; } = [];
     /// <summary>Commands issued but not applied yet (they apply with the next step), as JSON (Replay.CommandCodec).</summary>
     public List<string> Pending { get; set; } = [];
+
+    // ---- end-of-game statistics (SimWorld.Statistics; not part of the state hash)
+
+    /// <summary>Every player's statistics counters.</summary>
+    public List<Economy.PlayerStatisticsSnapshot> Statistics { get; set; } = [];
+    /// <summary>Owners of the entities removed last, as [id, owner], oldest first (their shots still in flight credit them).</summary>
+    public List<int[]> RemovedOwners { get; set; } = [];
+    /// <summary>Super weapon cycles, super missiles in flight and the weather fronts (SimWorld.SuperWeapons); null: none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SuperWeaponsSnapshot? SuperWeapons { get; set; }
+    /// <summary>The units still standing were counted by experience level (the end of the game, SimWorld.Experience).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SurvivorsCounted { get; set; }
+    /// <summary>The power networks' join counter (SimWorld.Power): the order of the next building that connects.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long PowerSequence { get; set; }
+
+    // ---- mines (SimWorld.Mines; any version)
+
+    /// <summary>Mines lying on the map.</summary>
+    public List<MineSnapshot> Mines { get; set; } = [];
+
+    // ---- diplomacy (SimWorld.Diplomacy; version 3)
+
+    /// <summary>Relations, pending alliance offers and the diplomacy log once a diplomacy command changed something; null: none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DiplomacySnapshot? Diplomacy { get; set; }
     /// <summary>Platoons (absent when none; worlds without platoons are written as before).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<PlatoonSnapshot>? Platoons { get; set; }
@@ -353,13 +479,18 @@ public sealed partial class SimWorld
         Queue = unit.QueueInternal.ToList(), ProductionProgress = unit.ProductionProgress.Raw, ProductionPaid = unit.ProductionPaid,
         ProductionShield = unit.ProductionShield?.Id, Rally = unit.RallyPoint is { } rally ? [rally.X, rally.Y] : null,
         AutoHarvest = unit.AutoHarvest, AutoRepair = unit.AutoRepair, SupplyStock = unit.SupplyStock,
+        AddOnOf = unit.AddOnOf, Energy = unit.StoredEnergy, SelfDestruct = unit.SelfDestructTicks, Loop = unit.ProductionLoop,
+        LimitValue = unit.LimitValue, LimitReserved = unit.LimitReserved, Stance = CaptureStance(unit),
+        NoAutoCapture = !unit.AutoCapture, UpgradeOff = (int)(UpgradeParts.All & ~unit.UpgradeParts),
+        RepaintColor = unit.RepaintColor >= 0 ? unit.RepaintColor : null, SideColor = unit.SideColor >= 0 ? unit.SideColor : null,
+        Refit = unit.RefitBlueprint, RefitTicks = unit.RefitTicks,
+        Kills = unit.Kills, Mines = unit.Stats.Sapper is { } sapper && unit.Mines != sapper.MaxMines ? unit.Mines : null,
     };
 
     /// <summary>What an entity is doing (see <see cref="EntityActivity"/>).</summary>
     private static EntityActivity CaptureActivity(Unit unit) => new()
     {
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
-        PointCell = unit.Order == UnitOrder.AttackPoint ? CellText(unit.AttackPoint) : null, PointLayer = unit.Order == UnitOrder.AttackPoint ? unit.AttackPointLayer : 0,
         Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Stuck = unit.StuckTicks,
         ProgressCell = unit.ProgressCell == (-1, -1) ? null : $"{unit.ProgressCell.X},{unit.ProgressCell.Y}",
         ProgressBest = unit.ProgressBest == Fix.MaxValue ? null : unit.ProgressBest.Raw, AttackMove = unit.AttackMoving,
@@ -367,10 +498,13 @@ public sealed partial class SimWorld
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
         HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), RepairTarget = unit.RepairTargetId,
-        RepairTicks = unit.RepairTicks, RepairedTick = unit.LastRepairedTick == NeverTick ? null : unit.LastRepairedTick,
+        RepairTicks = unit.RepairTicks, RepairOperation = (int)unit.RepairOperation,
+        RepairedTick = unit.LastRepairedTick == NeverTick ? null : unit.LastRepairedTick,
         SupplyPhase = (int)unit.SupplyPhase, SupplyTarget = unit.SupplyTargetId, SupplyCenter = unit.SupplyCenterId, SupplyTicks = unit.SupplyTicks,
         SupplyRequested = unit.SupplyRequested, RegenTick = unit.RegenBoostTick == NeverTick ? null : unit.RegenBoostTick,
         SuppliedTick = unit.LastSuppliedTick == NeverTick ? null : unit.LastSuppliedTick,
+        Banner = unit.BannerSeen | unit.BannerLevels << 2, Stealth = PackStealth(unit), Jammed = unit.JammedWindows, MineWork = (int)unit.MineWork, MineTicks = unit.MineTicks, MinePlan = unit.MinePlan?.ToString(),
+        Script = CaptureScriptActivity(unit),
         Weapons = unit.Weapons.All(w => w is { TurretYaw: 0, Cooldown: 0, RechargeTicks: 0 }) ? null
             : string.Join(';', unit.Weapons.Select(w => $"{w.TurretYaw},{w.Cooldown},{w.RechargeTicks}")),
     };
@@ -385,14 +519,6 @@ public sealed partial class SimWorld
         unit.TargetId = a.Target;
         unit.AttackOrderTargetId = a.AttackTarget;
         unit.AttackLastSeen = ParseCell(a.LastSeen);
-        // The order is one that shells a cell only with a cell and a weapon that can; anything else would stand there for ever.
-        if ((UnitOrder)a.Order == UnitOrder.AttackPoint)
-        {
-            unit.AttackPoint = ParseCell(a.PointCell);
-            unit.AttackPointLayer = a.PointLayer & 1;
-            if (a.PointCell == null || unit.Stats.AreaWeaponRange <= Fix.Zero || unit.IsStructure)
-                unit.Order = UnitOrder.Idle;
-        }
         unit.ChasingLastSeen = a.Chasing;
         unit.Path.Clear();
         unit.Path.AddRange(ParseCells(a.Path));
@@ -417,6 +543,7 @@ public sealed partial class SimWorld
         unit.HarvestCell = ParseCell(a.HarvestCell);
         unit.RepairTargetId = a.RepairTarget;
         unit.RepairTicks = a.RepairTicks;
+        unit.RepairOperation = (RepairOperation)a.RepairOperation;
         unit.LastRepairedTick = a.RepairedTick ?? NeverTick;
         unit.SupplyPhase = (SupplyPhase)a.SupplyPhase;
         unit.SupplyTargetId = a.SupplyTarget;
@@ -425,6 +552,13 @@ public sealed partial class SimWorld
         unit.SupplyRequested = a.SupplyRequested;
         unit.RegenBoostTick = a.RegenTick ?? NeverTick;
         unit.LastSuppliedTick = a.SuppliedTick ?? NeverTick;
+        unit.BannerSeen = a.Banner & 3; // SimWorld.Experience (the effective level follows in RestoreEntity)
+        unit.BannerLevels = a.Banner >> 2;
+        UnpackStealth(unit, a.Stealth, a.Jammed); // SimWorld.Stealth
+        unit.MineWork = (MineWork)a.MineWork; // SimWorld.Mines
+        unit.MineTicks = a.MineTicks;
+        unit.MinePlan = MinePlan.Parse(a.MinePlan);
+        ApplyScriptActivity(unit, a.Script); // SimWorld.Behaviour
         var weapons = a.Weapons?.Split(';') ?? [];
         for (var i = 0; i < unit.Weapons.Count && i < weapons.Length; i++)
         {
@@ -453,7 +587,8 @@ public sealed partial class SimWorld
         var unit = SpawnUnit(e.Type, e.Owner, position, e.Heading, stats, layer ?? e.Layer);
         if (keepId)
             _nextId = System.Math.Max(nextId, e.Id + 1);
-        unit.Hp = System.Math.Clamp(e.Hp, 1, System.Math.Max(stats.MaxHp, 1));
+        RestoreExperience(unit, e.Kills); // before the hit points: a veteran's maximum is higher (SimWorld.Experience)
+        unit.Hp = System.Math.Clamp(e.Hp, 1, System.Math.Max(unit.MaxHp, 1));
         if (e.Shield != null && stats.ShieldOptions.FirstOrDefault(s => s.Id == e.Shield) is { } shield)
         {
             unit.ShieldGenerator = shield;
@@ -483,17 +618,41 @@ public sealed partial class SimWorld
         unit.AutoHarvest = e.AutoHarvest;
         unit.AutoRepair = e.AutoRepair;
         unit.SupplyStock = e.SupplyStock;
+        if (e.Mines is { } mines && stats.Sapper is { } sapper)
+            unit.Mines = System.Math.Clamp(mines, 0, sapper.MaxMines);
+        unit.StoredEnergy = System.Math.Clamp(e.Energy, 0, System.Math.Max(stats.Structure?.BatteryCapacity ?? 0, 0));
+        unit.SelfDestructTicks = System.Math.Max(e.SelfDestruct, 0);
+        unit.ProductionLoop = e.Loop;
+        unit.LimitValue = System.Math.Max(e.LimitValue, 0);
+        unit.LimitReserved = System.Math.Max(e.LimitReserved, 0);
+        ApplyStance(unit, e.Stance); // the unit script's settings (SimWorld.Behaviour)
+        unit.AutoCapture = !e.NoAutoCapture;
+        unit.UpgradeParts = UpgradeParts.All & ~(UpgradeParts)e.UpgradeOff;
+        unit.RepaintColor = e.RepaintColor ?? -1;
+        unit.SideColor = e.SideColor ?? -1;
+        if (e.Refit != null && e.RefitTicks > 0)
+        {
+            unit.RefitBlueprint = e.Refit;
+            unit.RefitTicks = e.RefitTicks;
+        }
+        // An add-on's master by id: only where ids are kept (a world snapshot restores every entity with its id; a missing
+        // master just leaves the add-on without power, see SimWorld.AddOnPowered).
+        if (at == null && e.Id > 0)
+            unit.AddOnOf = System.Math.Max(e.AddOnOf, 0);
         if (unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge && at == null)
             _worksCells[unit.Position.Cell] = unit.Id;
         if (at == null && e.Activity is { } activity)
             ApplyActivity(unit, activity);
+        if (at == null && e.Id > 0)
+            RestorePower(unit, e); // power networks, headquarters (SimWorld.Power)
+        RefreshEffectiveLevel(unit); // its banner marks came with the activity (SimWorld.Experience)
         return unit;
     }
 
     /// <summary>The world's carried state (see <see cref="WorldSnapshot"/>, version 3); entities in id order.</summary>
     public WorldSnapshot CaptureSnapshot()
     {
-        var snapshot = new WorldSnapshot { Tick = Tick, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId };
+        var snapshot = new WorldSnapshot { Tick = Tick, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
         var index = new Dictionary<int, int>();
         foreach (var unit in _units)
         {
@@ -503,6 +662,7 @@ public sealed partial class SimWorld
             var entity = CaptureEntity(unit);
             entity.Id = unit.Id;
             entity.Activity = CaptureActivity(unit);
+            CapturePower(unit, entity); // power networks, headquarters (SimWorld.Power)
             snapshot.Entities.Add(entity);
         }
 
@@ -515,6 +675,13 @@ public sealed partial class SimWorld
                 Research = research.CompletedInternal.Order().Select(NameOfResearch).OfType<string>().ToList(),
                 ResearchQueue = research.QueueInternal.Select(NameOfResearch).OfType<string>().ToList(),
                 ResearchProgress = research.Progress.Raw, ResearchPaid = research.Paid,
+                ResearchStarted = research.PausedInternal.Count > 0 || research.StartedInternal.Keys.Any(id => id != research.Current)
+                    ? research.QueueInternal.Where(research.StartedInternal.ContainsKey)
+                        .Select(id => NameOfResearch(id) is { } name ? $"{name}:{research.StartedInternal[id].Raw}" : null).OfType<string>().ToList()
+                    : null,
+                ResearchPaused = research.PausedInternal.Count > 0
+                    ? research.QueueInternal.Where(research.PausedInternal.Contains).Select(NameOfResearch).OfType<string>().ToList()
+                    : null,
                 PowerProduced = player.PowerProduced, PowerNeeded = player.PowerNeeded, Defeated = player.Defeated,
             });
         }
@@ -537,6 +704,12 @@ public sealed partial class SimWorld
                 snapshot.LaserLinks.Add([a, b]);
         }
 
+        foreach (var unit in _units)
+        {
+            if (unit.TeleportDestinationId != 0 && index.TryGetValue(unit.Id, out var from) && index.TryGetValue(unit.TeleportDestinationId, out var to))
+                snapshot.TeleportLinks.Add([from, to]); // SimWorld.Teleport
+        }
+
         if (_scripting != null)
         {
             foreach (var player in _scripting.Players.OrderBy(p => p.Player))
@@ -547,7 +720,7 @@ public sealed partial class SimWorld
                         snapshot.ScriptUnits.Add([player.Player, slot, i]);
                 }
 
-                if (!player.MilitaryUnitsLimitEnabled || player.MilitaryUnitsLimit != 0)
+                if (!player.MilitaryUnitsLimitEnabled || player.MilitaryUnitsLimit != Earth2150.Simulation.Scripting.PlayerScriptState.DefaultMilitaryUnitsLimit)
                     snapshot.UnitLimits.Add([player.Player, player.MilitaryUnitsLimitEnabled ? 1 : 0, player.MilitaryUnitsLimit]);
             }
         }
@@ -560,6 +733,10 @@ public sealed partial class SimWorld
 
         CaptureGround(snapshot, index);
         CaptureActivities(snapshot);
+        CaptureStatistics(snapshot); // SimWorld.Statistics
+        CaptureMines(snapshot); // SimWorld.Mines
+        CaptureDiplomacy(snapshot); // SimWorld.Diplomacy
+        snapshot.SuperWeapons = CaptureSuperWeapons(); // SimWorld.SuperWeapons
         return snapshot;
     }
 
@@ -652,7 +829,7 @@ public sealed partial class SimWorld
                 Id = projectile.Id, Owner = projectile.Owner, Shooter = projectile.ShooterId, ShooterType = shooterType, Weapon = projectile.Weapon.Id,
                 TargetUnit = projectile.TargetUnitId, TargetX = projectile.Target.X.Raw, TargetY = projectile.Target.Y.Raw,
                 X = projectile.Position.X.Raw, Y = projectile.Position.Y.Raw, Layer = projectile.Layer, Count = projectile.Count,
-                Damage = projectile.Damage, Homing = projectile.Homing,
+                Damage = projectile.Damage, Homing = projectile.Homing, AimHeight = projectile.AimHeight.Raw,
             });
         }
 
@@ -855,8 +1032,32 @@ public sealed partial class SimWorld
                     research.QueueInternal.Add(id);
             }
 
-            research.Progress = research.QueueInternal.Count > 0 ? Fix.FromRaw(p.ResearchProgress) : Fix.Zero;
-            research.Paid = research.QueueInternal.Count > 0 && p.ResearchPaid;
+            research.StartedInternal.Clear();
+            research.PausedInternal.Clear();
+            foreach (var name in p.ResearchPaused ?? [])
+            {
+                if (ResearchIdOf(name) is { } id && research.QueueInternal.Contains(id))
+                    research.PausedInternal.Add(id);
+            }
+
+            if (p.ResearchStarted != null)
+            {
+                // "NAME:progress" for every paid queued topic (SimWorld.Research).
+                foreach (var entry in p.ResearchStarted)
+                {
+                    var colon = entry.LastIndexOf(':');
+                    if (colon > 0 && ResearchIdOf(entry[..colon]) is { } id && research.QueueInternal.Contains(id) &&
+                        long.TryParse(entry[(colon + 1)..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var raw))
+                        research.StartedInternal[id] = Fix.FromRaw(raw);
+                }
+            }
+            else if (research.QueueInternal.Count > 0 && p.ResearchPaid)
+            {
+                // The current topic's progress; before pausing existed the current topic was the first queued one.
+                research.StartedInternal[FindCurrentResearch(research) is var current and >= 0 ? current : research.QueueInternal[0]] = Fix.FromRaw(p.ResearchProgress);
+            }
+
+            research.Current = FindCurrentResearch(research);
             if (!exact)
                 continue;
             player.PowerProduced = p.PowerProduced;
@@ -873,6 +1074,12 @@ public sealed partial class SimWorld
         {
             if (link is [var a, var b] && a >= 0 && b >= 0 && a < restored.Count && b < restored.Count)
                 LinkLaserTowers(restored[a].Id, restored[b].Id);
+        }
+
+        foreach (var link in snapshot.TeleportLinks)
+        {
+            if (link is [var from, var to] && from >= 0 && to >= 0 && from < restored.Count && to < restored.Count)
+                LinkTeleporters(restored[from].Id, restored[to].Id); // SimWorld.Teleport
         }
 
         UpdateLaserBeams(); // the beams of finished fences stand at once, as they did
@@ -900,7 +1107,14 @@ public sealed partial class SimWorld
         }
 
         if (exact)
+        {
             RestoreActivities(snapshot, restored);
+            RestoreSuperWeapons(snapshot.SuperWeapons); // SimWorld.SuperWeapons
+        }
+
+        RestoreStatistics(snapshot); // SimWorld.Statistics
+        RestoreMines(snapshot); // SimWorld.Mines
+        RestoreDiplomacy(snapshot, exact); // SimWorld.Diplomacy
         return restored;
     }
 
@@ -911,6 +1125,7 @@ public sealed partial class SimWorld
         Random.Restore(snapshot.Random);
         _nextId = System.Math.Max(snapshot.NextId, restored.Count > 0 ? restored.Max(u => u.Id) + 1 : 1);
         _nextWorksJobId = System.Math.Max(snapshot.NextWorksJobId, _nextWorksJobId);
+        _powerSequence = System.Math.Max(snapshot.PowerSequence, _powerSequence);
 
         foreach (var entry in snapshot.BuilderJobs)
         {
@@ -953,7 +1168,7 @@ public sealed partial class SimWorld
             {
                 Id = p.Id, Owner = p.Owner, ShooterId = p.Shooter, TargetUnitId = p.TargetUnit, Weapon = weapon,
                 Target = new FixVec2(Fix.FromRaw(p.TargetX), Fix.FromRaw(p.TargetY)), Position = new FixVec2(Fix.FromRaw(p.X), Fix.FromRaw(p.Y)),
-                Layer = p.Layer, Count = p.Count, Damage = p.Damage, Homing = p.Homing,
+                Layer = p.Layer, Count = p.Count, Damage = p.Damage, Homing = p.Homing, AimHeight = Fix.FromRaw(p.AimHeight),
             });
         }
 

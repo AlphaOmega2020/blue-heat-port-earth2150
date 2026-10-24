@@ -25,6 +25,19 @@
     <!-- HUD parts without engine calls: the compass geometry and the message history (Godot's vector structs are plain C#). -->
     <Compile Include="../../game/src/UI/CompassGeometry.cs" Link="Linked/CompassGeometry.cs" />
     <Compile Include="../../game/src/UI/MessageHistory.cs" Link="Linked/MessageHistory.cs" />
+    <!-- The research window's tree layout (columns and rows per tab, no engine calls). -->
+    <Compile Include="../../game/src/UI/ResearchTreeLayout.cs" Link="Linked/ResearchTreeLayout.cs" />
+    <!-- Combat presentation: where beams and projectiles start and end (World/ShotGeometry, vector maths only). -->
+    <Compile Include="../../game/src/World/ShotGeometry.cs" Link="Linked/ShotGeometry.cs" />
+    <!-- Game speed and pause, the autosave's slots and the in-game music rules (engine-free parts). -->
+    <Compile Include="../../game/src/World/GameSpeed.cs" Link="Linked/GameSpeed.cs" />
+    <Compile Include="../../game/src/Persistence/AutosaveSlots.cs" Link="Linked/AutosaveSlots.cs" />
+    <Compile Include="../../game/src/Audio/MusicRules.cs" Link="Linked/MusicRules.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- MusicMood (Formats.Audio) for the music rules. -->
+    <ProjectReference Include="../../src/Earth2150.Formats/Earth2150.Formats.csproj" />
   </ItemGroup>
 
 </Project>

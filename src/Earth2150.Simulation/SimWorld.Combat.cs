@@ -32,6 +32,12 @@ public sealed record CombatTuning
     /// transporters and supply centres. Balance experiments may switch it on.
     /// </summary>
     public bool AmmoFallback { get; init; }
+    /// <summary>
+    /// The idle engagement before the unit scripts (SimWorld.Behaviour, 2026-10-22): idle units chase the nearest enemy
+    /// within weapon range + 4 cells with no limit and stay where the fight ended, every unit fires at will and computer
+    /// players' units neither answer their attacker first nor flee. Off by default; for A/B balance comparisons.
+    /// </summary>
+    public bool LegacyIdleEngage { get; init; }
 }
 
 /// <summary>
@@ -138,6 +144,10 @@ public sealed partial class SimWorld
         unit.LastAttackerId = attackerId;
         if (unit.PlatoonId != 0 && attackerId != 0)
             NotePlatoonAttacked(unit, attackerId);
+        // The unit scripts' OnHit and GetAttacker (SimWorld.Behaviour).
+        unit.Behaviour.WasHit = true;
+        if (attackerId != 0)
+            unit.Behaviour.Attacker = attackerId;
         int shielded = 0, hull = 0;
         for (var i = 0; i < System.Math.Max(count, 1) && hull < unit.Hp; i++)
         {
@@ -175,8 +185,11 @@ public sealed partial class SimWorld
         }
 
         hull = System.Math.Min(hull, unit.Hp);
+        var wasAlive = unit.IsAlive;
         unit.Hp -= hull;
         _events.Add(new UnitDamaged(Tick, unit.Id, hull, unit.Hp, shielded, weapon.Effect, weapon.Id));
+        if (wasAlive && !unit.IsAlive)
+            CreditKill(attackerId, unit); // the shooter's experience (SimWorld.Experience)
     }
 
     /// <summary>
@@ -215,8 +228,8 @@ public sealed partial class SimWorld
                 unit.Shield = System.Math.Min(generator.Max, unit.Shield + System.Math.Max(step, 1));
             }
 
-            if (regenStep && unit.Stats.HpRegeneration > 0 && unit.Hp < unit.Stats.MaxHp && !unit.UnderConstruction)
-                unit.Hp = System.Math.Min(unit.Stats.MaxHp, unit.Hp + unit.Stats.HpRegeneration);
+            if (regenStep && unit.Stats.HpRegeneration > 0 && unit.Hp < unit.MaxHp && !unit.UnderConstruction)
+                unit.Hp = System.Math.Min(unit.MaxHp, unit.Hp + unit.Stats.HpRegeneration);
         }
     }
 
@@ -253,5 +266,14 @@ public sealed partial class SimWorld
         to.Shield = from.Shield;
         to.Temperature = from.Temperature;
         to.Electronics = from.Electronics;
+        // Experience and banner marks (SimWorld.Experience), a minelayer's mines (SimWorld.Mines).
+        to.Kills = from.Kills;
+        to.ExperienceLevel = from.ExperienceLevel;
+        to.HpBonusPercent = from.HpBonusPercent;
+        to.EffectiveLevel = from.EffectiveLevel;
+        to.Bonus = from.Bonus;
+        to.BannerSeen = from.BannerSeen;
+        to.BannerLevels = from.BannerLevels;
+        to.Mines = from.Mines;
     }
 }

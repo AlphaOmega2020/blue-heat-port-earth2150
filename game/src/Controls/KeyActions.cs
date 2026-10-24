@@ -25,10 +25,19 @@ public static class KeyActions
     public const string CameraZoomOut = "camera_zoom_out";
     public const string CameraReset = "camera_reset";
     public const string CameraFast = "camera_fast";
+    /// <summary>The original's follow camera ("Automatische Verfolgungskamera ein/aus", F there; F tilts the camera here).</summary>
+    public const string CameraFollow = "camera_follow";
+    /// <summary>The camera to the selection ("Ausgewählte Einheit zeigen", the original's Num 0).</summary>
+    public const string CameraToSelection = "camera_to_selection";
 
     // Auswahl & Befehle
     public const string GroupPrefix = "group_";
-    public const string Halt = "halt";
+    // The original's "Alle sichtbaren … auswählen" (Komma, Punkt and Ö there, which build walls, bridges and terraform here).
+    public const string SelectVisible = "select_visible";
+    public const string SelectMilitaryVisible = "select_military_visible";
+    public const string SelectGroundVisible = "select_ground_visible";
+    public const string SelectAirVisible = "select_air_visible";
+    public const string SelectCivilVisible = "select_civil_visible";
     public const string Stop = "cmd_stop";
     public const string Attack = "cmd_attack";
     public const string Harvest = "cmd_harvest";
@@ -38,6 +47,33 @@ public static class KeyActions
     public const string AutoRepair = "cmd_auto_repair";
     public const string SupplyRequest = "cmd_supply_request";
     public const string FetchSupply = "cmd_fetch_supply";
+    // Repair units' take-over, upgrade and repaint, buildings' weapons (Simulation SimWorld.Refit): Shift on the F-keys.
+    public const string Capture = "cmd_capture";
+    public const string AutoCapture = "cmd_auto_capture";
+    public const string RepairerUpgrade = "cmd_repairer_upgrade";
+    public const string Repaint = "cmd_repaint";
+    public const string ChangeWeapon = "cmd_change_weapon";
+    public const string UpgradeAllWeapons = "cmd_upgrade_weapons";
+    // Minelayers (Simulation SimWorld.Mines): the original's M ("Mine legen") with Ctrl, as M is a tray key here; field
+    // and line (no key in the original) on Ctrl+F and Ctrl+L.
+    public const string LayMine = "cmd_lay_mine";
+    public const string MineField = "cmd_mine_field";
+    public const string MineLine = "cmd_mine_line";
+    // Combat unit scripts (Simulation SimWorld.Behaviour): the original's keys where they are free (H, Caps Lock, Shift on
+    // its Z and X), Ctrl on free letters for the rest; the state buttons have no key in the original either.
+    public const string HoldPosition = "cmd_hold_position";
+    public const string Patrol = "cmd_patrol";
+    public const string Escort = "cmd_escort";
+    public const string Retreat = "cmd_retreat";
+    public const string MovementMode = "cmd_movement_mode";
+    public const string FireMode = "cmd_fire_mode";
+    public const string Targeting = "cmd_targeting";
+    public const string RetreatMode = "cmd_retreat_mode";
+    public const string ChangeScript = "cmd_change_script";
+    public const string RecordOrders = "orders_record";
+    public const string QuickRecord = "orders_quick_record";
+    public const string ExecuteOrders = "orders_execute";
+    public const string RepeatOrders = "orders_repeat";
 
     // Züge (issue #10). The keys are the original's (docs/formats/ECO.md, "Platoons in the engine").
     public const string PlatoonCreate = "platoon_create";
@@ -47,8 +83,6 @@ public static class KeyActions
     public const string PlatoonDispose = "platoon_dispose";
     public const string PlatoonRotateLeft = "platoon_rotate_left";
     public const string PlatoonRotateRight = "platoon_rotate_right";
-    /// <summary>Opens and closes the platoons tab of the tray.</summary>
-    public const string PlatoonsTab = "platoons_tab";
     public const string SelectPlatoonPrefix = "platoon_select_";
 
     // Bauen
@@ -60,6 +94,8 @@ public static class KeyActions
     public const string Designer = "designer";
     public const string TrayNextTab = "tray_next_tab";
     public const string TrayPrefix = "tray_";
+    /// <summary>The research window from anywhere (UI.ResearchTreeDialog; the original's F2 "Forschungsfenster öffnen", which repairs here).</summary>
+    public const string ResearchTree = "research_tree";
 
     // Ansicht
     public const string ToggleLayer = "toggle_layer";
@@ -69,6 +105,19 @@ public static class KeyActions
     public const string Help = "toggle_help";
     /// <summary>Campaign missions: switch between the home base and the mission area (the original's Q).</summary>
     public const string SwitchWorld = "switch_world";
+    /// <summary>The alliance window ("Allianzen zeigen", UI.DiplomacyPanel; the original's F5, which saves quickly here).</summary>
+    public const string Alliances = "alliances";
+    /// <summary>Credits to an ally ("Verbündeten Credits geben"; the original's F6, "Nachladen" here).</summary>
+    public const string GiveMoneyToAlly = "give_money_to_ally";
+    /// <summary>The power networks' reach on the ground (the original's "Energiereichweite zeigen", F9 there).</summary>
+    public const string PowerNetwork = "power_network";
+    /// <summary>The interface tabs in the selection panel's place (UI.HudRoster): the original's Alt+Z, Alt+B, Alt+X, Alt+V and Num 7.</summary>
+    public const string PanelSelected = "panel_selected";
+    public const string PanelBuild = "panel_build";
+    public const string PanelBuildings = "panel_buildings";
+    public const string PanelUnits = "panel_units";
+    public const string PanelPlatoons = "panel_platoons";
+    public const string PanelNext = "panel_next";
 
     // System
     public const string QuickSave = "quick_save";
@@ -76,26 +125,38 @@ public static class KeyActions
     public const string ReplayPause = "replay_pause";
     public const string ReplayFaster = "replay_faster";
     public const string ReplaySlower = "replay_slower";
+    /// <summary>The original's pause in which orders can still be given (NumLock there too; World.GameClock).</summary>
+    public const string Pause = "game_pause";
+    /// <summary>Game speed in single player (the original's Num + / Num - / Num *, World.GameClock).</summary>
+    public const string SpeedUp = "speed_up";
+    public const string SpeedDown = "speed_down";
+    public const string SpeedDefault = "speed_default";
 
-    public const int GroupCount = 9;
+    /// <summary>Control groups: 1..9 and 10 on the 0 key, as in the original.</summary>
+    public const int GroupCount = 10;
     public const int TrayCount = 10;
     /// <summary>Platoons that have a key of their own (Alt+1..Alt+0): the first ten.</summary>
     public const int PlatoonKeyCount = 10;
 
-    /// <summary>Control group action (1..9).</summary>
+    /// <summary>Control group action (1..10).</summary>
     public static string Group(int number) => GroupPrefix + number;
 
     /// <summary>Select platoon action (1..10; the tenth is on the 0 key).</summary>
     public static string SelectPlatoon(int number) => SelectPlatoonPrefix + number;
+    /// <summary>Default key of a control group: 1..9, and 0 for group 10.</summary>
+    private static Key GroupKey(int number) => number == 10 ? Key.Key0 : Key.Key0 + number;
 
     /// <summary>Tray tile action (0-based index, left to right, top to bottom).</summary>
     public static string Tray(int index) => TrayPrefix + (index + 1);
 
     /// <summary>
     /// Default tray keys: the letters left over by the camera, commands and groups (U is the tunnel view). P and K are the
-    /// original's keys for forming a platoon and keeping its formation, so the fifth and seventh tile are on F10 and F11.
+    /// original's keys for forming a platoon and keeping its formation, so the fifth and seventh tile are on Alt+P and Alt+K.
     /// </summary>
-    private static readonly Key[] TrayDefaults = [Key.T, Key.Y, Key.I, Key.O, Key.F10, Key.J, Key.F11, Key.L, Key.N, Key.M];
+    private static readonly Key[] TrayDefaults = [Key.T, Key.Y, Key.I, Key.O, Key.P, Key.J, Key.K, Key.L, Key.N, Key.M];
+
+    /// <summary>Tile 5 and 7 of the tray sit on Alt+P and Alt+K: P and K alone are the original's platoon keys, F10 and F11 select the visible units.</summary>
+    private static KeyMods TrayMods(int index) => index is 4 or 6 ? KeyMods.Alt : KeyMods.None;
 
     private static KeyChord K(Key key, KeyMods mods = KeyMods.None) => new(key, mods);
 
@@ -120,11 +181,17 @@ public static class KeyActions
             new(CameraZoomOut, UiText.N("Herauszoomen"), cam, KeyScope.Global, K(Key.Pagedown), K(Key.KpSubtract), held, Lan: "translateShortcutCameraZoomOut"),
             new(CameraReset, UiText.N("Kamera zurücksetzen"), cam, KeyScope.Global, K(Key.Home), K(Key.Backspace), held),
             new(CameraFast, UiText.N("Schneller scrollen (halten)"), cam, KeyScope.Global, K(Key.Shift), Flags: held | KeyActionFlags.ModifierKey),
+            // The original's F (here: tilt) and Num 0. End is free in the port's keys.
+            new(CameraFollow, UiText.N("Verfolgungskamera ein/aus"), cam, KeyScope.Global, K(Key.End),
+                Hint: UiText.N("Die Kamera folgt den ausgewählten Einheiten, bis die Taste noch einmal gedrückt oder die Kamera bewegt wird. Im Original lag sie auf F."),
+                Lan: "translateShortcutFollow"),
+            new(CameraToSelection, UiText.N("Kamera zur Auswahl"), cam, KeyScope.Global, K(Key.Kp0), Hint: UiText.N("Zeigt die ausgewählten Einheiten (wie im Original Num 0)."),
+                Lan: "translateShortcutShowSelectedUnit"),
         };
 
         for (var i = 1; i <= GroupCount; i++)
         {
-            list.Add(new KeyActionDef(Group(i), UiText.N("Gruppe {0}"), cmd, KeyScope.Global, K(Key.Key0 + i), Flags: KeyActionFlags.NoModifiers, NameArg: i,
+            list.Add(new KeyActionDef(Group(i), UiText.N("Gruppe {0}"), cmd, KeyScope.Global, K(GroupKey(i)), Flags: KeyActionFlags.NoModifiers, NameArg: i,
                 Hint: UiText.N("Taste: Gruppe wählen (zweimal: Kamera dorthin). Strg+Taste: speichern. Shift+Taste: hinzufügen.")));
         }
 
@@ -134,10 +201,24 @@ public static class KeyActions
                 NameArg: i, Lan: $"translateShortcutSelectPlatoon{i}",
                 Hint: UiText.N("Alt+Taste: Zug wählen (zweimal: Kamera dorthin). Shift+Alt+Taste: hinzufügen. Gezählt wird in der Reihenfolge der Züge im Reiter.")));
         }
+        // The original's keys where they are free here (- and Ä on a German keyboard), F10-F12 for its Komma, Punkt and Ö.
+        list.AddRange(
+        [
+            new(SelectVisible, UiText.N("Sichtbare Einheiten wählen"), cmd, KeyScope.Commands, K(Key.F10),
+                Hint: UiText.N("Eigene Einheiten auf dem Bildschirm, ohne Gebäude. Shift+Taste: zur Auswahl hinzufügen."), Lan: "translateShortcutSelectVisible"),
+            new(SelectMilitaryVisible, UiText.N("Sichtbare Kampfeinheiten wählen"), cmd, KeyScope.Commands, K(Key.F11), Hint: UiText.N("Bewaffnete eigene Einheiten auf dem Bildschirm. Shift+Taste: hinzufügen."),
+                Lan: "translateShortcutSelectMilitaryVisible"),
+            new(SelectGroundVisible, UiText.N("Sichtbare Bodeneinheiten wählen"), cmd, KeyScope.Commands, K(Key.Slash), Hint: UiText.N("Eigene Fahrzeuge und Schiffe auf dem Bildschirm, ohne Flugeinheiten. Shift+Taste: hinzufügen."),
+                Lan: "translateShortcutSelectGroundVisible"),
+            new(SelectAirVisible, UiText.N("Sichtbare Flugeinheiten wählen"), cmd, KeyScope.Commands, K(Key.F12), Hint: UiText.N("Eigene Flugeinheiten auf dem Bildschirm. Shift+Taste: hinzufügen."),
+                Lan: "translateShortcutSelectAirVisible"),
+            new(SelectCivilVisible, UiText.N("Sichtbare Zivileinheiten wählen"), cmd, KeyScope.Commands, K(Key.Apostrophe),
+                Hint: UiText.N("Unbewaffnete eigene Einheiten auf dem Bildschirm (Bauen, Ernten, Reparieren, Versorgen, Transport). Shift+Taste: hinzufügen."),
+                Lan: "translateShortcutSelectCivilVisible"),
+        ]);
 
         list.AddRange(
         [
-            new(Halt, UiText.N("Anhalten"), cmd, KeyScope.Commands, K(Key.H), Hint: UiText.N("Alle ausgewählten Einheiten halten an.")),
             new(Stop, UiText.N("Stop"), cmd, KeyScope.Commands, K(Key.Z), Hint: UiText.N("Alle laufenden Aktionen abbrechen."), Lan: "translateShortcutStop"),
             new(Attack, UiText.N("Angreifen / Angriffsbewegung"), cmd, KeyScope.Commands, K(Key.X)),
             new(Harvest, UiText.N("Ernten"), cmd, KeyScope.Commands, K(Key.C), Lan: "translateCommandHarvest"),
@@ -147,6 +228,48 @@ public static class KeyActions
             new(SupplyRequest, UiText.N("Munition anfordern"), cmd, KeyScope.Commands, K(Key.F4), Hint: UiText.N("Versorgungstransporter bringen den ausgewählten Einheiten zuerst Munition."),
                 Lan: "translateShortcutSupplyRequest"),
             new(FetchSupply, UiText.N("Nachladen"), cmd, KeyScope.Commands, K(Key.F6), Hint: UiText.N("Zum Versorgungsdepot fahren (fliegen) und Munition laden."), Lan: "translateCommandGetSupply"),
+            new(Capture, UiText.N("Übernehmen"), cmd, KeyScope.Commands, K(Key.F2, KeyMods.Shift),
+                Hint: UiText.N("Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf)."), Lan: "translateCommandCapture"),
+            new(AutoCapture, UiText.N("Auto-Übernahme ein/aus"), cmd, KeyScope.Commands, K(Key.F3, KeyMods.Shift)),
+            new(RepairerUpgrade, UiText.N("Einheit verbessern"), cmd, KeyScope.Commands, K(Key.F4, KeyMods.Shift),
+                Hint: UiText.N("Reparatureinheiten UPG1: eigene Einheit oder Gebäude anklicken; sie bekommt die besten erforschten Teile."),
+                Lan: "translateShortcutRepairerUpgrade"),
+            // Not the lan's translateCommandRepaint: the German install calls the repaint command "Capture".
+            new(Repaint, UiText.N("Umfärben"), cmd, KeyScope.Commands, K(Key.F6, KeyMods.Shift), Hint: UiText.N("Reparatureinheiten: eigene oder verbündete Einheit anklicken.")),
+            new(ChangeWeapon, UiText.N("Gebäudebewaffnung ändern"), cmd, KeyScope.Commands, K(Key.F7, KeyMods.Shift), Lan: "translateShortcutChangeWeapon"),
+            new(UpgradeAllWeapons, UiText.N("Gebäudewaffen verbessern"), cmd, KeyScope.Commands, K(Key.F4, KeyMods.Ctrl), Lan: "translateShortcutUpgrade"),
+            new(LayMine, UiText.N("Mine legen"), cmd, KeyScope.Commands, K(Key.M, KeyMods.Ctrl),
+                Hint: UiText.N("Minenleger: Felder anklicken, auf denen sie Minen legen (Shift: weitere Felder). Im Original M."), Lan: "translateShortcutMine"),
+            new(MineField, UiText.N("Minenfeld"), cmd, KeyScope.Commands, K(Key.F, KeyMods.Ctrl),
+                Hint: UiText.N("Minenleger: Rechteck aufziehen. Nochmal drücken: jedes Feld, jedes zweite oder etwa jedes dritte.")),
+            new(MineLine, UiText.N("Minenlinie"), cmd, KeyScope.Commands, K(Key.L, KeyMods.Ctrl), Hint: UiText.N("Minenleger: Anfang und Ende der Linie anklicken (oder ziehen)."),
+                Lan: "translateCommandMineLine"),
+            new(HoldPosition, UiText.N("Position halten"), cmd, KeyScope.Commands, K(Key.H),
+                Hint: UiText.N("Die Einheiten halten an und bleiben stehen; sie feuern auf Feinde in Reichweite, verfolgen aber keine (Reaktion „Feste Position“)."),
+                Lan: "translateShortcutHoldPosition"),
+            new(Patrol, UiText.N("Patrouille"), cmd, KeyScope.Commands, K(Key.P, KeyMods.Ctrl), Hint: UiText.N("Zielpunkt anklicken: zwischen dem Standort und dem Ziel hin und her fahren."),
+                Lan: "translateCommandPatrol"),
+            new(Escort, UiText.N("Eskortieren"), cmd, KeyScope.Commands, K(Key.G, KeyMods.Ctrl), Hint: UiText.N("Eigene Einheit anklicken: neben ihr bleiben und Angreifer bekämpfen."),
+                Lan: "translateShortcutEscort"),
+            new(Retreat, UiText.N("Rückzug"), cmd, KeyScope.Commands, K(Key.H, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: vom nächsten Feind wegfahren, bis keiner mehr in Sicht ist."),
+                Lan: "translateCommandRetreat"),
+            // The state buttons had no keys in the original (Skript ändern: Alt+S, but S drives the camera here).
+            new(MovementMode, UiText.N("Reaktion wechseln"), cmd, KeyScope.Commands, K(Key.B, KeyMods.Ctrl), Hint: UiText.N("Feind folgen, Gebiet halten (Profi) oder Feste Position.")),
+            new(FireMode, UiText.N("Angriffsart wechseln"), cmd, KeyScope.Commands, K(Key.O, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: Feuer frei, Verteidigung oder Feuerpause.")),
+            new(Targeting, UiText.N("Zielsuche wechseln"), cmd, KeyScope.Commands, K(Key.T, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: nächstes oder schwächstes Ziel.")),
+            new(RetreatMode, UiText.N("Rückzugsmodus wechseln"), cmd, KeyScope.Commands, K(Key.U, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 % Trefferpunkten.")),
+            new(ChangeScript, UiText.N("Skript ändern"), cmd, KeyScope.Commands, K(Key.K, KeyMods.Ctrl), Hint: UiText.N("Gefechtseinheit (Normal) oder (Profi). Im Original Alt+S; S fährt hier die Kamera."),
+                Lan: "translateShortcutChangeUnitsScript"),
+            new(RecordOrders, UiText.N("Befehle aufzeichnen"), cmd, KeyScope.Commands, K(Key.C, KeyMods.Shift),
+                Hint: UiText.N("Start und Ende der Aufnahme: Befehle an die ausgewählten Einheiten werden gespeichert statt ausgeführt. Im Original R."),
+                Lan: "translateShortcutRecord"),
+            new(QuickRecord, UiText.N("Schnellaufzeichnung (gedrückt halten)"), cmd, KeyScope.Commands, K(Key.Capslock),
+                Hint: UiText.N("Gedrückt halten und Befehle geben; beim Loslassen werden sie ausgeführt."), Lan: "translateShortcutQuickRecord"),
+            new(ExecuteOrders, UiText.N("Befehlsliste ausführen"), cmd, KeyScope.Commands, K(Key.X, KeyMods.Shift), Hint: UiText.N("Die aufgezeichneten Befehle ausführen. Im Original X."),
+                Lan: "translateShortcutExecute"),
+            new(RepeatOrders, UiText.N("Befehle wiederholen"), cmd, KeyScope.Commands, K(Key.Z, KeyMods.Shift),
+                Hint: UiText.N("Wiederholen ein/aus: die Befehlsliste läuft immer wieder von vorn (z. B. Wegpunkte abfahren). Im Original Z (deutsch: Y)."),
+                Lan: "translateShortcutRepeat"),
 
             // Platoons: the original's keys (its shortcut table). The names are the install's texts when it has them.
             new(PlatoonCreate, UiText.N("Zug bilden"), platoon, KeyScope.Commands, K(Key.P),
@@ -159,7 +282,6 @@ public static class KeyActions
             new(PlatoonDispose, UiText.N("Zug auflösen"), platoon, KeyScope.Commands, K(Key.Backslash, KeyMods.Shift), Lan: "translateShortcutPlatoonDispose"),
             new(PlatoonRotateLeft, UiText.N("Zug nach links drehen"), platoon, KeyScope.Commands, K(Key.Bracketleft), Lan: "translateShortcutPlatoonRotateLeft"),
             new(PlatoonRotateRight, UiText.N("Zug nach rechts drehen"), platoon, KeyScope.Commands, K(Key.Bracketright), Lan: "translateShortcutPlatoonRotateRight"),
-            new(PlatoonsTab, UiText.N("Reiter „Züge“"), platoon, KeyScope.Commands, K(Key.C, KeyMods.Alt), Lan: "translateShortcutSelectPlatoonsTab"),
 
             new(Build, UiText.N("Baumenü"), build, KeyScope.Commands, K(Key.B)),
             new(Wall, UiText.N("Mauer / Laserzaun"), build, KeyScope.Commands, K(Key.Comma)),
@@ -169,9 +291,13 @@ public static class KeyActions
                 Lan: "translateShortcutRotateBuilding"),
             new(Designer, UiText.N("Konstruktionszentrum"), build, KeyScope.Commands, K(Key.G), Lan: "translateConstructorDialogTitle"),
             new(TrayNextTab, UiText.N("Nächster Reiter"), build, KeyScope.Commands, K(Key.Tab), Hint: UiText.N("Shift+Taste: voriger Reiter."), Lan: "translateShortcutNextBuilderTab"),
+            // The original's F2 repairs here (as its F5 and F6 save and reload): Ctrl on the same key.
+            new(ResearchTree, UiText.N("Forschungsfenster öffnen"), build, KeyScope.Commands, K(Key.F2, KeyMods.Ctrl),
+                Hint: UiText.N("Der Forschungsbaum, von überall: Linksklick reiht ein Thema mit allen fehlenden Voraussetzungen ein, Rechtsklick bricht ab. Im Original F2."),
+                Lan: "translateShortcutResearch"),
         ]);
         for (var i = 0; i < TrayCount; i++)
-            list.Add(new KeyActionDef(Tray(i), UiText.N("Bauleiste: Feld {0}"), build, KeyScope.Commands, K(TrayDefaults[i]), Hint: UiText.N("Shift+Taste: fünf auf einmal."), NameArg: i + 1));
+            list.Add(new KeyActionDef(Tray(i), UiText.N("Bauleiste: Feld {0}"), build, KeyScope.Commands, K(TrayDefaults[i], TrayMods(i)), Hint: UiText.N("Shift+Taste: fünf auf einmal."), NameArg: i + 1));
 
         list.AddRange(
         [
@@ -185,6 +311,31 @@ public static class KeyActions
             new(SwitchWorld, UiText.N("Hauptbasis / Einsatzgebiet wechseln"), view, KeyScope.Global, K(Key.Quoteleft), K(Key.F8),
                 Hint: UiText.N("Kampagne: zwischen Hauptbasis und Einsatzgebiet wechseln. Im Original war es Q; wer das möchte, legt hier Q fest (Q dreht sonst die Kamera nach links: „Tauschen“ legt die Drehung auf die alte Taste)."),
                 Lan: "translateShortcutNextWorld"),
+            // The original's F5 and F6 (quick save and "Nachladen" here): Ctrl on the same keys.
+            new(Alliances, UiText.N("Allianzen"), view, KeyScope.Global, K(Key.F5, KeyMods.Ctrl),
+                Hint: UiText.N("Die Mitspieler mit ihrem Status: Allianz anbieten, neutral oder Feind; Angebote annehmen oder ablehnen; Verbündeten Credits oder Einheiten senden. Im Original F5."),
+                Lan: "translateShortcutAlliances"),
+            new(GiveMoneyToAlly, UiText.N("Credits an Verbündete"), view, KeyScope.Global, K(Key.F6, KeyMods.Ctrl),
+                Hint: UiText.N("Öffnet die Allianzen beim Betrag für den ersten Verbündeten. Im Original F6."), Lan: "translateShortcutGiveMoneyToAlly"),
+            // The original's F9 (quick load here): Ctrl on the same key.
+            new(PowerNetwork, UiText.N("Energiereichweite zeigen"), view, KeyScope.Global, K(Key.F9, KeyMods.Ctrl),
+                Hint: UiText.N("Zeigt, wie weit Kraftwerke und Energietransmitter Gebäude mit Strom versorgen. Im Original F9."), Lan: "translateShortcutPowerNetwork"),
+            // The original's interface tabs on its own keys (Alt with Z, B, X, V; Num 7 changes the tab).
+            new(PanelSelected, UiText.N("Selektiert-Register"), view, KeyScope.Commands, K(Key.Z, KeyMods.Alt), Hint: UiText.N("Die ausgewählten Einheiten und Gebäude."),
+                Lan: "translateShortcutSelectSelectedTab"),
+            new(PanelBuild, UiText.N("Bau-Register"), view, KeyScope.Commands, K(Key.B, KeyMods.Alt),
+                Hint: UiText.N("Baufahrzeuge und was sie bauen: eines wählen, das Baumenü öffnet sich – die Kamera bleibt, wo sie ist."), Lan: "translateShortcutSelectBuildTab"),
+            new(PanelBuildings, UiText.N("Gebäude-Register"), view, KeyScope.Commands, K(Key.X, KeyMods.Alt),
+                Hint: UiText.N("Alle eigenen Gebäude. Linksklick wählt eines, ohne die Kamera zu bewegen (so produziert eine Fabrik von hier aus); Rechtsklick springt hin."),
+                Lan: "translateShortcutSelectBuildingsTab"),
+            new(PanelUnits, UiText.N("Einheiten-Register"), view, KeyScope.Commands, K(Key.V, KeyMods.Alt),
+                Hint: UiText.N("Alle eigenen Einheiten nach Typ und Aufgabe. Linksklick wählt die Gruppe, Rechtsklick springt zur nächsten Einheit der Gruppe."),
+                Lan: "translateShortcutSelectUnitsTab"),
+            new(PanelPlatoons, UiText.N("Reiter „Züge“"), view, KeyScope.Commands, K(Key.C, KeyMods.Alt),
+                Hint: UiText.N("Alle eigenen Züge in der Reihenfolge der Zugtasten. Linksklick wählt einen Zug, Rechtsklick springt zu seinem Anführer."),
+                Lan: "translateShortcutSelectPlatoonsTab"),
+            new(PanelNext, UiText.N("Interface-Register wechseln"), view, KeyScope.Commands, K(Key.Kp7), Hint: UiText.N("Shift+Taste: voriger Reiter."),
+                Lan: "translateShortcutNextPanelTab"),
 
             new(QuickSave, UiText.N("Schnellspeichern"), sys, KeyScope.Global, K(Key.F5)),
             new(QuickLoad, UiText.N("Schnellladen"), sys, KeyScope.Global, K(Key.F9)),
@@ -192,6 +343,16 @@ public static class KeyActions
             // + and - on a German keyboard, = and - on a US one (Num +/- zoom the camera).
             new(ReplayFaster, UiText.N("Wiederholung: schneller"), sys, KeyScope.Replay, K(Key.Bracketright), K(Key.Equal)),
             new(ReplaySlower, UiText.N("Wiederholung: langsamer"), sys, KeyScope.Replay, K(Key.Slash), K(Key.Minus)),
+            // The original's NumLock and Num * (its Num + and Num - zoom the camera here: Einfg and Entf instead).
+            new(Pause, UiText.N("Pause"), sys, KeyScope.Commands, K(Key.Numlock), K(Key.Pause),
+                Hint: UiText.N("Hält das Spiel an; Befehle, Bauaufträge und Forschung lassen sich weiter geben und laufen beim Fortsetzen an. Nicht im Netzwerkspiel."),
+                Lan: "translateShortcutPause"),
+            new(SpeedUp, UiText.N("Spiel schneller"), sys, KeyScope.Commands, K(Key.Insert), Hint: UiText.N("In Schritten von 25 % bis 250 %. Nicht im Netzwerkspiel."),
+                Lan: "translateShortcutIncreaseSpeed"),
+            new(SpeedDown, UiText.N("Spiel langsamer"), sys, KeyScope.Commands, K(Key.Delete), Hint: UiText.N("In Schritten von 25 % bis hinunter auf 25 %. Nicht im Netzwerkspiel."),
+                Lan: "translateShortcutDecreaseSpeed"),
+            new(SpeedDefault, UiText.N("Normale Spielgeschwindigkeit"), sys, KeyScope.Commands, K(Key.KpMultiply), Hint: UiText.N("Zurück auf 100 %."),
+                Lan: "translateShortcutDefaultSpeed"),
         ]);
         return list;
     }

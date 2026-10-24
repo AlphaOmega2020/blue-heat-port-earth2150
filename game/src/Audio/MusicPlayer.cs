@@ -6,8 +6,10 @@ namespace Earth2150.Audio;
 /// <summary>
 /// Plays the original soundtrack by faction and mood with crossfades on the Music bus. It needs the Ogg copies made
 /// by <see cref="MediaConverter"/> (Godot cannot decode the original MP2). Until they exist it stays silent and logs
-/// once. When a track ends (or is about to), another track of the same faction and mood follows. It avoids repeating
-/// the same track when there is a choice. Keeps playing while the game is paused.
+/// once. When a track ends (or is about to), the next one follows: in a game the <see cref="Situation"/> (World's
+/// <see cref="MusicDirector"/>, the original's rule) picks day, night or war, and those play the original's playlists in
+/// order (<see cref="MusicPack"/>, ambient tracks included); other moods pick a track at random, avoiding a repeat.
+/// Screens ask for a mood with <see cref="RequestMood"/> (statistics). Keeps playing while the game is paused.
 /// </summary>
 public partial class MusicPlayer : Node
 {
@@ -20,6 +22,54 @@ public partial class MusicPlayer : Node
 
     public MusicMood? Mood { get; private set; }
     public MusicTrack? CurrentTrack { get; private set; }
+
+    /// <summary>
+    /// Picks the mood of the next track when one ends (in a game: <see cref="MusicDirector"/>); null keeps the mood. Not
+    /// asked while a <see cref="RequestedMood"/> holds.
+    /// </summary>
+    public Func<MusicMood?>? Situation { get; set; }
+
+    /// <summary>A mood a screen asked for (<see cref="RequestMood"/>), which the in-game rules leave alone until released.</summary>
+    public static MusicMood? RequestedMood { get; private set; }
+
+    /// <summary>
+    /// For screens: play <paramref name="mood"/> now (e.g. <see cref="MusicMood.Statistics"/> on the statistics screen) for
+    /// the current faction, or for <paramref name="faction"/> (ED, UCS, LC; null: the current one). It holds until
+    /// <see cref="ReleaseMood"/> or another request; the in-game rules (day, night, war) do not override it meanwhile.
+    /// </summary>
+    public static void RequestMood(MusicMood mood, string? faction = null)
+    {
+        RequestedMood = mood;
+        Instance?.Play(faction ?? Instance.Faction, mood);
+    }
+
+    /// <summary>Ends a <see cref="RequestMood"/>: the next track follows the in-game rules again (the menu sets its own mood).</summary>
+    public static void ReleaseMood() => RequestedMood = null;
+
+    private readonly Dictionary<(string Faction, MusicMood Mood), int> _playlistIndex = new();
+    private static readonly Dictionary<string, MusicPack?> Packs = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The original's music pack of a faction (rules entry MUSIC_PACK_ED|UCS|LC), or null without one.</summary>
+    public static MusicPack? PackOf(string? faction)
+    {
+        if (faction == null || Core.GameAssets.Files == null)
+            return null;
+        if (Packs.TryGetValue(faction, out var cached))
+            return cached;
+        MusicPack? pack = null;
+        try
+        {
+            if (Core.GameAssets.Rules.Find("MUSIC_PACK_" + faction) is { } entry)
+                pack = MusicPack.FromFields(entry.Fields.Where(f => f.IsString).Select(f => f.String).ToList());
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or InvalidDataException)
+        {
+            GD.PushWarning($"Music: no music pack for {faction}: {e.Message}");
+        }
+
+        Packs[faction] = pack;
+        return pack;
+    }
 
     private readonly AudioStreamPlayer[] _decks = new AudioStreamPlayer[2];
     private readonly float[] _gain = new float[2];
@@ -81,6 +131,9 @@ public partial class MusicPlayer : Node
         return StartTrack(track);
     }
 
+    /// <summary>Goes on to the next track as if the current one had ended (the situation picks its mood; QA, debugging).</summary>
+    public void Advance() => PlayNext(ended: true);
+
     /// <summary>Fades out and stops (default fade: <see cref="CrossfadeSeconds"/>).</summary>
     public void Stop()
     {
@@ -125,7 +178,7 @@ public partial class MusicPlayer : Node
             if (remaining < CrossfadeSeconds)
             {
                 _advanceQueued = true;
-                PlayNext();
+                PlayNext(ended: true);
             }
         }
     }
@@ -133,13 +186,22 @@ public partial class MusicPlayer : Node
     private void OnDeckFinished(int deck)
     {
         if (deck == _active && Mood != null && !_advanceQueued)
-            PlayNext();
+            PlayNext(ended: true);
     }
 
-    private void PlayNext()
+    /// <summary>Starts the next track of the mood; at the end of a track (<paramref name="ended"/>) the situation picks the mood first.</summary>
+    private void PlayNext(bool ended = false)
     {
+        if (ended && RequestedMood == null && Mood is not null && Situation?.Invoke() is { } situation)
+            Mood = situation;
         if (Mood is not { } mood)
             return;
+
+        if (PlaylistTrack(mood) is { } listed)
+        {
+            StartTrack(listed);
+            return;
+        }
 
         var candidates = Candidates(Faction, mood).Where(MediaCache.HasMusic).ToList();
         if (candidates.Count == 0)
@@ -159,6 +221,33 @@ public partial class MusicPlayer : Node
             candidates.Remove(CurrentTrack);
         StartTrack(candidates[_random.Next(candidates.Count)]);
     }
+
+    /// <summary>
+    /// The next track of the original's playlist for an in-game mood (day, night, war), in order and starting over,
+    /// skipping tracks not converted yet; null without a pack (the random choice of <see cref="Candidates"/> then).
+    /// </summary>
+    private MusicTrack? PlaylistTrack(MusicMood mood)
+    {
+        if (Faction == null || PackOf(Faction)?.Playlist(mood) is not { Count: > 0 } list)
+            return null;
+        var key = (Faction.ToUpperInvariant(), mood);
+        var index = _playlistIndex.GetValueOrDefault(key, -1);
+        for (var step = 1; step <= list.Count; step++)
+        {
+            var i = (index + step) % list.Count;
+            if (TrackNamed(list[i]) is { } track && MediaCache.HasMusic(track))
+            {
+                _playlistIndex[key] = i;
+                return track;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The track whose file is called <paramref name="name"/> (the pack's names: "EDday_1", "Edamb", "Main").</summary>
+    private static MusicTrack? TrackNamed(string name) =>
+        MediaCache.MusicTracks.FirstOrDefault(t => string.Equals(System.IO.Path.GetFileNameWithoutExtension(t.FilePath), name, StringComparison.OrdinalIgnoreCase));
 
     private bool StartTrack(MusicTrack track)
     {

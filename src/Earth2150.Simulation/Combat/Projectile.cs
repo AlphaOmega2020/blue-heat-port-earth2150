@@ -23,4 +23,6 @@ public sealed class Projectile
     public int Damage { get; init; }
     /// <summary>Follows its target (electro bolts, guided rockets).</summary>
     public bool Homing { get; init; }
+    /// <summary>Height of the aim point above the ground (the target's hit-target marker; presentation of the hit only).</summary>
+    public Fix AimHeight { get; init; }
 }

@@ -28,7 +28,6 @@ public sealed partial class MissionRuntime
     private readonly List<MissionMessage> _messages = [];
     private readonly (int Interval, int Next)[] _timers = new (int, int)[TimerCount];
     private readonly Queue<(int Event, int P1, int P2, int P3, int P4)> _customEvents = new();
-    private readonly List<MissionArtefact> _artefacts = [];
     private readonly SortedDictionary<int, bool> _nextMissions = new();
     private readonly SortedDictionary<string, int> _recorded = new(StringComparer.Ordinal);
     private readonly SortedDictionary<string, int> _nativeCalls = new(StringComparer.Ordinal);
@@ -76,7 +75,18 @@ public sealed partial class MissionRuntime
     public bool EndMissionButtonEnabled { get; private set; }
     public IReadOnlyList<MissionGoal> Goals => _goals.Values.ToList();
     public IReadOnlyList<MissionMessage> Messages => _messages;
-    public IReadOnlyList<MissionArtefact> Artefacts => _artefacts;
+
+    /// <summary>The mission artefacts on the map (the script's Artefact event decides their pickup; see SimWorld.Artefacts).</summary>
+    public IReadOnlyList<Artefact> Artefacts => World.Artefacts.Where(a => (a.Stats.Effects & ArtefactEffects.Special) != 0).ToList();
+
+    /// <summary>The game type this script is (skirmish and multiplayer), or null for campaign missions and explicit scripts.</summary>
+    public GameType? GameType { get; private init; }
+
+    /// <summary>A game-type script: it decides the game per player and keeps running for everyone (see <see cref="Start"/>).</summary>
+    public bool IsGameType => GameType != null;
+
+    /// <summary>The game type's RemoveUnits and RemoveResources answers at the start (both false for missions).</summary>
+    public (bool RemoveUnits, bool RemoveResources) Removals { get; private set; }
     /// <summary>Campaign missions unlocked by EnableNextMission (mission number → enabled).</summary>
     public IReadOnlyDictionary<int, bool> NextMissions => _nextMissions;
     /// <summary>Calls per native name (for reports).</summary>
@@ -126,18 +136,31 @@ public sealed partial class MissionRuntime
             path = entry?.ScriptPath;
         }
 
-        if (path == null && ctx.GameType is { Length: > 0 } gameType)
-            path = $"Scripts\\Gametypes\\single\\{gameType}.eco";
+        // Skirmish and multiplayer: the game type's script (Scripts\Gametypes\[Single\]NAME.eco).
+        var gameType = path == null ? GameTypeCatalog.Find(fs, ctx.GameType) : null;
+        if (gameType != null)
+            path = gameType.ScriptPath;
 
-        var script = path != null && fs.Find(path) is { } scriptEntry ? EcoLoader.FromEntry(scriptEntry) : null;
+        var script = gameType?.Script ?? (path != null && fs.Find(path) is { } scriptEntry ? EcoLoader.FromEntry(scriptEntry) : null);
         LanguageFile? language = ctx.Language;
         if (language == null && fs.Exists(LanguageFile.DefaultPath))
             language = LanguageFile.Load(fs);
 
         var local = ctx.LocalPlayer ?? entry?.LocalPlayer ?? mission.Players.FirstOrDefault(p => p.Active)?.Index ?? 1;
-        var rt = new MissionRuntime(world, fs, mission, levelId, ctx, entry, script, language, local);
+        var rt = new MissionRuntime(world, fs, mission, levelId, ctx, entry, script, language, local) { GameType = gameType };
         if (script != null)
             rt.Start(script);
+        return rt;
+    }
+
+    /// <summary>Runs a game type's script (tests and tools without an installation's catalog; see <see cref="GameType"/>).</summary>
+    public static MissionRuntime Create(SimWorld world, MisFile mission, string levelId, GameType gameType, MissionContext ctx,
+        GameFileSystem? fs = null)
+    {
+        var language = ctx.Language ?? (fs != null && fs.Exists(LanguageFile.DefaultPath) ? LanguageFile.Load(fs) : null);
+        var local = ctx.LocalPlayer ?? mission.Players.FirstOrDefault(p => p.Active)?.Index ?? 1;
+        var rt = new MissionRuntime(world, fs, mission, levelId, ctx, null, gameType.Script, language, local) { GameType = gameType };
+        rt.Start(gameType.Script);
         return rt;
     }
 
@@ -160,6 +183,12 @@ public sealed partial class MissionRuntime
         _script = ScriptInstance.Create(script, new MissionScriptHost(this), MissionHandles.Mission,
             new ScriptOptions { DivideError = DivideErrorBehavior.ReturnZero });
         World.AutoVictory = false; // the script decides
+        if (GameType != null)
+        {
+            StartGameType(GameType);
+            return;
+        }
+
         if (Entry != null && Context.BootstrapCampaign)
             BootstrapCampaign(Entry);
         // Campaign play: research, permissions and script data carried over from the previous missions.
@@ -168,6 +197,32 @@ public sealed partial class MissionRuntime
         // MissionRuntime.Fixups.cs and MissionRuntime.HomeBase.cs).
         ApplyFixups();
         DeliverFromHomeBase();
+        RefreshKnownUnits();
+    }
+
+    /// <summary>
+    /// A game type starts as in the original (setup dialog 0x63D000, game start 0x640706): its Initialize command sets
+    /// the defaults, Combo1..6 the chosen values, then RemoveUnits and RemoveResources decide whether the level's player
+    /// units and buildings and its ore go (the game removes them while loading the level; here before the first tick,
+    /// which the game layer's loader already did). The script's first state runs on the first tick. The script then
+    /// decides the game per player (Victory/Defeat, <see cref="SimWorld.DeclareOutcome"/>) and keeps running until the
+    /// game is left, whatever happens to the local player, so every machine of a network game runs the same script.
+    /// </summary>
+    private void StartGameType(GameType gameType)
+    {
+        World.ScriptedOutcome = true;
+        Removals = gameType.Prepare(_script!, Context.GameTypeOptions);
+        _initialized = true;
+        if (Removals.RemoveUnits)
+        {
+            foreach (var unit in World.Units.Where(u => Simulation.Vision.VisionGrid.IsPlayer(u.Owner)).Select(u => u.Id).ToList())
+                World.ScriptRemoveUnit(unit);
+        }
+
+        if (Removals.RemoveResources)
+            World.ScriptRemoveResources();
+        Log($"Game type {gameType.Name}: options [{string.Join(", ", gameType.Normalize(Context.GameTypeOptions))}], " +
+            $"remove units {Removals.RemoveUnits}, remove resources {Removals.RemoveResources}.");
         RefreshKnownUnits();
     }
 
@@ -216,7 +271,6 @@ public sealed partial class MissionRuntime
 
             ForwardWorldEvents();
             CheckHeroReturn();
-            CheckArtefacts();
             RunTimers();
             while (_customEvents.Count > 0 && !Ended)
             {
@@ -292,6 +346,9 @@ public sealed partial class MissionRuntime
                 case ResourcesShipped shipped:
                     _shipped[shipped.Owner] = _shipped.GetValueOrDefault(shipped.Owner) + shipped.Amount;
                     break;
+                case ArtefactVisited visited:
+                    OnArtefactVisited(visited);
+                    break;
             }
 
             if (Ended)
@@ -299,21 +356,20 @@ public sealed partial class MissionRuntime
         }
     }
 
-    private void CheckArtefacts()
+    /// <summary>
+    /// A vehicle stands on a mission artefact (SimWorld.Artefacts checks every 11 ticks, any player's vehicle): the
+    /// script's Artefact(number, player) event decides, and a true result takes the artefact (Earth2150.exe 0x416746:
+    /// the SDK's "if this event returns true the artefact will be removed"). The scripts check the player themselves and
+    /// return false for anyone else, so the artefact stays for the right one. Special types 1 and 2 tell the taker's AI
+    /// about a new area or the enemy's main base (advisor messages, see the ArtefactTaken event).
+    /// </summary>
+    private void OnArtefactVisited(ArtefactVisited visited)
     {
-        for (var i = 0; i < _artefacts.Count && !Ended; i++)
-        {
-            var a = _artefacts[i];
-            // An artefact without a player (the 6-argument CreateArtefact) is for the local player: the scripts only
-            // react to the local player's pickups, and a computer unit walking over it would lose the goal for good.
-            var taker = World.Units.FirstOrDefault(u => u.IsAlive && !u.IsStructure && u.Position.Cell == (a.X, a.Y) && u.Layer == a.Layer &&
-                                                        u.Owner == (a.Player < 0 ? LocalPlayer : a.Player));
-            if (taker == null)
-                continue;
-            _artefacts.RemoveAt(i--);
-            Present("ArtefactTaken", [a.X, a.Y, a.Number, taker.Owner], a.Type);
-            Raise(MissionEventArtefact, a.Number, MissionHandles.Player(taker.Owner));
-        }
+        if (World.FindArtefact(visited.ArtefactId) is not { } artefact)
+            return;
+        var result = Raise(MissionEventArtefact, visited.Number, MissionHandles.Player(visited.Player));
+        if (result is not (null or 0) && World.TakeArtefact(visited.ArtefactId, visited.UnitId))
+            Present("ArtefactTaken", [artefact.X, artefact.Y, artefact.Number, visited.Player, artefact.Layer], artefact.Type);
     }
 
     private void RunTimers()
@@ -328,14 +384,15 @@ public sealed partial class MissionRuntime
         }
     }
 
-    private void Raise(int slot, params int[] args)
+    /// <summary>Raises an event of the script; its result (null when the script does not handle it).</summary>
+    private int? Raise(int slot, params int[] args)
     {
         if (_script == null || !_script.HasEvent(slot))
-            return;
+            return null;
         var expected = _script.EventArgumentCount(slot);
         if (expected != args.Length)
             Array.Resize(ref args, Math.Max(expected, 0));
-        _script.RaiseEvent(slot, args);
+        return _script.RaiseEvent(slot, args);
     }
 
     private void RefreshKnownUnits()
@@ -507,10 +564,28 @@ public sealed partial class MissionRuntime
     internal void Present(string kind, IReadOnlyList<int> args, string? text = null) =>
         PresentationRequested?.Invoke(new PresentationRequest(MissionTime, kind, args, text));
 
-    internal void CreateArtefact(MissionArtefact artefact)
+    /// <summary>
+    /// CreateArtefact: places the rules' artefact type on the map (SimWorld.Artefacts; the 7-argument form names the
+    /// player that sees it like its own building). Mission artefacts (NEASPECIAL*, the flags) go to the script's
+    /// Artefact event when a vehicle stands on them; the others (Arena's ammunition, energy, repair and map artefacts)
+    /// work like those placed by the level.
+    /// </summary>
+    internal void CreateArtefact(string type, int x, int y, int layer, int number, int specialType, int player)
     {
-        _artefacts.Add(artefact);
+        if (!World.Nav.InBounds(x, y))
+            return;
+        var artefact = World.PlaceArtefact(type, x, y, layer, number, specialType, player, ArtefactStatsOf(type));
         Present("CreateArtefact", [artefact.X, artefact.Y, artefact.Number, artefact.SpecialType, artefact.Player, artefact.Layer], artefact.Type);
+    }
+
+    /// <summary>The rules of an artefact type (world's resolver first, else the original parameters), or null if unknown.</summary>
+    internal ArtefactStats? ArtefactStatsOf(string type)
+    {
+        if (World.ArtefactResolver?.Invoke(type) is { } resolved)
+            return resolved;
+        if (_rules == null && _fs != null)
+            _rules = ParDatabase.Load(_fs);
+        return ArtefactRules.Of(_rules, type);
     }
 
     internal void Record(string name, int value) => _recorded[name] = value;
@@ -575,6 +650,9 @@ public sealed partial class MissionRuntime
 
     internal int RaceOf(int player)
     {
+        // A game type's setup chose each player's race (the map's race only suggests one).
+        if (Context.PlayerRaces?.TryGetValue(player, out var chosen) == true && chosen is >= 1 and <= 3)
+            return chosen;
         var slot = Mission.Players.FirstOrDefault(p => p.Index == player);
         if (slot is { Active: true } && slot.Race is >= 1 and <= 3)
             return slot.Race;

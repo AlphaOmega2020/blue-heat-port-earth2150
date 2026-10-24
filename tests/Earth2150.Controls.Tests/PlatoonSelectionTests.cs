@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Earth2150.Controls.Tests;
 
-/// <summary>Platoons and the selection, and what the platoon panels read from a platoon (issue #10, stage 4).</summary>
+/// <summary>Platoons and the selection, and what the platoon panels read from a platoon (issue #10).</summary>
 public class PlatoonSelectionTests
 {
     private static readonly WeaponStats Gun = new() { Id = "G", Range = Fix.FromInt(6), Damage = 30 };

@@ -90,7 +90,7 @@ public enum PlatoonFormation
     Columns4 = 2,
 }
 
-/// <summary>"Verfolgen / Position halten": whether the platoon looks for targets itself (stage 3).</summary>
+/// <summary>"Verfolgen / Position halten": whether the platoon looks for targets itself (SimWorld.PlatoonCombat).</summary>
 public enum PlatoonMovementMode
 {
     FollowEnemy = 0,
@@ -105,7 +105,7 @@ public enum PlatoonLights
     Off = 2,
 }
 
-/// <summary>The last order given to the whole platoon (read by the movement and behaviour of the later stages).</summary>
+/// <summary>The last order given to the whole platoon (read by SimWorld.PlatoonMovement and SimWorld.PlatoonCombat).</summary>
 public enum PlatoonOrder
 {
     None,

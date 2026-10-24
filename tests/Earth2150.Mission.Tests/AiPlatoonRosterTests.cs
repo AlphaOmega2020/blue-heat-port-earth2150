@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Earth2150.Mission.Tests;
 
-/// <summary>The computer player's platoon roster (issue #10, stage 5): the script's platoons as real simulation platoons.</summary>
+/// <summary>The computer player's platoon roster (issue #10): the script's platoons as real simulation platoons.</summary>
 public class AiPlatoonRosterTests
 {
     private static readonly WeaponStats Gun = new() { Id = "TESTGUN", Range = Fix.FromInt(6), Damage = 30, ShootDelay = 12, ProjectileSpeed = Fix.FromRatio(1, 2) };
@@ -177,7 +177,7 @@ public class AiPlatoonRosterTests
     }
 
     [Fact]
-    public void A_lost_platoon_is_made_again_and_fewer_platoons_dissolve_the_surplus()
+    public void Fewer_platoons_in_the_script_dissolve_the_surplus_and_none_dissolve_all()
     {
         var world = NewWorld();
         var rig = new Rig(world);
@@ -197,6 +197,80 @@ public class AiPlatoonRosterTests
         rig.Think(null);
         Assert.Empty(Mine(world));
         Assert.False(rig.Roster.Active);
+    }
+
+    [Fact]
+    public void A_platoon_taken_apart_from_outside_is_made_again_from_its_units()
+    {
+        var settings = new AiPlatoons(3, 1, 0, 0, 0, 0);
+        var world = NewWorld();
+        var rig = new Rig(world);
+        var units = Enumerable.Range(0, 3).Select(i => Spawn(world, Tank, 10 + i, 10)).ToList();
+        rig.Think(settings);
+        rig.Think(settings);
+        var first = Mine(world).Single();
+
+        world.Issue(new DisposePlatoonCommand(Player, first.Id)); // the player (or a script) dissolved it
+        world.Step();
+        Assert.Empty(Mine(world));
+        rig.Think(settings);
+        rig.Think(settings);
+        rig.Think(settings);
+        var again = Mine(world).Single();
+        Assert.NotEqual(first.Id, again.Id);
+        Assert.Equal(units.Select(u => u.Id).Order(), again.Members.Select(m => m.UnitId).Order());
+    }
+
+    [Fact]
+    public void The_platoon_goes_on_when_its_leader_is_taken_out_and_is_laid_out_again()
+    {
+        var settings = new AiPlatoons(6, 1, 0, 0, 0, 0);
+        var world = NewWorld();
+        var rig = new Rig(world);
+        var units = Enumerable.Range(0, 6).Select(i => Spawn(world, Tank, 10 + i, 10)).ToList();
+        for (var i = 0; i < 3; i++)
+            rig.Think(settings);
+        var platoon = Mine(world).Single();
+        var leader = platoon.LeaderId;
+        var formations = rig.Commands.OfType<SetPlatoonFormationCommand>().Count();
+
+        world.Capture(world.Find(leader)!, 2); // a repair unit of the enemy took the leader over
+        rig.Eligible = u => u.Owner == Player && u.Id != leader;
+        for (var i = 0; i < 3; i++)
+            rig.Think(settings);
+        Assert.Same(platoon, Mine(world).Single());
+        Assert.NotEqual(leader, platoon.LeaderId);
+        Assert.Equal(5, platoon.Members.Count);
+        Assert.True(rig.Commands.OfType<SetPlatoonFormationCommand>().Count() > formations, "the smaller platoon is laid out again");
+        for (var i = 0; i < platoon.Members.Count; i++)
+            Assert.Equal((i % 4, i / 4), (platoon.Members[i].Dx, platoon.Members[i].Dy));
+    }
+
+    [Fact]
+    public void The_script_changing_the_size_makes_the_platoon_grow_or_stop_taking_units()
+    {
+        var world = NewWorld();
+        var rig = new Rig(world);
+        var small = new AiPlatoons(2, 1, 0, 0, 0, 0);
+        var big = new AiPlatoons(4, 1, 0, 0, 0, 0);
+        var units = Enumerable.Range(0, 4).Select(i => Spawn(world, Tank, 10 + i, 10)).ToList();
+        for (var i = 0; i < 3; i++)
+            rig.Think(small);
+        var platoon = Mine(world).Single();
+        Assert.Equal(2, platoon.Members.Count);
+
+        for (var i = 0; i < 3; i++)
+            rig.Think(big); // the script sizes it for four now
+        Assert.Same(platoon, Mine(world).Single());
+        Assert.Equal(4, platoon.Members.Count);
+
+        for (var i = 0; i < 3; i++)
+            rig.Think(small); // and back: nothing is taken out, nothing more is taken in
+        Assert.Equal(4, Mine(world).Single().Members.Count);
+        var extra = Spawn(world, Tank, 20, 20);
+        for (var i = 0; i < 3; i++)
+            rig.Think(small);
+        Assert.Equal(0, extra.PlatoonId);
     }
 
     [Fact]

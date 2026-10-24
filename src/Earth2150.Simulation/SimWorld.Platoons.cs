@@ -7,8 +7,9 @@ namespace Earth2150.Simulation;
 /// <summary>
 /// Platoons (issue #10): groups of combat units with a leader and a layout. This part holds the model and the commands
 /// that form, change and dissolve platoons, the rules for who may join, and the bookkeeping when a member leaves or is
-/// destroyed. The units still move on their own (movement in formation is a later stage); orders that name every member of a
-/// platoon are noted on it. The rules follow the original engine (docs/formats/ECO.md, "Platoons in the engine").
+/// destroyed. Orders that name every member of a platoon are noted on it and carried out as a group (SimWorld.PlatoonMovement,
+/// SimWorld.PlatoonCombat); orders that name only some members act on those units alone. The rules follow the original engine
+/// (docs/formats/ECO.md, "Platoons in the engine").
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -314,6 +315,7 @@ public sealed partial class SimWorld
         (int X, int Y) cell = default;
         var layer = 0;
         var targetId = 0;
+        var detach = false;
         switch (command)
         {
             case MoveCommand move:
@@ -331,8 +333,21 @@ public sealed partial class SimWorld
             case TravelCommand travel:
                 (ids, order) = (travel.UnitIds, PlatoonOrder.Enter);
                 break;
-            case AttackPointCommand point:
-                (ids, order, cell, layer) = (point.UnitIds, PlatoonOrder.AttackPoint, (point.X, point.Y), point.Layer);
+            case FireAtPointCommand fire:
+                (ids, order, cell, layer) = (fire.UnitIds, PlatoonOrder.AttackPoint, (fire.TargetX, fire.TargetY), fire.TargetLayer);
+                break;
+            // The unit scripts' orders of their own (SimWorld.Behaviour): the units follow them, not their platoon.
+            case HoldPositionCommand hold:
+                (ids, order, detach) = (hold.UnitIds, PlatoonOrder.None, true);
+                break;
+            case PatrolCommand patrol:
+                (ids, order, detach) = (patrol.UnitIds, PlatoonOrder.None, true);
+                break;
+            case EscortCommand escort:
+                (ids, order, detach) = (escort.UnitIds, PlatoonOrder.None, true);
+                break;
+            case RetreatCommand retreat:
+                (ids, order, detach) = (retreat.UnitIds, PlatoonOrder.None, true);
                 break;
             default:
                 return;
@@ -351,7 +366,7 @@ public sealed partial class SimWorld
         var partial = false;
         foreach (var (platoonId, hits) in _platoonHits)
         {
-            if (!_platoons.TryGetValue(platoonId, out var platoon) || hits != platoon.MembersInternal.Count)
+            if (detach || !_platoons.TryGetValue(platoonId, out var platoon) || hits != platoon.MembersInternal.Count)
             {
                 partial = true;
                 continue;

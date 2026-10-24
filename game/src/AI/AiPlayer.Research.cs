@@ -5,8 +5,8 @@ namespace Earth2150.AI;
 /// <summary>
 /// Research: aim for the design with the best gain in fighting value per research credit (usually the next step of
 /// the weapon line in use, or a stronger chassis once rich), then queue its missing topics prerequisites-first. The
-/// script's feature bits switch research (aiControlResearches) and the ammunition upgrades (aiUpgradeCannons, off for
-/// Easy) off.
+/// script's feature bit aiControlResearches switches research off, the ammunition upgrades included (aiUpgradeCannons
+/// is the towers' weapon refit, see AiPlayer.Refit.cs).
 /// </summary>
 public sealed partial class AiPlayer
 {
@@ -40,13 +40,21 @@ public sealed partial class AiPlayer
             return;
         }
 
+        // super weapon hook (AiPlayer.SuperWeapons.cs): the centre's topics late in the game, then ED's ballistic missile.
+        if (NextSuperResearch() is { } super && Order(new ResearchCommand(Player, super)))
+        {
+            Counters.ResearchQueued++;
+            Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s researches {World.ResearchCatalog[super].Name} (super weapon)");
+            return;
+        }
+
         // (A goal for ground units is dropped once they cannot reach the enemy: what gets there comes first.)
         if (_researchGoal == null || Meets(_researchGoal.Stats) || MissingResearch(_researchGoal.Stats.RequiredResearch) == null || !MovementAllowed(_researchGoal))
             _researchGoal = ChooseResearchGoal();
 
         // Ammunition upgrades (more damage, guided rockets) for the weapons the army fields most: every other slot
         // after 7 minutes, or whenever no design is worth researching.
-        if ((_ammoTurn || _researchGoal == null) && Minutes >= 7 && CanUpgradeCannons && NextAmmoResearch() is { } ammo && Order(new ResearchCommand(Player, ammo)))
+        if ((_ammoTurn || _researchGoal == null) && Minutes >= 7 && NextAmmoResearch() is { } ammo && Order(new ResearchCommand(Player, ammo)))
         {
             _ammoTurn = false;
             Counters.ResearchQueued++;

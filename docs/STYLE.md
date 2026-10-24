@@ -76,6 +76,7 @@ One term per concept. "lan" names the language.lan id the term comes from; "port
 | computer, machine | PC | port | Rechner |
 | program version | Spielversion, Version | port | Build |
 | hit points, credits | HP, CR, Credits | lan | |
+| diplomacy | Allianz, Allianzen; Verbündeter, Verbündete; neutral; Feind; Angebot | lan `translateDialogAllianceRequest`, `translateShortcutAlliances`, `translateAllianceStatus*` | Bündnis |
 
 ## Writing rules
 
@@ -169,7 +170,7 @@ sells. Texts of the original always come from the install's language.lan.
 ## English
 
 The port's own texts in English: `game/i18n/en.po`, keyed by the German text (mechanism and tests in
-[ROADMAP.md](ROADMAP.md), "UI languages", and [Languages](#languages)). Texts of the original keep coming from the install's language.lan, so with an
+[roadmap/interface.md](roadmap/interface.md), "UI languages", and [Languages](#languages)). Texts of the original keep coming from the install's language.lan, so with an
 English install the game's own English terms sit next to these; where this glossary names an original term, it is the
 English game's word as far as it could be inferred without an English install (marked "assumed").
 
@@ -213,6 +214,7 @@ English game's word as far as it could be inferred without an English install (m
 | disabled by ion/electro hits | Gelähmt | Paralyzed | |
 | program version | Spielversion | game version | |
 | hit points, credits | HP, CR, Credits | HP, CR, credits | |
+| diplomacy | Allianz, Verbündeter, neutral, Feind, Angebot; „An Verbündete“ | alliance, ally, neutral, enemy, offer; "To allies" | |
 
 ### Writing rules
 

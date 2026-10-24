@@ -23,10 +23,9 @@ public sealed partial class SimWorld
         switch (command)
         {
             case ProduceCommand produce when OwnedFactory(produce.Player, produce.FactoryId) is { } factory:
+                // The military unit limit does not refuse orders: the factory waits when it starts the item (SimWorld.UnitLimit).
                 if (!MeetsRequirements(produce.Player, Resolve(produce.Blueprint).RequiredResearch))
                     Reject(produce.Player, "research required");
-                else if (AtMilitaryLimit(produce.Player, Resolve(produce.Blueprint)))
-                    Reject(produce.Player, "unit limit reached");
                 else if (factory.Stats.Structure!.Shipyard != (Resolve(produce.Blueprint).Movement == Navigation.MovementClass.Naval))
                     Reject(produce.Player, factory.Stats.Structure.Shipyard ? "shipyards build ships" : "ships need a shipyard");
                 else if (factory.QueueInternal.Count < 20)
@@ -41,11 +40,16 @@ public sealed partial class SimWorld
                 // Only the first item can be in production (and paid for).
                 if (index == 0 && factory.ProductionPaid)
                 {
-                    Player(factory.Owner).Money += Resolve(factory.QueueInternal[0]).Cost + (factory.ProductionShield?.Cost ?? 0);
+                    var refund = Resolve(factory.QueueInternal[0]).Cost + (factory.ProductionShield?.Cost ?? 0);
+                    Player(factory.Owner).Money += refund;
+                    CountSpending(factory.Owner, Economy.Spending.Units, -refund); // SimWorld.Statistics
                     factory.ProductionShield = null;
                     factory.ProductionPaid = false;
                     factory.ProductionProgress = Fix.Zero;
                 }
+
+                if (index == 0)
+                    factory.LimitReserved = 0;
 
                 factory.QueueInternal.RemoveAt(index);
                 break;
@@ -53,6 +57,10 @@ public sealed partial class SimWorld
 
             case SetRallyPointCommand rally when OwnedFactory(rally.Player, rally.FactoryId) is { } factory:
                 factory.RallyPoint = (rally.X, rally.Y);
+                break;
+
+            case SetProductionLoopCommand loop when OwnedFactory(loop.Player, loop.FactoryId) is { } factory:
+                factory.ProductionLoop = loop.On;
                 break;
 
             case BuildCommand build:
@@ -81,27 +89,6 @@ public sealed partial class SimWorld
 
                 break;
         }
-    }
-
-    /// <summary>Mission unit cap (SetMilitaryUnitsLimit): armed units alive plus those queued in factories.</summary>
-    private bool AtMilitaryLimit(int player, UnitStats stats)
-    {
-        if (_scripting == null || stats.Weapons.Count == 0)
-            return false;
-        var state = _scripting.Player(player);
-        if (!state.MilitaryUnitsLimitEnabled || state.MilitaryUnitsLimit <= 0)
-            return false;
-        var count = 0;
-        foreach (var unit in _units)
-        {
-            if (!unit.IsAlive || unit.Owner != player)
-                continue;
-            if (!unit.IsStructure && unit.Weapons.Count > 0)
-                count++;
-            count += unit.QueueInternal.Count(bp => Resolve(bp).Weapons.Count > 0);
-        }
-
-        return count >= state.MilitaryUnitsLimit;
     }
 
     private Unit? OwnedFactory(int player, int id) =>
@@ -144,15 +131,33 @@ public sealed partial class SimWorld
         }
 
         player.Money -= stats.Cost;
-        var site = SpawnStructure(build.Blueprint, build.Player, (build.X, build.Y), build.Heading, stats, build.Footprint);
+        var site = StartSite(build.Blueprint, build.Player, (build.X, build.Y), build.Heading, stats, build.Footprint);
+
+        var builders = OwnedUnits(build.Player, build.BuilderIds).Where(u => u.Stats.CanBuild).ToList();
+        site.SelfBuild = builders.Count == 0;
+        foreach (var builder in builders)
+        {
+            builder.BuildTargetId = site.Id;
+            builder.AttackOrderTargetId = 0;
+            builder.Order = UnitOrder.Build;
+            PlanPath(builder, ApproachCell(builder.Position, site));
+        }
+    }
+
+    /// <summary>
+    /// A new construction site (paid already): starts at <see cref="ConstructionStartHpPercent"/> health; units standing
+    /// on it step aside to the nearest open cell (ships stay on the water, see SimWorld.Access), those on their way
+    /// somewhere carry on from there.
+    /// </summary>
+    private Unit StartSite(string blueprint, int owner, (int X, int Y) anchor, int heading, UnitStats stats, IReadOnlyList<(int X, int Y)> footprint)
+    {
+        var site = SpawnStructure(blueprint, owner, anchor, heading, stats, footprint);
         site.UnderConstruction = true;
         site.BuildProgress = Fix.Zero;
         site.Hp = System.Math.Max(1, stats.MaxHp * ConstructionStartHpPercent / 100);
         _events.Add(new ConstructionStarted(Tick, site.Id));
 
-        // Units standing on the new site step aside to the nearest open cell (ships stay on the water, see SimWorld.Access);
-        // those on their way somewhere carry on from there.
-        var occupied = build.Footprint.ToHashSet();
+        var occupied = footprint.ToHashSet();
         foreach (var unit in _units)
         {
             if (unit.IsAlive && !unit.IsStructure && unit.Layer == SurfaceLayer && unit.Stats.Movement != Navigation.MovementClass.Air &&
@@ -167,21 +172,14 @@ public sealed partial class SimWorld
             }
         }
 
-        var builders = OwnedUnits(build.Player, build.BuilderIds).Where(u => u.Stats.CanBuild).ToList();
-        site.SelfBuild = builders.Count == 0;
-        foreach (var builder in builders)
-        {
-            builder.BuildTargetId = site.Id;
-            builder.AttackOrderTargetId = 0;
-            builder.Order = UnitOrder.Build;
-            PlanPath(builder, ApproachCell(builder.Position, site));
-        }
+        return site;
     }
 
     private void Reject(int player, string reason) => _events.Add(new CommandRejected(Tick, player, reason));
 
     private void UpdateConstruction()
     {
+        UpdateSelfDestruct(); // SimWorld.AddOns
         foreach (var unit in _units)
         {
             if (!unit.IsAlive)
@@ -266,15 +264,20 @@ public sealed partial class SimWorld
                 // The best shield generator the owner has researched comes with the unit (see SimWorld.BestShield).
                 var shield = BestShield(factory.Owner, stats);
                 var price = stats.Cost + (shield?.Cost ?? 0);
+                if (!ReserveLimit(factory, stats, price))
+                    continue; // waits until destroyed units free enough of the military unit limit (SimWorld.UnitLimit)
                 if (player.Money < price)
                     continue; // waits until affordable
                 player.Money -= price;
+                CountSpending(factory.Owner, Economy.Spending.Units, price); // SimWorld.Statistics
                 factory.ProductionShield = shield;
                 factory.ProductionPaid = true;
                 factory.ProductionProgress = Fix.Zero;
             }
 
-            factory.ProductionProgress += player.PowerRatio;
+            if (!factory.HasPower)
+                continue; // a factory without power does not work (its power network, SimWorld.Power)
+            factory.ProductionProgress += Fix.One;
             if (factory.ProductionProgress < Fix.FromInt(System.Math.Max(stats.BuildTicks, 1)))
                 continue;
 
@@ -295,7 +298,13 @@ public sealed partial class SimWorld
             var unit = SpawnUnit(blueprint, factory.Owner, FixVec2.CellCenter(exit.X, exit.Y), factory.Heading, stats, factory.Layer);
             FitShield(unit, factory.ProductionShield);
             factory.ProductionShield = null;
+            // The unit keeps the item's share of the military unit limit until it is destroyed.
+            unit.LimitValue = factory.LimitReserved;
+            factory.LimitReserved = 0;
             factory.QueueInternal.RemoveAt(0);
+            // Production loop ("Wiederholen"): the item goes to the back of the queue, so the queue repeats.
+            if (factory.ProductionLoop)
+                factory.QueueInternal.Add(blueprint);
             factory.ProductionPaid = false;
             factory.ProductionProgress = Fix.Zero;
             _events.Add(new UnitProduced(Tick, factory.Id, unit.Id));

@@ -68,7 +68,7 @@ public sealed partial class SimWorld
     {
         if (Find(unitId) is not { IsAlive: true } unit)
             return false;
-        unit.Hp = System.Math.Clamp(hp, 1, unit.Stats.MaxHp);
+        unit.Hp = System.Math.Clamp(hp, 1, unit.MaxHp);
         return true;
     }
 
@@ -115,6 +115,29 @@ public sealed partial class SimWorld
         unit.Containers = old.Containers;
         unit.WorkProgress = old.WorkProgress;
         unit.AutoHarvest = old.AutoHarvest;
+        // Add-on links follow the new id (the original keeps the object), and so does a super weapon's charge.
+        unit.AddOnOf = old.AddOnOf;
+        foreach (var addOn in _units)
+        {
+            if (addOn.AddOnOf == old.Id)
+                addOn.AddOnOf = unit.Id;
+        }
+
+        MoveSuperState(old.Id, unit.Id);
+        // A teleporter keeps its destination, and teleporters sending to it follow the new id (SimWorld.Teleport).
+        unit.TeleportDestinationId = old.TeleportDestinationId;
+        foreach (var other in _units)
+        {
+            if (other.TeleportDestinationId == old.Id)
+                other.TeleportDestinationId = unit.Id;
+        }
+
+        // A battery keeps its energy and a weapon change under way goes on (its shield came with the combat status). The
+        // power networks see a building of the new owner: it connects in that player's networks, and a network it carried
+        // for the old owner is rebuilt without it (SimWorld.Power).
+        unit.StoredEnergy = old.StoredEnergy;
+        unit.RefitBlueprint = old.RefitBlueprint;
+        unit.RefitTicks = old.RefitTicks;
 
         // Footprint occupancy stays with the cells; only the entity changes. The new unit joins no platoon.
         if (old.PlatoonId != 0)
@@ -123,6 +146,7 @@ public sealed partial class SimWorld
         _units.Remove(old);
         _units.Add(unit);
         _byId[unit.Id] = unit;
+        CountTransfer(unit); // the receiver's statistics (SimWorld.Statistics)
         return unit;
     }
 

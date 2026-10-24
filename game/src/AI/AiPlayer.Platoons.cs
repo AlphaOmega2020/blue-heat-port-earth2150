@@ -5,7 +5,7 @@ using Earth2150.Simulation.Units;
 namespace Earth2150.AI;
 
 /// <summary>
-/// Platoons of the computer player (issue #10, stage 5): the roster (<see cref="AiPlatoonRoster"/>) keeps the script's
+/// Platoons of the computer player (issue #10): the roster (<see cref="AiPlatoonRoster"/>) keeps the script's
 /// offensive and defensive platoons as simulation platoons, and the waves, the defence and the gathering of the reserve
 /// give their orders to whole platoons: one order per platoon, as the original does (the simulation moves a platoon in
 /// formation and fights as a group, SimWorld.PlatoonMovement / PlatoonCombat). Units that are in no platoon (no script

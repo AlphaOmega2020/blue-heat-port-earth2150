@@ -9,15 +9,14 @@ namespace Earth2150.World;
 
 /// <summary>
 /// Presents combat from simulation events: projectiles follow the simulated shots (interpolated per frame), instant-hit
-/// weapons draw a short beam, and shots, impacts and destroyed units spawn flashes with dynamic light.
-/// Stand-in visuals until the original effect meshes (KillExplosion/ExplosionId/BarrelExplosionId) are wired in.
-/// Combat status (see CombatPresenter.Status.cs): shield hits flash the original shield bubble, laser heat makes the
-/// target glow, disabled units crackle with the original "disable" sparks, and heat kills explode brighter.
+/// weapons draw their beam from the muzzle to the target, and shots, impacts and destroyed units spawn the original
+/// effects (BarrelExplosionId, the missile's beam, ExplosionId, KillExplosionId) or stand-in flashes.
+/// Where shots start and end: CombatPresenter.Shots.cs. Combat status (see CombatPresenter.Status.cs): shield hits flash
+/// the original shield bubble, laser heat makes the target glow, disabled units crackle with the original "disable"
+/// sparks, and heat kills explode brighter.
 /// </summary>
 public partial class CombatPresenter : Node3D
 {
-    private const float ShotHeight = 0.45f;
-
     private readonly Dictionary<int, ProjectileVisual> _projectiles = new();
     // Reused per frame (no allocations while syncing projectiles).
     private readonly HashSet<int> _alive = [];
@@ -41,6 +40,8 @@ public partial class CombatPresenter : Node3D
             return;
         if (_status.Count > 0)
             UpdateStatus();
+        if (_beams.Count > 0)
+            UpdateBeams();
 
         // Sync with the simulation's live projectiles and interpolate their flight.
         var alive = _alive;
@@ -54,12 +55,21 @@ public partial class CombatPresenter : Node3D
                 _projectiles[projectile.Id] = visual;
             }
 
-            visual.Current = _view.ToWorld(projectile.Position, projectile.Layer, ShotHeight);
+            visual.Current = ShotPoint(projectile, visual);
             var p = visual.Previous.Lerp(visual.Current, _view.Alpha);
             if (p.DistanceSquaredTo(visual.Node.GlobalPosition) > 1e-6f)
                 visual.Node.LookAt(p + (p - visual.Node.GlobalPosition), Vector3.Up);
             visual.Node.GlobalPosition = p;
-            visual.Node.Visible = _view.Reveals(projectile.Position, projectile.Layer); // fog of war, layer shown
+            var shown = _view.Reveals(projectile.Position, projectile.Layer); // fog of war, layer shown
+            visual.Node.Visible = shown;
+            if (visual.Bolt is { } bolt)
+            {
+                // A bolt reaches from the shot in flight back to the muzzle (both may move).
+                visual.Muzzle = ShownMuzzle(visual.ShooterId, visual.WeaponIndex, visual.Barrel) ?? visual.Muzzle;
+                bolt.GlobalPosition = p;
+                bolt.Target = ShotGeometry.LocalTarget(GlobalBasis, p, visual.Muzzle);
+                bolt.Visible = shown;
+            }
         }
 
         if (_projectiles.Count == alive.Count)
@@ -74,6 +84,8 @@ public partial class CombatPresenter : Node3D
         foreach (var id in _gone)
         {
             _projectiles[id].Node.QueueFree();
+            if (_projectiles[id].Bolt is { } bolt && IsInstanceValid(bolt))
+                bolt.QueueFree();
             _projectiles.Remove(id);
         }
     }
@@ -95,23 +107,18 @@ public partial class CombatPresenter : Node3D
                     // Fog of war: shots are seen (and heard) when either end is in sight.
                     if (!_view.Reveals(fired.From, fired.Layer) && !_view.Reveals(fired.To, fired.Layer))
                         break;
-                    var from = _view.ToWorld(fired.From, fired.Layer, ShotHeight);
-                    var to = _view.ToWorld(fired.To, fired.Layer, ShotHeight * 0.7f);
                     var weapon = _view.World.Find(fired.UnitId)?.Weapons.ElementAtOrDefault(fired.WeaponIndex)?.Stats;
                     var weaponRules = weapon == null ? null : Rules.Find(weapon.Id)?.Model as Weapon;
                     var color = WeaponColor(weapon?.Id ?? "");
-                    var direction = (to - from).Normalized();
-                    var muzzle = from + direction * 0.45f;
 
-                    if (!SpawnEffect(weaponRules?.BarrelExplosionId, muzzle))
-                        Flash.Spawn(this, muzzle, color, size: 0.18f, life: 0.08f, light: 1.5f);
+                    // Instant-hit weapons (lasers, sonic): the missile is a beam from the muzzle to the target's aim point
+                    // (CombatPresenter.Shots); the others fly from the muzzle as projectiles.
+                    if (weapon != null && weapon.ProjectileSpeed == Simulation.Math.Fix.Zero)
+                        SpawnBeams(fired, weapon, weaponRules, color);
+                    else
+                        StartProjectile(fired, weapon, weaponRules, color);
 
-                    // Instant-hit weapons (lasers, electro, sonic): the missile is a beam effect aimed at the target.
-                    if (weapon != null && weapon.ProjectileSpeed == Simulation.Math.Fix.Zero &&
-                        !SpawnEffect(weaponRules?.AmmoId, muzzle, new EffectOptions { Target = to, AutoFree = true }))
-                        Beam.Spawn(this, muzzle, to, color);
-
-                    PlaySound(SoundOf(weapon?.Id), from);
+                    PlaySound(SoundOf(weapon?.Id), _view.ToWorld(fired.From, fired.Layer, 0.3f));
                     break;
                 }
 
@@ -119,7 +126,7 @@ public partial class CombatPresenter : Node3D
                 {
                     if (!_view.Reveals(impact.At, impact.Layer))
                         break;
-                    var at = _view.ToWorld(impact.At, impact.Layer, 0.3f);
+                    var at = ImpactPoint(impact);
                     var ammo = (Rules.Find(impact.WeaponId)?.Model as Weapon)?.AmmoId;
                     var explosion = (Rules.Find(ammo ?? "")?.Model as Missile)?.ExplosionId;
                     if (!SpawnEffect(explosion, at))
@@ -132,9 +139,24 @@ public partial class CombatPresenter : Node3D
                     OnUnitDamaged(damaged);
                     break;
 
+                case MineExploded mine:
+                {
+                    // A mine going off (SimWorld.Mines): the mine entity's KillExplosionId (EXP_FIRE_MED1).
+                    var cell = Simulation.Math.FixVec2.CellCenter(mine.X, mine.Y);
+                    if (!_view.Reveals(cell, mine.Layer))
+                        break;
+                    var at = _view.ToWorld(cell, mine.Layer, 0.2f);
+                    PlaySound(SoundOf(mine.Type, e2 => e2.KillExplosionId), at);
+                    if (!SpawnEffect((Rules.Find(mine.Type)?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId, at))
+                        Flash.Spawn(this, at, new Color(1f, 0.6f, 0.2f), size: 1.1f, life: 0.7f, light: 6f);
+                    break;
+                }
+
                 case UnitDestroyed destroyed:
                 {
                     var heatKill = OnStatusUnitDestroyed(destroyed.UnitId);
+                    for (var w = 0; w < 4; w++)
+                        _barrels.Remove(((long)destroyed.UnitId << 3) | (uint)w);
                     if (!_view.Reveals(destroyed.At, destroyed.Layer))
                         break;
                     var at = _view.ToWorld(destroyed.At, destroyed.Layer, 0.4f);
@@ -307,7 +329,9 @@ public partial class CombatPresenter : Node3D
 
     /// <summary>
     /// Projectile body: the missile's original model (rockets; models face +X, the holder looks along -Z) or its
-    /// sprite effect, else a glowing tracer.
+    /// sprite effect, else a glowing tracer. A missile whose effect is a beam (the LC electro cannons' lightning, the hero's
+    /// laser) is drawn as a bolt from the shot in flight back to the muzzle instead of a beam of the effect's default
+    /// length. It starts at the muzzle its WeaponFired event gave (see CombatPresenter.Shots).
     /// </summary>
     private ProjectileVisual CreateProjectile(Projectile projectile)
     {
@@ -315,6 +339,7 @@ public partial class CombatPresenter : Node3D
         var missile = (Rules.Find(projectile.Weapon.Id)?.Model as Weapon)?.AmmoId;
         var mesh = string.IsNullOrEmpty(missile) ? null : Rules.Find(missile)?.Mesh;
         Node3D? body = null;
+        EffectInstance? bolt = null;
         if (!string.IsNullOrEmpty(mesh))
         {
             if (Core.GameAssets.InstantiateMesh($"meshes\\{mesh}.msh") is { } model)
@@ -322,10 +347,26 @@ public partial class CombatPresenter : Node3D
                 model.RotationDegrees = new Vector3(0, 90, 0);
                 body = model;
             }
-            else
+            else if (EffectFactory.Create(mesh, new EffectOptions { Loop = true, Lights = false, Sparks = false }) is { } effect)
             {
-                body = EffectFactory.Create(mesh, new EffectOptions { Loop = true, Lights = false, Sparks = false });
+                if (DrawsBeam(effect))
+                    bolt = effect;
+                else
+                    body = effect;
             }
+        }
+
+        // Where it was fired (a projectile is created after its first step); without its event (a loaded save), where it is.
+        var known = _shots.Remove(projectile.Id, out var shot);
+        var start = known ? shot.Muzzle : _view.ToWorld(projectile.Position, projectile.Layer, 0.3f);
+        var start2D = known ? shot.From : new Vector2(projectile.Position.X.ToFloat(), projectile.Position.Y.ToFloat());
+        if (bolt != null)
+        {
+            bolt.LoopDelay = 0f; // a steady bolt while the shot flies
+            AddChild(bolt);
+            bolt.GlobalPosition = start;
+            bolt.Target = Vector3.Zero;
+            body = new Node3D(); // the bolt is the shot; the holder only carries its position
         }
 
         body ??= new MeshInstance3D
@@ -337,9 +378,12 @@ public partial class CombatPresenter : Node3D
         };
         holder.AddChild(body);
         AddChild(holder);
-        var start = _view.ToWorld(projectile.Position, projectile.Layer, ShotHeight);
         holder.GlobalPosition = start;
-        return new ProjectileVisual(holder) { Previous = start, Current = start };
+        return new ProjectileVisual(holder)
+        {
+            Previous = start, Current = start, Muzzle = start, Bolt = bolt, ShooterId = projectile.ShooterId, WeaponIndex = shot.WeaponIndex,
+            Barrel = shot.Barrel, Start2D = start2D,
+        };
     }
 
     /// <summary>Colour by weapon family from the original naming (L = laser, S/H S = sonic, C = cannon/chain, R = rockets, P = plasma).</summary>
@@ -358,6 +402,15 @@ public partial class CombatPresenter : Node3D
         public Node3D Node { get; } = node;
         public Vector3 Previous { get; set; }
         public Vector3 Current { get; set; }
+        /// <summary>The muzzle it left (a bolt's far end follows the shooter's muzzle).</summary>
+        public Vector3 Muzzle { get; set; }
+        /// <summary>Where the simulated shot started on the ground (the shooter's position).</summary>
+        public Vector2 Start2D { get; init; }
+        /// <summary>A beam effect drawn from the shot back to the muzzle (electro bolts), or null.</summary>
+        public EffectInstance? Bolt { get; init; }
+        public int ShooterId { get; init; }
+        public int WeaponIndex { get; init; }
+        public int Barrel { get; init; }
     }
 }
 
@@ -415,31 +468,38 @@ public partial class Flash : MeshInstance3D
     }
 }
 
-/// <summary>Instant-hit beam (lasers, electro, sonic) that fades out quickly.</summary>
+/// <summary>Stand-in instant-hit beam (weapons without a beam effect, e.g. sonic) that fades out quickly.</summary>
 public partial class Beam : MeshInstance3D
 {
     private float _age;
     private StandardMaterial3D _material = null!;
     private Color _color;
 
-    public static void Spawn(Node parent, Vector3 from, Vector3 to, Color color)
+    public static Beam Spawn(Node parent, Vector3 from, Vector3 to, Color color)
     {
-        var length = from.DistanceTo(to);
         var beam = new Beam
         {
-            Mesh = new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.025f, Height = length, RadialSegments = 6, Rings = 1 },
+            // A unit cylinder along +Y, stretched to the beam's length (SetEnds).
+            Mesh = new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.025f, Height = 1f, RadialSegments = 6, Rings = 1 },
             CastShadow = ShadowCastingSetting.Off,
             _color = color,
         };
         beam._material = Flash.Emissive(color, additive: true);
         beam.MaterialOverride = beam._material;
         parent.AddChild(beam);
-        var mid = (from + to) / 2;
-        beam.GlobalPosition = mid;
-        // Cylinder axis is +Y: orient it along the beam.
-        var axis = (to - from).Normalized();
+        beam.SetEnds(from, to);
+        return beam;
+    }
+
+    /// <summary>Runs the beam from <paramref name="from"/> to <paramref name="to"/> (world space; both ends may move).</summary>
+    public void SetEnds(Vector3 from, Vector3 to)
+    {
+        var length = Mathf.Max(from.DistanceTo(to), 1e-3f);
+        GlobalPosition = (from + to) / 2;
+        // Cylinder axis is +Y: orient it along the beam and stretch it to the length.
+        var axis = (to - from) / length;
         var side = axis.Cross(Vector3.Up).LengthSquared() < 1e-4f ? Vector3.Right : axis.Cross(Vector3.Up).Normalized();
-        beam.GlobalBasis = new Basis(side, axis, side.Cross(axis)).Orthonormalized();
+        GlobalBasis = new Basis(side, axis * length, side.Cross(axis));
     }
 
     public override void _Process(double delta)

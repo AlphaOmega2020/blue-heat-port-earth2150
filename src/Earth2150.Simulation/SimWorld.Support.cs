@@ -22,7 +22,11 @@ namespace Earth2150.Simulation;
 /// </summary>
 public sealed partial class SimWorld
 {
-    /// <summary>Cells around an idle repair unit in which it repairs damaged entities on its own (assumption).</summary>
+    /// <summary>
+    /// Cells around an idle repair unit in which it repairs damaged entities on its own when its rules give no sight. The
+    /// shipped repairer script searches the unit's sight range instead (BuildTargetsArray uses the unit's sight, 0x40ED30,
+    /// in 4-cell blocks; the SDK script's "distance &lt; 6" did not ship): see <see cref="FindRepairTarget"/>.
+    /// </summary>
     public const int AutoRepairRadius = 8;
     /// <summary>Cells around a supply centre's footprint in which units reload (assumption).</summary>
     public const int SupplyCenterRadius = 3;
@@ -58,6 +62,13 @@ public sealed partial class SimWorld
             max += weapon.Stats.MagazineSize;
         }
 
+        // A minelayer's mines count as its ammunition (Earth2150.exe 0x533DA0, SimWorld.Mines).
+        if (unit.Stats.Sapper is { } sapper)
+        {
+            rounds += unit.Mines;
+            max += sapper.MaxMines;
+        }
+
         return (rounds, max);
     }
 
@@ -70,7 +81,7 @@ public sealed partial class SimWorld
                 return true;
         }
 
-        return false;
+        return MissingMines(unit) > 0; // a minelayer short of mines (SimWorld.Mines)
     }
 
     /// <summary>Asks supply transporters for ammunition: told to, or a weapon at <see cref="LowAmmoPercent"/> or less.</summary>
@@ -85,7 +96,8 @@ public sealed partial class SimWorld
                 return true;
         }
 
-        return false;
+        // Minelayers ask when told to and when the last mine is laid (Earth2150.exe 0x53255D).
+        return MissingMines(unit) > 0 && (unit.SupplyRequested || unit.Mines == 0);
     }
 
     /// <summary>Has ammunition weapons and all of them are empty.</summary>
@@ -126,7 +138,7 @@ public sealed partial class SimWorld
                 return true;
         }
 
-        return false;
+        return MissingMines(unit) > 0 && money >= unit.Stats.Sapper!.Mine.Cost;
     }
 
     /// <summary>Whether a repair unit may repair a target: alive, finished, own or allied, of a kind its equipment repairs.</summary>
@@ -136,7 +148,7 @@ public sealed partial class SimWorld
         (target.IsStructure ? repair.RepairsBuildings : repair.RepairsUnits);
 
     /// <summary>Damaged hull or disabled electronics.</summary>
-    public static bool NeedsRepair(Unit unit) => unit.IsAlive && (unit.Hp < unit.Stats.MaxHp || unit.Electronics > 0);
+    public static bool NeedsRepair(Unit unit) => unit.IsAlive && (unit.Hp < unit.MaxHp || unit.Electronics > 0);
 
     /// <summary>A finished supply centre that <paramref name="player"/> may use (own or allied).</summary>
     public bool IsSupplyCenterFor(Unit building, int player) =>
@@ -177,6 +189,9 @@ public sealed partial class SimWorld
                 weapon.Ammo = System.Math.Clamp(weapon.Stats.MagazineSize * percent / 100, 0, weapon.Stats.MagazineSize);
         }
 
+        // A minelayer's mines are ammunition too (the original's RegenerateAmmo refills them, 0x4153B0; SimWorld.Mines).
+        if (unit.Stats.Sapper is { } sapper)
+            unit.Mines = System.Math.Clamp(sapper.MaxMines * percent / 100, 0, sapper.MaxMines);
         return true;
     }
 
@@ -275,6 +290,7 @@ public sealed partial class SimWorld
     {
         ClearOrders(unit);
         unit.Order = UnitOrder.Repair;
+        unit.RepairOperation = RepairOperation.Repair; // take-over, repaint and upgrade set theirs after this (SimWorld.Refit)
         unit.RepairTargetId = target.Id;
         unit.RepairTicks = 0;
         unit.RepathCountdown = 0;
@@ -377,12 +393,12 @@ public sealed partial class SimWorld
             var reach = Fix.FromInt(aura.Radius) * Fix.FromInt(aura.Radius);
             foreach (var other in _units)
             {
-                if (!other.IsAlive || other.UnderConstruction || other.Stats.HpRegeneration <= 0 || other.Hp >= other.Stats.MaxHp ||
+                if (!other.IsAlive || other.UnderConstruction || other.Stats.HpRegeneration <= 0 || other.Hp >= other.MaxHp ||
                     other.RegenBoostTick == Tick || other.Layer != regenerator.Layer || other.Owner == NeutralOwner ||
                     AreHostile(regenerator.Owner, other.Owner) || DistanceSquaredTo(regenerator, other) > reach)
                     continue;
                 other.RegenBoostTick = Tick;
-                other.Hp = System.Math.Min(other.Stats.MaxHp, other.Hp + other.Stats.HpRegeneration * (aura.Multiple - 1));
+                other.Hp = System.Math.Min(other.MaxHp, other.Hp + other.Stats.HpRegeneration * (aura.Multiple - 1));
             }
         }
     }
@@ -394,16 +410,25 @@ public sealed partial class SimWorld
         if (unit.Order != UnitOrder.Repair)
         {
             unit.RepairTargetId = 0;
-            if (scan && unit.Order == UnitOrder.Idle && unit.AutoRepair && FindRepairTarget(unit) is { } found)
-                StartRepair(unit, found);
+            unit.RepairOperation = RepairOperation.Repair;
+            // The shipped repairer script looks for something to repair first, then (capture mode) for an enemy to take over.
+            if (scan && unit.Order == UnitOrder.Idle)
+            {
+                if (unit.AutoRepair && FindRepairTarget(unit) is { } found)
+                    StartRepair(unit, found);
+                else if (unit.AutoCapture && unit.Stats.Repair is { CapturesUnits: true } or { CapturesBuildings: true } && FindCaptureTarget(unit) is { } prey)
+                    StartOperation(unit, prey, RepairOperation.Capture); // SimWorld.Refit
+            }
+
             return;
         }
 
         var target = Find(unit.RepairTargetId);
-        if (target == null || !CanRepair(unit, target) || !NeedsRepair(target))
+        if (target == null || !OperationValid(unit, target))
         {
             unit.Order = UnitOrder.Idle;
             unit.RepairTargetId = 0;
+            unit.RepairOperation = RepairOperation.Repair;
             unit.Path.Clear();
             return;
         }
@@ -411,20 +436,39 @@ public sealed partial class SimWorld
         if (target.Layer == unit.Layer && IsNear(unit, target))
         {
             unit.Path.Clear();
-            var repair = unit.Stats.Repair!;
-            if (++unit.RepairTicks < System.Math.Max(repair.TicksPerStep, 1))
+            if (unit.RepairOperation != RepairOperation.Repair)
+            {
+                WorkOnTarget(unit, target); // take-over, repaint, upgrade (SimWorld.Refit)
                 return;
-            unit.RepairTicks = 0;
-            var hp = System.Math.Clamp(repair.HpPerStep, 0, target.Stats.MaxHp - target.Hp);
-            var electronics = System.Math.Clamp(repair.ElectronicsPerStep, 0, target.Electronics);
-            target.Hp += hp;
-            target.Electronics -= electronics;
+            }
+
+            var repair = unit.Stats.Repair!;
+            var ticksPerStep = System.Math.Max(repair.TicksPerStep, 1);
+            int hp;
+            if ((Rules & PlayRules.AlternatingRepair) != 0)
+            {
+                // The original's alternating step (SimWorld.Rules): the ticks run on through the repair, so they count its steps.
+                if (++unit.RepairTicks % ticksPerStep != 0)
+                    return;
+                hp = RepairStep(repair, target, unit.RepairTicks / ticksPerStep);
+            }
+            else
+            {
+                if (++unit.RepairTicks < ticksPerStep)
+                    return;
+                unit.RepairTicks = 0;
+                hp = RepairStep(repair, target, 1);
+            }
+
             target.LastRepairedTick = Tick;
             _events.Add(new UnitRepaired(Tick, unit.Id, target.Id, hp));
             return;
         }
 
-        // Drive next to it, re-planning now and then while it moves.
+        // Drive next to it, re-planning now and then while it moves. A take-over, repaint or upgrade starts over when the
+        // repair unit has to move again (the original calls CallConvert/CallRepaint/CallUpgrade anew).
+        if (unit.RepairOperation != RepairOperation.Repair)
+            unit.RepairTicks = 0;
         if (unit.Path.Count == 0 || (!target.IsStructure && --unit.RepathCountdown <= 0))
         {
             PlanPath(unit, target.IsStructure ? ApproachCell(unit.Position, target, unit.Stats.Movement) : target.Position.Cell, target.Layer);
@@ -432,14 +476,18 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>The nearest damaged own or allied entity within <see cref="AutoRepairRadius"/> on the repairer's layer.</summary>
+    /// <summary>
+    /// The nearest damaged own or allied entity within the repair unit's sight on its layer (the shipped repairer script
+    /// searches its sight range, BuildTargetsArray(13, 10, 15): ships, ground units and buildings, not aircraft), or null.
+    /// </summary>
     private Unit? FindRepairTarget(Unit repairer)
     {
         Unit? best = null;
-        var bestDistance = Fix.FromInt(AutoRepairRadius) * Fix.FromInt(AutoRepairRadius);
+        var radius = Fix.FromInt(repairer.Stats.SightRadius > 0 ? repairer.Stats.SightRadius : AutoRepairRadius);
+        var bestDistance = radius * radius;
         foreach (var other in _units)
         {
-            if (other.Layer != repairer.Layer || !NeedsRepair(other) || !CanRepair(repairer, other))
+            if (other.Layer != repairer.Layer || other.IsAirborne || !RepairNeeded(other) || !CanRepair(repairer, other))
                 continue;
             var d = DistanceSquaredTo(repairer, other);
             if (d <= bestDistance && (best == null || d < bestDistance))
@@ -678,6 +726,7 @@ public sealed partial class SimWorld
             cost += rounds * price;
         }
 
+        given += ResupplyMines(unit, available - given, steps, money, ref cost); // minelayers' mines (SimWorld.Mines)
         if (given == 0)
             return 0;
         if (cost > 0)
@@ -689,12 +738,18 @@ public sealed partial class SimWorld
         return given;
     }
 
+    /// <summary>The price of a round that needs research not done yet: more than anyone can pay, so supply never delivers it.</summary>
+    public const int UnresearchedRoundCost = int.MaxValue / 4;
+
     /// <summary>Price of one round: the best ammunition of the weapon's line the player has researched (its missile's Cost).</summary>
     public int RoundCost(int player, WeaponStats weapon)
     {
         var price = weapon.RoundCost;
         if (player == NeutralOwner)
             return price;
+        // A round that needs research (a silo's ballistic missile, SimWorld.SuperWeapons) is out of reach until then.
+        if (weapon.RoundResearch.Count > 0 && !MeetsRequirements(player, weapon.RoundResearch))
+            return UnresearchedRoundCost;
         foreach (var ammo in weapon.AmmoUpgrades)
         {
             if (MeetsRequirements(player, ammo.RequiredResearch))

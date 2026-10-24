@@ -6,8 +6,9 @@ using Godot;
 namespace Earth2150.Menu;
 
 /// <summary>
-/// Skirmish setup: map list (name, size, start positions), preview with numbered start markers, starting credits,
-/// and one row per start position (controller Mensch / Computer Leicht-Mittel-Schwer-Expert / Offen, faction, colour,
+/// Skirmish setup: map list (name, size, start positions), preview with numbered start markers, the game type with its
+/// options (generated from the script's Combo commands, <see cref="GameTypeSetup"/>; starting credits instead when the
+/// archives have no game types), and one row per start position (controller Mensch / Computer Leicht-Mittel-Schwer-Expert / Offen, faction, colour,
 /// team). Produces a <see cref="SkirmishSettings"/>; the last setup is remembered while the program runs.
 /// </summary>
 public partial class SkirmishPage : Control
@@ -37,6 +38,10 @@ public partial class SkirmishPage : Control
     private List<SlotState> _slots = [];
     private int _money = SkirmishSettings.DefaultMoney;
     private bool _fog = true;
+    private string? _gameType;
+    private int[]? _gameOptions;
+    private GridContainer _gameRows = null!;
+    private Control? _fogRow;
 
     private VBoxContainer _mapList = null!;
     private MapPreview _preview = null!;
@@ -72,7 +77,7 @@ public partial class SkirmishPage : Control
         listColumn.AddChild(listScroll);
         split.AddChild(listColumn);
 
-        // Preview and game options.
+        // Preview.
         var middle = new VBoxContainer { CustomMinimumSize = new Vector2(MenuStyle.Px(420), 0) };
         middle.AddThemeConstantOverride("separation", MenuStyle.Px(10));
         middle.AddChild(MenuWidgets.Section(MenuText.T("translateInterfaceBarMap", "Karte"), _accent));
@@ -84,21 +89,35 @@ public partial class SkirmishPage : Control
         middle.AddChild(_mapTitle);
         _mapMeta = MenuWidgets.Text("", 14, MenuStyle.TextDim);
         middle.AddChild(_mapMeta);
-        middle.AddChild(MenuWidgets.Spacer(6));
-        middle.AddChild(MenuWidgets.Section(MenuText.T("translateMultiplayerGameOptions", "Spiel-Optionen"), _accent));
+        split.AddChild(middle);
+
+        // Game options under the players, two per row: the game type, its options from the script's combos, fog of war.
+        var options = new GridContainer { Columns = 2, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        options.AddThemeConstantOverride("h_separation", MenuStyle.Px(28));
+        options.AddThemeConstantOverride("v_separation", 0);
         var moneyIndex = Array.IndexOf(SkirmishSettings.MoneyOptions, Last?.StartingMoney ?? SkirmishSettings.DefaultMoney);
         _money = SkirmishSettings.MoneyOptions[Math.Max(moneyIndex, 0)];
-        var money = MenuWidgets.Options(SkirmishSettings.MoneyOptions.Select(m => UiText.F("{0} CR", MenuText.Number(m))), Math.Max(moneyIndex, 0),
-            i =>
-            {
-                _money = SkirmishSettings.MoneyOptions[i];
-                Refresh();
-            });
-        middle.AddChild(MenuWidgets.Row(MenuText.T("translateGameMenuStartingMoney", "Startcredits"), money, labelWidth: 170));
+        // The game type of the last setup, else Kill'em all (GameTypeSetup.Ensure).
+        var setup = GameTypeSetup.Ensure(new SkirmishSettings("", 0, [], _money) { GameType = Last?.GameType, GameOptions = Last?.GameOptions }, multiplayer: false);
+        (_gameType, _gameOptions) = (setup.GameType, setup.GameOptions?.ToArray());
+        _gameRows = options;
+        if (_gameType == null)
+        {
+            // No game types in the archives: the port's own start credits.
+            var money = MenuWidgets.Options(SkirmishSettings.MoneyOptions.Select(m => UiText.F("{0} CR", MenuText.Number(m))), Math.Max(moneyIndex, 0),
+                i =>
+                {
+                    _money = SkirmishSettings.MoneyOptions[i];
+                    Refresh();
+                });
+            options.AddChild(OptionCell(MenuWidgets.Row(MenuText.T("translateGameMenuStartingMoney", "Startcredits"), money, labelWidth: 170)));
+        }
+
         _fog = Last?.Fog ?? true;
         var fog = MenuWidgets.Options([UiText.L("An"), UiText.L("Aus")], _fog ? 0 : 1, i => _fog = i == 0);
-        middle.AddChild(MenuWidgets.Row(UiText.L("Nebel des Krieges"), fog, labelWidth: 170));
-        split.AddChild(middle);
+        _fogRow = OptionCell(MenuWidgets.Row(UiText.L("Nebel des Krieges"), fog, labelWidth: 170));
+        options.AddChild(_fogRow);
+        BuildGameRows();
 
         // Player slots.
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -115,6 +134,9 @@ public partial class SkirmishPage : Control
         var hint = MenuWidgets.Text(UiText.L("Spieler mit gleicher Teamnummer sind verbündet. Eine bereits vergebene Farbe wird mit dem anderen Spieler getauscht."), 13, MenuStyle.TextFaint);
         hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         right.AddChild(hint);
+        right.AddChild(MenuWidgets.Spacer(4));
+        right.AddChild(MenuWidgets.Section(MenuText.T("translateMultiplayerGameOptions", "Spiel-Optionen"), _accent));
+        right.AddChild(options);
         split.AddChild(right);
 
         // Footer.
@@ -126,6 +148,49 @@ public partial class SkirmishPage : Control
         frame.Footer.AddChild(_start);
 
         BuildMapList();
+    }
+
+    /// <summary>The game type rows (type and its options), rebuilt after every change: a choice may change others.</summary>
+    private void BuildGameRows()
+    {
+        foreach (var child in _gameRows.GetChildren().Where(c => c.HasMeta(GameRowMeta)))
+        {
+            _gameRows.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        if (_gameType == null)
+            return;
+        var settings = new SkirmishSettings("", 0, [], _money) { GameType = _gameType, GameOptions = _gameOptions };
+        var rows = new VBoxContainer();
+        GameTypeSetup.Build(rows, multiplayer: false, settings, editable: true, (type, values) =>
+        {
+            _gameType = type;
+            _gameOptions = values;
+            Callable.From(BuildGameRows).CallDeferred(); // not while the picker that changed is handling its signal
+            Refresh();
+        });
+        // Into the grid before the fog row (the game type first).
+        var at = _fogRow?.GetIndex() ?? _gameRows.GetChildCount();
+        foreach (var row in rows.GetChildren().Cast<Control>().ToList())
+        {
+            rows.RemoveChild(row);
+            var cell = OptionCell(row);
+            cell.SetMeta(GameRowMeta, true);
+            _gameRows.AddChild(cell);
+            _gameRows.MoveChild(cell, at++);
+        }
+
+        rows.QueueFree();
+    }
+
+    private const string GameRowMeta = "game_type_row";
+
+    /// <summary>A grid cell of the options: the row fills its column.</summary>
+    private static Control OptionCell(Control row)
+    {
+        row.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        return row;
     }
 
     private Control ColumnHeader()
@@ -448,7 +513,11 @@ public partial class SkirmishPage : Control
         var slots = _slots.Select(s => new SkirmishSlot(s.Player, s.Controller, s.Faction, s.Color, s.Controller == SlotController.Open ? 0 : s.Team, s.Difficulty,
             SlotName(s, names))).ToList();
         var local = slots.FirstOrDefault(s => s.IsHuman)?.Player ?? slots.FirstOrDefault()?.Player ?? 0;
-        return new SkirmishSettings(_map.Id, local, slots, _money, _fog);
+        // A game type's unit-limit choice decides the original's unit limit for this game (GameTypeSetup.ApplyUnitLimit).
+        return GameTypeSetup.ApplyUnitLimit(new SkirmishSettings(_map.Id, local, slots, _money, _fog)
+        {
+            UnitLimit = GameSettings.OriginalUnitLimit, GameType = _gameType, GameOptions = _gameOptions,
+        });
     }
 
     /// <summary>Presses Start (debug: --menu-autostart).</summary>

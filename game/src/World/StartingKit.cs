@@ -15,7 +15,8 @@ public static class StartingKit
 {
     private enum Site { Base, Ore, NearOre }
 
-    private sealed record Kit((string Type, Site Site)[] Buildings, string[] Units);
+    /// <param name="AddOns">Add-ons the first building of that type gets at once (attached, finished): LC's solar cells.</param>
+    private sealed record Kit((string Type, Site Site)[] Buildings, string[] Units, (string Master, int Count)[]? AddOns = null);
 
     /// <summary>The sets the skirmish maps place for each faction (e.g. Summer Bay's slots).</summary>
     private static readonly Dictionary<ParFaction, Kit> Kits = new()
@@ -26,10 +27,10 @@ public static class StartingKit
         [ParFaction.UCS] = new Kit(
             [("UCSBBA", Site.Base), ("UCSBPP", Site.Base), ("UCSBFA", Site.Base), ("UCSBRF", Site.NearOre)],
             ["UCSUBU1", "UCSUOH1", "UCSUOH1"]),
-        // LC power plants count their full solar battery field (RulesAdapter.PowerOf), so the batteries are not placed.
+        // The solar power plant gives power only through its solar cells (SimWorld.AddOns): five, as Summer Bay's LC slot.
         [ParFaction.LC] = new Kit(
             [("LCBBA", Site.Base), ("LCBPP", Site.Base), ("LCBBF", Site.Base), ("LCBMR", Site.Ore)],
-            ["LCUOB1 # LCSOB1"]),
+            ["LCUOB1 # LCSOB1"], [("LCBPP", 5)]),
     };
 
     private const int SearchRadius = 24;
@@ -48,8 +49,11 @@ public static class StartingKit
         {
             var blueprint = RulesAdapter.BuildingBlueprint(type, []);
             var anchor = site switch { Site.Ore => ore ?? start, Site.NearOre => nearOre, _ => start };
-            if (FindSite(world, blueprint, anchor, misHeading, onOre: site == Site.Ore) is { } placed)
-                world.SpawnStructure(blueprint, player, (placed.X, placed.Y), LevelLoader.SimHeading(misHeading), RulesAdapter.ForBlueprint(blueprint), placed.Cells);
+            if (FindSite(world, blueprint, anchor, misHeading, onOre: site == Site.Ore) is not { } placed)
+                continue;
+            var building = world.SpawnStructure(blueprint, player, (placed.X, placed.Y), LevelLoader.SimHeading(misHeading), RulesAdapter.ForBlueprint(blueprint), placed.Cells);
+            if (kit.AddOns?.FirstOrDefault(a => a.Master == type) is { Count: > 0 } addOns && world.AddOnsOf(building).Count() == 0)
+                PlaceAddOns(world, building, addOns.Count, misHeading);
         }
 
         var taken = new HashSet<(int, int)>(world.Units.Where(u => !u.IsStructure).Select(u => u.Position.Cell));
@@ -92,6 +96,43 @@ public static class StartingKit
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Finished add-ons of <paramref name="master"/> (its rules' add-on type), each on the nearest free site touching the
+    /// master or an add-on placed before (SimWorld.AddOnSiteProblem), attached to it.
+    /// </summary>
+    private static void PlaceAddOns(SimWorld world, Simulation.Units.Unit master, int count, int misHeading)
+    {
+        if (master.Stats.Structure?.AddOn is not { } type)
+            return;
+        var blueprint = RulesAdapter.BuildingBlueprint(type, []);
+        var stats = RulesAdapter.ForBlueprint(blueprint);
+        var (mx, my) = master.Position.Cell;
+        var heading = LevelLoader.SimHeading(misHeading);
+        for (var n = 0; n < count && world.AddOnRoom(master) > 0; n++)
+        {
+            (int X, int Y, List<(int X, int Y)> Cells)? site = null;
+            for (var r = 1; r <= 8 && site == null; r++)
+            {
+                for (var dy = -r; dy <= r && site == null; dy++)
+                {
+                    for (var dx = -r; dx <= r && site == null; dx++)
+                    {
+                        if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r)
+                            continue;
+                        var cells = LevelLoader.FootprintCells(blueprint, mx + dx, my + dy, misHeading);
+                        if (world.AddOnSiteProblem(master, stats, cells, heading, (mx + dx, my + dy)) == null)
+                            site = (mx + dx, my + dy, cells);
+                    }
+                }
+            }
+
+            if (site is not { } found)
+                return;
+            var addOn = world.SpawnStructure(blueprint, master.Owner, (found.X, found.Y), heading, stats, found.Cells);
+            world.AttachAddOn(addOn.Id, master.Id);
+        }
     }
 
     private static (int X, int Y)? FreeCell(SimWorld world, (int X, int Y) start, HashSet<(int, int)> taken)

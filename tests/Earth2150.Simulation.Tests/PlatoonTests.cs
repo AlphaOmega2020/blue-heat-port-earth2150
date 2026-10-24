@@ -98,7 +98,7 @@ public class PlatoonTests
         for (var i = 0; i < 300; i++)
             world.Step();
 
-        Assert.Equal(1310217411446485049UL, world.StateHash()); // recorded before platoons were added
+        Assert.Equal(2362041349430163714UL, world.StateHash()); // what main gives (without platoons) for this game; recorded before platoons were added
         var json = JsonSerializer.Serialize(world.CaptureSnapshot());
         Assert.DoesNotContain("Platoons", json);
         Assert.DoesNotContain("NextPlatoonId", json);
@@ -472,6 +472,9 @@ public class PlatoonTests
             new SetPlatoonMovementModeCommand(1, platoon.Id, (PlatoonMovementMode)7), new SetPlatoonLightsCommand(1, platoon.Id, (PlatoonLights)(-3)),
             new SetPlatoonTypeCommand(2, platoon.Id, true), new MoveCommand(1, null!, 3, 3), new StopCommand(1, null!),
             new AttackCommand(1, null!, 2), new AttackMoveCommand(1, null!, 3, 3), new RemoveFromPlatoonCommand(7, [1, 3]),
+            new SetPlatoonWallsCommand(2, platoon.Id, true), new SetPlatoonWallsCommand(1, 99999, true), new SetPlatoonWallsCommand(1, 0, false),
+            new SetPlatoonLightsCommand(2, platoon.Id, PlatoonLights.On), new SetPlatoonLightsCommand(1, 99999, PlatoonLights.Off),
+            new FireAtPointCommand(1, null!, 5, 5), new HoldPositionCommand(1, null!), new PatrolCommand(1, null!, 5, 5), new EscortCommand(1, null!, 2),
         ];
         foreach (var command in bad)
             world.Issue(command);
@@ -479,6 +482,64 @@ public class PlatoonTests
         control.Step();
         Assert.Equal(control.StateHash(), world.StateHash());
         Assert.DoesNotContain(world.Events, e => e is PlatoonCreated or PlatoonDisbanded or PlatoonLost);
+        AssertConsistent(world);
+    }
+
+    [Fact]
+    public void A_unit_that_changes_hands_leaves_its_platoon()
+    {
+        var world = NewWorld();
+        var platoon = Create(world, 1, 1, 3, 7);
+        var id = platoon.Id;
+        var unit = world.Find(3)!;
+        world.Capture(unit, 2);
+        world.Step();
+        Assert.Equal(0, unit.PlatoonId);
+        Assert.DoesNotContain(world.FindPlatoon(id)!.Members, m => m.UnitId == 3);
+        AssertConsistent(world);
+
+        // The last member of a platoon going: the platoon ends (disbanded, not lost).
+        world.Capture(world.Find(1)!, 2);
+        world.Capture(world.Find(7)!, 2);
+        Assert.Null(world.FindPlatoon(id));
+        Assert.Contains(world.Events, e => e is PlatoonDisbanded { PlatoonId: var p, Emptied: true } && p == id);
+        world.Step();
+        AssertConsistent(world);
+    }
+
+    [Fact]
+    public void Orders_of_the_unit_scripts_set_the_named_members_apart_even_when_the_whole_platoon_is_named()
+    {
+        foreach (var make in new Func<IReadOnlyList<int>, Command>[]
+                 {
+                     ids => new HoldPositionCommand(1, ids), ids => new PatrolCommand(1, ids, 30, 14), ids => new EscortCommand(1, ids, 2),
+                     ids => new RetreatCommand(1, ids),
+                 })
+        {
+            var world = NewWorld();
+            var platoon = Create(world, 1, 1, 3, 7);
+            world.Issue(new MoveCommand(1, [1, 3, 7], 20, 14));
+            world.Step();
+            world.Issue(make([1, 3, 7]));
+            world.Step();
+            Assert.All(platoon.Members, m => Assert.NotEqual(PlatoonMemberFlags.None, m.Flags & PlatoonMemberFlags.Detached));
+            // The next order to the whole platoon takes them back.
+            world.Issue(new MoveCommand(1, [1, 3, 7], 24, 14));
+            world.Step();
+            Assert.All(platoon.Members, m => Assert.Equal(PlatoonMemberFlags.None, m.Flags & PlatoonMemberFlags.Detached));
+        }
+    }
+
+    [Fact]
+    public void Firing_at_a_point_is_an_order_to_the_whole_platoon_that_frees_its_units()
+    {
+        var world = NewWorld();
+        var platoon = Create(world, 1, 1, 3, 7);
+        world.Issue(new FireAtPointCommand(1, [1, 3, 7], 30, 14));
+        world.Step();
+        Assert.Equal(PlatoonOrder.AttackPoint, platoon.Order);
+        Assert.Equal((30, 14), platoon.TargetCell);
+        Assert.True(platoon.Has(PlatoonFlags.FreeUnits));
         AssertConsistent(world);
     }
 
@@ -505,6 +566,7 @@ public class PlatoonTests
             new DisposePlatoonCommand(1, 2), new SetPlatoonFormationCommand(1, 2, PlatoonFormation.Columns4),
             new RotatePlatoonCommand(1, 2, -64), new SetPlatoonTypeCommand(1, 2, true),
             new SetPlatoonMovementModeCommand(1, 2, PlatoonMovementMode.FollowEnemy), new SetPlatoonLightsCommand(1, 2, PlatoonLights.On),
+            new SetPlatoonWallsCommand(1, 2, true), new FireAtPointCommand(1, [3, 4], 20, 30),
         ];
         foreach (var command in commands)
         {

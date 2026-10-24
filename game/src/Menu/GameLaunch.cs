@@ -30,6 +30,15 @@ public sealed record GameLaunch(string LevelId, SkirmishSettings? Skirmish = nul
     /// <summary>Computer players' level for starts without a skirmish setup (easy|normal|hard|off); null: <c>--ai</c> or normal. Set by loaded saves.</summary>
     public string? AiLevel { get; init; }
 
+    /// <summary>
+    /// The original's military unit limit applies (campaign and level launches; a skirmish launch takes
+    /// <see cref="SkirmishSettings.UnitLimit"/>). Set from the option when the game starts, carried in its saves.
+    /// </summary>
+    public bool OriginalUnitLimit { get; init; }
+
+    /// <summary>Whether the launched game applies the original's military unit limit (Simulation.SimWorld.OriginalUnitLimit).</summary>
+    public bool UnitLimit => Skirmish?.UnitLimit ?? OriginalUnitLimit;
+
     /// <summary>Takes the pending launch (or null) and remembers it as <see cref="Current"/>.</summary>
     public static GameLaunch? Consume()
     {

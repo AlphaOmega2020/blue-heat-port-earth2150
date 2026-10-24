@@ -5,7 +5,7 @@ using Earth2150.Simulation.Units;
 namespace Earth2150.Simulation;
 
 /// <summary>
-/// What a platoon does about enemies (issue #10, stage 3): the native version of the states of the original's platoon
+/// What a platoon does about enemies (issue #10): the native version of the states of the original's platoon
 /// script (<c>units\Platoon.eco</c>), which is not run. The members do not look for targets or chase them one by one; the
 /// platoon does, as a group:
 /// <list type="bullet">
@@ -79,7 +79,7 @@ public sealed partial class SimWorld
 
     private bool MemberCanHit(Unit member, Unit target) =>
         member.Weapons.Count > 0 && member.Layer == target.Layer && (!target.IsAirborne || CanTargetAir(member)) &&
-        InRange(member, target, member.Stats.MaxRange);
+        InRange(member, target, MaxRangeOf(member));
 
     private bool AnyMemberCanHit(Platoon platoon, Unit target)
     {
@@ -126,7 +126,7 @@ public sealed partial class SimWorld
             return;
         }
 
-        if (NearestEnemy(leader, leader.Stats.MaxRange + AcquisitionBonus, filter) is { } seen && AcceptTarget(platoon, leader, seen))
+        if (NearestEnemy(leader, MaxRangeOf(leader) + AcquisitionBonus, filter) is { } seen && AcceptTarget(platoon, leader, seen))
         {
             BeginChase(platoon, lead, seen);
             return;
@@ -138,7 +138,7 @@ public sealed partial class SimWorld
         {
             if (Find(members[i].UnitId) is not { } member || !UnderPlatoonControl(members[i], member))
                 continue;
-            if (NearestEnemy(member, member.Stats.MaxRange + AcquisitionBonus, filter) is { } found && AcceptTarget(platoon, leader, found))
+            if (NearestEnemy(member, MaxRangeOf(member) + AcquisitionBonus, filter) is { } found && AcceptTarget(platoon, leader, found))
             {
                 BeginChase(platoon, i, found); // the finder leads
                 return;

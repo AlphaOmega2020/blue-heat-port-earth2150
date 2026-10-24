@@ -9,7 +9,8 @@ namespace Earth2150.World;
 /// <para>
 /// It also shows the combat status (see <see cref="ShowStatus"/>): a thin blue shield row above the hull for units with
 /// a shield generator, a heat gauge below it while lasers heat the unit (orange → red, pulsing near the explosion) and,
-/// while ion or electro hits disable the electronics, a crackling frame with a lightning icon on the left.
+/// while ion or electro hits disable the electronics, a crackling frame with a lightning icon on the left. Above the bar
+/// a row of rank pips shows the experience level: gold for the unit's own, light blue for the levels a banner adds.
 /// </para>
 /// </summary>
 public partial class HealthBar : MeshInstance3D
@@ -27,6 +28,9 @@ public partial class HealthBar : MeshInstance3D
         instance uniform float heat = 0.0;
         // 1 while ion or electro hits disable the electronics.
         instance uniform float disabled = 0.0;
+        // Experience level (0..8, with a banner's levels) and the unit's own level from its kills: rank pips above the bar.
+        instance uniform float rank = 0.0;
+        instance uniform float veteran = 0.0;
         uniform vec2 width_px = vec2(16.0, 52.0);
         uniform float ui_scale = 1.0;
         // Pixels: x from the bar's left edge, y up from the bottom edge of the hull row.
@@ -35,6 +39,8 @@ public partial class HealthBar : MeshInstance3D
         varying flat vec4 rows;
         // Side of the disabled icon left of the bar (0 = none).
         varying flat float icon;
+        // Side of a rank pip (0 = no rank row).
+        varying flat float pips;
 
         void vertex() {
             vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0));
@@ -52,11 +58,16 @@ public partial class HealthBar : MeshInstance3D
             float side = disabled > 0.5 ? floor(max(9.0 * ui_scale, height * 1.8)) : 0.0;
             float mid = (hull + 2.0) * 0.5;
             float left = side > 0.0 ? -(side + 2.0) : 0.0;
+            float pip = rank > 0.5 ? floor(max(3.0 * ui_scale, height * 0.8)) : 0.0;
+            float bar_top = top;
             top = max(top, mid + side * 0.5);
+            if (pip > 0.0)
+                top = max(top, bar_top + pip + 2.0);
             bottom = min(bottom, mid - side * 0.5);
             px = vec2(mix(left, width, UV.x), mix(top, bottom, UV.y));
             rows = vec4(hull, shield_fill, heat_fill, width);
             icon = side;
+            pips = pip;
             // Bottom edge of the hull row a few pixels above the anchor, centred on it.
             vec2 offset = vec2(px.x - width * 0.5, px.y + 4.0 * ui_scale);
             clip.xy += offset * vec2(1.0, flip) * 2.0 / VIEWPORT_SIZE * clip.w;
@@ -136,6 +147,18 @@ public partial class HealthBar : MeshInstance3D
                     color = mix(color, vec3(0.75, 0.92, 1.0) * flicker, bolt);
                     alpha = 0.92;
                 }
+            } else if (pips > 0.0 && px.x >= 0.0 && px.y > top + 1.0 && px.y <= top + 1.0 + pips) {
+                // Rank pips: one per experience level, gold for the unit's own, light blue for a banner's.
+                float cell = pips + 1.0;
+                float i = floor(px.x / cell);
+                float lx = px.x - i * cell;
+                float ly = px.y - top - 1.0;
+                if (i < rank && lx <= pips) {
+                    color = i < veteran ? vec3(1.0, 0.76, 0.16) : vec3(0.45, 0.8, 1.0);
+                    if (lx < 1.0 || lx > pips - 1.0 || ly < 1.0 || ly > pips - 1.0)
+                        color *= 0.4;
+                    alpha = 1.0;
+                }
             }
 
             ALBEDO = color;
@@ -147,7 +170,7 @@ public partial class HealthBar : MeshInstance3D
     private static ShaderMaterial? _material;
 
     // Status values last sent to the renderer (each change is a RenderingServer call).
-    private float _shield = -1f, _heat, _disabled;
+    private float _shield = -1f, _heat, _disabled, _rank, _veteran;
 
     public float Ratio
     {
@@ -209,6 +232,15 @@ public partial class HealthBar : MeshInstance3D
         {
             _disabled = disabled;
             SetInstanceShaderParameter("disabled", disabled);
+        }
+
+        // Experience (Simulation SimWorld.Experience): the level with a banner's, and the unit's own.
+        if (unit.EffectiveLevel != _rank || unit.ExperienceLevel != _veteran)
+        {
+            _rank = unit.EffectiveLevel;
+            _veteran = unit.ExperienceLevel;
+            SetInstanceShaderParameter("rank", _rank);
+            SetInstanceShaderParameter("veteran", _veteran);
         }
     }
 

@@ -68,6 +68,8 @@ uniform int seam_rows = 0;
 #include "res://shaders/weather.gdshaderinc"
 // The light map barrier along the edge of the playable square (World/MapBoundary.cs; off without the outskirts).
 #include "res://shaders/map_boundary.gdshaderinc"
+// The original's ore glints on cells with ore the player knows of (World/OreDeposits.cs; off without the ore map).
+#include "res://shaders/ore_glints.gdshaderinc"
 
 // Texels per cell of the original tiles: the zoom-dependent blends below are tuned to it.
 const float TILE_TEXELS = 64.0;
@@ -603,10 +605,15 @@ void fragment() {
 	float roughness = tile_roughness;
 	surface_modifiers(albedo, roughness, n_world, up, p);
 
+	// Ore deposits: the cell's glint over the ground (wet or snowy), partly glowing by itself.
+	vec4 ore = ore_glint_at(p, dx_world, dy_world);
+	albedo = mix(albedo, ore.rgb, ore.a);
+	EMISSION = ore.rgb * (ore.a * ore_emission);
+
 	if (boundary_strength > 0.0) {
 		vec4 boundary_light = boundary_line(p, boundary_s, boundary_px, length(VERTEX), dot(albedo, vec3(0.299, 0.587, 0.114)), world_pos.y, false);
 		albedo *= mix(vec3(1.0), boundary_tint, boundary_light.a);
-		EMISSION = boundary_light.rgb;
+		EMISSION += boundary_light.rgb;
 	}
 
 	ALBEDO = albedo;

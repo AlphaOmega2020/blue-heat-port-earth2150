@@ -10,7 +10,8 @@ namespace Earth2150.Persistence;
 /// whatever level the run starts (<c>--level</c>, <c>--skirmish</c>; computer players and mission scripts as usual):
 /// <list type="number">
 /// <item>plays SECONDS of game time fast (the normal frame loop at 40×) while a scripted "player" issues commands
-/// between ticks (moves, attack-moves, production, research, harvesting), then saves;</item>
+/// between ticks (moves, attack-moves, production, research, harvesting), once pauses the game (World.GameClock) for 30
+/// frames while giving two orders, then saves;</item>
 /// <item>loads that save through the real path (scene change, rebuilt level, fast-forward with checkpoint checks),
 /// reports the load speed, plays 30 s more with new input and saves again;</item>
 /// <item>watches the second save as a replay at 40× from the start and checks every checkpoint again.</item>
@@ -34,6 +35,13 @@ public partial class GameSession
         public readonly Random Random = new(2150);
         public readonly List<string> Lines = [];
         public DateTime Started = DateTime.UtcNow;
+        // The pause in which orders can be given (World.GameClock), once in phase 1.
+        public int PauseAt = -1;
+        public int PausedTick = -1;
+        public int PauseFrames;
+        public int InputsBeforePause;
+        // Diplomacy (Simulation SimWorld.Diplomacy): the offer to a computer opponent, made once.
+        public bool OfferedAlliance;
     }
 
     private static SelfTestState? _test;
@@ -50,7 +58,11 @@ public partial class GameSession
         {
             var seconds = arg.Contains('=') && int.TryParse(arg[(arg.IndexOf('=') + 1)..], out var s) ? s : 180;
             // From the world's tick now (a carried home base goes on counting from where it was left).
-            _test = new SelfTestState { Ticks = _world.Tick + seconds * SimWorld.TicksPerSecond, NextInput = _world.Tick + 2 * SimWorld.TicksPerSecond };
+            _test = new SelfTestState
+            {
+                Ticks = _world.Tick + seconds * SimWorld.TicksPerSecond, NextInput = _world.Tick + 2 * SimWorld.TicksPerSecond,
+                PauseAt = _world.Tick + Math.Min(seconds / 2, 60) * SimWorld.TicksPerSecond,
+            };
             GD.Print($"SELFTEST start {_launch.LevelId} ({_levelName}): recording {seconds} s from tick {_world.Tick}, player {_launch.LocalPlayer}, ai {_launch.AiLevel}" +
                      $"{(_mission != null ? ", mission script" : "")}{(_launch.Skirmish != null ? $", skirmish {_launch.Skirmish}" : "")}");
             if (!SaveStore.IsWritable)
@@ -71,6 +83,8 @@ public partial class GameSession
         switch (_test.Phase)
         {
             case 1 when _mode == Mode.Live:
+                if (SelfTestPause())
+                    break;
                 TestInput();
                 if (_world.Tick >= _test.Ticks)
                     SaveAndLoad("selftest-1", watch: false, nextPhase: 2);
@@ -84,6 +98,52 @@ public partial class GameSession
                 _view.TimeScale = SelfTestSpeed;
                 break;
         }
+    }
+
+    /// <summary>
+    /// The pause in which orders can still be given (World.GameClock, the pause key's path): once, halfway through phase
+    /// 1, the game pauses for 30 frames while two orders are given. No tick may run meanwhile, and the orders must be
+    /// recorded at the paused tick; the load and the replay then check that they play back exactly. True while pausing.
+    /// </summary>
+    private bool SelfTestPause()
+    {
+        var test = _test!;
+        if (test.PausedTick < 0)
+        {
+            if (test.PauseAt < 0 || _world.Tick < test.PauseAt || _view.InTick || Earth2150.World.GameClock.Current is not { Available: true } clock)
+                return false;
+            clock.TogglePause();
+            test.PausedTick = _world.Tick;
+            test.PauseFrames = 30;
+            test.InputsBeforePause = _recorder.Log.Entries.Count;
+            return true;
+        }
+
+        if (test.PauseFrames <= 0)
+            return false;
+        if (_world.Tick != test.PausedTick)
+        {
+            Fail($"ticks ran while paused ({test.PausedTick} → {_world.Tick})");
+            return true;
+        }
+
+        test.PauseFrames--;
+        if (test.PauseFrames is 20 or 10)
+        {
+            test.NextInput = _world.Tick;
+            TestInput();
+        }
+
+        if (test.PauseFrames > 0)
+            return true;
+        var given = _recorder.Log.Entries.Skip(test.InputsBeforePause).ToList();
+        Earth2150.World.GameClock.Current?.TogglePause();
+        _view.TimeScale = SelfTestSpeed;
+        Line($"SELFTEST paused at tick {test.PausedTick} for 30 frames: {given.Count} orders given meanwhile, recorded at tick " +
+             (given.Count > 0 ? string.Join(",", given.Select(e => e.Tick).Distinct()) : "-"));
+        if (given.Any(e => e.Tick != test.PausedTick))
+            Fail("orders given while paused were not recorded at the paused tick");
+        return true;
     }
 
     private void SaveAndLoad(string name, bool watch, int nextPhase)
@@ -192,9 +252,29 @@ public partial class GameSession
 
                 break;
             case 4 when Enum.TryParse<Formats.Par.ParFaction>(_faction, out var faction):
-                if (HudCatalog.ResearchTopics(world, faction).FirstOrDefault(t => world.CanResearch(player, t.Id)) is { } topic)
-                    world.Issue(new ResearchCommand(player, topic.Id));
+            {
+                // Research as the research window gives it (UI.GameHud.Panels): a topic with its chain, a pause or a resume,
+                // a cancel with what builds on it.
+                var research = world.Player(player).Research;
+                var roll = random.Next(4);
+                if (roll == 0 && research.Queue.Count > 0)
+                {
+                    var queued = research.Queue[random.Next(research.Queue.Count)];
+                    world.Issue(new PauseResearchCommand(player, queued, !research.IsPaused(queued)));
+                }
+                else if (roll == 1 && research.Queue.Count > 2)
+                {
+                    world.Issue(new CancelResearchCommand(player, research.Queue[random.Next(research.Queue.Count)]));
+                }
+                else
+                {
+                    var open = HudCatalog.ResearchTopics(world, faction).Where(t => world.ResearchChain(player, t.Id) is { Count: > 0 }).ToList();
+                    if (open.Count > 0)
+                        world.Issue(new ResearchCommand(player, open[random.Next(open.Count)].Id, Chain: true));
+                }
+
                 break;
+            }
             case 5 when mobile.Any(u => u.Stats.Harvest != null):
                 world.Issue(new HarvestCommand(player, mobile.Where(u => u.Stats.Harvest != null).Select(u => u.Id).ToList()));
                 break;
@@ -226,6 +306,27 @@ public partial class GameSession
             default:
                 if (mobile.Count > 0)
                     world.Issue(new StopCommand(player, [mobile[random.Next(mobile.Count)].Id]));
+                // Refitting (Simulation SimWorld.Refit) without further random draws: a building's weapon upgrade under its
+                // copula, and the repair units' automatic take-over switched, so their state goes through save and replay.
+                if (own.FirstOrDefault(u => u.IsStructure && !u.IsRefitting && world.UpgradeSteps(u, Simulation.Units.UpgradeParts.Weapons).Count > 0) is { } armed)
+                    world.Issue(new UpgradeAllWeaponsCommand(player, armed.Id));
+                if (mobile.Where(u => u.Stats.Repair != null).Select(u => u.Id).ToList() is { Count: > 0 } repairers)
+                    world.Issue(new SetAutoCaptureCommand(player, repairers, world.Tick / 600 % 2 == 0));
+                // Diplomacy without further random draws: credits to an ally, and once an offer to a computer opponent,
+                // which it answers in the step by its feature bits (Simulation SimWorld.Diplomacy).
+                if (_worlds == null)
+                {
+                    var players = world.Units.Where(u => u.IsAlive && u.Owner >= 0 && u.Owner != player).Select(u => u.Owner).Distinct().Order().ToList();
+                    if (players.FirstOrDefault(p => world.RelationTowards(player, p) == Simulation.Scripting.Relation.Ally, -1) is var ally and >= 0 &&
+                        (world.Players.FirstOrDefault(p => p.Id == player)?.Money ?? 0) >= 1000)
+                        world.Issue(new GiveMoneyCommand(player, ally, 250));
+                    if (!test.OfferedAlliance && players.FirstOrDefault(p => world.IsComputerPlayer(p) && !world.AreAllied(player, p), -1) is var rival and >= 0)
+                    {
+                        world.Issue(new RequestAllianceCommand(player, rival));
+                        test.OfferedAlliance = true;
+                    }
+                }
+
                 break;
         }
     }

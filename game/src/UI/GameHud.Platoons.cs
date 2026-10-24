@@ -12,12 +12,10 @@ namespace Earth2150.UI;
 /// the platoons in the selection (which is always closed over whole platoons, Controls.PlatoonSelection) and, for forming and
 /// adding, on the loose units that can join one. The UI only issues commands, between ticks, so replays and the network see them
 /// like any other order. Keys are the original's (Controls.KeyActions): P form, K change the layout, = add, - remove, Shift+\
-/// disband, [ and ] turn, Alt+C the platoons tab, Alt+1..0 select platoon 1..10.
+/// disband, [ and ] turn, Alt+C the platoons tab of the panel (HudRoster.Platoons.cs), Alt+1..0 select platoon 1..10.
 /// </summary>
 public partial class GameHud
 {
-    /// <summary>The platoons tab of the tray was asked for with its key (it also opens by itself while a whole platoon is selected).</summary>
-    public bool PlatoonsTabRequested { get; set; }
 
     /// <summary>Whether the platoon block of the command card has anything to act on.</summary>
     public bool HasPlatoonCommands(HudSelection s) => s.Platoons.Count > 0 || s.Joinable.Count > 0;
@@ -151,11 +149,6 @@ public partial class GameHud
         PlayClick();
     }
 
-    public void TogglePlatoonsTab()
-    {
-        PlatoonsTabRequested = !PlatoonsTabRequested;
-        PlayClick();
-    }
 
     /// <summary>The platoon keys; true when one was used.</summary>
     private bool HandlePlatoonKey(InputEventKey key)
@@ -174,8 +167,6 @@ public partial class GameHud
             RotatePlatoons(-64);
         else if (InputBindings.Is(KeyActions.PlatoonRotateRight, key))
             RotatePlatoons(64);
-        else if (InputBindings.Is(KeyActions.PlatoonsTab, key))
-            TogglePlatoonsTab();
         else
             return false;
         return true;

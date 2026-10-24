@@ -25,6 +25,9 @@ public static class EnvironmentSettings
     /// <summary>Precipitation particles (rain, snow, ash). Off keeps the grading, sounds and lightning only.</summary>
     public static bool WeatherParticles { get; set; } = true;
 
+    /// <summary>Rain and wind loops and thunder (the original's option "Wettergeräusche"). Off fades them out.</summary>
+    public static bool WeatherSounds { get; set; } = true;
+
     /// <summary>
     /// Weather systems (fronts, thunderstorm cells, squalls, dust storms, ash plumes, fog banks) drift across the map and
     /// the ground gets wet or snowy only where they pass. Off: one weather state for the whole map (the old behaviour).

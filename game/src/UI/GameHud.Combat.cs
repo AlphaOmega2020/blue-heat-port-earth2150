@@ -14,6 +14,9 @@ namespace Earth2150.UI;
 /// electro units of two enemies, every other unit with its chassis' biggest shield, and sends all armed units to attack-move to
 /// the middle. Then it selects the local unit that shows the most of the status and follows it with a close camera.
 /// "--combat-focus=disabled|heat|shield" prefers that status (on any side); "--combat-distance=D" sets the camera distance (default 7).
+/// "--combat-arena=X,Y" stages the fight at a chosen cell instead (e.g. across a hill, for the line of fire): the local
+/// player's laser squad west of it and an enemy's squad east of it ("--combat-weapons=laser": lasers too, else ion
+/// cannons), in lines north to south, attack-moving at each other; the camera stays where "--camera" put it.
 /// Like the other demos it sets up the simulation once at the start (between ticks); afterwards only selection and camera.
 /// </summary>
 public partial class GameHud
@@ -22,6 +25,12 @@ public partial class GameHud
 
     private void StartCombatDemo()
     {
+        if (CombatArena() is { } arena)
+        {
+            StartArena(arena);
+            return;
+        }
+
         var own = World.Units.Where(u => u.Owner == Player && u.IsAlive && !u.IsStructure).ToList();
         List<Unit> lasers = [], ions = [];
         if (own.Count > 0)
@@ -46,6 +55,39 @@ public partial class GameHud
         // The ion squad goes for an unshielded laser tank, so disabling shows without waiting for its shield to drop.
         if (ions.Count > 0 && lasers.FirstOrDefault(u => u.MaxShield == 0) is { } target)
             World.Issue(new AttackCommand(ions[0].Owner, ions.Select(u => u.Id).ToList(), target.Id));
+    }
+
+    /// <summary>"--combat-arena=X,Y": the cell between the two squads, or null.</summary>
+    private (int X, int Y)? CombatArena() =>
+        Arg("combat-arena")?.Split(',') is [var x, var y] && int.TryParse(x, out var ax) && int.TryParse(y, out var ay) ? (ax, ay) : null;
+
+    /// <summary>The fight of "--combat-arena": two lines of three, 7 cells apart across the chosen cell, attack-moving at each other.</summary>
+    private void StartArena((int X, int Y) arena)
+    {
+        // Another player with units, else the next slot (with --ai=off the other slots may have none).
+        var enemy = World.Units.Select(u => u.Owner).Where(o => o != Player && o != SimWorld.NeutralOwner).Distinct().OrderBy(o => o)
+            .FirstOrDefault(Player == 0 ? 1 : 0);
+        var lasers = Arg("combat-weapons") == "laser";
+        var west = ArenaLine(Player, ArenaDesign(Faction, WeaponEffect.Heat), arena.X - 4, arena.Y, 0);
+        var effect = lasers ? WeaponEffect.Heat : WeaponEffect.Disable;
+        var design = (lasers ? ArenaDesign(Faction == ParFaction.LC ? ParFaction.ED : ParFaction.LC, effect) : null) ?? ArenaDesign(null, effect);
+        var east = ArenaLine(enemy, design, arena.X + 3, arena.Y, 32768);
+        if (west.Count > 0)
+            World.Issue(new AttackMoveCommand(Player, west.Select(u => u.Id).ToList(), arena.X + 3, arena.Y));
+        if (east.Count > 0)
+            World.Issue(new AttackMoveCommand(enemy, east.Select(u => u.Id).ToList(), arena.X - 4, arena.Y));
+    }
+
+    private List<Unit> ArenaLine(int owner, string? blueprint, int x, int y, int heading)
+    {
+        if (blueprint == null)
+            return [];
+        var stats = RulesAdapter.ForBlueprint(blueprint);
+        var line = new List<Unit>();
+        for (var i = 0; i < 3; i++)
+            line.Add(World.SpawnUnit(blueprint, owner, FixVec2.CellCenter(x, y - 2 + i * 2), heading, stats));
+        GD.Print($"Combat arena: 3x {blueprint} for player {owner} at ({x}, {y})");
+        return line;
     }
 
     private List<Unit> ArenaSquad(int owner, string? blueprint, int x, int y, int count)
@@ -91,6 +133,8 @@ public partial class GameHud
 
     private void CombatDemoFrame(List<Unit> own)
     {
+        if (CombatArena() != null)
+            return; // the arena's camera stays where --camera put it
         var focus = Arg("combat-focus") ?? "";
         int Score(Unit u)
         {

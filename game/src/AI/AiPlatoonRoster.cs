@@ -4,7 +4,7 @@ using Earth2150.Simulation.Units;
 namespace Earth2150.AI;
 
 /// <summary>
-/// The computer player's platoons (issue #10, stage 5): the script's platoon counts and sizes (<see cref="AiPlatoons"/>) as
+/// The computer player's platoons (issue #10): the script's platoon counts and sizes (<see cref="AiPlatoons"/>) as
 /// real simulation platoons. Slots stand for the offensive and defensive tank and helicopter platoons; units are put into
 /// them by the rule <see cref="AiPlatoons.Guard"/> describes (as the original's platoon routine assigns a new unit: platoons
 /// fill one at a time, a unit joins whichever open offensive or defensive platoon has fewer members, the defensive one on a

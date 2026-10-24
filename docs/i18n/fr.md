@@ -106,6 +106,8 @@ fichiers », « 0 sur 1 fichier »). Texts with a count but no plural entry avoi
 | fog of war / fog | Nebel des Krieges / Nebel | brouillard de guerre / brouillard | |
 | weather / day-night cycle | Wetter / Tag-und-Nacht-Wechsel | météo / cycle jour/nuit | |
 | tab of a panel | Reiter | onglet | |
+| research window | Forschungsbaum; Thema, Voraussetzung, Kette; Warteschlange, eingereiht, angehalten; Gesamtkosten, Gesamtzeit | Arbre de recherche; sujet, prérequis, chaîne; file d’attente, en file d’attente, en pause; Coût total, Temps total | „Status: …“ → « Statut : … » |
+| interface tabs and lists | Selektiert, Bauen, Gebäude, Einheiten; …-Register | Sélection, Construction, Bâtiments, Unités; Onglet … | |
 | mouse pointer | Mauszeiger | curseur | |
 | on / off (values) | An / Aus | Activé / Désactivé | descriptions: « Désactivé : … » |
 | computer, machine | PC | PC | |

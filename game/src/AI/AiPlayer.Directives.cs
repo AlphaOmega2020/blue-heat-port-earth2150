@@ -133,9 +133,10 @@ public sealed partial class AiPlayer
     /// <summary>Chooses research itself (aiControlResearches).</summary>
     private bool CanResearch => Allowed(AiFeatures.ControlResearches);
     /// <summary>
-    /// aiUpgradeCannons: the original's computer player has its repair units refit weapons (the AI repairer script calls
-    /// CallUpgrade with SetUpgradeWeapons). The remake has no refitting; researched ammunition upgrades improve the
-    /// weapons in the field, so the bit decides whether the AI researches them (assumption). Easy turns it off.
+    /// aiUpgradeCannons (0x20000000): the original's computer player re-arms its buildings every 200 ticks with better
+    /// researched weapons (Earth2150.exe 0x57A50F: each building, 0x58DD80, gets the ChangeWeapon command 0x11B; the
+    /// player's headquarters does the same with "Autoupgrade Gebäude/Waffen"). Its repair units never upgrade units.
+    /// Here: <see cref="ThinkRefit"/>. Easy turns it off.
     /// </summary>
     private bool CanUpgradeCannons => Allowed(AiFeatures.UpgradeCannons);
     /// <summary>

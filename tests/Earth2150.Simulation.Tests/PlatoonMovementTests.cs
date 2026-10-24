@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Earth2150.Simulation.Tests;
 
-/// <summary>Platoons on the move (issue #10, stage 2): one shared path in chunks, the leader sets the pace, members step to their places.</summary>
+/// <summary>Platoons on the move (issue #10): one shared path in chunks, the leader sets the pace, members step to their places.</summary>
 public class PlatoonMovementTests
 {
     private static readonly WeaponStats Gun = new()
@@ -66,6 +66,78 @@ public class PlatoonMovementTests
             var cell = world.Find(m.UnitId)!.Position.Cell;
             Assert.True(System.Math.Max(System.Math.Abs(cell.X - expected.Item1), System.Math.Abs(cell.Y - expected.Item2)) <= slack, $"unit {m.UnitId} at {cell}, place {expected}");
         }
+    }
+
+    // ---------------------------------------------------------------- the weakest class sets the way
+
+    private static readonly UnitStats Hovercraft = new() { MaxHp = 300, Cost = 400, Weapons = [Gun], Movement = MovementClass.Hover };
+    private static readonly UnitStats Ship = new() { MaxHp = 300, Cost = 400, Weapons = [Gun], Movement = MovementClass.Naval };
+
+    /// <summary>A lake across the whole map from x = 20 to 25 except a land bridge at the bottom (y 56 and below).</summary>
+    private static void Lake(NavGrid nav)
+    {
+        for (var y = 0; y < 56; y++)
+        {
+            for (var x = 20; x < 26; x++)
+            {
+                nav.SetWater(x, y, true);
+                nav.SetTerrainCost(x, y, NavGrid.Blocked); // water is no ground for ground units
+            }
+        }
+    }
+
+    private static bool OnWater(SimWorld world, IEnumerable<Unit> units) => units.Any(u => world.Nav.IsWater(u.Position.Cell.X, u.Position.Cell.Y));
+
+    [Fact]
+    public void Hovercraft_cross_water_as_a_platoon_and_a_ground_unit_among_them_makes_it_go_round()
+    {
+        var hover = NewWorld(terrain: Lake);
+        var (hoverPlatoon, hoverUnits) = Squad(hover, 8, 10, Hovercraft);
+        hover.Issue(new MoveCommand(1, Ids(hoverPlatoon), 36, 10));
+        var crossed = false;
+        RunUntil(hover, () =>
+        {
+            crossed |= OnWater(hover, hoverUnits);
+            return hoverPlatoon.Motion == PlatoonMotion.Holding && hoverUnits.All(u => !u.IsMoving);
+        }, 3000, "hover arrival");
+        Assert.True(crossed, "a hover platoon takes the short way over the lake");
+
+        var mixed = NewWorld(terrain: Lake);
+        var (mixedPlatoon, mixedUnits) = Squad(mixed, 8, 10, Hovercraft, count: 5);
+        var tank = mixed.SpawnUnit("TANK", 1, FixVec2.CellCenter(11, 11), 0, Tank);
+        mixed.Issue(new AddToPlatoonCommand(1, mixedPlatoon.Id, [tank.Id]));
+        mixed.Step();
+        mixed.Issue(new MoveCommand(1, Ids(mixedPlatoon), 36, 10));
+        var lowest = 0;
+        RunUntil(mixed, () =>
+        {
+            lowest = System.Math.Max(lowest, tank.Position.Cell.Y);
+            return mixedPlatoon.Motion == PlatoonMotion.Holding && mixedUnits.All(u => !u.IsMoving) && !tank.IsMoving;
+        }, 6000, "mixed arrival");
+        Assert.True(lowest >= 56, $"with a ground unit in it the platoon walks like ground units, round the lake by the land bridge at y 56 (got to y {lowest})");
+        Assert.False(OnWater(mixed, [tank]));
+    }
+
+    [Fact]
+    public void A_ship_platoon_keeps_to_the_water()
+    {
+        var world = NewWorld(terrain: nav =>
+        {
+            for (var y = 5; y < 20; y++)
+            {
+                for (var x = 5; x < 50; x++)
+                {
+                    nav.SetWater(x, y, true);
+                    nav.SetTerrainCost(x, y, NavGrid.Blocked);
+                }
+            }
+        });
+        var (platoon, ships) = Squad(world, 8, 8, Ship);
+        Assert.Equal(PlatoonKind.Naval, platoon.Kind);
+        world.Issue(new MoveCommand(1, Ids(platoon), 44, 12));
+        RunUntil(world, () => platoon.Motion == PlatoonMotion.Holding && ships.All(u => !u.IsMoving), 4000, "the ships arrive");
+        Assert.All(ships, s => Assert.True(world.Nav.IsWater(s.Position.Cell.X, s.Position.Cell.Y), $"ship at {s.Position.Cell}"));
+        Assert.True(ships[0].Position.Cell.X >= 40);
     }
 
     // ---------------------------------------------------------------- the march

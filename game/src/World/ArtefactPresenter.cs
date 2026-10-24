@@ -1,5 +1,4 @@
 using Earth2150.Core;
-using Earth2150.Mission;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Math;
 using Godot;
@@ -7,36 +6,64 @@ using Godot;
 namespace Earth2150.World;
 
 /// <summary>
-/// Shows the artefacts a mission script places (<c>CreateArtefact</c>, e.g. <c>NEASPECIAL1</c>/<c>NEASPECIAL2</c>) with
-/// their original mesh from the rules (<c>NEALOC</c>, <c>NEAALIEN1</c>, ...), turning and bobbing over their cell with a
-/// glow, on their layer. The mission runtime decides the pickup (a unit of the player entering the cell) and reports
-/// it as <c>ArtefactTaken</c>; the model then flashes and disappears. Fogged artefacts appear once their cell was seen.
+/// Shows the artefacts of the simulation (<see cref="SimWorld.Artefacts"/>: those the level places, NEAAMMO, NEAMAXHP
+/// and the others, and those a script creates, NEASPECIAL1, the flags of Capture the Flag) with their original mesh from
+/// the rules (<c>NEAAMMO</c>, <c>NEALOC</c>, <c>NEAALIEN1</c>, ...) and its own mesh animation, with a glow, on their
+/// layer; mission artefacts also turn and bob over their cell. When one leaves the world (picked up) its model rises,
+/// grows and fades away; a respawned one appears
+/// again. Fogged artefacts appear once their cell was seen; one a script gave a player is always seen by that player.
 /// Presentation only: nothing here touches the simulation.
 /// </summary>
 public partial class ArtefactPresenter : Node3D
 {
     private sealed class Entry
     {
-        public required MissionArtefact Artefact;
+        public required Artefact Artefact;
         public required Node3D Root;
         public required Node3D Model;
         public bool Seen;
         public float Taken = -1f;
     }
 
-    private readonly List<Entry> _entries = [];
+    private readonly Dictionary<int, Entry> _entries = [];
+    private readonly List<Entry> _leaving = [];
     private float _time;
 
     public SimulationView View { get; set; } = null!;
 
-    /// <summary>Artefacts currently shown (for tests and captures).</summary>
-    public int Count => _entries.Count(e => e.Taken < 0);
+    /// <summary>The player whose fog decides what is shown (the view's local player).</summary>
+    public int Player { get; set; }
 
-    public void Add(MissionArtefact artefact)
+    /// <summary>Artefacts currently shown (for tests and captures).</summary>
+    public int Count => _entries.Count;
+
+    private void Sync()
     {
-        var root = new Node3D { Name = $"Artefact_{artefact.Number}_{artefact.X}_{artefact.Y}" };
+        var world = View.World;
+        foreach (var artefact in world.Artefacts)
+        {
+            if (!_entries.ContainsKey(artefact.Id))
+                _entries[artefact.Id] = Add(artefact);
+        }
+
+        if (_entries.Count == world.Artefacts.Count)
+            return;
+        foreach (var (id, entry) in _entries.Where(e => world.FindArtefact(e.Key) == null).ToList())
+        {
+            _entries.Remove(id);
+            entry.Taken = 0f;
+            entry.Seen = true;
+            _leaving.Add(entry);
+            GD.Print($"Artefact {entry.Artefact.Type} #{entry.Artefact.Number} taken at ({entry.Artefact.X}, {entry.Artefact.Y}).");
+        }
+    }
+
+    private Entry Add(Artefact artefact)
+    {
+        var root = new Node3D { Name = $"Artefact_{artefact.Id}_{artefact.Type}" };
         var model = InstantiateModel(artefact.Type);
         root.AddChild(model);
+        View.Animator?.Register(model); // the original advances the mesh's frames every tick (0x416590)
         var light = new OmniLight3D
         {
             LightColor = new Color(0.55f, 0.85f, 1f), LightEnergy = 1.6f, OmniRange = 3.5f, ShadowEnabled = false,
@@ -47,19 +74,8 @@ public partial class ArtefactPresenter : Node3D
         if (artefact.Layer == SimWorld.UndergroundLayer)
             LayerView.SetRenderLayer(root, underground: true);
         root.Position = View.ToWorld(FixVec2.CellCenter(artefact.X, artefact.Y), artefact.Layer, 0.15f);
-        _entries.Add(new Entry { Artefact = artefact, Root = root, Model = model });
-        GD.Print($"Artefact {artefact.Type} #{artefact.Number} shown at ({artefact.X}, {artefact.Y}) layer {artefact.Layer}.");
-    }
-
-    /// <summary>The runtime reported a pickup at (x, y) of artefact <paramref name="number"/>.</summary>
-    public void Take(int x, int y, int number)
-    {
-        var entry = _entries.FirstOrDefault(e => e.Taken < 0 && e.Artefact.X == x && e.Artefact.Y == y && e.Artefact.Number == number);
-        if (entry == null)
-            return;
-        entry.Taken = 0f;
-        entry.Seen = true;
-        GD.Print($"Artefact {entry.Artefact.Type} #{number} taken at ({x}, {y}).");
+        root.Visible = false;
+        return new Entry { Artefact = artefact, Root = root, Model = model, Seen = artefact.Player >= 0 && artefact.Player == Player };
     }
 
     private static Node3D InstantiateModel(string type)
@@ -77,30 +93,37 @@ public partial class ArtefactPresenter : Node3D
 
     public override void _Process(double delta)
     {
+        Sync();
         _time += (float)delta;
-        for (var i = 0; i < _entries.Count; i++)
+        foreach (var e in _entries.Values)
+            Animate(e);
+        for (var i = 0; i < _leaving.Count; i++)
         {
-            var e = _entries[i];
-            var cell = FixVec2.CellCenter(e.Artefact.X, e.Artefact.Y);
-            if (!e.Seen && (View.Fog == null || View.Fog.Reveals(cell, e.Artefact.Layer)))
-                e.Seen = true;
-            e.Root.Visible = e.Seen && LayerView.Shows(e.Artefact.Layer);
-            var phase = e.Artefact.Number * 1.7f + e.Artefact.X * 0.13f;
-            e.Model.Rotation = new Vector3(0, _time * 0.8f + phase, 0);
-            e.Model.Position = new Vector3(0, 0.12f + 0.12f * Mathf.Sin(_time * 2f + phase), 0);
-            if (e.Taken < 0)
-                continue;
-
+            var e = _leaving[i];
+            Animate(e);
             // Pickup: rise, grow and fade out over half a second.
             e.Taken += (float)delta;
             var t = Mathf.Clamp(e.Taken / 0.5f, 0f, 1f);
             e.Root.Scale = Vector3.One * (1f + t * 0.8f);
             e.Model.Position += new Vector3(0, t * 1.5f, 0);
-            if (t >= 1f)
-            {
-                e.Root.QueueFree();
-                _entries.RemoveAt(i--);
-            }
+            if (t < 1f)
+                continue;
+            e.Root.QueueFree();
+            _leaving.RemoveAt(i--);
         }
+    }
+
+    private void Animate(Entry e)
+    {
+        var a = e.Artefact;
+        if (!e.Seen && (View.Fog == null || View.Fog.Reveals(FixVec2.CellCenter(a.X, a.Y), a.Layer)))
+            e.Seen = true;
+        e.Root.Visible = e.Seen && LayerView.Shows(a.Layer);
+        // Bonus artefacts stand still with their own mesh animation; mission artefacts turn and bob to stand out.
+        if ((a.Stats.Effects & ArtefactEffects.Special) == 0)
+            return;
+        var phase = a.Id * 1.7f + a.X * 0.13f;
+        e.Model.Rotation = new Vector3(0, _time * 0.8f + phase, 0);
+        e.Model.Position = new Vector3(0, 0.12f + 0.12f * Mathf.Sin(_time * 2f + phase), 0);
     }
 }

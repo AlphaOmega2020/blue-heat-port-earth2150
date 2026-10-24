@@ -60,6 +60,8 @@ public class ReplayTests
                 world.Issue(new AttackMoveCommand(2, own, _random.Next(4, 60), _random.Next(4, 60)));
             if (world.Units.FirstOrDefault(u => u.Owner == 2 && u.IsStructure) is { } factory && world.Tick % 200 == 0)
                 world.Issue(new ProduceCommand(2, factory.Id, "TANK"));
+            if (world.Tick % 360 == 0 && own.Count > 0 && !world.Platoons.Any(p => p.Owner == 2))
+                world.Issue(new CreatePlatoonCommand(2, own.Take(4).ToList())); // a computer player's platoon, regenerated on the hook like its other orders
         }
     }
 
@@ -69,8 +71,45 @@ public class ReplayTests
         if (random.Next(25) != 0)
             return;
         var own = world.Units.Where(u => u.Owner == 1 && !u.IsStructure).Select(u => u.Id).ToList();
-        switch (random.Next(4))
+        switch (random.Next(8))
         {
+            // Platoons (issue #10): forming, laying out, ordering as a whole and taking apart, all through the command log.
+            case 4 when own.Count > 0:
+                world.Issue(new CreatePlatoonCommand(1, own.Take(random.Next(1, 6)).ToList()));
+                break;
+            case 5 when world.Platoons.FirstOrDefault(p => p.Owner == 1) is { } platoon:
+                switch (random.Next(8))
+                {
+                    case 0:
+                        world.Issue(new SetPlatoonFormationCommand(1, platoon.Id, (PlatoonFormation)random.Next(3)));
+                        break;
+                    case 1:
+                        world.Issue(new RotatePlatoonCommand(1, platoon.Id, random.Next(2) == 0 ? 64 : -64));
+                        break;
+                    case 2:
+                        world.Issue(new SetPlatoonMovementModeCommand(1, platoon.Id, (PlatoonMovementMode)random.Next(2)));
+                        break;
+                    case 3:
+                        world.Issue(new SetPlatoonTypeCommand(1, platoon.Id, random.Next(2) == 0));
+                        break;
+                    case 4:
+                        world.Issue(new SetPlatoonWallsCommand(1, platoon.Id, random.Next(2) == 0));
+                        break;
+                    case 5:
+                        world.Issue(new AddToPlatoonCommand(1, platoon.Id, own.Skip(random.Next(own.Count)).Take(2).ToList()));
+                        break;
+                    case 6:
+                        world.Issue(new MoveCommand(1, platoon.Members.Select(m => m.UnitId).ToList(), random.Next(2, 62), random.Next(2, 62)));
+                        break;
+                    default:
+                        world.Issue(random.Next(3) == 0 ? new DisposePlatoonCommand(1, platoon.Id) : new RemoveFromPlatoonCommand(1, platoon.Members.Take(1).Select(m => m.UnitId).ToList()));
+                        break;
+                }
+
+                break;
+            case 6 when world.Platoons.FirstOrDefault(p => p.Owner == 1) is { } firing:
+                world.Issue(new FireAtPointCommand(1, firing.Members.Select(m => m.UnitId).ToList(), random.Next(2, 62), random.Next(2, 62)));
+                break;
             case 0 when own.Count > 0:
                 world.Issue(new MoveCommand(1, own.Take(random.Next(1, own.Count + 1)).ToList(), random.Next(2, 62), random.Next(2, 62)));
                 break;
@@ -257,7 +296,8 @@ public class ReplayTests
     public void A_changed_input_is_reported_at_the_first_checkpoint_after_it()
     {
         var (log, _, _) = Record(2 * 60 * SimWorld.TicksPerSecond);
-        var move = log.Entries.First(e => e.Command is MoveCommand && e.Tick > 300);
+        // A move that nothing overrides for a while (the platoon commands of the random input can take its units over within a tick or two).
+        var move = log.Entries.First(e => e.Command is MoveCommand && e.Tick > 300 && !log.Entries.Any(o => o.Command != null && o != e && o.Tick >= e.Tick && o.Tick < e.Tick + 25));
         var json = log.ToJson();
         var original = CommandCodec.ToJson(move.Command!);
         var changed = original.Replace($"\"TargetX\":{((MoveCommand)move.Command!).TargetX}", $"\"TargetX\":{(((MoveCommand)move.Command!).TargetX + 9) % 60}");

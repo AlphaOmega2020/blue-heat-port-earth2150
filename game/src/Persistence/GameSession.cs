@@ -170,7 +170,7 @@ public partial class GameSession : Node
             }
         }
 
-        return new SaveLaunch(level.Id, launch?.Skirmish?.Serialize(), localPlayer, launch?.AiLevel ?? aiLevel, campaign);
+        return new SaveLaunch(level.Id, launch?.Skirmish?.Serialize(), localPlayer, launch?.AiLevel ?? aiLevel, campaign, level.World.OriginalUnitLimit);
     }
 
     public override void _Ready()
@@ -379,7 +379,7 @@ public partial class GameSession : Node
         }
         else
         {
-            launch = new GameLaunch(l.LevelId, LocalPlayer: l.LocalPlayer) { AiLevel = l.AiLevel };
+            launch = new GameLaunch(l.LevelId, LocalPlayer: l.LocalPlayer) { AiLevel = l.AiLevel, OriginalUnitLimit = l.UnitLimit };
         }
 
         if (l.Campaign is not { } c || !Enum.TryParse<ParFaction>(c.Faction, ignoreCase: true, out var faction))
@@ -483,6 +483,7 @@ public partial class GameSession : Node
         ProcessSelfTest();
         ProcessSaveDemo();
         ProcessEndMissionSave();
+        ProcessAutosave(delta); // GameSession.Autosave.cs
     }
 
     private int _frames;

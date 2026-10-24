@@ -285,7 +285,7 @@ public partial class NetSession : Node
                 break;
             case ChatMessage chat:
                 if (IsHost)
-                    Send(chat with { Name = Names.GetValueOrDefault(from, chat.Name) }, -from);
+                    Relay(chat with { Name = Names.GetValueOrDefault(from, chat.Name) }, from);
                 Chat?.Invoke(chat);
                 if (InGame)
                     _gameInbox.Enqueue((chat, from));
@@ -326,17 +326,40 @@ public partial class NetSession : Node
     /// <summary>In game: sends a game message (client: to the host, which relays it; host: to everyone).</summary>
     public void SendGame(NetMessage message) => Send(message, IsHost ? 0 : 1);
 
-    /// <summary>A chat line from this peer (lobby: player -1).</summary>
-    public void Say(string text, int player = -1)
+    /// <summary>
+    /// A chat line from this peer (lobby: player -1). <paramref name="to"/>: the players it is for, a bit per slot
+    /// (<see cref="ChatMessage.Everyone"/>: all); the host passes it on only to their peers.
+    /// </summary>
+    public void Say(string text, int player = -1, int to = ChatMessage.Everyone)
     {
         text = text.Trim();
         if (text.Length == 0)
             return;
         if (text.Length > 200)
             text = text[..200];
-        var chat = new ChatMessage(player, LocalName, text);
-        Send(chat, IsHost ? 0 : 1);
+        var chat = new ChatMessage(player, LocalName, text, to);
+        if (IsHost)
+            Relay(chat, PeerId);
+        else
+            Send(chat, 1);
         Chat?.Invoke(chat);
+    }
+
+    /// <summary>
+    /// Host: a chat line to everyone but its sender, or, for some players only, to the peers that play one of them (the
+    /// others never receive it).
+    /// </summary>
+    private void Relay(ChatMessage chat, int from)
+    {
+        if (chat.To == ChatMessage.Everyone)
+        {
+            Send(chat, from == PeerId ? 0 : -from);
+            return;
+        }
+
+        var owners = Started?.Owners ?? Owners;
+        foreach (var peer in owners.Where(o => chat.IsFor(o.Key)).Select(o => o.Value).Where(p => p != from && p != PeerId).Distinct().Order())
+            Send(chat, peer);
     }
 
     private void PostSystem(string text)

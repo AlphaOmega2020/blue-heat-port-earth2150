@@ -18,8 +18,11 @@ public partial class HudCommandCard : PanelContainer
 
     public GameHud Hud { get; set; } = null!;
 
-    /// <summary><paramref name="Hotkey"/>: a Controls.KeyActions id, or null for the fixed Esc.</summary>
+    /// <summary><paramref name="Hotkey"/>: a Controls.KeyActions id, null for the fixed Esc, or <see cref="NoKey"/>.</summary>
     private sealed record CommandDef(int Slot, string Glyph, string Caption, string? Hotkey, string Description, Func<HudSelection, bool> Available, Action Run, Func<GameHud, bool>? Active = null);
+
+    /// <summary>A command without a key (the original had none for self-destruction, the production loop and add-ons).</summary>
+    private const string NoKey = "";
 
     private CommandDef[] _commands = [];
     /// <summary>The command each slot currently shows (alternatives share a slot).</summary>
@@ -70,6 +73,155 @@ public partial class HudCommandCard : PanelContainer
             new(5, "reload", T("translateCommandGetSupply", "Nachladen"), KeyActions.FetchSupply,
                 UiText.L("Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."),
                 s => s.AmmoUnits.Count > 0, () => Hud.FetchSupply()),
+            // Take-over, upgrade, repaint (GameHud.Refit.cs) on the slots armed units, builders and factories use.
+            new(1, "attack", T("translateCommandCapture", "Übernahme"), KeyActions.Capture,
+                T("translateCommandSetColorDescription", "Ausgeschaltete feindliche Einheit übernehmen") + ": " +
+                UiText.L("Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts."),
+                s => GameHud.Capturers(s).Any(), () => Hud.BeginCapture(), h => h.Mode == HudMode.Capture),
+            new(3, "build", T("translateCommandUpgrade", "Upgrade"), KeyActions.RepairerUpgrade,
+                T("translateCommandUpgradeDescription", "Einheit upgraden") + ": " +
+                UiText.L("Eigene Einheit oder Gebäude anklicken: Chassis, Schild und Waffen werden durch die besten erforschten ersetzt (Waffen zum halben Preis, Schild zum Aufpreis, Chassis kostenlos)."),
+                s => GameHud.Upgraders(s).Any(), () => Hud.BeginUpgrade(), h => h.Mode == HudMode.Upgrade),
+            new(4, "repair", UiText.L("Umfärben"), KeyActions.Repaint,
+                UiText.L("Eigene oder verbündete Einheit anklicken: Sie bekommt die gewählte Farbe."),
+                s => GameHud.Repainters(s).Any(), () => Hud.BeginRepaint(), h => h.Mode == HudMode.Repaint),
+            new(6, "autorepair", UiText.L("Auto-Übern."), KeyActions.AutoCapture,
+                T("translateCommandStateCaptureModeDescription", "Übernahmemodus ändern. Außer Gefecht gesetzte feindl. Einheiten und Gebäude können übernommen werden") + ". " +
+                UiText.L("Ein: Reparatureinheiten übernehmen gelähmte Feinde in Sichtweite von selbst, wenn nichts zu reparieren ist."),
+                s => GameHud.Capturers(s).Any(), () => Hud.ToggleAutoCapture(), h => GameHud.Capturers(h.Current).Any(r => r.AutoCapture)),
+            new(7, "rally", T("translateCommandSetColor", "Rasse best."), NoKey,
+                UiText.L("Einstellungen der Reparatureinheiten: welche Teile ein Upgrade ersetzt (Waffen, Chassis, Schild) und die Farbe zum Umfärben."),
+                s => GameHud.Upgraders(s).Any() || GameHud.Repainters(s).Any(), () => Hud.OpenRepairerOptions()),
+            // Buildings' weapons (GameHud.Refit.cs).
+            new(3, "attack", T("translateCommandChangeWeapon", "Waffenwechsel"), KeyActions.ChangeWeapon,
+                T("translateShortcutChangeWeapon", "Gebäudebewaffnung ändern") + ": " +
+                UiText.L("Öffnet das Zentrum für Gebäude-Upgrades: für jede Waffenposition eine erforschte Waffe wählen (ihr Preis, eine bessere derselben Reihe den halben; sie wird unter einer Kuppel gebaut, die Position ist so lange unbewaffnet) und den Schildgenerator (der Preisunterschied; wirkt sofort)."),
+                s => Hud.BuildingUpgradable(s).Any(), () => Hud.OpenBuildingDialog(), h => h.BuildingDialogOpen),
+            new(6, "build", T("translateCommandUpgradeAllWeapons", "Waffenupgrade"), KeyActions.UpgradeAllWeapons,
+                T("translateCommandUpgradeAllWeaponsDescription", "Waffen verbessern") + ": " +
+                UiText.L("Jede Waffe des Gebäudes wird durch die beste erforschte ihrer Reihe ersetzt, jeweils zum halben Preis."),
+                s => Hud.WeaponUpgradable(s).Any(), () => Hud.UpgradeAllWeapons()),
+            // Headquarters' automation and power (GameHud.Power.cs); the original has no keys for them.
+            new(1, "research", T("translateCommandHeadquatersAIResearches", "Forschung"), NoKey,
+                T("translateCommandHeadquatersAIResearchesDescription", "Automatische Forschung") + ": " +
+                UiText.L("Das Hauptquartier wählt die Forschung selbst, solange es Strom hat. Jedes Hauptquartier führt einen Auftrag, jeden Auftrag nur eines."),
+                s => Hud.OffersHeadquartersMode(s, Simulation.Units.HeadquartersMode.Research), () => Hud.SetHeadquartersMode(Simulation.Units.HeadquartersMode.Research)),
+            new(2, "build", T("translateCommandHeadquatersAIConstructions", "Konstruktion"), NoKey,
+                T("translateCommandHeadquatersAIConstructionsDescription", "Automatische Einheitenkonstruktion") + ": " +
+                UiText.L("Das Hauptquartier entwirft Einheiten aus den besten erforschten Teilen; sie erscheinen in den Bauleisten der Fabriken (Reiter „Auto“)."),
+                s => Hud.OffersHeadquartersMode(s, Simulation.Units.HeadquartersMode.Construction), () => Hud.SetHeadquartersMode(Simulation.Units.HeadquartersMode.Construction)),
+            new(4, "attack", T("translateCommandHeadquatersAICannonsAuto", "Autoupgrade"), NoKey,
+                T("translateCommandHeadquatersAICannonsAutoDescription", "Auto-Upgrade Gebäude/Waffen") + ": " +
+                UiText.L("Alle 10 Sekunden bekommen Gebäude mit einer besseren erforschten Waffe ihrer Reihe das Waffenupgrade (halber Preis), solange die Credits reichen."),
+                s => Hud.OffersHeadquartersMode(s, Simulation.Units.HeadquartersMode.CannonsAuto), () => Hud.SetHeadquartersMode(Simulation.Units.HeadquartersMode.CannonsAuto)),
+            new(5, "hold", T("translateCommandHeadquatersAIDefence", "Verteidigung"), NoKey,
+                T("translateCommandHeadquatersAIDefenceDescription", "Automatische Basisverteidigung durch Platoons") + ": " +
+                UiText.L("Untätige eigene Kampfeinheiten nahe der Basis greifen Feinde an, die in die Basis eindringen, und kehren danach zurück."),
+                s => Hud.OffersHeadquartersMode(s, Simulation.Units.HeadquartersMode.Defence), () => Hud.SetHeadquartersMode(Simulation.Units.HeadquartersMode.Defence)),
+            new(7, "stop", T("translateCommandHeadquatersAIStop", "Stop"), NoKey,
+                T("translateCommandHeadquatersAIStopDescription", "Beenden der automatischen Einstellungen"),
+                s => GameHud.Headquarters(s) is { HeadquartersMode: not Simulation.Units.HeadquartersMode.None }, () => Hud.SetHeadquartersMode(Simulation.Units.HeadquartersMode.None)),
+            new(7, "solar", T("translateCommandPowerOff", "*Strom aus").TrimStart('*', ' '), NoKey,
+                T("translateCommandPowerOffDescription", "Stromversorgung aus") + " / " + T("translateCommandPowerOnDescription", "Stromversorgung an") + ": " +
+                UiText.L("Ausgeschaltete Gebäude verlassen ihr Energienetz und arbeiten nicht; ihr Strom geht an andere Gebäude im Netz."),
+                s => GameHud.PowerSwitchable(s).Any(), () => Hud.TogglePower(), h => GameHud.PowerSwitchable(h.Current).Any(b => b.PowerOff)),
+            // Building commands (GameHud.Economy.cs) on the slots units use: buildings have no stop, attack or harvest. The
+            // original has no keys for them.
+            new(0, "destruct", T("translateCommandAutodestruction", "Zerstörung"), NoKey,
+                T("translateCommandAutodestructionDescription", "Selbstzerstörung") + ": " +
+                UiText.L("Das Gebäude zerstört sich nach 10 Sekunden; noch einmal klicken bricht ab. Eine Baustelle wird so aufgegeben, die Credits für den noch nicht gebauten Teil kommen zurück."),
+                s => GameHud.SelfDestructible(s).Any(), () => Hud.ToggleSelfDestruct(), h => GameHud.SelfDestructible(h.Current).Any(b => b.SelfDestructTicks > 0)),
+            new(1, "loop", T("translateCommandProductionContinuous", "Wiederholen"), NoKey,
+                T("translateCommandProductionContinuousDescription", "Produktionsschleife") + ": " +
+                UiText.L("Die Fabrik baut ihre Warteschlange immer wieder: Jede fertige Einheit wird hinten wieder eingereiht."),
+                s => s.Factories.Count > 0, () => Hud.ToggleProductionLoop(), h => h.Current.Factories.Count > 0 && h.Current.Factories.All(f => f.ProductionLoop)),
+            new(2, "solar", T("translateCommandAddSolarBattery", "Solarzelle"), NoKey,
+                T("translateCommandAddSolarBatteryDescription", "Solarzelle hinzufügen") + ": " +
+                UiText.L("Neben dem Kraftwerk oder einer seiner Solarzellen platzieren (höchstens 10). Nur angeschlossene Solarzellen liefern Strom."),
+                s => Hud.AddOnMaster(s, "SolarBattery") != null, () => Hud.BeginAddOn("SolarBattery"), h => h.Ghost.AddOnMaster != null && h.Mode == HudMode.Place),
+            new(2, "reactor", T("translateCommandAddGenerator", "Atomreaktor"), NoKey,
+                T("translateCommandAddGeneratorDescription", "Neuen Atomreaktor hinzufügen") + ": " +
+                UiText.L("Neben dem Kraftwerk oder einem seiner Reaktoren platzieren (höchstens 4); jeder Reaktor liefert zusätzlichen Strom."),
+                s => Hud.AddOnMaster(s, "Generator") != null, () => Hud.BeginAddOn("Generator"), h => h.Ghost.AddOnMaster != null && h.Mode == HudMode.Place),
+            // Teleporters (GameHud.Teleport.cs): the original's "Zielort" and "Ziel zeigen" (only with a destination).
+            new(4, "rally", T("translateCommandSetTeleportDestination", "Ziel festlegen"), NoKey,
+                T("translateCommandSetTeleportDestinationDescription", "Zielteleporter festlegen") + ": " +
+                UiText.L("Einen eigenen oder verbündeten Teleporter anklicken (auch: Rechtsklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel."),
+                s => GameHud.Teleporters(s).Any(), () => Hud.BeginTeleportDestination(), h => h.Mode == HudMode.Teleport),
+            new(5, "escort", T("translateCommandShowTeleportDestination", "Ziel zeigen"), NoKey,
+                T("translateCommandShowTeleportDestinationDescription", "Zielteleporter zeigen"),
+                s => Hud.ConnectedTeleporters(s).Any(), () => Hud.ShowTeleportDestination()),
+            // The mass-destruction line (GameHud.SuperWeapons.cs): add-ons, the shot, the weather control's orders.
+            new(2, "silo", T("translateCommandAddSilos", "Silo hinzu"), NoKey,
+                T("translateCommandAddSilosDescription", "Silo hinzufügen") + ": " +
+                UiText.L("Neben dem Raketenkontrollzentrum oder einem seiner Silos platzieren (höchstens 4). Ein Versorgungstransporter bringt jedem Silo seine Rakete (5.000 CR, Forschung „ballistische Atomrakete“)."),
+                s => Hud.AddOnMaster(s, "Silos") != null, () => Hud.BeginAddOn("Silos"), h => h.Ghost.AddOnMaster != null && h.Mode == HudMode.Place),
+            new(2, "plasma", T("translateCommandAddPlasmaCannon", "Kanone hinzu"), NoKey,
+                T("translateCommandAddPlasmaCannonDescription", "Plasmakanone hinzufügen") + ": " +
+                UiText.L("Neben dem Plasmakontrollzentrum oder einer seiner Kanonen platzieren (höchstens 4). Jede Kanone lädt sich nach dem Bau und nach jedem Schuss 200 Sekunden lang auf."),
+                s => Hud.AddOnMaster(s, "PlasmaCannon") != null, () => Hud.BeginAddOn("PlasmaCannon"), h => h.Ghost.AddOnMaster != null && h.Mode == HudMode.Place),
+            new(1, "attack", T("translateCommandAttack", "Angreifen"), NoKey,
+                T("translateCommandAttackDescription", "Objekt oder Punkt angreifen") + ": " +
+                UiText.L("Zielpunkt anklicken, überall auf der Karte. Das Kontrollzentrum gibt den Schuss an seinen nächsten Anbau weiter (Silo oder Kanone), der feuert, sobald er bereit ist. Trifft alle Einheiten im Umkreis, auch eigene."),
+                s => Hud.SuperShooters(s).Any(), () => Hud.BeginSuperFire(), h => h.Mode == HudMode.SuperFire),
+            new(1, "rain", T("translateCommandRain", "Regen"), NoKey,
+                T("translateCommandRainDescription", "Regen") + ": " +
+                UiText.L("Ab halber Ladung. Regenwolken über dem Ziel (Umkreis 30 Felder, 2 Minuten): Solarzellen darunter liefern bis zu 60 % weniger Strom."),
+                s => Hud.OffersWeather(s, Simulation.WeatherOrder.Rain), () => Hud.BeginWeather(Simulation.WeatherOrder.Rain), h => h.Mode == HudMode.Weather),
+            new(1, "snow", T("translateCommandSnow", "Schnee"), NoKey,
+                T("translateCommandSnowDescription", "Schnee") + ": " +
+                UiText.L("Ab halber Ladung. Schneewolken über dem Ziel (Umkreis 30 Felder, 2 Minuten): Einheiten im dichten Schnee sehen eine Sichtstufe weniger, Solarzellen liefern weniger Strom."),
+                s => Hud.OffersWeather(s, Simulation.WeatherOrder.Snow), () => Hud.BeginWeather(Simulation.WeatherOrder.Snow), h => h.Mode == HudMode.Weather),
+            new(2, "storm", T("translateCommandRainStorm", "Gewitter"), NoKey,
+                T("translateCommandRainStormDescription", "Gewitter auslösen") + ": " +
+                UiText.L("Volle Ladung. Ein Gewitter über dem Ziel (Umkreis 30 Felder, anderthalb Minuten): Blitze schlagen auf Anhöhen ein und treffen, was dort steht (meist 800 Schaden), auch eigene Einheiten."),
+                s => Hud.OffersWeather(s, Simulation.WeatherOrder.RainStorm), () => Hud.BeginWeather(Simulation.WeatherOrder.RainStorm), h => h.Mode == HudMode.Weather),
+            new(2, "meteor", T("translateCommandMeteorRain", "Meteoriten"), NoKey,
+                T("translateCommandMeteorRainDescription", "Meteoritenschauer starten") + ": " +
+                UiText.L("Volle Ladung. Ein Meteoritenschauer über dem Ziel (Umkreis 30 Felder, anderthalb Minuten): jeder Meteorit trifft alles im Umkreis von 2 bis 4 Feldern (meist 800 Schaden), auch eigene Einheiten."),
+                s => Hud.OffersWeather(s, Simulation.WeatherOrder.MeteorRain), () => Hud.BeginWeather(Simulation.WeatherOrder.MeteorRain), h => h.Mode == HudMode.Weather),
+            new(4, "wind", T("translateCommandWind", "Wind"), NoKey,
+                T("translateCommandWindDescription", "Wind") + ": " +
+                UiText.L("Ab halber Ladung. Wind in Richtung des angeklickten Punkts (anderthalb Minuten): er treibt die Wolken vor sich her."),
+                s => Hud.OffersWeather(s, Simulation.WeatherOrder.Wind), () => Hud.BeginWeather(Simulation.WeatherOrder.Wind), h => h.Mode == HudMode.Weather),
+            new(5, "clearsky", T("translateCommandClearSky", "Klarer Himmel"), NoKey,
+                T("translateCommandClearSkyDescription", "Klarer Himmel") + ": " +
+                UiText.L("Volle Ladung. Löst die Regen- oder Schneewolke am angeklickten Ort auf (auch ein Gewitter)."),
+                s => Hud.OffersWeather(s, Simulation.WeatherOrder.ClearSky), () => Hud.BeginWeather(Simulation.WeatherOrder.ClearSky), h => h.Mode == HudMode.Weather),
+            // Minelayers (GameHud.Mines.cs), ahead of the combat orders on the same slots.
+            new(3, "mine", T("translateCommandAddPoint", "Mine legen"), KeyActions.LayMine,
+                T("translateCommandAddPointDescription", "Mine legen") + ": " +
+                UiText.L("Felder anklicken: die Minenleger fahren hin und legen je eine Mine (Shift: weitere Felder)."),
+                s => s.Minelayers.Count > 0, () => Hud.BeginMines(Simulation.Units.MinePattern.Point),
+                h => h.Mode == HudMode.Mines && h.MinePattern == Simulation.Units.MinePattern.Point),
+            new(4, "minefield", UiText.L("Minenfeld"), KeyActions.MineField,
+                T("translateCommandMineClose", "Minenlegen 100%") + " / " + T("translateCommandMineMedium", "Minenlegen 50%") + " / " +
+                T("translateCommandMineFar", "Minenlegen 25%") + ": " +
+                UiText.L("Rechteck aufziehen. Nochmal drücken wechselt zwischen jedem Feld, jedem zweiten (Schachbrett) und etwa jedem dritten Feld (zufällig)."),
+                s => s.Minelayers.Count > 0, () => Hud.BeginMineField(),
+                h => h.Mode == HudMode.Mines && h.MinePattern is Simulation.Units.MinePattern.Close or Simulation.Units.MinePattern.Medium or Simulation.Units.MinePattern.Far),
+            new(6, "mineline", T("translateCommandMineLine", "Minenlinie"), KeyActions.MineLine,
+                T("translateCommandMineLineDescription", "Minenlegen in jedem Feld der ausgewählten Gegend") + ": " +
+                UiText.L("Anfang und Ende anklicken (oder ziehen): eine Mine auf jedem Feld der Linie."),
+                s => s.Minelayers.Count > 0, () => Hud.BeginMines(Simulation.Units.MinePattern.Line),
+                h => h.Mode == HudMode.Mines && h.MinePattern == Simulation.Units.MinePattern.Line),
+            // The combat unit scripts' orders (GameHud.Orders.cs) on the slots builders and factories use.
+            new(3, "patrol", T("translateCommandPatrol", "Patrouille"), KeyActions.Patrol,
+                T("translateCommandPatrolDescription", "Zwischen zwei Punkten patrouillieren") + ": " +
+                UiText.L("Zielpunkt anklicken. Die Einheiten fahren zwischen ihrem Standort und dem Ziel hin und her und bekämpfen, was sie treffen."),
+                s => GameHud.GroundArmed(s).Any(), () => Hud.BeginPatrol(), h => h.Mode == HudMode.Patrol),
+            new(4, "escort", T("translateCommandEscort", "Eskorte"), KeyActions.Escort,
+                T("translateCommandEscortDescription", "Einheit begleiten") + ": " +
+                UiText.L("Eigene Einheit anklicken. Die Einheiten bleiben neben ihr (höchstens 2 Felder) und bekämpfen, was sie unterwegs treffen."),
+                s => GameHud.GroundArmed(s).Any(), () => Hud.BeginEscort(), h => h.Mode == HudMode.Escort),
+            new(6, "hold", T("translateCommandHoldPosition", "Feste Position"), KeyActions.HoldPosition,
+                T("translateCommandHoldPositionDescription", "Position halten") + ": " +
+                UiText.L("Anhalten und stehen bleiben: Feinde in Reichweite werden beschossen, aber nicht verfolgt."),
+                s => s.Armed.Any(Simulation.SimWorld.HasCombatScript), () => Hud.HoldPosition(), h => h.HoldingPosition(h.Current)),
+            new(7, "retreat", T("translateCommandRetreat", "Rückzug"), KeyActions.Retreat,
+                T("translateCommandRetreatDescription", "Sofort zurück") + ": " +
+                UiText.L("Skript „Profi“: vom nächsten Feind in Sicht wegfahren, bis keiner mehr zu sehen ist."),
+                s => Hud.RetreatUnits(s).Any(), () => Hud.Retreat()),
             new(8, "cancel", T("translateDialogButtonCancel", "Abbrechen"), null, UiText.L("Aktuellen Modus abbrechen / Menü schließen."),
                 _ => Hud.Mode != HudMode.None || Hud.BuildMenuRequested, () =>
                 {
@@ -103,7 +255,12 @@ public partial class HudCommandCard : PanelContainer
         }
 
         BuildPlatoonBlock(box);
+        // The combat units' state buttons and the order list (HudStanceStrip).
+        _stances = new HudStanceStrip { Hud = Hud };
+        box.AddChild(_stances);
     }
+
+    private HudStanceStrip _stances = null!;
 
     /// <summary>Puts a command on its slot's tile (glyph, caption, current key, tooltip).</summary>
     private void Show(int slot, CommandDef? def)
@@ -115,7 +272,7 @@ public partial class HudCommandCard : PanelContainer
         tile.Glyph = def.Glyph;
         tile.Caption = def.Caption;
         // Current binding (the HUD is rebuilt when bindings change); unbound commands show no letter.
-        var label = def.Hotkey == null ? HudStyle.KeyLabel(Key.Escape) : InputBindings.Label(def.Hotkey);
+        var label = def.Hotkey == null ? HudStyle.KeyLabel(Key.Escape) : def.Hotkey == NoKey ? "" : InputBindings.Label(def.Hotkey);
         tile.Hotkey = label;
         tile.TooltipFactory = () => HudTooltip.Build(def.Caption, def.Description, [], label.Length > 0 ? UiText.F("Taste: {0}", label) : UiText.L("Keine Taste belegt"));
     }
@@ -125,6 +282,7 @@ public partial class HudCommandCard : PanelContainer
         Visible = selection.Units.Count > 0;
         if (!Visible)
             return;
+        _stances.Refresh(selection);
         for (var slot = 0; slot < _slots.Length; slot++)
         {
             var defs = _bySlot[slot];

@@ -11,7 +11,9 @@ namespace Earth2150.Debug;
 /// DEBUG ONLY: time-to-kill measurements (<c>--ttk</c>). One attacker shoots a target that does not fire back (a bare
 /// chassis or a building) on open ground; the line gives the simulation's time from the first shot to the kill and the
 /// time the original's hit rules give for the same weapon and target (<see cref="FormulaTtk"/>). Duels (<c>DUEL1</c>)
-/// put two armed units against each other. Lines start with TTK, ION and DUEL1 for grepping.
+/// put two armed units against each other. With experience (SimWorld.Experience), VET lines give the time to kill at
+/// the attacker's levels 0, 2, 4 and 8 and DUELVET lines the duels with the first unit at a higher level. Lines start
+/// with TTK, ION, DUEL1, VET and DUELVET for grepping.
 /// </summary>
 public partial class BalanceHarness
 {
@@ -82,6 +84,25 @@ public partial class BalanceHarness
             var (winner, ticks, hpLeft) = SimDuel(da, db);
             GD.Print($"DUEL1 {da,-20} vs {db,-20}: {(winner ?? "none"),-20} wins after {ticks / 20.0,5:0.0} s with {hpLeft}% hp");
         }
+
+        // Experience (SimWorld.Experience): the same attackers at levels 0, 2 (a banner's two levels), 4 and 8.
+        foreach (var (attacker, target, shieldLevel) in TtkCases.Where((_, i) => i % 4 == 0))
+        {
+            var a = RulesAdapter.ForBlueprint(attacker);
+            var t = RulesAdapter.ForBlueprint(target);
+            var shield = shieldLevel < 0 ? null : t.ShieldOptions.FirstOrDefault(s => s.Level == shieldLevel);
+            var times = new[] { 0, 2, 4, 8 }.Select(level => $"L{level} {Seconds(SimTtk(attacker, a, target, t, shield, level).Ticks),7}");
+            GD.Print($"VET {attacker,-20} -> {target,-8} | {string.Join(" | ", times)}");
+        }
+
+        foreach (var (da, db) in DuelCases.Take(4))
+        {
+            foreach (var level in new[] { 1, 2, 4 })
+            {
+                var (winner, ticks, hpLeft) = SimDuel(da, db, level);
+                GD.Print($"DUELVET {da,-20} (level {level}) vs {db,-20}: {(winner ?? "none"),-20} wins after {ticks / 20.0,5:0.0} s with {hpLeft}% hp");
+            }
+        }
     }
 
     private static string Seconds(int ticks) => ticks >= TtkMaxTicks ? "never" : $"{ticks / 20.0:0.0} s";
@@ -94,11 +115,12 @@ public partial class BalanceHarness
     }
 
     /// <summary>Ticks from the first shot to the target's death (TtkMaxTicks: not killed) and the number of shots.</summary>
-    private (int Ticks, int Shots) SimTtk(string attacker, UnitStats a, string target, UnitStats t, ShieldStats? shield)
+    private (int Ticks, int Shots) SimTtk(string attacker, UnitStats a, string target, UnitStats t, ShieldStats? shield, int attackerLevel = 0)
     {
-        var world = new SimWorld(new NavGrid(64, 32), 77) { Combat = _tuning };
+        var world = new SimWorld(new NavGrid(64, 32), 77) { Combat = _tuning, ExperienceTable = RulesAdapter.ExperienceTable() };
         var range = (int)a.MaxRange.ToFloat();
         var shooter = world.SpawnUnit(attacker, 0, FixVec2.CellCenter(10, 16), 0, a);
+        world.SetExperienceLevel(shooter, attackerLevel);
         var victim = SpawnTarget(world, target, t, 10 + System.Math.Max(range - 1, 2), 16);
         world.FitShield(victim, shield);
         world.Issue(new AttackCommand(0, [shooter.Id], victim.Id));
@@ -146,20 +168,21 @@ public partial class BalanceHarness
         return world.Tick - start;
     }
 
-    private (string? Winner, int Ticks, int HpLeft) SimDuel(string da, string db)
+    private (string? Winner, int Ticks, int HpLeft) SimDuel(string da, string db, int levelA = 0)
     {
         var sa = RulesAdapter.ForBlueprint(da);
         var sb = RulesAdapter.ForBlueprint(db);
-        var world = new SimWorld(new NavGrid(64, 32), 79) { Combat = _tuning };
+        var world = new SimWorld(new NavGrid(64, 32), 79) { Combat = _tuning, ExperienceTable = RulesAdapter.ExperienceTable() };
         var gap = (int)System.Math.Min(sa.MaxRange.ToFloat(), sb.MaxRange.ToFloat()) - 1;
         var a = world.SpawnUnit(da, 0, FixVec2.CellCenter(10, 16), 0, sa);
         var b = world.SpawnUnit(db, 1, FixVec2.CellCenter(10 + gap, 16), 32768, sb);
+        world.SetExperienceLevel(a, levelA); // experience (SimWorld.Experience); 0 = as produced
         world.Issue(new AttackCommand(0, [a.Id], b.Id));
         world.Issue(new AttackCommand(1, [b.Id], a.Id));
         while (world.Tick < TtkMaxTicks && a.IsAlive && b.IsAlive)
             world.Step();
         var winner = a.IsAlive && !b.IsAlive ? a : b.IsAlive && !a.IsAlive ? b : null;
-        return (winner?.TypeId, world.Tick, winner == null ? 0 : 100 * winner.Hp / winner.Stats.MaxHp);
+        return (winner?.TypeId, world.Tick, winner == null ? 0 : 100 * winner.Hp / winner.MaxHp);
     }
 
     /// <summary>

@@ -1,90 +1,66 @@
 using Earth2150.Simulation;
+using Earth2150.Simulation.Economy;
 
 namespace Earth2150.Mission.Campaigns;
 
 /// <summary>
-/// End-of-mission statistics of one player (the original's statistics screen: units built, lost and destroyed,
-/// buildings, research, credits). Call <see cref="Observe"/> once per simulation tick, after <c>world.Step()</c>.
-/// Deterministic and engine-agnostic.
+/// End-of-mission statistics of one player: what the simulation counted (<see cref="SimWorld.StatisticsOf"/>, the
+/// original's statistics counters) since the statistics were created, so a world that ran before (a base world opened as
+/// a mission) only shows this mission. <see cref="Observe"/> (once per tick, after <c>world.Step()</c>) only collects the
+/// names of the topics researched for the debriefing; the numbers need no observing. Deterministic and engine-agnostic.
 /// </summary>
 public sealed class MissionStatistics
 {
-    private readonly Dictionary<int, (bool Structure, int Owner)> _known = new();
+    private readonly PlayerStatistics _start;
     private readonly List<string> _research = [];
 
     public MissionStatistics(SimWorld world, int player)
     {
         World = world;
         Player = player;
-        Refresh();
+        _start = world.StatisticsOf(player).Clone();
     }
 
     public SimWorld World { get; }
     public int Player { get; }
 
-    public int UnitsBuilt { get; private set; }
-    public int BuildingsBuilt { get; private set; }
-    public int UnitsLost { get; private set; }
-    public int BuildingsLost { get; private set; }
-    public int EnemyUnitsDestroyed { get; private set; }
-    public int EnemyBuildingsDestroyed { get; private set; }
-    /// <summary>Credits from refining (the remake's "money sent to base").</summary>
-    public long CreditsEarned { get; private set; }
-    /// <summary>Topics completed during the mission (ids as the world's research catalogue names them).</summary>
+    /// <summary>The player's whole statistics now (every tab of the statistics window; the world's, not only this mission's).</summary>
+    public PlayerStatistics Counters => World.StatisticsOf(Player);
+
+    public int UnitsBuilt => Counters.UnitsBuilt - _start.UnitsBuilt;
+    public int BuildingsBuilt => Counters.BuildingsBuilt - _start.BuildingsBuilt;
+    public int UnitsLost => Counters.UnitsLost - _start.UnitsLost;
+    public int BuildingsLost => Counters.BuildingsLost - _start.BuildingsLost;
+
+    /// <summary>Units of other players the player destroyed (as the original's score counts them: any other player).</summary>
+    public int EnemyUnitsDestroyed => Others(Counters.UnitsDestroyedTotal, Counters.UnitsDestroyedOf(Player)) -
+                                      Others(_start.UnitsDestroyedTotal, _start.UnitsDestroyedOf(Player));
+
+    /// <summary>Buildings of other players the player destroyed.</summary>
+    public int EnemyBuildingsDestroyed => Others(Counters.BuildingsDestroyedTotal, Counters.BuildingsDestroyedOf(Player)) -
+                                          Others(_start.BuildingsDestroyedTotal, _start.BuildingsDestroyedOf(Player));
+
+    /// <summary>Research topics completed during the mission.</summary>
+    public int Researches => Counters.Researches - _start.Researches;
+
+    /// <summary>Credits refined and sent to base (the statistics window's "Rohstoffe").</summary>
+    public long CreditsEarned => Counters.HarvestedMoney - _start.HarvestedMoney;
+
+    /// <summary>The original's score (<see cref="PlayerStatistics.Score"/>) gained during the mission.</summary>
+    public int Score => Counters.Score - _start.Score;
+
+    /// <summary>Names of the topics completed during the mission (collected by <see cref="Observe"/>).</summary>
     public IReadOnlyList<string> Research => _research;
 
-    /// <summary>Counts the events of the step that just ran.</summary>
+    /// <summary>Collects the names of the topics researched in the step that just ran.</summary>
     public void Observe()
     {
         foreach (var e in World.Events)
         {
-            switch (e)
-            {
-                case UnitProduced p when World.Find(p.UnitId) is { } unit && unit.Owner == Player:
-                    if (unit.IsStructure)
-                        BuildingsBuilt++;
-                    else
-                        UnitsBuilt++;
-                    break;
-                case ConstructionCompleted c when World.Find(c.StructureId) is { Owner: var owner } && owner == Player:
-                    BuildingsBuilt++;
-                    break;
-                case UnitDestroyed d:
-                {
-                    var structure = _known.TryGetValue(d.UnitId, out var k) ? k.Structure : false;
-                    if (d.Owner == Player)
-                    {
-                        if (structure)
-                            BuildingsLost++;
-                        else
-                            UnitsLost++;
-                    }
-                    else if (d.Owner >= 0 && World.AreHostile(Player, d.Owner))
-                    {
-                        if (structure)
-                            EnemyBuildingsDestroyed++;
-                        else
-                            EnemyUnitsDestroyed++;
-                    }
-
-                    break;
-                }
-                case ResearchCompleted r when r.Player == Player:
-                    _research.Add(World.ResearchCatalog.TryGetValue(r.ResearchId, out var def) ? def.Name : r.ResearchId.ToString());
-                    break;
-                case CreditsEarned c when c.Owner == Player:
-                    CreditsEarned += c.Amount;
-                    break;
-            }
+            if (e is ResearchCompleted r && r.Player == Player)
+                _research.Add(World.ResearchCatalog.TryGetValue(r.ResearchId, out var def) ? def.Name : r.ResearchId.ToString());
         }
-
-        Refresh();
     }
 
-    private void Refresh()
-    {
-        _known.Clear();
-        foreach (var u in World.Units)
-            _known[u.Id] = (u.IsStructure, u.Owner);
-    }
+    private static int Others(int total, int own) => total - own;
 }

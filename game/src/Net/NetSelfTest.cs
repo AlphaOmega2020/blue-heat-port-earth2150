@@ -2,6 +2,7 @@ using Earth2150.Formats.Par;
 using Earth2150.Menu;
 using Earth2150.Persistence;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Net;
 using Earth2150.Simulation.Replay;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
@@ -16,7 +17,10 @@ namespace Earth2150.Net;
 /// takes the first computer slot, the host starts. Both then play <c>--net-minutes</c> of game time (default 3) at
 /// <c>--net-speed</c> (default 8×) while a scripted player on each side gives random orders between ticks (moves,
 /// attack-moves, production, research, harvesting; the random seed differs per process, so only the network can keep
-/// the peers equal). Hashes are exchanged every second; at the end both report the final hash of the end tick.
+/// the peers equal). Diplomacy goes along (Simulation SimWorld.Diplomacy): from tick 400 the host offers the guest an
+/// alliance and a computer player one (which rejects it), the guest accepts, then each gives the other credits and a unit
+/// and sends a chat line to its allies; at three quarters of the game the host turns neutral (the alliance ends for
+/// both). Hashes are exchanged every second; at the end both report the final hash of the end tick.
 /// Prints <c>NET SELFTEST PASS|FAIL role: ...</c> with both hashes, then saves the game (<c>--save-dir</c>) as
 /// <c>net-selftest-ROLE</c> so <c>--load=FILE</c> can check that the recording replays alone, and quits (exit code 1 on
 /// failure). Other options: <c>--net-addr=127.0.0.1</c>, <c>--net-timeout=SECONDS</c> (default: game time / speed + 120).
@@ -47,6 +51,8 @@ public static class NetSelfTest
         public int Players = 2;
         /// <summary>--net-desync-at=TICK: this peer changes its world behind the lockstep's back (detection test).</summary>
         public int DesyncAt = -1;
+        /// <summary>How far the diplomacy script got: 1 offered / accepted, 2 gifts and the allies' chat line, 3 neutral.</summary>
+        public int Diplomacy;
     }
 
     private static State? _state;
@@ -178,6 +184,7 @@ public static class NetSelfTest
 
         if (world.Tick < state.EndTick)
         {
+            ScriptedDiplomacy(game);
             ScriptedInput(game);
             return;
         }
@@ -192,6 +199,13 @@ public static class NetSelfTest
         }
 
         var hash = world.StateHash();
+        // A game long enough for the diplomacy script must have run it through the gifts.
+        if (state.EndTick >= 1600 && state.Diplomacy < 2 && game.Lockstep.Players.Count(p => !game.Lockstep.HasLeft(p)) >= 2)
+        {
+            Finish(game, $"diplomacy stopped at step {state.Diplomacy} (final hash {CommandLog.Hex(hash)})", failed: true);
+            return;
+        }
+
         Finish(game, $"tick {world.Tick}, final hash {CommandLog.Hex(hash)} on every peer still playing", failed: false);
     }
 
@@ -206,7 +220,8 @@ public static class NetSelfTest
         Line($"{state.Role}: world tick {world.Tick}, hash {CommandLog.Hex(world.StateHash())}; {game.Hashes.Matched} hash checks matched (last tick {game.Hashes.LastCompared}); " +
              $"orders given {state.Orders}, commands sent {game.CommandsSent}, human commands executed {game.Lockstep.Executed}; batches sent {game.BatchesSent}, received {game.BatchesReceived}; " +
              $"stalls {game.Stalls} ({game.StalledSeconds:0.00} s), catching up {game.CatchUpSeconds:0.00} s, delay {game.Delay} turns, ping {game.Session.RoundTripMs()} ms; " +
-             $"packets {game.Session.PacketsSent} out / {game.Session.PacketsReceived} in; {state.Clock.Elapsed.TotalSeconds:0.0} s real time" +
+             $"packets {game.Session.PacketsSent} out / {game.Session.PacketsReceived} in; {state.Clock.Elapsed.TotalSeconds:0.0} s real time; " +
+             DiplomacySummary(game) +
              string.Concat(game.Lockstep.Players.Where(game.Lockstep.HasLeft).Select(p => $"; player {p} left from turn {game.Lockstep.LeftFrom(p)} (tick {game.Lockstep.LeftFrom(p) * game.Lockstep.TurnTicks})")));
         if (GameSession.Current is { } session)
         {
@@ -216,6 +231,73 @@ public static class NetSelfTest
 
         GD.Print($"NET SELFTEST {(failed ? "FAIL" : "PASS")} {state.Role}: {result}");
         state.QuitAt = state.Clock.Elapsed.TotalSeconds + 1.5; // keep polling a moment: the last hash reaches the other peer
+    }
+
+    /// <summary>
+    /// The diplomacy script (between ticks, so its orders go through the lockstep like any other): the host offers the guest
+    /// an alliance and a computer opponent one, the guest accepts; once allied each sends the other 750 credits and a
+    /// vehicle (a combat unit if it has one) and a chat line to its allies; at three quarters of the game the host turns neutral.
+    /// </summary>
+    private static void ScriptedDiplomacy(NetGame game)
+    {
+        var state = _state!;
+        var world = game.World;
+        var me = game.LocalPlayer;
+        var other = game.Lockstep.Players.Where(p => p != me && !game.Lockstep.HasLeft(p)).DefaultIfEmpty(-1).Min();
+        if (other < 0 || world.Tick < 400 || world.Tick >= state.EndTick - 2 * SimWorld.TicksPerSecond)
+            return;
+        switch (state.Diplomacy)
+        {
+            case 0 when state.Role == "host":
+            {
+                world.Issue(new RequestAllianceCommand(me, other));
+                var computer = world.Units.Where(u => u.IsAlive && u.Owner >= 0 && u.Owner != me && world.IsComputerPlayer(u.Owner) && !world.AreAllied(me, u.Owner))
+                    .Select(u => u.Owner).DefaultIfEmpty(-1).Min();
+                if (computer >= 0)
+                    world.Issue(new RequestAllianceCommand(me, computer));
+                state.Diplomacy = 1;
+                Line($"{state.Role}: tick {world.Tick} offered player {other} an alliance (and computer player {computer})");
+                break;
+            }
+
+            case 0 when state.Role == "join" && world.HasAllianceRequest(other, me):
+                world.Issue(new AnswerAllianceCommand(me, other, Accept: true));
+                state.Diplomacy = 1;
+                Line($"{state.Role}: tick {world.Tick} accepted player {other}'s offer");
+                break;
+            case 1 when world.AreAllied(me, other):
+            {
+                world.Issue(new GiveMoneyCommand(me, other, 750));
+                var unit = world.Units.Where(u => u.Owner == me && world.IsGiftable(u)).OrderBy(u => u.Stats.Harvest == null && !u.Stats.CanBuild ? 0 : 1).ThenBy(u => u.Id).FirstOrDefault();
+                if (unit != null)
+                    world.Issue(new GiveUnitsCommand(me, other, [unit.Id]));
+                var allies = game.ChatTargets().FindIndex(target => target.Mask != ChatMessage.Everyone && target.Mask != 0 && (target.Mask & (1 << other)) != 0);
+                if (allies > 0)
+                    game.Say($"{state.Role}: to my allies at tick {world.Tick}", allies);
+                state.Diplomacy = 2;
+                Line($"{state.Role}: tick {world.Tick} allied with player {other}: gave 750 credits and unit {unit?.Id}, chat target {allies}");
+                break;
+            }
+
+            case 2 when state.Role == "host" && world.Tick >= state.EndTick * 3 / 4:
+                world.Issue(new DeclareRelationCommand(me, other, Simulation.Scripting.Relation.Neutral));
+                state.Diplomacy = 3;
+                Line($"{state.Role}: tick {world.Tick} turned neutral towards player {other}");
+                break;
+        }
+    }
+
+    private static string DiplomacySummary(NetGame game)
+    {
+        var world = game.World;
+        var me = game.LocalPlayer;
+        var other = game.Lockstep.Players.Where(p => p != me).DefaultIfEmpty(-1).Min();
+        if (other < 0)
+            return "no diplomacy";
+        var stats = world.StatisticsOf(me);
+        return $"diplomacy step {_state!.Diplomacy}: P{me}→P{other} {world.StatusTowards(me, other)}, P{other}→P{me} {world.StatusTowards(other, me)}, " +
+               $"{world.DiplomacyActions} actions, credits given {stats.MoneyGiven} received {stats.MoneyReceived}, units given {stats.UnitsGivenAway} " +
+               $"received {stats.UnitsReceivedAsGift}, chat lines shown {game.ChatLinesShown}";
     }
 
     /// <summary>A random order between ticks every 2-5 s of game time, as GameSession's replay self-test.</summary>

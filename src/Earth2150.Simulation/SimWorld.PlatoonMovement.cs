@@ -5,7 +5,7 @@ using Earth2150.Simulation.Units;
 namespace Earth2150.Simulation;
 
 /// <summary>
-/// Platoons on the move (issue #10, stage 2). An order to a whole platoon is not a set of loose unit orders: one path is
+/// Platoons on the move (issue #10). An order to a whole platoon is not a set of loose unit orders: one path is
 /// searched for the group and handed out in chunks. The first member that is under the platoon's control sets the pace;
 /// whenever it reaches the end of a chunk the next one is searched from there, and the members follow the same steps from
 /// their own cells (or find their own way to their places when they have fallen behind or the steps do not suit them).

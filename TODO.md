@@ -1,9 +1,9 @@
 # To do
 
-Open work on Blue Heat Port, in this order: features, performance, multiplayer. Each point is a GitHub issue; tick it off and discuss it there. What already works, and the goal of parity with the original: [FEATURES.md](FEATURES.md). Code rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+Open work on Blue Heat Port, in this order: features, performance, multiplayer, then mod ideas. Each point is a GitHub issue; tick it off and discuss it there. What already works, and the goal of parity with the original: [FEATURES.md](FEATURES.md). Code rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 Architecture, status and every finished feature with its evidence are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Labels: `features`, `performance` and `multiplayer` sort the issues by area; `bug` marks known bugs, `from-original` something the original had that the port still lacks.
+Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by area; `bug` marks known bugs, `from-original` something the original had that the port still lacks.
 
 ## Features
 
@@ -19,12 +19,11 @@ Labels: `features`, `performance` and `multiplayer` sort the issues by area; `bu
 - [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) Finish: Original / Blue Heat Port play-style switch, original key layout, Shift queue
 - [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Finish: aircraft landing and rearming, harvest and supply routes
 - [#7](https://github.com/N2Devil/blue-heat-port-earth2150/issues/7) Finish: mods and custom maps, cutscene archive
-- [#8](https://github.com/N2Devil/blue-heat-port-earth2150/issues/8) Translate the buildings package texts
 
 ### From the original, still missing
 
 - [#9](https://github.com/N2Devil/blue-heat-port-earth2150/issues/9) Fog of war as the original's "fog box"
-- [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons and formations
+- Ship platoons for the computer players (the navy is still ordered ship by ship; issue to open)
 - [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor
 - [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area
 - [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level
@@ -36,6 +35,8 @@ Labels: `features`, `performance` and `multiplayer` sort the issues by area; `bu
 - [#16](https://github.com/N2Devil/blue-heat-port-earth2150/issues/16) Buildings handed over by mission scripts lose shield and energy state
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
+- [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34) Buildings on slopes float or sink into the terrain
+- Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later
 
@@ -44,7 +45,7 @@ Labels: `features`, `performance` and `multiplayer` sort the issues by area; `bu
 
 ## Performance
 
-- [#21](https://github.com/N2Devil/blue-heat-port-earth2150/issues/21) FPS optimization: map generation beyond the edge and the increased zoom range
+- [#21](https://github.com/N2Devil/blue-heat-port-earth2150/issues/21) FPS optimization: map generation beyond the edge, the increased camera distance and maybe the cloud generation
 - [#22](https://github.com/N2Devil/blue-heat-port-earth2150/issues/22) Batch unit lights at night and in storms
 - [#23](https://github.com/N2Devil/blue-heat-port-earth2150/issues/23) Reuse effect and projectile objects (pooling)
 - [#24](https://github.com/N2Devil/blue-heat-port-earth2150/issues/24) Remove one-time hitches
@@ -58,3 +59,9 @@ Labels: `features`, `performance` and `multiplayer` sort the issues by area; `bu
 - [#28](https://github.com/N2Devil/blue-heat-port-earth2150/issues/28) Shared pause and game speed in network games
 - [#29](https://github.com/N2Devil/blue-heat-port-earth2150/issues/29) Continue a saved multiplayer game
 - [#30](https://github.com/N2Devil/blue-heat-port-earth2150/issues/30) Player profiles
+
+## Mods
+
+Mod ideas from players, with what the port needs to support them.
+
+- [#33](https://github.com/N2Devil/blue-heat-port-earth2150/issues/33) Mod idea: 1v1 hotkey battle (UCS vs ED, squads spawned by key). Planned as the last item for 1.0, as a mod or a built-in option.

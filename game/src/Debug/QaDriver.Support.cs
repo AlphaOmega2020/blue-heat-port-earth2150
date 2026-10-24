@@ -131,7 +131,7 @@ public partial class QaDriver
         Check("F4 asks for ammunition", _orders.OfType<RequestSupplyCommand>().Any(c => c.UnitIds.Contains(empty.Id)), OrderNames());
         _orders.Clear();
         _selection.Select([transporter.Id]);
-        Key(InputBindings.PrimaryKey(KeyActions.Halt)); // keep the transporter out of the next check
+        Key(InputBindings.PrimaryKey(KeyActions.HoldPosition)); // keep the transporter out of the next check
         await Frames(3);
         _world.Issue(new MoveCommand(_player, [transporter.Id], fx + 12, fy + 12));
         _world.ScriptSetAmmo(empty.Id, 0);

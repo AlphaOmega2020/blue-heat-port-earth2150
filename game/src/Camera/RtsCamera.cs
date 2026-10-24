@@ -33,6 +33,12 @@ public partial class RtsCamera : Node3D
     [Export] public float OrbitSensitivity = 0.25f;
     [Export] public bool EdgeScrolling = true;
     [Export] public float EdgeMarginPixels = 6f;
+    /// <summary>
+    /// Keeps the mouse inside the game window while it has focus (Input.MouseMode Confined), as RTS games do, so the
+    /// screen edges scroll even in a window, on a second monitor's side or inside the editor. Option "Mauszeiger im
+    /// Fenster halten" (GameSettings.ConfineMouse); never in capture or QA runs.
+    /// </summary>
+    [Export] public bool ConfineMouse = true;
     [Export] public float Smoothing = 14f;
     [Export] public float FieldOfView = 50f;
 
@@ -101,6 +107,7 @@ public partial class RtsCamera : Node3D
     /// <summary>Jumps to a view taken with <see cref="SaveView"/> (the focus is clamped to the current <see cref="Bounds"/>).</summary>
     public void RestoreView((Vector3 Focus, float Distance, float Yaw, float Tilt) view)
     {
+        Follow = null;
         _focus = _targetFocus = ClampToBounds(view.Focus);
         _distance = _targetDistance = Mathf.Clamp(view.Distance, MinDistance, FarLimit);
         _yaw = _targetYaw = view.Yaw;
@@ -108,9 +115,32 @@ public partial class RtsCamera : Node3D
         UpdateCamera();
     }
 
+    /// <summary>
+    /// The follow camera (the original's "Automatische Verfolgungskamera"): while set, the focus glides after this point
+    /// every frame; null from it (the units are gone), moving the camera by hand (keys, screen edge, dragging) or a jump
+    /// elsewhere (<see cref="LookAtPoint"/>, <see cref="RestoreView"/>) ends it (<see cref="FollowEnded"/>).
+    /// </summary>
+    public Func<Vector3?>? Follow
+    {
+        get => _follow;
+        set
+        {
+            var ended = _follow != null && value == null;
+            _follow = value;
+            if (ended)
+                FollowEnded?.Invoke();
+        }
+    }
+
+    /// <summary>Raised when the follow camera ends (see <see cref="Follow"/>).</summary>
+    public event Action? FollowEnded;
+
+    private Func<Vector3?>? _follow;
+
     /// <summary>Jumps (or glides, if <paramref name="instant"/> is false) to look at a world position.</summary>
     public void LookAtPoint(Vector3 point, float? distance = null, bool instant = true)
     {
+        Follow = null;
         _targetFocus = ClampToBounds(point);
         if (distance.HasValue)
             _targetDistance = Mathf.Clamp(distance.Value, MinDistance, FarLimit);
@@ -158,6 +188,7 @@ public partial class RtsCamera : Node3D
                 // Keep the grabbed ground point under the cursor (1:1, no smoothing so it feels attached).
                 if (TryGroundPoint(motion.Position, _grabPoint.Y, out var current))
                 {
+                    Follow = null; // dragging the map takes the camera back
                     var delta = _grabPoint - current;
                     delta.Y = 0;
                     _focus = ClampToBounds(_focus + delta);
@@ -173,8 +204,16 @@ public partial class RtsCamera : Node3D
     public override void _Process(double delta)
     {
         var dt = (float)delta;
+        UpdateMouseConfinement();
         if (!RunFlags.IgnoreInput)
             PollInput(dt);
+        if (_follow != null)
+        {
+            if (_follow() is { } followed)
+                _targetFocus = ClampToBounds(followed);
+            else
+                Follow = null; // the followed units are gone
+        }
 
         if (HeightSampler != null)
             _targetFocus.Y = HeightSampler(_targetFocus.X, _targetFocus.Z);
@@ -195,11 +234,12 @@ public partial class RtsCamera : Node3D
         var move = Vector2.Zero;
         move.Y -= Input.GetActionStrength(InputBindings.CameraForward) - Input.GetActionStrength(InputBindings.CameraBack);
         move.X += Input.GetActionStrength(InputBindings.CameraRight) - Input.GetActionStrength(InputBindings.CameraLeft);
-        if (EdgeScrolling && !_grabbing && !_orbiting && DisplayServer.WindowIsFocused())
+        if (EdgeScrolling && !_grabbing && !_orbiting && WindowFocused())
             move += EdgeScrollVector();
 
         if (move != Vector2.Zero)
         {
+            Follow = null; // scrolling by hand ends the follow camera
             move = move.LimitLength(1f);
             var forward = new Vector3(-Mathf.Sin(_targetYaw), 0, -Mathf.Cos(_targetYaw));
             var right = new Vector3(Mathf.Cos(_targetYaw), 0, -Mathf.Sin(_targetYaw));
@@ -241,6 +281,28 @@ public partial class RtsCamera : Node3D
         }
 
         _targetDistance = newDistance;
+    }
+
+    /// <summary>The game window has focus: the OS window, or the game's own window when it runs embedded in the editor.</summary>
+    private bool WindowFocused() => DisplayServer.WindowIsFocused() || GetWindow().HasFocus();
+
+    private bool _confined;
+
+    private void UpdateMouseConfinement()
+    {
+        var want = ConfineMouse && !RunFlags.IgnoreInput && !RunFlags.Capture && WindowFocused();
+        if (want == _confined)
+            return;
+        _confined = want;
+        Input.MouseMode = want ? Input.MouseModeEnum.Confined : Input.MouseModeEnum.Visible;
+    }
+
+    public override void _ExitTree()
+    {
+        // Back to the menu (or the scene ends): the mouse is free again.
+        if (_confined)
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+        _confined = false;
     }
 
     private Vector2 EdgeScrollVector()
