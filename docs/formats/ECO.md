@@ -1222,6 +1222,11 @@ its simulation does unit behaviour natively for everyone.
 * `AiConfigNatives` records the configuration calls for both hosts.
 * The native AI follows the production limit, the platoon assignment, the attack routine (check period, first platoon
   full, rush) and the feature bits described above; its own design stays around them (see ROADMAP.md).
+* Platoons (issue #10, stage 5): the platoon counts of these scripts are real simulation platoons now (`AiPlatoonRoster`):
+  new combat units join the open offensive or defensive platoon with fewer members (defensive on a tie), the defensive
+  ones get `HqDefense`, all are laid out four to a row (`PlatoonFormation.Columns4`, the computer player's layout) and
+  set to "pursue". The AI gives each platoon one order (move, attack-move, attack), as the original does, instead of
+  one order per unit.
 * Tests: 21 in `AiScriptTests` (which scripts skirmish uses, platoons, the attack frequency loop, feature bits, top-up and unit limit,
   Expert's research, `LoadScript` order in Mission222, the computer players' seed).
 

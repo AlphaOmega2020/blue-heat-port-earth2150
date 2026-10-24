@@ -176,6 +176,13 @@ public sealed partial class AiPlayer
     /// </summary>
     private List<Unit> WithoutHomeGuard(List<Unit> ready)
     {
+        if (RosterOn)
+        {
+            // The defensive platoons are real platoons now (AiPlatoonRoster; _homeGuard holds their members); with the rush
+            // bit they go along.
+            return Rush || _homeGuard.Count == 0 ? ready : ready.Where(u => !_homeGuard.Contains(u.Id)).ToList();
+        }
+
         var kept = _homeGuard;
         kept.Clear();
         // With the rush bit the original sends the defensive platoons along with every attack.
@@ -259,6 +266,7 @@ public sealed partial class AiPlayer
                 continue;
             }
 
+            units = WithPlatoonMates(units); // a platoon goes as a whole
             _attackOrdersSeen++;
             var target = order.TargetUnitId != 0 && World.Find(order.TargetUnitId) is { IsAlive: true } t && IsOpponent(t.Owner) ? t : null;
             var point = target?.Position.Cell ?? (order.X, order.Y);
@@ -270,16 +278,13 @@ public sealed partial class AiPlayer
                 InitialStrength = Strength(units), TargetSince = World.Tick, TargetHpAtStart = target?.Hp ?? 0,
                 Phase = target != null ? WavePhase.Attack : WavePhase.Gather, Staging = point, PhaseSince = World.Tick,
             };
-            Command command = target != null
-                ? new AttackCommand(Player, wave.Units, target.Id)
-                : new AttackMoveCommand(Player, wave.Units, point.X, point.Y);
-            if (!Order(command))
+            if (!(target != null ? Order(new AttackCommand(Player, wave.Units, target.Id)) : OrderMove(units, point, true)))
                 return;
             foreach (var u in units)
                 _roles[u.Id] = Role.Wave;
             _waves.Add(wave);
             _lastWaveTick = World.Tick;
-            Counters.WavesLaunched++;
+            Counters.NoteWave(World.Tick);
             Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s scripted {(order.AllOut ? "all-out " : "")}attack with {units.Count} units on {point}");
         }
     }

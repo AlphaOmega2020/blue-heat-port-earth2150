@@ -337,6 +337,7 @@ public sealed partial class AiPlayer
                 return;
             _scoutId = scout.Id;
             _roles[scout.Id] = Role.Scout;
+            Detach([scout]); // the scout goes alone, not with its platoon
             _scoutTargetTick = int.MinValue / 2;
             _nextScoutTick = World.Tick + Profile.RescoutInterval;
             _lastScoutTick = World.Tick;

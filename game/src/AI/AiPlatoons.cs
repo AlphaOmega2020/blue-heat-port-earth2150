@@ -10,7 +10,10 @@ namespace Earth2150.AI;
 /// not documented; the remake's reading (assumption): an attack needs at least one full platoon and takes at most every
 /// offensive platoon; zero offensive platoons means no attacks of its own (scripted Attack orders still go). Read from
 /// the executable: the defensive platoons fill alongside the offensive ones (<see cref="Guard"/>) and stay home, and
-/// production stops when every platoon is full (<see cref="GroundLimit"/>). Godot-free (linked into the tests).
+/// production stops when every platoon is full (<see cref="GroundLimit"/>). Since stage 5 of issue #10 the platoons are real
+/// simulation platoons (<see cref="AiPlatoonRoster"/> fills them by the rule <see cref="Guard"/> counts, the AI orders them as
+/// wholes); the counts here still decide how many units an attack needs and the production limit. Godot-free (linked into the
+/// tests).
 /// </summary>
 public readonly record struct AiPlatoons(int TankSize, int TankOffensive, int TankDefensive, int AirSize, int AirOffensive, int AirDefensive)
 {

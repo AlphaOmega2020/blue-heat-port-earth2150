@@ -144,9 +144,9 @@ public sealed partial class AiPlayer
                     _roles[u.Id] = Role.Reserve;
                 // Defenders that chased an attacker far out come back instead of running into the enemy's towers.
                 var chasing = _army.Where(u => RoleOf(u) == Role.Reserve && u.Order == UnitOrder.Attack && Distance(u, _home) > Profile.DefenceRadius + 8)
-                    .Select(u => u.Id).ToList();
+                    .ToList();
                 if (chasing.Count > 0 && _rallyKnown)
-                    Order(new MoveCommand(Player, chasing, _rally.X, _rally.Y));
+                    OrderMove(WithPlatoonMates(chasing), _rally, false);
             }
 
             return;
@@ -189,10 +189,13 @@ public sealed partial class AiPlayer
                 recalled.Add(u);
             }
 
-            foreach (var u in recalled)
+            // A platoon comes back as a whole.
+            foreach (var u in WithPlatoonMates(recalled).Where(u => RoleOf(u) == Role.Wave))
             {
                 _roles[u.Id] = Role.Defend;
                 defenders.Add(u);
+                if (!recalled.Contains(u))
+                    recalled.Add(u);
             }
 
             if (recalled.Count > 0)
@@ -205,18 +208,20 @@ public sealed partial class AiPlayer
             // feeding it in piece by piece; the outpost may fall. At home everything defends.
             if (Distance(target, _home) > Profile.DefenceRadius + 4 && Strength(defenders) + Strength(towers) < threatStrength * 0.7)
             {
-                var back = defenders.Where(u => RoleOf(u) == Role.Defend && u.Order == UnitOrder.Attack).Select(u => u.Id).ToList();
+                // (Defensive platoons the simulation sent out against something far from home come back too.)
+                var back = defenders.Where(u => u.Order == UnitOrder.Attack && (RoleOf(u) == Role.Defend || (RosterOn && _roster.InDefensivePlatoon(u)))).ToList();
                 foreach (var u in defenders.Where(u => RoleOf(u) == Role.Defend))
                     _roles[u.Id] = Role.Reserve;
                 if (back.Count > 0 && _rallyKnown)
-                    Order(new MoveCommand(Player, back, _rally.X, _rally.Y));
+                    OrderMove(WithPlatoonMates(back), _rally, false);
                 if (Log != null && World.Tick % (30 * SimWorld.TicksPerSecond) < Profile.ThinkInterval)
                     Log($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s does not defend at {target.Position.Cell}: outgunned ({threatStrength:0} vs {homeStrength:0})");
                 return;
             }
 
             // Enough to win clearly, nearest first (a lone scout at an outpost does not pull the whole army across the map).
-            var sent = Proportional(defenders, target.Position.Cell, threatStrength * 1.5 - Strength(towers));
+            // (A platoon that is sent goes as a whole.)
+            var sent = WithPlatoonMatesIn(Proportional(defenders, target.Position.Cell, threatStrength * 1.5 - Strength(towers)), defenders);
             foreach (var u in defenders.Where(u => RoleOf(u) == Role.Defend && !sent.Contains(u)))
                 _roles[u.Id] = Role.Reserve;
             defenders = sent;
@@ -288,6 +293,20 @@ public sealed partial class AiPlayer
     /// fire on everything but its target). Units already busy with another visible enemy nearby keep fighting it.
     /// </summary>
     private void Engage(List<Unit> group, Unit target, List<Unit> enemies)
+    {
+        if (RosterOn)
+        {
+            // Platoons in the group as a whole get one order each (EngagePlatoon); the other units are ordered one by one.
+            var free = new List<Unit>();
+            foreach (var (platoon, members) in SplitPlatoons(group, free))
+                EngagePlatoon(platoon, members, target, enemies);
+            group = free;
+        }
+
+        EngageUnits(group, target, enemies);
+    }
+
+    private void EngageUnits(List<Unit> group, Unit target, List<Unit> enemies)
     {
         var focus = new List<int>();
         var approach = new List<int>();
@@ -402,11 +421,15 @@ public sealed partial class AiPlayer
         if (Profile.RetreatHealth <= 0)
             return;
         var wounded = _army.Where(u => RoleOf(u) is Role.Wave or Role.Defend && u.Hp < u.Stats.MaxHp * Profile.RetreatHealth && Distance(u, _home) > 10)
-            .Select(u => u.Id).ToList();
-        if (wounded.Count == 0 || !Order(new MoveCommand(Player, wounded, _rally.X, _rally.Y)))
+            .ToList();
+        if (wounded.Count == 0)
             return;
-        foreach (var id in wounded)
-            _roles[id] = Role.Retreat;
+        // They leave their platoon (which goes on as a whole); an order for some members would set them apart for good.
+        Detach(wounded);
+        if (!Order(new MoveCommand(Player, wounded.Select(u => u.Id).ToList(), _rally.X, _rally.Y)))
+            return;
+        foreach (var u in wounded)
+            _roles[u.Id] = Role.Retreat;
         Counters.Retreats++;
     }
 
@@ -534,6 +557,7 @@ public sealed partial class AiPlayer
             InitialStrength = strength, TargetSince = World.Tick, TargetHpAtStart = target.Hp, Phase = WavePhase.Attack, Staging = target.Position.Cell,
             PhaseSince = World.Tick,
         };
+        Detach(group); // raiders go on their own, not with their platoon
         if (!Order(new AttackCommand(Player, wave.Units, target.Id)))
             return;
         foreach (var u in group)
@@ -548,7 +572,10 @@ public sealed partial class AiPlayer
     {
         if (!_rallyKnown)
             return;
-        var idle = _army.Where(u => RoleOf(u) == Role.Reserve && u.Order == UnitOrder.Idle && !u.IsMoving).ToList();
+        if (RosterOn)
+            GatherPlatoons();
+        // Units in platoons are gathered with them (GatherPlatoons).
+        var idle = _army.Where(u => RoleOf(u) == Role.Reserve && u.Order == UnitOrder.Idle && !u.IsMoving && !(RosterOn && u.PlatoonId != 0)).ToList();
         var stray = idle.Where(u => !IsHomeGuard(u.Id) && Distance(u, _rally) > 7).Select(u => u.Id).ToList();
         if (stray.Count > 0)
             Order(new MoveCommand(Player, stray, _rally.X, _rally.Y));
@@ -635,10 +662,13 @@ public sealed partial class AiPlayer
         // whatever the defence.
         var fullWave = _platoons is { } platoons ? (Rush ? platoons.GroundLimit + platoons.AirLimit : platoons.MaxWave)
             : Math.Max(Profile.MaxWaveSize, _waveSize);
+        DetachWounded(); // so that the platoons that go out are whole
         // Defensive platoons stay home: the units nearest to it.
         var ready = WithoutHomeGuard(_army.Where(u => RoleOf(u) == Role.Reserve && u.Hp * 2 >= u.Stats.MaxHp)
             .OrderByDescending(u => AiMap.DistanceSquared(u.Position.Cell, _home)).ThenBy(u => u.Id).ToList());
-        if (ready.Count < waveSize)
+        // With platoons the first offensive platoon must be full (half full with the rush bit); the defensive platoons
+        // that go along with the rush bit do not count towards it.
+        if ((RosterOn ? ready.Count(u => !_roster.InDefensivePlatoon(u)) : ready.Count) < waveSize)
         {
             _holdingSince = int.MinValue; // no force ready: nothing held back
             return;
@@ -669,12 +699,12 @@ public sealed partial class AiPlayer
 
         if (target == null)
             return;
-        ready = ready.Where(u => CanReach(u.Stats.Movement, target)).ToList();
+        ready = FilterReach(ready, target);
         if (ready.Count < Math.Min(waveSize, 4))
             return;
         // The script's platoons: at most every offensive platoon per attack (the farthest from home, at the rally point).
         if (_platoons != null && ready.Count > fullWave)
-            ready = ready.Take(fullWave).ToList();
+            ready = TakeGroups(ready, fullWave);
         // Only attack with an edge over what defends the target: armed units around it and its towers, as far as seen
         // (in sight now, or remembered from the last two minutes).
         var defence = Math.Max(
@@ -714,15 +744,17 @@ public sealed partial class AiPlayer
                 .OrderBy(t => t.Defence).ThenBy(t => AiMap.Distance(t.Unit.Position.Cell, _home)).ThenBy(t => t.Unit.Id).Select(t => t.Unit).FirstOrDefault();
             if (flank != null)
             {
-                var second = ready.Where((_, index) => index % 3 == 2).ToList();
+                // (A platoon goes to one prong as a whole.)
+                var second = Groups(ready).Where((_, index) => index % 3 == 2).SelectMany(g => g).ToList();
                 var prong = new AttackWave
                 {
                     Id = _nextWaveId++, Units = second.Select(u => u.Id).ToList(), TargetId = flank.Id, TargetOwner = flank.Owner,
                     InitialStrength = Strength(second), TargetSince = World.Tick, TargetHpAtStart = flank.Hp,
                     Phase = WavePhase.Gather, Staging = StagingPoint(second, flank), PhaseSince = World.Tick,
                 };
-                if (Order(new AttackMoveCommand(Player, prong.Units, prong.Staging.X, prong.Staging.Y)))
+                if (OrderMove(second, prong.Staging, true))
                 {
+                    ReleaseGuard(second);
                     foreach (var u in second)
                         _roles[u.Id] = Role.Wave;
                     _waves.Add(prong);
@@ -738,13 +770,14 @@ public sealed partial class AiPlayer
             InitialStrength = Strength(ready), TargetSince = World.Tick, TargetHpAtStart = target.Hp,
             Phase = WavePhase.Gather, Staging = StagingPoint(ready, target), PhaseSince = World.Tick,
         };
-        if (!Order(new AttackMoveCommand(Player, wave.Units, wave.Staging.X, wave.Staging.Y)))
+        if (!OrderMove(ready, wave.Staging, true))
             return;
+        ReleaseGuard(ready);
         foreach (var u in ready)
             _roles[u.Id] = Role.Wave;
         _waves.Add(wave);
         _lastWaveTick = World.Tick;
-        Counters.WavesLaunched++;
+        Counters.NoteWave(World.Tick);
         Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s launches {(patience ? "overdue " : "")}wave {wave.Id} ({ready.Count} units, strength {wave.InitialStrength:0} vs defence {defence:0}) at P{target.Owner} {target.TypeId.Split('#')[0].Trim()}" +
                     (AttackInterval > 0 ? $", next attack in {AttackInterval / SimWorld.TicksPerSecond}s at the earliest" : ""));
         _waveSize = Math.Min(Profile.MaxWaveSize, _waveSize + Profile.WaveGrowth);
@@ -770,7 +803,7 @@ public sealed partial class AiPlayer
             var strength = Strength(units);
             if (strength < wave.InitialStrength * (wave.Raid ? 0.6 : Profile.WaveRetreat) && local.Count > 0 && Strength(local) > strength)
             {
-                if (Order(new MoveCommand(Player, wave.Units, _rally.X, _rally.Y)))
+                if (OrderMove(units, _rally, false))
                 {
                     foreach (var u in units)
                         _roles[u.Id] = Role.Retreat;
@@ -784,7 +817,9 @@ public sealed partial class AiPlayer
 
             if (wave.Phase == WavePhase.Gather)
             {
-                var arrived = units.Count(u => AiMap.Distance(u.Position.Cell, wave.Staging) <= 7);
+                // Platoons stand around the staging point in places of their own (a platoon's rows reach some cells out).
+                var radius = RosterOn && units.Any(u => u.PlatoonId != 0) ? 12 : 7;
+                var arrived = units.Count(u => AiMap.Distance(u.Position.Cell, wave.Staging) <= radius);
                 if (local.Count == 0 && arrived * 10 < units.Count * 7 && World.Tick - wave.PhaseSince < 60 * SimWorld.TicksPerSecond)
                     continue;
                 wave.Phase = WavePhase.Attack;
@@ -844,13 +879,13 @@ public sealed partial class AiPlayer
             Id = _nextWaveId++, Units = group.Select(u => u.Id).ToList(), TargetOwner = int.MinValue, InitialStrength = Strength(group),
             TargetSince = World.Tick, Phase = WavePhase.Attack, Staging = point, PhaseSince = World.Tick, Search = point, SearchSince = World.Tick,
         };
-        if (!Order(new AttackMoveCommand(Player, wave.Units, point.X, point.Y)))
+        if (!OrderMove(group, point, true))
             return;
         foreach (var u in group)
             _roles[u.Id] = Role.Wave;
         _waves.Add(wave);
         _lastWaveTick = World.Tick;
-        Counters.WavesLaunched++;
+        Counters.NoteWave(World.Tick);
         Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s no enemy known: wave {wave.Id} ({group.Count} units) searches towards {point}");
     }
 
@@ -866,7 +901,7 @@ public sealed partial class AiPlayer
             : units.Any(u => u.Stats.Movement == MovementClass.Hover) ? MovementClass.Hover : MovementClass.Air;
         if (ExploreTarget(movement, centroid, point) is not { } next)
             return false;
-        if (Order(new AttackMoveCommand(Player, wave.Units, next.X, next.Y)))
+        if (OrderMove(units, next, true))
         {
             wave.Search = next;
             wave.SearchSince = World.Tick;

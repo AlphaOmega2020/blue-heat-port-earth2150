@@ -15,7 +15,7 @@ public enum PlatoonKind
 public enum PlatoonFlags
 {
     None = 0,
-    /// <summary>The computer player sent the platoon out on an attack (the original's flag 0x10; set by the AI, stage 5).</summary>
+    /// <summary>The original's flag 0x10 for a platoon the computer player sent out on an attack. The port's AI keeps that to itself (its roster knows which platoons are out), so no command sets it; it is only kept in snapshots.</summary>
     OutOnAttack = 0x10,
     /// <summary>The units act on their own (set by attack and enter orders; cleared by move, stop, rotate and the form commands).</summary>
     FreeUnits = 0x1000_0000,
