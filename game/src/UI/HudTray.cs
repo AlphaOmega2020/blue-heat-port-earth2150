@@ -196,10 +196,14 @@ public partial class HudTray : PanelContainer
             case TrayKind.Research:
                 BuildResearch();
                 break;
+
         }
 
         for (var i = 0; i < _items.Count; i++)
+        {
             _items[i].Tile.Hotkey = i < KeyActions.TrayCount ? InputBindings.Label(KeyActions.Tray(i)) : "";
+        }
+
         ApplyTileSizes();
         _scroll.ScrollVertical = 0;
     }

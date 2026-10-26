@@ -142,6 +142,8 @@ public sealed partial class SimWorld
     private void Damage(Unit unit, WeaponStats weapon, int damage, int count, int attackerId)
     {
         unit.LastAttackerId = attackerId;
+        if (unit.PlatoonId != 0 && attackerId != 0)
+            NotePlatoonAttacked(unit, attackerId);
         // The unit scripts' OnHit and GetAttacker (SimWorld.Behaviour).
         unit.Behaviour.WasHit = true;
         if (attackerId != 0)

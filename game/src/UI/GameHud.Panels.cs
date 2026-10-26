@@ -28,6 +28,7 @@ public partial class GameHud
     private ResearchTreeDialog _researchTree = null!;
     private HudPanelTabs _panelTabs = null!;
     private HudRoster _roster = null!;
+    private HudPlatoonStrip _platoonStrip = null!;
     private bool _researchTreeWanted;
     private bool _rosterSelecting;
     private readonly List<Command> _researchPending = [];
@@ -48,6 +49,9 @@ public partial class GameHud
 
     public HudRoster? Roster => _roster is { } roster && IsInstanceValid(roster) ? roster : null;
 
+    /// <summary>The platoon icons in the top left corner (QA).</summary>
+    public HudPlatoonStrip? PlatoonStrip => _platoonStrip is { } strip && IsInstanceValid(strip) ? strip : null;
+
     private void BuildPanels()
     {
         _researchTree = new ResearchTreeDialog { Name = "ResearchTree", Hud = this, Visible = false };
@@ -56,12 +60,15 @@ public partial class GameHud
         _root.AddChild(_panelTabs);
         _roster = new HudRoster { Name = "Roster", Hud = this, Visible = false };
         _root.AddChild(_roster);
+        _platoonStrip = new HudPlatoonStrip { Name = "PlatoonStrip", Hud = this, Visible = false }; // the platoons, top left (GameHud.Platoons.cs)
+        _root.AddChild(_platoonStrip);
         if (_researchTreeWanted)
             _researchTree.Open();
     }
 
     private void RefreshPanels()
     {
+        _platoonStrip.Refresh();
         _panelTabs.Refresh(ActivePanel);
         var list = ActivePanel != HudPanel.Selected;
         _roster.Visible = list;
@@ -88,6 +95,9 @@ public partial class GameHud
         var listHeight = Mathf.Max(_selectionPanel.Size.Y, HudStyle.Pxf(236));
         _roster.Size = new Vector2(_selectionPanel.Size.X, listHeight);
         _roster.Position = new Vector2(_selectionPanel.Position.X, panelBottom - listHeight);
+        // The platoons in the top left corner, below the two lines of the F1 help.
+        _platoonStrip.Size = _platoonStrip.GetCombinedMinimumSize();
+        _platoonStrip.Position = new Vector2(margin, Mathf.Max(HudStyle.Pxf(92), 100));
         if (_hint.Visible && _roster.Visible)
             _hint.Position = new Vector2(_hint.Position.X, _roster.Position.Y - _hint.Size.Y - gap);
         if (!_researchTree.Visible)
@@ -116,8 +126,13 @@ public partial class GameHud
             ShowPanel(HudPanel.Buildings);
         else if (InputBindings.Is(KeyActions.PanelUnits, key))
             ShowPanel(HudPanel.Units);
+        else if (InputBindings.Is(KeyActions.PanelPlatoons, key))
+            ShowPanel(HudPanel.Platoons);
         else if (InputBindings.Is(KeyActions.PanelNext, key))
-            ShowPanel((HudPanel)(((int)ActivePanel + (key.ShiftPressed ? 3 : 1)) % 4));
+        {
+            var tabs = Enum.GetValues<HudPanel>().Length;
+            ShowPanel((HudPanel)(((int)ActivePanel + (key.ShiftPressed ? tabs - 1 : 1)) % tabs));
+        }
         else
             return false;
         return true;

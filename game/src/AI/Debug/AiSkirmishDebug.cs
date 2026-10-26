@@ -27,6 +27,7 @@ namespace Earth2150.AI.Debug;
 ///     [--battery=charge|magazine (energy weapon ammunition model, see RulesAdapter.EnergyAmmoModel)]
 ///     [--cooling=TICKS] [--shield-regen=POINTS] [--shield-damage=PERCENT] (combat experiments, see SimWorld.CombatTuning)
 ///     [--ai-profile (milliseconds per AI decision phase)] [--no-navy (no shipyards or ships, for comparisons)] [--list-maps (skirmish maps with their start positions)]
+///     [--no-ai-platoons (the computer players form no platoons: the units are ordered one by one, as before the platoons existed)]
 ///     [--old-defence (the defence before the proportional rules, for comparisons: every reserve unit answers every
 ///      enemy near any building, also enemies standing on their own side)]
 ///     [--no-ai-scripts (skirmish levels: no original computer-player scripts, the AI's own settings; for comparisons)]
@@ -195,6 +196,7 @@ public partial class AiSkirmishDebug : Node3D
             ai.ProfilePhases = _args.ContainsKey("ai-profile");
             ai.NavalPlay = !_args.ContainsKey("no-navy"); // before/after comparisons of the naval part
             ai.ProportionalDefence = !_args.ContainsKey("old-defence"); // before/after comparisons of the defence rules
+            ai.UsePlatoons = !_args.ContainsKey("no-ai-platoons"); // before/after comparisons of the platoons (issue #10)
             _ais.Add(ai);
             _stats[player] = new PlayerStats();
             var catalog = ai.Catalog;
@@ -523,6 +525,7 @@ public partial class AiSkirmishDebug : Node3D
                      $"earned {s.Earned,6} made {s.Produced,3} built {s.Completed,2} res {s.Researched} | lost u{s.UnitsLost} b{s.BuildingsLost} kills {s.Kills} | " +
                      $"waves {ai.Counters.WavesLaunched} alerts {ai.Counters.DefenceAlerts} cmds {ai.Counters.Commands} fails {ai.Counters.PlacementFailures}" +
                      (ai.Eliminated || s.EliminatedTick >= 0 ? "  [ELIMINATED]" : ""));
+            GD.Print($"     platoons: {ai.PlatoonStatus}; {ai.Counters.PlatoonCommands} roster commands, {ai.Counters.PlatoonOrders} platoon orders");
             if (ai.Catalog.Shipyard != null)
                 GD.Print($"     naval: {ai.NavalStatus}; shipyards {Count(b => b.Stats.Structure!.Shipyard)}, ships {ai.NavySize}");
             if (_stalls != null)
@@ -546,6 +549,17 @@ public partial class AiSkirmishDebug : Node3D
 
             if (_args.ContainsKey("ai-log"))
             {
+                foreach (var platoon in _world.Platoons.Where(pl => pl.Owner == p))
+                {
+                    var leader = _world.Find(platoon.LeaderId);
+                    var apart = platoon.Members.Count(m => (m.Flags & PlatoonMemberFlags.Detached) != 0);
+                    var blocked = platoon.Members.Count(m => (m.Flags & PlatoonMemberFlags.Blocked) != 0);
+                    var arrived = platoon.Members.Count(m => (m.Flags & PlatoonMemberFlags.Arrived) != 0);
+                    GD.Print($"     platoon #{platoon.Id} {platoon.Kind} x{platoon.Members.Count}{(platoon.Has(PlatoonFlags.HqDefense) ? " def" : "")}: {platoon.Motion} order {platoon.Order} " +
+                             $"-> {platoon.TargetCell} goal {platoon.GoalCell} engage {platoon.Engagement}, leader #{platoon.LeaderId} at {leader?.Position.Cell} {leader?.Order}, " +
+                             $"{apart} apart, {blocked} blocked, {arrived} arrived, chunk {platoon.ChunkCount} {platoon.MoveFlags}");
+                }
+
                 var sites = buildings.Where(b => b.UnderConstruction).Select(b =>
                     $"{b.TypeId.Split('#')[0].Trim()}@{b.Position.Cell} {b.BuildProgress.FloorToInt()}/{b.Stats.BuildTicks}");
                 var builders = own.Where(u => u.Stats.CanBuild).Select(b => $"#{b.Id}@{b.Position.Cell} {b.Order}{(b.IsMoving ? " moving" : "")}");
@@ -594,7 +608,7 @@ public partial class AiSkirmishDebug : Node3D
         {
             var st = _stats[ai.Player];
             var value = _world.Units.Where(u => u.Owner == ai.Player).Sum(u => u.Stats.Cost);
-            return $"P{ai.Player}={ai.Catalog.Faction}:{(st.EliminatedTick >= 0 ? $"out@{st.EliminatedTick / SimWorld.TicksPerSecond}" : $"alive")}:value{value}:kills{st.Kills}:lostU{st.UnitsLost}:lostB{st.BuildingsLost}:earned{st.Earned}";
+            return $"P{ai.Player}={ai.Catalog.Faction}:{(st.EliminatedTick >= 0 ? $"out@{st.EliminatedTick / SimWorld.TicksPerSecond}" : $"alive")}:value{value}:kills{st.Kills}:lostU{st.UnitsLost}:lostB{st.BuildingsLost}:earned{st.Earned}:waves{ai.Counters.WavesLaunched}:first{(ai.Counters.FirstWaveTick < 0 ? -1 : ai.Counters.FirstWaveTick / SimWorld.TicksPerSecond)}";
         })));
         GetTree().Quit();
     }

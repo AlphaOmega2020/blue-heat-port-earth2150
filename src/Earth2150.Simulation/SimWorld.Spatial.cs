@@ -66,10 +66,10 @@ public sealed partial class SimWorld
     /// in range, the line of fire clear). That test is pure and runs last, only for a unit that would be the nearest so far,
     /// so both searches still return the same unit.
     /// </summary>
-    private Unit? NearestEnemy(Unit unit, Fix radius, bool engageable = false)
+    private Unit? NearestEnemy(Unit unit, Fix radius, EnemyFilter filter = EnemyFilter.None, bool engageable = false)
     {
         if (!_spatialValid || (uint)unit.Layer > 1)
-            return NearestEnemyScan(unit, radius, engageable);
+            return NearestEnemyScan(unit, radius, filter, engageable);
 
         var canTargetAir = CanTargetAir(unit);
         Unit? best = null;
@@ -87,7 +87,7 @@ public sealed partial class SimWorld
             {
                 foreach (var other in _spatialBuckets![SpatialBucket(unit.Layer, column, row)])
                 {
-                    if (!IsEnemyCandidate(unit, other, canTargetAir))
+                    if (!IsEnemyCandidate(unit, other, canTargetAir, filter))
                         continue;
                     var distance = (other.Position - position).LengthSquared;
                     if ((distance < bestDistance || (distance == bestDistance && other.Id < best!.Id)) && distance <= (other.IsStructure ? reachSquared : radiusSquared) &&
@@ -100,13 +100,13 @@ public sealed partial class SimWorld
             }
         }
 
-        if (VerifySpatialSearches && NearestEnemyScan(unit, radius, engageable) is var reference && reference != best)
+        if (VerifySpatialSearches && NearestEnemyScan(unit, radius, filter, engageable) is var reference && reference != best)
             throw new InvalidOperationException($"Spatial search mismatch for unit {unit.Id} at tick {Tick}: {best?.Id} instead of {reference?.Id}");
         return best;
     }
 
     /// <summary>The reference search: every unit in id order, the first nearest wins.</summary>
-    private Unit? NearestEnemyScan(Unit unit, Fix radius, bool engageable = false)
+    private Unit? NearestEnemyScan(Unit unit, Fix radius, EnemyFilter filter = EnemyFilter.None, bool engageable = false)
     {
         var canTargetAir = CanTargetAir(unit);
         Unit? best = null;
@@ -116,7 +116,7 @@ public sealed partial class SimWorld
         var reachSquared = reach * reach;
         foreach (var other in _units)
         {
-            if (!IsEnemyCandidate(unit, other, canTargetAir))
+            if (!IsEnemyCandidate(unit, other, canTargetAir, filter))
                 continue;
             var distance = (other.Position - unit.Position).LengthSquared;
             if (distance < bestDistance && distance <= (other.IsStructure ? reachSquared : radiusSquared) && IsVisibleTo(unit.Owner, other) && (!engageable || CanEngage(unit, other)))
@@ -144,14 +144,25 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Filters of an automatic target before distance and sight (see <see cref="NearestEnemy"/>).</summary>
-    private bool IsEnemyCandidate(Unit unit, Unit other, bool canTargetAir)
+    private bool IsEnemyCandidate(Unit unit, Unit other, bool canTargetAir, EnemyFilter filter = EnemyFilter.None)
     {
         if (!other.IsAlive || other.Layer != unit.Layer || !AreHostile(unit.Owner, other.Owner))
             return false;
-        if (other.IsAirborne && !canTargetAir)
-            return false; // nothing on board can hit aircraft
-        if (other.Stats.Works is WorksKind.Wall or WorksKind.Bridge)
+        if (other.IsAirborne && (!canTargetAir || (filter & EnemyFilter.NoAircraft) != 0))
+            return false; // nothing on board can hit aircraft (or the searcher does not look for them)
+        if (other.Stats.Works is WorksKind.Bridge || (other.Stats.Works is WorksKind.Wall && (filter & EnemyFilter.Walls) == 0))
             return false; // passive works (walls, bridges) are only attacked on order
         return true;
+    }
+
+    /// <summary>What an enemy search leaves out or lets in on top of the usual rules (platoons, see SimWorld.PlatoonCombat).</summary>
+    [Flags]
+    private enum EnemyFilter
+    {
+        None = 0,
+        /// <summary>Aircraft are not looked for (the script's target mask 13 has water, ground and buildings).</summary>
+        NoAircraft = 1,
+        /// <summary>Walls count (mask 29). Bridges never do.</summary>
+        Walls = 2,
     }
 }

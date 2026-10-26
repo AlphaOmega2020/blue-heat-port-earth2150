@@ -75,6 +75,7 @@ then show up in German next to the Polish texts).
 | host / guest / lobby / chat | Host / Gast / Lobby / Chat | host / gość / lobby / czat | |
 | single game against the computer | Skirmish; Einzelspieler | Potyczka; Gra jednoosobowa | „Bitwa” is the menu backdrop's battle (Gefecht) |
 | campaign | Kampagne; Projekt EXODUS, Project MARS, Projekt KATHARSIS | Kampania; Projekt EXODUS, Projekt MARS, Projekt KATHARSIS | |
+| platoon | Zug (Züge); Linie, Quadrat; Normal, Defensiv; Verfolgen, Halten | pluton (plutony); linia, kwadrat; normalny, obronny; ściganie, utrzymanie | nie „grupa” (Ctrl+1…0); check with a Polish install |
 | faction | Rasse; ED, UCS, LC, Eurasian Dynasty … | Frakcja; names kept in English | as in German |
 | home base | Hauptbasis | baza główna | the enemy's: baza główna wroga |
 | mission area | Einsatzgebiet | obszar misji | |

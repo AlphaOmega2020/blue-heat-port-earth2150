@@ -234,6 +234,24 @@ public class LockstepTests
             var own = World.Units.Where(u => u.Owner == me && !u.IsStructure).Select(u => u.Id).ToList();
             if (Input.Next(5) == 0 && World.Units.FirstOrDefault(u => u.Owner == me && u.IsStructure) is { } factory)
                 Lockstep.Submit(new ProduceCommand(me, factory.Id, "TANK"));
+            else if (own.Count > 0 && Input.Next(4) == 0)
+            {
+                // Platoons (issue #10) through the same wire: forming, ordering as a whole, laying out, taking apart.
+                if (World.Platoons.FirstOrDefault(p => p.Owner == me) is not { } platoon)
+                    Lockstep.Submit(new CreatePlatoonCommand(me, own.Take(Input.Next(1, 6)).ToList()));
+                else
+                {
+                    var members = platoon.Members.Select(m => m.UnitId).ToList();
+                    Lockstep.Submit(Input.Next(5) switch
+                    {
+                        0 => new SetPlatoonFormationCommand(me, platoon.Id, (Units.PlatoonFormation)Input.Next(3)),
+                        1 => new RotatePlatoonCommand(me, platoon.Id, 64),
+                        2 => new MoveCommand(me, members, Input.Next(2, 62), Input.Next(2, 62)),
+                        3 => new AttackMoveCommand(me, members, Input.Next(2, 62), Input.Next(2, 62)),
+                        _ => new DisposePlatoonCommand(me, platoon.Id),
+                    });
+                }
+            }
             else if (own.Count > 0)
                 Lockstep.Submit(new AttackMoveCommand(me, own.Where(_ => Input.Next(2) == 0).DefaultIfEmpty(own[0]).ToList(), Input.Next(2, 62), Input.Next(2, 62)));
         }

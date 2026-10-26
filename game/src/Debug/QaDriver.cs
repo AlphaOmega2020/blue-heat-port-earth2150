@@ -98,6 +98,7 @@ public partial class QaDriver : Node
                     "statistics" => StatisticsScenario(), // an AI skirmish won, then its statistics (QaDriver.Statistics.cs)
                     "debrief-stats" => DebriefStatisticsScenario(), // a debriefing's „Statistik …“ (QaDriver.Statistics.cs)
                     "panels" => PanelsScenario(), // the research window and the interface tabs (QaDriver.Panels.cs)
+                    "platoons" => PlatoonsScenario(), // forming, laying out, the platoons tab, selecting, dissolving (QaDriver.Platoons.cs)
                     "diplomacy" => DiplomacyScenario(), // offers, a computer player's answers, gifts, neutral, the offer card (QaDriver.Diplomacy.cs)
                     _ => Unknown(scenario),
                 });

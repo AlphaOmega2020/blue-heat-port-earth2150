@@ -11,12 +11,12 @@ by the topics under Contents.
 |---|---|---|
 | [Architecture](roadmap/architecture.md) | Project layout, key decisions, format coverage against the GOG install | [Architecture](roadmap/architecture.md#architecture), [Format coverage](roadmap/architecture.md#format-coverage) |
 | [World and rendering](roadmap/rendering.md) | Models, terrain, levels, animation, effects, fog of war, ore deposits, day and night, weather visuals, remaster, texture upscaling, the landscape beyond the map edge | — |
-| [Simulation](roadmap/simulation.md) | Deterministic simulation, pathfinding and movement, naval play, combat model, unit behaviour, experience, mines, stealth, teleporters, repair and supply, refits, underground, builder works | — |
+| [Simulation](roadmap/simulation.md) | Deterministic simulation, pathfinding and movement, naval play, combat model, unit behaviour, experience, mines, stealth, teleporters, repair and supply, refits, underground, builder works, platoons | — |
 | [Economy, production and research](roadmap/economy.md) | Ore, mines, harvesters, production and construction, building footprints, research in the simulation, power | [Economy and production](roadmap/economy.md#economy-and-production) |
 | [Campaign and mission scripts](roadmap/campaign.md) | Mission scripts, campaign progression, mission playability, the ECO script runtime, the two-world campaign | [Two-world campaign](roadmap/campaign.md#two-world-campaign) |
 | [Audio and video](roadmap/audio-video.md) | Music and video conversion, voices, the original's films and HUD instruments | — |
-| [Interface, menus and languages](roadmap/interface.md) | Camera and selection, command HUD, menus, texts and UI languages, hotkeys, the original's game flow, the unit designer, end-of-game statistics, research window and interface tabs | [End-of-game statistics](roadmap/interface.md#end-of-game-statistics), [Research window and interface tabs](roadmap/interface.md#research-window-and-interface-tabs) |
-| [Computer players](roadmap/ai.md) | Skirmish computer players and the simulation's support for them | — |
+| [Interface, menus and languages](roadmap/interface.md) | Camera and selection, command HUD, menus, texts and UI languages, hotkeys, the original's game flow, the unit designer, platoons, end-of-game statistics, research window and interface tabs | [End-of-game statistics](roadmap/interface.md#end-of-game-statistics), [Research window and interface tabs](roadmap/interface.md#research-window-and-interface-tabs) |
+| [Computer players](roadmap/ai.md) | Skirmish computer players (also their platoons) and the simulation's support for them | — |
 | [Super weapons and weather](roadmap/super-weapons-and-weather.md) | ED missile silos, UCS plasma cannons, LC weather control, anti-missile defence; how weather affects play | — |
 | [Diplomacy](roadmap/diplomacy.md) | Alliances, neutrality, gifts of credits and vehicles, chat targets, the computer players' answers | — |
 | [Balance](roadmap/balance.md) | Balance runs, the combat model checked against the executable, weapon range and line of fire, experience, banners and mines, unit behaviour | [Combat model checked against the executable (2026-10-22)](roadmap/balance.md#combat-model-checked-against-the-executable-2026-10-22), [Weapon range, line of fire and shots on screen (2026-10-22)](roadmap/balance.md#weapon-range-line-of-fire-and-shots-on-screen-2026-10-22), [Experience, banners and mines (2026-10-22)](roadmap/balance.md#experience-banners-and-mines-2026-10-22), [Unit behaviour as the original's unit scripts (2026-10-22)](roadmap/balance.md#unit-behaviour-as-the-originals-unit-scripts-2026-10-22) |
@@ -44,7 +44,7 @@ by the topics under Contents.
    - the computer-player AI follows the original's configuration scripts (done 2026-10-21: `aiplayers\*.eco` run with the interpreter on `LoadScript` and for skirmish slots; feature bits, platoons, ship platoons, attack frequency and Hard's pauses, production limit, preference list, money top-up; see the skirmish computer players above).
 7. **M6 Modern UI** (done): minimap, command HUD, menus with options, localisation from `.lan`, rebindable hotkeys. Possible later: mouse buttons as bindings, gamepad support.
 8. **M7 Audio** (mostly done): effects, unit voices and advisor messages, and music and cutscenes after the one-time conversion. Still open:
-   - advisor triggers for platoons, transporters and resource fields (artefacts: done 2026-10-22);
+   - advisor triggers for transporters and resource fields (artefacts: done 2026-10-22; platoons: done 2026-10-24, [interface.md](roadmap/interface.md));
    - the original's rule for picking a TALK variant group;
    - voice options on the options page;
    - managed MP2/MPEG-1 decoding, to drop ffmpeg.

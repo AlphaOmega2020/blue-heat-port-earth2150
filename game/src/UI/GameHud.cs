@@ -4,6 +4,7 @@ using Earth2150.Core;
 using Earth2150.Formats.Lnd;
 using Earth2150.Formats.Par;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 using Earth2150.UI.Designer;
 using Earth2150.World;
@@ -26,6 +27,9 @@ public sealed class HudSelection
     public List<Unit> Repairers { get; } = [];
     public List<Unit> Suppliers { get; } = [];
     public List<Unit> AmmoUnits { get; } = [];
+    /// <summary>The platoons the selection holds (whole ones, see Controls.PlatoonSelection) and the loose units that could join one (GameHud.Platoons.cs).</summary>
+    public List<Platoon> Platoons { get; } = [];
+    public List<Unit> Joinable { get; } = [];
     /// <summary>Minelayers (GameHud.Mines.cs).</summary>
     public List<Unit> Minelayers { get; } = [];
     public Unit? Primary => Units.Count > 0 ? Units[0] : null;
@@ -41,6 +45,10 @@ public enum HudMode
     Line,
     /// <summary>Repair target: click a damaged own unit or building (see GameHud.Support.cs).</summary>
     Repair,
+    /// <summary>Add to a platoon: click own units (GameHud.Platoons.cs).</summary>
+    PlatoonAdd,
+    /// <summary>Remove from a platoon: click a member (GameHud.Platoons.cs).</summary>
+    PlatoonRemove,
     /// <summary>Take-over target: click a disabled enemy unit or building (see GameHud.Refit.cs).</summary>
     Capture,
     /// <summary>Upgrade target: click an own unit or building (UPG1 repair units, GameHud.Refit.cs).</summary>
@@ -246,6 +254,8 @@ public partial class GameHud : Control
             HudMode.Upgrade => UiText.L("Linksklick auf eigene Einheit oder Gebäude: verbessern   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Repaint => UiText.L("Linksklick auf eigene oder verbündete Einheit: umfärben   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Line => _lineHint,
+            HudMode.PlatoonAdd => UiText.L("Linksklick auf eigene Einheit: zum Zug hinzufügen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.PlatoonRemove => UiText.L("Linksklick auf ein Mitglied: aus dem Zug entfernen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Mines => _mineHint,
             HudMode.SuperFire or HudMode.Weather => SuperHint(), // GameHud.SuperWeapons.cs
             HudMode.Teleport => UiText.L("Linksklick auf einen eigenen oder verbündeten Teleporter: Ziel festlegen   ·   Rechtsklick / Esc: abbrechen"),
@@ -290,8 +300,9 @@ public partial class GameHud : Control
         if (key != _selectionKey)
         {
             _selectionKey = key;
-            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.Capture or HudMode.Upgrade or HudMode.Repaint or HudMode.SuperFire
+            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.PlatoonRemove or HudMode.Capture or HudMode.Upgrade or HudMode.Repaint or HudMode.SuperFire
                     or HudMode.Weather ||
+                (Mode == HudMode.PlatoonAdd && !PlatoonSelection.KeepsAddMode(Current.Platoons, _platoonAddTarget)) || // added units join the selection (GameHud.Platoons.cs)
                 (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()) || (Mode == HudMode.Mines && Current.Minelayers.Count == 0))
                 CancelMode();
         }
@@ -330,6 +341,8 @@ public partial class GameHud : Control
             if (unit.Stats.Sapper != null && !unit.IsStructure)
                 s.Minelayers.Add(unit); // GameHud.Mines.cs
         }
+
+        PlatoonSelection.Split(World, s.Units, s.Platoons, s.Joinable);
 
         // Primary: buildings that offer a panel first, then the most common type.
         s.Units.Sort((a, b) => Rank(a).CompareTo(Rank(b)) is var c && c != 0 ? c : a.Id.CompareTo(b.Id));
@@ -703,6 +716,10 @@ public partial class GameHud : Control
                 ConfirmRepair(screen, keep);
                 break;
 
+            case HudMode.PlatoonAdd or HudMode.PlatoonRemove:
+                ConfirmPlatoon(screen, keep);
+                break;
+
             case HudMode.Capture:
                 ConfirmCapture(screen, keep); // GameHud.Refit.cs
                 break;
@@ -794,6 +811,7 @@ public partial class GameHud : Control
             CancelMode();
         else if (escape && BuildMenuRequested)
             BuildMenuRequested = false;
+
         else if (HandlePanelKey(key))
         {
             // the research window and the panel tabs (GameHud.Panels.cs)
@@ -819,6 +837,10 @@ public partial class GameHud : Control
         else if (HandleSupportKey(key))
         {
             // repair / supply commands (GameHud.Support.cs)
+        }
+        else if (HandlePlatoonKey(key))
+        {
+            // platoon commands (GameHud.Platoons.cs)
         }
         else if (HandleMineKey(key))
         {

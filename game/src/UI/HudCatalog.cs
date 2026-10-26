@@ -70,6 +70,18 @@ public static class HudCatalog
         return name;
     }
 
+    /// <summary>
+    /// Name of a platoon: its banner's name in the install's language (the entities PLATOON_ED1..5, PLATOON_UCS1..5 and
+    /// PLATOON_LC1..5) or "Zug 3" without one, and its number when it is not the first of that banner.
+    /// </summary>
+    public static string PlatoonName(ParFaction faction, int banner, int number)
+    {
+        var id = $"PLATOON_{faction}{banner}";
+        var name = Name(id);
+        var baseName = name == id ? UiText.F("Zug {0}", banner) : name;
+        return number > 1 ? $"{baseName} {number}" : baseName;
+    }
+
     public static string ChassisOf(string blueprint) => blueprint.Split('#', 2)[0].Trim();
 
     /// <summary>All mounted parts (weapons, sub-weapons, equipment) of a blueprint.</summary>

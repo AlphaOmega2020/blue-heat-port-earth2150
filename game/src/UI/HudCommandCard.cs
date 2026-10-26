@@ -254,6 +254,7 @@ public partial class HudCommandCard : PanelContainer
             Show(i, _commands.FirstOrDefault(c => c.Slot == i));
         }
 
+        BuildPlatoonBlock(box);
         // The combat units' state buttons and the order list (HudStanceStrip).
         _stances = new HudStanceStrip { Hud = Hud };
         box.AddChild(_stances);
@@ -302,6 +303,8 @@ public partial class HudCommandCard : PanelContainer
             if (_commands.All(c => c.Slot != index))
                 tile.Modulate = new Color(1, 1, 1, 0.25f);
         }
+
+        RefreshPlatoonBlock(selection);
     }
 }
 

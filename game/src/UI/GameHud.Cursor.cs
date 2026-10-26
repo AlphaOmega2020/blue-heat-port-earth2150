@@ -67,6 +67,8 @@ public partial class GameHud
                 return Selection.UnitAtScreen(mouse, enemies: true) != null ? CursorKind.Attack : CursorKind.Target;
             case HudMode.Rally:
                 return CursorKind.Move;
+            case HudMode.PlatoonAdd or HudMode.PlatoonRemove:
+                return PlatoonCursorAt(mouse);
             case HudMode.Repair:
                 return Selection.UnitAtScreen(mouse) is { } view && World.Find(view.Unit.Id) is { IsAlive: true } target && World.RepairNeeded(target) &&
                        Current.Repairers.Any(r => World.CanRepair(r, target))

@@ -48,6 +48,8 @@ public static class KeyBindingsSelfTest
             Check("quick save needs Ctrl", Press(KeyActions.QuickSave, Key.S, ctrl: true) && !Press(KeyActions.QuickSave, Key.S) && !Press(KeyActions.QuickSave, Key.F5));
             Check("shift passes to tray keys", InputBindings.TrayIndexOf(Event(Key.T, shift: true)) == 0);
             Check("groups keep Ctrl/Shift", InputBindings.GroupOf(Event(Key.Key3, ctrl: true)) == 3 && InputBindings.GroupOf(Event(Key.Key3, shift: true)) == 3);
+            Check("Alt+digit is a platoon, not a group", InputBindings.GroupOf(Event(Key.Key1, alt: true)) == 0 && InputBindings.PlatoonOf(Event(Key.Key1, alt: true)) == 1 &&
+                InputBindings.PlatoonOf(Event(Key.Key0, alt: true, shift: true)) == 10 && InputBindings.PlatoonOf(Event(Key.Key1)) == 0 && InputBindings.GroupOf(Event(Key.Key1)) == 1);
             Check("InputMap follows camera keys", ActionKeys(KeyActions.CameraForward).SequenceEqual([Key.Up]) && ActionKeys(KeyActions.CameraFast).SequenceEqual([Key.Ctrl]),
                 $"forward={string.Join(",", ActionKeys(KeyActions.CameraForward))}");
 
@@ -94,8 +96,8 @@ public static class KeyBindingsSelfTest
         return failed == 0;
     }
 
-    private static InputEventKey Event(Key key, bool shift = false, bool ctrl = false) =>
-        new() { PhysicalKeycode = key, Keycode = key, Pressed = true, ShiftPressed = shift, CtrlPressed = ctrl };
+    private static InputEventKey Event(Key key, bool shift = false, bool ctrl = false, bool alt = false) =>
+        new() { PhysicalKeycode = key, Keycode = key, Pressed = true, ShiftPressed = shift, CtrlPressed = ctrl, AltPressed = alt };
 
     private static bool Press(string action, Key key, bool shift = false, bool ctrl = false) => InputBindings.Is(action, Event(key, shift, ctrl));
 

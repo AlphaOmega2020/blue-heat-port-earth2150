@@ -79,6 +79,9 @@ public partial class LanguageTests(ITestOutputHelper output)
                     yield return $"translateAIName{level}{f}{n}"; // SkirmishPage, LobbyPage
             }
         }
+
+        for (var n = 1; n <= 10; n++)
+            yield return $"translateShortcutSelectPlatoon{n}"; // KeyActions
     }
 
     [Fact]

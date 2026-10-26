@@ -208,8 +208,22 @@ public sealed class Pathfinder
     public List<(int X, int Y)> FindPath((int X, int Y) start, (int X, int Y) goal, MovementClass movement = MovementClass.Ground)
     {
         var path = new List<(int X, int Y)>();
+        FindPath(start, goal, movement, path);
+        return path;
+    }
+
+    /// <summary>
+    /// Appends the cell path from start (exclusive) to goal (inclusive) to <paramref name="path"/> (nothing if there is none).
+    /// <paramref name="weightPercent"/> is the weight of the heuristic in percent: 100 is plain A* (the path above);
+    /// more is Weighted A*, which expands far fewer cells by leaning towards the goal and may return a somewhat longer
+    /// path (at most the weight times the best one). Searches stay deterministic at any weight.
+    /// </summary>
+    public void FindPath((int X, int Y) start, (int X, int Y) goal, MovementClass movement, List<(int X, int Y)> path, int weightPercent = 100)
+    {
         if (!_grid.InBounds(start.X, start.Y) || !_grid.InBounds(goal.X, goal.Y) || start == goal)
-            return path;
+            return;
+        var weight = System.Math.Max(weightPercent, 100);
+        var first = path.Count;
 
         var stamp = ++_stamp;
         var width = _grid.Width;
@@ -227,7 +241,7 @@ public sealed class Pathfinder
         startNode.G = 0;
         startNode.From = -1;
         var startH = Heuristic(start.X, start.Y, goalX, goalY);
-        open.Push(startIndex, NodeHeap.Key(startH, order++));
+        open.Push(startIndex, NodeHeap.Key(startH * weight / 100, order++));
 
         var best = startIndex;
         var bestH = startH;
@@ -309,7 +323,7 @@ public sealed class Pathfinder
 
                 n.G = g;
                 n.From = current;
-                open.Push(next, NodeHeap.Key(g + Heuristic(nx, ny, goalX, goalY), order++));
+                open.Push(next, NodeHeap.Key(g + Heuristic(nx, ny, goalX, goalY) * weight / 100, order++));
             }
         }
 
@@ -320,9 +334,8 @@ public sealed class Pathfinder
             path.Add((node - y * width, y));
         }
 
-        path.Reverse();
+        path.Reverse(first, path.Count - first);
         CleanUp();
-        return path;
     }
 
     private void CleanUp()

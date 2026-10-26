@@ -111,6 +111,7 @@ public sealed partial class AiPlayer
         _nextThinkTick = world.Tick + player % Math.Max(Profile.ThinkInterval, 1);
         _waveSize = Profile.FirstWaveSize;
         DirectivesSource = DefaultDirectives;
+        _roster = new AiPlatoonRoster(world, player);
         // The original gives computer players' units the computer unit scripts (units\Ai\*.eco: their attacker first,
         // flight without ammunition; Simulation.SimWorld.Behaviour). A human's headquarters automation leaves them human.
         if (!assistant)
@@ -167,6 +168,7 @@ public sealed partial class AiPlayer
 
         _reserve = 0;
         _criticalReserve = false;
+        Measure("platoons", ThinkPlatoons);
         Measure("defence", ThinkDefence);
         Measure("scouting", ThinkScouting);
         FollowAttackOrders();
@@ -177,6 +179,7 @@ public sealed partial class AiPlayer
         Measure("offence", ThinkOffence);
         Measure("super", ThinkSuperWeapons); // missile and plasma control, weather control (AiPlayer.SuperWeapons.cs)
         Measure("naval", ThinkNaval);
+        FlushPlatoons(); // new platoon members, after the orders that named the platoons as they were (AiPlayer.Platoons.cs)
     }
 
     /// <summary>Milliseconds spent per decision phase, when <see cref="ProfilePhases"/> is on (diagnostics).</summary>
@@ -487,6 +490,18 @@ public sealed class AiCounters
     public int PlacementFailures { get; set; }
     public int UnitsQueued { get; set; }
     public int WavesLaunched { get; set; }
+    /// <summary>World tick of the first wave (-1: none yet).</summary>
+    public int FirstWaveTick { get; private set; } = -1;
+    /// <summary>Commands for forming, filling and setting up platoons (AiPlatoonRoster).</summary>
+    public int PlatoonCommands { get; set; }
+    /// <summary>Orders given to whole platoons (moves, gathering).</summary>
+    public int PlatoonOrders { get; set; }
+
+    public void NoteWave(int tick)
+    {
+        if (WavesLaunched++ == 0)
+            FirstWaveTick = tick;
+    }
     public int Retreats { get; set; }
     public int DefenceAlerts { get; set; }
     public int ResearchQueued { get; set; }

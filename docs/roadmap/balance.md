@@ -8,7 +8,13 @@ below-normal priority):
 ```
 "<Godot>" --headless --path game res://scenes/debug/Balance.tscn -- --no-save [--duels] [--weapons] [--ttk] [--tiers=0,1,2,3] [--seeds=8] [--designs=catalog] [--combat-2026-10-16] [--legacy-rules]
 pwsh tools/balance/Run-AiSeries.ps1 [-Seeds 3] [-Minutes 20] [-Legacy] [-Battery magazine] [-OutDir DIR]
+pwsh tools/balance/Run-AiMatchups.ps1 [-Matchups hard:normal,normal:easy,expert:hard] [-Maps _Skirmish8:4:0:3,_Skirmish14:2:0:1] [-Seeds 1,2] [-Minutes 25] [-Extra "--no-ai-platoons"] [-ProjectDir COPY_OF_game] [-OutDir DIR]
 ```
+
+`Run-AiMatchups.ps1` plays two levels against each other (every ordered pair of two factions, on each map, per seed) and prints wins per
+level, waves per game, the median time of the first wave and the stall statistics of every game (`summary.txt`). Games run in seconds
+each (a 25-minute game takes seconds headless), so a before/after comparison is cheap: run it on a copy of `game/` (with `.godot`)
+so that rebuilds do not disturb the runs, or on one build with and without an AI switch (`--no-ai-platoons`).
 
 `Balance.tscn` fights equal-cost armies of each faction's typical designs per tech tier (T0 no research, T1 first
 energy weapons and small shields, T2 first heavy chassis and medium shields, T3 full upgrades and big shields) on open

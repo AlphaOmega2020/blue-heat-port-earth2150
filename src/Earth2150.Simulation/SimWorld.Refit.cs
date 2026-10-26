@@ -356,6 +356,8 @@ public sealed partial class SimWorld
         var oldOwner = target.Owner;
         if (!target.IsAlive || oldOwner == newOwner)
             return;
+        if (target.PlatoonId != 0)
+            LeavePlatoon(target, died: false, silent: false); // a platoon belongs to one player (SimWorld.Platoons)
         target.Owner = newOwner;
         target.Electronics = 0;
         target.SideColor = -1;

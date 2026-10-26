@@ -4423,6 +4423,252 @@ msgstr "Direction {0}° (0° = nord) · inclinaison {1}° (90° = vue de dessus)
 msgid "Das Einsatzgebiet ist nicht gesichert: {0} CR bleiben zurück.\n\nMission trotzdem beenden?"
 msgstr "La zone de mission n’est pas sécurisée : {0} CR restent sur place.\n\nTerminer quand même la mission ?"
 
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug gebildet: {0}"
+msgstr "Peloton formé : {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug aufgelöst: {0}"
+msgstr "Peloton dissous : {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug verloren: {0}"
+msgstr "Peloton perdu : {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug {0} auswählen"
+msgstr "Sélectionner le peloton {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Alt+Taste: Zug wählen (zweimal: Kamera dorthin). Shift+Alt+Taste: hinzufügen. Gezählt wird in der Reihenfolge der Züge im Reiter."
+msgstr "Alt+touche : sélectionner un peloton (deux fois : y déplacer la caméra). Shift+Alt+touche : ajouter. Les pelotons sont comptés dans l’ordre de l’onglet."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug bilden"
+msgstr "Former un peloton"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation, folgen einem Anführer und führen Befehle gemeinsam aus."
+msgstr "Regrouper les unités sélectionnées en un peloton : elles gardent leur formation, suivent un chef et exécutent les ordres ensemble."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zugformation wechseln"
+msgstr "Changer la formation du peloton"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wechselt zwischen Linie und Quadrat."
+msgstr "Alterne entre la ligne et le carré."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit zum Zug hinzufügen"
+msgstr "Ajouter une unité au peloton"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit aus dem Zug entfernen"
+msgstr "Retirer une unité du peloton"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug auflösen"
+msgstr "Dissoudre le peloton"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug nach links drehen"
+msgstr "Tourner le peloton à gauche"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug nach rechts drehen"
+msgstr "Tourner le peloton à droite"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reiter „Züge“"
+msgstr "Onglet « Pelotons »"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Züge"
+msgstr "Pelotons"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Zug auswählen"
+msgstr "Sélectionner un peloton"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick auf ein Mitglied wählt den ganzen Zug"
+msgstr "Un clic gauche sur un membre sélectionne tout le peloton"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Das ist schon ein Zug"
+msgstr "C’est déjà un peloton"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Keine Einheiten für einen Zug ausgewählt"
+msgstr "Aucune unité sélectionnée pour un peloton"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Zuerst einen Zug auswählen"
+msgstr "Sélectionnez d’abord un peloton"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Schon in diesem Zug"
+msgstr "Déjà dans ce peloton"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Diese Einheit kann keinem Zug beitreten"
+msgstr "Cette unité ne peut pas rejoindre un peloton"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Diese Einheit ist in keinem Zug"
+msgstr "Cette unité n’est dans aucun peloton"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene Einheit: zum Zug hinzufügen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur une de vos unités : l’ajouter au peloton (Maj : plusieurs)   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf ein Mitglied: aus dem Zug entfernen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur un membre : le retirer du peloton (Maj : plusieurs)   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Zug {0}"
+msgstr "Peloton {0}"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation und führen Befehle gemeinsam aus."
+msgstr "Regrouper les unités sélectionnées en un peloton : elles gardent leur formation et exécutent les ordres ensemble."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Einheit hinzufügen"
+msgstr "Ajouter une unité"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Weitere Einheiten dem ausgewählten Zug hinzufügen."
+msgstr "Ajouter d’autres unités au peloton sélectionné."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Einheit entfernen"
+msgstr "Retirer une unité"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Eine Einheit aus dem ausgewählten Zug nehmen."
+msgstr "Retirer une unité du peloton sélectionné."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den ausgewählten Zug auflösen; die Einheiten bleiben ausgewählt."
+msgstr "Dissoudre le peloton sélectionné ; les unités restent sélectionnées."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die Aufstellung des Zuges nach links drehen."
+msgstr "Faire pivoter la formation du peloton vers la gauche."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Linie"
+msgstr "Ligne"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den Zug in einer Linie aufstellen."
+msgstr "Disposer le peloton en ligne."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Quadrat"
+msgstr "Carré"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den Zug im Quadrat aufstellen."
+msgstr "Disposer le peloton en carré."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die Aufstellung des Zuges nach rechts drehen."
+msgstr "Faire pivoter la formation du peloton vers la droite."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Defensiv"
+msgstr "Défensif"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zugtyp: Ein defensiver Zug antwortet auf Bedrohungen an der Basis."
+msgstr "Type de peloton : un peloton défensif réagit aux menaces contre la base."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Verfolgen"
+msgstr "Poursuivre"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Halten"
+msgstr "Tenir"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Bewegungsmodus: Verfolgen – der Zug sucht und verfolgt Feinde selbst. Halten – er feuert nur von seiner Position aus."
+msgstr "Mode de déplacement : Poursuivre – le peloton cherche et poursuit lui-même les ennemis. Tenir – il ne tire que depuis sa position."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht an"
+msgstr "Phares allumés"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht aus"
+msgstr "Phares éteints"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht auto"
+msgstr "Phares auto"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Scheinwerfer des Zuges: automatisch, an oder aus."
+msgstr "Phares du peloton : automatiques, allumés ou éteints."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Mauern"
+msgstr "Murs"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Der Zug greift auch Mauern an (sonst werden sie nur auf Befehl beschossen)."
+msgstr "Le peloton attaque aussi les murs (sinon ils ne sont pris pour cible que sur ordre)."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zug"
+msgstr "Peloton"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Boden"
+msgstr "Terrestre"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Reihen"
+msgstr "Rangées"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Freie Aufstellung"
+msgstr "Formation libre"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur dieses Feld   ·   Shift+Klick: abwählen"
+msgstr "Clic : cette case seulement   ·   Shift+clic : désélectionner"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur diesen Zug · Shift+Klick: Zug abwählen"
+msgstr "Clic : ce peloton seulement · Shift+clic : désélectionner le peloton"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Noch kein Zug gebildet"
+msgstr "Aucun peloton formé pour l’instant"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} Zug"
+msgid_plural "{0} Züge"
+msgstr[0] "{0} peloton"
+msgstr[1] "{0} pelotons"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Art"
+msgstr "Genre"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Typ"
+msgstr "Type"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Modus"
+msgstr "Mode"
+
 #: game/src/UI/StatisticsScreen.cs
 msgid "Rohstoffe"
 msgstr "Ressources"
@@ -6444,3 +6690,11 @@ msgstr "Onglet Unités"
 #: game/src/Controls/KeyActions.cs
 msgid "Interface-Register wechseln"
 msgstr "Onglet d’interface suivant"
+
+#: game/src/UI/HudRoster.Platoons.cs
+msgid "Alle eigenen Züge in der Reihenfolge der Zugtasten. Linksklick wählt einen Zug, Rechtsklick springt zu seinem Anführer."
+msgstr "Tous vos pelotons dans l’ordre des touches de peloton. Un clic gauche sélectionne un peloton, un clic droit saute à son chef."
+
+#: game/src/UI/HudRoster.Platoons.cs
+msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
+msgstr "Clic gauche : sélectionner le peloton · double-clic : vers « Sélection » · Shift : ajouter · clic droit : aller au chef"

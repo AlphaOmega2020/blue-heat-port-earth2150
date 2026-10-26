@@ -4462,6 +4462,253 @@ msgstr "Замечен противник: {0}"
 msgid "Blickrichtung {0}° (0° = Norden) · Neigung {1}° (90° = von oben)"
 msgstr "Направление {0}° (0° = север) · наклон {1}° (90° = сверху)"
 
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug gebildet: {0}"
+msgstr "Взвод сформирован: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug aufgelöst: {0}"
+msgstr "Взвод расформирован: {0}"
+
+#: game/src/Audio/VoicePresenter.cs
+msgid "Zug verloren: {0}"
+msgstr "Взвод потерян: {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug {0} auswählen"
+msgstr "Выбрать взвод {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Alt+Taste: Zug wählen (zweimal: Kamera dorthin). Shift+Alt+Taste: hinzufügen. Gezählt wird in der Reihenfolge der Züge im Reiter."
+msgstr "Alt+клавиша: выбрать взвод (дважды: перенести туда камеру). Shift+Alt+клавиша: добавить. Взводы считаются в порядке на вкладке."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug bilden"
+msgstr "Сформировать взвод"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation, folgen einem Anführer und führen Befehle gemeinsam aus."
+msgstr "Объединить выбранные единицы во взвод: они держат строй, следуют за командиром и выполняют приказы вместе."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zugformation wechseln"
+msgstr "Сменить строй взвода"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Wechselt zwischen Linie und Quadrat."
+msgstr "Переключает между линией и квадратом."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit zum Zug hinzufügen"
+msgstr "Добавить единицу во взвод"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Einheit aus dem Zug entfernen"
+msgstr "Убрать единицу из взвода"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug auflösen"
+msgstr "Расформировать взвод"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug nach links drehen"
+msgstr "Повернуть взвод влево"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zug nach rechts drehen"
+msgstr "Повернуть взвод вправо"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reiter „Züge“"
+msgstr "Вкладка «Взводы»"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Züge"
+msgstr "Взводы"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Zug auswählen"
+msgstr "Выбрать взвод"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick auf ein Mitglied wählt den ganzen Zug"
+msgstr "ЛКМ по участнику выбирает весь взвод"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Das ist schon ein Zug"
+msgstr "Это уже взвод"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Keine Einheiten für einen Zug ausgewählt"
+msgstr "Не выбраны единицы для взвода"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Zuerst einen Zug auswählen"
+msgstr "Сначала выберите взвод"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Schon in diesem Zug"
+msgstr "Уже в этом взводе"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Diese Einheit kann keinem Zug beitreten"
+msgstr "Эта единица не может войти во взвод"
+
+#: game/src/UI/GameHud.Platoons.cs
+msgid "Diese Einheit ist in keinem Zug"
+msgstr "Эта единица не состоит во взводе"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eigene Einheit: zum Zug hinzufügen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по своей единице: добавить во взвод (Shift: несколько)   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf ein Mitglied: aus dem Zug entfernen (Shift: mehrere)   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по участнику: убрать из взвода (Shift: несколько)   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/HudCatalog.cs
+msgid "Zug {0}"
+msgstr "Взвод {0}"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die ausgewählten Einheiten zu einem Zug zusammenfassen: Sie halten ihre Formation und führen Befehle gemeinsam aus."
+msgstr "Объединить выбранные единицы во взвод: они держат строй и выполняют приказы вместе."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Einheit hinzufügen"
+msgstr "Добавить единицу"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Weitere Einheiten dem ausgewählten Zug hinzufügen."
+msgstr "Добавить в выбранный взвод ещё единицы."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Einheit entfernen"
+msgstr "Убрать единицу"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Eine Einheit aus dem ausgewählten Zug nehmen."
+msgstr "Убрать единицу из выбранного взвода."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den ausgewählten Zug auflösen; die Einheiten bleiben ausgewählt."
+msgstr "Расформировать выбранный взвод; единицы остаются выбранными."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die Aufstellung des Zuges nach links drehen."
+msgstr "Повернуть строй взвода влево."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Linie"
+msgstr "Линия"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den Zug in einer Linie aufstellen."
+msgstr "Построить взвод в линию."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Quadrat"
+msgstr "Квадрат"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Den Zug im Quadrat aufstellen."
+msgstr "Построить взвод в квадрат."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Die Aufstellung des Zuges nach rechts drehen."
+msgstr "Повернуть строй взвода вправо."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Defensiv"
+msgstr "Оборонительный"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zugtyp: Ein defensiver Zug antwortet auf Bedrohungen an der Basis."
+msgstr "Тип взвода: оборонительный взвод реагирует на угрозы базе."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Verfolgen"
+msgstr "Преследование"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Halten"
+msgstr "Удержание"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Bewegungsmodus: Verfolgen – der Zug sucht und verfolgt Feinde selbst. Halten – er feuert nur von seiner Position aus."
+msgstr "Режим движения: Преследование — взвод сам ищет и преследует противника. Удержание — стреляет только со своей позиции."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht an"
+msgstr "Свет вкл."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht aus"
+msgstr "Свет выкл."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Licht auto"
+msgstr "Свет авто"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Scheinwerfer des Zuges: automatisch, an oder aus."
+msgstr "Фары взвода: автоматически, включены или выключены."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Mauern"
+msgstr "Стены"
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Der Zug greift auch Mauern an (sonst werden sie nur auf Befehl beschossen)."
+msgstr "Взвод атакует и стены (иначе по ним стреляют только по приказу)."
+
+#: game/src/UI/HudCommandCard.Platoons.cs
+msgid "Zug"
+msgstr "Взвод"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Boden"
+msgstr "Наземный"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Reihen"
+msgstr "Шеренги"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Freie Aufstellung"
+msgstr "Свободный строй"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur dieses Feld   ·   Shift+Klick: abwählen"
+msgstr "Щелчок: только эта плитка   ·   Shift+щелчок: снять выбор"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Klick: nur diesen Zug · Shift+Klick: Zug abwählen"
+msgstr "Щелчок: только этот взвод · Shift+щелчок: снять выбор со взвода"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Noch kein Zug gebildet"
+msgstr "Взводов пока нет"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "{0} Zug"
+msgid_plural "{0} Züge"
+msgstr[0] "{0} взвод"
+msgstr[1] "{0} взвода"
+msgstr[2] "{0} взводов"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Art"
+msgstr "Род"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Typ"
+msgstr "Тип"
+
+#: game/src/UI/HudTray.Platoons.cs
+msgid "Modus"
+msgstr "Режим"
+
 #: game/src/UI/StatisticsScreen.cs
 msgid "Rohstoffe"
 msgstr "Ресурсы"
@@ -6492,3 +6739,11 @@ msgstr "Вкладка «Единицы»"
 #: game/src/Controls/KeyActions.cs
 msgid "Interface-Register wechseln"
 msgstr "Следующая вкладка интерфейса"
+
+#: game/src/UI/HudRoster.Platoons.cs
+msgid "Alle eigenen Züge in der Reihenfolge der Zugtasten. Linksklick wählt einen Zug, Rechtsklick springt zu seinem Anführer."
+msgstr "Все ваши взводы в порядке клавиш взводов. ЛКМ выбирает взвод, ПКМ — переход к командиру."
+
+#: game/src/UI/HudRoster.Platoons.cs
+msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
+msgstr "ЛКМ: выбрать взвод · двойной щелчок: на вкладку «Выбранное» · Shift: добавить · ПКМ: к командиру"

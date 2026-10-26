@@ -2,6 +2,7 @@ using Earth2150.Camera;
 using Earth2150.Core;
 using Earth2150.Rendering;
 using Earth2150.Simulation.Units;
+using Earth2150.UI;
 using Earth2150.World;
 using Godot;
 
@@ -12,7 +13,8 @@ namespace Earth2150.Atmosphere;
 /// headlight flares, soft beams and one shadowless <see cref="SpotLight3D"/>; buildings get flares on their lamps and
 /// an <see cref="OmniLight3D"/> pool where each lamp points, like the original's terrain-light stamps. Meshes without
 /// records (a few chassis and most small structures) fall back to two headlights at the model's front, or one roof
-/// lamp on large buildings. Everything fades with <see cref="Update"/>'s darkness; flares and beams are cheap shared
+/// lamp on large buildings. Everything fades with <see cref="Update"/>'s darkness (a platoon's lights button may switch its
+/// units' lights off, or on also by day, <see cref="PlatoonInfo.LightStrength"/>); flares and beams are cheap shared
 /// materials, while real lights are capped (<see cref="EnvironmentSettings.MaxUnitLights"/>, nearest to the view first)
 /// and distance-faded. Units hidden by fog of war hide their lights with them; remembered buildings show none.
 /// </summary>
@@ -32,18 +34,24 @@ public partial class UnitLights : Node3D
         public required UnitView View;
         public readonly List<(Light3D Light, float Energy)> Lights = [];
         public readonly List<GeometryInstance3D> Glows = [];
+        /// <summary>The glows that are beams (the others are flares).</summary>
+        public readonly List<GeometryInstance3D> Beams = [];
         public bool Live = true;
+        /// <summary>Its platoon's lights are switched on: lit by day as well, with the materials of <see cref="_flareOnMaterial"/>.</summary>
+        public bool On;
     }
 
     private readonly Dictionary<int, Rig> _rigs = new();
     private readonly Dictionary<string, Aabb> _bounds = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<(float Distance, Light3D Light, float Energy)> _candidates = [];
+    private readonly List<(float Distance, Light3D Light, float Energy, bool On)> _candidates = [];
     private readonly HashSet<Light3D> _enabled = [];
-    private ShaderMaterial _flareMaterial = null!, _beamMaterial = null!;
+    private ShaderMaterial _flareMaterial = null!, _beamMaterial = null!, _flareOnMaterial = null!, _beamOnMaterial = null!;
     private QuadMesh _flareMesh = null!;
     private ArrayMesh _beamMesh = null!;
-    private float _rescan, _strength = -1f;
+    private float _rescan, _strength = -1f, _onStrength = -1f, _darkness;
     private bool _glowing;
+    /// <summary>Some platoon has its lights switched on (looked at every rescan, also by day).</summary>
+    private bool _anyOn;
 
     public SimulationView? View { get; set; }
     public RtsCamera? Camera { get; set; }
@@ -52,6 +60,8 @@ public partial class UnitLights : Node3D
     {
         _flareMaterial = WeatherShaders.Material(WeatherShaders.Flare);
         _beamMaterial = WeatherShaders.Material(WeatherShaders.Beam);
+        _flareOnMaterial = WeatherShaders.Material(WeatherShaders.Flare);
+        _beamOnMaterial = WeatherShaders.Material(WeatherShaders.Beam);
         _flareMesh = new QuadMesh { Size = Vector2.One };
         _beamMesh = CreateCone();
     }
@@ -59,9 +69,12 @@ public partial class UnitLights : Node3D
     /// <summary>Fades all lights to <paramref name="darkness"/> (0 = day, off; 1 = night, full).</summary>
     public void Update(float darkness, double delta)
     {
-        if (!EnvironmentSettings.UnitLights || View?.World == null)
+        var enabled = EnvironmentSettings.UnitLights && View?.World != null;
+        if (!enabled)
             darkness = 0f;
-
+        _darkness = darkness;
+        // Units of a platoon with its lights switched on (the platoon's lights button) are lit by day as well.
+        var on = enabled ? PlatoonInfo.LightStrength(PlatoonLights.On, darkness) : 0f;
         if (!Mathf.IsEqualApprox(darkness, _strength))
         {
             _strength = darkness;
@@ -70,7 +83,22 @@ public partial class UnitLights : Node3D
             _beamMaterial.SetShaderParameter("strength", darkness * darkness * darkness);
         }
 
-        if (darkness <= 0.001f)
+        if (!Mathf.IsEqualApprox(on, _onStrength))
+        {
+            _onStrength = on;
+            _flareOnMaterial.SetShaderParameter("strength", on);
+            _beamOnMaterial.SetShaderParameter("strength", on * on * on);
+        }
+
+        _rescan -= (float)delta;
+        var rescan = _rescan <= 0f;
+        if (rescan)
+        {
+            _rescan = RescanSeconds;
+            _anyOn = enabled && AnyLightsOn(View!.World);
+        }
+
+        if (darkness <= 0.001f && !_anyOn)
         {
             if (_enabled.Count > 0 || _glowing)
                 DisableAll();
@@ -78,20 +106,29 @@ public partial class UnitLights : Node3D
         }
 
         _glowing = true;
-
-        _rescan -= (float)delta;
-        if (_rescan <= 0f)
+        if (rescan)
         {
-            _rescan = RescanSeconds;
             SyncRigs();
             ChooseLights();
         }
 
-        foreach (var (_, light, energy) in _candidates)
+        foreach (var (_, light, energy, lit) in _candidates)
         {
             if (_enabled.Contains(light) && IsInstanceValid(light))
-                light.LightEnergy = energy * darkness;
+                light.LightEnergy = energy * (lit ? on : darkness);
         }
+    }
+
+    private static bool AnyLightsOn(Simulation.SimWorld world)
+    {
+        var platoons = world.Platoons;
+        for (var i = 0; i < platoons.Count; i++)
+        {
+            if (platoons[i].Lights == PlatoonLights.On)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Daylight: switches off the real lights and hides flares and beams (they would still be drawn at zero).</summary>
@@ -157,8 +194,22 @@ public partial class UnitLights : Node3D
             if (!IsInstanceValid(rig.View))
                 continue;
             // Remembered buildings in the fog keep their last look, but not their (live) lights.
+            // The platoon's lights button: automatic follows the darkness, on keeps the lights lit by day, off shows none.
+            var lights = rig.View.Unit.PlatoonId != 0 && View.World.FindPlatoon(rig.View.Unit.PlatoonId) is { } platoon ? platoon.Lights : PlatoonLights.Auto;
             var live = rig.View.IsVisibleInTree() &&
-                       (fog == null || (!rig.View.Ghost && (fog.IsFriendly(rig.View.Unit) || fog.Reveals(rig.View.Unit))));
+                       (fog == null || (!rig.View.Ghost && (fog.IsFriendly(rig.View.Unit) || fog.Reveals(rig.View.Unit)))) &&
+                       PlatoonInfo.LightStrength(lights, _darkness) > 0.001f;
+            var on = lights == PlatoonLights.On;
+            if (on != rig.On)
+            {
+                rig.On = on;
+                foreach (var glow in rig.Glows)
+                {
+                    var beam = rig.Beams.Contains(glow);
+                    glow.MaterialOverride = beam ? (on ? _beamOnMaterial : _beamMaterial) : on ? _flareOnMaterial : _flareMaterial;
+                }
+            }
+
             if (live != rig.Live)
             {
                 rig.Live = live;
@@ -172,7 +223,7 @@ public partial class UnitLights : Node3D
             {
                 var distance = light.GlobalPosition.DistanceTo(focus);
                 if (distance < radius)
-                    _candidates.Add((distance, light, energy));
+                    _candidates.Add((distance, light, energy, on));
             }
         }
 
@@ -336,6 +387,7 @@ public partial class UnitLights : Node3D
         model.AddChild(beam);
         beam.SetInstanceShaderParameter("beam_color", Warm(head.Color));
         rig.Glows.Add(beam);
+        rig.Beams.Add(beam);
     }
 
     /// <summary>The records' neutral grey-white lights read better as warm halogen.</summary>

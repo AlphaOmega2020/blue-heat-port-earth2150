@@ -82,11 +82,13 @@ public readonly record struct KeyChord(Key Key, KeyMods Mods = KeyMods.None)
 /// <summary>Groups on the options page.</summary>
 public enum KeyCategory
 {
-	Camera,
-	Commands,
-	Build,
-	View,
-	System,
+    Camera,
+    Commands,
+    /// <summary>Platoons (issue #10): forming, changing and selecting them.</summary>
+    Platoons,
+    Build,
+    View,
+    System,
 }
 
 /// <summary>
@@ -138,8 +140,19 @@ public sealed record KeyActionDef(string Id, string Name, KeyCategory Category, 
 	/// <summary>The install's text of <paramref name="id"/>, else <paramref name="german"/> in the UI language.</summary>
 	public static string Original(string id, string german) => LanText?.Invoke(id, german) ?? Core.UiText.L(german);
 
-	/// <summary>The name in the UI language (the install's text when <see cref="Lan"/> is set).</summary>
-	public string Name => NameArg is { } arg ? Core.UiText.F(_name, arg) : Lan != null ? Original(Lan, _name) : Core.UiText.L(_name);
+    /// <summary>The name in the UI language (the install's text when <see cref="Lan"/> is set).</summary>
+    public string Name
+    {
+        get
+        {
+            if (NameArg is not { } arg)
+                return Lan != null ? Original(Lan, _name) : Core.UiText.L(_name);
+            // A numbered action has the install's text of its own when it has one ("Zug 3 auswählen"); otherwise the numbered German format.
+            if (Lan != null && Original(Lan, _name) is var original && original != Core.UiText.L(_name))
+                return original;
+            return Core.UiText.F(_name, arg);
+        }
+    }
 
 	/// <summary>The tooltip in the UI language (null: none).</summary>
 	public string? Hint => _hint == null ? null : Core.UiText.L(_hint);

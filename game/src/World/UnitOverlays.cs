@@ -269,6 +269,8 @@ public partial class SelectionRing : MeshInstance3D
         instance uniform float radius = 0.6;
         // 1 for buildings: ring on the ground (a small pull by the footprint, not the zoom), no fill disc.
         instance uniform float structure = 0.0;
+        // 1 for the leader of a platoon: a second, thinner ring outside the first.
+        instance uniform float leader = 0.0;
         uniform float line_px = 2.0;
         uniform float min_radius_px = 10.0;
         uniform float ui_scale = 1.0;
@@ -296,8 +298,11 @@ public partial class SelectionRing : MeshInstance3D
             // Soft glow mostly outside the ring; inside it (under the model) only a faint disc, none for buildings.
             float glow = exp(-distance_px / (2.5 * ui_scale)) * (d > 1.0 ? 0.35 : 0.2);
             float disc = step(d, 1.0) * 0.035 * (1.0 - structure);
+            // The leader's outer ring sits just beyond the glow of the first one.
+            float outer_px = abs(d - 1.17) / per_px;
+            float outer = (1.0 - smoothstep(line_px * ui_scale * 0.35 - 0.5, line_px * ui_scale * 0.35 + 0.5, outer_px)) * leader;
             ALBEDO = ring_color.rgb;
-            ALPHA = clamp(max(line, glow) + disc, 0.0, 1.0) * ring_color.a;
+            ALPHA = clamp(max(max(line, glow), outer) + disc, 0.0, 1.0) * ring_color.a;
         }
         """;
 
@@ -329,6 +334,12 @@ public partial class SelectionRing : MeshInstance3D
     public Color Color
     {
         set => SetInstanceShaderParameter("ring_color", value);
+    }
+
+    /// <summary>The unit leads a platoon: a second ring is drawn outside the first.</summary>
+    public bool Leader
+    {
+        set => SetInstanceShaderParameter("leader", value ? 1f : 0f);
     }
 
     /// <summary>The ring marks a building: it stays on the ground around the footprint, without a fill disc.</summary>

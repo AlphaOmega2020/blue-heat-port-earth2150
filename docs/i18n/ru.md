@@ -87,6 +87,7 @@ Every form contains the number, since [0] also serves 21, 101 ….
 | network play / a network game | Multiplayer / Netzwerkspiel | Мультиплеер / сетевая игра | loanword like the German |
 | single game against the computer | Skirmish; Einzelspieler | Схватка; Одиночная игра | check («Стычка»); „Gefecht“ (menu battle): «Бой» |
 | campaign | Kampagne; Projekt EXODUS, Project MARS, Projekt KATHARSIS | Кампания; Проект EXODUS, Проект MARS, Проект KATHARSIS | code names stay Latin |
+| platoon | Zug (Züge); Linie, Quadrat; Normal, Defensiv; Verfolgen, Halten | взвод (взводы); линия, квадрат; обычный, оборонительный; преследование, удержание | не «группа» (Ctrl+1…0); check |
 | faction | Rasse | фракция | check |
 | factions | UCS, ED, LC; full names | UCS, ED, LC; Объединённые Цивилизованные Штаты, Евразийская Династия, Лунная Корпорация; Нейтралы | abbreviations stay Latin (unit names use them); check |
 | player's / enemy main base | Hauptbasis / Feindliche Hauptbasis | главная база / главная база противника | |

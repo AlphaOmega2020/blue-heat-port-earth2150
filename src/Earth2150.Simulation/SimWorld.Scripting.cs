@@ -77,6 +77,8 @@ public sealed partial class SimWorld
     {
         if (Find(unitId) is not { } unit)
             return false;
+        if (unit.PlatoonId != 0)
+            LeavePlatoon(unit, died: false, silent: false);
         foreach (var (x, y) in unit.Footprint)
             NavFor(unit.Layer).Occupy(x, y, false);
         _byId.Remove(unitId);
@@ -137,7 +139,9 @@ public sealed partial class SimWorld
         unit.RefitBlueprint = old.RefitBlueprint;
         unit.RefitTicks = old.RefitTicks;
 
-        // Footprint occupancy stays with the cells; only the entity changes.
+        // Footprint occupancy stays with the cells; only the entity changes. The new unit joins no platoon.
+        if (old.PlatoonId != 0)
+            LeavePlatoon(old, died: false, silent: false);
         _byId.Remove(old.Id);
         _units.Remove(old);
         _units.Add(unit);

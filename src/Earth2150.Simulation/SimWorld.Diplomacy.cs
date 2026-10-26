@@ -317,6 +317,8 @@ public sealed partial class SimWorld
     private void HandOver(Unit unit, int newOwner, int limitValue)
     {
         var oldOwner = unit.Owner;
+        if (unit.PlatoonId != 0)
+            LeavePlatoon(unit, died: false, silent: false); // a platoon belongs to one player (SimWorld.Platoons)
         unit.Owner = newOwner;
         unit.SideColor = -1;
         unit.Order = UnitOrder.Idle;

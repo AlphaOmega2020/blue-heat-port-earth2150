@@ -7,7 +7,7 @@ namespace Earth2150.UI;
 
 /// <summary>
 /// The interface tabs of the original's panel (Earth2150.exe: translateTabUnits… "Selektiert", translateTabBuild… "Bauen",
-/// translateTabBuildings… "Gebäude", translateTabSelection… "Einheiten"; its fifth, "Platoons", has no counterpart here).
+/// translateTabBuildings… "Gebäude", translateTabSelection… "Einheiten", translateTabPlatoons… "Züge").
 /// </summary>
 public enum HudPanel
 {
@@ -19,6 +19,8 @@ public enum HudPanel
     Buildings,
     /// <summary>The unit list: own units by type and the original's civil categories.</summary>
     Units,
+    /// <summary>The platoons (HudRoster.Platoons.cs): one tile per platoon, in the order of the select-platoon keys.</summary>
+    Platoons,
 }
 
 /// <summary>The panel tabs as a slim vertical strip left of the selection panel (one glyph per tab, the name in the tooltip).</summary>
@@ -124,6 +126,9 @@ public partial class PanelTabButton : Button
                 ci.DrawRect(new Rect2(P(0.74f, 0.08f), new Vector2(r.Size.X * 0.14f, r.Size.Y * 0.44f)), c);
                 ci.DrawRect(new Rect2(P(0.4f, 0.7f), new Vector2(r.Size.X * 0.2f, r.Size.Y * 0.28f)), new Color(0, 0, 0, 0.6f));
                 break;
+            case HudPanel.Platoons:
+                HudIcons.Draw(ci, "platoon", r, c);
+                break;
             case HudPanel.Units:
                 // Three vehicles in a column.
                 foreach (var y in new[] { 0.06f, 0.4f, 0.74f })
@@ -226,6 +231,7 @@ public partial class HudRoster : PanelContainer
         HudPanel.Build => Menu.MenuText.T("translateTabBuildLong", "Bauen"),
         HudPanel.Buildings => Menu.MenuText.T("translateTabBuildingsLong", "Gebäude"),
         HudPanel.Units => Menu.MenuText.T("translateTabSelectionLong", "Einheiten"),
+        HudPanel.Platoons => Menu.MenuText.T("translateTabPlatoonsLong", "Züge"),
         _ => Menu.MenuText.T("translateTabUnitsLong", "Selektiert"),
     };
 
@@ -234,6 +240,7 @@ public partial class HudRoster : PanelContainer
         HudPanel.Build => UiText.L("Baufahrzeuge und was sie bauen: eines wählen, das Baumenü öffnet sich – die Kamera bleibt, wo sie ist."),
         HudPanel.Buildings => UiText.L("Alle eigenen Gebäude. Linksklick wählt eines, ohne die Kamera zu bewegen (so produziert eine Fabrik von hier aus); Rechtsklick springt hin."),
         HudPanel.Units => UiText.L("Alle eigenen Einheiten nach Typ und Aufgabe. Linksklick wählt die Gruppe, Rechtsklick springt zur nächsten Einheit der Gruppe."),
+        HudPanel.Platoons => UiText.L("Alle eigenen Züge in der Reihenfolge der Zugtasten. Linksklick wählt einen Zug, Rechtsklick springt zu seinem Anführer."),
         _ => UiText.L("Die ausgewählten Einheiten und Gebäude."),
     };
 
@@ -242,6 +249,7 @@ public partial class HudRoster : PanelContainer
         HudPanel.Build => KeyActions.PanelBuild,
         HudPanel.Buildings => KeyActions.PanelBuildings,
         HudPanel.Units => KeyActions.PanelUnits,
+        HudPanel.Platoons => KeyActions.PanelPlatoons,
         _ => KeyActions.PanelSelected,
     };
 
@@ -288,6 +296,8 @@ public partial class HudRoster : PanelContainer
                 return own.Where(IsListedBuilding).Where(u => HudCatalog.GroupOfStructure(u.TypeId) == _category)
                     .OrderBy(u => u.UnderConstruction).ThenBy(u => HudCatalog.DisplayName(u.TypeId), StringComparer.CurrentCulture).ThenBy(u => u.Id)
                     .Select(u => new Entry($"b{u.Id}", HudCatalog.DisplayName(u.TypeId), u.TypeId, [u])).ToList();
+            case HudPanel.Platoons:
+                return PlatoonEntries();
             case HudPanel.Build:
             {
                 var builders = own.Where(HudCatalog.CanConstruct).OrderBy(u => u.IsStructure).ThenBy(u => u.Order != UnitOrder.Idle).ThenBy(u => u.Id)
@@ -352,7 +362,7 @@ public partial class HudRoster : PanelContainer
         }
 
         var entries = Entries(panel);
-        var signature = $"{panel}:{_category}:{UiText.Language}:" + string.Join(";", entries.Select(e => e.Key + "=" + string.Join(",", e.Units.Select(u => u.Id))));
+        var signature = $"{panel}:{_category}:{UiText.Language}:" + string.Join(";", entries.Select(e => e.Key + "=" + string.Join(",", e.Units.Select(u => u.Id)) + e.Subtitle));
         if (panel == HudPanel.Buildings)
             signature += ":" + string.Join(",", BuildingCounts());
         if (signature != _signature)
@@ -390,12 +400,14 @@ public partial class HudRoster : PanelContainer
         {
             HudPanel.Buildings => UiText.P("{0} Gebäude", "{0} Gebäude", Hud.World.Units.Count(u => u.Owner == Hud.Player && IsListedBuilding(u))),
             HudPanel.Build => UiText.P("{0} Baufahrzeug", "{0} Baufahrzeuge", entries.Count(e => e.Key[0] == 'c')),
+            HudPanel.Platoons => UiText.P("{0} Zug", "{0} Züge", entries.Count),
             _ => UiText.P("{0} Einheit", "{0} Einheiten", units),
         };
         _hint.Text = panel switch
         {
             HudPanel.Build => UiText.L("Linksklick: wählen und Baumenü öffnen · Doppelklick: zu „Selektiert“ · Rechtsklick: hinspringen"),
             HudPanel.Buildings => UiText.L("Linksklick: wählen (Kamera bleibt) · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: hinspringen"),
+            HudPanel.Platoons => UiText.L("Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"),
             _ => UiText.L("Linksklick: Gruppe wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zur nächsten springen"),
         };
 
@@ -432,6 +444,7 @@ public partial class HudRoster : PanelContainer
             {
                 HudPanel.Build => UiText.L("Keine Baufahrzeuge"),
                 HudPanel.Buildings => UiText.L("Keine Gebäude"),
+                HudPanel.Platoons => UiText.L("Noch kein Zug gebildet"),
                 _ => UiText.L("Keine Einheiten"),
             }, 13, HudStyle.TextFaint));
             return;
@@ -474,7 +487,7 @@ public partial class HudRoster : PanelContainer
             bar.Value = alive.Count == 0 ? 0 : alive.Min(u => u.MaxHp > 0 ? (float)u.Hp / u.MaxHp : 1);
             var selected = alive.Count > 0 && alive.All(u => Hud.Selection.SelectedIds.Contains(u.Id));
             tile.Highlight = selected;
-            if (panel == HudPanel.Units)
+            if (panel is HudPanel.Units or HudPanel.Platoons)
             {
                 tile.Badge = alive.Count > 1 ? alive.Count.ToString() : "";
                 return;
@@ -532,6 +545,8 @@ public partial class HudRoster : PanelContainer
                 lines.Add((Menu.MenuText.T("translateTabBuildingsProductionLong", "Produktion"), HudCatalog.DisplayName(unit.ProductionQueue[0]), null));
         }
 
+        if (panel == HudPanel.Platoons)
+            return PlatoonTooltip(entry);
         var subtitle = alive.Count == 1 ? (alive[0].IsStructure ? entry.Subtitle : HudCatalog.EquipmentLine(alive[0].TypeId)) : UiText.P("{0} Einheit", "{0} Einheiten", alive.Count);
         var hint = panel switch
         {
@@ -569,7 +584,7 @@ public partial class HudRoster : PanelContainer
         var alive = entry.Units.Where(u => u.IsAlive).ToList();
         if (alive.Count == 0)
             return;
-        var index = _cycle.GetValueOrDefault(entry.Key) % alive.Count;
+        var index = entry.Key[0] == 'p' ? 0 : _cycle.GetValueOrDefault(entry.Key) % alive.Count; // a platoon: its leader
         _cycle[entry.Key] = index + 1;
         Hud.JumpTo(alive[index]);
     }

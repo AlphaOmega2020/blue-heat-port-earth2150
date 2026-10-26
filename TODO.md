@@ -23,7 +23,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 ### From the original, still missing
 
 - [#9](https://github.com/N2Devil/blue-heat-port-earth2150/issues/9) Fog of war as the original's "fog box"
-- [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons and formations
+- Ship platoons for the computer players (the navy is still ordered ship by ship; issue to open)
 - [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor
 - [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area
 - [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level
@@ -36,6 +36,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
 - [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34) Buildings on slopes float or sink into the terrain
+- Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later
 

@@ -44,6 +44,7 @@ public partial class KeyBindingsPage : Control
         (KeyCategory.Commands, UiText.N("Auswählen"), UiText.N("Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)")),
         (KeyCategory.Commands, UiText.N("Bewegen / angreifen"), UiText.N("Rechtsklick")),
         (KeyCategory.Commands, UiText.N("Modus abbrechen"), UiText.N("Esc / Rechtsklick")),
+        (KeyCategory.Platoons, UiText.N("Zug auswählen"), UiText.N("Linksklick auf ein Mitglied wählt den ganzen Zug")),
         (KeyCategory.System, UiText.N("Menü"), UiText.N("Esc")),
     ];
 
@@ -73,6 +74,7 @@ public partial class KeyBindingsPage : Control
         columns.AddChild(right);
         BuildCategory(left, KeyCategory.Camera);
         BuildCategory(left, KeyCategory.Commands);
+        BuildCategory(left, KeyCategory.Platoons);
         BuildCategory(right, KeyCategory.Build);
         BuildCategory(right, KeyCategory.View);
         BuildCategory(right, KeyCategory.System);

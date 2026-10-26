@@ -273,6 +273,10 @@ public sealed class Unit
     /// <summary>Last tick this entity received ammunition (presentation: "Munition wird geladen").</summary>
     public int LastSuppliedTick { get; internal set; } = int.MinValue / 2;
 
+    /// <summary>The platoon the unit belongs to (<see cref="SimWorld.FindPlatoon"/>), 0 = none.</summary>
+    public int PlatoonId { get; internal set; }
+    /// <summary>Tick at which the platoon holds this member back for a tick (set and read within one tick, not saved).</summary>
+    internal int PlatoonHoldTick { get; set; } = int.MinValue;
     // ---- experience and banners (see SimWorld.Experience)
     /// <summary>Enemy units and buildings this entity destroyed (the original's kill counter, entity+0xC0).</summary>
     public int Kills { get; internal set; }

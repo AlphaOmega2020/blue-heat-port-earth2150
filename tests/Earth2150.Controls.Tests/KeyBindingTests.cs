@@ -62,8 +62,10 @@ public class KeyBindingTests
         Assert.True(map.Matches(KeyActions.ExecuteOrders, Key.X, KeyMods.Shift) && !map.Matches(KeyActions.Attack, Key.X, KeyMods.Shift));
         Assert.Equal(Key.Key1, map.Primary(KeyActions.Group(1)).Key);
         Assert.Equal(Key.Key9, map.Primary(KeyActions.Group(9)).Key);
+        // P and K belong to the platoon commands (the original's keys), so tray tiles 5 and 7 are on Alt+P and Alt+K.
         Assert.Equal([Key.T, Key.Y, Key.I, Key.O, Key.P, Key.J, Key.K, Key.L, Key.N, Key.M],
             Enumerable.Range(0, KeyActions.TrayCount).Select(i => map.Primary(KeyActions.Tray(i)).Key));
+Assert.Equal(new KeyChord(Key.P, KeyMods.Alt), map.Primary(KeyActions.Tray(4)));        Assert.Equal(new KeyChord(Key.K, KeyMods.Alt), map.Primary(KeyActions.Tray(6)));
         Assert.Equal([Key.W, Key.Up], map.Chords(KeyActions.CameraForward).Select(c => c.Key));
     }
 
@@ -74,7 +76,7 @@ public class KeyBindingTests
         // R: camera tilt (global) and building rotation (placement suspends the camera key) share a key by design.
         Assert.Equal(Key.R, map.Primary(KeyActions.PlaceRotate).Key);
         Assert.Empty(map.FindConflicts(KeyActions.PlaceRotate, new KeyChord(Key.R)));
-        // P: tray tile 5 (live HUD) and replay pause never run together.
+        // P: forming a platoon (live HUD) and replay pause never run together.
         Assert.Empty(map.FindConflicts(KeyActions.ReplayPause, new KeyChord(Key.P)));
         // A global key clashes with a HUD command.
         var conflicts = map.FindConflicts(KeyActions.Stop, new KeyChord(Key.W));
@@ -237,6 +239,61 @@ public class KeyBindingTests
         {
             for (var slot = 0; slot < KeyBindingMap.SlotCount; slot++)
                 Assert.Equal(map.Get(def.Id, slot), loaded.Get(def.Id, slot));
+        }
+    }
+
+    [Fact]
+    public void Platoon_keys_are_the_originals_and_stay_clear_of_groups_and_the_tray()
+    {
+        var map = NewMap();
+        Assert.Equal(new KeyChord(Key.P), map.Primary(KeyActions.PlatoonCreate));
+        Assert.Equal(new KeyChord(Key.K), map.Primary(KeyActions.PlatoonFormation));
+        Assert.Equal(new KeyChord(Key.Equal), map.Primary(KeyActions.PlatoonAdd));
+        Assert.Equal(new KeyChord(Key.Minus), map.Primary(KeyActions.PlatoonRemove));
+        Assert.Equal(new KeyChord(Key.Backslash, KeyMods.Shift), map.Primary(KeyActions.PlatoonDispose));
+        Assert.Equal(new KeyChord(Key.Bracketleft), map.Primary(KeyActions.PlatoonRotateLeft));
+        Assert.Equal(new KeyChord(Key.Bracketright), map.Primary(KeyActions.PlatoonRotateRight));
+        Assert.Equal(new KeyChord(Key.C, KeyMods.Alt), map.Primary(KeyActions.PanelPlatoons));
+        for (var i = 1; i <= 9; i++)
+            Assert.Equal(new KeyChord(Key.Key0 + i, KeyMods.Alt), map.Primary(KeyActions.SelectPlatoon(i)));
+        Assert.Equal(new KeyChord(Key.Key0, KeyMods.Alt), map.Primary(KeyActions.SelectPlatoon(10)));
+        Assert.All(KeyActions.All.Where(a => a.Id.StartsWith("platoon", StringComparison.Ordinal)), a => Assert.Equal(KeyCategory.Platoons, a.Category));
+        Assert.Empty(map.AllConflicts());
+
+        // Alt+1 selects platoon 1 and is not the key of group 1 (Ctrl and Shift only add to or store a group); Alt+C is not C (harvest).
+        Assert.True(map.Matches(KeyActions.SelectPlatoon(1), Key.Key1, M(alt: true)));
+        Assert.True(map.Matches(KeyActions.SelectPlatoon(1), Key.Key1, M(alt: true, shift: true))); // Shift adds
+        Assert.False(map.Matches(KeyActions.SelectPlatoon(1), Key.Key1, M()));
+        Assert.False(map.Matches(KeyActions.SelectPlatoon(1), Key.Key1, M(ctrl: true)));
+        Assert.True(map.Matches(KeyActions.PanelPlatoons, Key.C, M(alt: true)));
+        Assert.False(map.Matches(KeyActions.PanelPlatoons, Key.C, M()));
+        Assert.True(map.Matches(KeyActions.Harvest, Key.C, M()));
+        Assert.False(map.Matches(KeyActions.Harvest, Key.C, M(alt: true)));
+        // Shift+\ disposes; a plain backslash does not.
+        Assert.True(map.Matches(KeyActions.PlatoonDispose, Key.Backslash, M(shift: true)));
+        Assert.False(map.Matches(KeyActions.PlatoonDispose, Key.Backslash, M()));
+
+        // The old tray keys on P and K moved to Alt+P and Alt+K, the replay keys on P, = and - (another scope) stay.
+        Assert.Empty(map.FindConflicts(KeyActions.ReplayPause, new KeyChord(Key.P)));
+        Assert.Empty(map.FindConflicts(KeyActions.Tray(4), new KeyChord(Key.P, KeyMods.Alt)));
+    }
+
+    [Fact]
+    public void Numbered_actions_read_in_the_ui_language_when_the_install_has_no_text_of_its_own()
+    {
+        var def = KeyActions.All.First(a => a.Id == KeyActions.SelectPlatoon(3));
+        Assert.Equal("Zug 3 auswählen", def.Name);
+        var previous = KeyActionDef.LanText;
+        try
+        {
+            KeyActionDef.LanText = (id, german) => id == "translateShortcutSelectPlatoon3" ? "Original drei" : german; // the install has this one
+            Assert.Equal("Original drei", def.Name);
+            KeyActionDef.LanText = (_, german) => german; // an install without it falls back to the numbered port text
+            Assert.Equal("Zug 3 auswählen", def.Name);
+        }
+        finally
+        {
+            KeyActionDef.LanText = previous;
         }
     }
 

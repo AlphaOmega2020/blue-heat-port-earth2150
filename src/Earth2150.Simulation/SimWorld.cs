@@ -116,10 +116,15 @@ public sealed partial class SimWorld
         UpdateVision();
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Vision, t);
         BuildSpatialIndex(); // positions are fixed until movement (see SimWorld.Spatial)
+        if (_platoonOrder.Count > 0)
+            UpdatePlatoonEngagement(); // platoons pick targets as groups (SimWorld.PlatoonCombat); their members are skipped below
         foreach (var unit in _units)
             UpdateBehaviour(unit); // unit scripts: order lists, idle fights, patrols, escorts, retreats (SimWorld.Behaviour)
         _spatialValid = false;
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.AutoEngage, t);
+        if (_platoonOrder.Count > 0)
+            UpdatePlatoons(); // chunks of path for marching platoons, members stepping to their places (SimWorld.PlatoonMovement)
+        t = Mark(profiler, Diagnostics.SimProfiler.Phase.Platoons, t);
         foreach (var unit in _units)
             UpdateMovement(unit);
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Movement, t);
@@ -176,11 +181,13 @@ public sealed partial class SimWorld
         if (PrepareUnitOrder(command))
             return; // into the units' order lists (SimWorld.Behaviour)
         CancelTravel(command);
+        NotePlatoonOrder(command);
         switch (command)
         {
             case MoveCommand move:
             {
                 var units = OwnedUnits(move.Player, move.UnitIds);
+                DropOrderedPlatoonMembers(units); // a platoon ordered as a whole moves in formation
                 var goals = FormationCells(move.TargetX, move.TargetY, units, move.TargetLayer);
                 for (var i = 0; i < units.Count; i++)
                 {
@@ -192,12 +199,14 @@ public sealed partial class SimWorld
                     PlanPath(units[i], goals[i], move.TargetLayer);
                 }
 
+                StartPlatoonMoves(move.TargetX, move.TargetY, move.TargetLayer, attackMove: false);
                 break;
             }
 
             case AttackMoveCommand attackMove:
             {
                 var units = OwnedUnits(attackMove.Player, attackMove.UnitIds);
+                DropOrderedPlatoonMembers(units);
                 var goals = FormationCells(attackMove.TargetX, attackMove.TargetY, units, attackMove.TargetLayer);
                 for (var i = 0; i < units.Count; i++)
                 {
@@ -220,25 +229,13 @@ public sealed partial class SimWorld
                     PlanPath(units[i], goals[i], attackMove.TargetLayer);
                 }
 
+                StartPlatoonMoves(attackMove.TargetX, attackMove.TargetY, attackMove.TargetLayer, attackMove: true);
                 break;
             }
 
             case AttackCommand attack when Find(attack.TargetUnitId) is { IsAlive: true } target:
                 foreach (var unit in OwnedUnits(attack.Player, attack.UnitIds))
-                {
-                    if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0 || RefusesAttack(unit, target))
-                        continue;
-                    unit.AttackOrderTargetId = target.Id;
-                    // The order itself tells where the target is; out of sight the unit heads there (see UpdateMovement).
-                    unit.AttackLastSeen = target.Position.Cell;
-                    unit.ChasingLastSeen = false;
-                    unit.AttackMoving = false;
-                    unit.AutoHarvest = false;
-                    unit.Harvest = HarvestState.Idle;
-                    unit.Order = UnitOrder.Attack;
-                    unit.RepathCountdown = 0;
-                }
-
+                    OrderAttack(unit, target);
                 break;
 
             case StopCommand stop:
@@ -252,6 +249,7 @@ public sealed partial class SimWorld
                     unit.Path.Clear();
                 }
 
+                BeginFormingOrdered(); // a platoon stopped as a whole steps into shape around its leader
                 break;
 
             case ProduceCommand or CancelProductionCommand or SetRallyPointCommand or BuildCommand or AssistBuildCommand or SellCommand
@@ -292,6 +290,11 @@ public sealed partial class SimWorld
                 ApplyDig(dig);
                 break;
 
+            case CreatePlatoonCommand or AddToPlatoonCommand or RemoveFromPlatoonCommand or DisposePlatoonCommand or SetPlatoonFormationCommand
+                or RotatePlatoonCommand or SetPlatoonTypeCommand or SetPlatoonMovementModeCommand or SetPlatoonLightsCommand or SetPlatoonWallsCommand:
+                ApplyPlatoons(command);
+                break;
+
             case HoldPositionCommand or PatrolCommand or EscortCommand or FireAtPointCommand or RetreatCommand or SetStanceCommand or RecordOrdersCommand
                 or ExecuteOrdersCommand or SetOrderRepeatCommand:
                 ApplyBehaviour(command); // the combat unit scripts' orders and settings (SimWorld.Behaviour)
@@ -329,26 +332,38 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>
-    /// The player's living units among <paramref name="ids"/>, in id order: those an order reaches. A vehicle an enemy
-    /// screamer jams takes none (SimWorld.Stealth; the original drops every command, 0x535910).
-    /// </summary>
-    private List<Unit> OwnedUnits(int player, IReadOnlyList<int> ids) =>
-        ids.Select(Find).Where(u => u is { IsAlive: true, IsJammed: false } && u.Owner == player && (_transporters.Count == 0 || !IsTransporterUnit(u.Id))) // the campaign's transporter takes only its own commands
+    /// <summary>Sends a unit to attack a target (the attack order, also given to platoons by themselves, see SimWorld.PlatoonCombat).</summary>
+    private void OrderAttack(Unit unit, Unit target)
+    {
+        if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0 || RefusesAttack(unit, target))
+            return;
+        unit.AttackOrderTargetId = target.Id;
+        // The order itself tells where the target is; out of sight the unit heads there (see UpdateMovement).
+        unit.AttackLastSeen = target.Position.Cell;
+        unit.ChasingLastSeen = false;
+        unit.AttackMoving = false;
+        unit.AutoHarvest = false;
+        unit.Harvest = HarvestState.Idle;
+        unit.Order = UnitOrder.Attack;
+        unit.RepathCountdown = 0;
+    }
+
+    private List<Unit> OwnedUnits(int player, IReadOnlyList<int>? ids) =>
+        (ids ?? []).Select(Find).Where(u => u is { IsAlive: true, IsJammed: false } && u.Owner == player && (_transporters.Count == 0 || !IsTransporterUnit(u.Id))) // the campaign's transporter takes only its own commands
             .Cast<Unit>().OrderBy(u => u.Id).ToList();
 
     /// <summary>Plans a path to <paramref name="goal"/> on <paramref name="layer"/> (default: the unit's own layer).</summary>
-    private void PlanPath(Unit unit, (int X, int Y) goal, int? layer = null)
+    private void PlanPath(Unit unit, (int X, int Y) goal, int? layer = null, bool weighted = false)
     {
         if (Profiler == null)
         {
-            PlanPathCore(unit, goal, layer);
+            PlanPathCore(unit, goal, layer, weighted);
             return;
         }
 
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var expanded = PathExpansions();
-        PlanPathCore(unit, goal, layer);
+        PlanPathCore(unit, goal, layer, weighted);
         Profiler.PathTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
         Profiler.PathSearches++;
         Profiler.PathExpanded += PathExpansions() - expanded;
@@ -361,7 +376,7 @@ public sealed partial class SimWorld
     /// <summary>Plans a unit's path again to where its current one ends, on that layer (a cell on it was closed).</summary>
     private void ReplanToPathEnd(Unit unit) => PlanPath(unit, unit.Path[^1], PathEndLayer(unit));
 
-    private void PlanPathCore(Unit unit, (int X, int Y) goal, int? layer)
+    private void PlanPathCore(Unit unit, (int X, int Y) goal, int? layer, bool weighted)
     {
         unit.Path.Clear();
         var start = unit.Position.Cell;
@@ -382,7 +397,7 @@ public sealed partial class SimWorld
         }
 
         if (!HasUnderground && unit.Layer == SurfaceLayer && (layer ?? SurfaceLayer) == SurfaceLayer)
-            unit.Path.AddRange(_pathfinder.FindPath(start, goal, unit.Stats.Movement));
+            _pathfinder.FindPath(start, goal, unit.Stats.Movement, unit.Path, weighted ? PlatoonPathWeight : 100);
         else
             PlanLayeredPath(unit, goal, layer ?? unit.Layer, start);
         unit.PathIndex = 0;
@@ -398,6 +413,8 @@ public sealed partial class SimWorld
             return; // riding a tunnel entrance's lift
         if (unit.IsDisabled)
             return; // electronics knocked out (ion/electro hit)
+        if (unit.PlatoonHoldTick == Tick)
+            return; // a platoon member waiting for the one ahead of it (SimWorld.PlatoonMovement)
         if (unit.Order == UnitOrder.Attack)
         {
             var target = Find(unit.AttackOrderTargetId);
@@ -572,6 +589,8 @@ public sealed partial class SimWorld
             return;
         if (OnlyEmptyAmmunition(unit))
             return; // nothing left to fire until supplied (SimWorld.Support)
+        if (unit.PlatoonId != 0 && PlatoonDecidesTargets(unit))
+            return; // its platoon looks for targets and chases them as a group (SimWorld.PlatoonCombat)
 
         // Something to fire at from here: the weapons phase takes it. Otherwise close in on the nearest enemy, also one in
         // range that the ground hides (the original's units move until the line of fire is clear).
@@ -627,7 +646,6 @@ public sealed partial class SimWorld
             RechargeWeapon(weapon);
             if (unit.IsDisabled)
                 continue;
-
             // Aim: desired yaw relative to the mount centre, limited by the mount's traverse; idle turrets re-centre.
             var desiredRelative = 0;
             if (target != null)
@@ -666,6 +684,8 @@ public sealed partial class SimWorld
             return scripted;
         if (!FiresAtWill(unit))
             return null;
+        if (unit.PlatoonId != 0 && PlatoonFocus(unit) is { } focus && CanEngage(unit, focus))
+            return focus; // every member that can fire at the platoon's target does (SimWorld.PlatoonCombat)
 
         if (unit.TargetId != 0 && Find(unit.TargetId) is { IsAlive: true } current && current.Layer == unit.Layer && IsVisibleTo(unit.Owner, current) &&
             AreHostile(unit.Owner, current.Owner) && CanEngage(unit, current))
@@ -765,6 +785,8 @@ public sealed partial class SimWorld
             var unit = _units[i];
             if (unit.IsAlive)
                 continue;
+            if (unit.PlatoonId != 0)
+                LeavePlatoon(unit, died: !unit.Sold, silent: false);
             if (!unit.Sold)
                 _events.Add(new UnitDestroyed(Tick, unit.Id, unit.TypeId, unit.Owner, unit.Position, unit.LastAttackerId, unit.Layer));
             foreach (var (x, y) in unit.Footprint)
@@ -912,6 +934,7 @@ public sealed partial class SimWorld
             Mix(unit.Temperature);
             Mix(unit.Electronics);
             Mix((int)unit.Order);
+
             Mix(unit.PathIndex);
             Mix(unit.TargetId);
             Mix(unit.Containers);
@@ -972,6 +995,8 @@ public sealed partial class SimWorld
             Mix((long)diplomacy); // relations, offers and gifts once a diplomacy command changed something (SimWorld.Diplomacy)
         if (PowerHash() is var power and not 0)
             Mix(power); // power networks, switched-off buildings, headquarters automation (SimWorld.Power)
+        if (PlatoonHash() is var platoons and not 0)
+            Mix(platoons); // likewise only games that made a platoon
         foreach (var player in _players.Values.OrderBy(p => p.Id))
         {
             Mix(player.Id);

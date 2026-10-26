@@ -57,7 +57,8 @@ public partial class HudSelectionPanel : PanelContainer
             return $"1:{u.Id}:{u.TypeId}:{u.UnderConstruction}:{string.Join(",", u.ProductionQueue)}:{research}";
         }
 
-        return "n:" + string.Join(";", s.Units.GroupBy(u => u.TypeId).Select(g => $"{g.Key}={g.Count()}"));
+        return "n:" + string.Join(";", s.Units.Where(u => u.PlatoonId == 0).GroupBy(u => u.TypeId).Select(g => $"{g.Key}={g.Count()}")) +
+               "|P:" + string.Join(";", s.Platoons.Select(p => $"{p.Id}/{p.Members.Count}/{p.Banner}.{p.Number}"));
     }
 
     private void Rebuild(HudSelection selection)
@@ -105,6 +106,8 @@ public partial class HudSelectionPanel : PanelContainer
         info.AddChild(title);
 
         var subtitle = unit.IsStructure ? StructureSubtitle(unit) : HudCatalog.EquipmentLine(unit.TypeId);
+        if (Hud.World.PlatoonOf(unit.Id) is { } own)
+            subtitle = (subtitle.Length > 0 ? subtitle + " · " : "") + HudCatalog.PlatoonName(Hud.Faction, own.Banner, own.Number); // a platoon of one
         if (subtitle.Length > 0)
         {
             var sub = HudStyle.Label(subtitle, 13, HudStyle.TextDim);
@@ -436,24 +439,103 @@ public partial class HudSelectionPanel : PanelContainer
 
     // ------------------------------------------------------------------ several units
 
+    /// <summary>"Boden · Defensiv · Verfolgen · Linie" for the tooltip of a platoon tile.</summary>
+    /// <summary>Health of the platoon's weakest member, 0..1 (1 when the platoon is gone); every frame, so without LINQ.</summary>
+    private float WeakestHealth(int platoonId)
+    {
+        if (Hud.World.FindPlatoon(platoonId) is not { } platoon)
+            return 1f;
+        var weakest = 1f;
+        var members = platoon.Members;
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (Hud.World.Find(members[i].UnitId) is { Stats.MaxHp: > 0 } unit)
+                weakest = Math.Min(weakest, (float)unit.Hp / unit.Stats.MaxHp);
+        }
+
+        return weakest;
+    }
+
+    private static string PlatoonSummary(Platoon platoon)
+    {
+        var kind = platoon.Kind switch
+        {
+            PlatoonKind.Air => UiText.L("Luft"),
+            PlatoonKind.Naval => UiText.L("Wasser"),
+            _ => UiText.L("Boden"),
+        };
+        var type = platoon.Has(PlatoonFlags.HqDefense)
+            ? Menu.MenuText.T("translateCommandPlatoonDefensive", "Defensiv", raw: true)
+            : Menu.MenuText.T("translateCommandPlatoonNormal", "Normal", raw: true);
+        var mode = platoon.MovementMode == PlatoonMovementMode.FollowEnemy
+            ? Menu.MenuText.T("translateCommandStateFollowEnemy", "Verfolgen", raw: true)
+            : Menu.MenuText.T("translateCommandStateHoldPosition", "Halten", raw: true);
+        var formation = PlatoonInfo.Formation(platoon) switch
+        {
+            PlatoonFormation.Line => Menu.MenuText.T("translateCommandPlatoonFormLine", "Linie", raw: true),
+            PlatoonFormation.Square => Menu.MenuText.T("translateCommandPlatoonFormSquare", "Quadrat", raw: true),
+            PlatoonFormation.Columns4 => UiText.L("Reihen"),
+            _ => UiText.L("Freie Aufstellung"),
+        };
+        return $"{kind} · {type} · {mode} · {formation}";
+    }
+
     private Control BuildMulti(HudSelection selection)
     {
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         box.AddThemeConstantOverride("separation", HudStyle.Px(6));
-        var groups = selection.Units.GroupBy(u => u.TypeId).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
+        // Platoons have tiles of their own; the loose units are grouped by type as before.
+        var groups = selection.Units.Where(u => u.PlatoonId == 0).GroupBy(u => u.TypeId).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
 
         var header = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         header.AddChild(HudStyle.Label(UiText.F("{0} ausgewählt", selection.Units.Count), 17, HudStyle.Text, HudStyle.Bold));
-        header.AddChild(HudStyle.Label("   " + UiText.P("{0} Typ", "{0} Typen", groups.Count), 13, HudStyle.TextDim));
+        if (selection.Platoons.Count > 0)
+            header.AddChild(HudStyle.Label("   " + UiText.P("{0} Zug", "{0} Züge", selection.Platoons.Count) + (groups.Count > 0 ? " · " + UiText.P("{0} Typ", "{0} Typen", groups.Count) : ""), 13, HudStyle.TextDim));
+        else
+            header.AddChild(HudStyle.Label("   " + UiText.P("{0} Typ", "{0} Typen", groups.Count), 13, HudStyle.TextDim));
         var spacer = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
         header.AddChild(spacer);
-        header.AddChild(HudStyle.Label(UiText.L("Klick: nur diesen Typ   ·   Shift+Klick: Typ abwählen"), 12, HudStyle.TextFaint));
+        header.AddChild(HudStyle.Label(selection.Platoons.Count > 0
+            ? UiText.L("Klick: nur dieses Feld   ·   Shift+Klick: abwählen")
+            : UiText.L("Klick: nur diesen Typ   ·   Shift+Klick: Typ abwählen"), 12, HudStyle.TextFaint));
         box.AddChild(header);
 
         var grid = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
         grid.AddThemeConstantOverride("h_separation", HudStyle.Px(4));
         grid.AddThemeConstantOverride("v_separation", HudStyle.Px(4));
         box.AddChild(grid);
+
+        foreach (var platoon in selection.Platoons.Take(20))
+        {
+            var id = platoon.Id;
+            var tile = new HudTile
+            {
+                Glyph = "platoon",
+                Caption = HudCatalog.PlatoonName(Hud.Faction, platoon.Banner, platoon.Number),
+                CustomMinimumSize = HudStyle.Px(62, 62),
+                Badge = platoon.Members.Count.ToString(),
+                TooltipFactory = () => HudTooltip.Build(HudCatalog.PlatoonName(Hud.Faction, platoon.Banner, platoon.Number), PlatoonSummary(platoon), [],
+                    UiText.L("Klick: nur diesen Zug · Shift+Klick: Zug abwählen")),
+            };
+            tile.Activated += shift =>
+            {
+                var ids = platoon.Members.Select(m => m.UnitId).ToList();
+                if (shift)
+                    Hud.Selection.Deselect(ids);
+                else
+                    Hud.Selection.Select(ids);
+                Hud.PlayClick();
+            };
+            var bar = new HudBar { CustomMinimumSize = new Vector2(0, HudStyle.Px(4)), MouseFilter = MouseFilterEnum.Ignore };
+            bar.SetAnchorsPreset(LayoutPreset.BottomWide);
+            bar.OffsetTop = -HudStyle.Px(6);
+            bar.OffsetBottom = -HudStyle.Px(2);
+            bar.OffsetLeft = HudStyle.Px(3);
+            bar.OffsetRight = -HudStyle.Px(3);
+            tile.AddChild(bar);
+            _updaters.Add(() => bar.Value = WeakestHealth(id));
+            grid.AddChild(tile);
+        }
 
         foreach (var group in groups.Take(20))
         {

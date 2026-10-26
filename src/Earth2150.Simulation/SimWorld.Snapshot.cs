@@ -420,6 +420,54 @@ public sealed class WorldSnapshot
     /// <summary>Relations, pending alliance offers and the diplomacy log once a diplomacy command changed something; null: none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DiplomacySnapshot? Diplomacy { get; set; }
+    /// <summary>Platoons (absent when none; worlds without platoons are written as before).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PlatoonSnapshot>? Platoons { get; set; }
+    /// <summary>The id the next platoon gets (absent until a platoon was made).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int NextPlatoonId { get; set; }
+}
+
+/// <summary>A platoon (version 3): <see cref="Members"/> are [unit id, dx, dy, member flags], leader first.</summary>
+public sealed class PlatoonSnapshot
+{
+    public int Id { get; set; }
+    public int Owner { get; set; }
+    public int Kind { get; set; }
+    public int Flags { get; set; }
+    public int Mode { get; set; }
+    public int Lights { get; set; }
+    public int Banner { get; set; }
+    public int Number { get; set; }
+    public int Order { get; set; }
+    public int TargetX { get; set; }
+    public int TargetY { get; set; }
+    public int TargetLayer { get; set; }
+    public int TargetUnit { get; set; }
+    public List<int[]> Members { get; set; } = [];
+
+    // Movement as a group (absent for a platoon that has never marched).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Motion { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int GoalX { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int GoalY { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int GoalLayer { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int StartX { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int StartY { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int EndX { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int EndY { get; set; }
+    /// <summary>The chunk's steps as digits 0-7 (direction codes), in order.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Steps { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MoveFlags { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Deadline { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Settles { get; set; }
+
+    // Behaviour (absent while the platoon is idle and nobody hit it).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Engagement { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int EngageTarget { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Attacker { get; set; }
+
+    /// <summary>The platoon's Shift orders (<see cref="Units.Platoon.QueuedOrders"/>) as command JSON; absent when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Queue { get; set; }
 }
 
 public sealed partial class SimWorld
@@ -806,6 +854,28 @@ public sealed partial class SimWorld
             });
         }
 
+        if (_nextPlatoonId != 1)
+        {
+            snapshot.NextPlatoonId = _nextPlatoonId;
+            snapshot.Platoons = [];
+            foreach (var platoon in _platoonOrder)
+            {
+                snapshot.Platoons.Add(new PlatoonSnapshot
+                {
+                    Id = platoon.Id, Owner = platoon.Owner, Kind = (int)platoon.Kind, Flags = (int)platoon.Flags, Mode = (int)platoon.MovementMode,
+                    Lights = (int)platoon.Lights, Banner = platoon.Banner, Number = platoon.Number, Order = (int)platoon.Order,
+                    TargetX = platoon.TargetCell.X, TargetY = platoon.TargetCell.Y, TargetLayer = platoon.TargetLayer, TargetUnit = platoon.TargetUnitId,
+                    Members = platoon.MembersInternal.Select(m => new[] { m.UnitId, m.Dx, m.Dy, (int)m.Flags }).ToList(),
+                    Motion = (int)platoon.Motion, GoalX = platoon.GoalCell.X, GoalY = platoon.GoalCell.Y, GoalLayer = platoon.GoalLayer,
+                    StartX = platoon.ChunkStart.X, StartY = platoon.ChunkStart.Y, EndX = platoon.ChunkEnd.X, EndY = platoon.ChunkEnd.Y,
+                    Steps = platoon.ChunkCount == 0 ? null : string.Concat(platoon.ChunkCodes.Take(platoon.ChunkCount).Select(c => (char)('0' + c))),
+                    MoveFlags = (int)platoon.MoveFlags, Deadline = platoon.Deadline, Settles = platoon.Settles,
+                    Engagement = (int)platoon.Engagement, EngageTarget = platoon.EngageTargetId, Attacker = platoon.AttackerId,
+                    Queue = platoon.QueueInternal.Count == 0 ? null : platoon.QueueInternal.Select(CommandCodec.ToJson).ToList(),
+                });
+            }
+        }
+
         foreach (var reveal in _reveals)
             snapshot.Reveals.Add([reveal.Viewers, reveal.X, reveal.Y, reveal.Radius, reveal.Until, reveal.Layer]);
         snapshot.Visible = Encode(Vision.VisibleMasks);
@@ -876,6 +946,9 @@ public sealed partial class SimWorld
         var exact = snapshot.Version >= 3;
         foreach (var unit in _units.ToList())
             ScriptRemoveUnit(unit.Id);
+        _platoons.Clear(); // a snapshot brings its own (the removals above have emptied them anyway)
+        RebuildPlatoonOrder();
+        _nextPlatoonId = 1;
         foreach (var link in _laserLinks.Where(l => l.Active))
         {
             foreach (var (x, y) in link.Cells)
@@ -1145,6 +1218,7 @@ public sealed partial class SimWorld
             _transporters[t.Owner] = state;
         }
 
+        RestorePlatoons(snapshot);
         foreach (var entry in snapshot.Reveals)
         {
             if (entry is [var viewers, var x, var y, var radius, var until, var layer])

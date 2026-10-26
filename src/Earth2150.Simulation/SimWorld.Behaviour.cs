@@ -414,6 +414,13 @@ public sealed partial class SimWorld
             return;
         }
 
+        if (queue == OrderQueue.Append && _platoons.Count > 0)
+        {
+            QueuePlatoonOrders(command, units); // whole platoons get the order in their own list (SimWorld.Platoons)
+            if (units.Count == 0)
+                return;
+        }
+
         var goals = command switch
         {
             MoveCommand c => FormationCells(c.TargetX, c.TargetY, units, c.TargetLayer),
@@ -570,7 +577,8 @@ public sealed partial class SimWorld
             case UnitOrder.Attack when b.Engagement == Engagement.Idle && !unit.AttackMoving:
                 CheckLeash(unit, script);
                 break;
-            case UnitOrder.Idle when HasCombatScript(unit):
+            case UnitOrder.Idle when HasCombatScript(unit) && !(unit.PlatoonId != 0 && PlatoonDecidesTargets(unit)):
+                // (A platoon member leaves the choice of targets to its platoon, SimWorld.PlatoonCombat.)
                 if (cycle)
                     IdleEngage(unit, script);
                 break;
