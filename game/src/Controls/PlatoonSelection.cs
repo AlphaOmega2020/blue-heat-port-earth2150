@@ -49,6 +49,22 @@ public static class PlatoonSelection
         return scratch.Count > 0;
     }
 
+    /// <summary>
+    /// Whether adding units to platoon <paramref name="platoonId"/> (the add mode, Shift for several) goes on after the selection
+    /// changed: every unit added joins the selection (<see cref="Close"/>), so that is no reason to stop; the platoon no longer
+    /// being among the <paramref name="selected"/> platoons (another selection, the platoon disbanded) is.
+    /// </summary>
+    public static bool KeepsAddMode(IReadOnlyList<Platoon> selected, int platoonId)
+    {
+        foreach (var platoon in selected)
+        {
+            if (platoon.Id == platoonId)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>The player's platoons in id order, which is the order of the tray and of the select-platoon keys.</summary>
     public static void OwnPlatoons(SimWorld world, int player, List<Platoon> into)
     {

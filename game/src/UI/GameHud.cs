@@ -300,8 +300,9 @@ public partial class GameHud : Control
         if (key != _selectionKey)
         {
             _selectionKey = key;
-            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.PlatoonAdd or HudMode.PlatoonRemove or HudMode.Capture or HudMode.Upgrade or HudMode.Repaint or HudMode.SuperFire
+            if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.PlatoonRemove or HudMode.Capture or HudMode.Upgrade or HudMode.Repaint or HudMode.SuperFire
                     or HudMode.Weather ||
+                (Mode == HudMode.PlatoonAdd && !PlatoonSelection.KeepsAddMode(Current.Platoons, _platoonAddTarget)) || // added units join the selection (GameHud.Platoons.cs)
                 (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()) || (Mode == HudMode.Mines && Current.Minelayers.Count == 0))
                 CancelMode();
         }

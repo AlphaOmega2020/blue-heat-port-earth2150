@@ -40,6 +40,33 @@ public class PlatoonSelectionTests
     }
 
     [Fact]
+    public void Adding_several_units_grows_the_selection_but_keeps_the_add_mode_until_the_platoon_leaves_it()
+    {
+        var world = NewWorld();
+        var (a, b, c, d, loose) = (Spawn(world, 5, 5), Spawn(world, 6, 5), Spawn(world, 7, 5), Spawn(world, 8, 5), Spawn(world, 20, 20));
+        var platoon = Form(world, a, b);
+        var selected = new HashSet<int> { a.Id, b.Id };
+        var (platoons, joinable, scratch) = (new List<Platoon>(), new List<Unit>(), new List<int>());
+
+        foreach (var added in new[] { c, d }) // Shift+click, one unit after the other
+        {
+            world.Issue(new AddToPlatoonCommand(1, platoon.Id, [added.Id]));
+            world.Step();
+            Assert.True(PlatoonSelection.Close(world, selected, scratch)); // the selection changed...
+            PlatoonSelection.Split(world, selected, platoons, joinable);
+            Assert.True(PlatoonSelection.KeepsAddMode(platoons, platoon.Id)); // ...and the mode goes on
+        }
+
+        Assert.Equal(4, platoon.Members.Count);
+        PlatoonSelection.Split(world, [loose.Id], platoons, joinable);
+        Assert.False(PlatoonSelection.KeepsAddMode(platoons, platoon.Id)); // another selection
+        world.Issue(new DisposePlatoonCommand(1, platoon.Id));
+        world.Step();
+        PlatoonSelection.Split(world, selected, platoons, joinable);
+        Assert.False(PlatoonSelection.KeepsAddMode(platoons, platoon.Id)); // disbanded
+    }
+
+    [Fact]
     public void Close_pulls_in_members_that_joined_or_were_taken_over_and_reports_it()
     {
         var world = NewWorld();
@@ -187,5 +214,18 @@ public class PlatoonInfoTests
         Assert.Equal(PlatoonLights.On, PlatoonInfo.Next(PlatoonLights.Auto));
         Assert.Equal(PlatoonLights.Off, PlatoonInfo.Next(PlatoonLights.On));
         Assert.Equal(PlatoonLights.Auto, PlatoonInfo.Next(PlatoonLights.Off));
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.3f)]
+    [InlineData(1f)]
+    public void Lights_on_shine_by_day_as_well_automatic_follows_the_darkness_and_off_shows_none(float darkness)
+    {
+        Assert.Equal(darkness, PlatoonInfo.LightStrength(PlatoonLights.Auto, darkness));
+        Assert.Equal(0f, PlatoonInfo.LightStrength(PlatoonLights.Off, darkness));
+        var on = PlatoonInfo.LightStrength(PlatoonLights.On, darkness);
+        Assert.True(on >= darkness && on >= PlatoonInfo.LightsOnStrength, $"on {on} at darkness {darkness}");
+        Assert.True(on > PlatoonInfo.LightStrength(PlatoonLights.Auto, 0f)); // unlike automatic, lit at noon
     }
 }

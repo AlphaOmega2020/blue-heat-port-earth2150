@@ -10,7 +10,8 @@ namespace Earth2150.Debug;
 /// QA scenario "platoons" (start with <c>--level=_Skirmish8 --player=N --ai=off</c>; issue #10): six combat units are selected
 /// and P forms a platoon of them; the command card shows its block; K lays it out in another shape, [ turns it; Alt+C shows the
 /// platoons tab of the panel with the platoon's tile, a click on the tile selects the platoon; Alt+1 selects it from the
-/// world; clicking one member selects the whole platoon; Shift+\ dissolves it. Screenshots: platoons_card, platoons_tab.
+/// world; clicking one member selects the whole platoon; = and Shift+clicks add two more units; two Shift+right clicks go into
+/// the platoon's own list; Shift+\ dissolves it. Screenshots: platoons_card, platoons_tab.
 /// </summary>
 public partial class QaDriver
 {
@@ -73,6 +74,42 @@ public partial class QaDriver
         _selection.Select([ids[2]]);
         await Frames(4);
         Check("selecting one member selects the whole platoon", _selection.SelectedIds.Order().SequenceEqual(ids.Order()), $"selected {Ids()}");
+
+        // = with no loose unit selected asks which units to add; with Shift one click after the other adds several (each one
+        // added joins the selection, which must not end the mode).
+        var extra = SpawnSquad(2, 0);
+        await Frames(6);
+        if (extra.Count == 2)
+        {
+            PressAction(KeyActions.PlatoonAdd);
+            await Frames(2);
+            Check("= asks which units to add", _hud.Mode == HudMode.PlatoonAdd, $"{_hud.Mode}");
+            foreach (var id in extra)
+            {
+                await Click(ScreenOf(_world.Find(id)!), shift: true);
+                await Until(() => _world.Find(id)?.PlatoonId == platoon.Id, 60);
+                await Frames(4);
+            }
+
+            Check("Shift+click adds several units", extra.All(id => _world.Find(id)?.PlatoonId == platoon.Id), $"{platoon.Members.Count} members");
+            Check("the add mode goes on while the selection grows", _hud.Mode == HudMode.PlatoonAdd && extra.All(_selection.SelectedIds.Contains), $"{_hud.Mode}, selected {Ids()}");
+            _hud.CancelMode();
+            ids.AddRange(extra);
+        }
+
+        // Shift orders to the whole platoon go into its own list: once it stands in its layout the first starts at once, nobody is
+        // set apart.
+        await Until(() => platoon.Members.All(m => _world.Find(m.UnitId) is { Order: UnitOrder.Idle }), 600);
+        var spots = FreeCells(_world.Find(platoon.LeaderId)!.Position.Cell, 2, 8);
+        if (spots.Count == 2)
+        {
+            foreach (var (x, y) in spots)
+                await Click(CellScreen(x, y), MouseButton.Right, shift: true);
+            await Frames(4);
+            Check("Shift orders to a platoon are its own list", platoon.Order == PlatoonOrder.Move && platoon.QueuedOrders.Count == 1 &&
+                                                               platoon.Members.All(m => (m.Flags & PlatoonMemberFlags.Detached) == 0),
+                $"order {platoon.Order}, listed {platoon.QueuedOrders.Count}, apart {platoon.Members.Count(m => (m.Flags & PlatoonMemberFlags.Detached) != 0)}");
+        }
 
         // Shift+\ dissolves it; the units stay selected.
         PressAction(KeyActions.PlatoonDispose);

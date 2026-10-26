@@ -25,8 +25,8 @@ public sealed class AiPlatoonRoster(SimWorld world, int player)
         public int PlatoonId { get; internal set; }
         /// <summary>The platoon was sent to its spot (or stands there, or at home); the AI clears it when the platoon goes out.</summary>
         public bool Gathered { get; set; }
-        /// <summary>The leader of a platoon that was ordered and not yet seen in the simulation (0 = none).</summary>
-        internal int PendingLeader { get; set; }
+        /// <summary>The units of a platoon that was ordered and not yet seen in the simulation (empty = none); any of them finds it.</summary>
+        internal List<int> Pending { get; } = [];
         internal int PendingTick { get; set; }
         /// <summary>Members the platoon had when its formation was last set.</summary>
         internal int FormedFor { get; set; }
@@ -43,6 +43,8 @@ public sealed class AiPlatoonRoster(SimWorld world, int player)
     private readonly List<Unit> _candidates = [];
     private readonly Dictionary<Slot, List<int>> _assigned = [];
     private readonly Dictionary<Slot, int> _count = [];
+    /// <summary>Units the last <see cref="Plan"/> put into platoons, in slot order; <see cref="Flush"/> sends them.</summary>
+    private readonly List<(Slot Slot, List<int> Ids)> _joins = [];
 
     /// <summary>The slots, in fixed order: ground offensive, ground defensive, air offensive, air defensive.</summary>
     public IReadOnlyList<Slot> Slots => _slots;
@@ -109,11 +111,23 @@ public sealed class AiPlatoonRoster(SimWorld world, int player)
     /// </summary>
     public void Update(AiPlatoons? settings, IReadOnlyList<Unit> army, Func<Unit, bool> eligible, Func<Platoon, bool> atHome, Action<Command> issue)
     {
+        Plan(settings, army, eligible, atHome, issue);
+        Flush(eligible, atHome, issue);
+    }
+
+    /// <summary>
+    /// <see cref="Update"/> without sending the units it puts into platoons: those wait for <see cref="Flush"/>. The AI calls
+    /// <see cref="Flush"/> at the end of its decision, so that its orders in between name the platoons as they are (a unit added
+    /// before an order to its platoon would make the order name only some members, and every member would be set apart).
+    /// </summary>
+    public void Plan(AiPlatoons? settings, IReadOnlyList<Unit> army, Func<Unit, bool> eligible, Func<Platoon, bool> atHome, Action<Command> issue)
+    {
+        _joins.Clear();
+        Sync(); // before the slots change: a platoon made for a slot that is dropped now is found, and dissolved with it
         Rebuild(settings, issue);
         if (_slots.Count == 0 || settings is not { } p)
             return;
-        Sync();
-        Fill(p, army, eligible, atHome, issue);
+        Fill(p, army, eligible, atHome);
         var budget = SetupBudget;
         foreach (var slot in _slots)
         {
@@ -134,7 +148,36 @@ public sealed class AiPlatoonRoster(SimWorld world, int player)
         }
 
         _slots.Clear();
+        _joins.Clear();
         _settings = null;
+    }
+
+    /// <summary>
+    /// Sends the units the last <see cref="Plan"/> put into platoons. A unit that has been given another job since (no longer
+    /// <paramref name="eligible"/>, in a platoon, dead or not ours) stays out, and a platoon that has gone out (no longer
+    /// <paramref name="atHome"/>) is not topped up.
+    /// </summary>
+    public void Flush(Func<Unit, bool> eligible, Func<Platoon, bool> atHome, Action<Command> issue)
+    {
+        foreach (var (slot, ids) in _joins)
+        {
+            ids.RemoveAll(id => world.Find(id) is not { IsAlive: true, PlatoonId: 0 } unit || unit.Owner != player || !eligible(unit) || !world.CanJoinPlatoon(unit));
+            if (ids.Count == 0 || !_slots.Contains(slot))
+                continue;
+            if (slot.PlatoonId != 0)
+            {
+                if (PlatoonIn(slot) is { } platoon && platoon.Owner == player && atHome(platoon))
+                    Send(issue, new AddToPlatoonCommand(player, slot.PlatoonId, ids));
+            }
+            else if (slot.Pending.Count == 0)
+            {
+                slot.Pending.AddRange(ids);
+                slot.PendingTick = world.Tick;
+                Send(issue, new CreatePlatoonCommand(player, ids));
+            }
+        }
+
+        _joins.Clear();
     }
 
     private void Send(Action<Command> issue, Command command)
@@ -173,7 +216,10 @@ public sealed class AiPlatoonRoster(SimWorld world, int player)
         _slots.AddRange(fresh);
     }
 
-    /// <summary>Follows the platoons: lost ones free their slot, made ones are found by their leader.</summary>
+    /// <summary>
+    /// Follows the platoons: lost ones free their slot, made ones are found by any of the units they were made of (the leader
+    /// may have been lost before the next update).
+    /// </summary>
     private void Sync()
     {
         foreach (var slot in _slots)
@@ -188,25 +234,36 @@ public sealed class AiPlatoonRoster(SimWorld world, int player)
                 }
             }
 
-            if (slot.PlatoonId != 0 || slot.PendingLeader == 0)
+            if (slot.PlatoonId != 0 || slot.Pending.Count == 0)
                 continue;
-            if (world.Find(slot.PendingLeader) is { PlatoonId: not 0 } leader && world.FindPlatoon(leader.PlatoonId) is { } made && made.Owner == player &&
-                made.Kind == KindOf(slot) && SlotOf(made.Id) == null)
+            if (MadeFrom(slot) is { } made)
             {
                 slot.PlatoonId = made.Id;
                 slot.FormedFor = 0;
-                slot.PendingLeader = 0;
+                slot.Pending.Clear();
             }
             else if (world.Tick - slot.PendingTick > PendingTicks)
             {
-                slot.PendingLeader = 0;
+                slot.Pending.Clear();
             }
         }
     }
 
+    private Platoon? MadeFrom(Slot slot)
+    {
+        foreach (var id in slot.Pending)
+        {
+            if (world.Find(id) is { PlatoonId: not 0 } unit && world.FindPlatoon(unit.PlatoonId) is { } made && made.Owner == player && made.Kind == KindOf(slot) &&
+                SlotOf(made.Id) == null)
+                return made;
+        }
+
+        return null;
+    }
+
     private static PlatoonKind KindOf(Slot slot) => slot.Air ? PlatoonKind.Air : PlatoonKind.Ground;
 
-    private void Fill(AiPlatoons p, IReadOnlyList<Unit> army, Func<Unit, bool> eligible, Func<Platoon, bool> atHome, Action<Command> issue)
+    private void Fill(AiPlatoons p, IReadOnlyList<Unit> army, Func<Unit, bool> eligible, Func<Platoon, bool> atHome)
     {
         _candidates.Clear();
         foreach (var unit in army)
@@ -234,7 +291,7 @@ public sealed class AiPlatoonRoster(SimWorld world, int player)
             Slot? off = null, def = null;
             foreach (var slot in _slots)
             {
-                if (slot.Air != air || _count[slot] >= size || slot.PendingLeader != 0 || (slot.PlatoonId != 0 && !(PlatoonIn(slot) is { } platoon && atHome(platoon))))
+                if (slot.Air != air || _count[slot] >= size || slot.Pending.Count > 0 ||(slot.PlatoonId != 0 && !(PlatoonIn(slot) is { } platoon && atHome(platoon))))
                     continue;
                 if (slot.Defensive)
                     def ??= slot;
@@ -259,18 +316,8 @@ public sealed class AiPlatoonRoster(SimWorld world, int player)
 
         foreach (var slot in _slots)
         {
-            if (!_assigned.TryGetValue(slot, out var ids))
-                continue;
-            if (slot.PlatoonId != 0)
-            {
-                Send(issue, new AddToPlatoonCommand(player, slot.PlatoonId, ids));
-            }
-            else
-            {
-                slot.PendingLeader = ids[0];
-                slot.PendingTick = world.Tick;
-                Send(issue, new CreatePlatoonCommand(player, ids));
-            }
+            if (_assigned.TryGetValue(slot, out var ids))
+                _joins.Add((slot, ids));
         }
     }
 

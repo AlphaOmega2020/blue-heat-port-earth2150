@@ -23,6 +23,7 @@ public sealed partial class SimWorld
     private readonly Dictionary<int, int> _platoonHits = new();
     private readonly List<Unit> _platoonScratch = [];
     private readonly List<(int Id, int Banner, int Number)> _platoonEmptied = [];
+    private readonly List<Platoon> _platoonQueued = [];
     private readonly int[] _bannerUse = new int[PlatoonBanners + 1];
 
     /// <summary>All platoons, in id order.</summary>
@@ -366,7 +367,15 @@ public sealed partial class SimWorld
         var partial = false;
         foreach (var (platoonId, hits) in _platoonHits)
         {
-            if (detach || !_platoons.TryGetValue(platoonId, out var platoon) || hits != platoon.MembersInternal.Count)
+            if (!_platoons.TryGetValue(platoonId, out var platoon) || hits != platoon.MembersInternal.Count)
+            {
+                partial = true;
+                continue;
+            }
+
+            if (!_startingQueued)
+                platoon.QueueInternal.Clear(); // a new order to every member replaces the platoon's list, as it does the units' lists
+            if (detach)
             {
                 partial = true;
                 continue;
@@ -413,6 +422,114 @@ public sealed partial class SimWorld
         }
 
         return false;
+    }
+
+    // ---------------------------------------------------------------- orders in the platoon's list
+
+    /// <summary>
+    /// Shift orders (move, attack-move, attack, fire at a point) that name every member of a platoon go into the platoon's
+    /// own list instead of a copy in each member's list: started one unit at a time they would name only some members and
+    /// set them all apart. The original gives its orders to the platoon object (docs/formats/ECO.md, HQDefense, 0x4C2820);
+    /// how it lists Shift orders was not read from the executable. The members of those platoons are taken out of
+    /// <paramref name="units"/>; the rest get their copies as before.
+    /// </summary>
+    private void QueuePlatoonOrders(Command command, List<Unit> units)
+    {
+        if (command is not (MoveCommand or AttackMoveCommand or AttackCommand or FireAtPointCommand))
+            return;
+        _platoonHits.Clear();
+        foreach (var unit in units)
+        {
+            if (unit.PlatoonId != 0)
+                _platoonHits[unit.PlatoonId] = _platoonHits.GetValueOrDefault(unit.PlatoonId) + 1;
+        }
+
+        // In id order of the units, which every peer has the same.
+        _platoonQueued.Clear();
+        foreach (var unit in units)
+        {
+            if (unit.PlatoonId != 0 && _platoons.TryGetValue(unit.PlatoonId, out var platoon) && _platoonHits[unit.PlatoonId] == platoon.MembersInternal.Count &&
+                !_platoonQueued.Contains(platoon))
+                _platoonQueued.Add(platoon);
+        }
+
+        if (_platoonQueued.Count == 0)
+            return;
+        for (var i = units.Count - 1; i >= 0; i--)
+        {
+            if (units[i].PlatoonId != 0 && _platoonQueued.Contains(_platoons[units[i].PlatoonId]))
+                units.RemoveAt(i);
+        }
+
+        foreach (var platoon in _platoonQueued)
+        {
+            platoon.QueueInternal.Add(WithUnits(command, MemberIds(platoon)));
+            if (platoon.QueueInternal.Count == 1 && FreeForNextPlatoonOrder(platoon))
+                StartNextPlatoonOrder(platoon);
+        }
+    }
+
+    private static List<int> MemberIds(Platoon platoon)
+    {
+        var ids = new List<int>(platoon.MembersInternal.Count);
+        foreach (var member in platoon.MembersInternal)
+            ids.Add(member.UnitId);
+        return ids;
+    }
+
+    private static Command WithUnits(Command command, IReadOnlyList<int> ids) => command switch
+    {
+        MoveCommand c => c with { UnitIds = ids, Queue = OrderQueue.Now },
+        AttackMoveCommand c => c with { UnitIds = ids, Queue = OrderQueue.Now },
+        AttackCommand c => c with { UnitIds = ids, Queue = OrderQueue.Now },
+        FireAtPointCommand c => c with { UnitIds = ids, Queue = OrderQueue.Now },
+        _ => command,
+    };
+
+    /// <summary>
+    /// Whether a platoon is done with its order (the platoon script's NextCommand): not marching, not attacking what it was
+    /// ordered to, and every member under its command done with its own part (see <see cref="FreeForNextOrder"/>: a member
+    /// still walking to its place, after a march or a new layout, is busy, as a loose unit walking is).
+    /// </summary>
+    private bool FreeForNextPlatoonOrder(Platoon platoon)
+    {
+        if (platoon.Motion == PlatoonMotion.Moving || platoon.Engagement == PlatoonEngagement.Ordered)
+            return false;
+        foreach (var member in platoon.MembersInternal)
+        {
+            if ((member.Flags & PlatoonMemberFlags.Detached) == 0 && Find(member.UnitId) is { IsAlive: true } unit && !FreeForNextOrder(unit))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Starts the next order of the platoon's list as an order to every member it has now.</summary>
+    private void StartNextPlatoonOrder(Platoon platoon)
+    {
+        var next = platoon.QueueInternal[0];
+        platoon.QueueInternal.RemoveAt(0);
+        var outer = _startingQueued;
+        _startingQueued = true;
+        try
+        {
+            Apply(WithUnits(next, MemberIds(platoon)));
+        }
+        finally
+        {
+            _startingQueued = outer;
+        }
+    }
+
+    /// <summary>Starts the next listed order of every platoon that is done with the one before (once per tick, before the platoons move).</summary>
+    private void StartNextPlatoonOrders()
+    {
+        for (var i = 0; i < _platoonOrder.Count; i++)
+        {
+            var platoon = _platoonOrder[i];
+            if (platoon.QueueInternal.Count > 0 && FreeForNextPlatoonOrder(platoon))
+                StartNextPlatoonOrder(platoon);
+        }
     }
 
     // ---------------------------------------------------------------- snapshot
@@ -468,12 +585,12 @@ public sealed partial class SimWorld
 
             // Movement: the anchors follow the leader's offset (a slot is anchor + offset), everything is cut to what can happen.
             platoon.Motion = Enum.IsDefined((PlatoonMotion)saved.Motion) ? (PlatoonMotion)saved.Motion : PlatoonMotion.None;
-            platoon.GoalLayer = HasUnderground ? saved.GoalLayer & 1 : SurfaceLayer;
+            platoon.GoalLayer = PlatoonLayer(saved.GoalLayer);
             platoon.GoalCell = (Cell(saved.GoalX, Nav.Width) + leaderDx, Cell(saved.GoalY, Nav.Height) + leaderDy);
             platoon.ChunkStart = (Cell(saved.StartX, Nav.Width) + leaderDx, Cell(saved.StartY, Nav.Height) + leaderDy);
             platoon.ChunkEnd = (Cell(saved.EndX, Nav.Width) + leaderDx, Cell(saved.EndY, Nav.Height) + leaderDy);
             platoon.MoveFlags = (PlatoonMoveFlags)saved.MoveFlags & allMoveFlags;
-            platoon.Deadline = System.Math.Clamp(saved.Deadline, 0, Tick + 10 * 60 * TicksPerSecond);
+            platoon.Deadline = System.Math.Clamp(saved.Deadline, 0, Tick + PlatoonMaxWait);
             platoon.Settles = System.Math.Clamp(saved.Settles, 0, PlatoonMaxSettles);
             platoon.Engagement = Enum.IsDefined((PlatoonEngagement)saved.Engagement) ? (PlatoonEngagement)saved.Engagement : PlatoonEngagement.Idle;
             platoon.EngageTargetId = System.Math.Max(saved.EngageTarget, 0); // checked again at the first look
@@ -486,12 +603,33 @@ public sealed partial class SimWorld
                 platoon.ChunkCodes[platoon.ChunkCount++] = (byte)(steps[i] - '0');
             }
 
+            foreach (var json in saved.Queue ?? [])
+            {
+                if (json != null && ReadQueuedPlatoonOrder(json) is { } order && order.Player == platoon.Owner)
+                    platoon.QueueInternal.Add(order);
+            }
+
             _platoons.Add(platoon.Id, platoon);
             maxId = System.Math.Max(maxId, platoon.Id);
         }
 
         _nextPlatoonId = System.Math.Max(System.Math.Max(snapshot.NextPlatoonId, maxId + 1), 1);
         RebuildPlatoonOrder();
+    }
+
+    /// <summary>A listed platoon order from a snapshot: only the kinds a platoon's list holds; anything else is dropped.</summary>
+    private static Command? ReadQueuedPlatoonOrder(string json)
+    {
+        try
+        {
+            var order = Replay.CommandCodec.FromJson(json);
+            return order is MoveCommand or AttackMoveCommand or AttackCommand or FireAtPointCommand ? order : null;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or System.IO.InvalidDataException or InvalidOperationException or KeyNotFoundException or
+                                       FormatException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     // ---------------------------------------------------------------- hash
@@ -538,6 +676,7 @@ public sealed partial class SimWorld
             hash = hash * 31 + (int)platoon.Engagement;
             hash = hash * 31 + platoon.EngageTargetId;
             hash = hash * 31 + platoon.AttackerId;
+            hash = hash * 31 + platoon.QueueInternal.Count;
             foreach (var member in platoon.MembersInternal)
             {
                 hash = hash * 31 + member.UnitId;

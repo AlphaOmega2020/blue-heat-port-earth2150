@@ -414,6 +414,13 @@ public sealed partial class SimWorld
             return;
         }
 
+        if (queue == OrderQueue.Append && _platoons.Count > 0)
+        {
+            QueuePlatoonOrders(command, units); // whole platoons get the order in their own list (SimWorld.Platoons)
+            if (units.Count == 0)
+                return;
+        }
+
         var goals = command switch
         {
             MoveCommand c => FormationCells(c.TargetX, c.TargetY, units, c.TargetLayer),

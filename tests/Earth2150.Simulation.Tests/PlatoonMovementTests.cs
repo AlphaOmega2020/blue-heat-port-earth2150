@@ -285,6 +285,24 @@ public class PlatoonMovementTests
     }
 
     [Fact]
+    public void A_new_leader_whose_place_lies_beyond_the_edge_still_marches_to_the_edge()
+    {
+        // The leader is at (0, 0) and the other one at (+1, 0): marching to the last column, the second one's place is cut to the
+        // map. When it leads, its place at the goal lies one column beyond the edge.
+        var world = NewWorld();
+        var (platoon, units) = Squad(world, 6, 20, count: 2);
+        world.Issue(new MoveCommand(1, Ids(platoon), 63, 20));
+        for (var i = 0; i < 40; i++)
+            world.Step();
+        world.ScriptKillUnit(units[0].Id);
+        world.Step();
+        Assert.Equal(units[1].Id, platoon.LeaderId);
+        RunUntil(world, () => platoon.Motion == PlatoonMotion.Holding && !units[1].IsMoving && world.Tick > 100, 5000, "arrival");
+        Assert.InRange(units[1].Position.Cell.X, 62, 63);
+        Assert.InRange(units[1].Position.Cell.Y, 19, 21);
+    }
+
+    [Fact]
     public void An_unreachable_target_ends_the_march_at_the_closest_place()
     {
         var world = NewWorld(terrain: nav =>
@@ -321,6 +339,112 @@ public class PlatoonMovementTests
         world.Issue(new MoveCommand(1, Ids(platoon), 30, 20)); // the whole platoon again: it is back
         RunUntil(world, () => platoon.Motion == PlatoonMotion.Holding && units.All(u => !u.IsMoving) && world.Tick > 100, 5000, "arrival again");
         AssertInPlaces(world, platoon);
+    }
+
+    [Fact]
+    public void Shift_orders_to_the_whole_platoon_are_marched_one_after_the_other_in_formation()
+    {
+        var world = NewWorld();
+        var (platoon, units) = Squad(world, 6, 10);
+        var loose = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(6, 20), 0, Tank);
+        world.Issue(new MoveCommand(1, Ids(platoon), 30, 10));
+        world.Issue(new MoveCommand(1, [.. Ids(platoon), loose.Id], 30, 30, Queue: OrderQueue.Append));
+        world.Issue(new MoveCommand(1, Ids(platoon), 10, 40, Queue: OrderQueue.Append));
+        world.Step();
+        Assert.Equal(2, platoon.QueuedOrders.Count); // in the platoon's list, not one copy per member
+        Assert.All(units, u => Assert.Empty(u.Behaviour.QueuedOrders));
+        Assert.Equal(UnitOrder.Move, loose.Order); // the loose unit got its own copy and, idle, started it at once
+
+        var goals = new List<(int, int)>();
+        RunUntil(world, () =>
+        {
+            Assert.All(platoon.Members, m => Assert.Equal(PlatoonMemberFlags.None, m.Flags & PlatoonMemberFlags.Detached));
+            if (goals.Count == 0 || goals[^1] != platoon.GoalCell)
+                goals.Add(platoon.GoalCell);
+            return platoon.QueuedOrders.Count == 0 && platoon.Motion == PlatoonMotion.Holding && units.All(u => !u.IsMoving);
+        }, 10000, "the list is done");
+        Assert.Equal((10, 40), platoon.GoalCell);
+        Assert.Contains((30, 10), goals);
+        Assert.Contains((30, 30), goals);
+        AssertInPlaces(world, platoon);
+        Assert.InRange(loose.Position.Cell.X, 28, 32);
+        Assert.InRange(loose.Position.Cell.Y, 28, 32);
+    }
+
+    [Fact]
+    public void A_shift_order_waits_until_the_platoon_has_stepped_into_its_new_layout()
+    {
+        var world = NewWorld();
+        var (platoon, units) = Squad(world, 6, 10);
+        world.Issue(new SetPlatoonFormationCommand(1, platoon.Id, PlatoonFormation.Line)); // from 3x2 to a line: members walk
+        world.Step();
+        Assert.Equal(PlatoonMotion.Forming, platoon.Motion);
+        world.Issue(new MoveCommand(1, Ids(platoon), 40, 40, Queue: OrderQueue.Append));
+        world.Step();
+        Assert.Single(platoon.QueuedOrders);
+        Assert.Equal(PlatoonOrder.None, platoon.Order);
+        RunUntil(world, () => platoon.QueuedOrders.Count == 0, 30 * SimWorld.TicksPerSecond, "the listed order starts");
+        Assert.Equal(PlatoonOrder.Move, platoon.Order);
+        Assert.All(units, u => Assert.True(u.Order is UnitOrder.Move or UnitOrder.Idle));
+    }
+
+    [Fact]
+    public void An_order_to_the_whole_platoon_without_shift_replaces_its_list()
+    {
+        var world = NewWorld();
+        var (platoon, units) = Squad(world, 6, 10);
+        world.Issue(new MoveCommand(1, Ids(platoon), 30, 10));
+        world.Issue(new MoveCommand(1, Ids(platoon), 30, 30, Queue: OrderQueue.Append));
+        world.Step();
+        Assert.Single(platoon.QueuedOrders);
+        world.Issue(new MoveCommand(1, [units[0].Id], 8, 8, Queue: OrderQueue.Append)); // one member: its own list, the platoon's stays
+        world.Step();
+        Assert.Single(platoon.QueuedOrders);
+        world.Issue(new StopCommand(1, Ids(platoon)));
+        world.Step();
+        Assert.Empty(platoon.QueuedOrders);
+    }
+
+    [Fact]
+    public void A_platoons_list_is_carried_by_snapshots_and_replays_the_same()
+    {
+        var live = NewWorld();
+        var (platoon, _) = Squad(live, 6, 10);
+        var replayed = NewWorld();
+        Squad(replayed, 6, 10);
+        Command[] script =
+        [
+            new MoveCommand(1, Ids(platoon), 30, 10), new MoveCommand(1, Ids(platoon), 30, 30, Queue: OrderQueue.Append),
+            new AttackMoveCommand(1, Ids(platoon), 10, 40, Queue: OrderQueue.Append),
+        ];
+        foreach (var command in script)
+        {
+            live.Issue(command);
+            replayed.Issue(CommandCodec.FromJson(CommandCodec.ToJson(command)));
+        }
+
+        for (var i = 0; i < 60; i++)
+        {
+            live.Step();
+            replayed.Step();
+            Assert.True(live.StateHash() == replayed.StateHash(), $"replay diverged at tick {live.Tick}");
+        }
+
+        Assert.Equal(2, platoon.QueuedOrders.Count);
+        var snapshot = JsonSerializer.Serialize(live.CaptureSnapshot());
+        var restored = NewWorld();
+        restored.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(snapshot)!);
+        Assert.Equal(2, restored.Platoons.Single().QueuedOrders.Count);
+        Assert.Equal(live.StateHash(), restored.StateHash());
+        Assert.Equal(snapshot, JsonSerializer.Serialize(restored.CaptureSnapshot()));
+        for (var i = 0; i < 2000; i++)
+        {
+            live.Step();
+            restored.Step();
+            Assert.True(live.StateHash() == restored.StateHash(), $"restored world diverged at tick {live.Tick}");
+        }
+
+        Assert.Empty(platoon.QueuedOrders);
     }
 
     [Fact]
@@ -490,6 +614,48 @@ public class PlatoonMovementTests
         Assert.Equal(live.StateHash(), restored.StateHash());
         Assert.Equal(snapshot, JsonSerializer.Serialize(restored.CaptureSnapshot()));
         for (var i = 0; i < 400; i++)
+        {
+            live.Step();
+            restored.Step();
+            Assert.True(live.StateHash() == restored.StateHash(), $"restored world diverged at tick {live.Tick}");
+        }
+    }
+
+    [Fact]
+    public void A_long_wait_for_a_very_slow_pace_setter_saves_and_loads_alike()
+    {
+        var crawler = new UnitStats { MaxHp = 300, Cost = 400, Weapons = [Gun], Speed = Fix.FromRatio(1, 50) };
+        SimWorld World() => new(new NavGrid(64, 64), seed: 7) { StatsResolver = _ => crawler }; // restored units look their stats up
+        var live = World();
+        var (platoon, _) = Squad(live, 6, 10, crawler);
+        live.Issue(new MoveCommand(1, Ids(platoon), 50, 10));
+        for (var i = 0; i < 5; i++)
+            live.Step();
+        Assert.Equal(PlatoonMotion.Moving, platoon.Motion);
+        Assert.InRange(platoon.Deadline, live.Tick, live.Tick + 10 * 60 * SimWorld.TicksPerSecond);
+        AssertRestoresAlike(live, World);
+    }
+
+    [Fact]
+    public void A_march_to_a_layer_the_map_does_not_have_saves_and_loads_alike()
+    {
+        var live = NewWorld();
+        var (platoon, _) = Squad(live, 6, 10);
+        live.Issue(new MoveCommand(1, Ids(platoon), 40, 10, TargetLayer: 2)); // from another peer: no map has a layer 2
+        for (var i = 0; i < 5; i++)
+            live.Step();
+        Assert.Equal(SimWorld.SurfaceLayer, platoon.GoalLayer);
+        AssertRestoresAlike(live);
+    }
+
+    /// <summary>The world restored from a snapshot of <paramref name="live"/> hashes the same and goes on the same.</summary>
+    private static void AssertRestoresAlike(SimWorld live, Func<SimWorld>? newWorld = null)
+    {
+        var snapshot = JsonSerializer.Serialize(live.CaptureSnapshot());
+        var restored = newWorld?.Invoke() ?? NewWorld();
+        restored.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(snapshot)!);
+        Assert.Equal(live.StateHash(), restored.StateHash());
+        for (var i = 0; i < 200; i++)
         {
             live.Step();
             restored.Step();

@@ -22,6 +22,9 @@ public partial class GameHud
 
     private List<Platoon> SelectedPlatoons => Current.Platoons;
 
+    /// <summary>The platoon the add mode adds to (the first selected one when the mode began).</summary>
+    private int _platoonAddTarget;
+
     /// <summary>Forms a platoon of the selected loose units and the units of the selected platoons (which a new platoon takes over).</summary>
     public void FormPlatoon()
     {
@@ -61,6 +64,7 @@ public partial class GameHud
             return;
         }
 
+        _platoonAddTarget = Current.Platoons[0].Id;
         EnterMode(HudMode.PlatoonAdd);
     }
 
@@ -177,9 +181,8 @@ public partial class GameHud
     {
         if (Selection.UnitAtScreen(screen) is { } view && World.Find(view.Unit.Id) is { IsAlive: true } unit)
         {
-            if (Mode == HudMode.PlatoonAdd && Current.Platoons.Count > 0)
+            if (Mode == HudMode.PlatoonAdd && World.FindPlatoon(_platoonAddTarget) is { } platoon)
             {
-                var platoon = Current.Platoons[0];
                 if (!World.CanJoinPlatoon(unit) || unit.PlatoonId == platoon.Id)
                     Toast(unit.PlatoonId == platoon.Id ? UiText.L("Schon in diesem Zug") : UiText.L("Diese Einheit kann keinem Zug beitreten"), HudStyle.Warn);
                 else
@@ -203,7 +206,7 @@ public partial class GameHud
         if (Selection.UnitAtScreen(mouse) is not { } view || World.Find(view.Unit.Id) is not { IsAlive: true } unit)
             return CursorKind.Forbidden;
         var ok = Mode == HudMode.PlatoonAdd
-            ? World.CanJoinPlatoon(unit) && Current.Platoons.Count > 0 && unit.PlatoonId != Current.Platoons[0].Id
+            ? World.CanJoinPlatoon(unit) && World.FindPlatoon(_platoonAddTarget) is { } platoon && unit.PlatoonId != platoon.Id
             : unit.PlatoonId != 0;
         return ok ? CursorKind.Target : CursorKind.Forbidden;
     }

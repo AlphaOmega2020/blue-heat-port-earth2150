@@ -189,6 +189,13 @@ public sealed class Platoon
     internal List<PlatoonMember> MembersInternal { get; } = [];
     /// <summary>The members, leader first.</summary>
     public IReadOnlyList<PlatoonMember> Members => MembersInternal;
+
+    /// <summary>
+    /// Orders given to the whole platoon with Shift (SimWorld.Platoons): each starts as an order to every member once the one
+    /// before is done. They name the members of the moment they were given; the members of the moment they start get them.
+    /// </summary>
+    internal List<Command> QueueInternal { get; } = [];
+    public IReadOnlyList<Command> QueuedOrders => QueueInternal;
     /// <summary>The unit that leads (0 for a platoon without members, which does not exist for long).</summary>
     public int LeaderId => MembersInternal.Count > 0 ? MembersInternal[0].UnitId : 0;
 

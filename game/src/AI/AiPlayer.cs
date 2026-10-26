@@ -179,6 +179,7 @@ public sealed partial class AiPlayer
         Measure("offence", ThinkOffence);
         Measure("super", ThinkSuperWeapons); // missile and plasma control, weather control (AiPlayer.SuperWeapons.cs)
         Measure("naval", ThinkNaval);
+        FlushPlatoons(); // new platoon members, after the orders that named the platoons as they were (AiPlayer.Platoons.cs)
     }
 
     /// <summary>Milliseconds spent per decision phase, when <see cref="ProfilePhases"/> is on (diagnostics).</summary>

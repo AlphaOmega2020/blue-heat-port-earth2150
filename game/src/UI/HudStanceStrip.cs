@@ -161,7 +161,7 @@ public partial class HudStanceStrip : VBoxContainer
 
         _record.Highlight = Hud.RecordingOrders;
         _repeat.Highlight = Hud.RepeatingOrders;
-        var queued = selection.Mobile[0].Behaviour.QueuedOrders.Count;
+        var queued = selection.Mobile[0].Behaviour.QueuedOrders.Count + (Hud.World.PlatoonOf(selection.Mobile[0].Id)?.QueuedOrders.Count ?? 0);
         var recorded = selection.Mobile[0].Behaviour.RecordedOrders.Count;
         _queue.Text = queued > 0 ? UiText.F("Liste: {0}", queued) : recorded > 0 ? UiText.F("Aufnahme: {0}", recorded) : "";
     }

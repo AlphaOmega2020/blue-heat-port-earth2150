@@ -609,6 +609,8 @@ triggers (see above).
 **In the port** (issue #10; the rules above are followed, these are the deviations): the shared path goes in chunks of 32 steps
 (the original keeps 19) and is searched with Weighted A* (weight 150 %); a member's order of its own sets it apart until the
 platoon's next order as a whole (`Detached`), and so do the unit scripts' orders (patrol, escort, hold position, retreat);
+Shift orders to a whole platoon go into a list of the platoon's own and start one after the other as orders to the whole
+platoon (how the original lists them was not read);
 "Halten" fires only from where the members stand; a defensive platoon (`HqDefense`) answers enemies within 8 cells of any
 building of its player and only while it is idle; a unit that changes hands leaves its platoon; the leader's marker is a
 second ring; `OutOnAttack` (0x10) is kept in snapshots but never set (the computer player's roster knows which platoons are

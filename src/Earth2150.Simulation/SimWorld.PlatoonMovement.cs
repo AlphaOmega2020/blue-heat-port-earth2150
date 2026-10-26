@@ -27,6 +27,8 @@ public sealed partial class SimWorld
     private const int PlatoonFormTimeout = 30 * TicksPerSecond;
     /// <summary>How many times after an order a platoon at rest sends members that were shoved more than a cell off their places back (the original does it on every tick; the port stops so that a crowded place cannot make them dance for ever).</summary>
     private const int PlatoonMaxSettles = 6;
+    /// <summary>Longest wait for the pace setter (ticks ahead of now); a restored snapshot is cut to the same, so a long chunk saves and loads alike.</summary>
+    private const int PlatoonMaxWait = 10 * 60 * TicksPerSecond;
 
     /// <summary>The platoons in id order, for the tick (a sorted dictionary allocates when it is enumerated).</summary>
     private readonly List<Platoon> _platoonOrder = [];
@@ -90,6 +92,7 @@ public sealed partial class SimWorld
     private void StartPlatoonMove(Platoon platoon, int tx, int ty, int layer, bool attackMove, bool ownOrder = true)
     {
         // ownOrder: false when the platoon sends itself (chasing a target): members set apart or busy are left as they are.
+        layer = PlatoonLayer(layer);
         var nav = NavFor(layer);
         platoon.GoalCell = (System.Math.Clamp(tx, 0, nav.Width - 1), System.Math.Clamp(ty, 0, nav.Height - 1));
         platoon.GoalLayer = layer;
@@ -144,6 +147,12 @@ public sealed partial class SimWorld
         platoon.Motion = PlatoonMotion.Moving;
     }
 
+    /// <summary>
+    /// The layer a platoon marches to: the surface, or below it where there are tunnels. A command from another peer may name
+    /// any number; the live platoon and the restored one keep the same (SimWorld.Platoons, RestorePlatoons).
+    /// </summary>
+    private int PlatoonLayer(int layer) => HasUnderground ? layer & 1 : SurfaceLayer;
+
     /// <summary>Stop, Rotate and Form at rest: every member that is not at its place (around the leader) steps to it.</summary>
     private void BeginForming(Platoon platoon, bool keepDetached = false)
     {
@@ -189,6 +198,7 @@ public sealed partial class SimWorld
 
     private void UpdatePlatoons()
     {
+        StartNextPlatoonOrders(); // orders of the platoons' lists (SimWorld.Platoons)
         for (var i = 0; i < _platoonOrder.Count; i++)
             UpdatePlatoon(_platoonOrder[i]);
     }
@@ -321,6 +331,10 @@ public sealed partial class SimWorld
         platoon.ChunkStart = platoon.ChunkEnd;
         platoon.ChunkCount = 0;
         platoon.MoveFlags = PlatoonMoveFlags.None;
+        // A new leader's place at the goal may lie beyond the edge (SetLeader keeps every place, the old leader's was cut to the map):
+        // nothing can be searched to there, so the goal is cut to the map as well.
+        var goalNav = NavFor(platoon.GoalLayer);
+        platoon.GoalCell =(System.Math.Clamp(platoon.GoalCell.X, 0, goalNav.Width - 1), System.Math.Clamp(platoon.GoalCell.Y, 0, goalNav.Height - 1));
         var movement = PlatoonMovement(platoon);
         if (!CanShareChunk(platoon, movement))
         {
@@ -377,7 +391,7 @@ public sealed partial class SimWorld
         var speed = pacer.Speed;
         if (speed <= Fix.Zero)
             return 600;
-        return (Fix.FromInt(System.Math.Max(steps, 1) * 3 * TicksPerSecond) / speed).FloorToInt() + 60;
+        return System.Math.Min((Fix.FromInt(System.Math.Max(steps, 1) * 3 * TicksPerSecond) / speed).FloorToInt() + 60, PlatoonMaxWait);
     }
 
     /// <summary>The weakest class: ships stay on water; ground units and hovercraft together walk like ground units.</summary>

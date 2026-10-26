@@ -42,6 +42,12 @@ public class AiPlatoonRosterTests
             for (var i = 0; i < ticks; i++)
                 world.Step();
         }
+
+        /// <summary>The start of a decision, as the AI makes it: the new members wait for <see cref="Flush"/>.</summary>
+        public void Plan(AiPlatoons? settings) =>
+            Roster.Plan(settings, world.Units.Where(u => u.Owner == Player && !u.IsStructure).ToList(), Eligible, AtHome, Issue);
+
+        public void Flush() => Roster.Flush(Eligible, AtHome, Issue);
     }
 
     private static List<Platoon> Mine(SimWorld world) => world.Platoons.Where(p => p.Owner == Player).ToList();
@@ -143,6 +149,67 @@ public class AiPlatoonRosterTests
         Assert.Single(rig.Commands.OfType<CreatePlatoonCommand>());
         Assert.Single(Mine(world));
         Assert.Equal(2, Mine(world)[0].Members.Count);
+    }
+
+    [Fact]
+    public void New_members_go_in_after_the_orders_of_the_decision_so_an_order_to_the_whole_platoon_stays_whole()
+    {
+        var settings = new AiPlatoons(6, 1, 0, 0, 0, 0);
+        var world = NewWorld();
+        var rig = new Rig(world);
+        Spawn(world, Tank, 10, 10);
+        Spawn(world, Tank, 11, 10);
+        rig.Think(settings);
+        rig.Think(settings);
+        var platoon = Mine(world).Single();
+        var joining = Spawn(world, Tank, 12, 10);
+        var scout = Spawn(world, Tank, 13, 10);
+
+        rig.Commands.Clear();
+        rig.Plan(settings);
+        Assert.DoesNotContain(rig.Commands, c => c is AddToPlatoonCommand or CreatePlatoonCommand); // chosen, not sent yet
+        // The decision orders the platoon as it is, and sends one of the chosen units on another job.
+        rig.Issue(new MoveCommand(Player, platoon.Members.Select(m => m.UnitId).ToList(), 40, 40));
+        rig.Eligible = u => u.Id != scout.Id;
+        rig.Flush();
+        world.Step();
+
+        Assert.Equal(platoon.Id, joining.PlatoonId);
+        Assert.Equal(0, scout.PlatoonId);
+        Assert.Equal(PlatoonOrder.Move, platoon.Order);
+        Assert.All(platoon.Members, m => Assert.Equal(PlatoonMemberFlags.None, m.Flags & PlatoonMemberFlags.Detached));
+    }
+
+    [Fact]
+    public void A_platoon_whose_leader_is_lost_before_the_next_decision_is_still_found()
+    {
+        var settings = new AiPlatoons(4, 1, 0, 0, 0, 0);
+        var world = NewWorld();
+        var rig = new Rig(world);
+        var leader = Spawn(world, Tank, 10, 10);
+        var other = Spawn(world, Tank, 11, 10);
+        rig.Think(settings, 1);
+        Assert.Equal(leader.PlatoonId, other.PlatoonId);
+        world.ScriptKillUnit(leader.Id);
+        world.Step();
+        for (var i = 0; i < 3; i++)
+            rig.Think(settings, 10);
+        var slot = rig.Roster.Slots.Single();
+        Assert.Equal(other.PlatoonId, rig.Roster.PlatoonIn(slot)?.Id);
+        Assert.Single(rig.Commands.OfType<CreatePlatoonCommand>());
+    }
+
+    [Fact]
+    public void A_platoon_made_for_a_slot_the_script_drops_before_the_next_decision_is_dissolved()
+    {
+        var world = NewWorld();
+        var rig = new Rig(world);
+        var a = Spawn(world, Tank, 10, 10);
+        Spawn(world, Tank, 11, 10);
+        rig.Think(new AiPlatoons(4, 1, 0, 0, 0, 0), 1); // made, not yet followed
+        Assert.NotEqual(0, a.PlatoonId);
+        rig.Think(new AiPlatoons(4, 0, 0, 0, 0, 0)); // the script asks for no platoon any more
+        Assert.Empty(Mine(world));
     }
 
     [Fact]

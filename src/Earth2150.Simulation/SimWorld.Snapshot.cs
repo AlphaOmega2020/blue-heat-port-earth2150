@@ -465,6 +465,9 @@ public sealed class PlatoonSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Engagement { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int EngageTarget { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Attacker { get; set; }
+
+    /// <summary>The platoon's Shift orders (<see cref="Units.Platoon.QueuedOrders"/>) as command JSON; absent when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Queue { get; set; }
 }
 
 public sealed partial class SimWorld
@@ -868,6 +871,7 @@ public sealed partial class SimWorld
                     Steps = platoon.ChunkCount == 0 ? null : string.Concat(platoon.ChunkCodes.Take(platoon.ChunkCount).Select(c => (char)('0' + c))),
                     MoveFlags = (int)platoon.MoveFlags, Deadline = platoon.Deadline, Settles = platoon.Settles,
                     Engagement = (int)platoon.Engagement, EngageTarget = platoon.EngageTargetId, Attacker = platoon.AttackerId,
+                    Queue = platoon.QueueInternal.Count == 0 ? null : platoon.QueueInternal.Select(CommandCodec.ToJson).ToList(),
                 });
             }
         }

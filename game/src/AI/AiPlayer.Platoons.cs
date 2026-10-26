@@ -51,11 +51,25 @@ public sealed partial class AiPlayer
         }
 
         var before = _roster.Commands;
-        _roster.Update(wanted, _army, u => RoleOf(u) == Role.Reserve && u.Hp * 2 >= u.Stats.MaxHp, AtHome, Issue);
+        _roster.Plan(wanted, _army, PlatoonCandidate, AtHome, Issue); // the new members go in at the end of the decision (FlushPlatoons)
         Counters.PlatoonCommands += _roster.Commands - before;
         _homeGuard.Clear();
         _roster.CollectGuard(_homeGuard);
     }
+
+    /// <summary>
+    /// Puts the units the roster chose at the start of the decision into their platoons, now that the orders of this decision
+    /// are given: those orders named the platoons as they were, and units sent on another job meanwhile stay out.
+    /// </summary>
+    private void FlushPlatoons()
+    {
+        var before = _roster.Commands;
+        _roster.Flush(PlatoonCandidate, AtHome, Issue);
+        Counters.PlatoonCommands += _roster.Commands - before;
+    }
+
+    /// <summary>A unit the roster may put into a platoon: in the reserve and not badly wounded.</summary>
+    private bool PlatoonCandidate(Unit unit) => RoleOf(unit) == Role.Reserve && unit.Hp * 2 >= unit.Stats.MaxHp;
 
     /// <summary>
     /// The roster in a line (diagnostics): platoons made, members, members set apart by an order of their own, the defensive

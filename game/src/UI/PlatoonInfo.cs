@@ -38,6 +38,20 @@ public static class PlatoonInfo
     public static PlatoonMovementMode Next(PlatoonMovementMode mode) =>
         mode == PlatoonMovementMode.FollowEnemy ? PlatoonMovementMode.HoldPosition : PlatoonMovementMode.FollowEnemy;
 
+    /// <summary>How strongly lights that are switched on show in daylight (0..1; at night they are at full strength anyway).</summary>
+    public const float LightsOnStrength = 0.6f;
+
+    /// <summary>
+    /// How strongly a unit's lights show at <paramref name="darkness"/> (0 = day, 1 = night) under its platoon's lights button:
+    /// automatic follows the darkness (units in no platoon too), on keeps them lit by day as well, off shows none.
+    /// </summary>
+    public static float LightStrength(PlatoonLights lights, float darkness) => lights switch
+    {
+        PlatoonLights.On => Math.Max(darkness, LightsOnStrength),
+        PlatoonLights.Off => 0f,
+        _ => darkness,
+    };
+
     public static PlatoonLights Next(PlatoonLights lights) => lights switch
     {
         PlatoonLights.Auto => PlatoonLights.On,
