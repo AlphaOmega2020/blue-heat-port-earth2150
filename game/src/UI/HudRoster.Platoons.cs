@@ -7,7 +7,7 @@ namespace Earth2150.UI;
 
 /// <summary>
 /// The platoons tab of the panel (issue #10; the original's fifth tab, "translateTabPlatoons*", Alt+C): one tile per platoon of
-/// the player in the order of the select-platoon keys (Alt+1..0), showing the name (banner and number), the number of members,
+/// the player by their numbers (PlatoonNumbers; the keys Alt+1..0 select by number), showing the name (banner and number), the number of members,
 /// the type and the movement mode and the health of the weakest member. Left click selects the platoon (Shift adds), right
 /// click looks at its leader.
 /// </summary>
@@ -17,7 +17,8 @@ public partial class HudRoster
 
     private List<Entry> PlatoonEntries()
     {
-        PlatoonSelection.OwnPlatoons(Hud.World, Hud.Player, _platoonList);
+        Hud.Selection.Numbers.Update(Hud.World, Hud.Player);
+        Hud.Selection.Numbers.Sorted(Hud.World, Hud.Player, _platoonList);
         var entries = new List<Entry>(_platoonList.Count);
         foreach (var platoon in _platoonList)
         {
@@ -33,11 +34,11 @@ public partial class HudRoster
     private static string PlatoonTypeAndMode(Platoon platoon) =>
         PlatoonTypeText(platoon) + " · " + PlatoonModeText(platoon);
 
-    private static string PlatoonTypeText(Platoon platoon) => platoon.Has(PlatoonFlags.HqDefense)
+    internal static string PlatoonTypeText(Platoon platoon) => platoon.Has(PlatoonFlags.HqDefense)
         ? Menu.MenuText.T("translateCommandPlatoonDefensive", "Defensiv", raw: true)
         : Menu.MenuText.T("translateCommandPlatoonNormal", "Normal", raw: true);
 
-    private static string PlatoonModeText(Platoon platoon) => platoon.MovementMode == PlatoonMovementMode.FollowEnemy
+    internal static string PlatoonModeText(Platoon platoon) => platoon.MovementMode == PlatoonMovementMode.FollowEnemy
         ? Menu.MenuText.T("translateCommandStateFollowEnemy", "Verfolgen", raw: true)
         : Menu.MenuText.T("translateCommandStateHoldPosition", "Halten", raw: true);
 
@@ -59,8 +60,8 @@ public partial class HudRoster
             (UiText.L("Typ"), PlatoonTypeText(platoon), null),
             (UiText.L("Modus"), PlatoonModeText(platoon), null),
         };
-        var index = _platoonList.FindIndex(p => p.Id == id);
-        var key = index is >= 0 and < KeyActions.PlatoonKeyCount ? InputBindings.Label(KeyActions.SelectPlatoon(index + 1)) : "";
+        var number = Hud.Selection.Numbers.NumberOf(id);
+        var key = number is >= 1 and <= KeyActions.PlatoonKeyCount ? InputBindings.Label(KeyActions.SelectPlatoon(number)) : "";
         var foot = UiText.L("Linksklick: wählen · Rechtsklick: hinspringen") + (key.Length > 0 ? UiText.F(" · Taste: {0}", key) : "");
         return HudTooltip.Build(entry.Name, "", lines, foot);
     }

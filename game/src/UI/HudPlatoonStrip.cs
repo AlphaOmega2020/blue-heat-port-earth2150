@@ -1,0 +1,202 @@
+using Earth2150.Controls;
+using Earth2150.Core;
+using Earth2150.Simulation.Units;
+using Godot;
+
+namespace Earth2150.UI;
+
+/// <summary>
+/// The platoons in the top left corner of the screen (issue #10): one small icon per platoon of the player, side by side, each
+/// with its number (<see cref="PlatoonNumbers"/>: the lowest one free, the same as the key Alt+number) and the colour of its
+/// banner. The icons are kept in order of the numbers, lowest first, whenever a platoon is formed, lost or disbanded. A left click selects the platoon (a second one, or a right click, looks at
+/// it), Shift adds it to the selection.
+/// </summary>
+public partial class HudPlatoonStrip : HBoxContainer
+{
+    public GameHud Hud { get; set; } = null!;
+
+    private readonly List<Platoon> _list = [];
+    private readonly List<(int Id, int Banner, int Number)> _shown = [];
+    private readonly List<PlatoonIcon> _icons = [];
+
+    /// <summary>The icons, left to right (QA).</summary>
+    public IReadOnlyList<PlatoonIcon> Icons => _icons;
+
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        AddThemeConstantOverride("separation", HudStyle.Px(4));
+    }
+
+    public void Refresh()
+    {
+        var numbers = Hud.Selection.Numbers;
+        numbers.Update(Hud.World, Hud.Player);
+        numbers.Sorted(Hud.World, Hud.Player, _list);
+        var changed = _list.Count != _shown.Count;
+        for (var i = 0; !changed && i < _list.Count; i++)
+            changed = _shown[i] != (_list[i].Id, _list[i].Banner, numbers.NumberOf(_list[i].Id));
+        if (changed)
+            Rebuild();
+        Visible = _icons.Count > 0;
+
+        var selected = Hud.Selection.SelectedIds;
+        for (var i = 0; i < _icons.Count && i < _list.Count; i++)
+        {
+            var platoon = _list[i];
+            var all = platoon.Members.Count > 0;
+            foreach (var member in platoon.Members)
+                all &= selected.Contains(member.UnitId);
+            _icons[i].Update(platoon.Members.Count, all);
+        }
+    }
+
+    private void Rebuild()
+    {
+        foreach (var child in GetChildren())
+        {
+            RemoveChild(child);
+            child.QueueFree();
+        }
+
+        _icons.Clear();
+        _shown.Clear();
+        foreach (var platoon in _list)
+        {
+            var number = Hud.Selection.Numbers.NumberOf(platoon.Id);
+            _shown.Add((platoon.Id, platoon.Banner, number));
+            var id = platoon.Id;
+            var icon = new PlatoonIcon { PlatoonId = id, Banner = platoon.Banner, Number = number, TooltipFactory = () => Tooltip(id) };
+            icon.Activated += shift => OnClick(id, shift);
+            icon.Looked += () => LookAt(id);
+            _icons.Add(icon);
+            AddChild(icon);
+        }
+    }
+
+    private void OnClick(int id, bool shift)
+    {
+        if (Hud.World.FindPlatoon(id) is not { } platoon)
+            return;
+        var ids = platoon.Members.Select(m => m.UnitId).ToList();
+        var alreadySelected = ids.All(Hud.Selection.SelectedIds.Contains);
+        if (alreadySelected && !shift)
+            Hud.Selection.CenterCameraOn(ids);
+        else
+            Hud.Selection.Select(ids, additive: shift);
+        Hud.PlayClick();
+    }
+
+    private void LookAt(int id)
+    {
+        if (Hud.World.FindPlatoon(id) is { } platoon)
+            Hud.Selection.CenterCameraOn(platoon.Members.Select(m => m.UnitId));
+    }
+
+    private Control Tooltip(int id)
+    {
+        if (Hud.World.FindPlatoon(id) is not { } platoon)
+            return HudTooltip.Build("?", "", [], "");
+        var kind = platoon.Kind switch
+        {
+            PlatoonKind.Air => UiText.L("Luft"),
+            PlatoonKind.Naval => UiText.L("Wasser"),
+            _ => UiText.L("Boden"),
+        };
+        var lines = new List<(string, string, Color?)>
+        {
+            (UiText.L("Art"), kind, null),
+            (UiText.L("Typ"), HudRoster.PlatoonTypeText(platoon), null),
+            (UiText.L("Modus"), HudRoster.PlatoonModeText(platoon), null),
+        };
+        var number = Hud.Selection.Numbers.NumberOf(id);
+        var key = number is >= 1 and <= KeyActions.PlatoonKeyCount ? InputBindings.Label(KeyActions.SelectPlatoon(number)) : "";
+        return HudTooltip.Build(HudCatalog.PlatoonName(Hud.Faction, platoon.Banner, platoon.Number),
+            UiText.P("{0} Einheit", "{0} Einheiten", platoon.Members.Count), lines,
+            UiText.L("Linksklick: wählen · Rechtsklick: hinspringen") + (key.Length > 0 ? UiText.F(" · Taste: {0}", key) : ""));
+    }
+}
+
+/// <summary>One platoon's icon: the banner's colour on top, the platoon number in the middle, the members' number small below.</summary>
+public partial class PlatoonIcon : Control
+{
+    /// <summary>The banner colours (PLATOON_*1-5), in the order of the banners.</summary>
+    private static readonly Color[] BannerColors =
+    [
+        new(0.86f, 0.28f, 0.25f), new(0.3f, 0.52f, 0.92f), new(0.34f, 0.74f, 0.4f), new(0.93f, 0.76f, 0.25f), new(0.7f, 0.45f, 0.88f),
+    ];
+
+    public int PlatoonId { get; init; }
+    public int Banner { get; init; }
+    public int Number { get; init; }
+    public Func<Control>? TooltipFactory { get; set; }
+
+    public event Action<bool>? Activated;
+    public event Action? Looked;
+
+    private int _members;
+    private bool _selected;
+    private bool _hover;
+
+    public override void _Ready()
+    {
+        CustomMinimumSize = HudStyle.Px(40, 40);
+        MouseFilter = MouseFilterEnum.Stop;
+        TooltipText = " ";
+        MouseEntered += () =>
+        {
+            _hover = true;
+            QueueRedraw();
+        };
+        MouseExited += () =>
+        {
+            _hover = false;
+            QueueRedraw();
+        };
+    }
+
+    public void Update(int members, bool selected)
+    {
+        if (members == _members && selected == _selected)
+            return;
+        _members = members;
+        _selected = selected;
+        QueueRedraw();
+    }
+
+    public override Control? _MakeCustomTooltip(string forText) => TooltipFactory?.Invoke();
+
+    public override void _GuiInput(InputEvent @event)
+    {
+        if (@event is not InputEventMouseButton { Pressed: true } click)
+            return;
+        if (click.ButtonIndex == MouseButton.Left)
+            Activated?.Invoke(click.ShiftPressed);
+        else if (click.ButtonIndex == MouseButton.Right)
+            Looked?.Invoke();
+        else
+            return;
+        AcceptEvent();
+    }
+
+    public override void _Draw()
+    {
+        var size = Size;
+        var hover = _hover;
+        var color = BannerColors[Math.Clamp(Banner - 1, 0, BannerColors.Length - 1)];
+        var fill = _selected ? HudStyle.Accent.Darkened(0.55f) with { A = 0.95f } : hover ? new Color(0.11f, 0.135f, 0.155f, 0.97f) : new Color(0.05f, 0.065f, 0.08f, 0.88f);
+        var border = _selected ? HudStyle.Accent.Lightened(0.2f) : hover ? HudStyle.Accent with { A = 0.85f } : color with { A = 0.7f };
+        DrawStyleBox(HudStyle.Box(fill, border, 1, 4, 0), new Rect2(Vector2.Zero, size));
+        DrawRect(new Rect2(HudStyle.Pxf(3), HudStyle.Pxf(3), size.X - HudStyle.Pxf(6), HudStyle.Pxf(4)), color);
+        var fontSize = HudStyle.Px(20);
+        var font = HudStyle.Bold;
+        var number = Number.ToString();
+        var textSize = font.GetStringSize(number, HorizontalAlignment.Left, -1, fontSize);
+        DrawString(font, new Vector2((size.X - textSize.X) / 2, HudStyle.Pxf(9) + (size.Y - HudStyle.Pxf(9) + textSize.Y * 0.62f) / 2 - HudStyle.Pxf(3)), number,
+            HorizontalAlignment.Left, -1, fontSize, _selected || hover ? Colors.White : HudStyle.Text);
+        var small = HudStyle.Px(10);
+        var members = _members.ToString();
+        var memberSize = HudStyle.Regular.GetStringSize(members, HorizontalAlignment.Left, -1, small);
+        DrawString(HudStyle.Regular, new Vector2(size.X - memberSize.X - HudStyle.Pxf(4), size.Y - HudStyle.Pxf(4)), members, HorizontalAlignment.Left, -1, small, HudStyle.TextDim);
+    }
+}

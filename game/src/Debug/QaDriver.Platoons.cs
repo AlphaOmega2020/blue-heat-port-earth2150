@@ -79,5 +79,65 @@ public partial class QaDriver
         await Until(() => !_world.Platoons.Any(p => p.Owner == _player), 60);
         Check("Shift+\\ dissolves the platoon", !_world.Platoons.Any(p => p.Owner == _player));
         Check("the units stay selected", ids.All(_selection.SelectedIds.Contains), $"selected {Ids()}");
+
+        // The icons in the top left corner: one per platoon, in order of their numbers, kept in order when platoons come and go.
+        var strip = _hud.PlatoonStrip;
+        await Frames(6);
+        Check("no platoon, no icons", strip != null && strip.Icons.Count == 0 && !strip.Visible, $"{strip?.Icons.Count} icons");
+        var more = SpawnSquad(3, 3);
+        var made = new List<List<int>>();
+        for (var i = 0; i + 1 < more.Count; i += 2)
+        {
+            made.Add([more[i], more[i + 1]]);
+            _selection.Select(made[^1]);
+            await Frames(2);
+            PressAction(KeyActions.PlatoonCreate);
+            await Until(() => _world.Platoons.Count(p => p.Owner == _player) == made.Count, 60);
+        }
+
+        for (var i = 0; i < 8; i++)
+        {
+            // Disband the first, the second and the middle one in turn, and form one again: the icons follow.
+            await Frames(4);
+            var numbers = strip?.Icons.Select(icon => icon.Number).ToList() ?? [];
+            var platoons = strip?.Icons.Select(icon => _world.FindPlatoon(icon.PlatoonId) is { } p ? _selection.Numbers.NumberOf(p.Id) : -1).ToList() ?? [];
+            var alive = _world.Platoons.Count(p => p.Owner == _player);
+            var ascending = numbers.Zip(numbers.Skip(1), (a, b) => a < b).All(x => x);
+            Check($"one icon per platoon, numbers rising from the left (step {i})", numbers.Count == alive && ascending && numbers.SequenceEqual(platoons) && numbers.All(n => n >= 1) &&
+                                                                                     strip!.Visible == (numbers.Count > 0), $"icons {string.Join(" ", numbers)}, {alive} platoons");
+            if (i == 0)
+                await Shot("strip");
+            var own = _world.Platoons.Where(p => p.Owner == _player).OrderBy(p => p.Id).ToList();
+            if (i % 2 == 0 && own.Count > 0)
+            {
+                _selection.Select(own[i / 2 % own.Count].Members.Select(m => m.UnitId));
+                await Frames(2);
+                PressAction(KeyActions.PlatoonDispose);
+            }
+            else
+            {
+                _selection.Select(more.Take(2));
+                await Frames(2);
+                PressAction(KeyActions.PlatoonCreate);
+            }
+
+            await Frames(6);
+        }
+
+        // A number that became free goes to the next platoon formed: it is the first icon again.
+        _selection.Select(more.Take(2));
+        await Frames(2);
+        PressAction(KeyActions.PlatoonCreate);
+        await Frames(10);
+        Check("a new platoon takes the lowest free number", strip is { Icons.Count: > 0 } && strip.Icons[0].Number == 1 && strip.Icons.Select(icon => icon.Number).Distinct().Count() == strip.Icons.Count,
+            $"icons {string.Join(" ", strip?.Icons.Select(icon => icon.Number) ?? [])}");
+        if (strip is { Icons.Count: > 0 })
+        {
+            var first = strip.Icons[0];
+            await Click(first.GetGlobalRect().GetCenter());
+            await Frames(4);
+            var members = _world.FindPlatoon(first.PlatoonId)?.Members.Select(m => m.UnitId).Order().ToList() ?? [];
+            Check("a click on an icon selects its platoon", members.Count > 0 && _selection.SelectedIds.Order().SequenceEqual(members), $"selected {Ids()}");
+        }
     }
 }

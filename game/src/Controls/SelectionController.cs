@@ -76,7 +76,6 @@ public partial class SelectionController : Control
     }
 
     private readonly List<int> _closure = [];
-    private readonly List<Platoon> _platoonList = [];
 
     /// <summary>Membership of platoons changes on ticks (units join, are taken over, leave): the selection stays closed over them.</summary>
     private void OnTickEvents(IReadOnlyList<SimEvent> events)
@@ -342,10 +341,10 @@ public partial class SelectionController : Control
 
     private void HandleKey(InputEventKey key)
     {
-        var platoonKey = InputBindings.PlatoonOf(key); // Alt+1..0: the platoons in the order of the tray; Shift adds
+        var platoonKey = InputBindings.PlatoonOf(key); // Alt+1..0: the platoon with that number (the icons, the tab); Shift adds
         if (platoonKey > 0)
         {
-            SelectPlatoon(platoonKey - 1, key.ShiftPressed);
+            SelectPlatoon(platoonKey, key.ShiftPressed);
             var now = Time.GetTicksMsec() / 1000.0;
             if (_lastPlatoonKey == platoonKey && now - _lastPlatoonKeyTime < 0.4 && _selected.Count > 0)
                 CenterCameraOnSelection();
@@ -478,13 +477,16 @@ public partial class SelectionController : Control
         Camera.LookAtPoint(center, instant: false);
     }
 
-    /// <summary>Selects the player's N-th platoon (0-based, id order: the order of the tray); false when there is none.</summary>
-    public bool SelectPlatoon(int index, bool additive)
+    /// <summary>The numbers on the platoons (the icons, the tab, the keys): see <see cref="PlatoonNumbers"/>.</summary>
+    public PlatoonNumbers Numbers { get; } = new();
+
+    /// <summary>Selects the player's platoon with this number (the key Alt+number); false when there is none.</summary>
+    public bool SelectPlatoon(int number, bool additive)
     {
-        PlatoonSelection.OwnPlatoons(View.World, Player, _platoonList);
-        if (index < 0 || index >= _platoonList.Count)
+        Numbers.Update(View.World, Player);
+        if (Numbers.WithNumber(View.World, Player, number) is not { } platoon)
             return false;
-        SetSelection(_platoonList[index].Members.Select(m => m.UnitId), additive);
+        SetSelection(platoon.Members.Select(m => m.UnitId), additive);
         return true;
     }
 
