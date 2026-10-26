@@ -43,11 +43,11 @@ public partial class HudPlatoonStrip : HBoxContainer
         var selected = Hud.Selection.SelectedIds;
         for (var i = 0; i < _icons.Count && i < _list.Count; i++)
         {
-            var platoon = _list[i];
-            var all = platoon.Members.Count > 0;
-            foreach (var member in platoon.Members)
-                all &= selected.Contains(member.UnitId);
-            _icons[i].Update(platoon.Members.Count, all);
+            var members = _list[i].Members;
+            var all = members.Count > 0;
+            for (var m = 0; all && m < members.Count; m++)
+                all = selected.Contains(members[m].UnitId); // indexed: a foreach over the interface would allocate every frame
+            _icons[i].Update(members.Count, all);
         }
     }
 

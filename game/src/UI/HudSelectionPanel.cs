@@ -440,6 +440,22 @@ public partial class HudSelectionPanel : PanelContainer
     // ------------------------------------------------------------------ several units
 
     /// <summary>"Boden · Defensiv · Verfolgen · Linie" for the tooltip of a platoon tile.</summary>
+    /// <summary>Health of the platoon's weakest member, 0..1 (1 when the platoon is gone); every frame, so without LINQ.</summary>
+    private float WeakestHealth(int platoonId)
+    {
+        if (Hud.World.FindPlatoon(platoonId) is not { } platoon)
+            return 1f;
+        var weakest = 1f;
+        var members = platoon.Members;
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (Hud.World.Find(members[i].UnitId) is { Stats.MaxHp: > 0 } unit)
+                weakest = Math.Min(weakest, (float)unit.Hp / unit.Stats.MaxHp);
+        }
+
+        return weakest;
+    }
+
     private static string PlatoonSummary(Platoon platoon)
     {
         var kind = platoon.Kind switch
@@ -517,7 +533,7 @@ public partial class HudSelectionPanel : PanelContainer
             bar.OffsetLeft = HudStyle.Px(3);
             bar.OffsetRight = -HudStyle.Px(3);
             tile.AddChild(bar);
-            _updaters.Add(() => bar.Value = Hud.World.FindPlatoon(id) is { } p ? p.Members.Min(m => Hud.World.Find(m.UnitId) is { } u && u.Stats.MaxHp > 0 ? (float)u.Hp / u.Stats.MaxHp : 1) : 1);
+            _updaters.Add(() => bar.Value = WeakestHealth(id));
             grid.AddChild(tile);
         }
 

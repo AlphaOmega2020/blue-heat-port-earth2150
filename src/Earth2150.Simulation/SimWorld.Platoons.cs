@@ -16,7 +16,11 @@ public sealed partial class SimWorld
     /// <summary>Banners (PLATOON_{ED,UCS,LC}1-5) a race has; a new platoon takes the least used.</summary>
     public const int PlatoonBanners = 5;
 
-    private readonly SortedDictionary<int, Platoon> _platoons = new();
+    /// <summary>
+    /// The platoons by id, for lookups only (a sorted dictionary allocates on every lookup, and members are looked up every
+    /// tick); anything that goes through them all uses <see cref="_platoonOrder"/>, which is in id order on every peer.
+    /// </summary>
+    private readonly Dictionary<int, Platoon> _platoons = new();
     /// <summary>Own counter, so forming platoons never shifts the ids of units made afterwards.</summary>
     private int _nextPlatoonId = 1;
     private readonly HashSet<int> _platoonSeen = [];
@@ -26,10 +30,10 @@ public sealed partial class SimWorld
     private readonly List<Platoon> _platoonQueued = [];
     private readonly int[] _bannerUse = new int[PlatoonBanners + 1];
 
-    /// <summary>All platoons, in id order.</summary>
-    public IReadOnlyCollection<Platoon> Platoons => _platoons.Values;
+    /// <summary>All platoons, in id order. Per-frame code indexes it (a foreach over the interface allocates its enumerator).</summary>
+    public IReadOnlyList<Platoon> Platoons => _platoonOrder;
 
-    public Platoon? FindPlatoon(int id) => _platoons.GetValueOrDefault(id);
+    public Platoon? FindPlatoon(int id) => _platoons.TryGetValue(id, out var platoon) ? platoon : null;
 
     /// <summary>The platoon a unit belongs to, or null.</summary>
     public Platoon? PlatoonOf(int unitId) => Find(unitId) is { PlatoonId: not 0 } unit ? FindPlatoon(unit.PlatoonId) : null;
@@ -221,7 +225,7 @@ public sealed partial class SimWorld
     private (int Banner, int Number) NextBannerAndNumber(int owner)
     {
         Array.Clear(_bannerUse);
-        foreach (var platoon in _platoons.Values)
+        foreach (var platoon in _platoonOrder)
         {
             if (platoon.Owner == owner && platoon.Banner is >= 1 and <= PlatoonBanners)
                 _bannerUse[platoon.Banner]++;
@@ -242,7 +246,7 @@ public sealed partial class SimWorld
 
     private bool NumberTaken(int owner, int banner, int number)
     {
-        foreach (var platoon in _platoons.Values)
+        foreach (var platoon in _platoonOrder)
         {
             if (platoon.Owner == owner && platoon.Banner == banner && platoon.Number == number)
                 return true;

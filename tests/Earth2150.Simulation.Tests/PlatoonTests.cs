@@ -81,6 +81,29 @@ public class PlatoonTests
         }
     }
 
+    [Fact]
+    public void Looking_a_platoon_up_allocates_nothing_and_the_list_is_in_id_order()
+    {
+        // Members look their platoon up every tick (SimWorld.PlatoonCombat) and the HUD every frame.
+        var world = NewWorld();
+        var platoons = new List<Platoon>();
+        for (var i = 0; i < 5; i++)
+            platoons.Add(Create(world, 1, Spawn(world, 1, 5 + i * 3, 5, Tank).Id, Spawn(world, 1, 6 + i * 3, 5, Tank).Id));
+        world.Issue(new DisposePlatoonCommand(1, platoons[1].Id));
+        world.Step();
+        Assert.Equal(platoons.Where((_, i) => i != 1).Select(p => p.Id), world.Platoons.Select(p => p.Id));
+
+        var leader = platoons[3].LeaderId;
+        var found = 0;
+        for (var i = 0; i < 5; i++)
+            found += world.FindPlatoon(platoons[2].Id) != null && world.PlatoonOf(leader) != null ? 1 : 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1000; i++)
+            found += world.FindPlatoon(platoons[2].Id) != null && world.PlatoonOf(leader) != null ? 1 : 0;
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(1005, found);
+    }
+
     // ---------------------------------------------------------------- saves must not change
 
     /// <summary>

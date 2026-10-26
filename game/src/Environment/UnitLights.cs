@@ -121,9 +121,10 @@ public partial class UnitLights : Node3D
 
     private static bool AnyLightsOn(Simulation.SimWorld world)
     {
-        foreach (var platoon in world.Platoons)
+        var platoons = world.Platoons;
+        for (var i = 0; i < platoons.Count; i++)
         {
-            if (platoon.Lights == PlatoonLights.On)
+            if (platoons[i].Lights == PlatoonLights.On)
                 return true;
         }
 

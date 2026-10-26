@@ -858,7 +858,7 @@ public sealed partial class SimWorld
         {
             snapshot.NextPlatoonId = _nextPlatoonId;
             snapshot.Platoons = [];
-            foreach (var platoon in _platoons.Values)
+            foreach (var platoon in _platoonOrder)
             {
                 snapshot.Platoons.Add(new PlatoonSnapshot
                 {

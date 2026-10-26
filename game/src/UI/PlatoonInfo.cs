@@ -14,22 +14,77 @@ public static class PlatoonInfo
     /// <summary>The formation whose layout the platoon has now, up to turning and shifting (so after a handover of the lead too); null when it matches none (a platoon made from units as they stood).</summary>
     public static PlatoonFormation? Formation(Platoon platoon)
     {
+        // The command card asks every frame while a platoon is selected: plain loops, no allocation.
         var members = platoon.Members;
         if (members.Count < 2)
             return null;
-        var actual = Normalise(members.Select(m => (m.Dx, m.Dy)).ToList());
+        int minX = int.MaxValue, minY = int.MaxValue;
+        for (var i = 0; i < members.Count; i++)
+        {
+            minX = Math.Min(minX, members[i].Dx);
+            minY = Math.Min(minY, members[i].Dy);
+        }
+
         foreach (var shape in Shapes)
         {
-            var offsets = Enumerable.Range(0, members.Count).Select(i => Platoon.Slot(shape, i, members.Count)).ToList();
             for (var turn = 0; turn < 4; turn++)
             {
-                if (Normalise(offsets).SequenceEqual(actual))
+                if (SameShape(members, minX, minY, shape, turn))
                     return shape;
-                offsets = offsets.Select(o => (Dx: o.Dy, Dy: -o.Dx)).ToList(); // the buttons' quarter turn: (dx, dy) -> (dy, -dx)
             }
         }
 
         return null;
+    }
+
+    /// <summary>The <paramref name="index"/>-th place of <paramref name="shape"/> after <paramref name="turn"/> of the buttons' quarter turns ((dx, dy) to (dy, -dx)).</summary>
+    private static (int Dx, int Dy) TurnedSlot(PlatoonFormation shape, int index, int count, int turn)
+    {
+        var slot = Platoon.Slot(shape, index, count);
+        for (var t = 0; t < turn; t++)
+            slot = (slot.Dy, -slot.Dx);
+        return slot;
+    }
+
+    /// <summary>
+    /// Whether the members' offsets, moved so that the smallest x and y are 0, are the places of the turned shape moved the same
+    /// way. A shape's places are all different, so each side holding every point of the other (with as many points) is equality.
+    /// </summary>
+    private static bool SameShape(IReadOnlyList<PlatoonMember> members, int minX, int minY, PlatoonFormation shape, int turn)
+    {
+        var count = members.Count;
+        int shapeX = int.MaxValue, shapeY = int.MaxValue;
+        for (var i = 0; i < count; i++)
+        {
+            var (dx, dy) = TurnedSlot(shape, i, count, turn);
+            shapeX = Math.Min(shapeX, dx);
+            shapeY = Math.Min(shapeY, dy);
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var (dx, dy) = TurnedSlot(shape, i, count, turn);
+            var found = false;
+            for (var j = 0; !found && j < count; j++)
+                found = members[j].Dx - minX == dx - shapeX && members[j].Dy - minY == dy - shapeY;
+            if (!found)
+                return false;
+        }
+
+        for (var j = 0; j < count; j++)
+        {
+            var found = false;
+            for (var i = 0; !found && i < count; i++)
+            {
+                var (dx, dy) = TurnedSlot(shape, i, count, turn);
+                found = members[j].Dx - minX == dx - shapeX && members[j].Dy - minY == dy - shapeY;
+            }
+
+            if (!found)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>The next layout for the formation button: a line becomes a square, anything else a line.</summary>
@@ -58,11 +113,4 @@ public static class PlatoonInfo
         PlatoonLights.On => PlatoonLights.Off,
         _ => PlatoonLights.Auto,
     };
-
-    /// <summary>Offsets moved so that the smallest x and y are 0, in a fixed order: equal shapes compare equal wherever they sit.</summary>
-    private static List<(int Dx, int Dy)> Normalise(List<(int Dx, int Dy)> offsets)
-    {
-        int minX = offsets.Min(o => o.Dx), minY = offsets.Min(o => o.Dy);
-        return offsets.Select(o => (Dx: o.Dx - minX, Dy: o.Dy - minY)).OrderBy(o => o.Dy).ThenBy(o => o.Dx).ToList();
-    }
 }

@@ -30,7 +30,7 @@ public sealed partial class SimWorld
     /// <summary>Longest wait for the pace setter (ticks ahead of now); a restored snapshot is cut to the same, so a long chunk saves and loads alike.</summary>
     private const int PlatoonMaxWait = 10 * 60 * TicksPerSecond;
 
-    /// <summary>The platoons in id order, for the tick (a sorted dictionary allocates when it is enumerated).</summary>
+    /// <summary>The platoons in id order: the tick, the hash, snapshots and <see cref="Platoons"/> go through them in this order.</summary>
     private readonly List<Platoon> _platoonOrder = [];
     /// <summary>Platoons the command being applied names with every member (see <see cref="NotePlatoonOrder"/>); <c>Renewed</c>: same order again.</summary>
     private readonly List<(Platoon Platoon, bool Renewed)> _orderedPlatoons = [];
@@ -42,7 +42,10 @@ public sealed partial class SimWorld
         _platoonOrder.Clear();
         foreach (var platoon in _platoons.Values)
             _platoonOrder.Add(platoon);
+        _platoonOrder.Sort(PlatoonsById); // the dictionary's order is no rule: every peer goes through the platoons by id
     }
+
+    private static readonly Comparison<Platoon> PlatoonsById = (a, b) => a.Id.CompareTo(b.Id);
 
     // ---------------------------------------------------------------- orders
 

@@ -140,6 +140,43 @@ public class PlatoonSelectionTests
         var b = Spawn(world, 42, 40);
         Assert.Equal(a.Id, PlatoonSelection.CreateOrder([b, a])[0]);
     }
+
+    [Fact]
+    public void What_the_HUD_reads_every_frame_allocates_nothing()
+    {
+        // The icons in the top left corner, the command card's layout buttons and the selection's split run every frame.
+        var world = NewWorld();
+        var units = new List<Unit>();
+        for (var i = 0; i < 12; i++)
+            units.Add(Spawn(world, 5 + i % 4, 5 + i / 4 * 2));
+        var line = Form(world, units[0], units[1], units[2], units[3]);
+        world.Issue(new SetPlatoonFormationCommand(1, line.Id, PlatoonFormation.Line));
+        Form(world, units[4], units[5], units[6], units[7]);
+        units.Add(Spawn(world, 30, 30)); // loose
+        world.Step();
+        var numbers = new PlatoonNumbers();
+        var (sorted, platoons, joinable) = (new List<Platoon>(), new List<Platoon>(), new List<Unit>());
+        PlatoonFormation? shape = null;
+        void Frame()
+        {
+            numbers.Update(world, 1);
+            numbers.Sorted(world, 1, sorted);
+            numbers.WithNumber(world, 1, 2);
+            foreach (var platoon in sorted)
+                shape = PlatoonInfo.Formation(platoon);
+            PlatoonSelection.Split(world, units, platoons, joinable);
+        }
+
+        for (var i = 0; i < 5; i++)
+            Frame(); // numbers handed out, everything warmed up
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+            Frame();
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(PlatoonFormation.Line, PlatoonInfo.Formation(line));
+        Assert.Equal((2, 5), (platoons.Count, joinable.Count));
+        Assert.NotNull(shape);
+    }
 }
 
 public class PlatoonInfoTests

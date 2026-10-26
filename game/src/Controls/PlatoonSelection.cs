@@ -65,14 +65,15 @@ public static class PlatoonSelection
         return false;
     }
 
-    /// <summary>The player's platoons in id order, which is the order of the tray and of the select-platoon keys.</summary>
+    /// <summary>The player's platoons in id order (PlatoonNumbers sorts them by their numbers for the icons, the tab and the keys).</summary>
     public static void OwnPlatoons(SimWorld world, int player, List<Platoon> into)
     {
         into.Clear();
-        foreach (var platoon in world.Platoons)
+        var platoons = world.Platoons;
+        for (var i = 0; i < platoons.Count; i++)
         {
-            if (platoon.Owner == player)
-                into.Add(platoon);
+            if (platoons[i].Owner == player)
+                into.Add(platoons[i]);
         }
     }
 
@@ -81,23 +82,42 @@ public static class PlatoonSelection
     {
         platoons.Clear();
         joinable.Clear();
-        foreach (var id in selection.Order())
+        foreach (var id in selection)
         {
-            if (world.Find(id) is not { } unit)
-                continue;
-            if (unit.PlatoonId != 0)
-            {
-                if (world.FindPlatoon(unit.PlatoonId) is { } platoon && !platoons.Contains(platoon))
-                    platoons.Add(platoon);
-            }
-            else if (world.CanJoinPlatoon(unit))
-            {
-                joinable.Add(unit);
-            }
+            if (world.Find(id) is { } unit)
+                Take(world, unit, platoons, joinable);
         }
 
-        platoons.Sort((a, b) => a.Id.CompareTo(b.Id));
+        platoons.Sort(PlatoonsById);
+        joinable.Sort(UnitsById);
     }
+
+    /// <summary><see cref="Split(SimWorld, IEnumerable{int}, List{Platoon}, List{Unit})"/> for the HUD's selection, every frame: allocates nothing.</summary>
+    public static void Split(SimWorld world, IReadOnlyList<Unit> selection, List<Platoon> platoons, List<Unit> joinable)
+    {
+        platoons.Clear();
+        joinable.Clear();
+        for (var i = 0; i < selection.Count; i++)
+            Take(world, selection[i], platoons, joinable);
+        platoons.Sort(PlatoonsById);
+        joinable.Sort(UnitsById);
+    }
+
+    private static void Take(SimWorld world, Unit unit, List<Platoon> platoons, List<Unit> joinable)
+    {
+        if (unit.PlatoonId != 0)
+        {
+            if (world.FindPlatoon(unit.PlatoonId) is { } platoon && !platoons.Contains(platoon))
+                platoons.Add(platoon);
+        }
+        else if (world.CanJoinPlatoon(unit))
+        {
+            joinable.Add(unit);
+        }
+    }
+
+    private static readonly Comparison<Platoon> PlatoonsById = (a, b) => a.Id.CompareTo(b.Id);
+    private static readonly Comparison<Unit> UnitsById = (a, b) => a.Id.CompareTo(b.Id);
 
     /// <summary>
     /// The unit ids for a new platoon, leader first: the leader is the unit of the most common kind (ground, aircraft, ships) that

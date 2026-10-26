@@ -16,6 +16,10 @@ public sealed class PlatoonNumbers
     private readonly HashSet<int> _taken = [];
     private readonly List<int> _gone = [];
     private readonly List<Platoon> _fresh = [];
+    private readonly Comparison<Platoon> _byNumber;
+
+    /// <summary>The HUD asks every frame (the icons in the top left corner): nothing here allocates once the platoons are known.</summary>
+    public PlatoonNumbers() => _byNumber = (a, b) => NumberOf(a.Id).CompareTo(NumberOf(b.Id));
 
     /// <summary>The number of a platoon after the last <see cref="Update"/>, 0 for one that is not known.</summary>
     public int NumberOf(int platoonId) => _numbers.GetValueOrDefault(platoonId);
@@ -39,10 +43,11 @@ public sealed class PlatoonNumbers
         }
 
         _fresh.Clear();
-        foreach (var platoon in world.Platoons)
+        var platoons = world.Platoons;
+        for (var i = 0; i < platoons.Count; i++)
         {
-            if (platoon.Owner == player && !_numbers.ContainsKey(platoon.Id))
-                _fresh.Add(platoon);
+            if (platoons[i].Owner == player && !_numbers.ContainsKey(platoons[i].Id))
+                _fresh.Add(platoons[i]);
         }
 
         foreach (var platoon in _fresh)
@@ -59,16 +64,17 @@ public sealed class PlatoonNumbers
     public void Sorted(SimWorld world, int player, List<Platoon> into)
     {
         PlatoonSelection.OwnPlatoons(world, player, into);
-        into.Sort((a, b) => NumberOf(a.Id).CompareTo(NumberOf(b.Id)));
+        into.Sort(_byNumber);
     }
 
     /// <summary>The player's platoon with this number, or null.</summary>
     public Platoon? WithNumber(SimWorld world, int player, int number)
     {
-        foreach (var platoon in world.Platoons)
+        var platoons = world.Platoons;
+        for (var i = 0; i < platoons.Count; i++)
         {
-            if (platoon.Owner == player && NumberOf(platoon.Id) == number)
-                return platoon;
+            if (platoons[i].Owner == player && NumberOf(platoons[i].Id) == number)
+                return platoons[i];
         }
 
         return null;

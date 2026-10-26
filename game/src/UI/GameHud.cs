@@ -342,7 +342,7 @@ public partial class GameHud : Control
                 s.Minelayers.Add(unit); // GameHud.Mines.cs
         }
 
-        PlatoonSelection.Split(World, s.Units.Select(u => u.Id), s.Platoons, s.Joinable);
+        PlatoonSelection.Split(World, s.Units, s.Platoons, s.Joinable);
 
         // Primary: buildings that offer a panel first, then the most common type.
         s.Units.Sort((a, b) => Rank(a).CompareTo(Rank(b)) is var c && c != 0 ? c : a.Id.CompareTo(b.Id));
