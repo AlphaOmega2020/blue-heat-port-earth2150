@@ -474,6 +474,16 @@ public sealed partial class SimWorld
         nav.InBounds(x, y) && nav.IsPassable(x, y, movement) &&
         (x == from.X || y == from.Y || nav.IsPassable(x, from.Y, movement) || nav.IsPassable(from.X, y, movement));
 
+    /// <summary>
+    /// The pathfinders' rule for a diagonal step: both cells beside it are open, or the ones that are not are buildings whose corner
+    /// facing the step the mesh keeps open (<see cref="NavGrid.OpenCornerDiagonal"/>).
+    /// </summary>
+    internal static bool DiagonalStepOpen(NavGrid nav, (int X, int Y) from, int dx, int dy, MovementClass movement)
+    {
+        bool horizontalBlocked = !nav.IsPassable(from.X + dx, from.Y, movement), verticalBlocked = !nav.IsPassable(from.X, from.Y + dy, movement);
+        return (!horizontalBlocked && !verticalBlocked) || (nav.HasOpenCorners && nav.OpenCornerDiagonal(from.X, from.Y, dx, dy, horizontalBlocked, verticalBlocked));
+    }
+
     private static bool OnWayOf(Unit unit, int x, int y)
     {
         for (var i = unit.PathIndex; i < unit.Path.Count && i < unit.PathIndex + 3; i++)

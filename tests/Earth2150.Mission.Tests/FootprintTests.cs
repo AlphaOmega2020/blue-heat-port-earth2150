@@ -69,6 +69,30 @@ public class FootprintTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void CornerMapsKeepThePassedCornersOfTowersAndLcBuildingsOpenAndTheRestShut()
+    {
+        if (!TryGame(out var game))
+            return;
+        // The ED defence tower (one cell): all four corners open, whatever its heading. The ED power plant (two cells): none.
+        var tower = MeshFootprint.From(Mesh(game.Fs, "EDBST")!.CommonBaseHeader);
+        foreach (var heading in new[] { 0, 64, 128, 192 })
+            Assert.Equal([(byte)15], tower.Corners(heading));
+        var plant = MeshFootprint.From(Mesh(game.Fs, "EDBPP")!.CommonBaseHeader);
+        Assert.Equal([(byte)0, (byte)0], plant.Corners(64));
+        // The LC factory (3 × 3 facing east): the north-east corner of the cell at (2, 0) and the south-east one of the cell at (2, 2).
+        var factory = MeshFootprint.From(Mesh(game.Fs, "LCBBF")!.CommonBaseHeader);
+        Assert.Equal(factory.Offsets(64).Length, factory.Corners(64).Length);
+        Assert.Equal(2, factory.Corners(64)[Array.IndexOf(factory.Offsets(64), (2, 0))]);
+        Assert.Equal(4, factory.Corners(64)[Array.IndexOf(factory.Offsets(64), (2, 2))]);
+
+        // About a quarter of the buildings keep some corner open.
+        var withOpen = game.Rules.Entities.Count(e => e.Category == ParCategory.Building && e.Mesh != null && Mesh(game.Fs, e.Mesh) is { } mesh &&
+                                                      Enumerable.Range(0, 4).Any(q => MeshFootprint.From(mesh.CommonBaseHeader).Corners(q * 64).Any(c => c != 0)));
+        output.WriteLine($"{withOpen} buildings keep a corner open");
+        Assert.InRange(withOpen, 15, 40);
+    }
+
+    [Fact]
     public void EveryBuildingHasAFootprintAndFactoriesOpenNextToIt()
     {
         if (!TryGame(out var game))

@@ -9,6 +9,7 @@ namespace Earth2150.Simulation.Units;
 public sealed class FootprintShape
 {
     private readonly (int X, int Y)[][] _offsets;
+    private readonly byte[][]? _corners;
 
     /// <summary>One cell, the anchor (what a mesh without a mask gets in the original, and what a unit takes).</summary>
     public static FootprintShape Single { get; } = new([[(0, 0)], [(0, 0)], [(0, 0)], [(0, 0)]]);
@@ -23,6 +24,20 @@ public sealed class FootprintShape
             throw new ArgumentException("A footprint needs one list of cells for each of the four quarter turns.", nameof(byQuarter));
         _offsets = byQuarter.Select(cells => cells.ToArray()).ToArray();
     }
+
+    /// <summary>
+    /// A shape with the corners of each cell past which a diagonal step stays open (<paramref name="corners"/> per quarter turn,
+    /// one entry per offset: bit 1 north-west, 2 north-east, 4 south-east, 8 south-west).
+    /// </summary>
+    public FootprintShape(IReadOnlyList<IReadOnlyList<(int X, int Y)>> byQuarter, IReadOnlyList<IReadOnlyList<byte>> corners) : this(byQuarter)
+    {
+        if (corners.Count != 4 || Enumerable.Range(0, 4).Any(q => corners[q].Count != _offsets[q].Length))
+            throw new ArgumentException("Every quarter turn needs one corner mask for each of its cells.", nameof(corners));
+        _corners = corners.Select(c => c.ToArray()).ToArray();
+    }
+
+    /// <summary>The open corners of each cell of <see cref="Offsets"/> for a quarter turn, or null where the building keeps none open.</summary>
+    public IReadOnlyList<byte>? Corners(int quarter) => _corners?[quarter & 3];
 
     /// <summary>Offsets from the anchor cell for a quarter turn (see <see cref="Bucket"/>).</summary>
     public IReadOnlyList<(int X, int Y)> Offsets(int quarter) => _offsets[quarter & 3];

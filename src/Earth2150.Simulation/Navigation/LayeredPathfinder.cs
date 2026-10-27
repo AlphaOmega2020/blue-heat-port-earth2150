@@ -171,14 +171,20 @@ public sealed class LayeredPathfinder
                 Relax(current + width, cx, cy + 1, g0 + StraightCost * costS / NavGrid.Normal);
             if (costN != NavGrid.Blocked)
                 Relax(current - width, cx, cy - 1, g0 + StraightCost * costN / NavGrid.Normal);
-            // Diagonals need both orthogonal cells passable (no corner cutting).
-            if (costE != NavGrid.Blocked && costS != NavGrid.Blocked && cost[cell + width + 1] is var costSE && costSE != NavGrid.Blocked)
+            // Diagonals need both orthogonal cells passable (no corner cutting), except past the corner of a building whose mesh keeps it open.
+            var grid = _layers[layer];
+            var corners = grid.HasOpenCorners;
+            if (east && south && cost[cell + width + 1] is var costSE && costSE != NavGrid.Blocked &&
+                ((costE != NavGrid.Blocked && costS != NavGrid.Blocked) || (corners && grid.OpenCornerDiagonal(cx, cy, 1, 1, costE == NavGrid.Blocked, costS == NavGrid.Blocked))))
                 Relax(current + width + 1, cx + 1, cy + 1, g0 + DiagonalCost * costSE / NavGrid.Normal);
-            if (costW != NavGrid.Blocked && costS != NavGrid.Blocked && cost[cell + width - 1] is var costSW && costSW != NavGrid.Blocked)
+            if (west && south && cost[cell + width - 1] is var costSW && costSW != NavGrid.Blocked &&
+                ((costW != NavGrid.Blocked && costS != NavGrid.Blocked) || (corners && grid.OpenCornerDiagonal(cx, cy, -1, 1, costW == NavGrid.Blocked, costS == NavGrid.Blocked))))
                 Relax(current + width - 1, cx - 1, cy + 1, g0 + DiagonalCost * costSW / NavGrid.Normal);
-            if (costE != NavGrid.Blocked && costN != NavGrid.Blocked && cost[cell - width + 1] is var costNE && costNE != NavGrid.Blocked)
+            if (east && north && cost[cell - width + 1] is var costNE && costNE != NavGrid.Blocked &&
+                ((costE != NavGrid.Blocked && costN != NavGrid.Blocked) || (corners && grid.OpenCornerDiagonal(cx, cy, 1, -1, costE == NavGrid.Blocked, costN == NavGrid.Blocked))))
                 Relax(current - width + 1, cx + 1, cy - 1, g0 + DiagonalCost * costNE / NavGrid.Normal);
-            if (costW != NavGrid.Blocked && costN != NavGrid.Blocked && cost[cell - width - 1] is var costNW && costNW != NavGrid.Blocked)
+            if (west && north && cost[cell - width - 1] is var costNW && costNW != NavGrid.Blocked &&
+                ((costW != NavGrid.Blocked && costN != NavGrid.Blocked) || (corners && grid.OpenCornerDiagonal(cx, cy, -1, -1, costW == NavGrid.Blocked, costN == NavGrid.Blocked))))
                 Relax(current - width - 1, cx - 1, cy - 1, g0 + DiagonalCost * costNW / NavGrid.Normal);
 
             // The lift to the other layer.

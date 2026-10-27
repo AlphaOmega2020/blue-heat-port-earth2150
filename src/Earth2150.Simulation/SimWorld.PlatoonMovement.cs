@@ -480,7 +480,7 @@ public sealed partial class SimWorld
     /// <summary>The pathfinder's rule for one step: the target cell is open, and a diagonal step needs both cells beside it open (no corner cutting).</summary>
     private static bool CanStep(NavGrid nav, (int X, int Y) from, int dx, int dy, MovementClass movement) =>
         nav.IsPassable(from.X + dx, from.Y + dy, movement) &&
-        (dx == 0 || dy == 0 || (nav.IsPassable(from.X + dx, from.Y, movement) && nav.IsPassable(from.X, from.Y + dy, movement)));
+        (dx == 0 || dy == 0 || DiagonalStepOpen(nav, from, dx, dy, movement));
 
     /// <summary>The leader walked the last chunk: now everyone who is not at their place goes there.</summary>
     private void FinishPlatoonMove(Platoon platoon)

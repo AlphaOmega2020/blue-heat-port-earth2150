@@ -60,6 +60,7 @@ public sealed partial class SimWorld
         unit.Footprint = footprint.ToList();
         foreach (var (x, y) in unit.Footprint)
             NavFor(layer).Occupy(x, y, true);
+        SetOpenCorners(unit);
         ReplanThrough(unit.Footprint, layer); // units whose way it now blocks plan around it
         return unit;
     }
@@ -80,6 +81,24 @@ public sealed partial class SimWorld
         foreach (var (dx, dy) in offsets)
             cells.Add((anchor.X + dx, anchor.Y + dy));
         return cells;
+    }
+
+    /// <summary>
+    /// Marks the corners of a building's cells past which a diagonal step stays open (the original's mesh corner maps, Earth2150.exe
+    /// 0x547570): units cut those corners, every other corner of a building is closed to them. Cells of the footprint the shape does not
+    /// know (explicit footprints) keep all corners closed.
+    /// </summary>
+    internal void SetOpenCorners(Unit unit)
+    {
+        if (unit.Stats.Structure?.Footprint?.Corners(FootprintShape.Bucket(unit.Heading)) is not { } corners)
+            return;
+        var cells = FootprintOf(unit.Stats, unit.Position.Cell, unit.Heading);
+        var nav = NavFor(unit.Layer);
+        for (var i = 0; i < cells.Count; i++)
+        {
+            if (corners[i] != 0 && unit.Footprint.Contains(cells[i]))
+                nav.SetOpenCorners(cells[i].X, cells[i].Y, corners[i]);
+        }
     }
 
     /// <summary>Spawns a unit on <paramref name="layer"/> (0 surface, 1 underground).</summary>

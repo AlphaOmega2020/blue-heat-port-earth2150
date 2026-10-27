@@ -180,8 +180,14 @@ public static class LevelLoader
 
             if (entity?.Category == ParCategory.Building || obj.IsBuilding)
             {
-                foreach (var (x, y) in FootprintCells(obj.Type, obj.X, obj.Y, obj.Heading))
-                    nav.Occupy(x, y, true);
+                var cells = FootprintCells(obj.Type, obj.X, obj.Y, obj.Heading);
+                var corners = ShapeOf(obj.Type).Corners((obj.Heading & 0xFF) >> 6);
+                for (var i = 0; i < cells.Count; i++)
+                {
+                    nav.Occupy(cells[i].X, cells[i].Y, true);
+                    if (corners != null && corners[i] != 0)
+                        nav.SetOpenCorners(cells[i].X, cells[i].Y, corners[i]);
+                }
             }
             else if (IsLevelWall(entity))
             {
@@ -424,7 +430,11 @@ public static class LevelLoader
         {
             var mesh = GameAssets.Rules.Find(type)?.Mesh ?? type;
             var mask = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Footprint is { IsEmpty: false } m ? m : null;
-            shape = new Simulation.Units.FootprintShape(Enumerable.Range(0, 4).Select(q => (IReadOnlyList<(int X, int Y)>)(mask?.Offsets(q * 64) ?? BoundsOffsets(type, q * 64))).ToArray());
+            var offsets = Enumerable.Range(0, 4).Select(q => (IReadOnlyList<(int X, int Y)>)(mask?.Offsets(q * 64) ?? BoundsOffsets(type, q * 64))).ToArray();
+            // The mesh's corner maps (corners past which a diagonal step stays open) come with its mask.
+            shape = mask != null
+                ? new Simulation.Units.FootprintShape(offsets, Enumerable.Range(0, 4).Select(q => (IReadOnlyList<byte>)mask.Corners(q * 64)).ToArray())
+                : new Simulation.Units.FootprintShape(offsets);
             ShapeCache[type] = shape;
         }
 
