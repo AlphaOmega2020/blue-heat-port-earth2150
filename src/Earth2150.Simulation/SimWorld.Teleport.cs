@@ -128,7 +128,7 @@ public sealed partial class SimWorld
             var destination = TeleportDestinationOf(teleporter)!;
             foreach (var unit in _units)
             {
-                if (!unit.IsAlive || unit.IsStructure || unit.Layer != teleporter.Layer || unit.Position.Cell != pad || unit.LiftTicks > 0 ||
+                if (!unit.IsAlive || unit.IsStructure || unit.Layer != teleporter.Layer || unit.StepActive || unit.Position.Cell != pad || unit.LiftTicks > 0 ||
                     unit.Stats.Movement == MovementClass.Air || unit.Stats.Speed <= Fix.Zero || unit.Stats.Works != WorksKind.None)
                     continue;
                 Teleport(unit, teleporter, destination);
@@ -145,8 +145,13 @@ public sealed partial class SimWorld
         var cell = nav.IsPassable(door.X, door.Y, unit.Stats.Movement)
             ? door
             : FreeCellNear(door, unit.Stats.Movement, destination.Layer) ?? door;
+        // One unit to a cell: the vehicle stays on the pad until the cell it comes out on is free (a unit standing there is asked to step aside).
+        if (!CellIsFree(destination.Layer, cell.X, cell.Y, unit))
+            return;
+        ReleaseCell(unit, unit.Layer & 1, from.X, from.Y);
         PlaceUnit(unit, cell);
         unit.Layer = destination.Layer;
+        ClaimCell(unit, unit.Layer & 1, cell.X, cell.Y);
         unit.Heading = destination.Heading;
         unit.Path.Clear();
         unit.PathIndex = 0;

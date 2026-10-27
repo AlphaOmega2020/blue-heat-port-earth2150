@@ -126,6 +126,7 @@ public sealed partial class SimWorld
         var t = profiler != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         _events.Clear();
         FlushDeferredEvents(); // scripts' decisions between steps (SimWorld.Artefacts, SimWorld.GameRules)
+        RebuildUnitCells(); // who holds which cell, for the commands' site checks and the doors (SimWorld.Cells)
         foreach (var command in _pending)
             Apply(command);
         _pending.Clear();

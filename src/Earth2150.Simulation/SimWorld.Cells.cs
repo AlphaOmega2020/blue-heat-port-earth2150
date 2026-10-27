@@ -112,6 +112,8 @@ public sealed partial class SimWorld
 
             if (unit.StepActive && !ClaimCell(unit, layer, unit.StepTo.X, unit.StepTo.Y))
                 PlaceUnit(unit, unit.StepFrom); // its next cell is taken (it cannot be, but a restored world could say so): it stays
+            if (unit.LiftTicks > 0)
+                ClaimCell(unit, 1 - layer, x, y); // on a lift the unit is on both layers' cell until it has crossed
         }
 
         foreach (var unit in _displaced)
@@ -362,7 +364,7 @@ public sealed partial class SimWorld
     /// units in the neighbouring cells are pushed in turn (the holder then steps into the cell one of them leaves). True when
     /// something was set in motion.
     /// </summary>
-    private bool PushAside(Unit pusher, Unit holder, int depth)
+    private bool PushAside(Unit? pusher, Unit holder, int depth)
     {
         var nav = NavFor(holder.Layer);
         var movement = holder.Stats.Movement;
@@ -372,7 +374,7 @@ public sealed partial class SimWorld
             for (var d = 0; d < Neighbours.Length; d++)
             {
                 var (x, y) = (from.X + Neighbours[d].X, from.Y + Neighbours[d].Y);
-                if (!CanStepTo(nav, movement, from, x, y) || UnitAt(holder.Layer, x, y) != 0 || (pass == 0 && OnWayOf(pusher, x, y)))
+                if (!CanStepTo(nav, movement, from, x, y) || UnitAt(holder.Layer, x, y) != 0 || (pass == 0 && pusher != null && OnWayOf(pusher, x, y)))
                     continue;
                 BeginForcedStep(holder, (x, y));
                 return true;
@@ -385,13 +387,28 @@ public sealed partial class SimWorld
         {
             var (x, y) = (from.X + Neighbours[d].X, from.Y + Neighbours[d].Y);
             var other = UnitAt(holder.Layer, x, y);
-            if (other == 0 || other == pusher.Id || !CanStepTo(nav, movement, from, x, y) || Find(other) is not { } next ||
+            if (other == 0 || other == pusher?.Id || !CanStepTo(nav, movement, from, x, y) || Find(other) is not { } next ||
                 next.StepActive || !CanBePushed(next))
                 continue;
             if (PushAside(pusher, next, depth + 1))
                 return true;
         }
 
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the unit holding a cell has left it (or there was none). A unit that stands there and can be pushed is asked to
+    /// step aside; the caller tries again next tick. Used for the doors of factories and the exits of lifts and teleporters, where
+    /// the original keeps the newcomer waiting until the cell is free (Earth2150.exe 0x425750, 0x437920).
+    /// </summary>
+    private bool CellIsFree(int layer, int x, int y, Unit? except = null)
+    {
+        var holderId = UnitAt(layer, x, y);
+        if (holderId == 0 || holderId == except?.Id)
+            return true;
+        if (Find(holderId) is { StepActive: false } holder && CanBePushed(holder))
+            PushAside(except, holder, 0);
         return false;
     }
 
@@ -455,7 +472,11 @@ public sealed partial class SimWorld
         }
         else if (unit.PathIndex > 0 && unit.Path[unit.PathIndex] == unit.Path[unit.PathIndex - 1])
         {
-            BeginLift(unit);
+            if (!BeginLift(unit))
+            {
+                unit.PathIndex--; // the other end is taken: the unit waits on the entrance and tries again
+                WaitForCell(unit);
+            }
         }
     }
 

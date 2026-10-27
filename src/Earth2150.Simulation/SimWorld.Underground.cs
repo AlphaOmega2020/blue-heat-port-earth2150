@@ -152,20 +152,24 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Called when a unit reached a waypoint and the next one is the same cell: it drives onto the entrance's lift.
-    /// A stale path (the entrance is gone) is dropped.
+    /// A stale path (the entrance is gone) is dropped. False when the cell at the other end is taken: the unit waits.
     /// </summary>
-    private void BeginLift(Unit unit)
+    private bool BeginLift(Unit unit)
     {
         var (x, y) = unit.Path[unit.PathIndex];
         if (!IsEntranceCell(x, y))
         {
             StopAtLostEntrance(unit);
-            return;
+            return true;
         }
 
+        // One unit on a lift at a time: the cell at the other end must be free (a unit standing there is asked to step aside).
+        if (!CellIsFree(1 - unit.Layer, x, y, unit))
+            return false;
         unit.Position = FixVec2.CellCenter(x, y);
         unit.LiftTicks = LiftDuration;
         unit.LiftTarget = 1 - unit.Layer;
+        return true;
     }
 
     /// <summary>Advances a lift ride; returns true while the unit is on a lift (it does not move meanwhile).</summary>

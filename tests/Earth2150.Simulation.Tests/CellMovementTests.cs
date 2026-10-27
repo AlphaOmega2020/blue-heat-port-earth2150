@@ -152,6 +152,37 @@ public class CellMovementTests
     }
 
     [Fact]
+    public void A_finished_unit_waits_inside_the_factory_until_the_door_cell_is_free()
+    {
+        var factoryStats = new UnitStats
+        {
+            MaxHp = 2000, Cost = 10, BuildTicks = 20, Speed = Fix.Zero,
+            Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(3, 3, 1, 1) },
+        };
+        var unitStats = new UnitStats { MaxHp = 100, Cost = 10, BuildTicks = 20, Speed = Fix.FromInt(2), MoveDelay = 10 };
+        var world = new SimWorld(new NavGrid(40, 40), seed: 4) { StatsResolver = b => b == "FACTORY" ? factoryStats : unitStats };
+        world.SetMoney(1, 1000);
+        var factory = world.SpawnStructure("FACTORY", 1, (20, 20), 0, factoryStats);
+        var door = world.ExitCell(factory);
+        var blocker = world.SpawnUnit("POST", 1, FixVec2.CellCenter(door.X, door.Y), stats: new UnitStats { MaxHp = 100, Speed = Fix.Zero });
+        world.Issue(new ProduceCommand(1, factory.Id, "TANK"));
+        for (var i = 0; i < 120; i++)
+            world.Step();
+        Assert.DoesNotContain(world.Units, u => u.TypeId == "TANK"); // the door is held by a unit that cannot be moved
+        Assert.Single(factory.ProductionQueue);
+
+        world.ScriptKillUnit(blocker.Id);
+        for (var i = 0; i < 10; i++)
+        {
+            world.Step();
+            AssertOneUnitToACell(world);
+        }
+
+        Assert.Contains(world.Units, u => u.TypeId == "TANK");
+        Assert.Empty(factory.ProductionQueue);
+    }
+
+    [Fact]
     public void A_world_saved_in_the_middle_of_steps_goes_on_exactly()
     {
         var a = World();

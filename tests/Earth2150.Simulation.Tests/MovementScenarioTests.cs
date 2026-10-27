@@ -254,8 +254,9 @@ public class MovementScenarioTests(ITestOutputHelper output)
         world.Issue(new MoveCommand(1, [visitor.Id], door.X, door.Y));
         for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond; tick++)
             world.Step();
-        // The visitor got to the door; send it away again and let everything settle.
-        Assert.True(System.Math.Abs(visitor.Position.Cell.X - door.X) <= 1 && System.Math.Abs(visitor.Position.Cell.Y - door.Y) <= 1,
+        // The visitor got to the door as far as the crowd of new units in front of it let it (one unit to a cell); send it away
+        // again and let everything settle.
+        Assert.True(System.Math.Abs(visitor.Position.Cell.X - door.X) <= 5 && System.Math.Abs(visitor.Position.Cell.Y - door.Y) <= 5,
             $"visitor at {visitor.Position.Cell}");
         world.Issue(new MoveCommand(1, [visitor.Id], 40, 40));
         var ticks = RunUntilIdle(world, 60 * SimWorld.TicksPerSecond);

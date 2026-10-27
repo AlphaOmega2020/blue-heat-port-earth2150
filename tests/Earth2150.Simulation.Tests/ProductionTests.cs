@@ -127,13 +127,24 @@ public class ProductionTests
     }
 
     [Fact]
-    public void Units_on_a_new_site_step_aside()
+    public void A_unit_on_a_new_site_stops_it_as_in_the_original()
     {
+        // The original's builders give up a site with a unit on one of its cells (Earth2150.exe 0x428630): refused, nothing paid.
         var world = World();
         var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 16), stats: Tank);
+        var money = world.Player(1).Money;
         world.Issue(new BuildCommand(1, [], "FACTORY", 15, 15, 0));
         world.Step();
-        Assert.DoesNotContain(tank.Position.Cell, Square(15, 15));
+        Assert.Contains(world.Events, e => e is CommandRejected { Reason: "site blocked" });
+        Assert.DoesNotContain(world.Units, u => u.TypeId == "FACTORY");
+        Assert.Equal(money, world.Player(1).Money);
+
+        // Once it has driven off, the site is accepted.
+        world.Issue(new MoveCommand(1, [tank.Id], 30, 30));
+        Run(world, 120);
+        world.Issue(new BuildCommand(1, [], "FACTORY", 15, 15, 0));
+        world.Step();
+        Assert.Contains(world.Units, u => u.TypeId == "FACTORY");
     }
 
     [Fact]

@@ -299,7 +299,11 @@ public sealed partial class SimWorld
                 exit = SpawnCell(factory, movement);
             }
 
+            // The finished unit waits inside until the door cell is free; a unit standing there is asked to step aside (aircraft take off).
+            if (movement != Navigation.MovementClass.Air && !CellIsFree(factory.Layer, exit.X, exit.Y))
+                continue;
             var unit = SpawnUnit(blueprint, factory.Owner, FixVec2.CellCenter(exit.X, exit.Y), factory.Heading, stats, factory.Layer);
+            ClaimCell(unit, factory.Layer & 1, exit.X, exit.Y);
             FitShield(unit, factory.ProductionShield);
             factory.ProductionShield = null;
             // The unit keeps the item's share of the military unit limit until it is destroyed.

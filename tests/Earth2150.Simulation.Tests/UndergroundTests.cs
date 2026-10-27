@@ -67,6 +67,25 @@ public class UndergroundTests
     }
 
     [Fact]
+    public void A_lift_starts_only_when_the_cell_at_the_other_end_is_free()
+    {
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(4, 20), stats: Tank());
+        // Something that cannot move stands on the underground end of the lift.
+        var post = world.SpawnUnit("POST", 1, FixVec2.CellCenter(6, 20), stats: new UnitStats { MaxHp = 100, Speed = Fix.Zero }, layer: SimWorld.UndergroundLayer);
+        world.Issue(new MoveCommand(1, [tank.Id], 9, 20, SimWorld.UndergroundLayer));
+        Run(world, 5 * SimWorld.TicksPerSecond);
+        Assert.Equal(SimWorld.SurfaceLayer, tank.Layer);
+        Assert.Equal(0, tank.LiftTicks);
+
+        world.ScriptKillUnit(post.Id);
+        world.Issue(new MoveCommand(1, [tank.Id], 9, 20, SimWorld.UndergroundLayer));
+        Run(world, 15 * SimWorld.TicksPerSecond);
+        Assert.Equal(SimWorld.UndergroundLayer, tank.Layer);
+        Assert.Equal((9, 20), tank.Position.Cell);
+    }
+
+    [Fact]
     public void Layered_path_crosses_through_entrances()
     {
         var (surface, underground) = Grids();
