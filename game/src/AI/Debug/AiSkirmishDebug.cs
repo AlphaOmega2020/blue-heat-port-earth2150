@@ -648,6 +648,27 @@ public partial class AiSkirmishDebug : Node3D
         private readonly Dictionary<int, Counts> _total = ais.ToDictionary(a => a.Player, _ => new Counts());
         private readonly Dictionary<int, string> _stuckWhat = [];
 
+        /// <summary>What stands on the eight cells around a unit (to see what holds a stuck one): type, order, harvest state, moving.</summary>
+        private string NeighboursOf(Unit u)
+        {
+            var parts = new List<string>();
+            var (cx, cy) = u.Position.Cell;
+            for (var dy = -1; dy <= 1; dy++)
+            {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if ((dx, dy) == (0, 0))
+                        continue;
+                    if (world.UnitAt(u.Layer, cx + dx, cy + dy) is var id and not 0 && world.Find(id) is { } o)
+                        parts.Add($"({dx},{dy}) {o.TypeId.Split('#')[0].Trim()}/P{o.Owner}/{o.Order}{(o.Harvest != HarvestState.Idle ? "/" + o.Harvest : "")}{(o.StepActive ? "/step" : "")}{(o.IsMoving ? "/path" : "")}");
+                    else if (!world.Nav.IsPassable(cx + dx, cy + dy, u.Stats.Movement))
+                        parts.Add($"({dx},{dy}) blocked");
+                }
+            }
+
+            return string.Join("; ", parts);
+        }
+
         public void Sample()
         {
             if (world.Tick % SimWorld.TicksPerSecond != 0)
@@ -696,7 +717,7 @@ public partial class AiSkirmishDebug : Node3D
                     });
                     var path = u.CurrentPath;
                     _stuckWhat[u.Id] = $"#{u.Id} {u.TypeId.Split('#')[0].Trim()} {u.Order}{(u.Harvest != HarvestState.Idle ? "/" + u.Harvest : "")} at {u.Position.Cell} L{u.Layer} " +
-                                       $"for {still}s, path {path.Count}{(path.Count > 0 ? $" to {path[^1]}" : "")}";
+                                       $"for {still}s, path {path.Count}{(path.Count > 0 ? $" to {path[^1]}" : "")}, block: {world.DescribeBlock(u)}, around: {NeighboursOf(u)}";
                 }
 
                 if (u.Stats.CanBuild)

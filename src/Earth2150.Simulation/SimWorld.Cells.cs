@@ -187,6 +187,20 @@ public sealed partial class SimWorld
         return shared;
     }
 
+    /// <summary>DEBUG ONLY (--ai-stats): why a unit with a path does not move: its waypoint, who holds it and whether that one can be pushed.</summary>
+    public string DescribeBlock(Unit unit)
+    {
+        if (unit.Path.Count == 0 || unit.PathIndex >= unit.Path.Count)
+            return "no waypoint";
+        var next = unit.Path[unit.PathIndex];
+        var here = unit.Position.Cell;
+        var holderId = UnitAt(unit.Layer, next.X, next.Y);
+        var text = $"idx {unit.PathIndex}/{unit.Path.Count} next {next} from {here} wait {unit.WaitTicks} step {unit.StepActive} remaining {unit.StepRemaining} disabled {unit.IsDisabled} ({unit.Electronics}) lift {unit.LiftTicks} hold {unit.PlatoonHoldTick == Tick} heading {unit.Heading} passable {NavFor(unit.Layer).IsPassable(next.X, next.Y, unit.Stats.Movement)}";
+        if (holderId != 0 && Find(holderId) is { } holder)
+            text += $"; holder #{holder.Id} {holder.TypeId.Split('#')[0].Trim()}/P{holder.Owner}/{holder.Order} step {holder.StepActive} path {holder.Path.Count} wait {holder.WaitTicks} pushable {CanBePushed(holder)} locked {IsLocked(holder)} platoon {holder.PlatoonId}";
+        return text;
+    }
+
     /// <summary>Puts a unit at the centre of a cell, ending a step it was making.</summary>
     private void PlaceUnit(Unit unit, (int X, int Y) cell)
     {
@@ -391,9 +405,13 @@ public sealed partial class SimWorld
     private bool CanBePushed(Unit unit) =>
         HoldsCells(unit) && !unit.StepActive && unit.LiftTicks == 0 && !unit.IsDisabled && unit.Speed > Fix.Zero && !IsLocked(unit);
 
-    /// <summary>Working units stay where they are: builders, diggers, repairers, minelayers, harvesters loading or unloading, and units told to hold their position.</summary>
+    /// <summary>
+    /// Working units stay where they are: builders, diggers, repairers and minelayers at their work (a unit on its way to it has a
+    /// path and is pushed like any other: the original locks a unit when it arrives and works, 0x4B52D0), harvesters loading or
+    /// unloading, and units told to hold their position.
+    /// </summary>
     private static bool IsLocked(Unit unit) =>
-        unit.Order is UnitOrder.Build or UnitOrder.Dig or UnitOrder.Terraform or UnitOrder.Repair or UnitOrder.LayMines ||
+        (unit.Order is UnitOrder.Build or UnitOrder.Dig or UnitOrder.Terraform or UnitOrder.Repair or UnitOrder.LayMines && unit.Path.Count == 0) ||
         (unit.Order == UnitOrder.Harvest && unit.Harvest is HarvestState.Loading or HarvestState.Unloading) ||
         (unit.Order == UnitOrder.Supply && unit.SupplyPhase is SupplyPhase.Loading or SupplyPhase.Unloading) ||
         unit.Behaviour.Movement == MovementMode.HoldPosition;
