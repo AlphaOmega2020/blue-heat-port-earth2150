@@ -155,9 +155,6 @@ public sealed partial class SimWorld
         unit.Heading = destination.Heading;
         unit.Path.Clear();
         unit.PathIndex = 0;
-        unit.StuckTicks = 0;
-        unit.ProgressCell = (-1, -1);
-        unit.ProgressBest = Fix.MaxValue;
         if (unit.Order == UnitOrder.Move)
         {
             unit.Order = UnitOrder.Idle;

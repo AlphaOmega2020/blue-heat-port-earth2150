@@ -98,6 +98,7 @@ public sealed partial class SimWorld
         }
 
         _displaced.Clear();
+        RebuildAirBands();
         foreach (var unit in _units)
         {
             if (!HoldsCells(unit))
@@ -207,7 +208,7 @@ public sealed partial class SimWorld
     {
         var stats = unit.Stats;
         var delay = stats.MoveDelay;
-        if (stats.MoveDelays is { } delays && unit.Layer == SurfaceLayer)
+        if (stats.MoveDelays is { } delays && unit.Layer == SurfaceLayer && stats.Movement != MovementClass.Air)
         {
             var field = NavGrid.DelayFieldOf(Nav.ClassAt(cell.X, cell.Y));
             if (field >= 0 && field < delays.Count && delays[field] > 0)
@@ -217,7 +218,7 @@ public sealed partial class SimWorld
         if (delay <= 0)
             return System.Math.Max((Fix.FromInt(TicksPerSecond * StepUnit) / unit.Speed).RoundToInt(), StepUnit / 4);
         var ticks = System.Math.Max(delay - unit.Bonus.MoveDelay, 1);
-        if (unit.Layer == SurfaceLayer && IsRainingAt(cell.X, cell.Y))
+        if (unit.Layer == SurfaceLayer && stats.Movement != MovementClass.Air && IsRainingAt(cell.X, cell.Y))
             ticks *= 2;
         return ticks * StepUnit;
     }
@@ -342,7 +343,8 @@ public sealed partial class SimWorld
             unit.PathIndex++;
             ArrivedAtWaypoint(unit);
         }
-        else if (unit.Path.Count > 0 && unit.PathIndex < unit.Path.Count && !NextToOrOn(unit.Position.Cell, unit.Path[unit.PathIndex]))
+        else if (unit.Path.Count > 0 && unit.PathIndex < unit.Path.Count && unit.Stats.Movement != MovementClass.Air &&
+                 !NextToOrOn(unit.Position.Cell, unit.Path[unit.PathIndex]))
         {
             ReplanToPathEnd(unit); // pushed off its way: the way on starts from here
         }

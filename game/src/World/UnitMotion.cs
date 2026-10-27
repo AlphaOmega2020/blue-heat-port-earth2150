@@ -30,6 +30,8 @@ public sealed class UnitMotion
 {
     /// <summary>Cruise height of aircraft above the terrain (cells).</summary>
     public const float FlightAltitude = 1.8f;
+    /// <summary>Height of one of the simulation's height bands (cells): the cruising band 4 is <see cref="FlightAltitude"/>.</summary>
+    public const float BandHeight = FlightAltitude / Earth2150.Simulation.SimWorld.CruiseBand;
     /// <summary>Hover height of hover units above ground or water (cells).</summary>
     public const float HoverHeight = 0.1f;
 
@@ -90,7 +92,7 @@ public sealed class UnitMotion
     /// transform (tilt, bank and body offset) relative to the yawed unit node.
     /// </summary>
     public (Vector3 Position, Transform3D Model) Update(float dt, Vector2 position, float yaw, Func<float, float, float> height,
-        Func<float, float, float>? water, Vector3 bodyOffset)
+        Func<float, float, float>? water, Vector3 bodyOffset, int airBand = Earth2150.Simulation.SimWorld.CruiseBand)
     {
         var ground = height(position.X, position.Y);
         if (Kind == MovementKind.Structure)
@@ -153,7 +155,7 @@ public sealed class UnitMotion
                 var forward = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw));
                 var ahead = position + forward * Mathf.Clamp(Speed * 0.6f, 0f, 2.5f);
                 var floor = Mathf.Max(ground, height(ahead.X, ahead.Y));
-                lift = floor - ground + FlightAltitude + 0.06f * Mathf.Sin(_time * 1.7f + _phase);
+                lift = floor - ground + airBand * BandHeight + 0.06f * Mathf.Sin(_time * 1.7f + _phase);
                 // Bank into turns (right side down when turning right) and lean the nose into forward flight.
                 roll = Mathf.Clamp(-YawRate * (0.08f + Speed * 0.12f), -0.4f, 0.4f) + 0.02f * Mathf.Sin(_time * 1.1f + _phase);
                 pitch = -Mathf.Clamp(Speed * 0.06f, 0f, 0.2f);

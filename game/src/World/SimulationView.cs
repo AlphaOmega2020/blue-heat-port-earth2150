@@ -849,7 +849,7 @@ public partial class UnitView : Node3D
         var posesModel = false;
         if (_motion != null && _animator != null && _model != null)
         {
-            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset);
+            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand);
             posesModel = _motion.Kind != MovementKind.Structure;
             _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
             // A builder that worked within the last few ticks plays its work animation (UnitAnimator.Work).

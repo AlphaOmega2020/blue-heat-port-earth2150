@@ -114,8 +114,6 @@ public sealed class Unit
     internal List<(int X, int Y)> Path { get; } = [];
     internal int PathIndex { get; set; }
     internal int RepathCountdown { get; set; }
-    /// <summary>Consecutive ticks without progress towards the current waypoint.</summary>
-    internal int StuckTicks { get; set; }
     // ---- cell-by-cell movement (ground, hover and naval units; see SimWorld.Cells)
     /// <summary>A step to a neighbouring cell is under way: the unit holds <see cref="StepFrom"/> and <see cref="StepTo"/> until it arrives.</summary>
     public bool StepActive { get; internal set; }
@@ -130,12 +128,16 @@ public sealed class Unit
     /// <summary>What the last step overshot (zero or less, 1/64 tick) and the tick it ended; the next step of that tick starts that much ahead (not saved).</summary>
     internal int StepCarry { get; set; }
     internal int StepCarryTick { get; set; } = int.MinValue;
+    /// <summary>
+    /// Aircraft: the height band (0 to 14) it flies in; it holds that band and the ones next to it above the cell it is over (SimWorld.Air).
+    /// </summary>
+    public int AirBand { get; internal set; } = SimWorld.CruiseBand;
+    /// <summary>Aircraft on a step: the band it held above the cell it left (<see cref="AirBand"/> is the one above the cell it enters).</summary>
+    internal int AirBandFrom { get; set; } = SimWorld.CruiseBand;
+    /// <summary>The band an aircraft holds above one of the cells it holds (the cell it leaves on a step has its own band).</summary>
+    public int AirBandAbove((int X, int Y) cell) => StepActive && cell == StepFrom ? AirBandFrom : AirBand;
     /// <summary>Ticks the unit has waited for the next cell of its way to be free.</summary>
     internal int WaitTicks { get; set; }
-    /// <summary>The waypoint <see cref="ProgressBest"/> belongs to.</summary>
-    internal (int X, int Y) ProgressCell { get; set; } = (-1, -1);
-    /// <summary>Closest the unit has come to <see cref="ProgressCell"/> so far (cells): progress is getting closer than that.</summary>
-    internal Fix ProgressBest { get; set; } = Fix.MaxValue;
     /// <summary>On an attack-move: engage enemies met on the way, then continue to <see cref="AttackMoveGoal"/>.</summary>
     public bool AttackMoving { get; internal set; }
     internal (int X, int Y) AttackMoveGoal { get; set; }

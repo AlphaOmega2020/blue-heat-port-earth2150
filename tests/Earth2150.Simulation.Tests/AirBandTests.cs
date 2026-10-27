@@ -1,0 +1,130 @@
+using System.Text.Json;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+using Xunit;
+
+namespace Earth2150.Simulation.Tests;
+
+/// <summary>Aircraft in height bands (issue #36, SimWorld.Air; rules from Earth2150.exe 0x4B22F0, 0x4B3C20).</summary>
+public class AirBandTests
+{
+    // 6 ticks a cell.
+    private static readonly UnitStats Heli = new() { MaxHp = 100, Speed = Fix.FromRatio(20, 6), MoveDelay = 6, Movement = MovementClass.Air, TurnRate = 65536 };
+
+    private static SimWorld World() => new(new NavGrid(64, 64), seed: 6) { StatsResolver = _ => Heli };
+
+    private static Unit Spawn(SimWorld world, int x, int y) => world.SpawnUnit("HELI", 1, FixVec2.CellCenter(x, y), stats: Heli);
+
+    private static int Mask(int band) => (band > 0 ? 1 << (band - 1) : 0) | 1 << band | (band < SimWorld.AirBandCount - 1 ? 1 << (band + 1) : 0);
+
+    private static IEnumerable<(int X, int Y)> Cells(Unit u) => u.StepActive ? [u.StepFrom, u.StepTo] : [u.Position.Cell];
+
+    /// <summary>No two aircraft hold overlapping bands above one cell.</summary>
+    private static void AssertSeparated(SimWorld world)
+    {
+        var aircraft = world.Units.Where(u => u.IsAlive && u.Stats.Movement == MovementClass.Air).ToList();
+        for (var i = 0; i < aircraft.Count; i++)
+        {
+            for (var j = i + 1; j < aircraft.Count; j++)
+            {
+                foreach (var cell in Cells(aircraft[i]).Intersect(Cells(aircraft[j])))
+                {
+                    int a = aircraft[i].AirBandAbove(cell), b = aircraft[j].AirBandAbove(cell);
+                    Assert.True((Mask(a) & Mask(b)) == 0, $"tick {world.Tick}: {aircraft[i].Id} (band {a}) and {aircraft[j].Id} (band {b}) overlap above {cell}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Five_aircraft_fit_above_one_cell_in_bands_one_four_seven_ten_and_thirteen()
+    {
+        var world = World();
+        var fleet = Enumerable.Range(0, 5).Select(_ => Spawn(world, 20, 20)).ToList();
+        world.Step();
+        Assert.Equal(new[] { 1, 4, 7, 10, 13 }, fleet.Select(u => u.AirBand).OrderBy(b => b));
+        AssertSeparated(world);
+        Assert.All(fleet, u => Assert.Equal((20, 20), u.Position.Cell)); // nobody left the cell for it
+    }
+
+    [Fact]
+    public void An_aircraft_flies_the_cells_of_the_straight_line_to_its_goal()
+    {
+        var world = World();
+        var heli = Spawn(world, 2, 2);
+        world.Issue(new MoveCommand(1, [heli.Id], 40, 15));
+        world.Step();
+        var path = heli.CurrentPath;
+        Assert.Equal((40, 15), path[^1]);
+        Assert.Equal(38, path.Count); // one cell per step along the long side
+        for (var i = 1; i < path.Count; i++)
+            Assert.True(System.Math.Abs(path[i].X - path[i - 1].X) <= 1 && System.Math.Abs(path[i].Y - path[i - 1].Y) <= 1);
+        for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond && heli.IsMoving; tick++)
+            world.Step();
+        Assert.Equal((40, 15), heli.Position.Cell);
+    }
+
+    [Fact]
+    public void Aircraft_meeting_head_on_never_hold_the_same_bands_and_both_arrive()
+    {
+        var world = World();
+        var east = Spawn(world, 4, 30);
+        var west = Spawn(world, 40, 30);
+        world.Issue(new MoveCommand(1, [east.Id], 40, 30));
+        world.Issue(new MoveCommand(1, [west.Id], 4, 30));
+        for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond && world.Units.Any(u => u.IsMoving || tick < 2); tick++)
+        {
+            world.Step();
+            AssertSeparated(world);
+        }
+
+        Assert.Equal((40, 30), east.Position.Cell);
+        Assert.Equal((4, 30), west.Position.Cell);
+    }
+
+    [Fact]
+    public void A_hovering_aircraft_is_pushed_up_by_one_that_needs_its_bands_and_sinks_back_afterwards()
+    {
+        var world = World();
+        var hovering = Spawn(world, 10, 20);
+        var flier = Spawn(world, 4, 20);
+        world.Issue(new MoveCommand(1, [flier.Id], 20, 20));
+        var highest = hovering.AirBand;
+        for (var tick = 0; tick < 30 * SimWorld.TicksPerSecond && flier.IsMoving || tick < 2; tick++)
+        {
+            world.Step();
+            AssertSeparated(world);
+            highest = System.Math.Max(highest, hovering.AirBand);
+        }
+
+        Assert.Equal((20, 20), flier.Position.Cell);
+        Assert.True(highest > SimWorld.CruiseBand, $"the hovering aircraft was never pushed (highest band {highest})");
+        for (var tick = 0; tick < 15 * SimWorld.TicksPerSecond; tick++)
+            world.Step();
+        Assert.Equal(SimWorld.CruiseBand, hovering.AirBand);
+    }
+
+    [Fact]
+    public void The_bands_are_kept_by_a_snapshot()
+    {
+        var a = World();
+        var fleet = Enumerable.Range(0, 3).Select(_ => Spawn(a, 20, 20)).ToList();
+        a.Issue(new MoveCommand(1, [fleet[0].Id], 30, 25));
+        for (var i = 0; i < 25; i++)
+            a.Step();
+        var json = JsonSerializer.Serialize(a.CaptureSnapshot());
+        var b = World();
+        foreach (var _ in fleet)
+            Spawn(b, 1, 1);
+        b.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(json)!);
+        Assert.Equal(a.Units.Select(u => u.AirBand), b.Units.Select(u => u.AirBand));
+        Assert.Equal(a.StateHash(), b.StateHash());
+        for (var i = 0; i < 200; i++)
+        {
+            a.Step();
+            b.Step();
+            Assert.Equal(a.StateHash(), b.StateHash());
+        }
+    }
+}

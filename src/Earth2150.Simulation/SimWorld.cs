@@ -16,9 +16,6 @@ public sealed partial class SimWorld
     public const int TicksPerSecond = 20;
     /// <summary>Owner id for neutral entities (never targeted automatically). Player slots are 0..15.</summary>
     public const int NeutralOwner = -1;
-    private static readonly Fix ArrivalTolerance = Fix.FromRatio(60, 100);
-    private const int StuckThreshold = 10;
-    private static readonly Fix WaypointTolerance = Fix.FromRatio(40, 100);
     /// <summary>Turret aim tolerance before a weapon fires (binary angle, about 5.6Â°).</summary>
     private const int AimTolerance = 1024;
     private const int RepathInterval = 20;
@@ -402,9 +399,9 @@ public sealed partial class SimWorld
         var start = unit.StepActive ? unit.StepTo : unit.Position.Cell; // a step in progress is finished first
         if (unit.Stats.Movement == MovementClass.Air)
         {
-            // Aircraft fly straight over everything (a grid search would only bend the line into octile legs).
+            // Aircraft fly straight over everything: the cells of the straight line to the goal (SimWorld.Air).
             if (Nav.InBounds(goal.X, goal.Y) && goal != start)
-                unit.Path.Add(goal);
+                AddStraightLine(unit.Path, start, goal);
             unit.PathIndex = 0;
             return;
         }
@@ -498,7 +495,9 @@ public sealed partial class SimWorld
         {
             if (unit.Order == UnitOrder.Move)
                 unit.Order = UnitOrder.Idle;
-            if (unit.Order == UnitOrder.Idle)
+            if (unit.Order == UnitOrder.Idle && unit.Stats.Movement == MovementClass.Air)
+                SettleAirBand(unit); // a pushed aircraft sinks back to its cruising height
+            else if (unit.Order == UnitOrder.Idle)
                 EscapeIfBlocked(unit); // standing where it cannot move: out to open ground (SimWorld.Access)
             return;
         }
@@ -526,62 +525,7 @@ public sealed partial class SimWorld
             return;
         }
 
-        var waypoint = FixVec2.CellCenter(cx, cy);
-        var direction = waypoint - unit.Position;
-        var step = unit.Speed / TicksPerSecond;
-
-        // Units pushed back by others (separation) can stall just short of their waypoint, or keep turning back towards
-        // it as they are pushed around it. Progress is measured from tick to tick, pushes included: after a few ticks
-        // without getting closer than before, close enough counts, so they never wait for ever.
-        var distance = direction.Length;
-        if (unit.ProgressCell != (cx, cy))
-        {
-            unit.ProgressCell = (cx, cy);
-            unit.ProgressBest = Fix.MaxValue;
-            unit.StuckTicks = 0;
-        }
-
-        if (distance < unit.ProgressBest - step / 4)
-        {
-            unit.ProgressBest = distance;
-            unit.StuckTicks = 0;
-        }
-        else
-        {
-            unit.StuckTicks++;
-        }
-
-        var tolerance = unit.PathIndex == unit.Path.Count - 1 ? ArrivalTolerance : WaypointTolerance;
-        if (unit.StuckTicks < StuckThreshold || distance > tolerance)
-        {
-            if (direction != FixVec2.Zero)
-            {
-                var desired = BinaryAngle.Atan2(direction.Y, direction.X);
-                unit.Heading = BinaryAngle.TurnTowards(unit.Heading, desired, unit.TurnRate / TicksPerSecond);
-                // Tracked/wheeled vehicles slow down while turning sharply instead of sliding sideways.
-                if (System.Math.Abs(BinaryAngle.Delta(unit.Heading, desired)) > 8192)
-                    return;
-            }
-
-            unit.Position = unit.Position.MoveTowards(waypoint, step, out var reached);
-            if (!reached)
-                return;
-        }
-
-        unit.StuckTicks = 0;
-
-        unit.PathIndex++;
-        if (unit.PathIndex >= unit.Path.Count)
-        {
-            unit.Path.Clear();
-            unit.AttackMoving = false;
-            if (unit.Order == UnitOrder.Move)
-                unit.Order = UnitOrder.Idle;
-        }
-        else if (unit.Path[unit.PathIndex] == unit.Path[unit.PathIndex - 1])
-        {
-            BeginLift(unit); // the same cell twice: change layer at a tunnel entrance
-        }
+        StepAir(unit); // aircraft fly cell by cell too, in height bands (SimWorld.Air)
     }
 
     /// <summary>Ends an attack (target down or lost from sight): an attack-move continues to its destination, otherwise idle.</summary>
@@ -974,6 +918,10 @@ public sealed partial class SimWorld
 
             if (unit.WaitTicks != 0)
                 Mix(unit.WaitTicks);
+            if (unit.AirBand != CruiseBand)
+                Mix(unit.AirBand);
+            if (unit.StepActive && unit.AirBandFrom != CruiseBand)
+                Mix(unit.AirBandFrom);
             Mix(unit.TargetId);
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);

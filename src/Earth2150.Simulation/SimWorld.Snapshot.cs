@@ -154,15 +154,12 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public string? Path { get; set; }
     [JsonIgnore(Condition = Skip)] public int PathIndex { get; set; }
     [JsonIgnore(Condition = Skip)] public int Repath { get; set; }
-    [JsonIgnore(Condition = Skip)] public int Stuck { get; set; }
+    /// <summary>An aircraft's height band when it is not the cruising band (null: cruising).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Band { get; set; }
     /// <summary>A step in progress as "fromX,fromY,toX,toY,duration,remaining" (null: none; SimWorld.Cells).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Step { get; set; }
     /// <summary>Ticks waited for the next cell.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Wait { get; set; }
-    /// <summary>The waypoint whose progress is measured (null: none yet).</summary>
-    [JsonIgnore(Condition = Skip)] public string? ProgressCell { get; set; }
-    /// <summary>Closest distance to it so far (raw; null: none yet).</summary>
-    [JsonIgnore(Condition = Skip)] public long? ProgressBest { get; set; }
     [JsonIgnore(Condition = Skip)] public bool AttackMove { get; set; }
     [JsonIgnore(Condition = Skip)] public string? MoveGoal { get; set; }
     [JsonIgnore(Condition = Skip)] public int MoveLayer { get; set; }
@@ -498,10 +495,9 @@ public sealed partial class SimWorld
     private static EntityActivity CaptureActivity(Unit unit) => new()
     {
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
-        Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Stuck = unit.StuckTicks,
-        Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining}" : null, Wait = unit.WaitTicks,
-        ProgressCell = unit.ProgressCell == (-1, -1) ? null : $"{unit.ProgressCell.X},{unit.ProgressCell.Y}",
-        ProgressBest = unit.ProgressBest == Fix.MaxValue ? null : unit.ProgressBest.Raw, AttackMove = unit.AttackMoving,
+        Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Band = unit.AirBand == CruiseBand ? null : unit.AirBand,
+        Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom}" : null, Wait = unit.WaitTicks,
+        AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
@@ -532,11 +528,12 @@ public sealed partial class SimWorld
         unit.Path.AddRange(ParseCells(a.Path));
         unit.PathIndex = a.PathIndex;
         unit.RepathCountdown = a.Repath;
-        unit.StuckTicks = a.Stuck;
+        unit.AirBand = System.Math.Clamp(a.Band ?? CruiseBand, 0, AirBandCount - 1);
         unit.WaitTicks = a.Wait;
         unit.StepActive = false;
-        if (a.Step != null && a.Step.Split(',') is { Length: 6 } step)
+        if (a.Step != null && a.Step.Split(',') is { Length: >= 6 } step)
         {
+            unit.AirBandFrom = step.Length > 6 ? System.Math.Clamp(int.Parse(step[6], CultureInfo.InvariantCulture), 0, AirBandCount - 1) : unit.AirBand;
             unit.StepActive = true;
             unit.StepFrom = (int.Parse(step[0], CultureInfo.InvariantCulture), int.Parse(step[1], CultureInfo.InvariantCulture));
             unit.StepTo = (int.Parse(step[2], CultureInfo.InvariantCulture), int.Parse(step[3], CultureInfo.InvariantCulture));
@@ -544,8 +541,6 @@ public sealed partial class SimWorld
             unit.StepRemaining = int.Parse(step[5], CultureInfo.InvariantCulture);
         }
 
-        unit.ProgressCell = a.ProgressCell == null ? (-1, -1) : ParseCell(a.ProgressCell);
-        unit.ProgressBest = a.ProgressBest is { } best ? Fix.FromRaw(best) : Fix.MaxValue;
         unit.AttackMoving = a.AttackMove;
         unit.AttackMoveGoal = ParseCell(a.MoveGoal);
         unit.AttackMoveLayer = a.MoveLayer;
