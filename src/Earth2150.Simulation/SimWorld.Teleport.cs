@@ -145,7 +145,7 @@ public sealed partial class SimWorld
         var cell = nav.IsPassable(door.X, door.Y, unit.Stats.Movement)
             ? door
             : FreeCellNear(door, unit.Stats.Movement, destination.Layer) ?? door;
-        unit.Position = FixVec2.CellCenter(cell.X, cell.Y);
+        PlaceUnit(unit, cell);
         unit.Layer = destination.Layer;
         unit.Heading = destination.Heading;
         unit.Path.Clear();

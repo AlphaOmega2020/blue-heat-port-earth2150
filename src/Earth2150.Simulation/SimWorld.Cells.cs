@@ -1,0 +1,490 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// Cell-by-cell movement and the one-unit-per-cell rule (issue #36). A ground, hover or naval unit stands on one cell, or
+/// while it steps holds two: the cell it leaves and the neighbour it entered the step for, as in the original (a moving unit
+/// reserves the next cell before it starts, frees the old one when it arrives; Earth2150.exe 0x4A96C0, 0x4AAB10). A cell
+/// holds one unit per layer. The grid of who holds what (<see cref="UnitAt"/>) is derived from the units' own state, so it is
+/// neither saved nor hashed: it is rebuilt every tick before the units move, and a unit found on a cell another holds
+/// (spawned there, or put there by another system) is moved to the nearest free cell. Aircraft hold no cells (they have
+/// height bands in the original, not done here yet).
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>Step times count in 1/64 of a tick, like the original's segment lengths (cost / 64).</summary>
+    private const int StepUnit = 64;
+    /// <summary>A diagonal step takes 11/8 of a straight one (the original's 8 and 11).</summary>
+    private const int DiagonalFactor = 11, StraightFactor = 8;
+    /// <summary>Ticks a unit waits for a taken cell before it gives its order up (until units push each other aside).</summary>
+    private const int MaxWaitTicks = 100;
+    /// <summary>Farthest a unit is moved to find a free cell (cells).</summary>
+    private const int MaxRelocateRadius = 32;
+    /// <summary>Steps a unit may finish and start within one tick (a very fast unit).</summary>
+    private const int MaxStepsPerTick = 4;
+
+    // Who holds each cell, per layer (0 = nobody); the cells set this tick, to clear them cheaply.
+    private readonly int[]?[] _unitCells = new int[2][];
+    private readonly List<int>[] _unitCellsUsed = [[], []];
+    private readonly List<Unit> _displaced = [];
+
+    /// <summary>Whether the unit holds cells: ground, hover and naval units, alive.</summary>
+    private static bool HoldsCells(Unit unit) => unit.IsAlive && !unit.IsStructure && unit.Stats.Movement != MovementClass.Air;
+
+    /// <summary>The id of the unit holding a cell (standing on it or stepping to or from it), or 0.</summary>
+    public int UnitAt(int layer, int x, int y)
+    {
+        var nav = NavFor(layer);
+        var cells = _unitCells[layer & 1];
+        return cells != null && nav.InBounds(x, y) && cells.Length == nav.Width * nav.Height ? cells[y * nav.Width + x] : 0;
+    }
+
+    private int[] CellsOfLayer(int layer)
+    {
+        var nav = NavFor(layer);
+        var cells = _unitCells[layer & 1];
+        if (cells == null || cells.Length != nav.Width * nav.Height)
+        {
+            cells = _unitCells[layer & 1] = new int[nav.Width * nav.Height];
+            _unitCellsUsed[layer & 1].Clear();
+        }
+
+        return cells;
+    }
+
+    /// <summary>Marks a cell as held by the unit; false when another unit holds it. Cells outside the grid are ignored.</summary>
+    private bool ClaimCell(Unit unit, int layer, int x, int y)
+    {
+        var nav = NavFor(layer);
+        if (!nav.InBounds(x, y))
+            return true;
+        var cells = CellsOfLayer(layer);
+        var index = y * nav.Width + x;
+        if (cells[index] == unit.Id)
+            return true;
+        if (cells[index] != 0)
+            return false;
+        cells[index] = unit.Id;
+        _unitCellsUsed[layer & 1].Add(index);
+        return true;
+    }
+
+    private void ReleaseCell(Unit unit, int layer, int x, int y)
+    {
+        var nav = NavFor(layer);
+        if (!nav.InBounds(x, y))
+            return;
+        var cells = CellsOfLayer(layer);
+        var index = y * nav.Width + x;
+        if (cells[index] == unit.Id)
+            cells[index] = 0;
+    }
+
+    /// <summary>
+    /// Fills the grid from the units' state (in id order, so the lower id keeps a cell two units claim) and moves the others
+    /// to the nearest free cell.
+    /// </summary>
+    private void RebuildUnitCells()
+    {
+        for (var layer = 0; layer < 2; layer++)
+        {
+            var cells = CellsOfLayer(layer);
+            foreach (var index in _unitCellsUsed[layer])
+                cells[index] = 0;
+            _unitCellsUsed[layer].Clear();
+        }
+
+        _displaced.Clear();
+        foreach (var unit in _units)
+        {
+            if (!HoldsCells(unit))
+                continue;
+            var layer = unit.Layer & 1;
+            var (x, y) = unit.StepActive ? unit.StepFrom : unit.Position.Cell;
+            if (!ClaimCell(unit, layer, x, y))
+            {
+                _displaced.Add(unit);
+                continue;
+            }
+
+            if (unit.StepActive && !ClaimCell(unit, layer, unit.StepTo.X, unit.StepTo.Y))
+                PlaceUnit(unit, unit.StepFrom); // its next cell is taken (it cannot be, but a restored world could say so): it stays
+        }
+
+        foreach (var unit in _displaced)
+        {
+            unit.StepActive = false;
+            if (NearestFreeCell(unit, unit.Position.Cell) is { } free)
+            {
+                PlaceUnit(unit, free);
+                ClaimCell(unit, unit.Layer & 1, free.X, free.Y);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The nearest cell around <paramref name="origin"/> the unit can stand on that nobody holds (nearest first, rows then
+    /// columns on a tie), or null within <see cref="MaxRelocateRadius"/>.
+    /// </summary>
+    private (int X, int Y)? NearestFreeCell(Unit unit, (int X, int Y) origin)
+    {
+        var nav = NavFor(unit.Layer);
+        var movement = unit.Stats.Movement;
+        for (var r = 1; r <= MaxRelocateRadius; r++)
+        {
+            (int X, int Y)? best = null;
+            var bestDistance = int.MaxValue;
+            for (var y = origin.Y - r; y <= origin.Y + r; y++)
+            {
+                for (var x = origin.X - r; x <= origin.X + r; x++)
+                {
+                    if (System.Math.Max(System.Math.Abs(x - origin.X), System.Math.Abs(y - origin.Y)) != r || !nav.InBounds(x, y) ||
+                        !nav.IsPassable(x, y, movement) || UnitAt(unit.Layer, x, y) != 0)
+                        continue;
+                    var d = (x - origin.X) * (x - origin.X) + (y - origin.Y) * (y - origin.Y);
+                    if (d < bestDistance)
+                    {
+                        best = (x, y);
+                        bestDistance = d;
+                    }
+                }
+            }
+
+            if (best != null)
+                return best;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// DEBUG ONLY (--smoke-levels, tests): the ids of units that hold a cell a unit with a lower id holds as well, from the units' own
+    /// state. Units that appear during a tick (production, scripts) share a cell until the next tick moves them apart; one that stays
+    /// in the list tick after tick breaks the rule.
+    /// </summary>
+    public List<int> UnitsSharingCells()
+    {
+        var shared = new List<int>();
+        var seen = new HashSet<(int Layer, int X, int Y)>();
+        foreach (var unit in _units)
+        {
+            if (!HoldsCells(unit))
+                continue;
+            var first = unit.StepActive ? unit.StepFrom : unit.Position.Cell;
+            var clash = !seen.Add((unit.Layer, first.X, first.Y));
+            if (unit.StepActive)
+                clash |= !seen.Add((unit.Layer, unit.StepTo.X, unit.StepTo.Y));
+            if (clash)
+                shared.Add(unit.Id);
+        }
+
+        return shared;
+    }
+
+    /// <summary>Puts a unit at the centre of a cell, ending a step it was making.</summary>
+    private void PlaceUnit(Unit unit, (int X, int Y) cell)
+    {
+        unit.Position = FixVec2.CellCenter(cell.X, cell.Y);
+        unit.StepActive = false;
+    }
+
+    // ---------------------------------------------------------------- steps
+
+    /// <summary>The time of a step in 1/64 tick: the chassis' movement delay (ticks per cell) less the experience bonus; a diagonal step takes 11/8 of it.</summary>
+    private static int StepDuration(Unit unit, bool diagonal)
+    {
+        var straight = unit.Stats.MoveDelay > 0
+            ? System.Math.Max(unit.Stats.MoveDelay - unit.Bonus.MoveDelay, 1) * StepUnit
+            : (Fix.FromInt(TicksPerSecond * StepUnit) / unit.Speed).RoundToInt();
+        return System.Math.Max(diagonal ? straight * DiagonalFactor / StraightFactor : straight, StepUnit / 4);
+    }
+
+    /// <summary>
+    /// A ground unit at rest on a cell centre follows its path: it turns towards the next cell, then reserves it and steps.
+    /// A taken cell makes it wait. Several short steps may follow within one tick for a very fast unit.
+    /// </summary>
+    private void StepGround(Unit unit)
+    {
+        if (unit.Speed <= Fix.Zero)
+            return;
+        var nav = NavFor(unit.Layer);
+        var layer = unit.Layer & 1;
+        for (var guard = 0; guard < MaxStepsPerTick && unit.Path.Count > 0 && !unit.StepActive && unit.LiftTicks == 0; guard++)
+        {
+            var here = unit.Position.Cell;
+            var (tx, ty) = unit.Path[unit.PathIndex];
+            if ((tx, ty) == here)
+            {
+                unit.PathIndex++; // already there (a lift's second cell, a path planned from where the unit stands)
+                ArrivedAtWaypoint(unit);
+                continue;
+            }
+
+            var holder = UnitAt(unit.Layer, tx, ty);
+            if (System.Math.Abs(tx - here.X) > 1 || System.Math.Abs(ty - here.Y) > 1)
+            {
+                // No step reaches it (the way out of a footprint or a gap in the path): the unit is set down there, or on the nearest
+                // free cell when another unit holds it.
+                var target = (X: tx, Y: ty);
+                if (holder != 0 && holder != unit.Id)
+                {
+                    if (NearestFreeCell(unit, target) is not { } near)
+                    {
+                        WaitForCell(unit);
+                        return;
+                    }
+
+                    target = near;
+                }
+
+                PlaceUnit(unit, target);
+                ClaimCell(unit, layer, target.X, target.Y);
+                unit.PathIndex++;
+                if (target == (tx, ty))
+                    ArrivedAtWaypoint(unit);
+                else if (unit.PathIndex >= unit.Path.Count)
+                    ArrivedAtWaypoint(unit);
+                else if (!NextToOrOn(target, unit.Path[unit.PathIndex]))
+                    ReplanToPathEnd(unit);
+                continue;
+            }
+
+            var desired = BinaryAngle.Atan2(Fix.FromInt(ty - here.Y), Fix.FromInt(tx - here.X));
+            unit.Heading = BinaryAngle.TurnTowards(unit.Heading, desired, unit.TurnRate / TicksPerSecond);
+            if (System.Math.Abs(BinaryAngle.Delta(unit.Heading, desired)) > 8192)
+                return; // turning on the spot first (tracked and wheeled vehicles do not step sideways)
+            if (holder != 0 && holder != unit.Id)
+            {
+                BlockedBy(unit, holder);
+                return;
+            }
+
+            unit.WaitTicks = 0;
+            ClaimCell(unit, layer, tx, ty);
+            unit.StepActive = true;
+            unit.StepFrom = here;
+            unit.StepTo = (tx, ty);
+            unit.StepDuration = StepDuration(unit, tx != here.X && ty != here.Y);
+            // What the last step overshot (it ended between two ticks) shortens this one.
+            unit.StepRemaining = unit.StepDuration + (unit.StepCarryTick == Tick ? unit.StepCarry : 0);
+            AdvanceStep(unit);
+        }
+    }
+
+    /// <summary>
+    /// One tick of a step: the unit moves along it and turns, and on arrival frees the cell it left. Returns whether it is
+    /// still under way; when it arrived, <see cref="Unit.StepCarry"/> holds the part of the tick it did not need.
+    /// </summary>
+    private bool AdvanceStep(Unit unit)
+    {
+        var (fx, fy) = unit.StepFrom;
+        var (tx, ty) = unit.StepTo;
+        var heading = BinaryAngle.Atan2(Fix.FromInt(ty - fy), Fix.FromInt(tx - fx));
+        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, heading, unit.TurnRate / TicksPerSecond);
+        unit.StepRemaining -= StepUnit;
+        if (unit.StepRemaining > 0)
+        {
+            var from = FixVec2.CellCenter(fx, fy);
+            unit.Position = from + (FixVec2.CellCenter(tx, ty) - from) * Fix.FromRatio(unit.StepDuration - unit.StepRemaining, unit.StepDuration);
+            return true;
+        }
+
+        unit.Position = FixVec2.CellCenter(tx, ty);
+        ReleaseCell(unit, unit.Layer & 1, fx, fy);
+        unit.StepActive = false;
+        unit.StepCarry = unit.StepRemaining;
+        unit.StepCarryTick = Tick;
+        unit.StepRemaining = 0;
+        if (unit.PathIndex < unit.Path.Count && unit.Path[unit.PathIndex] == (tx, ty))
+        {
+            unit.PathIndex++;
+            ArrivedAtWaypoint(unit);
+        }
+        else if (unit.Path.Count > 0 && unit.PathIndex < unit.Path.Count && !NextToOrOn(unit.Position.Cell, unit.Path[unit.PathIndex]))
+        {
+            ReplanToPathEnd(unit); // pushed off its way: the way on starts from here
+        }
+
+        return false;
+    }
+
+    private static bool NextToOrOn((int X, int Y) a, (int X, int Y) b) => System.Math.Abs(a.X - b.X) <= 1 && System.Math.Abs(a.Y - b.Y) <= 1;
+
+    /// <summary>The neighbours of a cell in the order the original tries them: N, E, S, W, NW, NE, SE, SW.</summary>
+    private static readonly (int X, int Y)[] Neighbours = [(0, -1), (1, 0), (0, 1), (-1, 0), (-1, -1), (1, -1), (1, 1), (-1, 1)];
+    /// <summary>How many units deep a push may go (a unit pushed into another one pushes that one aside first).</summary>
+    private const int MaxPushDepth = 4;
+    /// <summary>Ticks a unit waits for a unit that cannot be pushed before it plans a way around it.</summary>
+    private const int DetourAfterTicks = 20;
+    /// <summary>Ticks a platoon member waits for another member standing in its way before it pushes (the original waits 20).</summary>
+    private const int PlatoonWaitTicks = 20;
+
+    /// <summary>
+    /// The next cell is held by a unit. One that moves is waited for. One that stands is pushed aside, whoever it belongs to
+    /// (the original checks no side, Earth2150.exe 0x4B38F0, 0x4B3C20): it steps to a free cell next to it, or, where it has
+    /// none, the units around it are pushed first. Units that work or hold their position, and the platoon's own members,
+    /// are not pushed; after a while the pushing unit plans a way around them.
+    /// </summary>
+    private void BlockedBy(Unit unit, int holderId)
+    {
+        var holder = Find(holderId);
+        // A platoon's members wait for each other 20 ticks (0x4AAB10), then push like anyone (two members swapping places would wait for ever).
+        var ownMember = holder != null && holder.PlatoonId != 0 && holder.PlatoonId == unit.PlatoonId && unit.WaitTicks < PlatoonWaitTicks;
+        if (holder is { StepActive: false } && !ownMember)
+        {
+            var pushed = CanBePushed(holder) && PushAside(unit, holder, 0);
+            if (!pushed && unit.WaitTicks == DetourAfterTicks && unit.PlatoonId == 0)
+                DetourAround(unit, holder.Position.Cell);
+        }
+
+        WaitForCell(unit);
+    }
+
+    /// <summary>
+    /// Whether a unit can be made to step aside: it stands (the caller checked), can move, and does not work, hold its position,
+    /// ride a lift or lie disabled. The original keeps such units locked (cell value 3, 0x4B52D0).
+    /// </summary>
+    private bool CanBePushed(Unit unit) =>
+        HoldsCells(unit) && !unit.StepActive && unit.LiftTicks == 0 && !unit.IsDisabled && unit.Speed > Fix.Zero && !IsLocked(unit);
+
+    /// <summary>Working units stay where they are: builders, diggers, repairers, minelayers, harvesters loading or unloading, and units told to hold their position.</summary>
+    private static bool IsLocked(Unit unit) =>
+        unit.Order is UnitOrder.Build or UnitOrder.Dig or UnitOrder.Terraform or UnitOrder.Repair or UnitOrder.LayMines ||
+        (unit.Order == UnitOrder.Harvest && unit.Harvest is HarvestState.Loading or HarvestState.Unloading) ||
+        (unit.Order == UnitOrder.Supply && unit.SupplyPhase is SupplyPhase.Loading or SupplyPhase.Unloading) ||
+        unit.Behaviour.Movement == MovementMode.HoldPosition;
+
+    /// <summary>
+    /// Makes a standing unit step to a free neighbour cell (not one on the pusher's way if another is free). Without one, the
+    /// units in the neighbouring cells are pushed in turn (the holder then steps into the cell one of them leaves). True when
+    /// something was set in motion.
+    /// </summary>
+    private bool PushAside(Unit pusher, Unit holder, int depth)
+    {
+        var nav = NavFor(holder.Layer);
+        var movement = holder.Stats.Movement;
+        var from = holder.Position.Cell;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            for (var d = 0; d < Neighbours.Length; d++)
+            {
+                var (x, y) = (from.X + Neighbours[d].X, from.Y + Neighbours[d].Y);
+                if (!CanStepTo(nav, movement, from, x, y) || UnitAt(holder.Layer, x, y) != 0 || (pass == 0 && OnWayOf(pusher, x, y)))
+                    continue;
+                BeginForcedStep(holder, (x, y));
+                return true;
+            }
+        }
+
+        if (depth >= MaxPushDepth)
+            return false;
+        for (var d = 0; d < Neighbours.Length; d++)
+        {
+            var (x, y) = (from.X + Neighbours[d].X, from.Y + Neighbours[d].Y);
+            var other = UnitAt(holder.Layer, x, y);
+            if (other == 0 || other == pusher.Id || !CanStepTo(nav, movement, from, x, y) || Find(other) is not { } next ||
+                next.StepActive || !CanBePushed(next))
+                continue;
+            if (PushAside(pusher, next, depth + 1))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a unit of the class may step from a cell to a neighbour: passable, and a diagonal step does not squeeze between two blocked cells.</summary>
+    private static bool CanStepTo(NavGrid nav, MovementClass movement, (int X, int Y) from, int x, int y) =>
+        nav.InBounds(x, y) && nav.IsPassable(x, y, movement) &&
+        (x == from.X || y == from.Y || nav.IsPassable(x, from.Y, movement) || nav.IsPassable(from.X, y, movement));
+
+    private static bool OnWayOf(Unit unit, int x, int y)
+    {
+        for (var i = unit.PathIndex; i < unit.Path.Count && i < unit.PathIndex + 3; i++)
+        {
+            if (unit.Path[i] == (x, y))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>A pushed unit steps to the cell, whatever its order; it keeps the order (a way it had is planned again where it arrives).</summary>
+    private void BeginForcedStep(Unit unit, (int X, int Y) cell)
+    {
+        var from = unit.Position.Cell;
+        ClaimCell(unit, unit.Layer & 1, cell.X, cell.Y);
+        unit.StepActive = true;
+        unit.StepFrom = from;
+        unit.StepTo = cell;
+        unit.StepDuration = StepDuration(unit, cell.X != from.X && cell.Y != from.Y);
+        unit.StepRemaining = unit.StepDuration;
+        unit.WaitTicks = 0;
+    }
+
+    /// <summary>Plans the way to where the path ends again with the cell of a unit that cannot be moved closed.</summary>
+    private void DetourAround(Unit unit, (int X, int Y) blocked)
+    {
+        if (unit.Path.Count == 0)
+            return;
+        var nav = NavFor(unit.Layer);
+        var goal = unit.Path[^1];
+        var layer = PathEndLayer(unit);
+        nav.Occupy(blocked.X, blocked.Y, true);
+        try
+        {
+            PlanPath(unit, goal, layer);
+        }
+        finally
+        {
+            nav.Occupy(blocked.X, blocked.Y, false);
+        }
+    }
+
+    /// <summary>After a waypoint: the end of the path ends the order; the same cell twice is a tunnel entrance's lift.</summary>
+    private void ArrivedAtWaypoint(Unit unit)
+    {
+        if (unit.PathIndex >= unit.Path.Count)
+        {
+            unit.Path.Clear();
+            unit.AttackMoving = false;
+            if (unit.Order == UnitOrder.Move)
+                unit.Order = UnitOrder.Idle;
+        }
+        else if (unit.PathIndex > 0 && unit.Path[unit.PathIndex] == unit.Path[unit.PathIndex - 1])
+        {
+            BeginLift(unit);
+        }
+    }
+
+    /// <summary>
+    /// The next cell is taken. The unit waits. When all that is left of its way (four cells at most) is held by units that
+    /// stand, it has arrived (the original stops units on a player's order short of such cells, 0x4AAB10); after
+    /// <see cref="MaxWaitTicks"/> it gives the order up.
+    /// </summary>
+    private void WaitForCell(Unit unit)
+    {
+        unit.WaitTicks++;
+        var left = unit.Path.Count - unit.PathIndex;
+        var giveUp = unit.WaitTicks >= MaxWaitTicks;
+        if (!giveUp && left <= 4)
+        {
+            giveUp = true;
+            for (var i = unit.PathIndex; i < unit.Path.Count && giveUp; i++)
+            {
+                var holder = UnitAt(unit.Layer, unit.Path[i].X, unit.Path[i].Y);
+                giveUp = holder != 0 && holder != unit.Id && Find(holder) is { StepActive: false };
+            }
+        }
+
+        if (!giveUp)
+            return;
+        unit.Path.Clear();
+        unit.WaitTicks = 0;
+        unit.AttackMoving = false;
+        if (unit.Order == UnitOrder.Move)
+            unit.Order = UnitOrder.Idle;
+    }
+}

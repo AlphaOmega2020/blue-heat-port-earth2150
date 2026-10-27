@@ -116,6 +116,22 @@ public sealed class Unit
     internal int RepathCountdown { get; set; }
     /// <summary>Consecutive ticks without progress towards the current waypoint.</summary>
     internal int StuckTicks { get; set; }
+    // ---- cell-by-cell movement (ground, hover and naval units; see SimWorld.Cells)
+    /// <summary>A step to a neighbouring cell is under way: the unit holds <see cref="StepFrom"/> and <see cref="StepTo"/> until it arrives.</summary>
+    public bool StepActive { get; internal set; }
+    /// <summary>The cell the step started on.</summary>
+    public (int X, int Y) StepFrom { get; internal set; }
+    /// <summary>The neighbouring cell the step goes to.</summary>
+    public (int X, int Y) StepTo { get; internal set; }
+    /// <summary>Length of the step in 1/64 tick.</summary>
+    internal int StepDuration { get; set; }
+    /// <summary>What is left of the step in 1/64 tick.</summary>
+    internal int StepRemaining { get; set; }
+    /// <summary>What the last step overshot (zero or less, 1/64 tick) and the tick it ended; the next step of that tick starts that much ahead (not saved).</summary>
+    internal int StepCarry { get; set; }
+    internal int StepCarryTick { get; set; } = int.MinValue;
+    /// <summary>Ticks the unit has waited for the next cell of its way to be free.</summary>
+    internal int WaitTicks { get; set; }
     /// <summary>The waypoint <see cref="ProgressBest"/> belongs to.</summary>
     internal (int X, int Y) ProgressCell { get; set; } = (-1, -1);
     /// <summary>Closest the unit has come to <see cref="ProgressCell"/> so far (cells): progress is getting closer than that.</summary>

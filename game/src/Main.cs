@@ -481,7 +481,7 @@ public partial class Main : Node3D
     /// </summary>
     private void SmokeTestLevels(string prefix)
     {
-        int ok = 0, failed = 0;
+        int ok = 0, failed = 0, sharedLevels = 0, sharedTicks = 0;
         var access = new Debug.SmokeAccessReport();
         foreach (var id in LevelLoader.AvailableLevels().Where(l => l.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
         {
@@ -501,10 +501,23 @@ public partial class Main : Node3D
                 }
 
                 var events = 0;
+                var sharing = new HashSet<int>();
+                var persistent = 0; // units sharing a cell with a lower id in two ticks running (SimWorld.Cells: one unit to a cell)
                 for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond; tick++)
                 {
                     level.World.Step();
                     events += level.World.Events.Count;
+                    var now = level.World.UnitsSharingCells();
+                    persistent += now.Count(sharing.Contains);
+                    sharing.Clear();
+                    sharing.UnionWith(now);
+                }
+
+                if (persistent > 0)
+                {
+                    sharedLevels++;
+                    sharedTicks += persistent;
+                    GD.Print($"SMOKE CELLS {id}: {persistent} unit-ticks of units sharing a cell");
                 }
 
                 var money = string.Join(" ", level.World.Players.OrderBy(p => p.Id).Select(p => $"P{p.Id}:{p.Money}cr/{p.PowerProduced}-{p.PowerNeeded}pw"));
@@ -524,6 +537,7 @@ public partial class Main : Node3D
         }
 
         GD.Print(access.Summary);
+        GD.Print($"SMOKE CELLS SUMMARY levelsWithSharedCells={sharedLevels} unitTicks={sharedTicks}");
         GD.Print($"SMOKE SUMMARY ok={ok} failed={failed}");
     }
 

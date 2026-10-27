@@ -155,6 +155,10 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int PathIndex { get; set; }
     [JsonIgnore(Condition = Skip)] public int Repath { get; set; }
     [JsonIgnore(Condition = Skip)] public int Stuck { get; set; }
+    /// <summary>A step in progress as "fromX,fromY,toX,toY,duration,remaining" (null: none; SimWorld.Cells).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Step { get; set; }
+    /// <summary>Ticks waited for the next cell.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Wait { get; set; }
     /// <summary>The waypoint whose progress is measured (null: none yet).</summary>
     [JsonIgnore(Condition = Skip)] public string? ProgressCell { get; set; }
     /// <summary>Closest distance to it so far (raw; null: none yet).</summary>
@@ -312,7 +316,7 @@ public sealed class TransporterCargoSnapshot
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public int Version { get; set; } = CurrentVersion;
     public List<EntitySnapshot> Entities { get; set; } = [];
@@ -495,6 +499,7 @@ public sealed partial class SimWorld
     {
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
         Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Stuck = unit.StuckTicks,
+        Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining}" : null, Wait = unit.WaitTicks,
         ProgressCell = unit.ProgressCell == (-1, -1) ? null : $"{unit.ProgressCell.X},{unit.ProgressCell.Y}",
         ProgressBest = unit.ProgressBest == Fix.MaxValue ? null : unit.ProgressBest.Raw, AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
@@ -528,6 +533,17 @@ public sealed partial class SimWorld
         unit.PathIndex = a.PathIndex;
         unit.RepathCountdown = a.Repath;
         unit.StuckTicks = a.Stuck;
+        unit.WaitTicks = a.Wait;
+        unit.StepActive = false;
+        if (a.Step != null && a.Step.Split(',') is { Length: 6 } step)
+        {
+            unit.StepActive = true;
+            unit.StepFrom = (int.Parse(step[0], CultureInfo.InvariantCulture), int.Parse(step[1], CultureInfo.InvariantCulture));
+            unit.StepTo = (int.Parse(step[2], CultureInfo.InvariantCulture), int.Parse(step[3], CultureInfo.InvariantCulture));
+            unit.StepDuration = int.Parse(step[4], CultureInfo.InvariantCulture);
+            unit.StepRemaining = int.Parse(step[5], CultureInfo.InvariantCulture);
+        }
+
         unit.ProgressCell = a.ProgressCell == null ? (-1, -1) : ParseCell(a.ProgressCell);
         unit.ProgressBest = a.ProgressBest is { } best ? Fix.FromRaw(best) : Fix.MaxValue;
         unit.AttackMoving = a.AttackMove;

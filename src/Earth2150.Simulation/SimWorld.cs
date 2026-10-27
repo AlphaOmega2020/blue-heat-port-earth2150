@@ -143,10 +143,10 @@ public sealed partial class SimWorld
         if (_platoonOrder.Count > 0)
             UpdatePlatoons(); // chunks of path for marching platoons, members stepping to their places (SimWorld.PlatoonMovement)
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Platoons, t);
+        RebuildUnitCells(); // one unit per cell: who holds which (SimWorld.Cells)
         foreach (var unit in _units)
             UpdateMovement(unit);
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Movement, t);
-        ResolveCollisions();
         UpdateTeleporters(); // vehicles on a connected teleporter's pad come out at the other end (SimWorld.Teleport)
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Collisions, t);
         BuildSpatialIndex(); // positions are fixed through weapons and projectiles
@@ -397,7 +397,8 @@ public sealed partial class SimWorld
     private void PlanPathCore(Unit unit, (int X, int Y) goal, int? layer, bool weighted)
     {
         unit.Path.Clear();
-        var start = unit.Position.Cell;
+        unit.WaitTicks = 0;
+        var start = unit.StepActive ? unit.StepTo : unit.Position.Cell; // a step in progress is finished first
         if (unit.Stats.Movement == MovementClass.Air)
         {
             // Aircraft fly straight over everything (a grid search would only bend the line into octile legs).
@@ -426,6 +427,9 @@ public sealed partial class SimWorld
     private void UpdateMovement(Unit unit)
     {
         if (unit.IsStructure)
+            return;
+        // A step under way is finished first, whatever the unit is ordered meanwhile (it cannot stop between two cells).
+        if (unit.StepActive && !unit.IsDisabled && AdvanceStep(unit))
             return;
         if (UpdateLift(unit))
             return; // riding a tunnel entrance's lift
@@ -513,6 +517,12 @@ public sealed partial class SimWorld
             }
 
             (cx, cy) = unit.Path[unit.PathIndex];
+        }
+
+        if (unit.Stats.Movement != MovementClass.Air)
+        {
+            StepGround(unit);
+            return;
         }
 
         var waypoint = FixVec2.CellCenter(cx, cy);
@@ -954,6 +964,15 @@ public sealed partial class SimWorld
             Mix((int)unit.Order);
 
             Mix(unit.PathIndex);
+            if (unit.StepActive)
+            {
+                Mix(unit.StepTo.X);
+                Mix(unit.StepTo.Y);
+                Mix(unit.StepRemaining);
+            }
+
+            if (unit.WaitTicks != 0)
+                Mix(unit.WaitTicks);
             Mix(unit.TargetId);
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);

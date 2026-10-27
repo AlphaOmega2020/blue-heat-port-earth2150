@@ -168,7 +168,7 @@ public sealed partial class SimWorld
                 occupied.Contains(unit.Position.Cell))
             {
                 var (x, y) = FreeCellNear(unit.Position.Cell, unit.Stats.Movement) ?? ApproachCell(unit.Position, site, unit.Stats.Movement);
-                unit.Position = FixVec2.CellCenter(x, y);
+                PlaceUnit(unit, (x, y));
                 if (unit.Path.Count > 0 && unit.LiftTicks == 0)
                     ReplanToPathEnd(unit);
                 else

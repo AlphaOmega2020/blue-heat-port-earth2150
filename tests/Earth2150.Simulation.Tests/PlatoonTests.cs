@@ -121,7 +121,9 @@ public class PlatoonTests
         for (var i = 0; i < 300; i++)
             world.Step();
 
-        Assert.Equal(2362041349430163714UL, world.StateHash()); // what main gives (without platoons) for this game; recorded before platoons were added
+        // What the code gives (without platoons) for this game. Recorded again with the cell-by-cell movement (issue #36, which
+        // broke compatibility on purpose); before that main gave 2362041349430163714.
+        Assert.Equal(18307341319736767499UL, world.StateHash());
         var json = JsonSerializer.Serialize(world.CaptureSnapshot());
         Assert.DoesNotContain("Platoons", json);
         Assert.DoesNotContain("NextPlatoonId", json);

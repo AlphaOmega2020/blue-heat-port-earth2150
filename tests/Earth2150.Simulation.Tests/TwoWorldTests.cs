@@ -392,7 +392,10 @@ public class TwoWorldTests
         a.Issue(new MoveCommand(1, [truck.Id], 6, 26, SimWorld.UndergroundLayer));
         for (var i = 0; i < 600; i++)
             a.Step();
-        Assert.Equal((SimWorld.UndergroundLayer, (6, 26)), (truck.Layer, truck.Position.Cell));
+        // The digger stands at the end of the tunnel (one unit to a cell), so the truck stops in front of it.
+        Assert.Equal(SimWorld.UndergroundLayer, truck.Layer);
+        Assert.Equal(6, truck.Position.Cell.X);
+        Assert.InRange(truck.Position.Cell.Y, 25, 26);
         a.ScriptKillUnit(a.WorksAt(22, 30)!.Id);
         a.Step();
         Assert.Contains(a.Events, e => e is BridgeCollapsed { X: 22, Y: 30 });
