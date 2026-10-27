@@ -29,7 +29,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area
 - [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level
 - [#14](https://github.com/N2Devil/blue-heat-port-earth2150/issues/14) LC buildings flown in by the LC builder transporter
-- [#36](https://github.com/N2Devil/blue-heat-port-earth2150/issues/36) Tile movement: one unit per cell, cell-by-cell steps as in the original
 
 ### Known bugs
 
