@@ -29,6 +29,25 @@ public sealed class NavGrid
     private readonly bool[] _deck;
     private readonly bool[] _shallow;
     private readonly int[] _occupancy;
+    private readonly byte[] _class;
+
+    /// <summary>The original's cell classes that decide a ground unit's speed (Earth2150.exe 0x6ABD00): 0 soil, 1 sand, 6 bank, 7 slope, 8 water, 9 deep water; bridges are 5.</summary>
+    public const byte ClassSoil = 0, ClassSand = 1, ClassBridge = 5, ClassBank = 6, ClassSlope = 7, ClassWater = 8, ClassDeepWater = 9;
+
+    /// <summary>
+    /// Which of a vehicle's six movement delays (soil, road, sand, bank, water, deep water; <see cref="Units.UnitStats.MoveDelays"/>)
+    /// a cell class uses (the table at 0x745D08, classes 0 to 10); -1: the cell is closed.
+    /// </summary>
+    public static int DelayFieldOf(int cellClass) => cellClass switch
+    {
+        0 or 2 => 0,
+        4 or 5 => 1,
+        1 or 3 or 7 => 2,
+        6 => 3,
+        8 => 4,
+        9 or 10 => 5,
+        _ => -1,
+    };
 
     public int Width { get; }
     public int Height { get; }
@@ -64,7 +83,18 @@ public sealed class NavGrid
         _deck = new bool[width * height];
         _shallow = new bool[width * height];
         _occupancy = new int[width * height];
+        _class = new byte[width * height];
     }
+
+    /// <summary>Sets the cell's class (speed only; it changes no cell's passability, so caches stay valid).</summary>
+    public void SetClass(int x, int y, byte cellClass)
+    {
+        if (InBounds(x, y))
+            _class[y * Width + x] = cellClass;
+    }
+
+    /// <summary>The cell's class: a bridge deck is road, otherwise what the level set (soil by default).</summary>
+    public byte ClassAt(int x, int y) => !InBounds(x, y) ? ClassSoil : _deck[y * Width + x] ? ClassBridge : _class[y * Width + x];
 
     public bool InBounds(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height;
 

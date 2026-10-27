@@ -56,16 +56,69 @@ public class CellMovementTests
         world.Issue(new MoveCommand(1, [straight.Id], 6, 5));
         var ticks = RunWhileMoving(world, 100);
 
-        Assert.Equal(12, ticks);
+        Assert.Equal(13, ticks); // staged on the tick of the order, then 12 ticks
         Assert.Equal((6, 5), straight.Position.Cell);
         Assert.Equal(FixVec2.CellCenter(6, 5), straight.Position);
 
-        var diagonal = Spawn(world, 20, 20);
+        var diagonal = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(20, 20), heading: 8192, stats: Tank); // already facing south-east
         world.Issue(new MoveCommand(1, [diagonal.Id], 21, 21));
         ticks = RunWhileMoving(world, 100);
 
-        Assert.Equal(17, ticks); // 12 × 11 / 8 = 16.5 ticks
+        Assert.Equal(18, ticks); // 12 × 11 / 8 = 16.5 ticks, rounded up
         Assert.Equal(FixVec2.CellCenter(21, 21), diagonal.Position);
+    }
+
+    [Fact]
+    public void A_unit_at_rest_turns_on_the_spot_a_quarter_of_a_straight_step_per_45_degrees()
+    {
+        // 45° take 3/8 of a straight step (4.5 of 12 ticks) before the step starts: the turn ends within the fifth tick, which stages the step.
+        var world = World();
+        var tank = Spawn(world, 20, 20); // facing east
+        world.Issue(new MoveCommand(1, [tank.Id], 21, 21));
+        Assert.Equal(5 + 17, RunWhileMoving(world, 100));
+
+        // A reversal (180°) is four turns of 4.5 ticks (19 ticks in all), then the step.
+        var back = Spawn(world, 5, 5);
+        world.Issue(new MoveCommand(1, [back.Id], 4, 5));
+        Assert.Equal(19 + 12, RunWhileMoving(world, 100));
+    }
+
+    [Fact]
+    public void A_unit_that_keeps_going_turns_into_the_next_step_on_the_way_as_a_curve()
+    {
+        // A way east and then south-east (the only open cells, the corner rule needs both neighbours of a diagonal open): the second step
+        // is a 45° curve of 10/8 of a straight step (15 ticks), with no stop to turn.
+        var nav = new NavGrid(40, 40, NavGrid.Blocked);
+        foreach (var (x, y) in new[] { (5, 20), (6, 20), (7, 20), (6, 21), (7, 21) })
+            nav.SetTerrainCost(x, y, NavGrid.Normal);
+        var world = new SimWorld(nav, seed: 3) { StatsResolver = _ => Tank };
+        var tank = Spawn(world, 5, 20);
+        world.Issue(new MoveCommand(1, [tank.Id], 7, 21));
+        Assert.Equal(1 + 12 + 15, RunWhileMoving(world, 100));
+        Assert.Equal((7, 21), tank.Position.Cell);
+    }
+
+    [Fact]
+    public void A_step_takes_the_delay_of_the_terrain_it_starts_on()
+    {
+        // Soil 12, road 8, sand 20, bank 16 ticks per cell.
+        var stats = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 8), MoveDelay = 8, MoveDelays = [12, 8, 20, 16, 0, 0], TurnRate = 65536 };
+        var world = new SimWorld(new NavGrid(40, 40), seed: 2) { StatsResolver = _ => stats };
+        world.Nav.SetClass(11, 5, NavGrid.ClassSand);
+        world.Nav.SetClass(11, 8, NavGrid.ClassBank);
+        world.Nav.SetDeck(11, 11, true);
+
+        int Ticks(int x, int y)
+        {
+            var unit = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(x, y), stats: stats);
+            world.Issue(new MoveCommand(1, [unit.Id], x + 1, y));
+            return RunWhileMoving(world, 100);
+        }
+
+        Assert.Equal(1 + 12, Ticks(1, 2)); // soil (the step is staged on the tick of the order)
+        Assert.Equal(1 + 20, Ticks(11, 5)); // sand
+        Assert.Equal(1 + 16, Ticks(11, 8)); // bank
+        Assert.Equal(1 + 8, Ticks(11, 11)); // a bridge is road
     }
 
     [Fact]

@@ -367,8 +367,9 @@ public class PlatoonMovementTests
         Assert.Contains((30, 10), goals);
         Assert.Contains((30, 30), goals);
         AssertInPlaces(world, platoon);
-        Assert.InRange(loose.Position.Cell.X, 28, 32);
-        Assert.InRange(loose.Position.Cell.Y, 28, 32);
+        // Near the goal of the second order; the platoon's members hold the cells around it (one unit to a cell), so a few cells off.
+        Assert.InRange(loose.Position.Cell.X, 26, 34);
+        Assert.InRange(loose.Position.Cell.Y, 26, 34);
     }
 
     [Fact]

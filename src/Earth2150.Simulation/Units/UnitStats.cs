@@ -317,6 +317,11 @@ public sealed class UnitStats
     /// </summary>
     public int MoveDelay { get; init; }
     /// <summary>
+    /// The rules' movement delays by terrain, ticks per cell (0 = cannot enter): soil, road, sand, bank, water, deep water. A
+    /// step takes the delay of the cell class it starts on (<see cref="Navigation.NavGrid.DelayFieldOf"/>); null: <see cref="MoveDelay"/> everywhere.
+    /// </summary>
+    public IReadOnlyList<int>? MoveDelays { get; init; }
+    /// <summary>
     /// Sight radius in cells when experience raises the weapons' sight by a level (EXPERIENCE_PARAM [4]); 0 = as
     /// <see cref="SightRadius"/>.
     /// </summary>

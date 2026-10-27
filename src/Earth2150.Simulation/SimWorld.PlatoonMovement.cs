@@ -296,7 +296,7 @@ public sealed partial class SimWorld
                 {
                     if (anyUnplaced)
                         FormPlatoon(platoon, onlyUnplaced: true);
-                    else if (platoon.Settles < PlatoonMaxSettles && FormPlatoon(platoon, onlyUnplaced: false, slack: 1))
+                    else if (platoon.Settles < PlatoonMaxSettles && FormPlatoon(platoon, onlyUnplaced: false, slack: 0))
                         platoon.Settles++; // members shoved out of their places by others coming in are sent back, a few times at most
                 }
 

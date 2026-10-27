@@ -195,18 +195,39 @@ public sealed partial class SimWorld
 
     // ---------------------------------------------------------------- steps
 
-    /// <summary>The time of a step in 1/64 tick: the chassis' movement delay (ticks per cell) less the experience bonus; a diagonal step takes 11/8 of it.</summary>
-    private static int StepDuration(Unit unit, bool diagonal)
+    /// <summary>One eighth of a turn, the angle between a cell's eight neighbours (binary angle).</summary>
+    private const int Octant = BinaryAngle.FullTurn / 8;
+
+    /// <summary>
+    /// The time of a straight step from a cell in 1/64 tick (the original's cost, Earth2150.exe 0x4B50C0): the chassis' movement delay for
+    /// the class of the cell it starts on (soil, road, sand, bank, water, deep water; where the rules give none, the fastest), less the
+    /// experience bonus, doubled in rain. Units that come with a speed only (tests) take it from the speed.
+    /// </summary>
+    private int StraightStepTime(Unit unit, (int X, int Y) cell)
     {
-        var straight = unit.Stats.MoveDelay > 0
-            ? System.Math.Max(unit.Stats.MoveDelay - unit.Bonus.MoveDelay, 1) * StepUnit
-            : (Fix.FromInt(TicksPerSecond * StepUnit) / unit.Speed).RoundToInt();
-        return System.Math.Max(diagonal ? straight * DiagonalFactor / StraightFactor : straight, StepUnit / 4);
+        var stats = unit.Stats;
+        var delay = stats.MoveDelay;
+        if (stats.MoveDelays is { } delays && unit.Layer == SurfaceLayer)
+        {
+            var field = NavGrid.DelayFieldOf(Nav.ClassAt(cell.X, cell.Y));
+            if (field >= 0 && field < delays.Count && delays[field] > 0)
+                delay = delays[field];
+        }
+
+        if (delay <= 0)
+            return System.Math.Max((Fix.FromInt(TicksPerSecond * StepUnit) / unit.Speed).RoundToInt(), StepUnit / 4);
+        var ticks = System.Math.Max(delay - unit.Bonus.MoveDelay, 1);
+        if (unit.Layer == SurfaceLayer && IsRainingAt(cell.X, cell.Y))
+            ticks *= 2;
+        return ticks * StepUnit;
     }
+
+    /// <summary>The time of a step in 1/64 tick: <paramref name="straight"/> times <paramref name="factor"/> / 8 (straight 8, diagonal 11, curves 10 to 17).</summary>
+    private static int StepTime(int straight, int factor) => System.Math.Max(straight * factor / StraightFactor, StepUnit / 4);
 
     /// <summary>
     /// A ground unit at rest on a cell centre follows its path: it turns towards the next cell, then reserves it and steps.
-    /// A taken cell makes it wait. Several short steps may follow within one tick for a very fast unit.
+    /// A taken cell makes it wait.
     /// </summary>
     private void StepGround(Unit unit)
     {
@@ -254,25 +275,39 @@ public sealed partial class SimWorld
                 continue;
             }
 
-            var desired = BinaryAngle.Atan2(Fix.FromInt(ty - here.Y), Fix.FromInt(tx - here.X));
-            unit.Heading = BinaryAngle.TurnTowards(unit.Heading, desired, unit.TurnRate / TicksPerSecond);
-            if (System.Math.Abs(BinaryAngle.Delta(unit.Heading, desired)) > 8192)
-                return; // turning on the spot first (tracked and wheeled vehicles do not step sideways)
+            // The eight directions are an octant apart. A unit at rest turns on the spot to face the next cell, 45° in 3/8 of a straight
+            // step; one that keeps going turns into it on the way (a curve: 45° and 90° from a diagonal take 10/8 of a straight step, 90°
+            // from a straight heading 15/8, 135° 17/8) and only reversing stops it to turn (Earth2150.exe 0x4A96C0, 0x745DB2).
+            var desired = (BinaryAngle.Atan2(Fix.FromInt(ty - here.Y), Fix.FromInt(tx - here.X)) + Octant / 2) / Octant * Octant & 0xFFFF;
+            var straight = StraightStepTime(unit, here);
+            var octants = (System.Math.Abs(BinaryAngle.Delta(unit.Heading, desired)) + Octant / 2) / Octant;
+            var chained = unit.StepCarryTick == Tick && octants < 4;
+            if (!chained && unit.Heading != desired)
+            {
+                unit.Heading = BinaryAngle.TurnTowards(unit.Heading, desired, System.Math.Max(Octant * StepUnit / System.Math.Max(straight * 3 / 8, 1), 1));
+                if (unit.Heading != desired)
+                    return; // still turning on the spot (tracked and wheeled vehicles do not step sideways)
+            }
+
             if (holder != 0 && holder != unit.Id)
             {
                 BlockedBy(unit, holder);
                 return;
             }
 
+            var factor = tx != here.X && ty != here.Y ? DiagonalFactor : StraightFactor;
+            if (chained && octants > 0)
+                factor = octants == 1 ? 10 : octants == 2 ? ((unit.Heading / Octant & 1) == 0 ? 15 : 10) : 17;
             unit.WaitTicks = 0;
             ClaimCell(unit, layer, tx, ty);
             unit.StepActive = true;
             unit.StepFrom = here;
             unit.StepTo = (tx, ty);
-            unit.StepDuration = StepDuration(unit, tx != here.X && ty != here.Y);
+            unit.StepDuration = StepTime(straight, factor);
             // What the last step overshot (it ended between two ticks) shortens this one.
+            // The step is staged on this tick and counts down from the next, as the original's segments do (0x4A90D0: the commit that
+            // ends one stages the next in the same call), so a segment lasts exactly its length in ticks.
             unit.StepRemaining = unit.StepDuration + (unit.StepCarryTick == Tick ? unit.StepCarry : 0);
-            AdvanceStep(unit);
         }
     }
 
@@ -284,8 +319,10 @@ public sealed partial class SimWorld
     {
         var (fx, fy) = unit.StepFrom;
         var (tx, ty) = unit.StepTo;
-        var heading = BinaryAngle.Atan2(Fix.FromInt(ty - fy), Fix.FromInt(tx - fx));
-        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, heading, unit.TurnRate / TicksPerSecond);
+        // The unit turns to face where it goes by the end of the step (a curve at a cell edge, or the push that sent it sideways).
+        var heading = (BinaryAngle.Atan2(Fix.FromInt(ty - fy), Fix.FromInt(tx - fx)) + Octant / 2) / Octant * Octant & 0xFFFF;
+        var turn = System.Math.Abs(BinaryAngle.Delta(unit.Heading, heading));
+        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, heading, System.Math.Max((turn * StepUnit + unit.StepRemaining - 1) / System.Math.Max(unit.StepRemaining, 1), 1));
         unit.StepRemaining -= StepUnit;
         if (unit.StepRemaining > 0)
         {
@@ -436,7 +473,7 @@ public sealed partial class SimWorld
         unit.StepActive = true;
         unit.StepFrom = from;
         unit.StepTo = cell;
-        unit.StepDuration = StepDuration(unit, cell.X != from.X && cell.Y != from.Y);
+        unit.StepDuration = StepTime(StraightStepTime(unit, from), cell.X != from.X && cell.Y != from.Y ? DiagonalFactor : StraightFactor);
         unit.StepRemaining = unit.StepDuration;
         unit.WaitTicks = 0;
     }

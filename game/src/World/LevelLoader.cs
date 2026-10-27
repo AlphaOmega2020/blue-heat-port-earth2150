@@ -58,7 +58,7 @@ public static class LevelLoader
         var land = LndFile.Load(fs, id);
         var mission = MisFile.Load(fs, id);
         var terrain = LevelTerrain.Build(land, Formats.Lnd.TileSet.Load(fs, land.TileSet));
-        var nav = BuildNavGrid(terrain);
+        var nav = BuildNavGrid(terrain, land);
         // The setup's game type (Mission.GameType): its RemoveUnits and RemoveResources answers drop the level's player
         // units and buildings and its ore while loading, as the original's loader does (Earth2150.exe 0x640706, 0x46A3A0).
         var removals = skirmish?.GameType is { } gameTypeName && Earth2150.Mission.GameTypeCatalog.Find(fs, gameTypeName) is { } gameType
@@ -340,7 +340,13 @@ public static class LevelLoader
     /// </summary>
     private const float MinShipDepth = 0.25f;
 
-    private static NavGrid BuildNavGrid(TerrainGrid terrain)
+    /// <summary>
+    /// The slopes (height difference across a cell, in cells) from which the original's bake turns a cell into class 7, the sand speeds
+    /// (94 of 256, Earth2150.exe 0x6ABD00; steeper than 179 it is closed, here the port's own <see cref="MaxSlope"/> decides).
+    /// </summary>
+    private const float SlopeClassLimit = 94f / 256f;
+
+    private static NavGrid BuildNavGrid(TerrainGrid terrain, LndFile land)
     {
         float Depth(int vx, int vy) => terrain.WaterAt(vx, vy) - terrain.HeightAt(vx, vy);
         var nav = new NavGrid(terrain.CellsX, terrain.CellsY);
@@ -360,10 +366,45 @@ public static class LevelLoader
                     nav.SetTerrainCost(x, y, NavGrid.Blocked);
                 else if (slope > MaxSlope * 0.6f)
                     nav.SetTerrainCost(x, y, 16); // steep: passable but slow and avoided
+                nav.SetClass(x, y, CellClass(land, terrain, x, y, slope));
             }
         }
 
         return nav;
+    }
+
+    /// <summary>
+    /// The class of a cell as the original's bake gives it (0x6ABD00, 0x6ABBD0), for the movement delays: the most frequent vertex
+    /// material of its four corners (the terrain byte's bits 0 to 2) decides soil (0) or sand (1, materials 5 and 6); a slope of 94/256
+    /// or more turns soil into 7 (sand speeds); a cell with all four corners under water is 8, or 9 where deeper than a cell; one
+    /// with some is the bank, 6.
+    /// </summary>
+    private static byte CellClass(LndFile land, TerrainGrid terrain, int x, int y, float slope)
+    {
+        var corners = new[] { terrain.IsWet(x, y), terrain.IsWet(x + 1, y), terrain.IsWet(x + 1, y + 1), terrain.IsWet(x, y + 1) };
+        var wet = corners.Count(c => c);
+        if (wet == 4)
+        {
+            var depth = Math.Min(Math.Min(terrain.WaterAt(x, y) - terrain.HeightAt(x, y), terrain.WaterAt(x + 1, y) - terrain.HeightAt(x + 1, y)),
+                Math.Min(terrain.WaterAt(x, y + 1) - terrain.HeightAt(x, y + 1), terrain.WaterAt(x + 1, y + 1) - terrain.HeightAt(x + 1, y + 1)));
+            return depth < 1f ? NavGrid.ClassWater : NavGrid.ClassDeepWater;
+        }
+
+        if (wet > 0)
+            return NavGrid.ClassBank;
+        var counts = new int[8];
+        foreach (var (vx, vy) in new[] { (x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1) })
+            counts[land.Terrain[land.VertexIndex(Math.Min(vx, land.Width - 1), Math.Min(vy, land.Height - 1))] & 7]++;
+        var material = 0;
+        for (var m = 1; m < 8; m++)
+        {
+            if (counts[m] > counts[material])
+                material = m;
+        }
+
+        if (material is 5 or 6)
+            return NavGrid.ClassSand;
+        return slope >= SlopeClassLimit ? NavGrid.ClassSlope : NavGrid.ClassSoil;
     }
 
     private static readonly Dictionary<string, Simulation.Units.FootprintShape> ShapeCache = new();

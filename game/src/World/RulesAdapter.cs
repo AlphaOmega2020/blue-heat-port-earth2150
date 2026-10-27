@@ -100,6 +100,8 @@ public static partial class RulesAdapter
             Speed = building != null || works != WorksKind.None ? Fix.Zero : Speed(chassis?.Movement),
             // The delay experience shortens (SimWorld.Experience; Unit.Speed).
             MoveDelay = building != null || works != WorksKind.None || Legacy ? 0 : MoveDelay(chassis?.Movement),
+            MoveDelays = building != null || works != WorksKind.None || Legacy || chassis?.Movement is not { } delays ? null
+                : new[] { delays.Soil, delays.Road, delays.Sand, delays.Bank, delays.Water, delays.DeepWater },
             TurnRate = 32768,
             SightRadius = SightRadius(chassis, partNames, MovementOf(chassis?.Movement)),
             VeteranSightRadius = Legacy ? 0 : SightRadius(chassis, partNames, MovementOf(chassis?.Movement), weaponBonus: 1),
