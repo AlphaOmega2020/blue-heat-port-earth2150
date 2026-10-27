@@ -89,4 +89,22 @@ public class OpenCornerTests
         Assert.True(world.Nav.OpenCornerDiagonal(10, 9, -1, 1, false, true)); // from the cell north of the post to the one west of it: past its north-west corner
         Assert.Throws<ArgumentException>(() => new FootprintShape([[(0, 0)], [(0, 0)], [(0, 0)], [(0, 0)]], [[(byte)15, (byte)1], [(byte)15], [(byte)15], [(byte)15]]));
     }
+
+    [Fact]
+    public void A_loaded_world_keeps_the_corners_its_buildings_keep_open()
+    {
+        // The corners are not in the snapshot: the restored building marks them again, or a loaded game plans other ways than one
+        // that went on.
+        var shape = new FootprintShape([[(0, 0)], [(0, 0)], [(0, 0)], [(0, 0)]], [[(byte)15], [(byte)15], [(byte)15], [(byte)15]]);
+        var stats = new UnitStats { MaxHp = 100, Speed = Fix.Zero, Structure = new StructureStats { Footprint = shape } };
+        var a = new SimWorld(new NavGrid(20, 20), seed: 1) { StatsResolver = _ => stats };
+        a.SpawnStructure("POST", 1, (10, 10), 0, stats);
+        var json = System.Text.Json.JsonSerializer.Serialize(a.CaptureSnapshot());
+
+        var b = new SimWorld(new NavGrid(20, 20), seed: 1) { StatsResolver = _ => stats };
+        b.ApplySnapshot(System.Text.Json.JsonSerializer.Deserialize<WorldSnapshot>(json)!);
+        Assert.True(b.Nav.HasOpenCorners);
+        Assert.True(b.Nav.OpenCornerDiagonal(10, 9, -1, 1, false, true));
+        Assert.Equal(a.StateHash(), b.StateHash());
+    }
 }

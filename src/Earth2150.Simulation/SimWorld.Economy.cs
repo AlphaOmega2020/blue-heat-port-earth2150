@@ -154,11 +154,11 @@ public sealed partial class SimWorld
             case HarvestState.ToSource when unit.Path.Count == 0 || ArrivedEarly(unit, h):
                 if (h.Mode == HarvestMode.Dig)
                 {
-                    // Only dig when actually next to the ore cell (the path may have ended short of it).
+                    // Only dig when actually next to the ore cell. Short of it the harvester looks again; the ore is not marked
+                    // unreachable here: GoToSource found a way to it, and a way ends short when the harvester gave it up waiting
+                    // for cells other units hold (SimWorld.Cells.WaitForCell), not because the ore cannot be reached.
                     var (hx, hy) = unit.Position.Cell;
                     var adjacent = System.Math.Max(System.Math.Abs(hx - unit.HarvestCell.X), System.Math.Abs(hy - unit.HarvestCell.Y)) <= 1;
-                    if (!adjacent)
-                        MarkUnreachableOre(unit.Stats.Movement, unit.HarvestCell.X, unit.HarvestCell.Y);
                     unit.Harvest = adjacent && Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0 ? HarvestState.Loading : HarvestState.Idle;
                 }
                 else

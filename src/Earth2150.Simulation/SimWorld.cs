@@ -411,6 +411,18 @@ public sealed partial class SimWorld
     /// <summary>Plans a unit's path again to where its current one ends, on that layer (a cell on it was closed).</summary>
     private void ReplanToPathEnd(Unit unit) => PlanPath(unit, unit.Path[^1], PathEndLayer(unit));
 
+    /// <summary>
+    /// Plans the way to a goal that moves (a chase re-planned every so often) again. A unit already on a way keeps counting the
+    /// ticks it has waited for a taken cell, so the periodic re-plan does not keep it from planning round a unit that cannot be
+    /// pushed or from giving up (SimWorld.Cells.BlockedBy, WaitForCell).
+    /// </summary>
+    private void Repath(Unit unit, (int X, int Y) goal, int? layer)
+    {
+        var wait = unit.Path.Count > 0 ? unit.WaitTicks : 0;
+        PlanPath(unit, goal, layer);
+        unit.WaitTicks = wait;
+    }
+
     private void PlanPathCore(Unit unit, (int X, int Y) goal, int? layer, bool weighted)
     {
         unit.Path.Clear();
@@ -497,7 +509,7 @@ public sealed partial class SimWorld
                 }
                 else if (--unit.RepathCountdown <= 0)
                 {
-                    PlanPath(unit, target.Position.Cell, target.Layer);
+                    Repath(unit, target.Position.Cell, target.Layer);
                     unit.RepathCountdown = RepathInterval;
                     // In range, but the ground hides the target and no way leads any closer (up on a cliff): give up
                     // instead of waiting there for ever.

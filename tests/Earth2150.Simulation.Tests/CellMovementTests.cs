@@ -219,6 +219,56 @@ public class CellMovementTests
     }
 
     [Fact]
+    public void An_attacking_unit_plans_round_a_unit_that_cannot_be_pushed()
+    {
+        // The attack order plans its way again every 20 ticks while it closes in; that must not restart the wait that makes the
+        // unit plan round a unit standing in its way after 20 ticks.
+        var gun = new WeaponStats { Id = "GUN", Range = Fix.FromInt(6), Damage = 10, ShootDelay = 10 };
+        var attackerStats = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, TurnRate = 65536, SightRadius = 30, Weapons = [gun] };
+        var world = World();
+        var attacker = Spawn(world, 5, 5, attackerStats);
+        var blocker = Spawn(world, 8, 5, new UnitStats { MaxHp = 100, Speed = Fix.Zero });
+        var target = world.SpawnUnit("TANK", 2, FixVec2.CellCenter(25, 5), stats: new UnitStats { MaxHp = 100000, Speed = Fix.Zero });
+        world.Issue(new AttackCommand(1, [attacker.Id], target.Id));
+        for (var i = 0; i < 40 * SimWorld.TicksPerSecond && attacker.Position.Cell.X < 19; i++)
+        {
+            world.Step();
+            AssertOneUnitToACell(world);
+        }
+
+        Assert.Equal((8, 5), blocker.Position.Cell);
+        Assert.True(attacker.Position.Cell.X >= 19, $"attacker at {attacker.Position.Cell}"); // within range of the target
+    }
+
+    [Fact]
+    public void A_harvester_kept_from_its_ore_by_a_unit_does_not_mark_the_ore_unreachable()
+    {
+        // A corridor ends at a single ore cell; a unit that cannot be moved stands on the only cell next to it. The harvester gives
+        // its way up waiting, but the ore stays one it can reach, and it digs there once the cell is free.
+        var nav = new NavGrid(40, 40, NavGrid.Blocked);
+        for (var x = 10; x <= 20; x++)
+            nav.SetTerrainCost(x, 5, NavGrid.Normal);
+        var ore = new int[40 * 40];
+        ore[5 * 40 + 20] = 100;
+        var world = new SimWorld(nav, seed: 5, new Economy.ResourceField(40, 40, ore)) { StatsResolver = _ => Tank };
+        var harvester = world.SpawnUnit("HARVESTER", 1, FixVec2.CellCenter(10, 5), stats: new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, TurnRate = 65536,
+            Harvest = new HarvestStats { Mode = HarvestMode.Dig, Capacity = 2, TicksPerContainer = 10 },
+        });
+        var blocker = Spawn(world, 19, 5, new UnitStats { MaxHp = 100, Speed = Fix.Zero });
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond; i++)
+            world.Step();
+        Assert.Empty(world.CaptureSnapshot().UnreachableOre);
+
+        world.ScriptKillUnit(blocker.Id);
+        var before = world.Resources.Total;
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && world.Resources.Total == before; i++)
+            world.Step();
+        Assert.True(world.Resources.Total < before, $"harvester at {harvester.Position.Cell}, {harvester.Harvest}");
+    }
+
+    [Fact]
     public void A_goal_held_by_a_unit_that_stands_ends_the_way_short_of_it()
     {
         var world = World();

@@ -616,6 +616,7 @@ public sealed partial class SimWorld
             unit.Footprint = e.Footprint.Select(c => (c[0], c[1])).ToList();
             foreach (var (x, y) in unit.Footprint)
                 NavFor(unit.Layer).Occupy(x, y, true);
+            SetOpenCorners(unit); // the corners its mesh keeps open, as when it was placed (they are not in the snapshot)
         }
 
         unit.UnderConstruction = e.UnderConstruction;
