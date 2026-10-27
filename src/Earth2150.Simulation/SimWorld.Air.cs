@@ -239,7 +239,12 @@ public sealed partial class SimWorld
             if (next == here)
             {
                 unit.PathIndex++;
-                ArrivedAtWaypoint(unit);
+                if (!ArrivedAtWaypoint(unit))
+                {
+                    WaitForCell(unit);
+                    return;
+                }
+
                 continue;
             }
 

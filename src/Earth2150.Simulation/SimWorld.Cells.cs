@@ -30,6 +30,8 @@ public sealed partial class SimWorld
     private readonly int[]?[] _unitCells = new int[2][];
     private readonly List<int>[] _unitCellsUsed = [[], []];
     private readonly List<Unit> _displaced = [];
+    // The way a unit had before it tried to plan round a unit in its way (DetourAround), to go back to.
+    private readonly List<(int X, int Y)> _detourKept = [];
 
     /// <summary>Whether the unit holds cells: ground, hover and naval units, alive.</summary>
     private static bool HoldsCells(Unit unit) => unit.IsAlive && !unit.IsStructure && unit.Stats.Movement != MovementClass.Air;
@@ -257,7 +259,12 @@ public sealed partial class SimWorld
             if ((tx, ty) == here)
             {
                 unit.PathIndex++; // already there (a lift's second cell, a path planned from where the unit stands)
-                ArrivedAtWaypoint(unit);
+                if (!ArrivedAtWaypoint(unit))
+                {
+                    WaitForCell(unit); // the lift's other end is taken
+                    return;
+                }
+
                 continue;
             }
 
@@ -281,12 +288,19 @@ public sealed partial class SimWorld
                 PlaceUnit(unit, target);
                 ClaimCell(unit, layer, target.X, target.Y);
                 unit.PathIndex++;
-                if (target == (tx, ty))
-                    ArrivedAtWaypoint(unit);
-                else if (unit.PathIndex >= unit.Path.Count)
-                    ArrivedAtWaypoint(unit);
+                if (target == (tx, ty) || unit.PathIndex >= unit.Path.Count)
+                {
+                    if (!ArrivedAtWaypoint(unit))
+                    {
+                        WaitForCell(unit); // the lift's other end is taken
+                        return;
+                    }
+                }
                 else if (!NextToOrOn(target, unit.Path[unit.PathIndex]))
+                {
                     ReplanToPathEnd(unit);
+                }
+
                 continue;
             }
 
@@ -355,7 +369,7 @@ public sealed partial class SimWorld
         if (unit.PathIndex < unit.Path.Count && unit.Path[unit.PathIndex] == (tx, ty))
         {
             unit.PathIndex++;
-            ArrivedAtWaypoint(unit);
+            ArrivedAtWaypoint(unit); // a lift whose other end is taken is tried again, and the wait counted, by the step code this tick
         }
         else if (unit.Path.Count > 0 && unit.PathIndex < unit.Path.Count && unit.Stats.Movement != MovementClass.Air &&
                  !NextToOrOn(unit.Position.Cell, unit.Path[unit.PathIndex]))
@@ -508,7 +522,11 @@ public sealed partial class SimWorld
         unit.WaitTicks = 0;
     }
 
-    /// <summary>Plans the way to where the path ends again with the cell of a unit that cannot be moved closed.</summary>
+    /// <summary>
+    /// Plans the way to where the path ends again with the cell of a unit that cannot be moved closed. Only a way that still ends
+    /// there is taken: where that cell is the only way through (a gap, a bridge), the search leads to the cell nearest the goal on
+    /// this side instead (Pathfinder), so the unit keeps its way and waits.
+    /// </summary>
     private void DetourAround(Unit unit, (int X, int Y) blocked)
     {
         if (unit.Path.Count == 0)
@@ -516,6 +534,9 @@ public sealed partial class SimWorld
         var nav = NavFor(unit.Layer);
         var goal = unit.Path[^1];
         var layer = PathEndLayer(unit);
+        _detourKept.Clear();
+        _detourKept.AddRange(unit.Path);
+        var (index, wait) = (unit.PathIndex, unit.WaitTicks);
         nav.Occupy(blocked.X, blocked.Y, true);
         try
         {
@@ -525,10 +546,20 @@ public sealed partial class SimWorld
         {
             nav.Occupy(blocked.X, blocked.Y, false);
         }
+
+        if (unit.Path.Count > 0 && unit.Path[^1] == goal && PathEndLayer(unit) == layer)
+            return;
+        unit.Path.Clear();
+        unit.Path.AddRange(_detourKept);
+        unit.PathIndex = index;
+        unit.WaitTicks = wait;
     }
 
-    /// <summary>After a waypoint: the end of the path ends the order; the same cell twice is a tunnel entrance's lift.</summary>
-    private void ArrivedAtWaypoint(Unit unit)
+    /// <summary>
+    /// After a waypoint: the end of the path ends the order; the same cell twice is a tunnel entrance's lift. False when the other
+    /// end of the lift is taken: the unit waits on the entrance and tries again (the step code counts the wait, once a tick).
+    /// </summary>
+    private bool ArrivedAtWaypoint(Unit unit)
     {
         if (unit.PathIndex >= unit.Path.Count)
         {
@@ -537,27 +568,27 @@ public sealed partial class SimWorld
             if (unit.Order == UnitOrder.Move)
                 unit.Order = UnitOrder.Idle;
         }
-        else if (unit.PathIndex > 0 && unit.Path[unit.PathIndex] == unit.Path[unit.PathIndex - 1])
+        else if (unit.PathIndex > 0 && unit.Path[unit.PathIndex] == unit.Path[unit.PathIndex - 1] && !BeginLift(unit))
         {
-            if (!BeginLift(unit))
-            {
-                unit.PathIndex--; // the other end is taken: the unit waits on the entrance and tries again
-                WaitForCell(unit);
-            }
+            unit.PathIndex--;
+            return false;
         }
+
+        return true;
     }
 
     /// <summary>
     /// The next cell is taken. The unit waits. When all that is left of its way (four cells at most) is held by units that
-    /// stand, it has arrived (the original stops units on a player's order short of such cells, 0x4AAB10); after
-    /// <see cref="MaxWaitTicks"/> it gives the order up.
+    /// stand, a ground unit has arrived (the original stops units on a player's order short of such cells, 0x4AAB10; an
+    /// aircraft flies over them and waits for its bands only); after <see cref="MaxWaitTicks"/> it gives the order up.
+    /// Called once a tick at most.
     /// </summary>
     private void WaitForCell(Unit unit)
     {
         unit.WaitTicks++;
         var left = unit.Path.Count - unit.PathIndex;
         var giveUp = unit.WaitTicks >= MaxWaitTicks;
-        if (!giveUp && left <= 4)
+        if (!giveUp && left <= 4 && HoldsCells(unit))
         {
             giveUp = true;
             for (var i = unit.PathIndex; i < unit.Path.Count && giveUp; i++)

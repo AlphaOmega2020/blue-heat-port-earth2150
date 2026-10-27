@@ -282,6 +282,36 @@ public class CellMovementTests
     }
 
     [Fact]
+    public void A_unit_kept_from_the_only_way_through_by_a_unit_that_cannot_be_pushed_waits_there()
+    {
+        // A wall at x = 10 with one gap, held by a unit that cannot move. With that cell closed, a way round does not reach the goal
+        // (the search ends at the cell nearest it on this side): the unit keeps its way and waits, and goes on once the gap is free.
+        var nav = new NavGrid(40, 40);
+        for (var y = 0; y < 40; y++)
+        {
+            if (y != 5)
+                nav.SetTerrainCost(10, y, NavGrid.Blocked);
+        }
+
+        var world = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank };
+        var mover = Spawn(world, 5, 5);
+        var post = Spawn(world, 10, 5, new UnitStats { MaxHp = 100, Speed = Fix.Zero });
+        world.Issue(new MoveCommand(1, [mover.Id], 15, 30));
+        for (var i = 0; i < 5 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            Assert.True(mover.Position.Cell.Y <= 5, $"tick {world.Tick}: the unit left the gap for {mover.Position.Cell}");
+        }
+
+        Assert.Equal((9, 5), mover.Position.Cell);
+        Assert.Equal(UnitOrder.Move, mover.Order);
+
+        world.ScriptKillUnit(post.Id);
+        RunWhileMoving(world, 60 * SimWorld.TicksPerSecond);
+        Assert.Equal((15, 30), mover.Position.Cell);
+    }
+
+    [Fact]
     public void A_finished_unit_waits_inside_the_factory_until_the_door_cell_is_free()
     {
         var factoryStats = new UnitStats

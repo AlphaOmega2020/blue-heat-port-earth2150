@@ -644,6 +644,8 @@ public partial class AiSkirmishDebug : Node3D
         /// <summary>Unit id → (cell, layer, harvest state, containers) and the tick it last changed; idle since.</summary>
         private readonly Dictionary<int, ((int X, int Y) Cell, int Layer, HarvestState Harvest, int Containers, int Since)> _last = [];
         private readonly Dictionary<int, int> _idleSince = [];
+        /// <summary>Unit id → the tick it got an order that should move it (move, build, harvest, attack-move).</summary>
+        private readonly Dictionary<int, int> _movingSince = [];
         private readonly Dictionary<int, Counts> _window = ais.ToDictionary(a => a.Player, _ => new Counts());
         private readonly Dictionary<int, Counts> _total = ais.ToDictionary(a => a.Player, _ => new Counts());
         private readonly Dictionary<int, string> _stuckWhat = [];
@@ -698,15 +700,20 @@ public partial class AiSkirmishDebug : Node3D
                 var state = (u.Position.Cell, u.Layer, u.Harvest, u.Containers);
                 if (!_last.TryGetValue(u.Id, out var last) || (last.Cell, last.Layer, last.Harvest, last.Containers) != state)
                     _last[u.Id] = (u.Position.Cell, u.Layer, u.Harvest, u.Containers, world.Tick);
-                var still = (world.Tick - _last[u.Id].Since) / SimWorld.TicksPerSecond;
                 if (u.Order == UnitOrder.Idle)
                     _idleSince.TryAdd(u.Id, world.Tick);
                 else
                     _idleSince.Remove(u.Id);
                 var idleFor = _idleSince.TryGetValue(u.Id, out var since) ? (world.Tick - since) / SimWorld.TicksPerSecond : 0;
                 // Stuck: an order that should move the unit (move, build, harvest trip, attack-move) with no change for a minute.
+                // The minute counts from the order: a unit that stood idle for minutes is not stuck the second it is sent off.
                 var moving = u.Order is UnitOrder.Move or UnitOrder.Build or UnitOrder.Harvest || (u.Order == UnitOrder.Attack && u.AttackMoving);
                 var waiting = u.Harvest is HarvestState.Loading or HarvestState.Unloading || (u.Order == UnitOrder.Build && !u.IsMoving);
+                if (moving)
+                    _movingSince.TryAdd(u.Id, world.Tick);
+                else
+                    _movingSince.Remove(u.Id);
+                var still = (world.Tick - System.Math.Max(_last[u.Id].Since, _movingSince.GetValueOrDefault(u.Id, world.Tick))) / SimWorld.TicksPerSecond;
                 if (moving && !waiting && still >= StuckSeconds)
                 {
                     Add(u.Owner, c =>
@@ -756,6 +763,7 @@ public partial class AiSkirmishDebug : Node3D
             {
                 _last.Remove(id);
                 _idleSince.Remove(id);
+                _movingSince.Remove(id);
             }
         }
 

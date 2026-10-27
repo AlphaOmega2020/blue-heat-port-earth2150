@@ -106,6 +106,27 @@ public class AirBandTests
     }
 
     [Fact]
+    public void An_aircraft_waiting_for_a_band_is_not_stopped_by_ground_units_below_its_way()
+    {
+        // Ending a way short of cells held by standing units is the ground units' rule: an aircraft flies over them and only waits
+        // for the bands. The first aircraft leaves the cell the second needs, so there is nobody to push up while it steps.
+        var world = World();
+        var leaving = Spawn(world, 6, 5);
+        var heli = Spawn(world, 5, 5);
+        foreach (var x in new[] { 6, 7, 8 })
+            world.SpawnUnit("POST", 1, FixVec2.CellCenter(x, 5), stats: new UnitStats { MaxHp = 100, Speed = Fix.Zero });
+        world.Issue(new MoveCommand(1, [leaving.Id], 6, 40));
+        world.Issue(new MoveCommand(1, [heli.Id], 8, 5));
+        for (var tick = 0; tick < 10 * SimWorld.TicksPerSecond; tick++)
+        {
+            world.Step();
+            AssertSeparated(world);
+        }
+
+        Assert.Equal((8, 5), heli.Position.Cell);
+    }
+
+    [Fact]
     public void The_bands_are_kept_by_a_snapshot()
     {
         var a = World();

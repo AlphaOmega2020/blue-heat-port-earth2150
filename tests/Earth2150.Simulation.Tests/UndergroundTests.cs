@@ -86,6 +86,29 @@ public class UndergroundTests
     }
 
     [Fact]
+    public void A_unit_waiting_at_a_lift_gives_its_order_up_after_the_usual_wait()
+    {
+        // The wait for the other end counts once a tick, like any wait for a cell (SimWorld.Cells.WaitForCell, 100 ticks).
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(4, 20), stats: Tank());
+        world.SpawnUnit("POST", 1, FixVec2.CellCenter(6, 20), stats: new UnitStats { MaxHp = 100, Speed = Fix.Zero }, layer: SimWorld.UndergroundLayer);
+        world.Issue(new MoveCommand(1, [tank.Id], 9, 20, SimWorld.UndergroundLayer));
+        world.Step();
+        long? arrived = null;
+        for (var i = 0; i < 20 * SimWorld.TicksPerSecond && tank.IsMoving; i++)
+        {
+            world.Step();
+            if (arrived == null && !tank.StepActive && tank.Position.Cell == (6, 20))
+                arrived = world.Tick;
+        }
+
+        Assert.NotNull(arrived);
+        Assert.False(tank.IsMoving);
+        Assert.Equal(SimWorld.SurfaceLayer, tank.Layer);
+        Assert.InRange(world.Tick - arrived.Value, 99, 101);
+    }
+
+    [Fact]
     public void Layered_path_crosses_through_entrances()
     {
         var (surface, underground) = Grids();
