@@ -122,6 +122,33 @@ public class CellMovementTests
     }
 
     [Fact]
+    public void A_walking_unit_moves_evenly_tick_by_tick_and_never_jumps_or_turns_abruptly()
+    {
+        // What the view interpolates between ticks: along a straight run the position advances the same distance every tick (a
+        // twelfth of a cell for 12 ticks a cell), never backwards, and the heading changes by small amounts.
+        var world = World();
+        var tank = Spawn(world, 5, 20);
+        world.Issue(new MoveCommand(1, [tank.Id], 25, 20));
+        world.Step();
+        var previous = tank.Position;
+        var previousHeading = tank.Heading;
+        var moved = 0;
+        while (tank.IsMoving && moved < 400)
+        {
+            world.Step();
+            var delta = tank.Position - previous;
+            Assert.True(delta.X >= Fix.Zero, $"tick {world.Tick}: moved backwards");
+            Assert.True(delta.X <= Fix.FromRatio(1, 8) && delta.Y == Fix.Zero, $"tick {world.Tick}: jumped {delta}");
+            Assert.True(System.Math.Abs(BinaryAngle.Delta(previousHeading, tank.Heading)) <= 4096, $"tick {world.Tick}: turned abruptly");
+            previous = tank.Position;
+            previousHeading = tank.Heading;
+            moved++;
+        }
+
+        Assert.Equal(FixVec2.CellCenter(25, 20), tank.Position);
+    }
+
+    [Fact]
     public void A_unit_holds_two_cells_while_it_steps_and_one_when_it_stands()
     {
         var world = World();
