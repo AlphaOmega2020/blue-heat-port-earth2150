@@ -776,7 +776,7 @@ public partial class GameHud : Control
         var builders = Current.Constructors.Where(u => u.Stats.CanBuild).Select(u => u.Id).ToList();
         var order = builders.Count > 0 ? Selection.QueueFor(queue) : OrderQueue.Now; // a site without builders assembles itself at once
         Selection.IssueOrder(new BuildCommand(Player, builders, design.Blueprint, _ghost.Anchor.X, _ghost.Anchor.Y,
-            LevelLoader.SimHeading(_ghost.MisHeading), _ghost.Footprint.ToList(), order));
+            LevelLoader.SimHeading(_ghost.MisHeading), order));
         MoveMarker.Spawn(View, new Vector3(_ghost.Anchor.X + 0.5f, View.HeightSampler(_ghost.Anchor.X + 0.5f, _ghost.Anchor.Y + 0.5f), _ghost.Anchor.Y + 0.5f),
             SelectionController.QueueColor(order) ?? HudStyle.Accent);
         PlayClick();

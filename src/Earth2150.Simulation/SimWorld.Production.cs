@@ -97,14 +97,18 @@ public sealed partial class SimWorld
     private void PlaceBuilding(BuildCommand build)
     {
         var stats = Resolve(build.Blueprint);
-        if (stats.Structure == null || build.Footprint.Count == 0)
+        if (stats.Structure == null)
         {
             Reject(build.Player, "not a building");
             return;
         }
 
+        // Buildings stand in quarter turns; the cells follow from the shape, not from the sender.
+        var heading = FootprintShape.Quarter(build.Heading);
+        var footprint = FootprintOf(stats, (build.X, build.Y), heading);
+
         // Free, passable ground (shipyards: on the shore line, see SimWorld.Naval).
-        if (SiteProblem(stats, build.Footprint, build.Heading, (build.X, build.Y)) is { } problem)
+        if (SiteProblem(stats, footprint, heading, (build.X, build.Y)) is { } problem)
         {
             Reject(build.Player, problem);
             return;
@@ -131,7 +135,7 @@ public sealed partial class SimWorld
         }
 
         player.Money -= stats.Cost;
-        var site = StartSite(build.Blueprint, build.Player, (build.X, build.Y), build.Heading, stats, build.Footprint);
+        var site = StartSite(build.Blueprint, build.Player, (build.X, build.Y), heading, stats, footprint);
 
         var builders = OwnedUnits(build.Player, build.BuilderIds).Where(u => u.Stats.CanBuild).ToList();
         site.SelfBuild = builders.Count == 0;

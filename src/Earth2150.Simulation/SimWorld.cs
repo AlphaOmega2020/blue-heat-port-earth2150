@@ -67,6 +67,24 @@ public sealed partial class SimWorld
         return unit;
     }
 
+    /// <summary>Spawns a building on the cells its shape gives at <paramref name="anchor"/> and <paramref name="heading"/> (<see cref="FootprintOf"/>).</summary>
+    public Unit SpawnStructure(string typeId, int owner, (int X, int Y) anchor, int heading, UnitStats stats, int layer = SurfaceLayer) =>
+        SpawnStructure(typeId, owner, anchor, heading, stats, FootprintOf(stats, anchor, heading), layer);
+
+    /// <summary>
+    /// The cells a building takes standing at <paramref name="anchor"/> with <paramref name="heading"/> (binary angle, rounded
+    /// to a quarter turn): the offsets of its <see cref="StructureStats.Footprint"/> for that turn, or the anchor cell alone
+    /// where it has no shape. Every peer computes the same cells from the same rules.
+    /// </summary>
+    public static List<(int X, int Y)> FootprintOf(UnitStats stats, (int X, int Y) anchor, int heading)
+    {
+        var offsets = (stats.Structure?.Footprint ?? FootprintShape.Single).Offsets(FootprintShape.Bucket(heading));
+        var cells = new List<(int X, int Y)>(offsets.Count);
+        foreach (var (dx, dy) in offsets)
+            cells.Add((anchor.X + dx, anchor.Y + dy));
+        return cells;
+    }
+
     /// <summary>Spawns a unit on <paramref name="layer"/> (0 surface, 1 underground).</summary>
     public Unit SpawnUnit(string typeId, int owner, FixVec2 position, int heading = 0, UnitStats? stats = null, int layer = SurfaceLayer)
     {

@@ -112,7 +112,9 @@ public sealed partial class SimWorld
             return;
         }
 
-        if (AddOnSiteProblem(master, stats, add.Footprint, add.Heading, (add.X, add.Y)) is { } problem)
+        var heading = FootprintShape.Quarter(add.Heading);
+        var footprint = FootprintOf(stats, (add.X, add.Y), heading);
+        if (AddOnSiteProblem(master, stats, footprint, heading, (add.X, add.Y)) is { } problem)
         {
             Reject(add.Player, problem);
             return;
@@ -129,7 +131,7 @@ public sealed partial class SimWorld
         // building transporter brings the cells). Research: add-ons need none of their own (they require the
         // never-researched NOT_FOR_BUILD topics, which only keep them out of the build menus).
         player.Money -= stats.Cost;
-        var site = StartSite(blueprint, add.Player, (add.X, add.Y), add.Heading, stats, add.Footprint);
+        var site = StartSite(blueprint, add.Player, (add.X, add.Y), heading, stats, footprint);
         site.SelfBuild = true;
         site.AddOnOf = master.Id;
     }

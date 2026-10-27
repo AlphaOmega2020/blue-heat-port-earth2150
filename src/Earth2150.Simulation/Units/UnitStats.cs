@@ -162,6 +162,11 @@ public sealed class StructureStats
 {
     public StructureRole Role { get; init; }
     /// <summary>
+    /// The cells it takes for each quarter turn (the original's 4×4 mask of the mesh); null: the anchor cell alone. The
+    /// simulation computes where a building stands from this (<see cref="SimWorld.FootprintOf"/>).
+    /// </summary>
+    public FootprintShape? Footprint { get; init; }
+    /// <summary>
     /// Shipyard (WaterBase): stands on the shore line, partly over water, and its ships leave onto the water
     /// (placement rule: <see cref="SimWorld.SiteProblem"/>).
     /// </summary>

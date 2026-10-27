@@ -300,6 +300,7 @@ public static partial class RulesAdapter
         return new StructureStats
         {
             Role = role,
+            Footprint = LevelLoader.ShapeOf(entity.Name),
             Shipyard = b.BuildingType.ToString() == "WaterBase",
             TicksPerContainer = Math.Max(b.TickPerContainer, 0),
             SmeltTicks = Math.Max(b.ContainerSmeltingTicks, 1),

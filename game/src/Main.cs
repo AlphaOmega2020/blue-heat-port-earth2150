@@ -307,8 +307,7 @@ public partial class Main : Node3D
             {
                 world.SetMoney(owner, 50000);
                 var blueprint = RulesAdapter.BuildingBlueprint(type, []);
-                var footprint = LevelLoader.FootprintCells(blueprint, x, 40, 64);
-                world.Issue(new BuildCommand(owner, [], blueprint, x, 40, LevelLoader.SimHeading(64), footprint));
+                world.Issue(new BuildCommand(owner, [], blueprint, x, 40, LevelLoader.SimHeading(64)));
             }
         }
     }

@@ -142,8 +142,7 @@ public partial class VoicePresenter
                 var (x, y) = builder.Position.Cell;
                 GD.Print($"VOICE demo: builder {builder.Id} ordered to build {design.Type} without credits");
                 Selection.Select([builder.Id]);
-                Selection.IssueOrder(new BuildCommand(Player, [builder.Id], design.Blueprint, x + 4, y + 4, LevelLoader.SimHeading(128),
-                    LevelLoader.FootprintCells(design.Blueprint, x + 4, y + 4, 128)));
+                Selection.IssueOrder(new BuildCommand(Player, [builder.Id], design.Blueprint, x + 4, y + 4, LevelLoader.SimHeading(128)));
                 break;
             }
             case 50 * Tps when own.FirstOrDefault(u => !u.IsStructure && !_demoSquad.Contains(u)) is { } victim:

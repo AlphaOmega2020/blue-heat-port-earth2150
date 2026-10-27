@@ -167,7 +167,7 @@ public class ReplayTests
             new CancelProductionCommand(1, 8, 2),
             new AttackMoveCommand(2, [9], 1, 2),
             new SetRallyPointCommand(1, 8, 30, 31),
-            new BuildCommand(1, [4], "EDBPP", 20, 21, 16384, [(20, 21), (21, 21), (20, 22)]),
+            new BuildCommand(1, [4], "EDBPP", 20, 21, 16384),
             new SellCommand(1, 77),
             new AssistBuildCommand(1, [4, 5], 66),
             new BuildWallCommand(1, [4], (1, 2), (9, 2), "LCLASERWALL", true),

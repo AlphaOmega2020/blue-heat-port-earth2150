@@ -366,27 +366,33 @@ public static class LevelLoader
         return nav;
     }
 
-    private static readonly Dictionary<(string, int), (int X, int Y)[]> FootprintCache = new();
+    private static readonly Dictionary<string, Simulation.Units.FootprintShape> ShapeCache = new();
 
     /// <summary>
-    /// Cells a building occupies when placed at cell (x, y) with the given MIS heading: the original's footprint, i.e. the
-    /// rotated 4×4 occupancy mask in its MSH header (docs/formats/MSH.md, "Footprint"), read from the original mesh even
-    /// when a mod replaces the model, so the simulation stays the same with and without mods. Meshes without one (models
-    /// a mod adds) fall back to the model's horizontal bounds (local transforms only, no scene tree needed; edges shrunk
-    /// slightly so models that barely touch a neighbouring cell don't block it).
+    /// The cells a building takes for each of the four quarter turns: the original's footprint, i.e. the rotated 4×4
+    /// occupancy masks in its MSH header (docs/formats/MSH.md, "Footprint"), read from the original mesh even when a mod
+    /// replaces the model, so the simulation stays the same with and without mods. Meshes without one (models a mod adds)
+    /// fall back to the model's horizontal bounds (local transforms only, no scene tree needed; edges shrunk slightly so
+    /// models that barely touch a neighbouring cell don't block it). The rules' stats carry it
+    /// (<see cref="Simulation.Units.StructureStats.Footprint"/>) and the simulation computes the cells from it.
     /// </summary>
-    public static List<(int X, int Y)> FootprintCells(string blueprint, int x, int y, int misHeading)
+    public static Simulation.Units.FootprintShape ShapeOf(string blueprint)
     {
-        var key = (blueprint.Split('#')[0].Trim(), misHeading & 0xFF);
-        if (!FootprintCache.TryGetValue(key, out var offsets))
+        var type = blueprint.Split('#')[0].Trim();
+        if (!ShapeCache.TryGetValue(type, out var shape))
         {
-            var mesh = GameAssets.Rules.Find(key.Item1)?.Mesh ?? key.Item1;
-            offsets = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Footprint is { IsEmpty: false } mask ? mask.Offsets(key.Item2) : BoundsOffsets(key.Item1, key.Item2);
-            FootprintCache[key] = offsets;
+            var mesh = GameAssets.Rules.Find(type)?.Mesh ?? type;
+            var mask = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Footprint is { IsEmpty: false } m ? m : null;
+            shape = new Simulation.Units.FootprintShape(Enumerable.Range(0, 4).Select(q => (IReadOnlyList<(int X, int Y)>)(mask?.Offsets(q * 64) ?? BoundsOffsets(type, q * 64))).ToArray());
+            ShapeCache[type] = shape;
         }
 
-        return offsets.Select(o => (x + o.X, y + o.Y)).ToList();
+        return shape;
     }
+
+    /// <summary>Cells a building occupies when placed at cell (x, y) with the given MIS heading (see <see cref="ShapeOf"/>).</summary>
+    public static List<(int X, int Y)> FootprintCells(string blueprint, int x, int y, int misHeading) =>
+        ShapeOf(blueprint).Offsets((misHeading & 0xFF) >> 6).Select(o => (x + o.X, y + o.Y)).ToList();
 
     /// <summary>Fallback footprint: the cells under a model's horizontal bounds, relative to its anchor cell.</summary>
     private static (int X, int Y)[] BoundsOffsets(string type, int misHeading)

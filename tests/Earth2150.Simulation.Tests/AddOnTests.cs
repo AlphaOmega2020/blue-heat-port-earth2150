@@ -51,7 +51,7 @@ public class AddOnTests
     private static readonly UnitStats BigSite = new()
     {
         MaxHp = 2000, Cost = 1000, BuildTicks = 1000, Speed = Fix.Zero,
-        Structure = new StructureStats(),
+        Structure = new StructureStats { Footprint = FootprintShape.Rect(2, 2) },
     };
 
     private static readonly UnitStats Factory = new()
@@ -107,7 +107,7 @@ public class AddOnTests
         Assert.Equal(0, world.Player(1).PowerProduced); // the plant gives nothing of its own, a lone cell nothing either
 
         // Placed next to the plant (cell (23, 20) touches its footprint 20..22): paid, it assembles itself.
-        world.Issue(new AddOnCommand(1, plant.Id, 23, 20, 0, [(23, 20)]));
+        world.Issue(new AddOnCommand(1, plant.Id, 23, 20, 0));
         Run(world, 1);
         var cell = world.Units.Single(u => u.TypeId == "CELL" && u.Id != orphan.Id);
         Assert.Equal(plant.Id, cell.AddOnOf);
@@ -129,21 +129,21 @@ public class AddOnTests
     {
         var world = World();
         var plant = Spawn(world, "PLANT", SolarPlant, 20, 20, 3);
-        world.Issue(new AddOnCommand(1, plant.Id, 26, 20, 0, [(26, 20)])); // two cells away: refused
+        world.Issue(new AddOnCommand(1, plant.Id, 26, 20, 0)); // two cells away: refused
         Run(world, 1);
         Assert.Contains(world.Events, e => e is CommandRejected { Reason: "add-on must touch its building" });
         Assert.DoesNotContain(world.Units, u => u.TypeId == "CELL");
 
         // A chain: the second touches the first cell, the third the second.
-        world.Issue(new AddOnCommand(1, plant.Id, 23, 20, 0, [(23, 20)]));
+        world.Issue(new AddOnCommand(1, plant.Id, 23, 20, 0));
         Run(world, 1);
-        world.Issue(new AddOnCommand(1, plant.Id, 24, 20, 0, [(24, 20)]));
+        world.Issue(new AddOnCommand(1, plant.Id, 24, 20, 0));
         Run(world, 1);
-        world.Issue(new AddOnCommand(1, plant.Id, 25, 20, 0, [(25, 20)]));
+        world.Issue(new AddOnCommand(1, plant.Id, 25, 20, 0));
         Run(world, 1);
         Assert.Equal(3, world.AddOnsOf(plant).Count());
         Assert.Equal(0, world.AddOnRoom(plant));
-        world.Issue(new AddOnCommand(1, plant.Id, 20, 23, 0, [(20, 23)])); // a fourth: no room
+        world.Issue(new AddOnCommand(1, plant.Id, 20, 23, 0)); // a fourth: no room
         Run(world, 1);
         Assert.Contains(world.Events, e => e is CommandRejected { Reason: "no room for add-ons" });
         Assert.Equal(5000 - 3 * 100, world.Player(1).Money);
@@ -226,7 +226,7 @@ public class AddOnTests
     public void Cancelling_a_site_returns_the_credits_of_the_unbuilt_part()
     {
         var world = World();
-        world.Issue(new BuildCommand(1, [], "BIGSITE", 20, 20, 0, Square(20, 20)));
+        world.Issue(new BuildCommand(1, [], "BIGSITE", 20, 20, 0));
         Run(world, 100); // it assembles itself: 100 of 1000 ticks built
         var site = world.Units.Single(u => u.TypeId == "BIGSITE");
         Assert.Equal(4000, world.Player(1).Money);

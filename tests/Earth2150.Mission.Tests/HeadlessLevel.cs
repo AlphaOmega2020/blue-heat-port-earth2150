@@ -142,10 +142,16 @@ internal static class HeadlessLevel
     {
         if (entity.Model is Building { BuildingType: var type } && type.ToString() == "TunnelEntrance")
             return [];
+        return SimWorld.FootprintOf(new UnitStats { MaxHp = 1, Structure = new StructureStats { Footprint = ShapeOf(fs, entity) } }, (obj.X, obj.Y), ((obj.Heading - 64) * 256) & 0xFFFF);
+    }
+
+    /// <summary>The building's shape: its mesh's four occupancy masks, the anchor cell alone when the mesh has none.</summary>
+    private static FootprintShape ShapeOf(GameFileSystem fs, ParEntity entity)
+    {
         MeshFootprint? footprint;
         lock (Footprints)
         {
-            var mesh = entity.Mesh ?? obj.Type;
+            var mesh = entity.Mesh ?? entity.Name;
             if (!Footprints.TryGetValue(mesh, out footprint))
             {
                 footprint = fs.Find($"meshes\\{mesh}.msh") is { } entry && MeshDecoder.Decode(entry.Archive.ReadFramed(entry)).Value is EarthTool.MSH.Assets.StaticMeshAsset asset
@@ -155,7 +161,9 @@ internal static class HeadlessLevel
             }
         }
 
-        return footprint is { IsEmpty: false } ? footprint.Offsets(obj.Heading).Select(o => (obj.X + o.X, obj.Y + o.Y)).ToList() : [(obj.X, obj.Y)];
+        return footprint is { IsEmpty: false }
+            ? new FootprintShape(Enumerable.Range(0, 4).Select(q => (IReadOnlyList<(int X, int Y)>)footprint.Offsets(q * 64)).ToArray())
+            : FootprintShape.Single;
     }
 
     private static UnitStats Stats(ParDatabase rules, string blueprint, GameFileSystem fs)
@@ -174,6 +182,7 @@ internal static class HeadlessLevel
                 Structure = chassis?.Model is Building b
                     ? new StructureStats
                     {
+                        Footprint = ShapeOf(fs, chassis!),
                         Role = b.BuildingType.ToString() switch
                         {
                             "TransportCenter" => StructureRole.LandingZone, "SpaceStation" => StructureRole.SpacePort, "Teleport" => StructureRole.Teleporter,

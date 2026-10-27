@@ -402,7 +402,7 @@ public partial class QaDriver
             Check("free site for a landing zone in the mission", site != null);
             if (site is not { } s)
                 return;
-            mission.Issue(new Simulation.BuildCommand(player, [], blueprint, s.X, s.Y, World.LevelLoader.SimHeading(64), s.Cells));
+            mission.Issue(new Simulation.BuildCommand(player, [], blueprint, s.X, s.Y, World.LevelLoader.SimHeading(64)));
             var built = await FastForward(() => mission.HasLandingZone(player), 240);
             Check("landing zone built in the mission", built, $"({s.X}, {s.Y})");
             if (!built)

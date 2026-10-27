@@ -12,7 +12,13 @@ public class ProductionTests
     private static readonly UnitStats Factory = new()
     {
         MaxHp = 2000, Cost = 1000, BuildTicks = 200, Speed = Fix.Zero,
-        Structure = new StructureStats { Role = StructureRole.Factory },
+        Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(3, 3) },
+    };
+
+    private static readonly UnitStats Small = new()
+    {
+        MaxHp = 2000, Cost = 1000, BuildTicks = 200, Speed = Fix.Zero,
+        Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(2, 2) },
     };
 
     private static readonly UnitStats Builder = new() { MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3) };
@@ -24,6 +30,7 @@ public class ProductionTests
             StatsResolver = blueprint => blueprint switch
             {
                 "FACTORY" => Factory,
+                "SMALL" => Small,
                 "BUILDER" => Builder,
                 _ => Tank,
             },
@@ -83,7 +90,7 @@ public class ProductionTests
     {
         var world = World();
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
-        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0, Square(15, 15)));
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0));
         Run(world, 1);
         var site = world.Units.Single(u => u.TypeId == "FACTORY");
         Assert.True(site.UnderConstruction);
@@ -124,7 +131,7 @@ public class ProductionTests
     {
         var world = World();
         var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 16), stats: Tank);
-        world.Issue(new BuildCommand(1, [], "FACTORY", 15, 15, 0, Square(15, 15)));
+        world.Issue(new BuildCommand(1, [], "FACTORY", 15, 15, 0));
         world.Step();
         Assert.DoesNotContain(tank.Position.Cell, Square(15, 15));
     }
@@ -136,8 +143,8 @@ public class ProductionTests
         world.SetMoney(1, 5000);
         var a = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 20), stats: Builder);
         var b = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 22), stats: Builder);
-        world.Issue(new BuildCommand(1, [a.Id], "FACTORY", 20, 18, 0, Square(20, 18, 2)));
-        world.Issue(new BuildCommand(1, [b.Id], "FACTORY", 20, 21, 0, Square(20, 21, 2)));
+        world.Issue(new BuildCommand(1, [a.Id], "SMALL", 20, 18, 0));
+        world.Issue(new BuildCommand(1, [b.Id], "SMALL", 20, 21, 0));
         Run(world, 600);
         Assert.All(world.Units.Where(u => u.TypeId == "FACTORY"), site => Assert.False(site.UnderConstruction));
     }
@@ -147,7 +154,7 @@ public class ProductionTests
     {
         var world = World();
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
-        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0, Square(15, 15)));
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0));
         Run(world, 60);
         world.Issue(new MoveCommand(1, [builder.Id], 2, 2)); // abandon
         Run(world, 120);
@@ -165,11 +172,11 @@ public class ProductionTests
         var world = World();
         world.SpawnStructure("FACTORY", 1, (10, 10), 0, Factory, Square(10, 10));
         var log = new List<SimEvent>();
-        world.Issue(new BuildCommand(1, [], "FACTORY", 11, 11, 0, Square(11, 11)));
+        world.Issue(new BuildCommand(1, [], "FACTORY", 11, 11, 0));
         world.Step();
         log.AddRange(world.Events);
         world.SetMoney(1, 10);
-        world.Issue(new BuildCommand(1, [], "FACTORY", 30, 30, 0, Square(30, 30)));
+        world.Issue(new BuildCommand(1, [], "FACTORY", 30, 30, 0));
         world.Step();
         log.AddRange(world.Events);
 
@@ -181,7 +188,7 @@ public class ProductionTests
     public void Unfinished_factories_do_not_produce()
     {
         var world = World();
-        world.Issue(new BuildCommand(1, [], "FACTORY", 20, 20, 0, Square(20, 20))); // self-building site
+        world.Issue(new BuildCommand(1, [], "FACTORY", 20, 20, 0)); // self-building site
         world.Step();
         var site = world.Units.Single(u => u.TypeId == "FACTORY");
         world.Issue(new ProduceCommand(1, site.Id, "TANK"));

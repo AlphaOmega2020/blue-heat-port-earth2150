@@ -20,7 +20,7 @@ public class NavalTests
     private static readonly UnitStats Yard = new()
     {
         MaxHp = 3000, Cost = 1500, BuildTicks = 100, Speed = Fix.Zero,
-        Structure = new StructureStats { Role = StructureRole.Factory, Shipyard = true },
+        Structure = new StructureStats { Role = StructureRole.Factory, Shipyard = true, Footprint = FootprintShape.Rect(4, 3, 1, 1) },
     };
 
     private static readonly UnitStats Factory = new()
@@ -88,8 +88,8 @@ public class NavalTests
         Assert.Equal("site blocked", world.SiteProblem(Factory, Rect(18, 10, 4, 3)));
         Assert.Null(world.SiteProblem(Factory, Rect(10, 10, 3, 3)));
 
-        world.Issue(new BuildCommand(1, [], "YARD", 19, 11, 0, Rect(18, 10, 4, 3)));
-        world.Issue(new BuildCommand(1, [], "YARD", 10, 30, 0, Rect(9, 29, 3, 3)));
+        world.Issue(new BuildCommand(1, [], "YARD", 19, 11, 0));
+        world.Issue(new BuildCommand(1, [], "YARD", 10, 30, 0));
         var log = new List<SimEvent>();
         Run(world, 2, log);
         Assert.Single(world.Units, u => u.TypeId == "YARD");
