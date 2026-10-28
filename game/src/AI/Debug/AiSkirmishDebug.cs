@@ -707,7 +707,9 @@ public partial class AiSkirmishDebug : Node3D
                 var idleFor = _idleSince.TryGetValue(u.Id, out var since) ? (world.Tick - since) / SimWorld.TicksPerSecond : 0;
                 // Stuck: an order that should move the unit (move, build, harvest trip, attack-move) with no change for a minute.
                 // The minute counts from the order: a unit that stood idle for minutes is not stuck the second it is sent off.
-                var moving = u.Order is UnitOrder.Move or UnitOrder.Build or UnitOrder.Harvest || (u.Order == UnitOrder.Attack && u.AttackMoving);
+                // An attack-move counts only while the unit has a way to go: without one it stands and fights what it met, and
+                // the count starts again with the order after the fight.
+                var moving = u.Order is UnitOrder.Move or UnitOrder.Build or UnitOrder.Harvest || (u.Order == UnitOrder.Attack && u.AttackMoving && u.IsMoving);
                 var waiting = u.Harvest is HarvestState.Loading or HarvestState.Unloading || (u.Order == UnitOrder.Build && !u.IsMoving);
                 if (moving)
                     _movingSince.TryAdd(u.Id, world.Tick);
