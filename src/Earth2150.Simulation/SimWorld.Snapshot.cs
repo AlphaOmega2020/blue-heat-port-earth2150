@@ -309,15 +309,17 @@ public sealed class TransporterCargoSnapshot
 /// transporter with what is on board, the space ports' launch timers and commands issued but not yet applied. Restored
 /// onto the same level freshly loaded (<see cref="SimWorld.ApplySnapshot"/>), deterministically and exactly: the restored
 /// world steps on like the one captured (the same state hash tick by tick). Version 4 adds the units' steps from cell to cell
-/// (issue #36), and only a snapshot of version 4 on is restored exactly (<see cref="ExactVersion"/>). Version 1 (without the
-/// ground), 2 (without the orders) and 3 (with the orders of the free movement before cells) still load, without what was in
-/// progress: units stop on the cells where they stood.
+/// (issue #36): a version 3 snapshot (the base worlds of campaigns saved before) is restored with everything in progress too,
+/// but its units, which moved freely then, are set on the centres of their cells and plan a way that no longer starts next to
+/// them again. Version 1 (without the ground) and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
     public const int CurrentVersion = 4;
-    /// <summary>The first version restored exactly (<see cref="SimWorld.ApplySnapshot"/>): units step from cell to cell since version 4.</summary>
-    public const int ExactVersion = 4;
+    /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
+    public const int ExactVersion = 3;
+    /// <summary>The first version whose units step from cell to cell (issue #36); older ones are set on their cells when restored.</summary>
+    public const int CellsVersion = 4;
 
     public int Version { get; set; } = CurrentVersion;
     public List<EntitySnapshot> Entities { get; set; } = [];
@@ -591,11 +593,10 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Creates an entity from its carried state (stats from <see cref="StatsResolver"/>), at <paramref name="at"/> when
-    /// given (a unit arriving at a landing zone: a new id, idle) or where it stood: then with its id and, unless
-    /// <paramref name="activity"/> is false, what it was doing, when the snapshot has them (version 3 on). Buildings occupy
-    /// their footprint again.
+    /// given (a unit arriving at a landing zone: a new id, idle) or where it stood: then with its id and what it was doing,
+    /// when the snapshot has them (version 3). Buildings occupy their footprint again.
     /// </summary>
-    public Unit RestoreEntity(EntitySnapshot e, FixVec2? at = null, int? layer = null, bool activity = true)
+    public Unit RestoreEntity(EntitySnapshot e, FixVec2? at = null, int? layer = null)
     {
         var stats = Resolve(e.Type);
         var position = at ?? new FixVec2(Fix.FromRaw(e.X), Fix.FromRaw(e.Y));
@@ -661,8 +662,8 @@ public sealed partial class SimWorld
             unit.AddOnOf = System.Math.Max(e.AddOnOf, 0);
         if (unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge && at == null)
             _worksCells[unit.Position.Cell] = unit.Id;
-        if (at == null && activity && e.Activity is { } doing)
-            ApplyActivity(unit, doing);
+        if (at == null && e.Activity is { } activity)
+            ApplyActivity(unit, activity);
         if (at == null && e.Id > 0)
             RestorePower(unit, e); // power networks, headquarters (SimWorld.Power)
         RefreshEffectiveLevel(unit); // its banner marks came with the activity (SimWorld.Experience)
@@ -956,8 +957,8 @@ public sealed partial class SimWorld
     /// Replaces the entities of a freshly loaded level with a snapshot's (the level's own units and buildings are
     /// removed), and restores money, research, ore, explored cells, laser fences and script units; a snapshot of
     /// <see cref="WorldSnapshot.ExactVersion"/> on also everything in progress, the tick and the random state, so the world
-    /// goes on exactly. An older one leaves its units idle on the cells where they stood. Returns the new entities in snapshot
-    /// order. Call before the first step.
+    /// goes on exactly. Units of a snapshot from before <see cref="WorldSnapshot.CellsVersion"/> are set on their cells. The
+    /// grid of who holds which cell is built at once. Returns the new entities in snapshot order. Call before the first step.
     /// </summary>
     public IReadOnlyList<Unit> ApplySnapshot(WorldSnapshot snapshot)
     {
@@ -1001,16 +1002,7 @@ public sealed partial class SimWorld
 
         RestoreGround(snapshot);
 
-        var restored = snapshot.Entities.Select(e => RestoreEntity(e, activity: exact)).ToList();
-        if (!exact)
-        {
-            // Units moved freely before cells (issue #36) and stood anywhere in a cell: they are set on its centre, as steps need.
-            foreach (var unit in restored)
-            {
-                if (!unit.IsStructure)
-                    PlaceUnit(unit, unit.Position.Cell);
-            }
-        }
+        var restored = snapshot.Entities.Select(e => RestoreEntity(e)).ToList();
 
         Unit? Restored(int i) => i >= 0 && i < restored.Count ? restored[i] : null;
         // Works: the orders' pieces (a bridge's pieces share one deck), the finished bridges' decks, connected entrances.
@@ -1147,6 +1139,29 @@ public sealed partial class SimWorld
         RestoreStatistics(snapshot); // SimWorld.Statistics
         RestoreMines(snapshot); // SimWorld.Mines
         RestoreDiplomacy(snapshot, exact); // SimWorld.Diplomacy
+        var beforeCells = snapshot.Version < WorldSnapshot.CellsVersion;
+        if (beforeCells)
+        {
+            // Units moved freely then and stood anywhere in a cell: they are set on its centre, as steps need (SimWorld.Cells).
+            foreach (var unit in restored)
+            {
+                if (!unit.IsStructure)
+                    PlaceUnit(unit, unit.Position.Cell);
+            }
+        }
+
+        RebuildUnitCells(); // who holds which cell, for whatever asks before the first step (the computer players, the HUD, scripts)
+        if (beforeCells)
+        {
+            // A way that no longer goes on from the cell the unit was set on is planned again from there.
+            foreach (var unit in restored)
+            {
+                if (!unit.IsStructure && unit.Stats.Movement != MovementClass.Air && unit.LiftTicks == 0 && unit.PathIndex < unit.Path.Count &&
+                    !NextToOrOn(unit.Position.Cell, unit.Path[unit.PathIndex]))
+                    ReplanToPathEnd(unit);
+            }
+        }
+
         return restored;
     }
 

@@ -213,9 +213,12 @@ public sealed partial class SimWorld
                         unit.Heading = BinaryAngle.TurnTowards(unit.Heading, facing, unit.TurnRate / TicksPerSecond);
                     }
                 }
-                else if (unit.Path.Count == 0)
+                else if (unit.Path.Count == 0 && --unit.RepathCountdown <= 0)
                 {
+                    // A way given up (units in it that do not move) or ended short (the site out of reach) is planned again a second
+                    // later at the soonest: a builder ringed by units that stay searched for its way every tick.
                     PlanPath(unit, ApproachCell(unit.Position, site));
+                    unit.RepathCountdown = RepathInterval;
                 }
             }
             else if (unit is { UnderConstruction: true, SelfBuild: true })

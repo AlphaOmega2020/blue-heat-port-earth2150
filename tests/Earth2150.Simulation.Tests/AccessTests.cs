@@ -346,10 +346,11 @@ public class AccessTests
     }
 
     [Fact]
-    public void Separation_does_not_push_units_through_a_blocked_corner()
+    public void A_unit_moved_off_a_shared_cell_is_not_put_through_a_blocked_corner()
     {
         var grid = new NavGrid(30, 30);
-        // (10, 10) is a one-cell pocket that touches (11, 11) only at the corner.
+        // (10, 10) is a one-cell pocket that touches (11, 11) only at the corner. Two units on (11, 11): the one moved off it gets a cell
+        // it can reach from there (SimWorld.Cells), not the pocket.
         Block(grid, (9, 10), (10, 9), (11, 10), (10, 11), (9, 9), (11, 9), (9, 11));
         var world = World(grid);
         var a = world.SpawnUnit("TANK", 1, new FixVec2(Fix.FromInt(11) + Fix.FromRatio(5, 100), Fix.FromInt(11) + Fix.FromRatio(5, 100)), stats: Tank);

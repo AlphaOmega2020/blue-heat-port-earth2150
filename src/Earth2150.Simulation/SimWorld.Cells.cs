@@ -19,11 +19,17 @@ public sealed partial class SimWorld
     private const int StepUnit = 64;
     /// <summary>A diagonal step takes 11/8 of a straight one (the original's 8 and 11).</summary>
     private const int DiagonalFactor = 11, StraightFactor = 8;
-    /// <summary>Ticks a unit waits for a taken cell before it gives its order up (while nobody in its way steps, see <see cref="BlockedBy"/>).</summary>
+    /// <summary>
+    /// Ticks a unit waits for a taken cell before it gives its way up (while nobody in its way steps, see <see cref="BlockedBy"/>).
+    /// The port's own rule: the original waits for a moving unit as long as it takes and has no such limit.
+    /// </summary>
     private const int MaxWaitTicks = 100;
     /// <summary>Farthest a unit is moved to find a free cell (cells).</summary>
     private const int MaxRelocateRadius = 32;
-    /// <summary>Steps a unit may finish and start within one tick (a very fast unit).</summary>
+    /// <summary>
+    /// Waypoints a unit may pass in one tick without stepping (a lift's cell twice, a leg it is set down on). A step itself ends on
+    /// a later tick at the earliest, so a unit makes one step a tick at most.
+    /// </summary>
     private const int MaxStepsPerTick = 4;
 
     // Who holds each cell, per layer (0 = nobody); the cells set this tick, to clear them cheaply.
@@ -384,6 +390,19 @@ public sealed partial class SimWorld
                 continue;
             }
 
+            // A step the pathfinders would not take (a diagonal past a corner closed after the way was planned, or a way laid out from
+            // another cell) is not made where they know another way between the two cells: the way is planned again from here. A unit
+            // getting out of a pocket that way, or from where it cannot stand, is let go (it has no other way out).
+            if (nav.IsPassable(here.X, here.Y, unit.Stats.Movement) && !CanStepTo(nav, unit.Stats.Movement, here, tx, ty))
+            {
+                var regions = PathfinderFor(unit.Layer);
+                if (regions.Region(here.X, here.Y, unit.Stats.Movement, out _) == regions.Region(tx, ty, unit.Stats.Movement, out _))
+                {
+                    ReplanToPathEnd(unit);
+                    return;
+                }
+            }
+
             // The eight directions are an octant apart. A unit at rest turns on the spot to face the next cell, 45° in 3/8 of a straight
             // step; one that keeps going turns into it on the way (a curve: 45° and 90° from a diagonal take 10/8 of a straight step, 90°
             // from a straight heading 15/8, 135° 17/8) and only reversing stops it to turn (Earth2150.exe 0x4A96C0, 0x745DB2).
@@ -416,9 +435,17 @@ public sealed partial class SimWorld
             // What the last step overshot (it ended between two ticks) shortens this one.
             // The step is staged on this tick and counts down from the next, as the original's segments do (0x4A90D0: the commit that
             // ends one stages the next in the same call), so a segment lasts exactly its length in ticks.
-            unit.StepRemaining = unit.StepDuration + (unit.StepCarryTick == Tick ? unit.StepCarry : 0);
+            unit.StepRemaining = StagedRemaining(unit);
         }
     }
+
+    /// <summary>
+    /// What is left of a step staged this tick: its length, less what the last step overshot when it ended this tick. A step ends
+    /// on a later tick at the earliest, so a step shorter than a tick (no unit in the rules has one) does not carry an ever larger
+    /// overshoot into the next.
+    /// </summary>
+    private int StagedRemaining(Unit unit) =>
+        System.Math.Max(unit.StepDuration + (unit.StepCarryTick == Tick ? unit.StepCarry : 0), 1);
 
     /// <summary>
     /// One tick of a step: the unit moves along it and turns, and on arrival frees the cell it left. Returns whether it is
@@ -464,7 +491,10 @@ public sealed partial class SimWorld
 
     /// <summary>The neighbours of a cell in the order the original tries them: N, E, S, W, NW, NE, SE, SW.</summary>
     private static readonly (int X, int Y)[] Neighbours = [(0, -1), (1, 0), (0, 1), (-1, 0), (-1, -1), (1, -1), (1, 1), (-1, 1)];
-    /// <summary>How many units deep a push may go (a unit pushed into another one pushes that one aside first).</summary>
+    /// <summary>
+    /// How many units deep a push may go (a unit pushed into another one pushes that one aside first). The port's own limit: the
+    /// original's push has none (each unit is looked at once per push, as here).
+    /// </summary>
     private const int MaxPushDepth = 4;
     /// <summary>Ticks a unit waits for a unit that cannot be pushed before it plans a way around it.</summary>
     private const int DetourAfterTicks = 20;
@@ -656,7 +686,13 @@ public sealed partial class SimWorld
         }
 
         if (unit.Path.Count > 0 && unit.Path[^1] == goal && PathEndLayer(unit) == layer)
+        {
+            // The wait goes on until the unit steps: a way round that runs into another unit that cannot move (a ring of them) ends
+            // in giving up after MaxWaitTicks, not in a new way round every DetourAfterTicks.
+            unit.WaitTicks = wait;
             return;
+        }
+
         unit.Path.Clear();
         unit.Path.AddRange(_detourKept);
         unit.PathIndex = index;
@@ -686,10 +722,14 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The next cell is taken. The unit waits. When all that is left of its way (four cells at most) is held by units that
-    /// stand (or lie disabled in the middle of a step), a ground unit has arrived (the original stops units on a player's order
-    /// short of such cells, 0x4AAB10; an aircraft flies over them and waits for its bands only); after <see cref="MaxWaitTicks"/>
-    /// it gives the way up. Called once a tick at most.
+    /// The next cell is taken. The unit waits. When all that is left of its way (four cells at most) is held by units that stand
+    /// (or lie disabled in the middle of a step), a ground unit has arrived; aircraft wait for their bands only. After
+    /// <see cref="MaxWaitTicks"/> it gives the way up. Called once a tick at most.
+    /// The original stops short so on the player's orders that move only (0x4AAB10), never on work trips, which wait. Here every
+    /// order stops short, a difference kept on purpose (issue #42): harvesters and builders go to one cell next to their mine or
+    /// site whoever stands there, and work from where they stop when it is within reach (two cells). Waiting there as the original
+    /// does, harvesters queued at a mine for minutes (72 AI games: 472 stuck unit-seconds against 39, two games to the weaker
+    /// side). A builder that stopped short out of reach plans its way again a second later at the soonest (UpdateConstruction).
     /// </summary>
     private void WaitForCell(Unit unit)
     {

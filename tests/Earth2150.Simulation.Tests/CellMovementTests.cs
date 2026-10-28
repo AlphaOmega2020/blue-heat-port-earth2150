@@ -559,11 +559,10 @@ public class CellMovementTests
     private static bool NextToOrOn((int X, int Y) a, (int X, int Y) b) => System.Math.Abs(a.X - b.X) <= 1 && System.Math.Abs(a.Y - b.Y) <= 1;
 
     [Fact]
-    public void A_unit_that_stops_short_of_an_enemy_met_on_an_attack_move_goes_on_to_its_goal()
+    public void A_unit_that_gives_up_closing_in_on_an_enemy_met_on_an_attack_move_goes_on_to_its_goal()
     {
-        // The enemy stands in a ring of posts that cannot be moved and the gun reaches one cell, so the unit closing in stops short of
-        // the ring (all that is left of its way is held by units that stand). That ends its way, not its attack-move: once the enemy
-        // is gone it drives on to its goal.
+        // The enemy stands in a ring of posts that cannot be moved and the gun reaches one cell, so the unit closing in waits in front
+        // of the ring and gives its way up. That ends its way, not its attack-move: once the enemy is gone it drives on to its goal.
         var gun = new WeaponStats { Id = "GUN", Range = Fix.FromInt(1), Damage = 10, ShootDelay = 10 };
         var attackerStats = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, TurnRate = 65536, SightRadius = 30, Weapons = [gun] };
         var world = World();
@@ -650,10 +649,10 @@ public class CellMovementTests
     }
 
     [Fact]
-    public void A_world_saved_before_cells_loads_with_its_units_idle_on_their_cells()
+    public void A_world_saved_before_cells_goes_on_with_its_units_set_on_their_cells()
     {
-        // A version 3 snapshot carries the orders and the positions of the free movement before cells: it is not restored exactly,
-        // and its units stop on the centres of the cells where they stood.
+        // A version 3 snapshot (the base world of a campaign saved before cells) is restored with everything in progress, but its
+        // units moved freely then and stood anywhere in a cell: they are set on its centre and go on to where they were going.
         var a = World();
         var ids = Enumerable.Range(0, 4).Select(i => Spawn(a, 5, 5 + i * 2).Id).ToList();
         a.Issue(new MoveCommand(1, ids, 30, 20));
@@ -662,23 +661,77 @@ public class CellMovementTests
         var snapshot = a.CaptureSnapshot();
         snapshot.Version = 3;
         foreach (var e in snapshot.Entities)
+        {
             e.X += Fix.FromRatio(1, 4).Raw; // off the centre, where free movement left units
+            if (e.Activity != null)
+            {
+                e.Activity.Step = null; // version 3 had no steps nor waits
+                e.Activity.Wait = 0;
+            }
+        }
 
         var b = World();
         var restored = b.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(JsonSerializer.Serialize(snapshot))!);
-        Assert.Equal(0, b.Tick);
+        Assert.Equal(a.Tick, b.Tick);
         Assert.Equal(ids.Count, restored.Count);
         Assert.All(restored, u =>
         {
-            Assert.Equal(UnitOrder.Idle, u.Order);
-            Assert.False(u.IsMoving);
+            Assert.Equal(UnitOrder.Move, u.Order);
+            Assert.True(u.IsMoving);
             Assert.False(u.StepActive);
             Assert.Equal(FixVec2.CellCenter(u.Position.Cell.X, u.Position.Cell.Y), u.Position);
+            var next = u.CurrentPath[(int)typeof(Unit).GetProperty("PathIndex", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(u)!];
+            Assert.True(NextToOrOn(u.Position.Cell, next), $"unit {u.Id} at {u.Position.Cell}, next waypoint {next}");
         });
-        for (var i = 0; i < 20; i++)
-        {
-            b.Step();
-            AssertOneUnitToACell(b);
-        }
+        RunWhileMoving(b, 60 * SimWorld.TicksPerSecond, () => AssertOneUnitToACell(b));
+        Assert.All(restored, u => Assert.True(System.Math.Abs(u.Position.Cell.X - 30) <= 2 && System.Math.Abs(u.Position.Cell.Y - 20) <= 2, $"unit {u.Id} at {u.Position.Cell}"));
+    }
+
+    [Fact]
+    public void A_restored_world_knows_who_holds_which_cell_before_its_first_step()
+    {
+        // The computer players, the HUD and scripts may ask between loading and the first step (a site with a unit on it is refused).
+        var a = World();
+        var ids = Enumerable.Range(0, 4).Select(i => Spawn(a, 5, 5 + i * 2).Id).ToList();
+        a.Issue(new MoveCommand(1, ids, 30, 20));
+        for (var i = 0; i < 37; i++)
+            a.Step();
+
+        var b = World();
+        var restored = b.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(JsonSerializer.Serialize(a.CaptureSnapshot()))!);
+        Assert.All(restored, u => Assert.All(Held(u), cell => Assert.Equal(u.Id, b.UnitAt(u.Layer, cell.X, cell.Y))));
+        Assert.Equal(a.StateHash(), b.StateHash());
+    }
+
+    [Fact]
+    public void A_way_past_a_corner_closed_after_it_was_planned_is_planned_again()
+    {
+        // The way leads diagonally from (10, 10) to (11, 11); a building put on (11, 10) while the unit turns closes that corner. The
+        // pathfinders would not step past it, nor does the unit: it plans its way again.
+        var world = World();
+        var unit = Spawn(world, 10, 10);
+        world.Issue(new MoveCommand(1, [unit.Id], 14, 14));
+        world.Step();
+        Assert.Equal((11, 11), unit.CurrentPath[0]);
+        Assert.False(unit.StepActive); // still turning towards it
+        world.SpawnStructure("WALL", 2, (11, 10), 0, new UnitStats { MaxHp = 100, Structure = new StructureStats() }, [(11, 10)]);
+        RunWhileMoving(world, 20 * SimWorld.TicksPerSecond, () =>
+            Assert.False(unit.StepActive && unit.StepFrom == (10, 10) && unit.StepTo == (11, 11), $"tick {world.Tick}: stepped past the closed corner"));
+        Assert.Equal((14, 14), unit.Position.Cell);
+    }
+
+    [Fact]
+    public void A_unit_in_a_pocket_that_opens_only_past_a_corner_gets_out()
+    {
+        // (10, 10) touches open ground only diagonally, at (11, 11) past two closed cells. The pathfinders would not step there, but it
+        // is the unit's only way out, so the step is let through (the unit stayed in the pocket for good, level !253).
+        var nav = new NavGrid(30, 30);
+        foreach (var (x, y) in new[] { (9, 9), (10, 9), (11, 9), (9, 10), (11, 10), (9, 11), (10, 11) })
+            nav.SetTerrainCost(x, y, NavGrid.Blocked);
+        var world = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank };
+        var unit = Spawn(world, 10, 10);
+        Assert.Equal(1, world.ReleaseStrandedUnits());
+        RunWhileMoving(world, 10 * SimWorld.TicksPerSecond);
+        Assert.NotEqual((10, 10), unit.Position.Cell);
     }
 }

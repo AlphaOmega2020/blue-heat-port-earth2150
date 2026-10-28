@@ -455,7 +455,7 @@ public sealed partial class SimWorld
     {
         unit.Path.Clear();
         unit.PathIndex = 0;
-        var cell = unit.Position.Cell;
+        var cell = unit.StepActive ? unit.StepTo : unit.Position.Cell; // a step in progress is finished first, as for any way (PlanPathCore)
         if (unit.Layer != SurfaceLayer || platoon.GoalLayer != SurfaceLayer ||
             System.Math.Abs(cell.X - (platoon.ChunkStart.X + member.Dx)) > PlatoonSyncCells ||
             System.Math.Abs(cell.Y - (platoon.ChunkStart.Y + member.Dy)) > PlatoonSyncCells ||

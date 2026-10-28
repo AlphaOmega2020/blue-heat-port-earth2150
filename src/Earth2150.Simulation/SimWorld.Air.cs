@@ -307,7 +307,7 @@ public sealed partial class SimWorld
             unit.StepFrom = here;
             unit.StepTo = next;
             unit.StepDuration = StepTime(StraightStepTime(unit, here), next.X != here.X && next.Y != here.Y ? DiagonalFactor : StraightFactor);
-            unit.StepRemaining = unit.StepDuration + (unit.StepCarryTick == Tick ? unit.StepCarry : 0);
+            unit.StepRemaining = StagedRemaining(unit);
         }
     }
 }
