@@ -11,6 +11,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 - [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme as an option
 - [#2](https://github.com/N2Devil/blue-heat-port-earth2150/issues/2) Tutorial texts for the new controls
+- [#39](https://github.com/N2Devil/blue-heat-port-earth2150/issues/39) All controls rebindable, including the mouse
 
 ### Finish features started on 2026-10-22
 
@@ -36,6 +37,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
 - [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34) Buildings on slopes float or sink into the terrain
+- [#38](https://github.com/N2Devil/blue-heat-port-earth2150/issues/38) ED transporters look empty: containers are never shown
+- [#40](https://github.com/N2Devil/blue-heat-port-earth2150/issues/40) Display: true fullscreen and a resolution choice in every mode
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later
