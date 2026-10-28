@@ -98,7 +98,7 @@ public class EscortMissionTests(ITestOutputHelper output)
         Assert.True(reached, "the convoy reached marker 10");
         Assert.All(convoy, u => Assert.True(u.IsAlive));
         Assert.All(guards, id => Assert.Equal(UnitOrder.Escort, world.Find(id)!.Order));
-        Assert.True(apart <= 4, $"the escorts are {apart} cells from the convoy at the end");
+        Assert.True(apart <= 6, $"the escorts are {apart} cells from the convoy at the end"); // one unit to a cell: the convoy parks in a block and the escorts take the cells around it
         Assert.Empty(runtime.Faults);
     }
 }

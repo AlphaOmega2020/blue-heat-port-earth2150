@@ -16,9 +16,6 @@ public sealed partial class SimWorld
     public const int TicksPerSecond = 20;
     /// <summary>Owner id for neutral entities (never targeted automatically). Player slots are 0..15.</summary>
     public const int NeutralOwner = -1;
-    private static readonly Fix ArrivalTolerance = Fix.FromRatio(60, 100);
-    private const int StuckThreshold = 10;
-    private static readonly Fix WaypointTolerance = Fix.FromRatio(40, 100);
     /// <summary>Turret aim tolerance before a weapon fires (binary angle, about 5.6Â°).</summary>
     private const int AimTolerance = 1024;
     private const int RepathInterval = 20;
@@ -63,8 +60,45 @@ public sealed partial class SimWorld
         unit.Footprint = footprint.ToList();
         foreach (var (x, y) in unit.Footprint)
             NavFor(layer).Occupy(x, y, true);
+        SetOpenCorners(unit);
         ReplanThrough(unit.Footprint, layer); // units whose way it now blocks plan around it
         return unit;
+    }
+
+    /// <summary>Spawns a building on the cells its shape gives at <paramref name="anchor"/> and <paramref name="heading"/> (<see cref="FootprintOf"/>).</summary>
+    public Unit SpawnStructure(string typeId, int owner, (int X, int Y) anchor, int heading, UnitStats stats, int layer = SurfaceLayer) =>
+        SpawnStructure(typeId, owner, anchor, heading, stats, FootprintOf(stats, anchor, heading), layer);
+
+    /// <summary>
+    /// The cells a building takes standing at <paramref name="anchor"/> with <paramref name="heading"/> (binary angle, rounded
+    /// to a quarter turn): the offsets of its <see cref="StructureStats.Footprint"/> for that turn, or the anchor cell alone
+    /// where it has no shape. Every peer computes the same cells from the same rules.
+    /// </summary>
+    public static List<(int X, int Y)> FootprintOf(UnitStats stats, (int X, int Y) anchor, int heading)
+    {
+        var offsets = (stats.Structure?.Footprint ?? FootprintShape.Single).Offsets(FootprintShape.Bucket(heading));
+        var cells = new List<(int X, int Y)>(offsets.Count);
+        foreach (var (dx, dy) in offsets)
+            cells.Add((anchor.X + dx, anchor.Y + dy));
+        return cells;
+    }
+
+    /// <summary>
+    /// Marks the corners of a building's cells past which a diagonal step stays open (the original's mesh corner maps, Earth2150.exe
+    /// 0x547570): units cut those corners, every other corner of a building is closed to them. Cells of the footprint the shape does not
+    /// know (explicit footprints) keep all corners closed.
+    /// </summary>
+    internal void SetOpenCorners(Unit unit)
+    {
+        if (unit.Stats.Structure?.Footprint?.Corners(FootprintShape.Bucket(unit.Heading)) is not { } corners)
+            return;
+        var cells = FootprintOf(unit.Stats, unit.Position.Cell, unit.Heading);
+        var nav = NavFor(unit.Layer);
+        for (var i = 0; i < cells.Count; i++)
+        {
+            if (corners[i] != 0 && unit.Footprint.Contains(cells[i]))
+                nav.SetOpenCorners(cells[i].X, cells[i].Y, corners[i]);
+        }
     }
 
     /// <summary>Spawns a unit on <paramref name="layer"/> (0 surface, 1 underground).</summary>
@@ -108,6 +142,7 @@ public sealed partial class SimWorld
         var t = profiler != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         _events.Clear();
         FlushDeferredEvents(); // scripts' decisions between steps (SimWorld.Artefacts, SimWorld.GameRules)
+        RebuildUnitCells(); // who holds which cell, for the commands' site checks and the doors (SimWorld.Cells)
         foreach (var command in _pending)
             Apply(command);
         _pending.Clear();
@@ -125,10 +160,10 @@ public sealed partial class SimWorld
         if (_platoonOrder.Count > 0)
             UpdatePlatoons(); // chunks of path for marching platoons, members stepping to their places (SimWorld.PlatoonMovement)
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Platoons, t);
+        RebuildUnitCells(); // one unit per cell: who holds which (SimWorld.Cells)
         foreach (var unit in _units)
             UpdateMovement(unit);
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Movement, t);
-        ResolveCollisions();
         UpdateTeleporters(); // vehicles on a connected teleporter's pad come out at the other end (SimWorld.Teleport)
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Collisions, t);
         BuildSpatialIndex(); // positions are fixed through weapons and projectiles
@@ -376,15 +411,28 @@ public sealed partial class SimWorld
     /// <summary>Plans a unit's path again to where its current one ends, on that layer (a cell on it was closed).</summary>
     private void ReplanToPathEnd(Unit unit) => PlanPath(unit, unit.Path[^1], PathEndLayer(unit));
 
+    /// <summary>
+    /// Plans the way to a goal that moves (a chase or an escort, re-planned every so often) again. A unit already on a way keeps counting the
+    /// ticks it has waited for a taken cell, so the periodic re-plan does not keep it from planning round a unit that cannot be
+    /// pushed or from giving up (SimWorld.Cells.BlockedBy, WaitForCell).
+    /// </summary>
+    private void Repath(Unit unit, (int X, int Y) goal, int? layer)
+    {
+        var wait = unit.Path.Count > 0 ? unit.WaitTicks : 0;
+        PlanPath(unit, goal, layer);
+        unit.WaitTicks = wait;
+    }
+
     private void PlanPathCore(Unit unit, (int X, int Y) goal, int? layer, bool weighted)
     {
         unit.Path.Clear();
-        var start = unit.Position.Cell;
+        unit.WaitTicks = 0;
+        var start = unit.StepActive ? unit.StepTo : unit.Position.Cell; // a step in progress is finished first
         if (unit.Stats.Movement == MovementClass.Air)
         {
-            // Aircraft fly straight over everything (a grid search would only bend the line into octile legs).
+            // Aircraft fly straight over everything: the cells of the straight line to the goal (SimWorld.Air).
             if (Nav.InBounds(goal.X, goal.Y) && goal != start)
-                unit.Path.Add(goal);
+                AddStraightLine(unit.Path, start, goal);
             unit.PathIndex = 0;
             return;
         }
@@ -396,10 +444,12 @@ public sealed partial class SimWorld
             start = escape;
         }
 
+        PriceUnitsFor(unit); // cells other units hold cost extra (SimWorld.Cells)
         if (!HasUnderground && unit.Layer == SurfaceLayer && (layer ?? SurfaceLayer) == SurfaceLayer)
             _pathfinder.FindPath(start, goal, unit.Stats.Movement, unit.Path, weighted ? PlatoonPathWeight : 100);
         else
             PlanLayeredPath(unit, goal, layer ?? unit.Layer, start);
+        PriceUnitsFor(null);
         unit.PathIndex = 0;
     }
 
@@ -408,6 +458,9 @@ public sealed partial class SimWorld
     private void UpdateMovement(Unit unit)
     {
         if (unit.IsStructure)
+            return;
+        // A step under way is finished first, whatever the unit is ordered meanwhile (it cannot stop between two cells).
+        if (unit.StepActive && !unit.IsDisabled && AdvanceStep(unit))
             return;
         if (UpdateLift(unit))
             return; // riding a tunnel entrance's lift
@@ -458,7 +511,7 @@ public sealed partial class SimWorld
                 }
                 else if (--unit.RepathCountdown <= 0)
                 {
-                    PlanPath(unit, target.Position.Cell, target.Layer);
+                    Repath(unit, target.Position.Cell, target.Layer);
                     unit.RepathCountdown = RepathInterval;
                     // In range, but the ground hides the target and no way leads any closer (up on a cliff): give up
                     // instead of waiting there for ever.
@@ -475,7 +528,9 @@ public sealed partial class SimWorld
         {
             if (unit.Order == UnitOrder.Move)
                 unit.Order = UnitOrder.Idle;
-            if (unit.Order == UnitOrder.Idle)
+            if (unit.Order == UnitOrder.Idle && unit.Stats.Movement == MovementClass.Air)
+                SettleAirBand(unit); // a pushed aircraft sinks back to its cruising height
+            else if (unit.Order == UnitOrder.Idle)
                 EscapeIfBlocked(unit); // standing where it cannot move: out to open ground (SimWorld.Access)
             return;
         }
@@ -497,62 +552,13 @@ public sealed partial class SimWorld
             (cx, cy) = unit.Path[unit.PathIndex];
         }
 
-        var waypoint = FixVec2.CellCenter(cx, cy);
-        var direction = waypoint - unit.Position;
-        var step = unit.Speed / TicksPerSecond;
-
-        // Units pushed back by others (separation) can stall just short of their waypoint, or keep turning back towards
-        // it as they are pushed around it. Progress is measured from tick to tick, pushes included: after a few ticks
-        // without getting closer than before, close enough counts, so they never wait for ever.
-        var distance = direction.Length;
-        if (unit.ProgressCell != (cx, cy))
+        if (unit.Stats.Movement != MovementClass.Air)
         {
-            unit.ProgressCell = (cx, cy);
-            unit.ProgressBest = Fix.MaxValue;
-            unit.StuckTicks = 0;
+            StepGround(unit);
+            return;
         }
 
-        if (distance < unit.ProgressBest - step / 4)
-        {
-            unit.ProgressBest = distance;
-            unit.StuckTicks = 0;
-        }
-        else
-        {
-            unit.StuckTicks++;
-        }
-
-        var tolerance = unit.PathIndex == unit.Path.Count - 1 ? ArrivalTolerance : WaypointTolerance;
-        if (unit.StuckTicks < StuckThreshold || distance > tolerance)
-        {
-            if (direction != FixVec2.Zero)
-            {
-                var desired = BinaryAngle.Atan2(direction.Y, direction.X);
-                unit.Heading = BinaryAngle.TurnTowards(unit.Heading, desired, unit.TurnRate / TicksPerSecond);
-                // Tracked/wheeled vehicles slow down while turning sharply instead of sliding sideways.
-                if (System.Math.Abs(BinaryAngle.Delta(unit.Heading, desired)) > 8192)
-                    return;
-            }
-
-            unit.Position = unit.Position.MoveTowards(waypoint, step, out var reached);
-            if (!reached)
-                return;
-        }
-
-        unit.StuckTicks = 0;
-
-        unit.PathIndex++;
-        if (unit.PathIndex >= unit.Path.Count)
-        {
-            unit.Path.Clear();
-            unit.AttackMoving = false;
-            if (unit.Order == UnitOrder.Move)
-                unit.Order = UnitOrder.Idle;
-        }
-        else if (unit.Path[unit.PathIndex] == unit.Path[unit.PathIndex - 1])
-        {
-            BeginLift(unit); // the same cell twice: change layer at a tunnel entrance
-        }
+        StepAir(unit); // aircraft fly cell by cell too, in height bands (SimWorld.Air)
     }
 
     /// <summary>Ends an attack (target down or lost from sight): an attack-move continues to its destination, otherwise idle.</summary>
@@ -936,6 +942,19 @@ public sealed partial class SimWorld
             Mix((int)unit.Order);
 
             Mix(unit.PathIndex);
+            if (unit.StepActive)
+            {
+                Mix(unit.StepTo.X);
+                Mix(unit.StepTo.Y);
+                Mix(unit.StepRemaining);
+            }
+
+            if (unit.WaitTicks != 0)
+                Mix(unit.WaitTicks);
+            if (unit.AirBand != CruiseBand)
+                Mix(unit.AirBand);
+            if (unit.StepActive && unit.AirBandFrom != CruiseBand)
+                Mix(unit.AirBandFrom);
             Mix(unit.TargetId);
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);

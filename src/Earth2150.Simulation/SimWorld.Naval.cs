@@ -33,8 +33,8 @@ public sealed partial class SimWorld
             return ShipyardSiteProblem(footprint, heading) ?? AccessProblem(stats, footprint, heading, anchor);
         foreach (var c in footprint)
         {
-            if (!Nav.IsPassable(c.X, c.Y) || _worksCells.ContainsKey(c))
-                return "site blocked";
+            if (!Nav.IsPassable(c.X, c.Y) || _worksCells.ContainsKey(c) || UnitAt(SurfaceLayer, c.X, c.Y) != 0)
+                return "site blocked"; // a unit on a cell stops the site: the original's builders give up, 0x428630
         }
 
         return AccessProblem(stats, footprint, heading, anchor);
@@ -42,7 +42,7 @@ public sealed partial class SimWorld
 
     /// <summary>Whether a footprint cell can carry a shipyard: free dry ground or water (shore or open, no bridge).</summary>
     public bool ShipyardCellFree(int x, int y) =>
-        !_worksCells.ContainsKey((x, y)) && !Nav.IsOccupied(x, y) &&
+        !_worksCells.ContainsKey((x, y)) && !Nav.IsOccupied(x, y) && UnitAt(SurfaceLayer, x, y) == 0 &&
         (Nav.IsPassable(x, y) || (Nav.IsWater(x, y) && !Nav.IsDeck(x, y)));
 
     private string? ShipyardSiteProblem(IReadOnlyList<(int X, int Y)> footprint, int? heading)

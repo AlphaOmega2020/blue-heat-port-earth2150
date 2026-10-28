@@ -142,21 +142,15 @@ public class MovementScenarioTests(ITestOutputHelper output)
     public void A_building_placed_on_a_path_is_driven_around()
     {
         var nav = new NavGrid(40, 20);
-        var site = new UnitStats { MaxHp = 500, Cost = 10, BuildTicks = 1000, Speed = Fix.Zero, Structure = new StructureStats() };
+        var site = new UnitStats { MaxHp = 500, Cost = 10, BuildTicks = 1000, Speed = Fix.Zero, Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 5, 1, 2) } };
         var world = new SimWorld(nav, seed: 1) { StatsResolver = b => b == "SITE" ? site : Mover(20) };
         world.SetMoney(2, 1000);
         var unit = world.SpawnUnit("U", 1, FixVec2.CellCenter(3, 10), stats: Mover(20));
         world.Issue(new MoveCommand(1, [unit.Id], 36, 10));
         world.Step();
         // Another player puts a 3×5 building across the row the unit drives along, well ahead of it.
-        var footprint = new List<(int X, int Y)>();
-        for (var y = 8; y <= 12; y++)
-        {
-            for (var x = 20; x <= 22; x++)
-                footprint.Add((x, y));
-        }
-
-        world.Issue(new BuildCommand(2, [], "SITE", 21, 10, 0, footprint));
+        world.Issue(new BuildCommand(2, [], "SITE", 21, 10, 0));
+        var footprint = SimWorld.FootprintOf(site, (21, 10), 0);
         var entered = new List<(int X, int Y)>();
         for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond && (tick < 2 || unit.IsMoving); tick++)
         {
@@ -260,8 +254,9 @@ public class MovementScenarioTests(ITestOutputHelper output)
         world.Issue(new MoveCommand(1, [visitor.Id], door.X, door.Y));
         for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond; tick++)
             world.Step();
-        // The visitor got to the door; send it away again and let everything settle.
-        Assert.True(System.Math.Abs(visitor.Position.Cell.X - door.X) <= 1 && System.Math.Abs(visitor.Position.Cell.Y - door.Y) <= 1,
+        // The visitor got to the door as far as the crowd of new units in front of it let it (one unit to a cell); send it away
+        // again and let everything settle.
+        Assert.True(System.Math.Abs(visitor.Position.Cell.X - door.X) <= 5 && System.Math.Abs(visitor.Position.Cell.Y - door.Y) <= 5,
             $"visitor at {visitor.Position.Cell}");
         world.Issue(new MoveCommand(1, [visitor.Id], 40, 40));
         var ticks = RunUntilIdle(world, 60 * SimWorld.TicksPerSecond);

@@ -22,7 +22,8 @@ public class AccessTests
 
     private static readonly UnitStats Depot = new()
     {
-        MaxHp = 1000, Cost = 100, BuildTicks = 20, Speed = Fix.Zero, Structure = new StructureStats(),
+        MaxHp = 1000, Cost = 100, BuildTicks = 20, Speed = Fix.Zero,
+        Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1) },
     };
 
     private static readonly UnitStats Builder = new() { MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3) };
@@ -274,7 +275,7 @@ public class AccessTests
         // Beside it is fine.
         Assert.Null(world.SiteProblem(Depot, Centred(26, 25), South, (26, 25)));
 
-        world.Issue(new BuildCommand(1, [], "DEPOT", 21, 25, South, Centred(21, 25)));
+        world.Issue(new BuildCommand(1, [], "DEPOT", 21, 25, South));
         world.Step();
         Assert.Contains(world.Events, e => e is CommandRejected { Reason: "keep the factory exit clear" });
         Assert.DoesNotContain(world.Units, u => u.IsStructure && u != factory);
@@ -305,7 +306,7 @@ public class AccessTests
 
         var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(21, 11), stats: Tank);
         Assert.Equal("would trap units", world.SiteProblem(Depot, mouth, 0, (21, 15)));
-        world.Issue(new BuildCommand(1, [], "DEPOT", 21, 15, 0, mouth));
+        world.Issue(new BuildCommand(1, [], "DEPOT", 21, 15, 0));
         world.Step();
         Assert.Contains(world.Events, e => e is CommandRejected { Reason: "would trap units" });
         Assert.True(Reaches(world, tank, (40, 40)));
@@ -337,7 +338,7 @@ public class AccessTests
             Block(grid, (30, y));
         var world = World(grid);
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(40, 21), stats: Builder);
-        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0, Centred(21, 21)));
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
         world.Step();
         var site = world.Units.Single(u => u.IsStructure);
         Run(world, 40 * SimWorld.TicksPerSecond);
@@ -345,10 +346,11 @@ public class AccessTests
     }
 
     [Fact]
-    public void Separation_does_not_push_units_through_a_blocked_corner()
+    public void A_unit_moved_off_a_shared_cell_is_not_put_through_a_blocked_corner()
     {
         var grid = new NavGrid(30, 30);
-        // (10, 10) is a one-cell pocket that touches (11, 11) only at the corner.
+        // (10, 10) is a one-cell pocket that touches (11, 11) only at the corner. Two units on (11, 11): the one moved off it gets a cell
+        // it can reach from there (SimWorld.Cells), not the pocket.
         Block(grid, (9, 10), (10, 9), (11, 10), (10, 11), (9, 9), (11, 9), (9, 11));
         var world = World(grid);
         var a = world.SpawnUnit("TANK", 1, new FixVec2(Fix.FromInt(11) + Fix.FromRatio(5, 100), Fix.FromInt(11) + Fix.FromRatio(5, 100)), stats: Tank);

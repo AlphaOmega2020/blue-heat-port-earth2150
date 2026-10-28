@@ -323,10 +323,11 @@ public partial class QaDriver : Node
         Check("X enters attack targeting", _hud.Mode == HudMode.Attack, _hud.Mode.ToString());
         (tx, ty) = FreeCellNear(first.Position.Cell, 8);
         await Click(CellScreen(tx, ty));
-        await Frames(3);
+        await FastForward(() => first.AttackMoving, 1); // the order is applied by the next simulation tick, which three frames may not reach
         Check("attack-move order", _orders.OfType<AttackMoveCommand>().Any() && first.AttackMoving, $"{OrderNames()}, attack-moving {first.AttackMoving}");
         Key(InputBindings.PrimaryKey(KeyActions.HoldPosition));
         await Frames(3);
+        await FastForward(() => !first.AttackMoving, 1);
         Check("H holds the position", _orders.OfType<HoldPositionCommand>().Any() && !first.AttackMoving, OrderNames());
         _world.Issue(new SetStanceCommand(_player, spawned, Simulation.Units.StanceKind.Movement, (int)Simulation.Units.MovementMode.FollowEnemy));
 

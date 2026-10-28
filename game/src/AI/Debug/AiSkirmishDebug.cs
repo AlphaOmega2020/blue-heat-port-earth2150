@@ -644,9 +644,32 @@ public partial class AiSkirmishDebug : Node3D
         /// <summary>Unit id → (cell, layer, harvest state, containers) and the tick it last changed; idle since.</summary>
         private readonly Dictionary<int, ((int X, int Y) Cell, int Layer, HarvestState Harvest, int Containers, int Since)> _last = [];
         private readonly Dictionary<int, int> _idleSince = [];
+        /// <summary>Unit id → the tick it got an order that should move it (move, build, harvest, attack-move).</summary>
+        private readonly Dictionary<int, int> _movingSince = [];
         private readonly Dictionary<int, Counts> _window = ais.ToDictionary(a => a.Player, _ => new Counts());
         private readonly Dictionary<int, Counts> _total = ais.ToDictionary(a => a.Player, _ => new Counts());
         private readonly Dictionary<int, string> _stuckWhat = [];
+
+        /// <summary>What stands on the eight cells around a unit (to see what holds a stuck one): type, order, harvest state, moving.</summary>
+        private string NeighboursOf(Unit u)
+        {
+            var parts = new List<string>();
+            var (cx, cy) = u.Position.Cell;
+            for (var dy = -1; dy <= 1; dy++)
+            {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if ((dx, dy) == (0, 0))
+                        continue;
+                    if (world.UnitAt(u.Layer, cx + dx, cy + dy) is var id and not 0 && world.Find(id) is { } o)
+                        parts.Add($"({dx},{dy}) {o.TypeId.Split('#')[0].Trim()}/P{o.Owner}/{o.Order}{(o.Harvest != HarvestState.Idle ? "/" + o.Harvest : "")}{(o.StepActive ? "/step" : "")}{(o.IsMoving ? "/path" : "")}");
+                    else if (!world.Nav.IsPassable(cx + dx, cy + dy, u.Stats.Movement))
+                        parts.Add($"({dx},{dy}) blocked");
+                }
+            }
+
+            return string.Join("; ", parts);
+        }
 
         public void Sample()
         {
@@ -677,15 +700,22 @@ public partial class AiSkirmishDebug : Node3D
                 var state = (u.Position.Cell, u.Layer, u.Harvest, u.Containers);
                 if (!_last.TryGetValue(u.Id, out var last) || (last.Cell, last.Layer, last.Harvest, last.Containers) != state)
                     _last[u.Id] = (u.Position.Cell, u.Layer, u.Harvest, u.Containers, world.Tick);
-                var still = (world.Tick - _last[u.Id].Since) / SimWorld.TicksPerSecond;
                 if (u.Order == UnitOrder.Idle)
                     _idleSince.TryAdd(u.Id, world.Tick);
                 else
                     _idleSince.Remove(u.Id);
                 var idleFor = _idleSince.TryGetValue(u.Id, out var since) ? (world.Tick - since) / SimWorld.TicksPerSecond : 0;
                 // Stuck: an order that should move the unit (move, build, harvest trip, attack-move) with no change for a minute.
-                var moving = u.Order is UnitOrder.Move or UnitOrder.Build or UnitOrder.Harvest || (u.Order == UnitOrder.Attack && u.AttackMoving);
+                // The minute counts from the order: a unit that stood idle for minutes is not stuck the second it is sent off.
+                // An attack-move counts only while the unit has a way to go: without one it stands and fights what it met, and
+                // the count starts again with the order after the fight.
+                var moving = u.Order is UnitOrder.Move or UnitOrder.Build or UnitOrder.Harvest || (u.Order == UnitOrder.Attack && u.AttackMoving && u.IsMoving);
                 var waiting = u.Harvest is HarvestState.Loading or HarvestState.Unloading || (u.Order == UnitOrder.Build && !u.IsMoving);
+                if (moving)
+                    _movingSince.TryAdd(u.Id, world.Tick);
+                else
+                    _movingSince.Remove(u.Id);
+                var still = (world.Tick - System.Math.Max(_last[u.Id].Since, _movingSince.GetValueOrDefault(u.Id, world.Tick))) / SimWorld.TicksPerSecond;
                 if (moving && !waiting && still >= StuckSeconds)
                 {
                     Add(u.Owner, c =>
@@ -696,7 +726,7 @@ public partial class AiSkirmishDebug : Node3D
                     });
                     var path = u.CurrentPath;
                     _stuckWhat[u.Id] = $"#{u.Id} {u.TypeId.Split('#')[0].Trim()} {u.Order}{(u.Harvest != HarvestState.Idle ? "/" + u.Harvest : "")} at {u.Position.Cell} L{u.Layer} " +
-                                       $"for {still}s, path {path.Count}{(path.Count > 0 ? $" to {path[^1]}" : "")}";
+                                       $"for {still}s, path {path.Count}{(path.Count > 0 ? $" to {path[^1]}" : "")}, block: {world.DescribeBlock(u)}, around: {NeighboursOf(u)}";
                 }
 
                 if (u.Stats.CanBuild)
@@ -735,6 +765,7 @@ public partial class AiSkirmishDebug : Node3D
             {
                 _last.Remove(id);
                 _idleSince.Remove(id);
+                _movingSince.Remove(id);
             }
         }
 

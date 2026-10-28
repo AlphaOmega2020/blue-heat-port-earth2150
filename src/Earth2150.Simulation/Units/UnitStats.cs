@@ -162,6 +162,11 @@ public sealed class StructureStats
 {
     public StructureRole Role { get; init; }
     /// <summary>
+    /// The cells it takes for each quarter turn (the original's 4×4 mask of the mesh); null: the anchor cell alone. The
+    /// simulation computes where a building stands from this (<see cref="SimWorld.FootprintOf"/>).
+    /// </summary>
+    public FootprintShape? Footprint { get; init; }
+    /// <summary>
     /// Shipyard (WaterBase): stands on the shore line, partly over water, and its ships leave onto the water
     /// (placement rule: <see cref="SimWorld.SiteProblem"/>).
     /// </summary>
@@ -311,6 +316,11 @@ public sealed class UnitStats
     /// <see cref="Unit.Speed"/>). 0 = unknown: experience leaves the speed alone.
     /// </summary>
     public int MoveDelay { get; init; }
+    /// <summary>
+    /// The rules' movement delays by terrain, ticks per cell (0 = cannot enter): soil, road, sand, bank, water, deep water. A
+    /// step takes the delay of the cell class it starts on (<see cref="Navigation.NavGrid.DelayFieldOf"/>); null: <see cref="MoveDelay"/> everywhere.
+    /// </summary>
+    public IReadOnlyList<int>? MoveDelays { get; init; }
     /// <summary>
     /// Sight radius in cells when experience raises the weapons' sight by a level (EXPERIENCE_PARAM [4]); 0 = as
     /// <see cref="SightRadius"/>.

@@ -97,14 +97,18 @@ public sealed partial class SimWorld
     private void PlaceBuilding(BuildCommand build)
     {
         var stats = Resolve(build.Blueprint);
-        if (stats.Structure == null || build.Footprint.Count == 0)
+        if (stats.Structure == null)
         {
             Reject(build.Player, "not a building");
             return;
         }
 
+        // Buildings stand in quarter turns; the cells follow from the shape, not from the sender.
+        var heading = FootprintShape.Quarter(build.Heading);
+        var footprint = FootprintOf(stats, (build.X, build.Y), heading);
+
         // Free, passable ground (shipyards: on the shore line, see SimWorld.Naval).
-        if (SiteProblem(stats, build.Footprint, build.Heading, (build.X, build.Y)) is { } problem)
+        if (SiteProblem(stats, footprint, heading, (build.X, build.Y)) is { } problem)
         {
             Reject(build.Player, problem);
             return;
@@ -131,7 +135,7 @@ public sealed partial class SimWorld
         }
 
         player.Money -= stats.Cost;
-        var site = StartSite(build.Blueprint, build.Player, (build.X, build.Y), build.Heading, stats, build.Footprint);
+        var site = StartSite(build.Blueprint, build.Player, (build.X, build.Y), heading, stats, footprint);
 
         var builders = OwnedUnits(build.Player, build.BuilderIds).Where(u => u.Stats.CanBuild).ToList();
         site.SelfBuild = builders.Count == 0;
@@ -164,7 +168,7 @@ public sealed partial class SimWorld
                 occupied.Contains(unit.Position.Cell))
             {
                 var (x, y) = FreeCellNear(unit.Position.Cell, unit.Stats.Movement) ?? ApproachCell(unit.Position, site, unit.Stats.Movement);
-                unit.Position = FixVec2.CellCenter(x, y);
+                PlaceUnit(unit, (x, y));
                 if (unit.Path.Count > 0 && unit.LiftTicks == 0)
                     ReplanToPathEnd(unit);
                 else
@@ -209,9 +213,12 @@ public sealed partial class SimWorld
                         unit.Heading = BinaryAngle.TurnTowards(unit.Heading, facing, unit.TurnRate / TicksPerSecond);
                     }
                 }
-                else if (unit.Path.Count == 0)
+                else if (unit.Path.Count == 0 && --unit.RepathCountdown <= 0)
                 {
+                    // A way given up (units in it that do not move) or ended short (the site out of reach) is planned again a second
+                    // later at the soonest: a builder ringed by units that stay searched for its way every tick.
                     PlanPath(unit, ApproachCell(unit.Position, site));
+                    unit.RepathCountdown = RepathInterval;
                 }
             }
             else if (unit is { UnderConstruction: true, SelfBuild: true })
@@ -295,7 +302,12 @@ public sealed partial class SimWorld
                 exit = SpawnCell(factory, movement);
             }
 
+            // The finished unit waits inside until the door cell is free; a unit standing there is asked to step aside (aircraft take off).
+            if (movement != Navigation.MovementClass.Air && !CellIsFree(factory.Layer, exit.X, exit.Y))
+                continue;
             var unit = SpawnUnit(blueprint, factory.Owner, FixVec2.CellCenter(exit.X, exit.Y), factory.Heading, stats, factory.Layer);
+            if (HoldsCells(unit))
+                ClaimCell(unit, factory.Layer & 1, exit.X, exit.Y); // aircraft take a band, not the cell (SimWorld.Air)
             FitShield(unit, factory.ProductionShield);
             factory.ProductionShield = null;
             // The unit keeps the item's share of the military unit limit until it is destroyed.

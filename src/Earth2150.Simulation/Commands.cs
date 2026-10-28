@@ -47,11 +47,12 @@ public sealed record AttackMoveCommand(int Player, IReadOnlyList<int> UnitIds, i
 public sealed record SetRallyPointCommand(int Player, int FactoryId, int X, int Y) : Command(Player);
 
 /// <summary>
-/// Places a building. <paramref name="Footprint"/> are the absolute cells it will occupy (computed by the client from the
-/// model, part of the command so every peer agrees). Builders work on it; with no builders it assembles itself.
+/// Places a building at the anchor cell (<paramref name="X"/>, <paramref name="Y"/>). The cells it takes follow from its
+/// shape, anchor and heading (<see cref="SimWorld.FootprintOf"/>, rounded to a quarter turn like the original's), so
+/// every peer agrees on them without the command carrying them. Builders work on it; with no builders it assembles itself.
 /// </summary>
 public sealed record BuildCommand(int Player, IReadOnlyList<int> BuilderIds, string Blueprint, int X, int Y, int Heading,
-    IReadOnlyList<(int X, int Y)> Footprint, OrderQueue Queue = OrderQueue.Now) : Command(Player);
+    OrderQueue Queue = OrderQueue.Now) : Command(Player);
 
 /// <summary>Sells one of the player's buildings: it is removed and half its price (scaled by health) refunded.</summary>
 public sealed record SellCommand(int Player, int StructureId) : Command(Player);
@@ -216,11 +217,10 @@ public sealed record SetPlatoonWallsCommand(int Player, int PlatoonId, bool On) 
 /// <summary>
 /// Adds an add-on to a finished master building (original AddSolarBattery "Solarzelle", AddGenerator "Atomreaktor",
 /// AddSilos, AddPlasmaCannon): the master's add-on type (UnitStats.Structure.AddOn) placed at the anchor cell with
-/// <paramref name="Footprint"/> (absolute cells, computed by the client like <see cref="BuildCommand"/>). It must touch the
-/// master or one of its add-ons, and the master must have room (MaxAddOns). Paid when placed; the add-on assembles itself.
-/// See SimWorld.AddOns.
+/// the cells its shape, anchor and heading give (like <see cref="BuildCommand"/>). It must touch the master or one of its
+/// add-ons, and the master must have room (MaxAddOns). Paid when placed; the add-on assembles itself. See SimWorld.AddOns.
 /// </summary>
-public sealed record AddOnCommand(int Player, int MasterId, int X, int Y, int Heading, IReadOnlyList<(int X, int Y)> Footprint) : Command(Player);
+public sealed record AddOnCommand(int Player, int MasterId, int X, int Y, int Heading) : Command(Player);
 
 /// <summary>
 /// Starts (<paramref name="On"/>) or stops the self-destruction countdown of a building (original Autodestruction:

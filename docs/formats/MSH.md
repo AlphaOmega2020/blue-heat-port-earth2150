@@ -26,7 +26,7 @@ on `CommonMeshBaseHeader`.
 | `0x178` | `u16[16]` | `BoxTopElevations` | Top of each physical slot above the ground, in 8.8 fixed point (256 = one cell). | [H] |
 | `0x198` | `u8[16]` | `BoxCornerPassageFlags` | Per slot: which diagonal moves past its corners stay open. | [M] |
 | `0x1A8` | `u32[4]` | `RotatedOccupancyDescriptors` | **The footprint**: one descriptor per quarter-turn heading bucket. | [V] |
-| `0x1B8` | `u64[4]` | `RotatedCornerPassageMaps` | The corner flags turned with the descriptors. | [M] |
+| `0x1B8` | `u64[4]` | `RotatedCornerPassageMaps` | One map per heading bucket: 16 nibbles, MSB first, one per slot (row-major like the descriptor); in a nibble the bits, MSB first, are the slot's north-west, north-east, south-east and south-west corner, and **a set bit keeps the diagonal step past that corner of the building open** (read from `Footprint_Stamp`, `Earth2150.exe` 0x547570: it closes the diagonal between the two cells beside each corner unless one of them is a building or the bit is set). Plain buildings have all zero for their cells; towers, posts and the LC buildings keep some open (25 of the 88 building meshes). | [V] |
 
 According to EarthTool's analysis, the game's placement, occupancy and pathing code reads only the serialized
 descriptors and maps, never the raw mask [H]. On every shipped building the raw mask matches the native descriptor
@@ -129,8 +129,9 @@ different mods stay in lockstep. Only a mesh without a footprint falls back to t
 that a mod adds, or one with an empty footprint. Two simplifications are the remake's own:
 
 - Tunnel entrances get no footprint. They are lift pads that units drive onto (`StructureRole.TunnelEntrance`).
-- Corner-passage flags and top elevations are not used [M]. The remake's pathfinder never cuts a corner between two
-  blocked cells, and units do not stand on roofs.
+- Top elevations are not used (units do not stand on roofs). The corner maps (`0x1B8`) are used: a diagonal step past the corner of a
+  building stays open where the mesh says so (`NavGrid.OpenCornerDiagonal`, `MeshFootprint.Corners`); the per-slot flags at `0x198`
+  are not [M]. Terrain that blocks keeps its corners shut (the port's own rule; the original opens them).
 
 Level audit (`--smoke-levels`, `SMOKE ACCESS SUMMARY`) on the 109 levels, before and after the switch from model boxes
 to the descriptors (2026-10-16):

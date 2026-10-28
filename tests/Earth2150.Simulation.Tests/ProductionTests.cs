@@ -12,18 +12,25 @@ public class ProductionTests
     private static readonly UnitStats Factory = new()
     {
         MaxHp = 2000, Cost = 1000, BuildTicks = 200, Speed = Fix.Zero,
-        Structure = new StructureStats { Role = StructureRole.Factory },
+        Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(3, 3) },
+    };
+
+    private static readonly UnitStats Small = new()
+    {
+        MaxHp = 2000, Cost = 1000, BuildTicks = 200, Speed = Fix.Zero,
+        Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(2, 2) },
     };
 
     private static readonly UnitStats Builder = new() { MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3) };
 
-    private static SimWorld World()
+    private static SimWorld World(NavGrid? nav = null)
     {
-        var world = new SimWorld(new NavGrid(48, 48), seed: 5)
+        var world = new SimWorld(nav ?? new NavGrid(48, 48), seed: 5)
         {
             StatsResolver = blueprint => blueprint switch
             {
                 "FACTORY" => Factory,
+                "SMALL" => Small,
                 "BUILDER" => Builder,
                 _ => Tank,
             },
@@ -83,7 +90,7 @@ public class ProductionTests
     {
         var world = World();
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
-        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0, Square(15, 15)));
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0));
         Run(world, 1);
         var site = world.Units.Single(u => u.TypeId == "FACTORY");
         Assert.True(site.UnderConstruction);
@@ -120,13 +127,24 @@ public class ProductionTests
     }
 
     [Fact]
-    public void Units_on_a_new_site_step_aside()
+    public void A_unit_on_a_new_site_stops_it_as_in_the_original()
     {
+        // The original's builders give up a site with a unit on one of its cells (Earth2150.exe 0x428630): refused, nothing paid.
         var world = World();
         var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 16), stats: Tank);
-        world.Issue(new BuildCommand(1, [], "FACTORY", 15, 15, 0, Square(15, 15)));
+        var money = world.Player(1).Money;
+        world.Issue(new BuildCommand(1, [], "FACTORY", 15, 15, 0));
         world.Step();
-        Assert.DoesNotContain(tank.Position.Cell, Square(15, 15));
+        Assert.Contains(world.Events, e => e is CommandRejected { Reason: "site blocked" });
+        Assert.DoesNotContain(world.Units, u => u.TypeId == "FACTORY");
+        Assert.Equal(money, world.Player(1).Money);
+
+        // Once it has driven off, the site is accepted.
+        world.Issue(new MoveCommand(1, [tank.Id], 30, 30));
+        Run(world, 120);
+        world.Issue(new BuildCommand(1, [], "FACTORY", 15, 15, 0));
+        world.Step();
+        Assert.Contains(world.Units, u => u.TypeId == "FACTORY");
     }
 
     [Fact]
@@ -136,10 +154,64 @@ public class ProductionTests
         world.SetMoney(1, 5000);
         var a = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 20), stats: Builder);
         var b = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 22), stats: Builder);
-        world.Issue(new BuildCommand(1, [a.Id], "FACTORY", 20, 18, 0, Square(20, 18, 2)));
-        world.Issue(new BuildCommand(1, [b.Id], "FACTORY", 20, 21, 0, Square(20, 21, 2)));
+        world.Issue(new BuildCommand(1, [a.Id], "SMALL", 20, 18, 0));
+        world.Issue(new BuildCommand(1, [b.Id], "SMALL", 20, 21, 0));
         Run(world, 600);
-        Assert.All(world.Units.Where(u => u.TypeId == "FACTORY"), site => Assert.False(site.UnderConstruction));
+        var sites = world.Units.Where(u => u.TypeId == "SMALL").ToList();
+        Assert.Equal(2, sites.Count);
+        Assert.All(sites, site => Assert.False(site.UnderConstruction));
+    }
+
+    [Fact]
+    public void A_builder_ringed_by_units_that_cannot_move_does_not_search_its_way_every_tick()
+    {
+        // A 3×3 site ringed two cells deep by units that cannot be pushed: the builder cannot get near it. It stops short of the ring
+        // and plans its way again a second later at the soonest; it searched for its way almost every tick (949 searches in 1 200
+        // ticks).
+        var world = World();
+        world.Profiler = new Diagnostics.SimProfiler();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 21), stats: Builder);
+        var post = new UnitStats { MaxHp = 100, Speed = Fix.Zero };
+        for (var y = 18; y <= 24; y++)
+        {
+            for (var x = 18; x <= 24; x++)
+            {
+                if (x < 20 || x > 22 || y < 20 || y > 22)
+                    world.SpawnUnit("POST", 1, FixVec2.CellCenter(x, y), stats: post);
+            }
+        }
+
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 20, 20, 0));
+        Run(world, 1200);
+        var site = world.Units.Single(u => u.TypeId == "FACTORY");
+        Assert.True(site.UnderConstruction);
+        Assert.Equal(UnitOrder.Build, builder.Order);
+        Assert.InRange(world.Profiler.PathSearches, 1, 70); // about one a second (57), not one a tick (949)
+    }
+
+    [Fact]
+    public void A_builder_that_cannot_reach_its_site_plans_its_way_again_a_second_later_at_the_soonest()
+    {
+        // The builder stands in a pocket closed off by cliffs: every way to the site ends at the pocket's cell nearest it, short of
+        // the site. It planned that way again every tick.
+        var nav = new NavGrid(48, 48);
+        for (var y = 3; y <= 9; y++)
+        {
+            for (var x = 3; x <= 9; x++)
+            {
+                if (x is 3 or 9 || y is 3 or 9)
+                    nav.SetTerrainCost(x, y, NavGrid.Blocked);
+            }
+        }
+
+        var world = World(nav);
+        world.Profiler = new Diagnostics.SimProfiler();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(6, 6), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 20, 20, 0));
+        Run(world, 600);
+        Assert.Equal(UnitOrder.Build, builder.Order);
+        Assert.True(world.Units.Single(u => u.TypeId == "FACTORY").UnderConstruction);
+        Assert.InRange(world.Profiler.PathSearches, 1, 40); // one a second (30 in 600 ticks), not one a tick
     }
 
     [Fact]
@@ -147,7 +219,7 @@ public class ProductionTests
     {
         var world = World();
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
-        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0, Square(15, 15)));
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0));
         Run(world, 60);
         world.Issue(new MoveCommand(1, [builder.Id], 2, 2)); // abandon
         Run(world, 120);
@@ -165,11 +237,11 @@ public class ProductionTests
         var world = World();
         world.SpawnStructure("FACTORY", 1, (10, 10), 0, Factory, Square(10, 10));
         var log = new List<SimEvent>();
-        world.Issue(new BuildCommand(1, [], "FACTORY", 11, 11, 0, Square(11, 11)));
+        world.Issue(new BuildCommand(1, [], "FACTORY", 11, 11, 0));
         world.Step();
         log.AddRange(world.Events);
         world.SetMoney(1, 10);
-        world.Issue(new BuildCommand(1, [], "FACTORY", 30, 30, 0, Square(30, 30)));
+        world.Issue(new BuildCommand(1, [], "FACTORY", 30, 30, 0));
         world.Step();
         log.AddRange(world.Events);
 
@@ -181,7 +253,7 @@ public class ProductionTests
     public void Unfinished_factories_do_not_produce()
     {
         var world = World();
-        world.Issue(new BuildCommand(1, [], "FACTORY", 20, 20, 0, Square(20, 20))); // self-building site
+        world.Issue(new BuildCommand(1, [], "FACTORY", 20, 20, 0)); // self-building site
         world.Step();
         var site = world.Units.Single(u => u.TypeId == "FACTORY");
         world.Issue(new ProduceCommand(1, site.Id, "TANK"));

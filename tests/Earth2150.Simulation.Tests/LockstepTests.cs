@@ -155,7 +155,7 @@ public class LockstepTests
             new LobbyMessage("_Skirmish8;money=20000;p0=human/ED/0/1", new Dictionary<int, int> { [0] = 1, [1] = 77 }, new Dictionary<int, string> { [1] = "Host", [77] = "Gast" }),
             new PickSlotMessage(2, "UCS", 3, 1),
             new StartMessage("_Skirmish8;money=20000", 2150, 2, 1, new Dictionary<int, int> { [0] = 1 }),
-            new BatchMessage(new TurnBatch(1, 12, [Move(1, 3), new ProduceCommand(1, 44, "UCSU1 # UCSWSR1"), new BuildCommand(1, [2, 3], "EDBPP", 4, 5, 64, [(4, 5), (5, 5)])])),
+            new BatchMessage(new TurnBatch(1, 12, [Move(1, 3), new ProduceCommand(1, 44, "UCSU1 # UCSWSR1"), new BuildCommand(1, [2, 3], "EDBPP", 4, 5, 64)])),
             new HashMessage(1, 400, 0xfedcba9876543210),
             new ChatMessage(0, "Host", "gl hf \"ü\""),
             new LeftMessage(3, 120),

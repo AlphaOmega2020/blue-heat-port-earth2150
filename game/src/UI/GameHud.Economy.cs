@@ -86,7 +86,7 @@ public partial class GameHud
             return false;
         }
 
-        Selection.IssueOrder(new AddOnCommand(Player, master.Id, _ghost.Anchor.X, _ghost.Anchor.Y, LevelLoader.SimHeading(_ghost.MisHeading), _ghost.Footprint.ToList()));
+        Selection.IssueOrder(new AddOnCommand(Player, master.Id, _ghost.Anchor.X, _ghost.Anchor.Y, LevelLoader.SimHeading(_ghost.MisHeading)));
         MoveMarker.Spawn(View, new Vector3(_ghost.Anchor.X + 0.5f, View.HeightSampler(_ghost.Anchor.X + 0.5f, _ghost.Anchor.Y + 0.5f), _ghost.Anchor.Y + 0.5f), HudStyle.Accent);
         PlayClick();
         return true;

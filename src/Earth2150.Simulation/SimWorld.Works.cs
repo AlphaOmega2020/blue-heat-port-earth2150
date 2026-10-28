@@ -620,7 +620,7 @@ public sealed partial class SimWorld
                 continue;
             if (NearestOpenCell(unit, blocked) is { } free)
             {
-                unit.Position = FixVec2.CellCenter(free.X, free.Y);
+                PlaceUnit(unit, (free.X, free.Y));
                 unit.Path.Clear();
             }
         }

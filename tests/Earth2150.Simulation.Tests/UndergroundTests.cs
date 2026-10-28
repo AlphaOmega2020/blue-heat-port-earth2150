@@ -67,6 +67,64 @@ public class UndergroundTests
     }
 
     [Fact]
+    public void A_lift_starts_only_when_the_cell_at_the_other_end_is_free()
+    {
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(4, 20), stats: Tank());
+        // Something that cannot move stands on the underground end of the lift.
+        var post = world.SpawnUnit("POST", 1, FixVec2.CellCenter(6, 20), stats: new UnitStats { MaxHp = 100, Speed = Fix.Zero }, layer: SimWorld.UndergroundLayer);
+        world.Issue(new MoveCommand(1, [tank.Id], 9, 20, SimWorld.UndergroundLayer));
+        Run(world, 5 * SimWorld.TicksPerSecond);
+        Assert.Equal(SimWorld.SurfaceLayer, tank.Layer);
+        Assert.Equal(0, tank.LiftTicks);
+
+        world.ScriptKillUnit(post.Id);
+        world.Issue(new MoveCommand(1, [tank.Id], 9, 20, SimWorld.UndergroundLayer));
+        Run(world, 15 * SimWorld.TicksPerSecond);
+        Assert.Equal(SimWorld.UndergroundLayer, tank.Layer);
+        Assert.Equal((9, 20), tank.Position.Cell);
+    }
+
+    [Fact]
+    public void A_unit_waiting_at_a_lift_gives_its_order_up_after_the_usual_wait()
+    {
+        // The wait for the other end counts once a tick, like any wait for a cell (SimWorld.Cells.WaitForCell, 100 ticks).
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(4, 20), stats: Tank());
+        world.SpawnUnit("POST", 1, FixVec2.CellCenter(6, 20), stats: new UnitStats { MaxHp = 100, Speed = Fix.Zero }, layer: SimWorld.UndergroundLayer);
+        world.Issue(new MoveCommand(1, [tank.Id], 9, 20, SimWorld.UndergroundLayer));
+        world.Step();
+        long? arrived = null;
+        for (var i = 0; i < 20 * SimWorld.TicksPerSecond && tank.IsMoving; i++)
+        {
+            world.Step();
+            if (arrived == null && !tank.StepActive && tank.Position.Cell == (6, 20))
+                arrived = world.Tick;
+        }
+
+        Assert.NotNull(arrived);
+        Assert.False(tank.IsMoving);
+        Assert.Equal(SimWorld.SurfaceLayer, tank.Layer);
+        Assert.InRange(world.Tick - arrived.Value, 99, 101);
+    }
+
+    [Fact]
+    public void A_unit_holds_the_other_end_of_the_lift_from_the_tick_it_drives_on()
+    {
+        // Held only from the next tick on, the underground end was open for that tick to a unit down there stepping onto it.
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(4, 20), stats: Tank());
+        world.Issue(new MoveCommand(1, [tank.Id], 9, 20, SimWorld.UndergroundLayer));
+        for (var i = 0; i < 10 * SimWorld.TicksPerSecond && tank.LiftTicks == 0; i++)
+            world.Step();
+
+        Assert.True(tank.LiftTicks > 0);
+        Assert.Equal(SimWorld.SurfaceLayer, tank.Layer);
+        Assert.Equal(tank.Id, world.UnitAt(SimWorld.UndergroundLayer, 6, 20));
+        Assert.Equal(tank.Id, world.UnitAt(SimWorld.SurfaceLayer, 6, 20));
+    }
+
+    [Fact]
     public void Layered_path_crosses_through_entrances()
     {
         var (surface, underground) = Grids();

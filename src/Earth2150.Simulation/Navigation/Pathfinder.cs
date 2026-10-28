@@ -50,6 +50,22 @@ public sealed class Pathfinder
     /// <summary>Max nodes expanded per search (keeps worst cases bounded).</summary>
     public int SearchLimit { get; set; } = 40_000;
 
+    /// <summary>
+    /// A cell (index y × width + x) the searches treat as closed though the grid has it open, or -1: a unit that cannot be pushed,
+    /// to plan a way round it without changing the grid and so without dropping the cached costs and regions.
+    /// </summary>
+    public int ClosedCell { get; set; } = -1;
+
+    /// <summary>
+    /// What holds each cell for the search (null: nothing), as the original's route search sees units (Earth2150.exe 0x566D40): 0 nobody,
+    /// 1 a moving unit, 2 a standing one, 3 one that cannot be pushed. Entering such a cell costs <see cref="UnitPrices"/> on top of the
+    /// terrain. Units change every tick, so they are not part of the cached costs.
+    /// </summary>
+    public byte[]? UnitKinds { get; set; }
+
+    /// <summary>What entering a cell held by a moving, a standing and an immovable unit adds (in the search's cost units, 10 a straight step).</summary>
+    public (int Moving, int Standing, int Locked) UnitPrices { get; set; }
+
     /// <summary>Nodes expanded by all searches so far (profiling).</summary>
     public long TotalExpanded { get; private set; }
 
@@ -129,12 +145,39 @@ public sealed class Pathfinder
                     regions[i - width] = next;
                     _fill[tail++] = i - width;
                 }
+
+                if (_grid.HasOpenCorners)
+                    JoinOpenCornerDiagonals(cost, regions, next, i, x, y, ref tail);
             }
 
             sizes.Add(tail);
         }
 
         return regions;
+    }
+
+    /// <summary>A diagonal step past the open corner of a building joins the two cells into one region (the cells beside them are not both open).</summary>
+    private void JoinOpenCornerDiagonals(byte[] cost, int[] regions, int region, int i, int x, int y, ref int tail)
+    {
+        int width = _grid.Width, height = _grid.Height;
+        for (var d = 0; d < 4; d++)
+        {
+            int dx = (d & 1) == 0 ? 1 : -1, dy = d < 2 ? 1 : -1;
+            int nx = x + dx, ny = y + dy;
+            if ((uint)nx >= (uint)width || (uint)ny >= (uint)height)
+                continue;
+            var target = ny * width + nx;
+            if (regions[target] != 0 || cost[target] == NavGrid.Blocked)
+                continue;
+            bool horizontalBlocked = cost[i + dx] == NavGrid.Blocked, verticalBlocked = cost[i + dy * width] == NavGrid.Blocked;
+            if (!horizontalBlocked && !verticalBlocked)
+                continue; // both open: already joined through them
+            if (_grid.OpenCornerDiagonal(x, y, dx, dy, horizontalBlocked, verticalBlocked))
+            {
+                regions[target] = region;
+                _fill[tail++] = target;
+            }
+        }
     }
 
     /// <summary>
@@ -247,6 +290,9 @@ public sealed class Pathfinder
         var bestH = startH;
         var expanded = 0;
         var limit = SearchLimit;
+        var closed = ClosedCell;
+        var kinds = UnitKinds is { } k && k.Length == width * height ? k : null;
+        var (moving, standing, locked) = UnitPrices;
         var checkAt = System.Math.Max(ShortcutAfter, 1);
         var floorH = -1; // smallest heuristic reachable when the goal is unreachable (-1: unknown or reachable)
 
@@ -298,18 +344,28 @@ public sealed class Pathfinder
                 Relax(current + width, cx, cy + 1, g0 + StraightCost * costS / NavGrid.Normal);
             if (costN != NavGrid.Blocked)
                 Relax(current - width, cx, cy - 1, g0 + StraightCost * costN / NavGrid.Normal);
-            // Diagonals need both orthogonal cells passable (no corner cutting).
-            if (costE != NavGrid.Blocked && costS != NavGrid.Blocked && cost[current + width + 1] is var costSE && costSE != NavGrid.Blocked)
+            // Diagonals need both orthogonal cells passable (no corner cutting), except past the corner of a building whose mesh keeps it open.
+            var corners = _grid.HasOpenCorners;
+            if (east && south && cost[current + width + 1] is var costSE && costSE != NavGrid.Blocked &&
+                ((costE != NavGrid.Blocked && costS != NavGrid.Blocked) || (corners && _grid.OpenCornerDiagonal(cx, cy, 1, 1, costE == NavGrid.Blocked, costS == NavGrid.Blocked))))
                 Relax(current + width + 1, cx + 1, cy + 1, g0 + DiagonalCost * costSE / NavGrid.Normal);
-            if (costW != NavGrid.Blocked && costS != NavGrid.Blocked && cost[current + width - 1] is var costSW && costSW != NavGrid.Blocked)
+            if (west && south && cost[current + width - 1] is var costSW && costSW != NavGrid.Blocked &&
+                ((costW != NavGrid.Blocked && costS != NavGrid.Blocked) || (corners && _grid.OpenCornerDiagonal(cx, cy, -1, 1, costW == NavGrid.Blocked, costS == NavGrid.Blocked))))
                 Relax(current + width - 1, cx - 1, cy + 1, g0 + DiagonalCost * costSW / NavGrid.Normal);
-            if (costE != NavGrid.Blocked && costN != NavGrid.Blocked && cost[current - width + 1] is var costNE && costNE != NavGrid.Blocked)
+            if (east && north && cost[current - width + 1] is var costNE && costNE != NavGrid.Blocked &&
+                ((costE != NavGrid.Blocked && costN != NavGrid.Blocked) || (corners && _grid.OpenCornerDiagonal(cx, cy, 1, -1, costE == NavGrid.Blocked, costN == NavGrid.Blocked))))
                 Relax(current - width + 1, cx + 1, cy - 1, g0 + DiagonalCost * costNE / NavGrid.Normal);
-            if (costW != NavGrid.Blocked && costN != NavGrid.Blocked && cost[current - width - 1] is var costNW && costNW != NavGrid.Blocked)
+            if (west && north && cost[current - width - 1] is var costNW && costNW != NavGrid.Blocked &&
+                ((costW != NavGrid.Blocked && costN != NavGrid.Blocked) || (corners && _grid.OpenCornerDiagonal(cx, cy, -1, -1, costW == NavGrid.Blocked, costN == NavGrid.Blocked))))
                 Relax(current - width - 1, cx - 1, cy - 1, g0 + DiagonalCost * costNW / NavGrid.Normal);
 
             void Relax(int next, int nx, int ny, int g)
             {
+                if (next == closed)
+                    return;
+                // The goal is not priced: every way pays for it alike, and a price there only widens the search.
+                if (kinds != null && kinds[next] != 0 && next != goalIndex)
+                    g += kinds[next] == 1 ? moving : kinds[next] == 2 ? standing : locked;
                 ref var n = ref nodes[next];
                 if (n.Stamp == stamp)
                 {

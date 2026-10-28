@@ -686,7 +686,7 @@ public sealed class CampaignWorldLink
 
     /// <summary>
     /// The base world as it is now, to continue in the next mission (<see cref="CampaignState.BaseWorld"/>): exactly, with
-    /// everything in progress (WorldSnapshot version 3), so it simply goes on, and the time of day (<see cref="DayHour"/>).
+    /// everything in progress (WorldSnapshot.ExactVersion), so it simply goes on, and the time of day (<see cref="DayHour"/>).
     /// Transporters in the air land at the base then (units flying to the mission turn back: the mission is over); credits
     /// on their way arrive in the space port store, and so do a won mission's collected credits when its area is secured
     /// (<see cref="MissionLeftovers"/>); credits on board the transporter at the mission's landing zone come back on board.

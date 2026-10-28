@@ -173,7 +173,7 @@ public sealed partial class AiPlayer
             return BuildResult.Skipped;
         }
 
-        Order(new BuildCommand(Player, [builder.Id], yard.Blueprint, site.X, site.Y, Catalog.SimHeading(site.Heading), site.Cells));
+        Order(new BuildCommand(Player, [builder.Id], yard.Blueprint, site.X, site.Y, Catalog.SimHeading(site.Heading)));
         _pending.Add(new PendingSite(yard.Blueprint, (site.X, site.Y), AiBuildingKind.Shipyard, World.Tick, site.Cells));
         foreach (var c in site.Cells)
             _reserved.Add(c);

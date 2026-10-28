@@ -58,7 +58,7 @@ public static class LevelLoader
         var land = LndFile.Load(fs, id);
         var mission = MisFile.Load(fs, id);
         var terrain = LevelTerrain.Build(land, Formats.Lnd.TileSet.Load(fs, land.TileSet));
-        var nav = BuildNavGrid(terrain);
+        var nav = BuildNavGrid(terrain, land);
         // The setup's game type (Mission.GameType): its RemoveUnits and RemoveResources answers drop the level's player
         // units and buildings and its ore while loading, as the original's loader does (Earth2150.exe 0x640706, 0x46A3A0).
         var removals = skirmish?.GameType is { } gameTypeName && Earth2150.Mission.GameTypeCatalog.Find(fs, gameTypeName) is { } gameType
@@ -180,8 +180,14 @@ public static class LevelLoader
 
             if (entity?.Category == ParCategory.Building || obj.IsBuilding)
             {
-                foreach (var (x, y) in FootprintCells(obj.Type, obj.X, obj.Y, obj.Heading))
-                    nav.Occupy(x, y, true);
+                var cells = FootprintCells(obj.Type, obj.X, obj.Y, obj.Heading);
+                var corners = ShapeOf(obj.Type).Corners((obj.Heading & 0xFF) >> 6);
+                for (var i = 0; i < cells.Count; i++)
+                {
+                    nav.Occupy(cells[i].X, cells[i].Y, true);
+                    if (corners != null && corners[i] != 0)
+                        nav.SetOpenCorners(cells[i].X, cells[i].Y, corners[i]);
+                }
             }
             else if (IsLevelWall(entity))
             {
@@ -340,7 +346,13 @@ public static class LevelLoader
     /// </summary>
     private const float MinShipDepth = 0.25f;
 
-    private static NavGrid BuildNavGrid(TerrainGrid terrain)
+    /// <summary>
+    /// The slopes (height difference across a cell, in cells) from which the original's bake turns a cell into class 7, the sand speeds
+    /// (94 of 256, Earth2150.exe 0x6ABD00; steeper than 179 it is closed, here the port's own <see cref="MaxSlope"/> decides).
+    /// </summary>
+    private const float SlopeClassLimit = 94f / 256f;
+
+    private static NavGrid BuildNavGrid(TerrainGrid terrain, LndFile land)
     {
         float Depth(int vx, int vy) => terrain.WaterAt(vx, vy) - terrain.HeightAt(vx, vy);
         var nav = new NavGrid(terrain.CellsX, terrain.CellsY);
@@ -360,33 +372,78 @@ public static class LevelLoader
                     nav.SetTerrainCost(x, y, NavGrid.Blocked);
                 else if (slope > MaxSlope * 0.6f)
                     nav.SetTerrainCost(x, y, 16); // steep: passable but slow and avoided
+                nav.SetClass(x, y, CellClass(land, terrain, x, y, slope));
             }
         }
 
         return nav;
     }
 
-    private static readonly Dictionary<(string, int), (int X, int Y)[]> FootprintCache = new();
-
     /// <summary>
-    /// Cells a building occupies when placed at cell (x, y) with the given MIS heading: the original's footprint, i.e. the
-    /// rotated 4×4 occupancy mask in its MSH header (docs/formats/MSH.md, "Footprint"), read from the original mesh even
-    /// when a mod replaces the model, so the simulation stays the same with and without mods. Meshes without one (models
-    /// a mod adds) fall back to the model's horizontal bounds (local transforms only, no scene tree needed; edges shrunk
-    /// slightly so models that barely touch a neighbouring cell don't block it).
+    /// The class of a cell as the original's bake gives it (0x6ABD00, 0x6ABBD0), for the movement delays: the most frequent vertex
+    /// material of its four corners (the terrain byte's bits 0 to 2) decides soil (0) or sand (1, materials 5 and 6); a slope of 94/256
+    /// or more turns soil into 7 (sand speeds); a cell with all four corners under water is 8, or 9 where deeper than a cell; one
+    /// with some is the bank, 6.
     /// </summary>
-    public static List<(int X, int Y)> FootprintCells(string blueprint, int x, int y, int misHeading)
+    private static byte CellClass(LndFile land, TerrainGrid terrain, int x, int y, float slope)
     {
-        var key = (blueprint.Split('#')[0].Trim(), misHeading & 0xFF);
-        if (!FootprintCache.TryGetValue(key, out var offsets))
+        var corners = new[] { terrain.IsWet(x, y), terrain.IsWet(x + 1, y), terrain.IsWet(x + 1, y + 1), terrain.IsWet(x, y + 1) };
+        var wet = corners.Count(c => c);
+        if (wet == 4)
         {
-            var mesh = GameAssets.Rules.Find(key.Item1)?.Mesh ?? key.Item1;
-            offsets = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Footprint is { IsEmpty: false } mask ? mask.Offsets(key.Item2) : BoundsOffsets(key.Item1, key.Item2);
-            FootprintCache[key] = offsets;
+            var depth = Math.Min(Math.Min(terrain.WaterAt(x, y) - terrain.HeightAt(x, y), terrain.WaterAt(x + 1, y) - terrain.HeightAt(x + 1, y)),
+                Math.Min(terrain.WaterAt(x, y + 1) - terrain.HeightAt(x, y + 1), terrain.WaterAt(x + 1, y + 1) - terrain.HeightAt(x + 1, y + 1)));
+            return depth < 1f ? NavGrid.ClassWater : NavGrid.ClassDeepWater;
         }
 
-        return offsets.Select(o => (x + o.X, y + o.Y)).ToList();
+        if (wet > 0)
+            return NavGrid.ClassBank;
+        var counts = new int[8];
+        foreach (var (vx, vy) in new[] { (x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1) })
+            counts[land.Terrain[land.VertexIndex(Math.Min(vx, land.Width - 1), Math.Min(vy, land.Height - 1))] & 7]++;
+        var material = 0;
+        for (var m = 1; m < 8; m++)
+        {
+            if (counts[m] > counts[material])
+                material = m;
+        }
+
+        if (material is 5 or 6)
+            return NavGrid.ClassSand;
+        return slope >= SlopeClassLimit ? NavGrid.ClassSlope : NavGrid.ClassSoil;
     }
+
+    private static readonly Dictionary<string, Simulation.Units.FootprintShape> ShapeCache = new();
+
+    /// <summary>
+    /// The cells a building takes for each of the four quarter turns: the original's footprint, i.e. the rotated 4×4
+    /// occupancy masks in its MSH header (docs/formats/MSH.md, "Footprint"), read from the original mesh even when a mod
+    /// replaces the model, so the simulation stays the same with and without mods. Meshes without one (models a mod adds)
+    /// fall back to the model's horizontal bounds (local transforms only, no scene tree needed; edges shrunk slightly so
+    /// models that barely touch a neighbouring cell don't block it). The rules' stats carry it
+    /// (<see cref="Simulation.Units.StructureStats.Footprint"/>) and the simulation computes the cells from it.
+    /// </summary>
+    public static Simulation.Units.FootprintShape ShapeOf(string blueprint)
+    {
+        var type = blueprint.Split('#')[0].Trim();
+        if (!ShapeCache.TryGetValue(type, out var shape))
+        {
+            var mesh = GameAssets.Rules.Find(type)?.Mesh ?? type;
+            var mask = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Footprint is { IsEmpty: false } m ? m : null;
+            var offsets = Enumerable.Range(0, 4).Select(q => (IReadOnlyList<(int X, int Y)>)(mask?.Offsets(q * 64) ?? BoundsOffsets(type, q * 64))).ToArray();
+            // The mesh's corner maps (corners past which a diagonal step stays open) come with its mask.
+            shape = mask != null
+                ? new Simulation.Units.FootprintShape(offsets, Enumerable.Range(0, 4).Select(q => (IReadOnlyList<byte>)mask.Corners(q * 64)).ToArray())
+                : new Simulation.Units.FootprintShape(offsets);
+            ShapeCache[type] = shape;
+        }
+
+        return shape;
+    }
+
+    /// <summary>Cells a building occupies when placed at cell (x, y) with the given MIS heading (see <see cref="ShapeOf"/>).</summary>
+    public static List<(int X, int Y)> FootprintCells(string blueprint, int x, int y, int misHeading) =>
+        ShapeOf(blueprint).Offsets((misHeading & 0xFF) >> 6).Select(o => (x + o.X, y + o.Y)).ToList();
 
     /// <summary>Fallback footprint: the cells under a model's horizontal bounds, relative to its anchor cell.</summary>
     private static (int X, int Y)[] BoundsOffsets(string type, int misHeading)

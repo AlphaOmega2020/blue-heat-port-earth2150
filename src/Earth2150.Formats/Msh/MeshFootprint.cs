@@ -21,17 +21,25 @@ public sealed class MeshFootprint
     /// <summary>The four serialized descriptors, indexed by heading bucket (heading &gt;&gt; 6).</summary>
     public IReadOnlyList<uint> Descriptors { get; }
 
+    /// <summary>
+    /// The four serialized corner-passage maps (header offset 0x1B8, one u64 per heading bucket): per slot, MSB first, a nibble of
+    /// four bits for its north-west, north-east, south-east and south-west corner; a set bit keeps the diagonal step past that corner
+    /// of the building open (Earth2150.exe 0x547570).
+    /// </summary>
+    public IReadOnlyList<ulong> CornerMaps { get; }
+
     /// <summary>Top elevation of each physical slot above the ground (8.8 fixed point, native orientation; 0 where absent).</summary>
     public IReadOnlyList<int> Heights { get; }
 
     /// <summary>True when no heading bucket occupies any cell (dynamic meshes, effects, many weapons).</summary>
     public bool IsEmpty => Descriptors.All(d => (d & 0xFFFF) == 0);
 
-    private MeshFootprint(uint presenceMask, uint[] descriptors, int[] heights)
+    private MeshFootprint(uint presenceMask, uint[] descriptors, int[] heights, ulong[] cornerMaps)
     {
         PresenceMask = presenceMask;
         Descriptors = descriptors;
         Heights = heights;
+        CornerMaps = cornerMaps;
     }
 
     /// <summary>Reads the footprint of a mesh's base header.</summary>
@@ -46,12 +54,16 @@ public sealed class MeshFootprint
         var heights = new int[16];
         for (var p = 0; p < 16; p++)
             heights[p] = BinaryPrimitives.ReadUInt16LittleEndian(elevations.AsSpan(p * 2, 2));
-        return new MeshFootprint(header.BoxPresenceMask, descriptors, heights);
+        var corners = new ulong[4];
+        var rawCorners = header.RotatedCornerPassageMaps.ToArray();
+        for (var q = 0; q < 4; q++)
+            corners[q] = BinaryPrimitives.ReadUInt64LittleEndian(rawCorners.AsSpan(q * 8, 8));
+        return new MeshFootprint(header.BoxPresenceMask, descriptors, heights, corners);
     }
 
     /// <summary>Builds a footprint from raw descriptors (tests, tools).</summary>
     public static MeshFootprint FromDescriptors(uint presenceMask, IReadOnlyList<uint> descriptors) =>
-        new(presenceMask, descriptors.ToArray(), new int[16]);
+        new(presenceMask, descriptors.ToArray(), new int[16], new ulong[4]);
 
     /// <summary>Heading bucket of a MIS heading (256 per turn clockwise from north): 0 north, 1 east (native), 2 south, 3 west.</summary>
     public static int Bucket(int misHeading) => (misHeading & 0xFF) >> 6;
@@ -69,6 +81,29 @@ public sealed class MeshFootprint
         }
 
         return cells.ToArray();
+    }
+
+    /// <summary>
+    /// For each cell of <see cref="Offsets"/> (same order) the corners of the building's cell past which a diagonal step stays open, one
+    /// bit each: 1 north-west, 2 north-east, 4 south-east, 8 south-west. Most buildings keep none open; towers, posts and the LC buildings
+    /// keep some.
+    /// </summary>
+    public byte[] Corners(int misHeading)
+    {
+        var bucket = Bucket(misHeading);
+        var d = Descriptors[bucket];
+        var map = CornerMaps[bucket];
+        var corners = new List<byte>();
+        for (var p = 0; p < 16; p++)
+        {
+            if ((d & (1u << (15 - p))) == 0)
+                continue;
+            var shift = 60 - 4 * p;
+            var nibble = (int)(map >> shift) & 0xF; // MSB first: north-west, north-east, south-east, south-west
+            corners.Add((byte)(((nibble >> 3) & 1) | (((nibble >> 2) & 1) << 1) | (((nibble >> 1) & 1) << 2) | ((nibble & 1) << 3)));
+        }
+
+        return corners.ToArray();
     }
 
     /// <summary>The native (east-facing) 4×4 grid as text rows, '#' occupied, '.' free (north row first).</summary>

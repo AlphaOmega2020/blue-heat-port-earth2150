@@ -1017,8 +1017,9 @@ public sealed partial class SimWorld
 
         if (!nav.IsPassable(goal.Item1, goal.Item2, MovementClassForGoal(unit)) && unit.Stats.Movement != Navigation.MovementClass.Air)
             goal = FormationCells(goal.Item1, goal.Item2, 1, escorted.Layer, MovementClassForGoal(unit))[0];
+        // The goal moves with the escorted unit: a way planned again keeps the wait for a taken cell (SimWorld.Repath).
         if (unit.Path.Count == 0 || unit.Path[^1] != goal)
-            PlanPath(unit, goal, escorted.Layer);
+            Repath(unit, goal, escorted.Layer);
     }
 
     /// <summary>

@@ -284,9 +284,11 @@ public class PathfindingLevelTests(ITestOutputHelper output)
             {
                 var t = cells[random.Next(cells.Count)];
                 (int X, int Y) target = (t % nav.Width, t / nav.Width);
-                // A fresh world on the level's grid: 20 units next to the target, ordered onto it.
+                // A fresh world on the level's grid: 20 units on the cells nearest the target (one to a cell), ordered onto it.
                 var world = new SimWorld(nav, 1);
-                var ids = Enumerable.Range(0, 20).Select(_ => world.SpawnUnit("U", 1, FixVec2.CellCenter(target.X, target.Y)).Id).ToList();
+                var spots = cells.Where(c => Math.Abs(c % nav.Width - target.X) <= 6 && Math.Abs(c / nav.Width - target.Y) <= 6)
+                    .OrderBy(c => Math.Max(Math.Abs(c % nav.Width - target.X), Math.Abs(c / nav.Width - target.Y))).ThenBy(c => c).Take(20).ToList();
+                var ids = spots.Select(c => world.SpawnUnit("U", 1, FixVec2.CellCenter(c % nav.Width, c / nav.Width)).Id).ToList();
                 world.Issue(new MoveCommand(1, ids, target.X, target.Y));
                 world.Step();
                 orders++;

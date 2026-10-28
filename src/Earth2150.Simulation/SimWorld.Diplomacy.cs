@@ -434,7 +434,7 @@ public sealed partial class SimWorld
         };
     }
 
-    /// <summary>Only an exact (version 3) snapshot of this world brings its diplomacy back; carried units do not.</summary>
+    /// <summary>Only an exact snapshot of this world (<see cref="WorldSnapshot.ExactVersion"/>) brings its diplomacy back; carried units do not.</summary>
     private void RestoreDiplomacy(WorldSnapshot snapshot, bool exact)
     {
         if (!exact || snapshot.Diplomacy is not { } diplomacy)

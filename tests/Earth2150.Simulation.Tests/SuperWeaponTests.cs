@@ -148,7 +148,7 @@ public class SuperWeaponTests
     private static (Unit Bbc, Unit Silo) LoadedSilo(SimWorld world)
     {
         var bbc = Spawn(world, "BBC", Bbc, 20, 20, 3);
-        world.Issue(new AddOnCommand(1, bbc.Id, 23, 20, 0, [(23, 20)]));
+        world.Issue(new AddOnCommand(1, bbc.Id, 23, 20, 0));
         Run(world, 60);
         var silo = world.Units.Single(u => u.TypeId == "SILO");
         Assert.Equal(bbc.Id, silo.AddOnOf);
@@ -245,8 +245,8 @@ public class SuperWeaponTests
     {
         var world = World();
         var control = Spawn(world, "PLASMA", PlasmaControl, 40, 40, 3);
-        world.Issue(new AddOnCommand(1, control.Id, 43, 40, 0, [(43, 40)]));
-        world.Issue(new AddOnCommand(1, control.Id, 43, 41, 0, [(43, 41)]));
+        world.Issue(new AddOnCommand(1, control.Id, 43, 40, 0));
+        world.Issue(new AddOnCommand(1, control.Id, 43, 41, 0));
         Run(world, 52); // built (50 ticks of self-assembly)
         var cannons = world.Units.Where(u => u.TypeId == "CANNON").OrderBy(u => u.Id).ToList();
         Assert.Equal(2, cannons.Count);
@@ -278,8 +278,8 @@ public class SuperWeaponTests
         // !354: GiveAllBuildingsTo hands player 6's charged plasma control to the player, who has three seconds to fire.
         var world = World();
         var control = Spawn(world, "PLASMA", PlasmaControl, 40, 40, 3, owner: 2);
-        world.Issue(new AddOnCommand(2, control.Id, 43, 40, 0, [(43, 40)]));
-        world.Issue(new AddOnCommand(2, control.Id, 43, 41, 0, [(43, 41)]));
+        world.Issue(new AddOnCommand(2, control.Id, 43, 40, 0));
+        world.Issue(new AddOnCommand(2, control.Id, 43, 41, 0));
         Run(world, 4060);
         Assert.Equal((2, 2), world.SuperReadiness(control));
 
@@ -309,7 +309,7 @@ public class SuperWeaponTests
     {
         var world = World();
         var control = Spawn(world, "PLASMA", PlasmaControl, 40, 40, 3);
-        world.Issue(new AddOnCommand(1, control.Id, 43, 40, 0, [(43, 40)]));
+        world.Issue(new AddOnCommand(1, control.Id, 43, 40, 0));
         Run(world, 4060);
         var armoured = world.SpawnUnit("T", 2, FixVec2.CellCenter(80, 80), stats: new UnitStats { MaxHp = 5000, Armor = 75, Speed = Fix.Zero });
         world.Issue(new SuperWeaponFireCommand(1, control.Id, 80, 80));
@@ -504,7 +504,7 @@ public class SuperWeaponTests
         {
             var world = World(season: 2, seed: 31);
             var bbc = Spawn(world, "BBC", Bbc, 20, 20, 3);
-            world.Issue(new AddOnCommand(1, bbc.Id, 23, 20, 0, [(23, 20)]));
+            world.Issue(new AddOnCommand(1, bbc.Id, 23, 20, 0));
             for (var i = 0; i < 70; i++)
                 world.Step();
             var silo = world.Units.Single(u => u.TypeId == "SILO");

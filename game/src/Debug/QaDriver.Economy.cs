@@ -142,7 +142,7 @@ public partial class QaDriver
         {
             var money = _world.Player(_player).Money;
             var events = _events.Count;
-            _world.Issue(new BuildCommand(_player, [], power.Blueprint, spot.X, spot.Y, World.LevelLoader.SimHeading(128), spot.Cells));
+            _world.Issue(new BuildCommand(_player, [], power.Blueprint, spot.X, spot.Y, World.LevelLoader.SimHeading(128)));
             var started = await Until(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 30);
             var siteUnit = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
             Check("a site to cancel", started && siteUnit != null);

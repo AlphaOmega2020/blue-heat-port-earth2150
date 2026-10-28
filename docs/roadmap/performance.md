@@ -98,7 +98,7 @@ All simulation changes give bit-identical results. They are covered by the befor
 - **Targeting**: auto-engage and weapon target searches use a spatial index of 8×8-cell buckets per layer, built before those phases (`SimWorld.Spatial`). They no longer scan every unit, and ties still go to the lowest id.
 - **`Fix` arithmetic**: 64-bit fast paths for `*`, `/` and `Sqrt` when the operands fit. They return exactly the 128-bit results.
 - **Economy**: ore ring searches visit only the ring cells (O(R²) instead of O(R³) for the radius-64 search). Ore known to be unreachable is kept as per-cell flags instead of a tuple hash set. Idle diggers next to unreachable ore had cost about 15-22 ms per tick.
-- **Separation**: flat cell buckets instead of a dictionary, with the same visiting order.
+- **Cell grid** (issue #36; it replaced the soft separation of units): who holds which cell is a flat array per layer, cleared through the list of the cells set. It is rebuilt from the units' state twice a tick, about 0.05 ms each time with 300 units.
 - **AI** (`AiMap`): region labels are reused while the nav grid is unchanged and shared between computer players at the same grid version. The AI's "map" phase dropped from 3.5-4.3 s to 0.25-0.5 s per player per game.
 - **Unit views** (`SimulationView`/`UnitView`):
   - turret mount yaws and the construction-site flag are read once instead of being looked up as metadata every frame;

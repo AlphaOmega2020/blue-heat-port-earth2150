@@ -815,6 +815,9 @@ public partial class UnitView : Node3D
         UpdateHealthBar();
     }
 
+    /// <summary>The distance in one tick (cells) from which a change of position is a jump, not movement.</summary>
+    private const float JumpCells = 3f;
+
     public void StorePrevious()
     {
         _previous = _current;
@@ -841,7 +844,9 @@ public partial class UnitView : Node3D
     internal void Present(float alpha, Func<float, float, float> height, Func<float, float, float>? water, in PresentContext context)
     {
         Read();
-        var p = _previous.Lerp(_current, alpha);
+        // A unit set down elsewhere (a teleporter, a lift, a move out of a crowded cell) appears there; it does not slide across the
+        // map. Steps and flight never come near this far in one tick.
+        var p = (_current - _previous).LengthSquared() > JumpCells * JumpCells ? _current : _previous.Lerp(_current, alpha);
         var yaw = Mathf.LerpAngle(_previousYaw, _currentYaw, alpha);
         var position = new Vector3(p.X, height(p.X, p.Y), p.Y);
         // ---- movement presentation + model animation (UnitMotion, UnitAnimator) ----
@@ -849,7 +854,7 @@ public partial class UnitView : Node3D
         var posesModel = false;
         if (_motion != null && _animator != null && _model != null)
         {
-            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset);
+            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand);
             posesModel = _motion.Kind != MovementKind.Structure;
             _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
             // A builder that worked within the last few ticks plays its work animation (UnitAnimator.Work).

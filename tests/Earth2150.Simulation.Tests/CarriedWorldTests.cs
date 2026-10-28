@@ -58,10 +58,10 @@ public class CarriedWorldTests
 
     private static readonly UnitStats Craft = new() { MaxHp = 1500, Speed = Fix.Zero, Movement = MovementClass.Air, TransportCapacity = 10 };
 
-    private static UnitStats Building(StructureRole role, int buildTicks = 200, int ticksPerContainer = 0, int smelt = 0, string? transporter = null) => new()
+    private static UnitStats Building(StructureRole role, int buildTicks = 200, int ticksPerContainer = 0, int smelt = 0, string? transporter = null, FootprintShape? footprint = null) => new()
     {
         MaxHp = 2000, Cost = 500, BuildTicks = buildTicks, Speed = Fix.Zero,
-        Structure = new StructureStats { Role = role, TicksPerContainer = ticksPerContainer, SmeltTicks = smelt, Transporter = transporter },
+        Structure = new StructureStats { Role = role, TicksPerContainer = ticksPerContainer, SmeltTicks = smelt, Transporter = transporter, Footprint = footprint },
     };
 
     private static readonly UnitStats Factory = Building(StructureRole.Factory);
@@ -70,7 +70,7 @@ public class CarriedWorldTests
     private static readonly UnitStats Refinery = Building(StructureRole.Refinery, smelt: 20);
     private static readonly UnitStats Depot = Building(StructureRole.SupplyCenter);
     private static readonly UnitStats Zone = Building(StructureRole.LandingZone, transporter: "CRAFT");
-    private static readonly UnitStats Headquarters = Building(StructureRole.None, buildTicks: 1800);
+    private static readonly UnitStats Headquarters = Building(StructureRole.None, buildTicks: 1800, footprint: FootprintShape.Rect(3, 3));
     private static readonly UnitStats Entrance = new() { MaxHp = 750, Speed = Fix.Zero, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
     private static readonly UnitStats Wall = new() { MaxHp = 300, Cost = 10, BuildTicks = 60, Speed = Fix.Zero, Structure = new StructureStats(), Works = WorksKind.Wall };
 
@@ -176,7 +176,7 @@ public class CarriedWorldTests
     private static void GetBusy(SimWorld world)
     {
         var builders = Ids(world, "BUILDER");
-        world.Issue(new BuildCommand(1, [builders[0]], "HQ", 16, 22, 0, Square(16, 22, 3)));
+        world.Issue(new BuildCommand(1, [builders[0]], "HQ", 16, 22, 0));
         world.Issue(new BuildWallCommand(1, [builders[1]], (12, 40), (24, 40)));
         world.Issue(new FlattenCommand(1, [builders[2]], (2, 30), (6, 34)));
         world.Issue(new DigTunnelCommand(1, [builders[3]], (6, 21), (6, 30)));

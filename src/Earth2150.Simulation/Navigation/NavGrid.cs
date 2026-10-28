@@ -29,6 +29,27 @@ public sealed class NavGrid
     private readonly bool[] _deck;
     private readonly bool[] _shallow;
     private readonly int[] _occupancy;
+    private readonly byte[] _class;
+    private readonly byte[] _openCorners;
+    private int _openCornerCells;
+
+    /// <summary>The original's cell classes that decide a ground unit's speed (Earth2150.exe 0x6ABD00): 0 soil, 1 sand, 6 bank, 7 slope, 8 water, 9 deep water; bridges are 5.</summary>
+    public const byte ClassSoil = 0, ClassSand = 1, ClassBridge = 5, ClassBank = 6, ClassSlope = 7, ClassWater = 8, ClassDeepWater = 9;
+
+    /// <summary>
+    /// Which of a vehicle's six movement delays (soil, road, sand, bank, water, deep water; <see cref="Units.UnitStats.MoveDelays"/>)
+    /// a cell class uses (the table at 0x745D08, classes 0 to 10); -1: the cell is closed.
+    /// </summary>
+    public static int DelayFieldOf(int cellClass) => cellClass switch
+    {
+        0 or 2 => 0,
+        4 or 5 => 1,
+        1 or 3 or 7 => 2,
+        6 => 3,
+        8 => 4,
+        9 or 10 => 5,
+        _ => -1,
+    };
 
     public int Width { get; }
     public int Height { get; }
@@ -64,7 +85,58 @@ public sealed class NavGrid
         _deck = new bool[width * height];
         _shallow = new bool[width * height];
         _occupancy = new int[width * height];
+        _class = new byte[width * height];
+        _openCorners = new byte[width * height];
     }
+
+    /// <summary>Whether any building cell keeps a corner open for diagonal steps (the pathfinders check the rule only then).</summary>
+    public bool HasOpenCorners => _openCornerCells > 0;
+
+    /// <summary>
+    /// Sets the corners of an occupied cell past which a diagonal step stays open (1 north-west, 2 north-east, 4 south-east, 8 south-west);
+    /// freeing the cell clears them.
+    /// </summary>
+    public void SetOpenCorners(int x, int y, byte corners)
+    {
+        if (!InBounds(x, y))
+            return;
+        var i = y * Width + x;
+        if (_openCorners[i] == 0 && corners != 0)
+            _openCornerCells++;
+        else if (_openCorners[i] != 0 && corners == 0)
+            _openCornerCells--;
+        _openCorners[i] = corners;
+        Version++;
+    }
+
+    /// <summary>
+    /// Whether a diagonal step from (<paramref name="x"/>, <paramref name="y"/>) by (<paramref name="dx"/>, <paramref name="dy"/>) may pass
+    /// the cells beside it that block it: each is a building with the corner facing the step open (the original keeps a diagonal past a
+    /// building's corner open where its mesh says so; terrain that blocks stays closed here, the port's own rule).
+    /// </summary>
+    public bool OpenCornerDiagonal(int x, int y, int dx, int dy, bool horizontalBlocked, bool verticalBlocked)
+    {
+        if (!horizontalBlocked && !verticalBlocked)
+            return true;
+        // The cell beside the start horizontally (x + dx, y) shows the corner at the centre of the block on its south side when the step
+        // goes south, on its north side when it goes north; the one beside it vertically (x, y + dy) shows it on its east or west side.
+        if (horizontalBlocked && !CornerOpen(x + dx, y, dx > 0 ? (dy > 0 ? 8 : 1) : (dy > 0 ? 4 : 2)))
+            return false;
+        return !verticalBlocked || CornerOpen(x, y + dy, dy > 0 ? (dx > 0 ? 2 : 1) : (dx > 0 ? 4 : 8));
+    }
+
+    private bool CornerOpen(int x, int y, int corner) =>
+        InBounds(x, y) && _occupancy[y * Width + x] > 0 && (_openCorners[y * Width + x] & corner) != 0;
+
+    /// <summary>Sets the cell's class (speed only; it changes no cell's passability, so caches stay valid).</summary>
+    public void SetClass(int x, int y, byte cellClass)
+    {
+        if (InBounds(x, y))
+            _class[y * Width + x] = cellClass;
+    }
+
+    /// <summary>The cell's class: a bridge deck is road, otherwise what the level set (soil by default).</summary>
+    public byte ClassAt(int x, int y) => !InBounds(x, y) ? ClassSoil : _deck[y * Width + x] ? ClassBridge : _class[y * Width + x];
 
     public bool InBounds(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height;
 
@@ -113,6 +185,12 @@ public sealed class NavGrid
         if (InBounds(x, y))
         {
             _occupancy[y * Width + x] += occupied ? 1 : -1;
+            if (!occupied && _occupancy[y * Width + x] <= 0 && _openCorners[y * Width + x] != 0)
+            {
+                _openCorners[y * Width + x] = 0;
+                _openCornerCells--;
+            }
+
             Version++;
         }
     }

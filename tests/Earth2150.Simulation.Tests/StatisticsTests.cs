@@ -25,7 +25,7 @@ public class StatisticsTests
     private static readonly UnitStats Lab = new()
     {
         MaxHp = 1000, Cost = 800, BuildTicks = 40, Speed = Fix.Zero,
-        Structure = new StructureStats { Role = StructureRole.ResearchCenter },
+        Structure = new StructureStats { Role = StructureRole.ResearchCenter, Footprint = FootprintShape.Rect(2, 2) },
     };
 
     private static readonly UnitStats Builder = new() { MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3) };
@@ -137,7 +137,7 @@ public class StatisticsTests
     {
         var world = World();
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
-        world.Issue(new BuildCommand(1, [builder.Id], "LAB", 15, 15, 0, Square(15, 15, 2)));
+        world.Issue(new BuildCommand(1, [builder.Id], "LAB", 15, 15, 0));
         Run(world, 1);
         Assert.Equal(800, world.StatisticsOf(1).BuildingsCost);
         Assert.Equal(0, world.StatisticsOf(1).BuildingsBuilt);

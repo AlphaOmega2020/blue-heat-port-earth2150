@@ -154,11 +154,12 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public string? Path { get; set; }
     [JsonIgnore(Condition = Skip)] public int PathIndex { get; set; }
     [JsonIgnore(Condition = Skip)] public int Repath { get; set; }
-    [JsonIgnore(Condition = Skip)] public int Stuck { get; set; }
-    /// <summary>The waypoint whose progress is measured (null: none yet).</summary>
-    [JsonIgnore(Condition = Skip)] public string? ProgressCell { get; set; }
-    /// <summary>Closest distance to it so far (raw; null: none yet).</summary>
-    [JsonIgnore(Condition = Skip)] public long? ProgressBest { get; set; }
+    /// <summary>An aircraft's height band when it is not the cruising band (null: cruising).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Band { get; set; }
+    /// <summary>A step in progress as "fromX,fromY,toX,toY,duration,remaining" (null: none; SimWorld.Cells).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Step { get; set; }
+    /// <summary>Ticks waited for the next cell.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Wait { get; set; }
     [JsonIgnore(Condition = Skip)] public bool AttackMove { get; set; }
     [JsonIgnore(Condition = Skip)] public string? MoveGoal { get; set; }
     [JsonIgnore(Condition = Skip)] public int MoveLayer { get; set; }
@@ -301,18 +302,24 @@ public sealed class TransporterCargoSnapshot
 /// The state of a world that lives on after its game (a campaign's home base between missions): entities, players'
 /// money and research, remaining ore, explored cells, laser fence links and script units, and everything the players
 /// changed in the ground: terraformed vertices (levelled ground, trenches) with the ground costs they changed, dug
-/// tunnel cells and connected entrances, wall, bridge and fence orders with the bridges' decks. Version 3 carries the
+/// tunnel cells and connected entrances, wall, bridge and fence orders with the bridges' decks. Since version 3 it carries the
 /// world exactly, so it simply goes on: its tick and random state, entity ids, every order in progress (paths, targets,
 /// builders' sites and works queues, flatten, trench and dig orders, harvesting, repair and supply cycles, units on their
 /// way to a landing zone, lift rides), shots in flight, what each player sees now, script reveals, the original model's
 /// transporter with what is on board, the space ports' launch timers and commands issued but not yet applied. Restored
 /// onto the same level freshly loaded (<see cref="SimWorld.ApplySnapshot"/>), deterministically and exactly: the restored
-/// world steps on like the one captured (the same state hash tick by tick). Version 1 (without the ground) and 2 (without
-/// the orders: units stop where they stood) still load as before.
+/// world steps on like the one captured (the same state hash tick by tick). Version 4 adds the units' steps from cell to cell
+/// (issue #36): a version 3 snapshot (the base worlds of campaigns saved before) is restored with everything in progress too,
+/// but its units, which moved freely then, are set on the centres of their cells and plan a way that no longer starts next to
+/// them again. Version 1 (without the ground) and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
+    /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
+    public const int ExactVersion = 3;
+    /// <summary>The first version whose units step from cell to cell (issue #36); older ones are set on their cells when restored.</summary>
+    public const int CellsVersion = 4;
 
     public int Version { get; set; } = CurrentVersion;
     public List<EntitySnapshot> Entities { get; set; } = [];
@@ -494,9 +501,9 @@ public sealed partial class SimWorld
     private static EntityActivity CaptureActivity(Unit unit) => new()
     {
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
-        Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Stuck = unit.StuckTicks,
-        ProgressCell = unit.ProgressCell == (-1, -1) ? null : $"{unit.ProgressCell.X},{unit.ProgressCell.Y}",
-        ProgressBest = unit.ProgressBest == Fix.MaxValue ? null : unit.ProgressBest.Raw, AttackMove = unit.AttackMoving,
+        Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Band = unit.AirBand == CruiseBand ? null : unit.AirBand,
+        Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom}" : null, Wait = unit.WaitTicks,
+        AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
@@ -527,9 +534,19 @@ public sealed partial class SimWorld
         unit.Path.AddRange(ParseCells(a.Path));
         unit.PathIndex = a.PathIndex;
         unit.RepathCountdown = a.Repath;
-        unit.StuckTicks = a.Stuck;
-        unit.ProgressCell = a.ProgressCell == null ? (-1, -1) : ParseCell(a.ProgressCell);
-        unit.ProgressBest = a.ProgressBest is { } best ? Fix.FromRaw(best) : Fix.MaxValue;
+        unit.AirBand = System.Math.Clamp(a.Band ?? CruiseBand, 0, AirBandCount - 1);
+        unit.WaitTicks = a.Wait;
+        unit.StepActive = false;
+        if (a.Step != null && a.Step.Split(',') is { Length: >= 6 } step)
+        {
+            unit.AirBandFrom = step.Length > 6 ? System.Math.Clamp(int.Parse(step[6], CultureInfo.InvariantCulture), 0, AirBandCount - 1) : unit.AirBand;
+            unit.StepActive = true;
+            unit.StepFrom = (int.Parse(step[0], CultureInfo.InvariantCulture), int.Parse(step[1], CultureInfo.InvariantCulture));
+            unit.StepTo = (int.Parse(step[2], CultureInfo.InvariantCulture), int.Parse(step[3], CultureInfo.InvariantCulture));
+            unit.StepDuration = int.Parse(step[4], CultureInfo.InvariantCulture);
+            unit.StepRemaining = int.Parse(step[5], CultureInfo.InvariantCulture);
+        }
+
         unit.AttackMoving = a.AttackMove;
         unit.AttackMoveGoal = ParseCell(a.MoveGoal);
         unit.AttackMoveLayer = a.MoveLayer;
@@ -605,6 +622,7 @@ public sealed partial class SimWorld
             unit.Footprint = e.Footprint.Select(c => (c[0], c[1])).ToList();
             foreach (var (x, y) in unit.Footprint)
                 NavFor(unit.Layer).Occupy(x, y, true);
+            SetOpenCorners(unit); // the corners its mesh keeps open, as when it was placed (they are not in the snapshot)
         }
 
         unit.UnderConstruction = e.UnderConstruction;
@@ -937,13 +955,14 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Replaces the entities of a freshly loaded level with a snapshot's (the level's own units and buildings are
-    /// removed), and restores money, research, ore, explored cells, laser fences and script units; a version 3 snapshot
-    /// also everything in progress, the tick and the random state, so the world goes on exactly. Returns the new entities
-    /// in snapshot order. Call before the first step.
+    /// removed), and restores money, research, ore, explored cells, laser fences and script units; a snapshot of
+    /// <see cref="WorldSnapshot.ExactVersion"/> on also everything in progress, the tick and the random state, so the world
+    /// goes on exactly. Units of a snapshot from before <see cref="WorldSnapshot.CellsVersion"/> are set on their cells. The
+    /// grid of who holds which cell is built at once. Returns the new entities in snapshot order. Call before the first step.
     /// </summary>
     public IReadOnlyList<Unit> ApplySnapshot(WorldSnapshot snapshot)
     {
-        var exact = snapshot.Version >= 3;
+        var exact = snapshot.Version >= WorldSnapshot.ExactVersion;
         foreach (var unit in _units.ToList())
             ScriptRemoveUnit(unit.Id);
         _platoons.Clear(); // a snapshot brings its own (the removals above have emptied them anyway)
@@ -984,6 +1003,7 @@ public sealed partial class SimWorld
         RestoreGround(snapshot);
 
         var restored = snapshot.Entities.Select(e => RestoreEntity(e)).ToList();
+
         Unit? Restored(int i) => i >= 0 && i < restored.Count ? restored[i] : null;
         // Works: the orders' pieces (a bridge's pieces share one deck), the finished bridges' decks, connected entrances.
         for (var j = 0; j < snapshot.WorksJobs.Count; j++)
@@ -1119,10 +1139,33 @@ public sealed partial class SimWorld
         RestoreStatistics(snapshot); // SimWorld.Statistics
         RestoreMines(snapshot); // SimWorld.Mines
         RestoreDiplomacy(snapshot, exact); // SimWorld.Diplomacy
+        var beforeCells = snapshot.Version < WorldSnapshot.CellsVersion;
+        if (beforeCells)
+        {
+            // Units moved freely then and stood anywhere in a cell: they are set on its centre, as steps need (SimWorld.Cells).
+            foreach (var unit in restored)
+            {
+                if (!unit.IsStructure)
+                    PlaceUnit(unit, unit.Position.Cell);
+            }
+        }
+
+        RebuildUnitCells(); // who holds which cell, for whatever asks before the first step (the computer players, the HUD, scripts)
+        if (beforeCells)
+        {
+            // A way that no longer goes on from the cell the unit was set on is planned again from there.
+            foreach (var unit in restored)
+            {
+                if (!unit.IsStructure && unit.Stats.Movement != MovementClass.Air && unit.LiftTicks == 0 && unit.PathIndex < unit.Path.Count &&
+                    !NextToOrOn(unit.Position.Cell, unit.Path[unit.PathIndex]))
+                    ReplanToPathEnd(unit);
+            }
+        }
+
         return restored;
     }
 
-    /// <summary>Everything in progress of a version 3 snapshot (see <see cref="CaptureActivities"/>), the tick and the random state.</summary>
+    /// <summary>Everything in progress of an exact snapshot (see <see cref="CaptureActivities"/>), the tick and the random state.</summary>
     private void RestoreActivities(WorldSnapshot snapshot, List<Unit> restored)
     {
         Tick = snapshot.Tick;

@@ -76,8 +76,8 @@ public class CampaignFlowTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>A free 3×3 site with open ground around it, near a cell.</summary>
-    private static List<(int X, int Y)>? FreeSite(SimWorld world, (int X, int Y) near)
+    /// <summary>A free site with open ground around it, near a cell.</summary>
+    private static (int X, int Y)? FreeSite(SimWorld world, (int X, int Y) near)
     {
         bool Open(int x, int y) => world.Nav.InBounds(x, y) && world.Nav.IsPassable(x, y) && !world.Nav.IsOccupied(x, y) && !world.Nav.IsWater(x, y) &&
                                    !world.Units.Any(u => u.IsAlive && !u.IsStructure && u.Position.Cell == (x, y));
@@ -91,14 +91,17 @@ public class CampaignFlowTests(ITestOutputHelper output)
                         continue;
                     int x0 = near.X + dx, y0 = near.Y + dy;
                     var ok = true;
-                    for (var y = y0 - 1; y <= y0 + 3 && ok; y++)
+                    foreach (var (cx, cy) in SimWorld.FootprintOf(world.StatsResolver!("EDBPP"), (x0, y0), 0))
                     {
-                        for (var x = x0 - 1; x <= x0 + 3 && ok; x++)
-                            ok = Open(x, y);
+                        for (var y = cy - 1; y <= cy + 1 && ok; y++)
+                        {
+                            for (var x = cx - 1; x <= cx + 1 && ok; x++)
+                                ok = Open(x, y);
+                        }
                     }
 
                     if (ok)
-                        return Enumerable.Range(0, 9).Select(i => (x0 + i % 3, y0 + i / 3)).ToList();
+                        return (x0, y0);
                 }
             }
         }
@@ -126,7 +129,7 @@ public class CampaignFlowTests(ITestOutputHelper output)
         var site = FreeSite(live.Base, live.Base.Find(builders[0])!.Position.Cell);
         Assert.NotNull(site);
         live.Base.SetMoney(player, 20000);
-        live.Base.Issue(new BuildCommand(player, builders, "EDBPP", site[0].X, site[0].Y, 0, site));
+        live.Base.Issue(new BuildCommand(player, builders, "EDBPP", site.Value.X, site.Value.Y, 0));
         var others = live.Base.Units.Where(u => u is { IsAlive: true, IsStructure: false, Stats.CanBuild: false, Stats.TransportCapacity: 0 } && u.Owner == player)
             .Select(u => u.Id).ToList();
         var riders = mode == TransportMode.Original ? others.Take(2).ToList() : [];

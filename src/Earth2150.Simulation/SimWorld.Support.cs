@@ -471,7 +471,7 @@ public sealed partial class SimWorld
             unit.RepairTicks = 0;
         if (unit.Path.Count == 0 || (!target.IsStructure && --unit.RepathCountdown <= 0))
         {
-            PlanPath(unit, target.IsStructure ? ApproachCell(unit.Position, target, unit.Stats.Movement) : target.Position.Cell, target.Layer);
+            Repath(unit, target.IsStructure ? ApproachCell(unit.Position, target, unit.Stats.Movement) : target.Position.Cell, target.Layer);
             unit.RepathCountdown = 2 * RepathInterval;
         }
     }
@@ -563,7 +563,7 @@ public sealed partial class SimWorld
                     }
                     else if (transporter.Path.Count == 0 || (!target.IsStructure && --transporter.RepathCountdown <= 0))
                     {
-                        PlanPath(transporter, target.IsStructure ? ApproachCell(transporter.Position, target, transporter.Stats.Movement) : target.Position.Cell, target.Layer);
+                        Repath(transporter, target.IsStructure ? ApproachCell(transporter.Position, target, transporter.Stats.Movement) : target.Position.Cell, target.Layer);
                         transporter.RepathCountdown = 2 * RepathInterval;
                     }
 

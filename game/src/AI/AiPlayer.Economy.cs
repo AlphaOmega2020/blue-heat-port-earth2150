@@ -340,7 +340,7 @@ public sealed partial class AiPlayer
 
             if (AddOnSite(plant, blueprint, stats) is not { } site)
                 continue;
-            if (!Order(new AddOnCommand(Player, plant.Id, site.X, site.Y, Catalog.SimHeading(BuildingHeading), site.Cells)))
+            if (!Order(new AddOnCommand(Player, plant.Id, site.X, site.Y, Catalog.SimHeading(BuildingHeading))))
                 return null;
             _pendingAddOns.Add((plant.Id, addOn.PowerProduced, World.Tick));
             foreach (var c in site.Cells)
