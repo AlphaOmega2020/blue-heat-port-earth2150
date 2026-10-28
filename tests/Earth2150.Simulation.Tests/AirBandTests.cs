@@ -84,6 +84,59 @@ public class AirBandTests
     }
 
     [Fact]
+    public void The_grid_shows_the_band_an_aircraft_climbs_or_sinks_to_on_the_spot()
+    {
+        // Meeting head on, the aircraft climb or sink on the spot to get past each other. The grid of bands has to show the new band
+        // above the cell at once, or an aircraft after it in the same tick could take a band it holds.
+        var world = World();
+        var east = Spawn(world, 4, 30);
+        var west = Spawn(world, 40, 30);
+        world.Issue(new MoveCommand(1, [east.Id], 40, 30));
+        world.Issue(new MoveCommand(1, [west.Id], 4, 30));
+        var evaded = false;
+        for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond && world.Units.Any(u => u.IsMoving || tick < 2); tick++)
+        {
+            world.Step();
+            evaded |= world.Units.Any(u => u.AirBand != SimWorld.CruiseBand);
+            foreach (var aircraft in world.Units.Where(u => u.IsAlive && u.Stats.Movement == MovementClass.Air))
+            {
+                foreach (var cell in Cells(aircraft))
+                {
+                    var band = aircraft.AirBandAbove(cell);
+                    Assert.True((world.AirBandsAt(cell.X, cell.Y) & Mask(band)) == Mask(band), $"tick {world.Tick}: band {band} of {aircraft.Id} not in the grid above {cell}");
+                }
+            }
+        }
+
+        Assert.True(evaded);
+    }
+
+    [Fact]
+    public void An_aircraft_leaving_its_factory_holds_no_cell_on_the_ground()
+    {
+        var factoryStats = new UnitStats
+        {
+            MaxHp = 2000, Cost = 10, BuildTicks = 20, Speed = Fix.Zero,
+            Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(3, 3, 1, 1) },
+        };
+        var heliStats = new UnitStats { MaxHp = 100, Cost = 10, BuildTicks = 20, Speed = Fix.FromRatio(20, 6), MoveDelay = 6, Movement = MovementClass.Air };
+        var world = new SimWorld(new NavGrid(40, 40), seed: 4) { StatsResolver = b => b == "FACTORY" ? factoryStats : heliStats };
+        world.SetMoney(1, 1000);
+        var factory = world.SpawnStructure("FACTORY", 1, (20, 20), 0, factoryStats);
+        world.Issue(new ProduceCommand(1, factory.Id, "HELI"));
+        Unit? heli = null;
+        for (var i = 0; i < 120 && heli == null; i++)
+        {
+            world.Step();
+            heli = world.Units.FirstOrDefault(u => u.TypeId == "HELI");
+        }
+
+        Assert.NotNull(heli);
+        var (x, y) = heli.Position.Cell;
+        Assert.NotEqual(heli.Id, world.UnitAt(SimWorld.SurfaceLayer, x, y)); // it held the door cell for the tick it came out
+    }
+
+    [Fact]
     public void A_hovering_aircraft_is_pushed_up_by_one_that_needs_its_bands_and_sinks_back_afterwards()
     {
         var world = World();

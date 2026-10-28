@@ -412,7 +412,7 @@ public sealed partial class SimWorld
     private void ReplanToPathEnd(Unit unit) => PlanPath(unit, unit.Path[^1], PathEndLayer(unit));
 
     /// <summary>
-    /// Plans the way to a goal that moves (a chase re-planned every so often) again. A unit already on a way keeps counting the
+    /// Plans the way to a goal that moves (a chase or an escort, re-planned every so often) again. A unit already on a way keeps counting the
     /// ticks it has waited for a taken cell, so the periodic re-plan does not keep it from planning round a unit that cannot be
     /// pushed or from giving up (SimWorld.Cells.BlockedBy, WaitForCell).
     /// </summary>

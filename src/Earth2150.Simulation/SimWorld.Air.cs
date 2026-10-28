@@ -24,6 +24,8 @@ public sealed partial class SimWorld
 
     private ushort[]? _airBands;
     private readonly List<int> _airBandsUsed = [];
+    // The aircraft flying in bands (id order), gathered with the grid, so pushes and band checks look at them instead of every unit.
+    private readonly List<Unit> _aircraft = [];
 
     /// <summary>The bands an aircraft in <paramref name="band"/> holds: that one and its neighbours (clipped at the ends).</summary>
     private static ushort BandMask(int band) =>
@@ -57,14 +59,6 @@ public sealed partial class SimWorld
         grid[index] |= BandMask(band);
     }
 
-    /// <summary>The cells an aircraft holds: where it is, or both ends of its step.</summary>
-    private static IEnumerable<(int X, int Y)> HeldCells(Unit unit)
-    {
-        yield return unit.StepActive ? unit.StepFrom : unit.Position.Cell;
-        if (unit.StepActive)
-            yield return unit.StepTo;
-    }
-
     /// <summary>Fills the grid from the aircraft (in id order); one found in bands another holds takes the nearest free band.</summary>
     private void RebuildAirBands()
     {
@@ -72,10 +66,12 @@ public sealed partial class SimWorld
         foreach (var index in _airBandsUsed)
             grid[index] = 0;
         _airBandsUsed.Clear();
+        _aircraft.Clear();
         foreach (var unit in _units)
         {
             if (!FliesInBands(unit))
                 continue;
+            _aircraft.Add(unit);
             var from = unit.StepActive ? unit.StepFrom : unit.Position.Cell;
             var to = unit.StepActive ? unit.StepTo : from;
             if (!unit.StepActive)
@@ -138,7 +134,7 @@ public sealed partial class SimWorld
     private bool PushUp(Unit unit, (int X, int Y) cell)
     {
         var wanted = (ushort)(BandMask(unit.AirBand) | BandMask(System.Math.Min(unit.AirBand + 1, AirBandCount - 1)) | BandMask(System.Math.Max(unit.AirBand - 1, 0)));
-        foreach (var other in _units)
+        foreach (var other in _aircraft)
         {
             if (other == unit || !Hovers(other, cell) || (BandMask(other.AirBand) & wanted) == 0 || !RaiseBand(other, cell))
                 continue;
@@ -161,7 +157,7 @@ public sealed partial class SimWorld
         var up = aircraft.AirBand + 1;
         if (up >= AirBandCount)
             return false;
-        foreach (var other in _units)
+        foreach (var other in _aircraft)
         {
             if (other != aircraft && other.AirBand > aircraft.AirBand && Hovers(other, cell) && (BandMask(other.AirBand) & BandMask(up)) != 0 &&
                 !RaiseBand(other, cell))
@@ -178,15 +174,17 @@ public sealed partial class SimWorld
     {
         var grid = BandGrid();
         var index = cell.Y * Nav.Width + cell.X;
-        grid[index] = 0;
-        grid[index] = OthersBandsAt(null, cell);
+        var taken = OthersBandsAt(null, cell);
+        if (grid[index] == 0 && taken != 0)
+            _airBandsUsed.Add(index); // cleared with the others at the next rebuild
+        grid[index] = taken;
     }
 
     /// <summary>The bands other aircraft than <paramref name="self"/> hold above a cell.</summary>
     private ushort OthersBandsAt(Unit? self, (int X, int Y) cell)
     {
         ushort taken = 0;
-        foreach (var other in _units)
+        foreach (var other in _aircraft)
         {
             if (other == self || !FliesInBands(other))
                 continue;
@@ -285,17 +283,14 @@ public sealed partial class SimWorld
                 // Nobody to push (both are on their way): climb or sink on the spot to a band free above both cells, then go on.
                 var others = (ushort)(OthersBandsAt(unit, here) | OthersBandsAt(unit, next));
                 for (var d = 1; d < AirBandCount && band < 0; d++)
+                    band = Open(unit.AirBand + d) ? unit.AirBand + d : Open(unit.AirBand - d) ? unit.AirBand - d : -1;
+                if (band >= 0)
                 {
-                    foreach (var candidate in stackalloc[] { unit.AirBand + d, unit.AirBand - d })
-                    {
-                        if (candidate >= 0 && candidate < AirBandCount && (others & BandMask(candidate)) == 0)
-                        {
-                            unit.AirBand = candidate;
-                            band = candidate;
-                            break;
-                        }
-                    }
+                    unit.AirBand = band;
+                    RecomputeBandsAt(here); // the grid shows its new band above the cell it is over, for the aircraft after it this tick
                 }
+
+                bool Open(int candidate) => candidate >= 0 && candidate < AirBandCount && (others & BandMask(candidate)) == 0;
             }
 
             if (band < 0)

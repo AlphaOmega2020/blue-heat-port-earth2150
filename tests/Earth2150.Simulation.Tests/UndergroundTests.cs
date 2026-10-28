@@ -109,6 +109,22 @@ public class UndergroundTests
     }
 
     [Fact]
+    public void A_unit_holds_the_other_end_of_the_lift_from_the_tick_it_drives_on()
+    {
+        // Held only from the next tick on, the underground end was open for that tick to a unit down there stepping onto it.
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(4, 20), stats: Tank());
+        world.Issue(new MoveCommand(1, [tank.Id], 9, 20, SimWorld.UndergroundLayer));
+        for (var i = 0; i < 10 * SimWorld.TicksPerSecond && tank.LiftTicks == 0; i++)
+            world.Step();
+
+        Assert.True(tank.LiftTicks > 0);
+        Assert.Equal(SimWorld.SurfaceLayer, tank.Layer);
+        Assert.Equal(tank.Id, world.UnitAt(SimWorld.UndergroundLayer, 6, 20));
+        Assert.Equal(tank.Id, world.UnitAt(SimWorld.SurfaceLayer, 6, 20));
+    }
+
+    [Fact]
     public void Layered_path_crosses_through_entrances()
     {
         var (surface, underground) = Grids();

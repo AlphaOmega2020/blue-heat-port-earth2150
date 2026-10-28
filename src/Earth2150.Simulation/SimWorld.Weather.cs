@@ -505,11 +505,22 @@ public sealed partial class SimWorld
 
     /// <summary>Whether it snows over a cell (0x5683E0: a snow front exists and the cloud is dense enough).</summary>
     public bool IsSnowingAt(int x, int y) =>
-        _clouds != null && CloudDensity(x, y) >= PrecipitationDensity && _fronts.Any(f => f.Kind == WeatherKind.Snow);
+        _clouds != null && CloudDensity(x, y) >= PrecipitationDensity && HasFront(WeatherKind.Snow);
 
-    /// <summary>Whether it rains over a cell (0x568420).</summary>
+    /// <summary>Whether it rains over a cell (0x568420). Every step of a ground unit asks (SimWorld.Cells), so it does not allocate.</summary>
     public bool IsRainingAt(int x, int y) =>
-        _clouds != null && CloudDensity(x, y) >= PrecipitationDensity && _fronts.Any(f => f.Kind == WeatherKind.Rain);
+        _clouds != null && CloudDensity(x, y) >= PrecipitationDensity && HasFront(WeatherKind.Rain);
+
+    private bool HasFront(WeatherKind kind)
+    {
+        foreach (var front in _fronts)
+        {
+            if (front.Kind == kind)
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Sight radius (cells) of a unit under the weather: in snow one sight level (4 cells) less while it has more than one

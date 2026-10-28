@@ -363,6 +363,47 @@ public class CellMovementTests
     }
 
     [Fact]
+    public void A_unit_put_on_a_taken_cell_on_its_way_plans_its_way_again_from_where_it_is_moved()
+    {
+        // Another system sets a unit on its way down on a cell a unit with a lower id holds: the grid moves it to the nearest free
+        // cell, from where its way is planned again. It kept its old way and was set down on the next cell of it, six cells back.
+        var world = World();
+        Spawn(world, 12, 10);
+        var mover = Spawn(world, 5, 10);
+        world.Issue(new MoveCommand(1, [mover.Id], 30, 10));
+        world.Step();
+        Assert.True(mover.IsMoving);
+        typeof(Unit).GetProperty(nameof(Unit.StepActive))!.SetValue(mover, false);
+        typeof(Unit).GetProperty(nameof(Unit.Position))!.SetValue(mover, FixVec2.CellCenter(12, 10));
+
+        world.Step();
+        Assert.True(NextToOrOn(mover.Position.Cell, (12, 10)), $"mover at {mover.Position.Cell}");
+        RunWhileMoving(world, 60 * SimWorld.TicksPerSecond, () => AssertOneUnitToACell(world));
+        Assert.Equal((30, 10), mover.Position.Cell);
+    }
+
+    [Fact]
+    public void A_unit_set_down_off_its_way_leaves_its_cell_at_once()
+    {
+        // A unit stranded in a block of closed cells drives out to open ground; no step reaches it, so it is set down there. The cell it
+        // left is free from that tick on (it was held until the grid was rebuilt on the next one).
+        var nav = new NavGrid(40, 40);
+        for (var y = 9; y <= 11; y++)
+        {
+            for (var x = 9; x <= 11; x++)
+                nav.SetTerrainCost(x, y, NavGrid.Blocked);
+        }
+
+        var world = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank };
+        var unit = Spawn(world, 10, 10);
+        Assert.Equal(1, world.ReleaseStrandedUnits());
+        world.Step();
+        Assert.NotEqual((10, 10), unit.Position.Cell);
+        Assert.Equal(0, world.UnitAt(SimWorld.SurfaceLayer, 10, 10));
+        Assert.Equal(unit.Id, world.UnitAt(SimWorld.SurfaceLayer, unit.Position.Cell.X, unit.Position.Cell.Y));
+    }
+
+    [Fact]
     public void A_push_into_a_packed_room_tries_each_unit_once()
     {
         // A 7 × 7 room full of units with one door; a unit at the door wants in. The push looks for room through the units inside, each
@@ -486,6 +527,74 @@ public class CellMovementTests
     }
 
     [Fact]
+    public void A_goal_held_by_a_unit_disabled_in_the_middle_of_a_step_ends_the_way_short_of_it()
+    {
+        // The unit ahead is disabled in the middle of its step from (8, 5) to (9, 5): it stands there for good, so a unit sent to
+        // (9, 5) stops next to it at once, as short of a unit that stands, instead of waiting the full 100 ticks for it to move.
+        var world = World();
+        var ahead = Spawn(world, 8, 5);
+        world.Issue(new MoveCommand(1, [ahead.Id], 9, 5));
+        for (var i = 0; i < 4; i++)
+            world.Step();
+        Assert.True(ahead.StepActive);
+        typeof(Unit).GetProperty(nameof(Unit.Electronics))!.SetValue(ahead, Unit.ElectronicsCap); // its electronics do not recover
+
+        var mover = Spawn(world, 4, 5);
+        world.Issue(new MoveCommand(1, [mover.Id], 9, 5));
+        world.Step();
+        Assert.Equal(UnitOrder.Move, mover.Order);
+        var waited = 0;
+        for (var i = 0; i < 20 * SimWorld.TicksPerSecond && mover.Order == UnitOrder.Move; i++)
+        {
+            world.Step();
+            if (!mover.StepActive && NextToOrOn(mover.Position.Cell, (9, 5)))
+                waited++;
+        }
+
+        Assert.Equal(UnitOrder.Idle, mover.Order);
+        Assert.True(NextToOrOn(mover.Position.Cell, (9, 5)), $"mover at {mover.Position.Cell}");
+        Assert.InRange(waited, 1, 3);
+    }
+
+    private static bool NextToOrOn((int X, int Y) a, (int X, int Y) b) => System.Math.Abs(a.X - b.X) <= 1 && System.Math.Abs(a.Y - b.Y) <= 1;
+
+    [Fact]
+    public void A_unit_that_stops_short_of_an_enemy_met_on_an_attack_move_goes_on_to_its_goal()
+    {
+        // The enemy stands in a ring of posts that cannot be moved and the gun reaches one cell, so the unit closing in stops short of
+        // the ring (all that is left of its way is held by units that stand). That ends its way, not its attack-move: once the enemy
+        // is gone it drives on to its goal.
+        var gun = new WeaponStats { Id = "GUN", Range = Fix.FromInt(1), Damage = 10, ShootDelay = 10 };
+        var attackerStats = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, TurnRate = 65536, SightRadius = 30, Weapons = [gun] };
+        var world = World();
+        var attacker = Spawn(world, 5, 5, attackerStats);
+        var enemy = world.SpawnUnit("TANK", 2, FixVec2.CellCenter(20, 5), stats: new UnitStats { MaxHp = 100000, Speed = Fix.Zero });
+        for (var y = 4; y <= 6; y++)
+        {
+            for (var x = 19; x <= 21; x++)
+            {
+                if ((x, y) != (20, 5))
+                    Spawn(world, x, y, Post());
+            }
+        }
+
+        world.Issue(new AttackMoveCommand(1, [attacker.Id], 35, 5));
+        var stopped = false;
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && !stopped; i++)
+        {
+            world.Step();
+            stopped = attacker.Order == UnitOrder.Attack && !attacker.IsMoving && !attacker.StepActive;
+        }
+
+        Assert.True(stopped, $"attacker at {attacker.Position.Cell}, {attacker.Order}");
+        Assert.True(attacker.AttackMoving);
+
+        world.ScriptKillUnit(enemy.Id);
+        RunWhileMoving(world, 60 * SimWorld.TicksPerSecond);
+        Assert.Equal((35, 5), attacker.Position.Cell);
+    }
+
+    [Fact]
     public void A_finished_unit_waits_inside_the_factory_until_the_door_cell_is_free()
     {
         var factoryStats = new UnitStats
@@ -537,6 +646,39 @@ public class CellMovementTests
             a.Step();
             b.Step();
             Assert.Equal(a.StateHash(), b.StateHash());
+        }
+    }
+
+    [Fact]
+    public void A_world_saved_before_cells_loads_with_its_units_idle_on_their_cells()
+    {
+        // A version 3 snapshot carries the orders and the positions of the free movement before cells: it is not restored exactly,
+        // and its units stop on the centres of the cells where they stood.
+        var a = World();
+        var ids = Enumerable.Range(0, 4).Select(i => Spawn(a, 5, 5 + i * 2).Id).ToList();
+        a.Issue(new MoveCommand(1, ids, 30, 20));
+        for (var i = 0; i < 37; i++)
+            a.Step();
+        var snapshot = a.CaptureSnapshot();
+        snapshot.Version = 3;
+        foreach (var e in snapshot.Entities)
+            e.X += Fix.FromRatio(1, 4).Raw; // off the centre, where free movement left units
+
+        var b = World();
+        var restored = b.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(JsonSerializer.Serialize(snapshot))!);
+        Assert.Equal(0, b.Tick);
+        Assert.Equal(ids.Count, restored.Count);
+        Assert.All(restored, u =>
+        {
+            Assert.Equal(UnitOrder.Idle, u.Order);
+            Assert.False(u.IsMoving);
+            Assert.False(u.StepActive);
+            Assert.Equal(FixVec2.CellCenter(u.Position.Cell.X, u.Position.Cell.Y), u.Position);
+        });
+        for (var i = 0; i < 20; i++)
+        {
+            b.Step();
+            AssertOneUnitToACell(b);
         }
     }
 }

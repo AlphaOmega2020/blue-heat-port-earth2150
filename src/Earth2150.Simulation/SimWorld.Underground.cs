@@ -166,9 +166,11 @@ public sealed partial class SimWorld
             return true;
         }
 
-        // One unit on a lift at a time: the cell at the other end must be free (a unit standing there is asked to step aside).
+        // One unit on a lift at a time: the cell at the other end must be free (a unit standing there is asked to step aside). The
+        // unit holds it from now on, so nobody there drives onto it while the lift goes (SimWorld.Cells: on both layers' cell).
         if (!CellIsFree(1 - unit.Layer, x, y, unit))
             return false;
+        ClaimCell(unit, 1 - unit.Layer, x, y);
         unit.Position = FixVec2.CellCenter(x, y);
         unit.LiftTicks = LiftDuration;
         unit.LiftTarget = 1 - unit.Layer;

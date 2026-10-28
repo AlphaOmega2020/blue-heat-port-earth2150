@@ -30,8 +30,11 @@ public sealed class UnitMotion
 {
     /// <summary>Cruise height of aircraft above the terrain (cells).</summary>
     public const float FlightAltitude = 1.8f;
-    /// <summary>Height of one of the simulation's height bands (cells): the cruising band 4 is <see cref="FlightAltitude"/>.</summary>
-    public const float BandHeight = FlightAltitude / Earth2150.Simulation.SimWorld.CruiseBand;
+    /// <summary>
+    /// Height of one of the simulation's height bands (cells): band b flies b + 1 bands above the ground, so the lowest one is
+    /// above it too and the cruising band 4 is at <see cref="FlightAltitude"/>.
+    /// </summary>
+    public const float BandHeight = FlightAltitude / (Earth2150.Simulation.SimWorld.CruiseBand + 1);
     /// <summary>Hover height of hover units above ground or water (cells).</summary>
     public const float HoverHeight = 0.1f;
 
@@ -155,7 +158,7 @@ public sealed class UnitMotion
                 var forward = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw));
                 var ahead = position + forward * Mathf.Clamp(Speed * 0.6f, 0f, 2.5f);
                 var floor = Mathf.Max(ground, height(ahead.X, ahead.Y));
-                lift = floor - ground + airBand * BandHeight + 0.06f * Mathf.Sin(_time * 1.7f + _phase);
+                lift = floor - ground + (airBand + 1) * BandHeight + 0.06f * Mathf.Sin(_time * 1.7f + _phase);
                 // Bank into turns (right side down when turning right) and lean the nose into forward flight.
                 roll = Mathf.Clamp(-YawRate * (0.08f + Speed * 0.12f), -0.4f, 0.4f) + 0.02f * Mathf.Sin(_time * 1.1f + _phase);
                 pitch = -Mathf.Clamp(Speed * 0.06f, 0f, 0.2f);

@@ -197,6 +197,10 @@ public sealed partial class SimWorld
             {
                 PlaceUnit(unit, free);
                 ClaimCell(unit, unit.Layer & 1, free.X, free.Y);
+                // Its way went on from where it stood: it is planned again from here, not taken for a gap to set the unit down across
+                // (StepGround), as for a unit pushed off its way (AdvanceStep).
+                if (unit.LiftTicks == 0 && unit.PathIndex < unit.Path.Count && !NextToOrOn(free, unit.Path[unit.PathIndex]))
+                    ReplanToPathEnd(unit);
             }
         }
     }
@@ -360,6 +364,7 @@ public sealed partial class SimWorld
                     target = near;
                 }
 
+                ReleaseCell(unit, layer, here.X, here.Y); // it leaves its cell now, not at the next rebuild of the grid
                 PlaceUnit(unit, target);
                 ClaimCell(unit, layer, target.X, target.Y);
                 unit.PathIndex++;
@@ -682,9 +687,9 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// The next cell is taken. The unit waits. When all that is left of its way (four cells at most) is held by units that
-    /// stand, a ground unit has arrived (the original stops units on a player's order short of such cells, 0x4AAB10; an
-    /// aircraft flies over them and waits for its bands only); after <see cref="MaxWaitTicks"/> it gives the order up.
-    /// Called once a tick at most.
+    /// stand (or lie disabled in the middle of a step), a ground unit has arrived (the original stops units on a player's order
+    /// short of such cells, 0x4AAB10; an aircraft flies over them and waits for its bands only); after <see cref="MaxWaitTicks"/>
+    /// it gives the way up. Called once a tick at most.
     /// </summary>
     private void WaitForCell(Unit unit)
     {
@@ -696,8 +701,9 @@ public sealed partial class SimWorld
             giveUp = true;
             for (var i = unit.PathIndex; i < unit.Path.Count && giveUp; i++)
             {
+                // A unit disabled in the middle of a step stays between its two cells (UpdateMovement): it counts as standing.
                 var holder = UnitAt(unit.Layer, unit.Path[i].X, unit.Path[i].Y);
-                giveUp = holder != 0 && holder != unit.Id && Find(holder) is { StepActive: false };
+                giveUp = holder != 0 && holder != unit.Id && Find(holder) is { StepActive: false } or { IsDisabled: true };
             }
         }
 
@@ -705,8 +711,12 @@ public sealed partial class SimWorld
             return;
         unit.Path.Clear();
         unit.WaitTicks = 0;
-        unit.AttackMoving = false;
+        // Only a move ends here. A unit closing in on an enemy it met on an attack-move gives up this way only: it keeps the
+        // attack-move and goes on to its goal after the fight (EndAttack).
         if (unit.Order == UnitOrder.Move)
+        {
             unit.Order = UnitOrder.Idle;
+            unit.AttackMoving = false;
+        }
     }
 }

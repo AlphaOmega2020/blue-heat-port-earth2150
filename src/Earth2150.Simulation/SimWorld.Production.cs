@@ -303,7 +303,8 @@ public sealed partial class SimWorld
             if (movement != Navigation.MovementClass.Air && !CellIsFree(factory.Layer, exit.X, exit.Y))
                 continue;
             var unit = SpawnUnit(blueprint, factory.Owner, FixVec2.CellCenter(exit.X, exit.Y), factory.Heading, stats, factory.Layer);
-            ClaimCell(unit, factory.Layer & 1, exit.X, exit.Y);
+            if (HoldsCells(unit))
+                ClaimCell(unit, factory.Layer & 1, exit.X, exit.Y); // aircraft take a band, not the cell (SimWorld.Air)
             FitShield(unit, factory.ProductionShield);
             factory.ProductionShield = null;
             // The unit keeps the item's share of the military unit limit until it is destroyed.

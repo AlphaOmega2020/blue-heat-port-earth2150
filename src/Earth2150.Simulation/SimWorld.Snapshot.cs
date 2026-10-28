@@ -302,18 +302,22 @@ public sealed class TransporterCargoSnapshot
 /// The state of a world that lives on after its game (a campaign's home base between missions): entities, players'
 /// money and research, remaining ore, explored cells, laser fence links and script units, and everything the players
 /// changed in the ground: terraformed vertices (levelled ground, trenches) with the ground costs they changed, dug
-/// tunnel cells and connected entrances, wall, bridge and fence orders with the bridges' decks. Version 3 carries the
+/// tunnel cells and connected entrances, wall, bridge and fence orders with the bridges' decks. Since version 3 it carries the
 /// world exactly, so it simply goes on: its tick and random state, entity ids, every order in progress (paths, targets,
 /// builders' sites and works queues, flatten, trench and dig orders, harvesting, repair and supply cycles, units on their
 /// way to a landing zone, lift rides), shots in flight, what each player sees now, script reveals, the original model's
 /// transporter with what is on board, the space ports' launch timers and commands issued but not yet applied. Restored
 /// onto the same level freshly loaded (<see cref="SimWorld.ApplySnapshot"/>), deterministically and exactly: the restored
-/// world steps on like the one captured (the same state hash tick by tick). Version 1 (without the ground) and 2 (without
-/// the orders: units stop where they stood) still load as before.
+/// world steps on like the one captured (the same state hash tick by tick). Version 4 adds the units' steps from cell to cell
+/// (issue #36), and only a snapshot of version 4 on is restored exactly (<see cref="ExactVersion"/>). Version 1 (without the
+/// ground), 2 (without the orders) and 3 (with the orders of the free movement before cells) still load, without what was in
+/// progress: units stop on the cells where they stood.
 /// </summary>
 public sealed class WorldSnapshot
 {
     public const int CurrentVersion = 4;
+    /// <summary>The first version restored exactly (<see cref="SimWorld.ApplySnapshot"/>): units step from cell to cell since version 4.</summary>
+    public const int ExactVersion = 4;
 
     public int Version { get; set; } = CurrentVersion;
     public List<EntitySnapshot> Entities { get; set; } = [];
@@ -587,10 +591,11 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Creates an entity from its carried state (stats from <see cref="StatsResolver"/>), at <paramref name="at"/> when
-    /// given (a unit arriving at a landing zone: a new id, idle) or where it stood: then with its id and what it was doing,
-    /// when the snapshot has them (version 3). Buildings occupy their footprint again.
+    /// given (a unit arriving at a landing zone: a new id, idle) or where it stood: then with its id and, unless
+    /// <paramref name="activity"/> is false, what it was doing, when the snapshot has them (version 3 on). Buildings occupy
+    /// their footprint again.
     /// </summary>
-    public Unit RestoreEntity(EntitySnapshot e, FixVec2? at = null, int? layer = null)
+    public Unit RestoreEntity(EntitySnapshot e, FixVec2? at = null, int? layer = null, bool activity = true)
     {
         var stats = Resolve(e.Type);
         var position = at ?? new FixVec2(Fix.FromRaw(e.X), Fix.FromRaw(e.Y));
@@ -656,8 +661,8 @@ public sealed partial class SimWorld
             unit.AddOnOf = System.Math.Max(e.AddOnOf, 0);
         if (unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge && at == null)
             _worksCells[unit.Position.Cell] = unit.Id;
-        if (at == null && e.Activity is { } activity)
-            ApplyActivity(unit, activity);
+        if (at == null && activity && e.Activity is { } doing)
+            ApplyActivity(unit, doing);
         if (at == null && e.Id > 0)
             RestorePower(unit, e); // power networks, headquarters (SimWorld.Power)
         RefreshEffectiveLevel(unit); // its banner marks came with the activity (SimWorld.Experience)
@@ -949,13 +954,14 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Replaces the entities of a freshly loaded level with a snapshot's (the level's own units and buildings are
-    /// removed), and restores money, research, ore, explored cells, laser fences and script units; a version 3 snapshot
-    /// also everything in progress, the tick and the random state, so the world goes on exactly. Returns the new entities
-    /// in snapshot order. Call before the first step.
+    /// removed), and restores money, research, ore, explored cells, laser fences and script units; a snapshot of
+    /// <see cref="WorldSnapshot.ExactVersion"/> on also everything in progress, the tick and the random state, so the world
+    /// goes on exactly. An older one leaves its units idle on the cells where they stood. Returns the new entities in snapshot
+    /// order. Call before the first step.
     /// </summary>
     public IReadOnlyList<Unit> ApplySnapshot(WorldSnapshot snapshot)
     {
-        var exact = snapshot.Version >= 3;
+        var exact = snapshot.Version >= WorldSnapshot.ExactVersion;
         foreach (var unit in _units.ToList())
             ScriptRemoveUnit(unit.Id);
         _platoons.Clear(); // a snapshot brings its own (the removals above have emptied them anyway)
@@ -995,7 +1001,17 @@ public sealed partial class SimWorld
 
         RestoreGround(snapshot);
 
-        var restored = snapshot.Entities.Select(e => RestoreEntity(e)).ToList();
+        var restored = snapshot.Entities.Select(e => RestoreEntity(e, activity: exact)).ToList();
+        if (!exact)
+        {
+            // Units moved freely before cells (issue #36) and stood anywhere in a cell: they are set on its centre, as steps need.
+            foreach (var unit in restored)
+            {
+                if (!unit.IsStructure)
+                    PlaceUnit(unit, unit.Position.Cell);
+            }
+        }
+
         Unit? Restored(int i) => i >= 0 && i < restored.Count ? restored[i] : null;
         // Works: the orders' pieces (a bridge's pieces share one deck), the finished bridges' decks, connected entrances.
         for (var j = 0; j < snapshot.WorksJobs.Count; j++)
@@ -1134,7 +1150,7 @@ public sealed partial class SimWorld
         return restored;
     }
 
-    /// <summary>Everything in progress of a version 3 snapshot (see <see cref="CaptureActivities"/>), the tick and the random state.</summary>
+    /// <summary>Everything in progress of an exact snapshot (see <see cref="CaptureActivities"/>), the tick and the random state.</summary>
     private void RestoreActivities(WorldSnapshot snapshot, List<Unit> restored)
     {
         Tick = snapshot.Tick;
