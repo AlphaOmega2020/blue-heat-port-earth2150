@@ -448,6 +448,44 @@ public class CellMovementTests
     }
 
     [Fact]
+    public void A_unit_disabled_in_the_middle_of_a_step_is_planned_round_not_waited_for()
+    {
+        // A corridor along y = 5 with a long loop round x = 7 to 11 (up to y = 25). The unit ahead is disabled in the middle of its
+        // step from (8, 5) to (9, 5) and stays there, holding both cells: it is planned round like a unit that cannot be pushed. It
+        // used to count as stepping, so the wait restarted every tick and the unit behind it never planned round nor gave up.
+        var nav = new NavGrid(40, 40, NavGrid.Blocked);
+        for (var x = 0; x < 40; x++)
+            nav.SetTerrainCost(x, 5, NavGrid.Normal);
+        for (var y = 5; y <= 25; y++)
+        {
+            nav.SetTerrainCost(6, y, NavGrid.Normal);
+            nav.SetTerrainCost(12, y, NavGrid.Normal);
+        }
+
+        for (var x = 6; x <= 12; x++)
+            nav.SetTerrainCost(x, 25, NavGrid.Normal);
+        var world = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank };
+        var mover = Spawn(world, 2, 5);
+        var ahead = Spawn(world, 8, 5);
+        world.Issue(new MoveCommand(1, [mover.Id], 20, 5));
+        world.Issue(new MoveCommand(1, [ahead.Id], 9, 5));
+        for (var i = 0; i < 4; i++)
+            world.Step();
+        Assert.True(ahead.StepActive);
+        Assert.Contains((8, 5), mover.CurrentPath); // the loop is longer than a standing unit's price
+        typeof(Unit).GetProperty(nameof(Unit.Electronics))!.SetValue(ahead, Unit.ElectronicsCap); // its electronics do not recover
+
+        for (var i = 0; i < 90 * SimWorld.TicksPerSecond && mover.Position.Cell != (20, 5); i++)
+        {
+            world.Step();
+            AssertOneUnitToACell(world);
+        }
+
+        Assert.Equal((20, 5), mover.Position.Cell);
+        Assert.True(ahead.StepActive); // still between its two cells
+    }
+
+    [Fact]
     public void A_finished_unit_waits_inside_the_factory_until_the_door_cell_is_free()
     {
         var factoryStats = new UnitStats

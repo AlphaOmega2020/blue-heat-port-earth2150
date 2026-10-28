@@ -10,8 +10,8 @@ namespace Earth2150.Simulation;
 /// reserves the next cell before it starts, frees the old one when it arrives; Earth2150.exe 0x4A96C0, 0x4AAB10). A cell
 /// holds one unit per layer. The grid of who holds what (<see cref="UnitAt"/>) is derived from the units' own state, so it is
 /// neither saved nor hashed: it is rebuilt every tick before the units move, and a unit found on a cell another holds
-/// (spawned there, or put there by another system) is moved to the nearest free cell. Aircraft hold no cells (they have
-/// height bands in the original, not done here yet).
+/// (spawned there, or put there by another system) is moved to the nearest free cell. Aircraft hold no cells: they fly in
+/// height bands (SimWorld.Air).
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -19,7 +19,7 @@ public sealed partial class SimWorld
     private const int StepUnit = 64;
     /// <summary>A diagonal step takes 11/8 of a straight one (the original's 8 and 11).</summary>
     private const int DiagonalFactor = 11, StraightFactor = 8;
-    /// <summary>Ticks a unit waits for a taken cell before it gives its order up (until units push each other aside).</summary>
+    /// <summary>Ticks a unit waits for a taken cell before it gives its order up (while nobody in its way steps, see <see cref="BlockedBy"/>).</summary>
     private const int MaxWaitTicks = 100;
     /// <summary>Farthest a unit is moved to find a free cell (cells).</summary>
     private const int MaxRelocateRadius = 32;
@@ -395,7 +395,7 @@ public sealed partial class SimWorld
 
             if (holder != 0 && holder != unit.Id)
             {
-                BlockedBy(unit, holder);
+                BlockedBy(unit, holder, (tx, ty));
                 return;
             }
 
@@ -470,25 +470,27 @@ public sealed partial class SimWorld
     /// The next cell is held by a unit. One that moves is waited for. One that stands is pushed aside, whoever it belongs to
     /// (the original checks no side, Earth2150.exe 0x4B38F0, 0x4B3C20): it steps to a free cell next to it, or, where it has
     /// none, the units around it are pushed first. Units that work or hold their position, and the platoon's own members,
-    /// are not pushed; after a while the pushing unit plans a way around them.
+    /// are not pushed; after a while the pushing unit plans a way around them, as around one disabled in the middle of a step.
     /// </summary>
-    private void BlockedBy(Unit unit, int holderId)
+    private void BlockedBy(Unit unit, int holderId, (int X, int Y) cell)
     {
         var holder = Find(holderId);
-        // A platoon's members wait for each other 20 ticks (0x4AAB10), then push like anyone (two members swapping places would wait for ever).
-        var ownMember = holder != null && holder.PlatoonId != 0 && holder.PlatoonId == unit.PlatoonId && unit.WaitTicks < PlatoonWaitTicks;
-        if (holder is { StepActive: false } && !ownMember)
-        {
-            var pushed = CanBePushed(holder) && PushAside(unit, holder, 0);
-            if (!pushed && unit.WaitTicks == DetourAfterTicks && unit.PlatoonId == 0)
-                DetourAround(unit, holder.Position.Cell);
-        }
-        else if (holder is { StepActive: true })
+        if (holder is { StepActive: true, IsDisabled: false })
         {
             // The original waits for a moving unit as long as it takes (0x4B38F0): the count towards a way round and giving up restarts
             // while the unit in the way steps, so a queue that moves (at a gap, on a bridge) is waited out; one where nobody moves still
             // ends after MaxWaitTicks.
             unit.WaitTicks = 0;
+        }
+        else if (holder != null)
+        {
+            // A platoon's members wait for each other 20 ticks (0x4AAB10), then push like anyone (two members swapping places would wait for ever).
+            var ownMember = holder.PlatoonId != 0 && holder.PlatoonId == unit.PlatoonId && unit.WaitTicks < PlatoonWaitTicks;
+            // A unit disabled in the middle of a step stays between its two cells (UpdateMovement) and cannot be pushed: it is
+            // planned round like one that works, and waited for no longer than one that stands.
+            var pushed = !ownMember && CanBePushed(holder) && PushAside(unit, holder, 0);
+            if (!ownMember && !pushed && unit.WaitTicks == DetourAfterTicks && unit.PlatoonId == 0)
+                DetourAround(unit, cell);
         }
 
         WaitForCell(unit);
