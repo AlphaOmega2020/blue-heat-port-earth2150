@@ -50,6 +50,12 @@ public sealed class Pathfinder
     /// <summary>Max nodes expanded per search (keeps worst cases bounded).</summary>
     public int SearchLimit { get; set; } = 40_000;
 
+    /// <summary>
+    /// A cell (index y × width + x) the searches treat as closed though the grid has it open, or -1: a unit that cannot be pushed,
+    /// to plan a way round it without changing the grid and so without dropping the cached costs and regions.
+    /// </summary>
+    public int ClosedCell { get; set; } = -1;
+
     /// <summary>Nodes expanded by all searches so far (profiling).</summary>
     public long TotalExpanded { get; private set; }
 
@@ -274,6 +280,7 @@ public sealed class Pathfinder
         var bestH = startH;
         var expanded = 0;
         var limit = SearchLimit;
+        var closed = ClosedCell;
         var checkAt = System.Math.Max(ShortcutAfter, 1);
         var floorH = -1; // smallest heuristic reachable when the goal is unreachable (-1: unknown or reachable)
 
@@ -342,6 +349,8 @@ public sealed class Pathfinder
 
             void Relax(int next, int nx, int ny, int g)
             {
+                if (next == closed)
+                    return;
                 ref var n = ref nodes[next];
                 if (n.Stamp == stamp)
                 {

@@ -98,6 +98,10 @@ public sealed partial class SimWorld
         return _entrances;
     }
 
+    /// <summary>The search over both layers (it shares the layers' cost and region caches).</summary>
+    private LayeredPathfinder Layered() =>
+        _layeredPathfinder ??= new LayeredPathfinder(Nav, Underground, _pathfinder, PathfinderFor(UndergroundLayer));
+
     /// <summary>
     /// Plans a path that may change layer, from <paramref name="from"/> (default: the unit's cell) on its layer. Without
     /// entrances a search stays on one layer (as on maps without an underground); a unit halfway through a lift ride
@@ -123,9 +127,8 @@ public sealed partial class SimWorld
             return;
         }
 
-        _layeredPathfinder ??= new LayeredPathfinder(Nav, Underground, _pathfinder, PathfinderFor(UndergroundLayer)); // shared cost and region caches
         var layer = fromLayer;
-        foreach (var (x, y, stepLayer) in _layeredPathfinder.FindPath(start, fromLayer, goal, goalLayer, unit.Stats.Movement, entrances))
+        foreach (var (x, y, stepLayer) in Layered().FindPath(start, fromLayer, goal, goalLayer, unit.Stats.Movement, entrances))
         {
             // A layer change happens in place: the cell is repeated (the first time the start cell itself).
             if (stepLayer != layer && (unit.Path.Count == 0 || unit.Path[^1] != (x, y)))

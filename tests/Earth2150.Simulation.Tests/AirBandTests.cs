@@ -106,6 +106,27 @@ public class AirBandTests
     }
 
     [Fact]
+    public void A_hovering_aircraft_is_pushed_up_only_into_free_bands()
+    {
+        // Two aircraft hover over one cell in bands 4 and 7. Pushing the lower one up a band needs the upper one to go up first (the
+        // original pushes the blocker up recursively, 0x4B3C20); no two ever hold the same band.
+        var world = World();
+        var low = Spawn(world, 10, 20);
+        var high = Spawn(world, 10, 20);
+        var flier = Spawn(world, 4, 20);
+        world.Step();
+        Assert.Equal((4, 7), (low.AirBand, high.AirBand));
+        world.Issue(new MoveCommand(1, [flier.Id], 20, 20));
+        for (var tick = 0; tick < 30 * SimWorld.TicksPerSecond && flier.IsMoving || tick < 2; tick++)
+        {
+            world.Step();
+            AssertSeparated(world);
+        }
+
+        Assert.Equal((20, 20), flier.Position.Cell);
+    }
+
+    [Fact]
     public void An_aircraft_waiting_for_a_band_is_not_stopped_by_ground_units_below_its_way()
     {
         // Ending a way short of cells held by standing units is the ground units' rule: an aircraft flies over them and only waits

@@ -140,15 +140,38 @@ public sealed partial class SimWorld
         var wanted = (ushort)(BandMask(unit.AirBand) | BandMask(System.Math.Min(unit.AirBand + 1, AirBandCount - 1)) | BandMask(System.Math.Max(unit.AirBand - 1, 0)));
         foreach (var other in _units)
         {
-            if (other == unit || !FliesInBands(other) || other.StepActive || other.Path.Count > 0 || other.Position.Cell != cell ||
-                (BandMask(other.AirBand) & wanted) == 0 || other.AirBand + 1 >= AirBandCount)
+            if (other == unit || !Hovers(other, cell) || (BandMask(other.AirBand) & wanted) == 0 || !RaiseBand(other, cell))
                 continue;
-            other.AirBand++;
             RecomputeBandsAt(cell);
             return true;
         }
 
         return false;
+    }
+
+    private static bool Hovers(Unit unit, (int X, int Y) cell) =>
+        FliesInBands(unit) && !unit.StepActive && unit.Path.Count == 0 && unit.Position.Cell == cell;
+
+    /// <summary>
+    /// Raises a hovering aircraft one band, first raising the hovering ones above it in the way; false (nothing more raised) when the
+    /// band is held by one on its way or the top is reached. A raised aircraft never takes a band another holds.
+    /// </summary>
+    private bool RaiseBand(Unit aircraft, (int X, int Y) cell)
+    {
+        var up = aircraft.AirBand + 1;
+        if (up >= AirBandCount)
+            return false;
+        foreach (var other in _units)
+        {
+            if (other != aircraft && other.AirBand > aircraft.AirBand && Hovers(other, cell) && (BandMask(other.AirBand) & BandMask(up)) != 0 &&
+                !RaiseBand(other, cell))
+                return false;
+        }
+
+        if ((OthersBandsAt(aircraft, cell) & BandMask(up)) != 0)
+            return false;
+        aircraft.AirBand = up;
+        return true;
     }
 
     private void RecomputeBandsAt((int X, int Y) cell)

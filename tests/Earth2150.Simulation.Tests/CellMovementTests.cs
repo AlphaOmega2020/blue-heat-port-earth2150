@@ -281,6 +281,93 @@ public class CellMovementTests
         Assert.NotEqual((9, 5), mover.Position.Cell);
     }
 
+    private static UnitStats Post() => new() { MaxHp = 100, Speed = Fix.Zero };
+
+    [Fact]
+    public void A_pushed_unit_does_not_cut_the_corner_of_a_building()
+    {
+        // The only free cell next to the unit in the way is the diagonal past the closed corner of a building: the pathfinder would not
+        // step there, and neither does a push.
+        var world = World();
+        world.SpawnStructure("WALL", 1, (11, 10), 0, new UnitStats { MaxHp = 100, Structure = new StructureStats() }, [(11, 10)]);
+        foreach (var (x, y) in new[] { (10, 9), (10, 11), (9, 9), (9, 11), (11, 11) })
+            Spawn(world, x, y, Post());
+        var holder = Spawn(world, 10, 10);
+        var pusher = Spawn(world, 8, 10);
+        world.Issue(new MoveCommand(1, [pusher.Id], 10, 10));
+        for (var i = 0; i < 5 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            Assert.False(holder.Position.Cell == (11, 9) || holder.StepActive && holder.StepTo == (11, 9), $"tick {world.Tick}: pushed past the corner");
+        }
+    }
+
+    [Fact]
+    public void A_unit_moved_off_a_taken_cell_lands_where_it_can_get_from_there()
+    {
+        // A dead end at (6..9, 5) west of a wall at x = 10, two posts in it; two units on (9, 5). The nearest free cell is (11, 5) behind
+        // the wall; the one the second unit can reach is (6, 5).
+        var nav = new NavGrid(40, 40);
+        for (var y = 0; y < 40; y++)
+        {
+            for (var x = 0; x <= 10; x++)
+            {
+                if (y != 5 || x < 6 || x == 10)
+                    nav.SetTerrainCost(x, y, NavGrid.Blocked);
+            }
+        }
+
+        var world = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank };
+        Spawn(world, 8, 5, Post());
+        Spawn(world, 7, 5, Post());
+        Spawn(world, 9, 5);
+        var second = Spawn(world, 9, 5);
+        world.Step();
+        Assert.Equal((6, 5), second.Position.Cell);
+    }
+
+    [Fact]
+    public void A_push_into_a_packed_room_tries_each_unit_once()
+    {
+        // A 7 × 7 room full of units with one door; a unit at the door wants in. The push looks for room through the units inside, each
+        // once (the original marks the units of a push search, 0x567820), not along every chain of up to four.
+        var nav = new NavGrid(30, 30, NavGrid.Blocked);
+        for (var y = 10; y <= 16; y++)
+        {
+            for (var x = 10; x <= 16; x++)
+                nav.SetTerrainCost(x, y, NavGrid.Normal);
+        }
+
+        for (var x = 6; x <= 9; x++)
+            nav.SetTerrainCost(x, 13, NavGrid.Normal);
+        var world = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank, Profiler = new Diagnostics.SimProfiler() };
+        for (var y = 10; y <= 16; y++)
+        {
+            for (var x = 10; x <= 16; x++)
+                Spawn(world, x, y);
+        }
+
+        var pusher = Spawn(world, 8, 13);
+        world.Issue(new MoveCommand(1, [pusher.Id], 16, 13));
+        for (var i = 0; i < 3 * SimWorld.TicksPerSecond; i++)
+            world.Step();
+        Assert.InRange(world.Profiler.PushTries, 1, 3 * SimWorld.TicksPerSecond * 50);
+    }
+
+    [Fact]
+    public void A_way_round_a_unit_leaves_the_grid_and_its_caches_alone()
+    {
+        var world = World();
+        var mover = Spawn(world, 5, 5);
+        Spawn(world, 8, 5, Post());
+        world.Step();
+        var version = world.Nav.Version;
+        world.Issue(new MoveCommand(1, [mover.Id], 12, 5));
+        RunWhileMoving(world, 40 * SimWorld.TicksPerSecond);
+        Assert.Equal((12, 5), mover.Position.Cell);
+        Assert.Equal(version, world.Nav.Version);
+    }
+
     [Fact]
     public void A_unit_kept_from_the_only_way_through_by_a_unit_that_cannot_be_pushed_waits_there()
     {

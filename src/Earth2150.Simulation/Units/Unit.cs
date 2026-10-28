@@ -138,6 +138,8 @@ public sealed class Unit
     public int AirBandAbove((int X, int Y) cell) => StepActive && cell == StepFrom ? AirBandFrom : AirBand;
     /// <summary>Ticks the unit has waited for the next cell of its way to be free.</summary>
     internal int WaitTicks { get; set; }
+    /// <summary>The push search that last looked at the unit (SimWorld.Cells.PushAside; only compared within one search, not saved).</summary>
+    internal int PushMark { get; set; }
     /// <summary>On an attack-move: engage enemies met on the way, then continue to <see cref="AttackMoveGoal"/>.</summary>
     public bool AttackMoving { get; internal set; }
     internal (int X, int Y) AttackMoveGoal { get; set; }

@@ -33,6 +33,9 @@ public sealed class SimProfiler
     public long OreSearchTicks;
     public int OreSearches;
 
+    /// <summary>Units a push looked at for room to step aside (SimWorld.Cells.PushAside).</summary>
+    public long PushTries;
+
     public void Reset()
     {
         Array.Clear(PhaseTicks);
@@ -41,6 +44,7 @@ public sealed class SimProfiler
         PathExpanded = 0;
         OreSearchTicks = 0;
         OreSearches = 0;
+        PushTries = 0;
     }
 
     /// <summary>Adds the time since <paramref name="start"/> to <paramref name="phase"/> and returns the current timestamp.</summary>

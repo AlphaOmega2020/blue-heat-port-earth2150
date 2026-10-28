@@ -59,6 +59,9 @@ public sealed class LayeredPathfinder
     /// <summary>Max nodes expanded per search (keeps worst cases bounded).</summary>
     public int SearchLimit { get; set; } = 40_000;
 
+    /// <summary>A cell the searches treat as closed though the grid has it open (layer × cells + y × width + x), or -1 (see <see cref="Pathfinder.ClosedCell"/>).</summary>
+    public int ClosedNode { get; set; } = -1;
+
     /// <summary>Expansions after which a search that has not reached its goal checks whether the goal is reachable at all.</summary>
     public int ShortcutAfter { get; set; } = 64;
 
@@ -87,6 +90,7 @@ public sealed class LayeredPathfinder
         var transfers = CanTransfer(movement) && entrances.Count > 0;
 
         var stamp = ++_stamp;
+        var closed = ClosedNode;
         var nodes = _nodes ??= new Node[cells * 2];
         if (transfers)
         {
@@ -193,6 +197,8 @@ public sealed class LayeredPathfinder
 
             void Relax(int next, int nx, int ny, int g)
             {
+                if (next == closed)
+                    return;
                 ref var n = ref nodes[next];
                 if (n.Stamp == stamp)
                 {

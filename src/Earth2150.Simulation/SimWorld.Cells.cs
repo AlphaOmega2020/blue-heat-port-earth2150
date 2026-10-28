@@ -32,6 +32,8 @@ public sealed partial class SimWorld
     private readonly List<Unit> _displaced = [];
     // The way a unit had before it tried to plan round a unit in its way (DetourAround), to go back to.
     private readonly List<(int X, int Y)> _detourKept = [];
+    // The current push search (Unit.PushMark: looked at in it).
+    private int _pushSearch;
 
     /// <summary>Whether the unit holds cells: ground, hover and naval units, alive.</summary>
     private static bool HoldsCells(Unit unit) => unit.IsAlive && !unit.IsStructure && unit.Stats.Movement != MovementClass.Air;
@@ -132,12 +134,15 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// The nearest cell around <paramref name="origin"/> the unit can stand on that nobody holds (nearest first, rows then
-    /// columns on a tie), or null within <see cref="MaxRelocateRadius"/>.
+    /// columns on a tie), or null within <see cref="MaxRelocateRadius"/>. Where the unit can move from <paramref name="origin"/>,
+    /// only a cell it could reach from there counts (not one behind a wall or across water).
     /// </summary>
     private (int X, int Y)? NearestFreeCell(Unit unit, (int X, int Y) origin)
     {
         var nav = NavFor(unit.Layer);
         var movement = unit.Stats.Movement;
+        var pathfinder = PathfinderFor(unit.Layer);
+        var region = pathfinder.Region(origin.X, origin.Y, movement, out _);
         for (var r = 1; r <= MaxRelocateRadius; r++)
         {
             (int X, int Y)? best = null;
@@ -147,7 +152,8 @@ public sealed partial class SimWorld
                 for (var x = origin.X - r; x <= origin.X + r; x++)
                 {
                     if (System.Math.Max(System.Math.Abs(x - origin.X), System.Math.Abs(y - origin.Y)) != r || !nav.InBounds(x, y) ||
-                        !nav.IsPassable(x, y, movement) || UnitAt(unit.Layer, x, y) != 0)
+                        !nav.IsPassable(x, y, movement) || UnitAt(unit.Layer, x, y) != 0 ||
+                        (region != 0 && pathfinder.Region(x, y, movement, out _) != region))
                         continue;
                     var d = (x - origin.X) * (x - origin.X) + (y - origin.Y) * (y - origin.Y);
                     if (d < bestDistance)
@@ -437,6 +443,17 @@ public sealed partial class SimWorld
     /// </summary>
     private bool PushAside(Unit? pusher, Unit holder, int depth)
     {
+        if (Profiler != null)
+            Profiler.PushTries++;
+        // Each unit is looked at once per push (the original marks the units of a search with an epoch, 0x567820).
+        if (depth == 0)
+        {
+            _pushSearch++;
+            if (pusher != null)
+                pusher.PushMark = _pushSearch;
+        }
+
+        holder.PushMark = _pushSearch;
         var nav = NavFor(holder.Layer);
         var movement = holder.Stats.Movement;
         var from = holder.Position.Cell;
@@ -459,7 +476,7 @@ public sealed partial class SimWorld
             var (x, y) = (from.X + Neighbours[d].X, from.Y + Neighbours[d].Y);
             var other = UnitAt(holder.Layer, x, y);
             if (other == 0 || other == pusher?.Id || !CanStepTo(nav, movement, from, x, y) || Find(other) is not { } next ||
-                next.StepActive || !CanBePushed(next))
+                next.PushMark == _pushSearch || next.StepActive || !CanBePushed(next))
                 continue;
             if (PushAside(pusher, next, depth + 1))
                 return true;
@@ -483,10 +500,10 @@ public sealed partial class SimWorld
         return false;
     }
 
-    /// <summary>Whether a unit of the class may step from a cell to a neighbour: passable, and a diagonal step does not squeeze between two blocked cells.</summary>
+    /// <summary>Whether a unit of the class may step from a cell to a neighbour: passable, and a diagonal step by the pathfinders' rule (<see cref="DiagonalStepOpen"/>).</summary>
     private static bool CanStepTo(NavGrid nav, MovementClass movement, (int X, int Y) from, int x, int y) =>
         nav.InBounds(x, y) && nav.IsPassable(x, y, movement) &&
-        (x == from.X || y == from.Y || nav.IsPassable(x, from.Y, movement) || nav.IsPassable(from.X, y, movement));
+        (x == from.X || y == from.Y || DiagonalStepOpen(nav, from, x - from.X, y - from.Y, movement));
 
     /// <summary>
     /// The pathfinders' rule for a diagonal step: both cells beside it are open, or the ones that are not are buildings whose corner
@@ -525,7 +542,8 @@ public sealed partial class SimWorld
     /// <summary>
     /// Plans the way to where the path ends again with the cell of a unit that cannot be moved closed. Only a way that still ends
     /// there is taken: where that cell is the only way through (a gap, a bridge), the search leads to the cell nearest the goal on
-    /// this side instead (Pathfinder), so the unit keeps its way and waits.
+    /// this side instead (Pathfinder), so the unit keeps its way and waits. The cell is closed for the searches only
+    /// (<see cref="Pathfinder.ClosedCell"/>), so the grid and the pathfinders' caches stay as they are.
     /// </summary>
     private void DetourAround(Unit unit, (int X, int Y) blocked)
     {
@@ -537,14 +555,21 @@ public sealed partial class SimWorld
         _detourKept.Clear();
         _detourKept.AddRange(unit.Path);
         var (index, wait) = (unit.PathIndex, unit.WaitTicks);
-        nav.Occupy(blocked.X, blocked.Y, true);
+        var cell = blocked.Y * nav.Width + blocked.X;
+        var single = PathfinderFor(unit.Layer);
+        var layered = HasUnderground ? Layered() : null;
+        single.ClosedCell = cell;
+        if (layered != null)
+            layered.ClosedNode = (unit.Layer & 1) * nav.Width * nav.Height + cell;
         try
         {
             PlanPath(unit, goal, layer);
         }
         finally
         {
-            nav.Occupy(blocked.X, blocked.Y, false);
+            single.ClosedCell = -1;
+            if (layered != null)
+                layered.ClosedNode = -1;
         }
 
         if (unit.Path.Count > 0 && unit.Path[^1] == goal && PathEndLayer(unit) == layer)
