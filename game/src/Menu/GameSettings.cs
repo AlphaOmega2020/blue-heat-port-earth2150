@@ -7,10 +7,13 @@ namespace Earth2150.Menu;
 
 public enum DisplayMode
 {
-    /// <summary>Maximized window (the default; what RunFlags does without a settings file).</summary>
+    /// <summary>Maximized window, with title bar and taskbar (what RunFlags shows before the settings apply).</summary>
     Maximized,
     Windowed,
+    /// <summary>The default: exclusive fullscreen (Godot's <c>ExclusiveFullscreen</c>), the game alone on the screen.</summary>
     Fullscreen,
+    /// <summary>A borderless window covering the screen (Godot's <c>Fullscreen</c>); quicker to switch away from.</summary>
+    BorderlessFullscreen,
 }
 
 public enum ShadowQuality
@@ -183,8 +186,8 @@ public static class GameSettings
     public static string UiLanguage { get; set; } = UiText.Auto;
 
     // ---- graphics
-    public static DisplayMode DisplayMode { get; set; } = DisplayMode.Maximized;
-    /// <summary>Window size in <see cref="DisplayMode.Windowed"/> mode.</summary>
+    public static DisplayMode DisplayMode { get; set; } = DisplayMode.Fullscreen;
+    /// <summary>Window size in <see cref="DisplayMode.Windowed"/> mode (the other modes fill the screen; their resolution choice is <see cref="RenderScale"/>).</summary>
     public static Vector2I Resolution { get; set; } = new(1920, 1080);
     public static bool VSync { get; set; } = true;
     public static ShadowQuality Shadows { get; set; } = ShadowQuality.High;
@@ -452,7 +455,7 @@ public static class GameSettings
         CameraMaxDistance = RtsCamera.FarthestZoom;
         InvertWheelZoom = false;
         UiScale = 1f;
-        DisplayMode = DisplayMode.Maximized;
+        DisplayMode = DisplayMode.Fullscreen;
         Resolution = new Vector2I(1920, 1080);
         VSync = true;
         Shadows = ShadowQuality.High;
@@ -565,7 +568,11 @@ public static class GameSettings
         switch (DisplayMode)
         {
             case DisplayMode.Fullscreen:
-                if (current is not (DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen))
+                if (current != DisplayServer.WindowMode.ExclusiveFullscreen)
+                    DisplayServer.WindowSetMode(DisplayServer.WindowMode.ExclusiveFullscreen);
+                break;
+            case DisplayMode.BorderlessFullscreen:
+                if (current != DisplayServer.WindowMode.Fullscreen)
                     DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
                 break;
             case DisplayMode.Maximized:

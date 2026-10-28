@@ -2696,11 +2696,15 @@ msgid "Vollbild"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Vollbild (randlos)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Anzeigemodus"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Fenstergröße im Fenstermodus. Vollbild nutzt die Desktop-Auflösung; die 3D-Auflösung regelt die Renderauflösung."
+msgid "Vollbild: das Spiel allein auf dem Bildschirm. Vollbild (randlos): ein randloses Fenster über den ganzen Bildschirm, schneller beim Wechsel zu anderen Programmen. Fenster (maximiert): mit Titelleiste und Taskleiste."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -2753,6 +2757,14 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Zeigt im Gefecht hinter dem Hauptmenü die Lebensbalken beschädigter Einheiten."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Größe des Fensters."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "3D-Auflösung auf diesem Bildschirm, wie die Renderauflösung: darunter wird mit AMD FSR hochskaliert, die Oberfläche bleibt scharf."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
