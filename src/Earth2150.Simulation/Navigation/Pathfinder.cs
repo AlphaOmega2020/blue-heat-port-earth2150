@@ -56,6 +56,16 @@ public sealed class Pathfinder
     /// </summary>
     public int ClosedCell { get; set; } = -1;
 
+    /// <summary>
+    /// What holds each cell for the search (null: nothing), as the original's route search sees units (Earth2150.exe 0x566D40): 0 nobody,
+    /// 1 a moving unit, 2 a standing one, 3 one that cannot be pushed. Entering such a cell costs <see cref="UnitPrices"/> on top of the
+    /// terrain. Units change every tick, so they are not part of the cached costs.
+    /// </summary>
+    public byte[]? UnitKinds { get; set; }
+
+    /// <summary>What entering a cell held by a moving, a standing and an immovable unit adds (in the search's cost units, 10 a straight step).</summary>
+    public (int Moving, int Standing, int Locked) UnitPrices { get; set; }
+
     /// <summary>Nodes expanded by all searches so far (profiling).</summary>
     public long TotalExpanded { get; private set; }
 
@@ -281,6 +291,8 @@ public sealed class Pathfinder
         var expanded = 0;
         var limit = SearchLimit;
         var closed = ClosedCell;
+        var kinds = UnitKinds is { } k && k.Length == width * height ? k : null;
+        var (moving, standing, locked) = UnitPrices;
         var checkAt = System.Math.Max(ShortcutAfter, 1);
         var floorH = -1; // smallest heuristic reachable when the goal is unreachable (-1: unknown or reachable)
 
@@ -351,6 +363,9 @@ public sealed class Pathfinder
             {
                 if (next == closed)
                     return;
+                // The goal is not priced: every way pays for it alike, and a price there only widens the search.
+                if (kinds != null && kinds[next] != 0 && next != goalIndex)
+                    g += kinds[next] == 1 ? moving : kinds[next] == 2 ? standing : locked;
                 ref var n = ref nodes[next];
                 if (n.Stamp == stamp)
                 {

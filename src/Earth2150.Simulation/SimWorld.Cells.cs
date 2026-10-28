@@ -28,6 +28,8 @@ public sealed partial class SimWorld
 
     // Who holds each cell, per layer (0 = nobody); the cells set this tick, to clear them cheaply.
     private readonly int[]?[] _unitCells = new int[2][];
+    // What holds each cell for the route search, per layer (Pathfinder.UnitKinds: 0 nobody, 1 a moving unit, 2 a standing one, 3 one that cannot be pushed).
+    private readonly byte[]?[] _unitKinds = new byte[2][];
     private readonly List<int>[] _unitCellsUsed = [[], []];
     private readonly List<Unit> _displaced = [];
     // The way a unit had before it tried to plan round a unit in its way (DetourAround), to go back to.
@@ -53,10 +55,64 @@ public sealed partial class SimWorld
         if (cells == null || cells.Length != nav.Width * nav.Height)
         {
             cells = _unitCells[layer & 1] = new int[nav.Width * nav.Height];
+            _unitKinds[layer & 1] = new byte[nav.Width * nav.Height];
             _unitCellsUsed[layer & 1].Clear();
         }
 
         return cells;
+    }
+
+    /// <summary>The kinds of the units holding the cells of a layer, for the route search (see <see cref="RouteKind"/>).</summary>
+    private byte[] KindsOfLayer(int layer)
+    {
+        CellsOfLayer(layer);
+        return _unitKinds[layer & 1]!; // allocated with the cells
+    }
+
+    /// <summary>
+    /// How a unit holding a cell counts for the route search, as in the original's occupancy (Earth2150.exe 0x4B21D0, priced by the
+    /// table at 0x746388): 1 on its way (stepping or with a path), 2 standing, 3 standing where it cannot be pushed.
+    /// </summary>
+    private byte RouteKind(Unit unit) =>
+        unit.Speed <= Fix.Zero || unit.IsDisabled || unit.LiftTicks > 0 || IsLocked(unit) ? (byte)3 : unit.StepActive || unit.Path.Count > 0 ? (byte)1 : (byte)2;
+
+    /// <summary>
+    /// The original's prices for a cell a unit holds, added in its route search to the cell's cost (Earth2150.exe 0x566D40, table at
+    /// 0x746388): 64 for a moving unit, 256 for a standing one, 4096 for one that cannot be pushed.
+    /// </summary>
+    private const int RoutePriceMoving = 64, RoutePriceStanding = 256, RoutePriceLocked = 4096;
+    /// <summary>The cell cost the prices are weighed against where a unit has no soil delay (the rules' typical SoilSpeed, ticks per cell).</summary>
+    private const int RouteDelayFallback = 12;
+
+    /// <summary>
+    /// Lets the route searches price the cells units hold, for <paramref name="unit"/>'s search, or stops it (null). The original's cell
+    /// cost there is the chassis' movement delay for the cell's class, so a standing unit weighs as much as 256 / 12 cells of soil for a
+    /// tracked chassis with SoilSpeed 12; here the prices are scaled to a straight step (10) on the unit's own soil delay.
+    /// </summary>
+    private void PriceUnitsFor(Unit? unit)
+    {
+        (int, int, int) prices = default;
+        byte[]? surface = null, underground = null;
+        if (unit != null)
+        {
+            var stats = unit.Stats;
+            var delay = stats.MoveDelays is { Count: > 0 } delays && delays[0] > 0 ? delays[0] : stats.MoveDelay > 0 ? stats.MoveDelay : RouteDelayFallback;
+            prices = (RoutePriceMoving * 10 / delay, RoutePriceStanding * 10 / delay, RoutePriceLocked * 10 / delay);
+            surface = KindsOfLayer(SurfaceLayer);
+            underground = HasUnderground ? KindsOfLayer(UndergroundLayer) : null;
+        }
+
+        _pathfinder.UnitKinds = surface;
+        _pathfinder.UnitPrices = prices;
+        if (!HasUnderground)
+            return;
+        var below = PathfinderFor(UndergroundLayer);
+        below.UnitKinds = underground;
+        below.UnitPrices = prices;
+        var layered = Layered();
+        layered.UnitKinds[0] = surface;
+        layered.UnitKinds[1] = underground;
+        layered.UnitPrices = prices;
     }
 
     /// <summary>Marks a cell as held by the unit; false when another unit holds it. Cells outside the grid are ignored.</summary>
@@ -68,10 +124,15 @@ public sealed partial class SimWorld
         var cells = CellsOfLayer(layer);
         var index = y * nav.Width + x;
         if (cells[index] == unit.Id)
+        {
+            KindsOfLayer(layer)[index] = RouteKind(unit);
             return true;
+        }
+
         if (cells[index] != 0)
             return false;
         cells[index] = unit.Id;
+        KindsOfLayer(layer)[index] = RouteKind(unit);
         _unitCellsUsed[layer & 1].Add(index);
         return true;
     }
@@ -84,7 +145,10 @@ public sealed partial class SimWorld
         var cells = CellsOfLayer(layer);
         var index = y * nav.Width + x;
         if (cells[index] == unit.Id)
+        {
             cells[index] = 0;
+            KindsOfLayer(layer)[index] = 0;
+        }
     }
 
     /// <summary>
@@ -96,8 +160,13 @@ public sealed partial class SimWorld
         for (var layer = 0; layer < 2; layer++)
         {
             var cells = CellsOfLayer(layer);
+            var kinds = KindsOfLayer(layer);
             foreach (var index in _unitCellsUsed[layer])
+            {
                 cells[index] = 0;
+                kinds[index] = 0;
+            }
+
             _unitCellsUsed[layer].Clear();
         }
 
@@ -413,6 +482,13 @@ public sealed partial class SimWorld
             var pushed = CanBePushed(holder) && PushAside(unit, holder, 0);
             if (!pushed && unit.WaitTicks == DetourAfterTicks && unit.PlatoonId == 0)
                 DetourAround(unit, holder.Position.Cell);
+        }
+        else if (holder is { StepActive: true })
+        {
+            // The original waits for a moving unit as long as it takes (0x4B38F0): the count towards a way round and giving up restarts
+            // while the unit in the way steps, so a queue that moves (at a gap, on a bridge) is waited out; one where nobody moves still
+            // ends after MaxWaitTicks.
+            unit.WaitTicks = 0;
         }
 
         WaitForCell(unit);

@@ -62,6 +62,12 @@ public sealed class LayeredPathfinder
     /// <summary>A cell the searches treat as closed though the grid has it open (layer × cells + y × width + x), or -1 (see <see cref="Pathfinder.ClosedCell"/>).</summary>
     public int ClosedNode { get; set; } = -1;
 
+    /// <summary>What holds each cell of the surface and the underground (see <see cref="Pathfinder.UnitKinds"/>); null entries: nothing.</summary>
+    public byte[]?[] UnitKinds { get; } = new byte[2][];
+
+    /// <summary>What entering a cell held by a moving, a standing and an immovable unit adds (see <see cref="Pathfinder.UnitPrices"/>).</summary>
+    public (int Moving, int Standing, int Locked) UnitPrices { get; set; }
+
     /// <summary>Expansions after which a search that has not reached its goal checks whether the goal is reachable at all.</summary>
     public int ShortcutAfter { get; set; } = 64;
 
@@ -91,6 +97,9 @@ public sealed class LayeredPathfinder
 
         var stamp = ++_stamp;
         var closed = ClosedNode;
+        var kinds0 = UnitKinds[0] is { } k0 && k0.Length == cells ? k0 : null;
+        var kinds1 = UnitKinds[1] is { } k1 && k1.Length == cells ? k1 : null;
+        var (moving, standing, locked) = UnitPrices;
         var nodes = _nodes ??= new Node[cells * 2];
         if (transfers)
         {
@@ -199,6 +208,10 @@ public sealed class LayeredPathfinder
             {
                 if (next == closed)
                     return;
+                var kinds = next < cells ? kinds0 : kinds1;
+                var kind = kinds != null && next != goalIndex ? kinds[next < cells ? next : next - cells] : 0; // the goal is not priced (Pathfinder)
+                if (kind != 0)
+                    g += kind == 1 ? moving : kind == 2 ? standing : locked;
                 ref var n = ref nodes[next];
                 if (n.Stamp == stamp)
                 {

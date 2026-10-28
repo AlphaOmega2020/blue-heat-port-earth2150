@@ -195,14 +195,50 @@ public class CellMovementTests
     [Fact]
     public void A_standing_unit_is_pushed_aside_whoever_it_belongs_to()
     {
-        var world = World();
+        // A corridor along y = 5 with a niche at (7, 4): there is no way round the enemy, so it is pushed into the niche.
+        var nav = new NavGrid(40, 40, NavGrid.Blocked);
+        for (var x = 0; x < 40; x++)
+            nav.SetTerrainCost(x, 5, NavGrid.Normal);
+        nav.SetTerrainCost(7, 4, NavGrid.Normal);
+        var world = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank };
         var mover = Spawn(world, 5, 5);
         var enemy = world.SpawnUnit("TANK", 2, FixVec2.CellCenter(7, 5), stats: Tank);
         world.Issue(new MoveCommand(1, [mover.Id], 12, 5));
         RunWhileMoving(world, 600, () => AssertOneUnitToACell(world));
 
         Assert.Equal((12, 5), mover.Position.Cell);
-        Assert.NotEqual((7, 5), enemy.Position.Cell);
+        Assert.Equal((7, 4), enemy.Position.Cell);
+    }
+
+    [Fact]
+    public void The_way_goes_round_a_standing_unit_when_that_is_short_and_far_round_one_that_cannot_move()
+    {
+        // The route search prices cells units hold as the original does (64 moving, 256 standing, 4096 immovable against a cell's
+        // delay, 0x566D40): a step or two round a standing unit is cheaper than pushing it.
+        var world = World();
+        var mover = Spawn(world, 5, 5);
+        var standing = Spawn(world, 8, 5);
+        world.Issue(new MoveCommand(1, [mover.Id], 12, 5));
+        world.Step();
+        Assert.DoesNotContain((8, 5), mover.CurrentPath);
+        RunWhileMoving(world, 600, () => AssertOneUnitToACell(world));
+        Assert.Equal((12, 5), mover.Position.Cell);
+        Assert.Equal((8, 5), standing.Position.Cell); // never pushed
+
+        // Far round an immovable unit (here a gap in a wall) is still cheaper than through it, up to about 340 cells of soil.
+        var nav = new NavGrid(60, 60);
+        for (var y = 0; y < 60; y++)
+        {
+            if (y != 5 && y != 40)
+                nav.SetTerrainCost(10, y, NavGrid.Blocked);
+        }
+
+        var walled = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank };
+        var through = Spawn(walled, 5, 5);
+        Spawn(walled, 10, 5, Post());
+        walled.Issue(new MoveCommand(1, [through.Id], 15, 5));
+        walled.Step();
+        Assert.Contains((10, 40), through.CurrentPath);
     }
 
     [Fact]
@@ -366,6 +402,19 @@ public class CellMovementTests
         RunWhileMoving(world, 40 * SimWorld.TicksPerSecond);
         Assert.Equal((12, 5), mover.Position.Cell);
         Assert.Equal(version, world.Nav.Version);
+    }
+
+    [Fact]
+    public void A_goal_held_by_a_unit_that_cannot_move_does_not_widen_the_search()
+    {
+        // Every way pays the goal's price alike, so it is left out: priced, the search would expand every cell within its 340 cells.
+        var world = new SimWorld(new NavGrid(80, 80), seed: 9) { StatsResolver = _ => Tank, Profiler = new Diagnostics.SimProfiler() };
+        var mover = Spawn(world, 5, 40);
+        Spawn(world, 45, 40, Post());
+        world.Issue(new MoveCommand(1, [mover.Id], 45, 40));
+        world.Step();
+        Assert.Equal((45, 40), mover.CurrentPath[^1]);
+        Assert.InRange(world.Profiler.PathExpanded, 1, 400);
     }
 
     [Fact]

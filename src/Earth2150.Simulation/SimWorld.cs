@@ -444,10 +444,12 @@ public sealed partial class SimWorld
             start = escape;
         }
 
+        PriceUnitsFor(unit); // cells other units hold cost extra (SimWorld.Cells)
         if (!HasUnderground && unit.Layer == SurfaceLayer && (layer ?? SurfaceLayer) == SurfaceLayer)
             _pathfinder.FindPath(start, goal, unit.Stats.Movement, unit.Path, weighted ? PlatoonPathWeight : 100);
         else
             PlanLayeredPath(unit, goal, layer ?? unit.Layer, start);
+        PriceUnitsFor(null);
         unit.PathIndex = 0;
     }
 
