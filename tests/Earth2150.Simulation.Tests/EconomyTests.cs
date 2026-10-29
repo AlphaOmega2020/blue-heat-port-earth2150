@@ -40,6 +40,37 @@ public class EconomyTests
     }
 
     [Fact]
+    public void A_carrier_queueing_at_a_mine_out_of_reach_sets_out_again_a_second_later_at_the_soonest()
+    {
+        // A one-cell lane along y = 10 leads to a mine at (10, 10); its only free side is (9, 10). Two carriers wait there for a
+        // container (the mine makes none in time), the third stops short of them three cells from the mine, out of reach. It planned
+        // its trip again every other tick.
+        var ore = new int[Size * Size];
+        ore[10 * Size + 10] = 100;
+        var nav = new NavGrid(Size, Size);
+        for (var x = 0; x <= 12; x++)
+        {
+            nav.SetTerrainCost(x, 9, NavGrid.Blocked);
+            nav.SetTerrainCost(x, 11, NavGrid.Blocked);
+        }
+
+        nav.SetTerrainCost(11, 10, NavGrid.Blocked);
+        var world = new SimWorld(nav, seed: 3, new ResourceField(Size, Size, ore)) { Profiler = new Diagnostics.SimProfiler() };
+        world.SpawnStructure("MINE", 1, (10, 10), 0, Building(StructureRole.Mine, ticksPerContainer: 1_000_000), [(10, 10)]);
+        var carrier = new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromInt(4),
+            Harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = 2, TicksPerContainer = 10 },
+        };
+        world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(9, 10), stats: carrier);
+        world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(8, 10), stats: carrier);
+        var last = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(3, 10), stats: carrier);
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal((7, 10), last.Position.Cell);
+        Assert.InRange(world.Profiler.PathSearches, 1, 45); // about one a second (29 in 600 ticks), not one every other tick (292)
+    }
+
+    [Fact]
     public void Mine_transporter_and_refinery_turn_ore_into_credits()
     {
         var world = World();

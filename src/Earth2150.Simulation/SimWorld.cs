@@ -361,6 +361,7 @@ public sealed partial class SimWorld
                     unit.Harvest = HarvestState.Idle;
                     unit.Order = UnitOrder.Idle;
                     unit.Path.Clear();
+                    unit.RepathCountdown = 0; // a new harvest order sets out at once (SimWorld.Economy)
                 }
 
                 break;

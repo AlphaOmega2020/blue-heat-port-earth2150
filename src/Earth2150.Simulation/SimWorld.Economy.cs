@@ -145,6 +145,14 @@ public sealed partial class SimWorld
         switch (unit.Harvest)
         {
             case HarvestState.Idle:
+                // A trip that ended short of its ore, mine or refinery (it stopped short of units waiting there, SimWorld.Cells) sets
+                // out again a second later at the soonest: in a queue out of reach it planned its way again every other tick.
+                if (unit.RepathCountdown > 0)
+                {
+                    unit.RepathCountdown--;
+                    break;
+                }
+
                 if (unit.Containers >= h.Capacity || (unit.Containers > 0 && !SourceAvailable(unit, h)))
                     GoToRefinery(unit);
                 else
@@ -160,11 +168,16 @@ public sealed partial class SimWorld
                     var (hx, hy) = unit.Position.Cell;
                     var adjacent = System.Math.Max(System.Math.Abs(hx - unit.HarvestCell.X), System.Math.Abs(hy - unit.HarvestCell.Y)) <= 1;
                     unit.Harvest = adjacent && Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0 ? HarvestState.Loading : HarvestState.Idle;
+                    if (!adjacent)
+                        unit.RepathCountdown = RepathInterval;
                 }
                 else
                 {
                     var mine = Find(unit.HarvestTargetId);
-                    unit.Harvest = mine is { IsAlive: true } && IsNear(unit, mine) ? HarvestState.Loading : HarvestState.Idle;
+                    var near = mine is { IsAlive: true } && IsNear(unit, mine);
+                    unit.Harvest = near ? HarvestState.Loading : HarvestState.Idle;
+                    if (!near && mine is { IsAlive: true })
+                        unit.RepathCountdown = RepathInterval;
                 }
 
                 unit.WorkProgress = Fix.Zero;
@@ -177,7 +190,10 @@ public sealed partial class SimWorld
             case HarvestState.ToRefinery when unit.Path.Count == 0 || (Find(unit.HarvestTargetId) is { } r && IsNear(unit, r)):
             {
                 var refinery = Find(unit.HarvestTargetId);
-                unit.Harvest = refinery is { IsAlive: true } && IsNear(unit, refinery) ? HarvestState.Unloading : HarvestState.Idle;
+                var near = refinery is { IsAlive: true } && IsNear(unit, refinery);
+                unit.Harvest = near ? HarvestState.Unloading : HarvestState.Idle;
+                if (!near && refinery is { IsAlive: true })
+                    unit.RepathCountdown = RepathInterval;
                 unit.WorkProgress = Fix.Zero;
                 break;
             }
