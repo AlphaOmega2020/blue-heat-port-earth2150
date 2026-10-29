@@ -32,6 +32,30 @@ tags as above.
   scripts' `Rain`, `Snow`, `Storm`, `Wind`, `MeteorRain`, `Meteor` and `Lighting` create these fronts too, so a winter
   mission's snow now takes a sight level and dims solar cells as in the original. The visual weather follows the
   simulation's fronts (`EnvironmentController.SimWeather`); the random climate weather stays presentation only.
+- **From a contributor's IDA notes (2026-10-24), checked against the code** (`Earth2150.exe` IEO 2.9; tags as above):
+  - **Clear sky shortens one cloud [V].** „Klarer Himmel“ (the weather manager's 0x56EA30) removes nothing. Of the rain
+    and snow clouds whose disc holds the point (in blocks) and the storms (in cells) it takes the one with the most hold
+    time left and moves its clock to the start of its fade, or, when it is fading already, halfway through the rest of
+    the fade; the front with the same id (a thunderstorm's storm) gets the same. The cloud then fades out over its down
+    time (300 ticks for a weather control centre's rain); other clouds over the point stay. (PAR.md's "removes the
+    clouds at the cell" is too strong.)
+  - **Wind [V].** While wind fronts exist, the wind is worked out only every 91 ticks (a countdown from 90, 0x56DD40):
+    the fronts' current strength × the sine and −cosine of their direction (byte-angle tables 0xA69D00, 0xA69900),
+    summed; with L the length of the sum, the wind is that direction at min(15, 15 × L / 10). One full front (intensity
+    10) blows at 15, more fronts only turn it; a cloud then drifts a block every 4096 / 15 ≈ 273 ticks. Rain and snow
+    particles use the wind with a jitter of ±4, renewed every 21 ticks (0x570260), which moves no cloud.
+  - **The season [V].** The climate byte 0x78B098 has a single writer: 0x562030 reads it from byte 0 of the level's
+    `TERENn.dat` (0..6). The port's use of the tile set is therefore the original's rule; 7 (city ruins) never occurs,
+    so „Wind“ is offered on every map.
+  - **The computer player fires every centre (#18) [V].** The computer player numbers its buildings per role (+0x2EC =
+    role << 16 | the lowest number free, 0x5857B0); super weapon centres have role 0x17, so LC's four weather control
+    centres are 0x170000-0x170003. Each attack check walks these four tags (0x580B30, the loop ends at 0x170004) and
+    orders every centre it finds: a charged weather control centre makes its thunderstorm (where it may rain) or meteor
+    shower, an ED or UCS centre gets „Angreifen“. The target is picked inside the loop the same way each time, so all
+    of them strike the same target in the same check. [PAR.md](../formats/PAR.md#the-computer-players-super-attack)'s
+    "the first centre of each kind" is wrong there: the port's behaviour reported in #18 is the original's.
+  - **The port:** clear sky removes every cloud group over the cell (`SimWorld.ClearSky`); the wind is the fronts' sum
+    every tick, at most 10 for one front and unbounded with several.
 - **HUD.** Command card: „Silo hinzu“ / „Kanone hinzu“ (slot 2), „Angreifen“ (slot 1, a target cursor; the hint says the
   reach), the weather orders on slots 1, 2, 4 and 5 as the season allows (a toast while not charged enough). The panel
   shows the original's „Status: Bereit / Leer / lade auf“, „Plasmakanonen: %d/%d“, „Status: %d%% aufgeladen“, and how

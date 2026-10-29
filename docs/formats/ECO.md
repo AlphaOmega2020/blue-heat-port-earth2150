@@ -238,7 +238,7 @@ Members and locals of object type are **reference-counted** through helper nativ
 | `unit` (and unit subclasses) | 105 | 106 | 107 |
 | `player` | 477 | 478 | 479 |
 | `unitex` | 1000 | 1001 | 1002 |
-| `punit` | (1219?) | 1220 | 1221 |
+| `punit` | 1219 (never emitted) | 1220 | 1221 |
 
 An assignment `m = expr` compiles to: `expr` → `eax`; `push eax; push eax; call AddRef`; `push [old]; call Release`;
 `pop eax; mov [slot], eax`. Object locals get an extra explicit null store after the frame zero-fill and are
@@ -449,7 +449,7 @@ out over 24 cells beyond its range, measured at the camera focus.
 **Numbering [H].** The engine builds the id table at start-up (global at `0xA66CE4`). Each class owns a contiguous id
 block. Read from the top down, a block holds the class's `Release`, `AddRef` and `Serialize` helpers, then its
 functions in **reverse SDK-documentation order**. For example, carrier occupies 202 (`CallGetContainer`) down to 180
-(`FindSingleContainer`), with its helpers presumably at 203–205. Classes without functions (`aircraft`, `civil`) still
+(`FindSingleContainer`), with its helpers at 203–205 ([V], see [Registration](#registration-v)). Classes without functions (`aircraft`, `civil`) still
 take 3 ids. Patch-era additions sit above 1000 (e.g. `player.IsAlive`=1007, `punit` commands 1202–1218,
 `CreateUnitEx`/10=1228). The SDK enumerates every argument-type combination of the formatted-text functions
 (`AddBriefing`, `RegisterGoal`, `SetConsoleText`, `SetConsoleTextCol` with up to 6–8 int/string extras) as a separate
@@ -460,7 +460,8 @@ overload, and each overload is a separate id (e.g. `AddBriefing(s)`=733, `(s,i)`
 are API functions and 12 are compiler helpers. 350 of the API functions are in the SDK docs; 3 are undocumented or
 differ from them: `CallMoveAndLandToPoint` (70), `CallRepaint(unit, color)` (230) and `IsPlayer(sideColor)` (1236,
 static). Another 118 documented functions that no script uses have **inferred** ids (conf `i`). The remaining 757 ids
-in 0–1239 are unknown, mostly the text-format overload families and unused helper slots.
+in 0–1239 are unknown, mostly the text-format overload families and unused helper slots. They have no names, but the
+registration gives every id its function, static flag and parameter count ([Registration](#registration-v)).
 
 **Size of the surface by class** (ids the shipped scripts use, by documenting class): player 64 (mostly AI
 configuration), mission 45 (incl. text-format overloads), unit 43 (+8 names shared with platoon/unitex/player),
@@ -504,16 +505,48 @@ What the classes cover (from the SDK and the scripts):
 
 The full id table is in the [appendix](#appendix-native-function-table).
 
+### Registration [V]
+
+From a contributor's IDA notes (2026-10-24), checked against the code. One start-up function, `0x6D1F60` (about
+44,000 instructions of straight-line code; Hex-Rays skips it), builds the table. It creates the script types (135
+descriptors through `0x6CDBA0`, 50 class descriptors through `0x6D1010`) and then registers each native with one call
+of `0x6D13B0`: descriptor, function, static flag, name, return type, parameter types, 0. `0x6D13B0` writes the
+function into the next free slot of the table at `0xA66CE4` (count `0xA66CE8`, capacity `0xA66CEC`; nothing else
+writes there) and keeps the slot index in the descriptor (+0x24) and the static flag at +0x2C. **The id is the call
+order**: 1,240 calls, ids 0–1239, which settles the numbering above. Every name is an empty string, so scripts bind by
+id only and the executable holds no native names. 68 natives are static and 1,172 take an object (methods and the
+helpers); the parameter count is the number of type arguments minus the return type.
+
+* **Implementations:** 1,228 ids call real code (1,094 distinct functions). 12 are stubs: ten empty functions (ids 6,
+  8, 10, 304, 359, 360, 400, 478, 479, 900) and two that return 0 (1222 → `0x667C90`, 1223 → `0x630160`). So the
+  inferred `EnableInterface` (359) and `EnableCameraMovement` (360) do nothing in the original, and `player` references
+  are not counted (AddRef/Release 478/479 are empty). 1137 (`0x6D1F10`, static, one argument) is the engine's random
+  number generator: it steps the shared seed at `0x757134` (the same one the AI's enemy choice uses; MSVC constants
+  214013 and 2531011) and returns `((seed >> 16) & 0x7FFF) % n`, 0 for `n ≤ 0`; no shipped script calls it.
+* **Shared functions:** 234 ids share their function with another id. Three functions serve the reference helpers of
+  every unit-family type: Serialize `0x6D1E60`, AddRef `0x6D1E00` and Release `0x6D1DD0`, at ids 11–13, 105–107,
+  108–110, 128–130, 131–133, 155–157, 177–179, 203–205, 233–235, 259–261, 282–284, 1000–1002 and 1219–1221 (351 is
+  one more Serialize). This confirms carrier's helpers at 203–205 and the `punit` Serialize at 1219. `int` and `player`
+  have their own Serialize (5 → `0x6D1ED0`, 477 → `0x6D1E30`). The rest are calls that two classes expose, e.g.
+  `NextCommand` for unit (89) and platoon (348), both `0x4C4950`.
+* **Check of the port's table** (`NativeFunctions`): all 364 verified ids agree with the registration in parameter
+  count and static/method form, and so do 116 of the 120 inferred ones. The four that differ, confirmed by each
+  function's `ret n`: `LookAt` 361 takes 10 arguments and 362 takes 9 (the table has 9 and 8), `AreMissionsEnabled`
+  385 takes 1 (table: 2), and `DamageArea` 882 takes 6 besides the mission (table: 5, one more than `KillArea`). No
+  shipped script calls them.
+
 ## Engine side (`Earth2150.exe`)
 
 Addresses are for the GOG build of `Earth2150.exe` (3,589,328 bytes, 2024). File offset = VA − 0x400000 for
-`.text`/`.rdata`.
+`.text`/`.rdata`. The Steam build has the same code (same PE timestamp 0x397EF0F7 and section layout; function starts
+byte-identical), so addresses from notes on either build apply to both.
 
 | VA | What |
 |---|---|
 | `0x6D04C0` / `0x6D0520` | ECO loader: checks magic `0x004F4345` and version `== 1`, then reads the fields in file order into growable arrays of the script object. Approximate field offsets: `+0xC0` dataSize, `+0x48` rodata, `+0x70` string relocs, `+0x5C` imports, `+0xAC` states, `+0x84` commands (20-byte entries), `+0x98` events, `+0x08` code. |
 | `0x6D02D0` | import linker: `*(u32*)(code+site) = natives[id] − (code+site) − 4`, where `natives` = `*(void***)0xA66CE4` |
-| `0x6D13B0` | class/native registration that grows the table at `0xA66CE4` (the engine's own metadata; arity can be read from each native's `ret n`) |
+| `0x6D1F60` | builds the whole native table at start-up: the script types, then 1,240 calls of `0x6D13B0`, one per native in id order (see [Registration](#registration-v)) |
+| `0x6D13B0` | registers one native: stores its function at the next index of the table at `0xA66CE4` (count `0xA66CE8`) and the index in its descriptor |
 | `0x6CE670` | instance allocator (`dataSize+12`, zero fill, `[esi+4] = 200`, header fields) |
 | `0x6CE4F0` | per-tick state scheduler (see above) |
 | `0x6CE230`… | event and command call thunks (push args, push data pointer, `call slot`) |
@@ -592,7 +625,8 @@ is only what executes the script logic.
    loop-budget quirk (38 entry points depend on an inherited `edi`), and the order in which the engine calls events
    relative to states within a tick [?].
 3. **Native table gaps:** 119 inferred ids [M] and 757 unknown ids (mostly the text-format overload families).
-   They only matter for mods. To confirm them, read the registration code at `0x6D13B0` or each native's `ret n`.
+   They only matter for mods. The registration (`0x6D1F60`, read 2026-10-24) confirms the arity and form of all but
+   four inferred ids and gives every unknown id its function; their names and meaning stay open.
 4. **Savegame compatibility** with the original game would require byte-exact serialization (`__serialize` slot plus
    the engine's own data). Not recommended as a goal.
 5. **Computer-player AI** is a separate large work item (native in the original). The `player` scripts and
@@ -710,8 +744,9 @@ explicit object), `Arg(i)`, `GetString(i)`/`GetStringOrNull(i)` (scripts pass `n
 * **Strings** are decoded as Latin-1, not cp1252 (they are `translate*` keys in practice).
 * **Savegames:** `SaveState` covers the instance only; object handles inside it must be remapped by the host.
   Original savegames are not supported.
-* **Unknown ids:** 119 inferred ids and the `punit` serialize helper (probably 1219, never emitted by shipped scripts)
-  are unconfirmed. A script that calls an id missing from the table faults (`UnknownNative`) until it is
+* **Unknown ids:** the names of the 119 inferred ids are unconfirmed; four of them have a wrong argument count (361,
+  362, 385, 882, see [Registration](#registration-v)). The `punit` serialize helper is 1219 [V] (never emitted by
+  shipped scripts, not in the table). A script that calls an id missing from the table faults (`UnknownNative`) until it is
   `NativeFunctions.Register`ed.
 
 ## Mission runtime (`src/Earth2150.Mission`)
@@ -796,6 +831,17 @@ int/string arguments. The speaker is taken from the briefing's "From:" line.
    [Computer-player scripts](#computer-player-scripts-aiplayerseco)). A fault stops only that script.
 9. Raise `GoalsChanged` if any goal changed, then advance `MissionTime`.
 
+**The original's mission update [V]** (from a contributor's IDA notes, 2026-10-24, checked against the code): the
+mission object's update (`0x5906A0`) runs the mission script's scheduler first and then the eight timers: `TimerN`
+fires on every game tick whose count (the world's tick, `+0x3C`) is a multiple of its interval, so timers keep the
+global phase, not the time `SetTimer` was called. `SetTimer` (897, `0x590760`) stores the interval, 0 switches the
+timer off (it stores 0x7FFFFFFF, the value the mission constructor `0x590300` gives all eight), and a negative
+interval or a timer number of 8 or more only prints a script error. The mission's end code starts at 1. The port:
+step 5 fires at `setTime + k·interval` and before the scheduler; with the shipped scripts, which set their timers in
+`Initialize` or state 0, the difference is at most a tick, but a timer set later fires up to `interval − 1` ticks later
+than in the original. Whether an unset timer (0x7FFFFFFF) fires on tick 0 depends on whether the mission updates on
+tick 0, which was not checked [?].
+
 Before the first tick, `Create` applies the campaign bootstrap, the carry-over, the per-level set-up fixes and the
 home-base delivery, in that order. A game type instead runs its `Initialize` command, `Combo1..6` with the setup's
 choices and the `RemoveUnits`/`RemoveResources` events (and step 1 does not run `Initialize` again).
@@ -869,6 +915,14 @@ Usage in the mission scripts of `Update001.wd`:
   `LookAt(…, unit.GetLocationZ())`.
 
 The game switches its view (`LayerView.RequestLayer`) when a script's camera asks for a layer.
+
+**Camera moves [V for the call chain, H for the glide]** (from a contributor's IDA notes, 2026-10-24, checked against
+the code): `DelayedLookAt` (445, `0x588510`, eight arguments) hands its values to the static `LookAt` with a delay
+(362, `0x5727C0`), whose camera code glides linearly and arrives after `delay` ticks. It moves the camera distance
+(`z`), yaw and pitch (256ths of a turn) as well as the point, turns the yaw the way `direction` says, and a value
+below 0 keeps the current one. `LookAt` without a delay jumps at once. The port: it waits `delay` ticks and then
+glides at its own speed to the point, ignoring `z`, yaw, pitch and `direction` (`game/src/World/MissionBridge.cs`,
+`CameraRequest` in `src/Earth2150.Mission/MissionModels.cs`).
 
 ### Known gaps
 
@@ -1033,14 +1087,15 @@ The seven `player`-class scripts configure the built-in AI and nothing else. The
   scheduler (`0x6CE4F0`) once for the new instance. State 0 therefore runs inside the `LoadScript` call, and the
   mission's own AI calls right after it override the script's values (Mission222 does this for its guard slot).
   The console command `AI.LoadScript world,player,name` (`0x58DB80`) does the same.
-* **Skirmish and multiplayer setup** (the dialog at `0x63D000`, which serves both modes; a flag picks the mode): the
+* **Skirmish and multiplayer setup** (the dialog at `0x63D070`, which serves both modes; a flag picks the mode): the
   computer-player types come from resource string 6150, `AIPlayers\*.eco`, in both modes. Game types come from 6147
   `GameTypes\%s.eco` with `*` in multiplayer, or 6148 `GameTypes\Single\%s.eco` in single-player skirmish. The pattern
   is not recursive, so the list holds `Easy`, `Expert`, `hard` and `medium`, shown by their WD name ids (Leicht,
   Expert, Schwer, Mittel). There is no `AIPlayers\Single\` pattern: **skirmish computer players run the multiplayer
   scripts** at every level, and the `Single\single*` ones are the campaign's.
-* **Defaults** (AI object constructor at `0x578C80`): both feature masks start at `0xFFFFFFFF` (every feature on), and
-  no script is loaded.
+* **Defaults** (AI object constructor at `0x578B10`, a code chunk IDA files under `0x45CB70`): both feature masks
+  start at `0xFFFFFFFF` (every feature on), and no script is loaded. The platoon counts come on the AI's first update
+  (see [The AI's update](#the-ais-update-v)).
 
 ### What the scripts set [V, from the bytecode]
 
@@ -1101,14 +1156,14 @@ point, 0x8 sappers mine the area, 0x10 the AI picks its enemy itself [H], 0x20 o
 **Production [H, read from `Earth2150.exe`]:** the AI object keeps six platoon lists (offensive and defensive, for
 tanks, helicopters and ships; arrays at `+0x14C` to `+0x1B0`) and the three platoon sizes (`+0x140` tanks, `+0x144`
 helicopters, `+0x148` ships, 10 each until a script sets them; the attack frequency at `+0x2A4` starts at 200 ticks).
-Its production routine (`0x582600`) handles the three kinds in turn while the kind's bit is on (0x200000, 0x800000,
+Its production (inside the AI's tick `0x582160`, from `0x58262A`, every tick) handles the three kinds in turn while the kind's bit is on (0x200000, 0x800000,
 0x400000): it adds up the free places (size minus members) of its platoons, skipping those with a state flag set
 (probably the ones out attacking [M]), compares that with the units of the kind already queued, and queues more only
 when places are free. The army is therefore bounded by the platoons; money beyond that stays in the bank. A new unit (`0x583BF0`) goes to the open offensive or defensive
 platoon of its kind, whichever has fewer members (the defensive one on a tie); a platoon is open while it has room and
 no state flag, and partly filled platoons are filled before empty ones (`0x583AA0`).
 
-**Attack routine [H, read from `Earth2150.exe`]:** the AI's tick (`0x5822C0`) runs the computer-player script's
+**Attack routine [H, read from `Earth2150.exe`]:** the AI's tick (`0x582160`) runs the computer-player script's
 scheduler, and calls the attack routine (`0x57F040`) when the game tick modulo the attack frequency is 50. A frequency
 of 50 ticks or less never gets there: the 20 and 5 that Hard's scripts set for 10 or 30 seconds every 5 to 5.5
 minutes pause its attacks instead of speeding them up (whatever the script authors meant). The routine needs aiControlOffense
@@ -1116,16 +1171,65 @@ and an enemy (below), then attacks when the first offensive platoon of tanks, sh
 platoon size in members (half of it with aiRush), with a 7 in 8 chance (always with aiRush). It sends every offensive
 platoon that has members, and with aiRush every defensive platoon as well, and marks them as out attacking. Its target
 search looks at the main target list first, then at the enemy's buildings of the preference list's types. Other
-periodic tasks run every 200 ticks at fixed phases (aiUpgradeCannons at phase 65).
+periodic tasks run every 200 ticks at fixed phases (aiUpgradeCannons at phase 65; see the next block). Right after the
+enemy choice, before the platoon check, it fires the super weapons (`0x580B30`, aiBuildSuperAttack; [V]): for each of
+the four codes 0x170000–0x170003 the first own building that carries it, all at the target of one and the same search
+(the first main target while the preference list is empty, else a building of the preference list's types; failing
+that the enemy's power plants, then its solar plants, then the first of its entities). Each super-weapon centre the AI orders gets the lowest free code of its class
+(`0x57D390`), so LC's up to four weather control centres have four codes and every charged one strikes the same target
+in the same check [H for the code per centre]. Rules and targets in [PAR.md](PAR.md#the-computer-players-super-attack).
+The port: `AiPlayer.FireSuperWeapons` (`game/src/AI/AiPlayer.SuperWeapons.cs`) fires one ready centre per 200-tick
+decision, at the same target as the original, so its centres strike one after another rather than together (see
+issue #18).
 
-**Enemy choice [M, read from `Earth2150.exe`]:** the AI's enemy-choice routine (`0x57E850`) runs when bit 0x10 of the
-second mask is on (the default), keeps the current enemy while it is valid, and otherwise picks one at random (the
-engine's own random generator) among the other players whose player kind (`+0x48`) is not 2, which by its other uses
-is most likely "computer". A player of kind 2 it meets instead gets a message that looks like a neutrality offer when
-bit 0x20 (other computer players neutral) is on, again the default. A global switch (`0x9DA98C`, read only here)
-reverses the choice to kind-2 players. Read this way, the original's computer players fight the human players and
-leave each other alone unless the game type clears 0x20 (Arena does). The remake deliberately lets its computer players
-fight every opponent (see ROADMAP.md).
+### The AI's update [V]
+
+From a contributor's IDA notes (2026-10-24), checked against the code.
+
+* **Per player, every tick** (`0x57A430`): nothing happens without bit 0x1 of the first mask. A one-shot bit 0x8 sets
+  a player up on its first update: a player whose kind (`+0x48` of the player data) is not 2 gets the masks 0x1 and
+  0x80000000, and aiEnabled is cleared when the game's slot table does not mark the slot (`[slot × 8 + 0x6C]` bit 0).
+  The full computer-player tick (`0x582160`) runs only for kind 2 with aiEnabled. **So kind 2 is the computer
+  player**; the other kinds run only a few routines (phases 25, 75, 125 and 175 of their own). `EnableAIFeatures`
+  (`0x587A20`) masks 0x1, 0x4 and 0x8 out of the script's bits, so scripts never touch them.
+* **Defaults:** bit 0x4 (on with every bit at the start) makes the first tick set the platoon counts (`0x579230`):
+  3 offensive tank, 3 offensive helicopter and 1 offensive ship platoons, 1 defensive tank, 1 defensive helicopter, 0
+  defensive ship. With the constructor's sizes of 10 and the attack frequency of 200 ticks, a computer player without
+  a script checks for an attack every 200 ticks and needs a first platoon of 10. The script setters (410–415) ignore
+  counts outside 0..31. The port: without platoon settings from a script the native AI uses its own wave sizes
+  (`AiPlatoons.From` returns null), and an attack frequency of 0 in `AiDirectives` means no limit, not 200.
+* **The tick** (`0x582160`; the tick count is the game's, `+0x3C`; a global switch word at `0x749878`, `0x7FFFFFFF`
+  in the file, gates each job by one bit): the script's scheduler and `0x588000` every tick; production every tick
+  (above); then by phase (job → feature bits it tests [H for the job's purpose]):
+
+  | When | Job |
+  |---|---|
+  | tick % 200 = 10 | `0x581020` mining: mines, refineries, harvesters (0x10, 0x20, 0x40) |
+  | tick % 200 = 25 | `0x57C510` defence (0x2000) |
+  | tick % frequency = 50 | `0x57F040` attack, super weapons first (0x4000) |
+  | tick % 200 = 65 | refit, for every own entity (`0x58DD80`, 0x20000000) |
+  | tick % 200 = 125 | `0x581A30` supply centres and units (0x80, 0x100, 0x200) |
+  | tick % 200 = 150 | research centres up to the wanted number (0x800), the research choice (0x1000) |
+  | tick % 200 = 175 | builders `0x57FC50` (0x8000), `0x580330`, sappers `0x580070` (second mask 0x8), power `0x586280` (0x400), super-weapon buildings `0x580830` (0x80000) |
+  | tick % 200 = 185 | `0x581DE0` factories and shipyard (0x1000000–0x8000000) |
+  | tick % 200 = 198 | `0x57C160` defence towers (0x40000000) |
+  | tick % 20 = 5 | the production requests (queued by the production above) go to the factories (`0x57B690`); placed ones are dropped |
+  | tick % 20 = 10 | `0x57D6B0` building placement (second mask 0x4) |
+  | tick % 20 = 15 and 8 | screamer production, two kinds (0x40000) |
+  | tick % 10 = 10 | shadows (0x20000): never true |
+
+  Several jobs also need bit 0x2 of a state word at `+0x1CC`, which this review did not follow.
+
+**Enemy choice [V, read from `Earth2150.exe`]:** the AI's enemy-choice routine (`0x57E850`) runs when bit 0x10 of the
+second mask is on (the default) and keeps the current enemy while its player still has bit 0x1. Otherwise it walks the
+16 slots: the first other player whose kind (`+0x48` of the player data) is not 2, i.e. not a computer player (see
+above), becomes the enemy, and each later one replaces it when bit 16 of the next value of the engine's random
+generator is set (so not a uniform pick: the last candidate wins half the time). The chosen player is declared an
+enemy (the message the script's `SetEnemy` sends). Every other computer player gets the `SetNeutral` message while bit
+0x20 (other computer players neutral) is on, again the default. A global switch (`0x9DA98C`, read only here) reverses
+the choice to kind-2 players. So the original's computer players fight the human players and leave each other alone
+unless the game type clears 0x20 (Arena does). The remake deliberately lets its computer players fight every opponent
+(see ROADMAP.md).
 
 Notes from the SDK pages: "upgrade cannons" goes with the AI repair unit script, which refits units
 (`CallUpgrade`, `SetUpgradeWeapons`); `SetPointToAvoid` and `SetPointToQuarter` are marked as not implemented;
@@ -1227,13 +1331,18 @@ Execute X, SetLights L, ChangeUnitsScript Alt+S (DIK codes, physical keys); Patr
   `SimWorld.SetComputerPlayer`, else `Normal`), `Normal`, `Advanced`; the settings above, carried with the unit
   (`EntitySnapshot.Stance`) and their state in world snapshots (`EntityActivity.Script`: anchor, engagement, patrol,
   escort, ground fire, retreat, order lists). `TankHoldPos` and `SimpleTank` are Normal on "Feste Position";
-  `TankLightsOff` is Normal (lights are presentation).
+  `TankLightsOff` is Normal (the port treats lights as presentation, but they are not, see below).
 * Orders: `HoldPositionCommand`, `PatrolCommand`, `EscortCommand`, `FireAtPointCommand`, `RetreatCommand`,
   `SetStanceCommand`, `RecordOrdersCommand`, `ExecuteOrdersCommand`, `SetOrderRepeatCommand`, and `OrderQueue` (Now,
   Append, Record) on Move, AttackMove, Attack and the new orders. The mission natives `CommandPatrol`,
   `CommandHoldPosition`, `CommandEscort` and `CommandAttackOnPoint` issue them (no shipped mission script calls them).
 * Not modelled: lights, `AllowScriptWithdraw` (units holding their position are still pushed aside by others),
   moving aside for a blocked line (`func_012d` bad beta / bad hit), platoons.
+* **Lights change the speed [V]** (from a contributor's IDA notes, 2026-10-24, checked against the code): the lights
+  mode is a byte at unit `+0xCE` (0 auto, 1 on, 2 off; set by `0x410BF0`, read by `0x410C30`). The movement-delay
+  modifier `0x4B50C0` doubles the delay multiplier (2 instead of 1, half speed) for a unit with its lights off at night
+  (time of day outside 0x46–0xCD of the 256-step day) or underground. So `TankLightsOff` and the `SetLights` button
+  matter for play. The port: lights are presentation only and never slow a unit.
 
 ### In the remake
 

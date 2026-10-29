@@ -32,6 +32,11 @@ According to EarthTool's analysis, the game's placement, occupancy and pathing c
 descriptors and maps, never the raw mask [H]. On every shipped building the raw mask matches the native descriptor
 anyway [V].
 
+From a contributor's IDA notes (2026-10-24), checked against the code: Earth 2150's footprint stamp (`0x547570`) picks
+the bucket by `heading >> 6` and reads both that bucket's descriptor and its u64 corner map (4 bits per cell), and
+uses the map to clear diagonal links in the map's cell-link grid (`0x8DC8A0`). So the rotated corner maps are used by
+the game itself [V for the read; what each of the 4 bits blocks stays M].
+
 ## Footprint descriptor [V]
 
 The game picks a descriptor by `q = heading >> 6`. The heading is the MIS heading: 256 per turn, clockwise from

@@ -390,3 +390,28 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   its base, the globe starts the mission next to it, the switch, the base's underground view, credits on board, a flight
   with the transporter on screen and "Restzeit", an alert with its key, the end question, then back to the base and the
   next mission from the globe (62-64 checks, see QA).
+
+## Briefing window and script camera
+
+From a contributor's IDA notes (2026-10-24), checked against the code of `Earth2150.exe` 2.9 (reference only; V = read
+in the code, H = consistent evidence, M = inferred).
+
+- **The briefing window pauses the game [V].** `ShowBriefing` (0x6242C0) opens the briefing dialog: resource 0x88, with
+  the briefings and goals tabs, a pager and OK. If the game is not paused when the dialog opens, the dialog pauses it
+  and remembers that it did. Closing it (OK, Enter or Esc; 0x624360) resumes the game only in that case. The pause
+  works only outside network games (0x652DB0 acts in game modes 0 and 1). The pager steps through the mission's
+  briefings (the mission object's list, 0x624580) and shows „k/n“ (`%d/%d`). A `ShowBriefing` while the window is open
+  only marks it; the window then turns to the newest page and updates the count.
+- The port (`UI/MissionPanel.cs`): incoming briefings are queued in a dialog that does not pause the game.
+- **The script camera [V].** `DelayedLookAt` (the player's native, 0x588510, which acts only for the local player)
+  and the global `LookAt` forms with a delay (0x5727C0, 0x5728A0) first switch to the world and the layer asked for
+  [H for the layer]. Then the camera glides (0x5FC2C0 → 0x5FC400):
+  - the position x and y, the distance z, the yaw alpha and the pitch move linearly and arrive after `delay` ticks;
+  - alpha and the pitch count 256ths of a turn (× π/128); a value below 0 keeps the current one;
+  - the yaw is wrapped into one turn and turns the way `direction` says: non-zero increases alpha, 0 decreases it.
+
+  `LookAt` without a delay sets the camera at once (0x5725C0, 0x5FC1E0 → 0x5FA7B0). `Follow` and `FollowAlpha`
+  (0x5FBD60, 0x5FBF00) attach the camera to a unit [H: which unit, and how the two differ]. The console forms
+  are `LookAt "x,y,z,a,b"` (0x5FC160) and `DelayedLookAt "ticks,x,y,z,a,b,dir"` (0x5FC390).
+- The port (`World/MissionBridge.cs`): a delayed `LookAt` waits `delay` ticks and then glides to x and y at the
+  camera's own speed. z, alpha, the pitch and the direction are not used, and `LookAt` without a delay glides too.

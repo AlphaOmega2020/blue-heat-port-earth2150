@@ -126,8 +126,8 @@ Part of the [roadmap](../ROADMAP.md).
 - The original's game flow (2026-10-22; read from `Earth2150.exe` 2.9 as reference only, V = seen in the code, H = inferred). Its default key table (0x742454: name, DirectInput scan code, command) gave the keys; where the port already uses the original's key, a free one stands in (all rebindable, names from the install's `translateShortcut*`, hints in the tooltips):
   - game speed (`World/GameSpeed`, `World/GameClock`): the original's `gamerate` is ticks per real second, default 20 (0x740F20) [V]; "faster" adds 5 up to 50, "slower" takes 5 down to 5, "Grundeinstellung" sets 20 (0x65A860, 0x65A890, 0x65A8C0) [V], so 25-250 % in steps of 25 %. Keys: the original's `Num +` / `Num -` / `Num *` (DIK 0x4E, 0x4A, 0x37) [V]; `Num +` and `Num -` zoom the port's camera, so Einfg / Entf, and `Num *` stays. In single player the original shows `translateMessageSpeedUp|Down|Default` while `interface.ShowSetSpeedTextInSingle` (default 1, 0x74570C) is on [V] (option „Meldung bei Geschwindigkeitswechsel“, `[interface] speed_messages`); the port adds the percentage and shows a line „Spielgeschwindigkeit: 150 %“ under the top bar while it is not 100 %. Option „Spielgeschwindigkeit“ (`[game] speed`, the rate 5..50) is the speed a game starts at and applies live. The port's simulation always runs 20 ticks per game second; only `SimulationView.TimeScale` (ticks per real second) changes, so a game plays the same ticks at any speed, and the day, the clock, the weather and mission timers follow the ticks;
   - pause (`PauseReason`, `GameClock`): the original's NumLock (DIK 0x45) [V], and the ReadMe and tips: orders, research and production can still be given [V: text]. The port's view stops stepping (time scale 0) while the camera, selection, HUD and designer keep working. Orders go into the world's queue as always, are recorded at the paused tick and run with the next tick on resume, exactly as a replay feeds them; a „PAUSE“ banner (`translatePauseMode`) with the hint pulses meanwhile. Keys NumLock or Pause. The original's options „Pause im Konstruktionsfenster“ and „Pause im Forschungsfenster“ (`[game] pause_in_designer`, `pause_in_research`, default off [H: their defaults were not found]) pause while the unit designer or a research centre's topics in the tray or the research window (Strg+F2) are shown;
-  - network games: the original paused and changed the speed for everyone (`translateNetMessagePauseOn` „%s hat das Spiel angehalten“, a per-player pause limit `translateNetMessagePauseLimitExeeded`, and „%s hat die Spielgeschwindigkeit erhöht“: the key handlers send a network command, 0x4862A0, and every peer changes its rate on receipt, 0x492FC5) [V]. The port keeps both off in network games for now (a toast says so): the lockstep has no message for it yet. Since the lockstep decouples the simulation from wall time, a shared pause and speed would not risk a desync, only need a new message type;
-  - autosave (`Persistence/GameSession.Autosave.cs`, `AutosaveSlots`): the original's `Game.UseAutoSave` (default 1) and `Game.AutoSaveTime` (default 5 minutes) [V]; it saves when the tick count is a multiple of rate × minutes × 60, so every N minutes of play at the running speed, not in network games (0x4696BD, 0x464BB5), named „Autosave: `Spielzeit`“ with the message `translateAutosaveMessage` [V]. The port counts real playing time (not while paused, in the pause menu or while a save loads), writes between ticks like every save (a campaign mission's home base goes into the same log), and rotates three slots `saves/autosave1-3.e2save` („Autosave 1-3“), replacing the oldest. Option „Automatisch speichern“ (Aus, 2, 5, 10, 15, 30 minutes; `[game] autosave_minutes`, default 5); never under `--no-save` without `--save-dir`, in replays, network games, after the game ended or in the replay self-test. `--autosave-seconds=N` for tests;
+  - network games: the original paused and changed the speed for everyone (`translateNetMessagePauseOn` „%s hat das Spiel angehalten“, a per-player pause limit `translateNetMessagePauseLimitExeeded`, and „%s hat die Spielgeschwindigkeit erhöht“: the key handlers send a network command, 0x4862A0, and every peer changes its rate on receipt, 0x492FC5) [V]. The limit is five pauses per player and game, and the player who paused lifts the pause (0x486110, see [Saves and multiplayer](saves-and-multiplayer.md#network-games)) [V]. The port keeps both off in network games for now (a toast says so): the lockstep has no message for it yet. Since the lockstep decouples the simulation from wall time, a shared pause and speed would not risk a desync, only need a new message type;
+  - autosave (`Persistence/GameSession.Autosave.cs`, `AutosaveSlots`): the original's `Game.UseAutoSave` (default 1) and `Game.AutoSaveTime` (default 5 minutes) [V]; it saves when the tick count is a multiple of rate × minutes × 60, so every N minutes of play at the running speed, not in network games (0x4696BD, 0x464BB5), named „Autosave: `Spielzeit`“ with the message `translateAutosaveMessage`, always into the same file (save number 99999, overwritten, 0x464B20) [V]. The port counts real playing time (not while paused, in the pause menu or while a save loads), writes between ticks like every save (a campaign mission's home base goes into the same log), and rotates three slots `saves/autosave1-3.e2save` („Autosave 1-3“), replacing the oldest. Option „Automatisch speichern“ (Aus, 2, 5, 10, 15, 30 minutes; `[game] autosave_minutes`, default 5); never under `--no-save` without `--save-dir`, in replays, network games, after the game ended or in the replay self-test. `--autosave-seconds=N` for tests;
   - selection and camera: „Alle sichtbaren Einheiten auswählen“ and its military, ground, air and civil variants (the original's `,` `.` `/` `;` `'`: Komma, Punkt, - , Ö, Ä on a German keyboard) [V]. Komma, Punkt and Ö build walls, bridges and terraform here, so F10 (all), F11 (military), F12 (air); ground keeps - and civil Ä. They pick the own units on screen, without buildings and works; Shift adds; not while watching a replay. The follow camera (`translateShortcutFollow`, the original's F [V], tips.htm: pressed again it ends) is on Ende: the camera glides after the selected units' middle until the key is pressed again, the camera is moved by hand (keys, screen edge, dragging), it jumps elsewhere or the units are gone (`RtsCamera.Follow`). „Ausgewählte Einheit zeigen“: Num 0 as in the original (DIK 0x52) [V]. Control group 10 on 0 (Strg+0 stores it), as the original's `SelectGroup10`/`CreateGroup10` (DIK 0x0B) [V];
   - music by situation (`Audio/MusicRules`, `MusicDirector`, `MusicPlayer`): the original's rule (0x4B89C0, every 60 ticks) [V]: a hit on one of the player's units or buildings (0x40D880 → 0x4B89B0) switches to war at the next check, cutting a day or night track short; otherwise the music changes only at the end of a track: war again if the last hit was less than 20 s ago, else day for day phases 64-202 of 256 (06:00 to about 19:00) and night otherwise. Each mood plays a playlist from the rules' `MUSIC_PACK_ED|UCS|LC` in order and starts over (0x4B8A80) [V]: day = day_1, day_2 and three times the ambient track, night = night_1, night_2 and three times ambient, war = war_1-3 (UCS has no ambient track: its slots name the generic theme `Main`). So all 20 situation tracks play now (before: day only). The first check, 60 ticks into a game, picks the first track (the menu's music plays on until then). Screens ask for a mood with `MusicPlayer.RequestMood(MusicMood.Statistics)` (the faction's `*stat` track) and give it back with `MusicPlayer.ReleaseMood()`; the in-game rule leaves a requested mood alone;
   - small options: „Gamma-Korrektur“ (Grafik, 0.5-2, `[graphics] gamma`; a per-channel colour-correction lookup on the game world's picture, so the HUD and menus keep their colours; the original set the hardware gamma ramp), „Wettergeräusche“ (Lautstärke, `[audio] weather_sounds`: rain, wind and thunder), „Untertitel“ (Musik & Videos, `[audio] subtitles`);
@@ -242,7 +242,7 @@ manual's tips).
   - research centres (0x46EF20 with the table at 0x7455A4: 1.0, 1.0, 0.85, 0.7): a topic takes its full time with one
     centre, 85 % with two and 70 % with three or more; when a centre comes or goes, the time left is rescaled, so what is
     done stays done. The tips: "Bis zu drei Zentren beschleunigen die Forschung" [H];
-  - the price is paid in parts every 20 ticks (0x46F200, 0x46F5C0), split over the worlds by their research centres
+  - the price is paid in parts every 21 ticks (0x46F200, 0x46F0F0, 0x46F5C0; see [economy.md](economy.md#research)), split over the worlds by their research centres
     ("werden die benötigten Credits von Hauptbasis und Einsatzgebiet geteilt", tips [H]); a world without the credits
     holds the research until it has them.
 - **The windows [V names, H use].** F2 (`translateShortcutResearch` "Forschungsfenster öffnen", DIK 0x3C in the key
@@ -320,3 +320,44 @@ manual's tips).
   109; `--replay-selftest=600` with Hard computer players passes (14 chains, 11 pauses or resumes and 2 cancels among
   its 174 inputs; load 60 of 60 checkpoints, replay 63). Screenshots of the window for ED, UCS and LC at 1080p, ED at
   720p and LC at 1440p, and of the three lists, looked at for overlaps and legibility.
+
+## The original's console, interface settings and key profile
+
+From a contributor's IDA notes (2026-10-24), checked against the code of `Earth2150.exe` 2.9 (reference only; V = read
+in the code, H = consistent evidence, M = inferred).
+
+- **The console [V].** The engine has a console of named commands and variables. Each line holds one command
+  (0x6F1F00):
+  - leading blanks and tabs are skipped, an empty line succeeds, and there is no comment character;
+  - the name must be given in full (no abbreviations; case does not matter) and be followed by a blank, `(`, `=` or the
+    end of the line. Of two equal names, the one registered later wins;
+  - an argument in parentheses or after `=` is unwrapped, except for commands that take the raw text;
+  - `@file` runs a file line by line (up to 260 characters a line; files may call files). The game runs
+    `@autoexec.con` at start (WinMain, 0x409920);
+  - `N[,N[,N]]: command`, optionally with `+` or `++` before the first number, schedules a command (0x6F2320) [H: what
+    the numbers and the two prefixes mean];
+  - an unknown name prints `translateUnknownCommand`.
+- **Where the player meets it [V].** In a network game the in-game text line is the chat; otherwise the line runs as a
+  console command (0x6561A0). The cheat commands (registered from 0x402820 to 0x4045A0) work only after `I_wanna_cheat`
+  (0x4027C0 sets the flag at 0x759E68), and never in a network game.
+- **The `interface.*` settings [V].** These are 17 console variables, registered at 0x47B280, 0x4D3000, 0x538180 and
+  0x64DC30. Two default to 0: `ShowResearchTreeDialogFirst` and `OldResearchNextDialogButton`. The other 15 default
+  to 1:
+  - `ShowMapAtStart` and `ShowPanelAtStart` (the minimap and the panel are open when a game starts, 0x47E0B0);
+  - `RestMoneyInBuildingTooltip`, `ShowSetSpeedTextInSingle`, `SwitchToSelectionTabOnDblClick`;
+  - `ShowTabToolTips`, `ShowShortcutsInToolTips`, `ShowOtherToolTips`, `ShowBuildingNumbers`,
+    `UseRightListClickToSwitchNextTab`;
+  - `ShowResearchTreeToolTips`, `ShowResearchNumbers`, `ShowResearchToolTips`;
+  - `DrawWaterBasePlaces`, `WideVertPanel`.
+- **Key bindings per player profile [V].** The player profile is written by 0x404960 and read by 0x404DB0. Besides
+  the game speed (`gamerate`), the volumes and two network parameters, it holds 170 key bindings. Each binding is a key
+  plus an optional second key that must be held down, both DirectInput codes (table 0x75EB70). 0x483C00 tests a
+  binding: the key must match, and the held key must be down; a binding without one needs all six modifier keys up
+  (0x459290). Where the player set none, the profile gets the default from the table. So the original's keys could
+  differ per player profile. The contributor's `UserInfo.dat` sample holds them as triples (1, key, held key) [H].
+  Whether the original had a screen to change them was not read.
+- The port: no console and no `autoexec.con`; command-line options stand in for testing, and the player's settings
+  are options. Of the `interface.*` switches only `ShowSetSpeedTextInSingle` is an option („Meldung bei
+  Geschwindigkeitswechsel“); the HUD otherwise behaves as fixed by the port [M: not compared switch by switch]. Key
+  bindings are per installation (`[keys]`), not per player profile. A chord's modifier is Strg, Shift or Alt; the
+  original's held key could be any key code [H: the profile's format allows it] (#5).

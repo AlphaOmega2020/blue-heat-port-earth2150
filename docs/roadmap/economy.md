@@ -85,3 +85,38 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   powers, the battery, the add-ons kept out of the build menus, the levels' links) and `MissionUnitLimitTests` (the 25
   campaign missions that set a limit run their first minute with the original limit on, without a script fault: the
   local player gets 15,000-40,000 CR, the level's own units count nothing); QA `economy` (see QA).
+
+## Research
+
+From a contributor's IDA notes (2026-10-24), checked against the code of `Earth2150.exe` (IEO 2.9; tags as above). The
+queue rules (chains, pause, cancel, the centres' 100 / 85 / 70 %) are in
+[interface.md](interface.md#research-window-and-interface-tabs); these are the price, the time and the payment.
+
+- **Which price and time [V].** Each topic has two pairs in the rules (`CampaignCost`/`CampaignTime` and
+  `SkirmishCost`/`SkirmishTime` in EarthTool's names; the topic record keeps them in file order at +0x0C/+0x14 and
+  +0x10/+0x18). The original picks by the number of worlds loaded, not by the game type (the four terrain slots
+  0x767AAC-0x767AB8; 0x531EB0, 0x531EF0, 0x531F20): two or more (a mission area open next to the home base) take the
+  first pair, one world (a skirmish, or the home base alone between missions [H]) the second. The price is divided by the
+  price divider (0x748E9C); the time is time × 1200 ticks / the time divider (0x748E98), so its unit is a minute. Both
+  are fixed when the topic is queued (0x46E880): the time then also × the centres' factor (player +0x144), truncated.
+- **Paid in instalments [V] (#12).** The topic researched pays at its first tick and then every 21 ticks (a countdown
+  from 20 at player +0x148; 0x46F200). The instalment (0x46F0F0) is what is left divided by the 20-tick windows left
+  (time left / 20), or all of it once 20 ticks or less remain; with more than one centre, an instalment that their
+  number does not divide becomes instalment / centres + centres, so with two or three centres it is about a half or a
+  third, and once less than 19 ticks are left the whole rest is asked for at once. When the centres change (0x46EF20)
+  the time left and the full time of every queued topic are rescaled by new / old factor, the instalment becomes
+  rest / windows + 1, and with no centre left the topic goes back to waiting.
+- **Shared between the worlds [V] (#12).** One queue per player for all its worlds. Each instalment is split over the
+  worlds by their research centres: world i pays centres(i) × amount / all centres, at least 1, from its own credits
+  (counts at player +0x134 + 4i, the total at +0x130; 0x46F5C0). A world short of money pays what it has and the rest is
+  asked of the worlds again, up to 10 rounds, the order of the worlds alternating from one instalment to the next
+  (player +0x154). If it still is not complete, a message goes out once (event 4 or 5, 0x4CB420) and the research
+  clock stands (player +0x14C) until an instalment is paid in full; a topic whose time has run out waits at 0 until its
+  price is complete. The world without a centre pays nothing, while the centres of all worlds set the speed [H].
+- **Done [V].** The topic leaves the queue, joins the researched set (0x529640) and is applied in each of the player's
+  worlds (up to four, 0x4CD800); the computer player re-plans (0x576EB0); the first waiting topic whose prerequisites
+  are met starts.
+- **The port:** pays a topic in full when it starts (and refunds it in full); picks the pair by the level
+  (`LevelLoader`: `_Skirmish*` levels the second, all others the first, `RulesAdapter.ResearchCatalog`), so the home
+  base alone pays the first (campaign) price where the original asks the second; each world has its own queue, money
+  and centres, and only finished topics are copied between home base and mission (`CampaignWorldLink.SyncResearch`).

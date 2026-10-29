@@ -33,3 +33,47 @@ Part of the [roadmap](../ROADMAP.md).
     - in a campaign (its home base between missions and its missions), the home base's countdown: (3,000,000 − campaign time) / 16,383 ticks, where campaign time is the base on its own and the missions so far plus this launch.
 
     Tooltips explain each number. Option "Uhrzeit anzeigen" (Optionen › Steuerung & Oberfläche, `[interface] clock`, default on, applies live); test argument `--clock=on|off`.
+
+## The original's sound mixing and intro
+
+From a contributor's IDA notes (2026-10-24), checked against the code of `Earth2150.exe` 2.9 (reference only; V = read
+in the code, H = consistent evidence, M = inferred).
+
+- **Positional effects [V].** The sound pump (0x674190) collects the sound requests of objects near the camera. It looks from 20 cells before to 24 cells after the camera's position, in blocks of 4×4 cells. It takes only
+  objects on the layer the camera shows (surface or tunnels), and only those that pass a test for the local player
+  (vtable slot 0x4C0; H: whether the player sees them), unless `Sound.AllUnitsAudible` is set.
+  - Hearing: two ears sit 3 cells either side of a point derived from the camera (`Sound.Ear.Diff` −3) [H: the exact
+    axes]. Each ear hears `Sound.Ear.Mul` / d², that is 30 / d² with d in cells (positions / 256), clamped to 0..1
+    (0x5FB6C0) and scaled by 127.
+  - Volume: an effect plays on each ear at ear × entry volume × effects volume / 51,200 (0x673EA0). So it is at full
+    volume only within √30 ≈ 5.5 cells of an ear and at a quarter at 11 cells, and the stereo picture comes from the two
+    ears.
+- **Speech and messages [V].** Unit speech (0x675530) and advisor messages (0x6755B0) are not positional: both channels
+  get entry volume × speech or message volume / 200, and `Sound.Talks` switches both. A unit's speech group follows its
+  hit points in integer thirds of the maximum (0x410690, 0x410720):
+  - group 0 above two thirds;
+  - group 1 at two thirds or less;
+  - group 2 at one third or less.
+
+  Messages always use group 0. Within a group the line is `rand() % count`, seeded from the clock each time (0x6773B0),
+  so it is pure presentation. This answers two open questions of
+  [AUDIO_TEXT.md](../formats/AUDIO_TEXT.md#open-questions): the WPK entry value is a volume in percent that the players
+  multiply in, and the TALK groups follow health.
+- **Default volumes [V]** (0x752678-0x752688, kept in the player profile, 0x404960): music (`Sound.Track.Volume`) 102,
+  effects 204, unit speech 102, messages 127. With the formulas above, a message at full entry volume comes out at 63
+  (of 127), unit speech at 51 and the loudest effect at 51, so messages are about a quarter louder than speech.
+- **Sample banks [V].** The sample loader (0x6765B0) reads from `Wave22KH\` when the mixing rate
+  (registry `Sound\Frequency`, default 22050) is 22050 and from `Wave44KH\` at 44100; any other rate loads nothing.
+  Only Wave22kH ships, so the original always mixed the 22 kHz samples.
+- **Intro [V].** At start, unless the registry value `Intro\ShowOnStart` is 0 (written as 1 when it is missing), WinMain
+  (0x409920) queues `video\intro0.wd1` to `intro7.wd1` in order; the player (0x5C25A0) skips a file that does not
+  open. The install has intro1 and intro3.
+- The port:
+  - effects use Godot's `AudioStreamPlayer3D` with inverse-distance attenuation (`UnitSize` 10, `MaxDistance` 120, both
+    growing with the zoom; one listener on the view ray, `Audio/AudioService.cs`). Sounds fall off with 1/d rather
+    than 1/d² and are heard much further away;
+  - the speech groups switch at 60 % and 30 % of the hit points (`VoicePresenter.VariantGroup`) instead of two thirds
+    and one third;
+  - unit speech and advisor messages share the Voice bus at one level;
+  - the intro list is fixed to intro1 and intro3 (`Menu/MenuVideos.cs`). For the shipped install this is the same; an
+    install with other `intro<n>` files would play them in the original.

@@ -33,3 +33,72 @@ Part of the [roadmap](../ROADMAP.md).
     - the menu flow (`--menu-demo=lobby` with `--net-autostart=2`, and `--menu-demo=lobby-join` in a second hidden window) goes from the lobby into the game on both sides;
     - with diplomacy (2026-10-22, 3 game minutes at 8×): the host offers the guest an alliance at tick 400 (and a computer player one, which turns it down), the guest accepts, both send each other 750 credits and a vehicle and a line „An Verbündete“, and the host turns neutral at three quarters (the alliance ends for both); 180 of 180 hash checks matched and both peers ended on the same hash. The self-test now fails when a long enough game did not get through the gifts;
   - not yet: tests between two machines on a real LAN, rejoining, joining a running game, host migration, NAT traversal, a collective pause, a computer player taking over for a player who left, loading a saved network game as a network game, and resynchronising after a desync (it is only detected).
+
+## The original's saves and network games
+
+From a contributor's IDA notes (2026-10-24), checked against the code of `Earth2150.exe` 2.9 (reference only; V = read
+in the code, H = consistent evidence, M = inferred).
+
+### Saves
+
+- **A save is the whole state [V].** `Game.SaveGame <file> <name>` (0x462DA0) and every other save path end in 0x4655D0.
+  It writes the game mode (0x745420; 2 is a network game) and the campaign state (0x5712C0: the campaign script's
+  memory, its eight timer periods, `AI.StartMission`, `AI.AvailableWorlds` and `AI.Level`). Then come the object graphs
+  of the four worlds (0x767AAC), the current world and the 16 players (0x767A6C), all through one generic object writer
+  (0x6EF0B0), followed by the tick counter (0x767A50) and the interface (0x64E960). Loading (0x464DA0) reads the objects
+  back and replays nothing, so a save loads at once. A save from another version is refused
+  (`translateSaveLoadErrorVersionMessage`, 0x522E10), one with missing files too (`…ErrorMissingFileMessage`), and
+  loading one whose level has changed asks first (`translateSaveLoadWarningLandChanged`, 0x5231E0).
+- **The file [V for the header, H for the rest].** The file opens with a header chunk, written by 0x6F5D30 and checked
+  by 0x6F8570. Its first word has 0x0D0A1FF in the low 24 bits; bits 24-29 say what follows (bit 27 a name, 28 a u32, 29
+  a 16-byte GUID). A save writes its name, the u32 0x11005347 (the bytes "GS", 0x00, 0x11) and a fresh `CoCreateGuid`
+  there, and starts a new compressed block after it. The contributor's sample saves are zlib streams of two members,
+  the header and the rest. Near the start of the rest they hold the save time, the level names with a GUID each and the
+  briefing text.
+- **Slots [V].** A save file is named by its number (`%d` of the base name, 0x467620; the folder and pattern come from
+  string 0x1B02 of the resources). The numbers in use:
+  - a new save: the highest number in use + 1 (0x522BB0);
+  - the autosave: one file, number 99999, overwritten every time (0x464B20);
+  - the restart point: 999999 (0x465870, loaded by 0x465910);
+  - a mission's end save: 40000 + the mission (0x465980).
+
+  Every save n also copies the current restart point to 100000 + n, and loading save n copies it back (0x4655D0,
+  0x464DA0). So „Neustart“ after loading restarts the mission the save was made in.
+- **Network games cannot be saved [V].** While a session runs (bit 0x4 of 0xA3EA10, the flag that also sends a pause
+  to the network, 0x486110), the commands that open the save and load dialogs and the quick save do nothing (0x483E00,
+  commands 135-137). The autosave skips mode 2 and mode 3 (0x464B20). The loader would restore a saved mode 2
+  (0x464DA0), but nothing found writes one [M].
+- The port: a save is the launch plus the command log (see Status), so loading replays and needs the same build. It
+  can save and replay a network game alone, which the original could not do at all. Continuing one as a network game
+  (#29) has no model in the original. The autosave keeps three files instead of one [port].
+
+### Network games
+
+- **DirectPlay, not raw sockets [V].** Game sessions run on DirectPlay 4: `CoCreateInstance` of CLSID_DirectPlay with
+  IID_IDirectPlay4A (0x640F60, 0x6440E0, 0x67D8A0). The connection list holds DirectPlay's service providers
+  (`EnumConnections`, 0x67D8A0), and the modem and serial dialogs have their texts (`translateReceiveCall`,
+  `translateListenForConnection`). One more entry, `translateBattleNet`, is added when ws2_32.dll loads (0x67F760,
+  behind a registry switch that defaults to 1). So LAN and internet play by address went through DirectPlay's
+  providers (TCP/IP, IPX, modem, serial on the systems of the time) [H for the provider names].
+- **Game list and passwords [V].** Joining enumerates the sessions of the game's application GUID, which comes from
+  Earth2150.exe (H: so only the same version sees them). The enumeration includes password-protected sessions
+  (`EnumSessions` flags 0xD1, 0x6440E0), and joining or creating opens one (`Open`, 0x640F60; the session description
+  with its password at 0xA3CDB8). A wrong password gives `translateMultiplayerWrongPassword`. The lobby also names
+  `translateMultiplayerSlotClosed`, `…MissingFiles` (0x647C00, a guest lacking the map's files [H]; no map transfer was
+  looked for), `…NoPlayers` and `…StartSession`.
+- **The online service [V for the client, H for its use].** The `translateBattleNet*` / `translateBN*` texts belong to
+  TopWare's server. The game reaches it with a WinSock TCP client (0x67BFC0, 0x681360): non-blocking, `host:port` with
+  default port 17171, names resolved with `WSAAsyncGetHostByName`. The service had channels, whispers, games with
+  passwords, weekly and monthly ladders and statistics, driven by text commands (`/join`, `/msg`, `/plays`, `/ladder`,
+  `/whois`, …). Its servers are gone.
+- **Waiting, leaving, host [V].** A missing player is waited for with `translateWaitingForPlayer_s_i` counting down
+  from 45 s, the start of a game for up to 180 s (`translateWaitingForInitialisation_i`; the timeouts are set in
+  0x67D410 and shown by 0x68E3C0). In one session state the same line shows `translateHostMigration`, so the original
+  could pass the host's role on [H]. `translateNetworkPlayerXHasLeft` reports a player who left.
+- **Pause [V].** In a network game, pausing (0x486110) sends a network command (order 154) and counts per player: the
+  sixth attempt shows `translateNetMessagePauseLimitExeeded` instead, so each player may pause five times a game. The
+  player who paused lifts the pause; in some session states other peers can too (H: probably the host). Speed changes:
+  see [Interface](interface.md#status) ("network games").
+- The port: Godot's ENet (UDP) on port 2150, star topology, joined by address; no game list, password, online
+  service, host migration, timeout, shared pause or shared speed yet (#26, #27, #28). Its „Warte auf …“ counts the
+  seconds up and waits without a limit (`Net/NetGame.cs`).

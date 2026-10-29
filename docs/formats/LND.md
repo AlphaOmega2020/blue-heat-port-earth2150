@@ -53,8 +53,16 @@ NUL terminator.
 | 8 | 4 | u32 | `margin` | 16 in 108 files, 1 in `!246` (an unfinished map with no objects). Non-playable border width. All 426 start positions lie inside `[margin, W-margin) × [margin, H-margin)`. | likely |
 | 12 | 4 | u32 | `nameLen` = n | | confirmed |
 | 16 | n | char[] | `name` | Campaign: a translation key such as `translateMission111` (some keys use `Translatemission…` capitalization). Skirmish: a display name such as `( 4) Summer Bay`, where the prefix is the player-slot count. | confirmed |
-| **v4:** 16+n | 15 | u8[15] | `unknown15` | Always `EA EA EA EA 50 21 50 21 00 01 00 00 00 00 00` in all 80 v4 files. | unknown |
+| **v4:** 16+n | 15 | u8[15] | `unknown15` | Always `EA EA EA EA 50 21 50 21 00 01 00 00 00 00 00` in all 80 v4 files: the first 15 bytes of the tile set's GUID (below). | confirmed |
 | **v4:** 31+n | 1 | u8 | `tileset` | 0..6 selects `TEREN{tileset+1}`. Agrees with the v3 string for sibling missions. | confirmed |
+
+**The v4 tile set reference [V]** (from a contributor's IDA notes, 2026-10-24, checked against the code and the data):
+the 16 bytes at `16+n` are one GUID, the WD entry GUID of a `Terrains\TEREN?.dat` (`Terrains.wd` gives TEREN1..7 the
+GUIDs `EAEAEAEA-5021-5021-0001-0000000000NN`, NN = 00..06). The loader (`0x55BF50`) looks the GUID up among the mounted
+resources and falls back to `Terrains\Teren1.dat` when it is unknown; v3 resolves the `tilesetName` string by name
+(`0x465E80`). Reading byte `31+n` as the index gives the same result for every shipped level. The port: `LndFile`
+skips the 15 bytes and takes the last one as the index, without the lookup, so a level whose GUID names no tile set
+does not fall back to Winter.
 | **v3:** 16+n | 4 | u32 | `tsLen` = t | Always 6. | confirmed |
 | **v3:** 20+n | t | char[] | `tilesetName` | `teren1`..`teren7` (case varies, e.g. `TEREN2`). tileset = last digit − 1. | confirmed |
 
@@ -126,6 +134,13 @@ The placement of the planes is anchored three ways:
   3. The slopes are plausible: the median neighbour difference is 40 (9°), p90 is 176 (35°), p99 is 413 (58°).
 * The observed range is 768 (`0x300`) to 6719. `0x300` is a hard floor in many maps (the editor's minimum).
   Most terrain lies between 7 and 16 cells high.
+* **Slopes in the engine** (from a contributor's IDA notes, 2026-10-24, read in the code by another reviewer): when the
+  level is loaded, `0x6ABD00` classifies each cell by the height range of its corners: up to 93 is flat, 94–179 is
+  class 7 (slope), above 179 (0.70 cell) impassable; water deeper than 256 is class 9 (deep water). The passage bits
+  4–7 come from `0x6AEC60` (±160 extrapolation per side), and the movement delays per class are in the table at
+  `0x745D08` (0, 2 soil; 1, 3, 7 sand; 4, 5 road; 6 bank; 8 water; 9, 10 deep water). The port: it blocks slopes only
+  above 1.1 cells (`LevelLoader.BuildNavGrid`) and has neither class 7 nor the passage bits. Details in
+  [simulation.md](../roadmap/simulation.md#movement-and-the-game-world-in-the-original).
 
 ### 2.5 `terrain` (u8, one per vertex)
 
@@ -135,7 +150,7 @@ The placement of the planes is anchored three ways:
 | 3 | **Decorated-tile flag** for quad `(x,y)` (the quad whose top-left vertex is this one). It selects one of the 8 "decorated" variants of a pure tile (TEREN code bit 12). 86% of set bits sit on pure quads, against a 59% base rate. | likely |
 | 4 | **"Trash" marker**: uniformly scattered over the playable area only (it even appears under water), and does not coincide with MIS objects. This matches the editor's *Add/Remove trash*, which scatters decorative objects over the whole playable area. What the engine spawns for it is unknown. | likely |
 | 5-6 | Always 0. | confirmed |
-| 7 | Set on about 47% of vertices and rare on perfectly flat quads. It agrees with "quad `(x,y)` is split along the `(x+1,y)-(x,y+1)` diagonal when that diagonal's height difference is the smaller one" in 71% of non-tied quads. It is **probably the stored triangle-split diagonal** of quad `(x,y)`. It is not a tile-mirror flag: it occurs on 75% of both chiralities of 3-type quads. | likely (as "diagonal") |
+| 7 | Set on about 47% of vertices and rare on perfectly flat quads. It agrees with "quad `(x,y)` is split along the `(x+1,y)-(x,y+1)` diagonal when that diagonal's height difference is the smaller one" in 71% of non-tied quads. It is **the stored triangle-split diagonal** of quad `(x,y)`: the renderer takes the diagonal from it (§4.3). It is not a tile-mirror flag: it occurs on 75% of both chiralities of 3-type quads. | confirmed (code, see §4.3) |
 
 ### 2.6 `tunnel` (u8): the underground layer
 
@@ -374,6 +389,13 @@ mirror of the tile art.
 Use `terrain bit 7` of vertex `(x,y)` (likely the diagonal flag). If it is set, split quad `(x,y)` along
 TR-BL; otherwise split along TL-BR. The alternative rule, "the shorter height diagonal", agrees 71% of the time.
 
+**The engine uses bit 7 as the diagonal [V for the chain]** (from a contributor's IDA notes, 2026-10-24, read by
+another reviewer and checked against the code): at load, `0x6ACC90` builds one dword per cell at `0x91C8B8` from the
+per-vertex byte grid at `0x8780A0` (the `terrain` plane, by the contributor's reading of the loader) (bits 0–8 tile,
+bits 9–11 orientation) and sets bit 15 when bit 7 of the quad's
+top-left vertex is set; the terrain renderer (`0x5BC310`, at `0x5BD0E0`) picks each quad's diagonal from that bit
+15. Which split a set bit selects was not followed, so the TR-BL reading above stays as it is.
+
 ### 4.4 Unmatched quads
 
 64 of 3,638,205 quads (in `!253`, `!371`, `!372`, `!351` and others) have corner combinations for which no
@@ -396,12 +418,12 @@ They show the original terrain textures, so they are not part of the repository 
 
 ## 6. Open questions
 
-* `unknown15` (v4 header bytes) and `waterDefault`.
+* `waterDefault` (`unknown15` is the tile set's GUID, §2.1).
 * The meaning of the water flag `0x2000`. Tunnel value `0x41` is most likely undiggable rock (§2.6), but this is
   unconfirmed in game.
 * How tunnel ids missing from `Tunnels.atd` resolve (the remake uses the closest lower id of the family), what the
   profiles' `transparency` column does, and where `Light1`/`Light2` sit along a wall.
-* Whether objects are placed on the vertex or the quad centre. Bit 7 (diagonal) and bit 4 ("trash") need in-game
+* Whether objects are placed on the vertex or the quad centre. Which split bit 7 selects (the engine reads it as the diagonal, §4.3) and bit 4 ("trash") need in-game
   confirmation.
 * How the original chooses variants and orientations among equivalent tiles, and what it does for the 64
   unmatchable quads.

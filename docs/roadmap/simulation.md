@@ -55,7 +55,7 @@ Part of the [roadmap](../ROADMAP.md).
   - order lists: "Befehle aufzeichnen" (Shift+C; the original's R) records the orders given to the selected units instead of carrying them out, "Befehlsliste ausführen" (Shift+X; X) plays them back, "Befehle wiederholen" (Shift+Z; Z) loops them, "Schnellaufzeichnung" (Feststell held, as in the original) records while held and plays back on release [V: keys and tips.htm]. The port's own addition: Shift with an order (right click, attack, patrol, escort, hold) puts it at the end of the units' list, started when they have nothing else to do (`OrderQueue`);
   - HUD: patrol, escort, hold position and retreat on the command card's free slots; under it "Verhalten": the state buttons with the install's texts ("Profi", "Feind folgen", "Feuer frei!", "Nächstes Ziel", "Kein Rückzug", aircraft "Stat. Angriff"; left click next, right click previous; Strg+K, Strg+B, Strg+O, Strg+T, Strg+U; settings the unit's script lacks are dimmed) and the order list (record, play, repeat, the count). H, formerly "Anhalten" (the same as Stop), is the original's hold position now;
   - per-unit state in snapshots (`EntitySnapshot.Stance`, `EntityActivity.Script`) and the state hash; `CombatTuning.LegacyIdleEngage` (`--legacy-behaviour=1` on the AI runner) brings back the old idle engagement for comparisons;
-  - not modelled: lights, units holding their position being pushed aside by others (`AllowScriptWithdraw`), moving aside for a blocked line of fire, platoons;
+  - not modelled: lights (in the original, lights off also slow a unit at night and underground, see [Cell steps and step times](#cell-steps-and-step-times)), units holding their position being pushed aside by others (`AllowScriptWithdraw`), moving aside for a blocked line of fire, platoons;
   - tests: 21 in `BehaviourTests` (leash 12 / none / 8, units before buildings, hold position, the fire modes, nearest and weakest, artillery, the retreat thresholds and the flight, Profi and computer players without ammunition, patrol, patrol fights, escort, ground fire, the Shift list, recording and repeat, determinism and world snapshots, settings carried), `EscortMissionTests` (ED 251: the escorts stay with the convoy along its 190-cell route to the goal), the key defaults in `KeyBindingTests`; QA scenarios `behaviour` and `escortmission` (see QA). Two PerfBench processes (Summer Bay, 4 Hard, 15 minutes) printed the same 16 state hashes; the scripts' phase (the profiler's "AutoEngage") costs 0.03-0.04 ms per tick there.
 - Experience and banners (2026-10-22, `SimWorld.Experience`, rules read from Earth2150.exe in [PAR.md](../formats/PAR.md#experience-and-banners)):
   - kills of enemy units, buildings and mines by an entity's shots make its level: 1 after 1 kill, then 4, 12, 28, 60, 124, 252, 508 kills for levels 2-8 [V]; each level gives the rules' `EXPERIENCE_PARAMn`: per level +10 % hit points, +10 % damage per projectile, −10 % shoot delay, and from level 2/3/4 on more range (+1, +2 from 5), a shorter movement delay (−1 tick per cell, −2 from 6) and the weapons' sight a level further (from 4) [V]; a promotion scales the hit points with the new maximum [V];
@@ -126,3 +126,89 @@ Part of the [roadmap](../ROADMAP.md).
   - Shift queues works orders; walls placed by levels now block ground units;
   - HUD: "Mauer" (`,`), "Breite/Schmale Brücke" (`.`) and "Land einebnen/Graben" (`;`) on the command card, with line placement (click start and end, or drag), a ghost of the original pieces, validity colouring and the total price (surface view only). Debug: `--hud-demo=works-wall|works-bridge|works-fence|works-flatten|works-trench`;
   - 11 works tests.
+
+## Movement and the game world in the original
+
+From a contributor's IDA notes (2026-10-24), checked against the code of `Earth2150.exe` (IEO 2.9; the contributor's
+Steam build has the same code). **V** = read in the code, **H** = consistent evidence or inferred, **M** = medium.
+Heights are the LND's W2 units, 256 per cell ([LND.md](../formats/LND.md)).
+
+### Cell steps and step times
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Positions | X, Y and Z are words in 8.8 (high byte the cell, low byte the place in it); the top three bits of Z are the layer. Headings are bytes: 0 north (−y), 64 east, clockwise. Ground units drive from cell to cell in eight directions (order N, E, S, W, NW, NE, SE, SW: 0x73A878/0x73A880, headings 0x73A8BA, opposites 0x73A888). A segment ends on the edge where the unit enters the next cell, not at its centre; a unit that stops centres in its cell (0x745CF4: eight edge points and the centre; stepper 0x4A96C0, segment advance 0x4A9330) | V |
+| Delay by terrain | the step time comes from the chassis' movement field picked by the terrain class of the cell the unit is in (low four bits of the cell flags 0x8DC8A0, table 0x745D08): classes 0, 2 `SoilSpeed`; 1, 3, 7 `SandSpeed`; 4, 5 `RoadSpeed`; 6 `BankSpeed`; 8 `WaterSpeed`; 9, 10 `DeepWaterSpeed`; 11-15 none. Tunnel cells count as class 0, rock as 15. Aircraft in flight use `AirSpeed` (class index 6, air stepper 0x4AD420, phase factors 0x745DA6). A delay of 0 means the unit cannot go there (0x4B50C0) | V |
+| Modifiers | the delay less `EXPERIENCE_PARAMn` [0], times m (0x4B50C0): m = 1, +1 when the unit's lights are off (mode byte +0xCE = 2; 0x410BF0 switches the lights with it, 0 auto, 1 on) at night (day position (tick >> 6) & 255 below 70 or above 205: before 06:34 and from 19:19) or underground, +1 while it rains at the cell (its 4-cell block's cloud at 0xCC or more, surface only; 0x568420), +2 for aircraft (ObjectType & 0x38 = 0x18, 0x20 or 0x28) while the wind strength is 12 or more (world +0xF4: `world.SetWind` sets the vector's length, 0x4036D0; the weather the wind fronts' sum × 1.5, at most 15, 0x56DD40). An aircraft in the wind of an LC weather centre (intensity 10) thus flies at a third of its speed, and a tank with lights off at night in the rain drives at a third of its speed | V (0x4B50C0), H (weather scale) |
+| Segment time | ticks = cost × phase factor × path factor / 64, truncated (end of 0x4A96C0). For vehicles (ObjectType & 7 = 0: every ED ground unit, the hover units and the ships) the phase factors are 3 for a turn and 8 for starting, straight and curved steps (0x745D98, a row per ObjectType & 7); the path factor is 8 for a straight orthogonal step, 11 for a straight diagonal one (0x745DB0/0x745DB1) or the curve's length, 8-20 (0x745DB2; ten curves of 47 samples at 0x745E04). A straight step takes the delay, a diagonal 11/8 of it; turning on the spot goes in eighths (±32, 0x4AA11A) of 3/8 of the delay each. EDUST1 on soil (12): 12 ticks a cell, 16 diagonally, 4 ticks an eighth turn (1.6 s a full turn). UCS walkers (ObjectType 1) have their own row (3, 4, 4, 4, 4, 8) and walk-animation phases; their step time was not worked out | V / M (walkers) |
+
+The port: one speed per unit, from the lowest non-zero of the soil, road, air and water delays (`RulesAdapter.Speed`),
+usually the road value, on every cell; movement knows no terrain classes, lights, night, rain or wind; every unit turns
+half a turn per second (`UnitStats.TurnRate`) while it drives on; a diagonal takes √2. ED ground units are therefore
+about 20 % faster than the original's on soil and 40-60 % on sand, slopes and shores (EDUST1: soil 12, road 10, sand
+14, bank 16 ticks a cell; the port 10 everywhere). The original turns slow units more slowly and fast ones faster: a
+full turn takes eight times ⌊3 × delay / 8⌋ ticks (1.6 s for EDUST1 on soil, 2.4 s at delay 16, 1.2 s at delay 9).
+
+### Terrain classes and slopes
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| When | derived from the heights and terrain types when a level is set up (0x468BF0, 0x4692A0, 0x469370 → 0x560C60 → 0x561180 → 0x6ABD00) and again for the area of every change (placing buildings and static objects, doors, laser walls and terrain edits call 0x561180) | V |
+| Land | by the height range of the cell's four corners: up to 93 (0x749428, 0.36 cell) the class follows the corner terrain types (0x6ABBD0: 11 when all four are type 1, 1 when the most common type is 5 or 6, else 0); 94-179 class 7 (unless that gave 1 or 11); above 179 (0x749424, 0.70 cell) class 15, which only aircraft enter | V |
+| Water | class 8 when the water over the cell is less than a cell deep (0x74942C = 256), else 9; shore cells become 6 (`BankSpeed`) or 11 | V (writes), M (conditions) |
+| Passages | bits 4-7 of the cell flags allow the step to a neighbour; each belongs to the cell south or east of the crossing: 4 the edge to the north, 5 to the west, 6 the north-west diagonal, 7 the north-east one, underground four bits higher (read by 0x4B3C20 and 0x5634D0). 0x6AEC60 sets them where the ground continues the neighbour's slope within 160 (0.625 cell; 0x749418, 0x74941C, 0x749420) and clears them along the map border | V (bits, thresholds), H (geometry) |
+| Who may enter | 0x4B6180: nothing on the cell on that layer (three occupancy bits at 12 + 3 × layer), then by ObjectType & 0x38: 0x18, 0x20, 0x28 aircraft anywhere; 0x10 ships classes 8-10; 0x08 amphibious and hover units 0-10; anything else 0-7 (masks 0x73A890, 0x73A894). In the rules: ED ground units 0, UCS walkers 1, hover and amphibious units 8, ships 16, helicopters 26-28 (Naval and Amphibia bits with Rotor), planes 34 and 36 | V |
+
+The port: its own slope rule (`LevelLoader.BuildNavGrid`): corners more than 1.1 cells apart block, more than 0.66 cost
+16 in the pathfinder (same speed); ships need 0.25 cell of water at every corner. Ground units therefore drive up slopes
+of 0.70-1.1 cells that stop the original's; the slow class-7 slopes and the passage bits are missing.
+
+### Blocking and giving way
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| One unit per cell | every unit holds its cell on its layer. The occupancy field is 2 for a standing unit, 3 for one that may not be pushed (flags 0x800000 / 0x1000000, switched by the unit slots 0x4B52D0 and 0x4B7500; the stop writes 2 or 3, 0x4A98C5), 1 for a driving one, 4 for buildings and other static objects | V (2/3), H (1/4) |
+| Waiting | when the next cell of a route is held by a driving unit, the unit waits for as long as that unit's steps still take (0x4B38F0 with 0x4AA490) | V |
+| Giving way | a standing unit in the way is asked to step aside (0x4B38F0 → 0x4B3C20 → 0x4B4190): it takes the neighbouring cell it can reach quickest (simulated step times, 0x4AA490) among those it may enter (passage bit and a non-zero delay), avoiding the cell the asker's route leads to next (taken only at under a third of the best other's time when free, under three times when another unit has to be asked); a unit standing in the chosen cell is asked in turn, each unit once per search (search number 0x9D08BE). Units that may not be pushed, or carry flags 0x3C000 (H: already moving aside), refuse | V |
+| Aircraft | aircraft hold height levels 0-14 above their cell (a 15-bit mask per cell at 0x7E80A0; 0x4B22F0 sets and clears a unit's band, 0x4B5210 tests it); one below another pushes it a level up (the air branch of 0x4B3C20) | V (grid), H (behaviour) |
+
+The port: units overlap and push each other apart softly (`SimWorld.Separation`, with the give-way to the right for
+head-on meetings) instead of holding cells; nobody waits for a driving unit or asks a standing one to move, so columns
+and large groups ([#25](https://github.com/N2Devil/blue-heat-port-earth2150/issues/25)) behave differently; units on
+hold position can be pushed (the scripts' `AllowScriptWithdraw` is not modelled, probably the 0x1000000 flag, H);
+aircraft do not stack in levels.
+
+### Route planning
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Areas | per 16 × 16-cell block and layer, three labellings of connected cells: land (classes 0-7, mask 0x00FF), land and water (0-10, 0x07FF) and water (8-10, 0x0700), for ground, amphibious and naval units (0x562FB0, flood fill 0x5634D0, labels at 0x89C8A0). Areas of neighbouring blocks are linked with a cost from a search over class costs (0x5636F0, 0x564540; 0x73A898: classes 0-10 cost 4, 5, 3, 3, 3, 3, 5, 5, 6, 6, 5), and building doors add links (0x563A60) | V (structures), H (use) |
+| Route | a unit carries its next steps as 3-bit directions in a 64-bit word (entity +0x128, the count in the top five bits, a copy at +0x130), one taken per cell by 0x4AAB10. The search that fills it was not decoded, so neither how far ahead it plans nor whether units of one order share a route (#25) | V / open |
+
+The port: one A* per unit over the whole grid (`Navigation/Pathfinder`, `LayeredPathfinder`); connected regions only
+answer reachability.
+
+### Aircraft landing
+
+For [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6).
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Altitude modes | the move order's variants (0x4A8A40, order codes 2-12): aircraft fly to a point and land there (mode 1, codes 4 and 5) or stay in the air (mode 2, codes 6-8; 5 and 7 add the 0xF1 marker, 8 a final heading); 9 turns to a heading; 11 lands where the aircraft is; ground units take the codes as plain moves | V (codes), H (names) |
+| Landing pad | code 12 lands an aircraft on a supply centre (`BuildingType` 8) when it is over the centre's landing point: the mesh's mount point 48 turned with the building and snapped to that cell's centre, at the building's height plus the point's, the heading the building's plus a mesh byte (mesh +870), rounded to an eighth (0x4310B0). The aircraft then comes down onto it (0x4AD420; flag 0x200000, the pad's height at +0x120) | V |
+
+The port: aircraft never land; they reload within 3 cells of a supply centre ([PAR.md](../formats/PAR.md#remake-rules-simworldsupport), L).
+
+### Building height on slopes
+
+For [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34).
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Height | a building is placed at the height of its cell's north-west vertex (W2), underground at 2048 (0x418310) | V |
+| Platform | when the building's flag at +0x244 is set (cleared for buildings placed underground; the construction start 0x42AD00 takes it as an argument: 1 from 0x41DF00 and one branch of 0x43CBB0, 0 from the others), 0x6AE180 levels it instead. On each side of the footprint's bounding cells, every vertex along the side gets a range from the two vertices beyond it (h1 next to the building, h2 one further out): the heights within 160 (0x749418) of both h1 and 2·h1 − h2, the slope continued. A side's ranges are intersected, and the side counts when two neighbouring vertices fit (or it is one vertex long). The building takes the mean height of its cells' north-west vertices if that lies in the range of a side that counts, else it keeps its vertex height; within 2-3 vertices of the map edge it is not levelled. The terrain is not changed (a volume it computes is thrown away) | V |
+| Other users | the same rule serves 0x418D50, 0x41A4F0 (the foundation height of a footprint at a cell, the cell's W2 when the rule fails; called by 0x555B30), 0x41E4C0, 0x428630, 0x4292D0 and 0x44AA20 | V (calls) |
+
+The port: structures stand at the interpolated ground height under their position (`UnitMotion`,
+`MovementKind.Structure`). The vertex height and the platform rule are the candidates for #34; which buildings carry the
++0x244 flag (player sites, level placements) is still to be checked.

@@ -21,7 +21,7 @@ Confidence levels: **high** means the structure is fully decoded and every file 
 
 All text is **Windows-1252**. The best evidence is the `„` (0x84) in `subtitles.txt`, a character Latin-1 does not have. `Text.GameEncoding` provides the code page without registering a global provider. Localised releases for other markets store their text in their Windows code page, 1250 (Polish/Czech) or 1251 (Russian): when no `Encoding` is passed, `LanguageFile`, `SubtitleFile` and `CreditsFile` detect it from the bytes (`GameEncoding.Detect`, see [Other-language installs](#other-language-installs)).
 
-## WPK sound packs (high, except volume meaning: medium)
+## WPK sound packs (high)
 
 A WPK file is one named **sound event**: the file name minus `.wpk`, e.g. `SHT_HE`. It lists the event's random variants.
 
@@ -47,7 +47,8 @@ Example: `EXP_BB.wpk` (90 bytes), "explosion, big building"
 ```
 
 Observations:
-- **Volume:** the value never varies within a pack. It is 100 for speech and messages, 10–30 for looped engine and work sounds (`SND_UCSUAB` 10, `SND_EDUHT` 15), and 0 for `BS_Vent`. That fits playback volume in percent better than a random weight. `SoundPackEntry.Gain` = volume/100. Histogram: 100×1946, 50×12, 20×11, 10×9, 30×5, 80×5, 60×4, 15×3, and one each of 0, 25, 40, 44 and 70.
+- **Volume:** the value never varies within a pack. It is 100 for speech and messages, 10–30 for looped engine and work sounds (`SND_UCSUAB` 10, `SND_EDUHT` 15), and 0 for `BS_Vent`. `SoundPackEntry.Gain` = volume/100. Histogram: 100×1946, 50×12, 20×11, 10×9, 30×5, 80×5, 60×4, 15×3, and one each of 0, 25, 40, 44 and 70.
+- **It is a volume [V]** (from a contributor's IDA notes, 2026-10-24, checked against the code): the sound players multiply it into the channel level, effects as master × volume × pan / 51200 (`0x673EFB` in `0x673EA0`), speech and messages likewise (`0x675530`, `0x6755B0`). The default masters are 204 for effects, 102 for speech and 127 for messages, so messages play louder than speech. How the original mixes and attenuates: [audio-video.md](../roadmap/audio-video.md#the-originals-sound-mixing-and-intro).
 - Group shapes across the 283 packs: `1/0/0`×153, `10/5/5`×45, `5/5/5`×45, `3/0/0`×9, `6/3/3`×9, `3/3/3`×9, `5/0/0`×4, `4/0/0`×4, `2/0/0`×3, `6/0/0`×1, `8/0/0`×1.
 - Update002.wd's 283 packs are byte-identical to Sounds.wd's.
 - Paths are case-inconsistent (`EXPL\Ex_Bild4.wav` vs `EX_Bild5.wav`). Resolve them case-insensitively. `GameFileSystem` already does.
@@ -69,7 +70,7 @@ Observations:
 `<f>` is the voice set: ED, LC, UC(S), MM. `<c>` is the unit class: A aircraft, C civil, S ship, T tank, X heavy tank; LC also has F (the "Fang" hero units). Which unit uses which set is defined in the rules, see [Voice tables in the rules](#voice-tables-in-the-rules-high). The events are SELECTED, MOVING, ATTACK, COMMAND, ENEMY and HELP. Wave names are `<f>U<c><cat><n><g>.wav`, where:
 - `<cat>` is the event category: 1 SELECTED, 2 MOVING, 3 ATTACK, 4 COMMAND, 5 ENEMY, 6 HELP. Category **7** waves exist (9–22 per voice set) but no pack references them. The rules' TalkPack has a seventh field, `FreeWay`, which is empty in all 18 TalkPacks, and there is no `TALK_*_FREEWAY` pack. Category 7 is therefore most likely an unused "make way" line (medium).
 - `<n>` is the line number: 0–9 for group 1 of SELECTED/MOVING/ATTACK, 1–5 otherwise.
-- `<g>` is the group digit 1/2/3, and it matches the WPK group. Groups 2 and 3 repeat the first lines of group 1 (the shipped ones are lines 1 and 2), **spoken louder each time**, with the same length. For example, EDUT111/112/113 last 0.66/0.68/0.68 s at an RMS of −14.7/−12.9/−12.6 dB, and EDUX111/112/113 last 0.81/0.81/0.91 s at −20.6/−15.8/−12.7 dB. Category 7 shows the same pattern. So the groups are intensities (calm, tense, shouting) of one speaker, not different speakers (medium). The engine's selection rule is unknown; the remake picks by the speaker's health.
+- `<g>` is the group digit 1/2/3, and it matches the WPK group. Groups 2 and 3 repeat the first lines of group 1 (the shipped ones are lines 1 and 2), **spoken louder each time**, with the same length. For example, EDUT111/112/113 last 0.66/0.68/0.68 s at an RMS of −14.7/−12.9/−12.6 dB, and EDUX111/112/113 last 0.81/0.81/0.91 s at −20.6/−15.8/−12.7 dB. Category 7 shows the same pattern. So the groups are intensities (calm, tense, shouting) of one speaker, not different speakers (medium). **The engine picks the group by the speaker's hit points [V]** (from a contributor's IDA notes, 2026-10-24, checked against the code; `0x410690`, also `0x410720`): group 1 above two thirds of the maximum, group 2 above one third, group 3 at one third or less (integer thirds), then a random line of that group. The port: `VoicePresenter.VariantGroup` switches at 60 % and 30 %.
 
 **617 of the 2000 pack references point to waves that do not ship, and all 617 are in TALK packs.** Most belong to groups 2 and 3. For example, `TALK_EDUA_ATTACK` has 10/5/5 entries, of which 10/2/2 exist. Nine packs have no playable wave at all: every `TALK_LCUF_*` (the LC "F" voice was never recorded) and the ATTACK packs of the C classes (`EDUC`, `LCUC`, `UCUC`). C is evidently the civilian class (builders, harvesters), which never attacks. The engine must silently skip missing waves. `SoundLibrary.Pick()` therefore picks only from existing waves and falls back to all groups when the requested group is empty.
 
@@ -140,7 +141,7 @@ Plain text, one `wavePath,number,number` per line. A leading `//` disables a lin
 //units\s_dd.wav,1.280,0.674
 ```
 
-That line is disabled, and `units\s_dd.wav` does not exist. In practice the table is empty, so looping is decided by code. The numbers are read as loop start and loop length in seconds (the second value is smaller than the first, so it cannot be an absolute end), but this is unverified. `WaveLoopTable` exposes `Entries` (active) and `DisabledEntries`.
+That line is disabled, and `units\s_dd.wav` does not exist. In practice the table is empty, so looping is decided by code. `Earth2150.exe` never names the file (no `waveloop` string in it; contributor's IDA notes, 2026-10-24, checked): the game does not read it at all. The numbers are read as loop start and loop length in seconds (the second value is smaller than the first, so it cannot be an absolute end), but this is unverified. `WaveLoopTable` exposes `Entries` (active) and `DisabledEntries`.
 
 ## WAV files (high)
 
@@ -347,10 +348,9 @@ Godot plays only Ogg Theora (`VideoStreamTheora`), so none of these play nativel
 
 ## Open questions
 
-- WPK volume vs. weight: is the per-entry int definitely volume? A runtime test against the original engine would settle it.
-- TALK groups 1/2/3 are louder takes of the same lines. What makes the engine pick one (damage, stress, repeated clicks)? Is category 7 really the unused `FreeWay` line?
+- Is TALK category 7 really the unused `FreeWay` line? (The WPK volume and the group choice are settled, see above.)
 - `PLAYERTALKPACKDELAYS`: are the values seconds, and what does message 24 use?
-- waveloop.inf: confirm what the two numbers mean, and how looping sounds (SND_*) are actually looped by the engine.
+- How looping sounds (SND_*) are looped by the engine (waveloop.inf is not read).
 - Subtitle `PosY` 0/1 placement and whether `t` really is a fraction of the clip (it fits every clip, but the original renderer was not observed).
 - `.dat` body: full widget record layout. Only needed if the original menus should be reproduced pixel-exactly.
 - EDM/LCM/UCM 1–24: which slots the original engine actually fires, and when. The meaning of each slot is settled (see the voice tables), but platoons, transporters, new areas and resource fields have no trigger in the remake yet.
@@ -377,7 +377,7 @@ Godot plays only Ogg Theora (`VideoStreamTheora`), so none of these play nativel
 - Picks use `System.Random` (presentation only) and only choose waves that exist.
 
 **Voices** (`VoicePresenter`; everything goes through `PlayVoice`, so the Voice bus volume applies)
-- One unit speaks for a group. The presenter picks the most common voice set that has a line for the event (combat sets before civil ones), and that set's unit with the lowest id. Every unit of a set has the same speaker. The variant group follows the speaker's health: above 60 % group 1, above 30 % group 2, below that group 3.
+- One unit speaks for a group. The presenter picks the most common voice set that has a line for the event (combat sets before civil ones), and that set's unit with the lowest id. Every unit of a set has the same speaker. The variant group follows the speaker's health: above 60 % group 1, above 30 % group 2, below that group 3 (the original switches at two thirds and one third, see TALK voice packs).
 - SELECTED plays when own mobile units are added to the selection or the same selection is picked again. Box selection reports once, on release, and removals stay silent. There is at least 0.6 s between two SELECTED lines.
 - MOVING, ATTACK and COMMAND answer the orders raised by `SelectionController.OrderIssued`, which covers both right-click orders and the HUD's (`SelectionController.IssueOrder`). Move gives MOVING, attack and attack-move give ATTACK, and stop, harvest and building orders give COMMAND. Orders are throttled to 0.25 s.
 - ENEMY plays when an enemy unit enters the local player's sight (`SimWorld.IsVisibleTo`), or comes back after 60 s out of sight. The nearest own unit that sees it reports it, at most every 20 s.
@@ -394,6 +394,7 @@ Godot plays only Ogg Theora (`VideoStreamTheora`), so none of these play nativel
 - When `ListenerFocus` is set to the camera rig, an `AudioListener3D` sits on the view ray, at most 20 units from the focus. The screen centre is therefore audible at every zoom, and panning follows the screen.
 - Attenuation is inverse-distance, with `UnitSize` 10 (full volume within 10 units, −6 dB at 20) and `MaxDistance` 120.
 - Beyond a camera distance of 40, both values grow with zoom (×1..×5). Zooming out also adds up to −6 dB, and sounds farther than the max distance are culled before playing.
+- The original (from the contributor's IDA notes, 2026-10-24, read in the code by another reviewer): each ear gets 30 / d² of the level (`0x5FB6C0`, `0x674190`), only sounds on the layer shown play, and only from a window of 44 cells around the view. Details in [audio-video.md](../roadmap/audio-video.md#the-originals-sound-mixing-and-intro). The port: the inverse-distance model above.
 
 **Media cache**
 - `--no-save` blocks writes to user://. For tests, pass `--media-cache=DIR` (allowed even with `--no-save`) or set `MediaCache.Directory`.

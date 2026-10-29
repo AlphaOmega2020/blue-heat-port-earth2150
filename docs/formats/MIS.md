@@ -26,10 +26,16 @@ magic. A v6 MIS always pairs with a v3 LND, and a v7 MIS with a v4 LND. All inte
 v7 offsets are shown. In v6 the 16-byte GUID is replaced by a `u32 len + char[len]` level id (e.g. `!113`,
 `!BaseED`, `!TutorialLC`), so every later offset moves by `len − 12`.
 
+From a contributor's IDA notes (2026-10-24), checked against the code and the data: the header reader (`0x568B70`)
+reads a string (the mission name, empty in every file), then by version a second string (v6, the level's `.lnd` name)
+or 16 bytes (v7), then the fields below. In all 93 v7 files of `Levels.wd` and `Update001.wd` the 16 bytes equal the
+WD entry GUID of the `.lnd` with the same name in the same archive (Update001's replaced levels have new GUIDs in both
+files). The port pairs `.mis` and `.lnd` by name, which gives the same pairs.
+
 | Offset (v7) | Size | Type | Field | Notes | Conf. |
 | --- | --- | --- | --- | --- | --- |
-| 0 | 4 | u32 | `reserved0` | always 0 | confirmed (value) |
-| 4 | 16 | u8[16] | `guid` (v7) | A Windows GUID (version-1 UUIDs from 1999, e.g. `…D311A81700A0249D18D4`). It identifies the level. | likely |
+| 0 | 4 | u32 | `reserved0` | always 0: the length of a mission name string that every file leaves empty | confirmed |
+| 4 | 16 | u8[16] | `guid` (v7) | A Windows GUID (version-1 UUIDs from 1999, e.g. `…D311A81700A0249D18D4`): the WD entry GUID of the level's `.lnd`, which the engine loads through it | confirmed |
 | 20 | 1 | u8 | `mode` | 0, 1 or 2. **2 appears only on Volcanic/Lava-tileset maps**: 21 of 23 such maps have 2, and the exceptions are the empty `!246` and `!263`. 1 and 0 are spread over all tilesets. Possibly a weather/atmosphere/liquid preset (2 = lava?). It is not the mission weather: scripts that call `Snow`/`Rain` run on levels with mode 0 and 1 alike (e.g. `!111` 0, `!211` 1). | unknown |
 | 21 | 4 | u32 | `totalResources` | **Equals Σ LND `resources`** in all 109 levels (the editor's "All Resources"). | confirmed |
 | 25 | 2 | u16 | `width` | equals LND `W` | confirmed |
@@ -112,11 +118,16 @@ bridge N2BRIDGE4 131, 64, 64, 3541, -1
 | 3 | `heading` | an angle with 256 units per turn (as in the MSH format). Only 0/64/128/192 occur, because the editor rotates in 90° steps. See §3.4 for the direction. | likely |
 | 4 | `player` | slot index 0..10 (16 possible). Neutral objects (`PA_*`, `NE*`, `EDWALL*`) use 0. | confirmed |
 | 5 | `hp` | percent: 100 normally, 25 on 4 damaged buildings, **0 on all `NEA*` artifacts** (meaning there unknown) | likely |
-| 6 | `u6` | always 0 | unknown |
-| 7 | `u7` | 0, except 100 on 26 `LCLASERWALL` (energy or active?) | unknown |
-| 8 | `u8` | always −1 | unknown |
+| 6 | `kills` | always 0. The engine clamps it to 0..1020 and stores it as the entity's kill counter (`+0xC0`), from which experience levels come ([PAR.md](PAR.md#experience-and-banners)) | confirmed (code) |
+| 7 | `u7` | 0, except 100 on 26 `LCLASERWALL`. A percentage: clamped to 0..100 and stored as `u7 × 1024 / 100` in a word at entity `+0xA2`, limited by a value of the entity's type; what that word drives was not traced | confirmed (storage), unknown (meaning) |
+| 8 | `u8` | always −1; clamped to −1..2 | unknown |
 | 9, 10 | `linkA` (x, y) | buildings only. −1,−1 = none. | confirmed |
 | 11, 12 | `linkB` (x, y) | buildings only. −1,−1 = none. | confirmed |
+
+The record parser (`0x479420`; from a contributor's IDA notes, 2026-10-24, checked against the code) also clamps
+`layer` to at most 1 and `hp` to 0..100 (hit points = maximum × `hp` / 100), and skips a record whose `player` is
+outside 0..15 or whose type is unknown. The port: its loader takes fields 6–8 as read and ignores them; only field 6
+would matter, for a mod level that gives units kills.
 
 **Links** (all 1616 resolve to the position of another record in the same file, **confirmed**):
 
