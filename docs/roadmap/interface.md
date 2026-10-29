@@ -9,7 +9,8 @@ Part of the [roadmap](../ROADMAP.md).
   - selection panel with model portraits, German names, status and queue progress;
   - 3×3 command card with hotkeys (Stop, Angreifen = attack-move, Ernten, Bauen, Zielort);
   - production, construction and research trays with original names, costs, research locks and tooltips;
-  - placement ghost with footprint validity and rotation;
+  - placement ghost with footprint validity and rotation (the original's exit, loading and facing marks are still
+    missing, [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44), see [Building placement](#building-placement));
   - rally flag, floating credit gains and German feedback messages;
   - faction-coloured styling that scales with resolution; F1 toggles help.
 - Menus (`game/src/Menu`, `scenes/Menu.tscn`). A plain start opens the main menu, which shows a battle on a random showcase map behind it (or the plain level fly-over). The pages are:
@@ -321,3 +322,62 @@ manual's tips).
   109; `--replay-selftest=600` with Hard computer players passes (14 chains, 11 pauses or resumes and 2 cancels among
   its 174 inputs; load 60 of 60 checkpoints, replay 63). Screenshots of the window for ED, UCS and LC at 1080p, ED at
   720p and LC at 1440p, and of the three lists, looked at for overlaps and legibility.
+
+## Building placement
+
+What the player sees while placing a building in the original, and how the port differs. The port does not show these
+marks yet ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44); see "In the port" at the end).
+
+- **The plan on the ground.** The plan follows the cursor cell by cell and turns with the building. It is drawn as
+  square symbols lying flat on the terrain, one per cell, following the slopes and lit like the ground. There are three
+  kinds: the building's own cells, the cells where units leave, land or load, and an arrow for the way the building
+  faces.
+- **The building's cells.** Every cell of the footprint shows the same symbol, the verdict for the whole site; a single
+  blocked cell is not singled out:
+  - a red factory symbol on a red grid: the building cannot stand here;
+  - a green factory symbol on a green grid: it can;
+  - a yellow lightning bolt in a red frame, or a yellow battery: it can stand here, with a warning about its power
+    supply. Which situation each of the two stands for is not confirmed yet.
+- **Exit, landing and loading cells.** A green round pad marks them, whatever the verdict. They are:
+  - the exit, the cell in front of the door where new or arriving units come out: bases, factories, shipyards, the
+    teleport, tunnel entrances and the LC base;
+  - the landing pad of a landing zone;
+  - the loading points of the buildings that take or hand over ore containers: two on the ED mine, refinery and
+    transport base, one on the UCS refinery and transport base. The LC resource buildings (LCBMR, LCBSR) have none, as
+    no vehicle loads there.
+
+  Other buildings get no pad. A tunnel entrance's plan is shown underground as well.
+- **The facing arrow.** Every building gets a green triangle pointing north, east, south or west, the way it faces. It
+  lies one cell in front of the footprint's front row, the cells furthest in the facing direction: in front of the left
+  cell (as seen from the building) when that row has one or two cells, in front of the second cell from the left when
+  it has three or four. When that cell is an exit or a loading point, the arrow moves one cell further out.
+- **Where the cells are.** For the native heading east, with x to the east, y to the south and (0, 0) the building's
+  own cell (shapes and turning as in [MSH.md](../formats/MSH.md#shapes)):
+
+  | Buildings | Shape | Exit, landing or loading | Arrow |
+  | --- | --- | --- | --- |
+  | ED base and factory (EDBBA, EDBFA) | `##` / `##` | exit (2, 1) | (2, 0) |
+  | UCS factory (UCSBFA) | `##.` / `###` | exit (2, 0), in the notch | (3, 1) |
+  | UCS base and teleport (UCSBBA, UCSBTE) | `##` / `##` / `##` | exit (2, 1) | (3, 1), moved out by the exit |
+  | LC base (LCBBF) | 3×3 | exit (3, 1) | (4, 1), moved out |
+  | shipyards (EDBWB, UCSBWB) | `##.` / `###` | exit (3, 1), on the water | (4, 1), moved out |
+  | tunnel entrances (EDBEN1, UCSBEN1) | `#` / `#`, `#` | exit (1, 0) | (2, 0), moved out |
+  | landing zones (`*LZ`) | `#` | landing (1, 0) | (2, 0), moved out |
+  | ED mine, refinery and transport base (EDBMI, EDBRE, EDBTC) | `###` / `##.` | loading (2, 1) in the notch and (2, −1) on the north side | (3, 0) |
+  | UCS refinery and transport base (UCSBRF, UCSBTB) | `##` / `##` | loading (2, 1) | (2, 0) |
+
+- **These cells must be free.** The exit of a base, factory, teleport, tunnel entrance or LC base, the landing pad and
+  the loading points must lie on ground that vehicles can drive on, with no building on it; otherwise the whole plan
+  turns red. The shipyard's exit lies on the water and falls under the shipyard's own shore rule.
+- **Shipyards.** While a shipyard is being placed, every cell on the screen where one would fit at the current heading
+  is marked as well, with the placeable symbols (green, lightning or battery): the player sees the stretches of coast
+  where it can stand. An interface setting turns this off; it is on by default.
+- **Not confirmed:** whether the building's model is shown at the cursor too. This section describes the ground marks
+  only.
+- **In the port** (`game/src/UI/HudWorld.cs`, `PlacementGhost`): a translucent model of the building tinted by the
+  verdict, each footprint cell coloured on its own, the mine's catchment (a port addition), and factories and shipyards
+  that turn by themselves to a heading that fits. Missing: the exit, landing and loading pads, the facing arrow and the
+  shipyard's coast marks. The site check (`SimWorld.SiteProblem`) keeps a new factory's door on open ground and every
+  factory's exit lane clear, but does not check landing pads or loading points. The rules read the door only for
+  factories and the teleport (`RulesAdapter.ExitOf`, `EntryOf`); the models' landing and loading points are not read
+  yet.

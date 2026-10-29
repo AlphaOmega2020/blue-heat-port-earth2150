@@ -77,6 +77,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - 🚧 [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) The original key layout as a choice.
 - ⬜ [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme (right mouse button rotates, both buttons zoom, middle button pans, numpad).
 - ⬜ [#2](https://github.com/N2Devil/blue-heat-port-earth2150/issues/2) Tutorial hints for the new controls.
+- ⬜ [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement as in the original: the plan on the ground with exit, landing and loading pads and a facing arrow; the shipyard's coast marks.
 
 ## Presentation (port additions)
 - ✅ Free camera with rotation, tilt and deep zoom; landscape beyond the map edge with a light map barrier.

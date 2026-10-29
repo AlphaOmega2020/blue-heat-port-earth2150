@@ -30,6 +30,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level
 - [#14](https://github.com/N2Devil/blue-heat-port-earth2150/issues/14) LC buildings flown in by the LC builder transporter
 - [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, night and lights-off slowing, a limit on route planning per tick, workers waiting instead of stopping short
+- [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement: exit, loading and facing marks on the ground, exits and loading points in the site check, the shipyard's coast marks
 
 ### Known bugs
 
