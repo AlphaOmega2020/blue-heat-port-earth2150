@@ -197,12 +197,12 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The cell a landing zone's transporter hovers over: the pad one cell ahead of the building's anchor (the meshes' LN
-    /// landing slot, (1, 0) for EDBLZ, UCSBLZ and LCBLZ), turned with the building.
+    /// The cell a landing zone's transporter hovers over: the pad, the meshes' LN landing slot (<see cref="StructureStats.Landing"/>;
+    /// one cell ahead of the building's anchor, (1, 0), for EDBLZ, UCSBLZ and LCBLZ and when the rules have none), turned with the building.
     /// </summary>
     public (int X, int Y) PadCellOf(Unit zone)
     {
-        var (ox, oy) = Turn((1, 0), zone.Heading);
+        var (ox, oy) = Turn(zone.Stats.Structure?.Landing ?? (1, 0), zone.Heading);
         var (x, y) = zone.Position.Cell;
         return (System.Math.Clamp(x + ox, 0, Nav.Width - 1), System.Math.Clamp(y + oy, 0, Nav.Height - 1));
     }

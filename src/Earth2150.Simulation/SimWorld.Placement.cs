@@ -1,0 +1,239 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>What a building's service cell is for (see <see cref="SimWorld.ServiceCells"/>).</summary>
+public enum ServiceKind
+{
+    /// <summary>The cell in front of the door: bases, factories, shipyards, teleporters, tunnel entrances.</summary>
+    Exit,
+    /// <summary>A landing zone's pad.</summary>
+    Landing,
+    /// <summary>Where vehicles load or unload containers: mines, refineries, transport bases.</summary>
+    Loading,
+}
+
+/// <summary>A cell outside a building that its units use, and what for.</summary>
+public readonly record struct ServiceCell(int X, int Y, ServiceKind Kind);
+
+/// <summary>Whether a building placed somewhere would get power, as the plan on the ground shows it.</summary>
+public enum SitePower
+{
+    /// <summary>Gets power, or needs none.</summary>
+    Ok,
+    /// <summary>No power network of the player in reach.</summary>
+    NoNetwork,
+    /// <summary>In reach of networks, none of which has the power to spare.</summary>
+    NoRoom,
+}
+
+/// <summary>
+/// The plan of a building being placed, as the original shows it (docs/roadmap/interface.md, "Building placement"): the
+/// cells its units use outside it (the exit, a landing pad, loading points), which must be drivable and free of buildings
+/// (<see cref="SiteProblem"/>), the arrow in front of it that shows which way it faces, and whether it would get power.
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>The most service cells a building has: an exit or a landing pad, and two loading points.</summary>
+    public const int MaxServiceCells = 3;
+
+    /// <summary>
+    /// The service cells of a building with <paramref name="stats"/> on <paramref name="footprint"/> at
+    /// <paramref name="anchor"/> and <paramref name="heading"/>, written to <paramref name="cells"/> (room for
+    /// <see cref="MaxServiceCells"/>); returns how many. The exit of bases, factories, shipyards, teleporters and tunnel
+    /// entrances (a production building's as <see cref="ExitCellOf"/> gives it), a landing zone's pad, and the loading
+    /// points of the mines, refineries and transport bases that take or hand over containers.
+    /// </summary>
+    public static int ServiceCells(UnitStats stats, (int X, int Y) anchor, int heading, IReadOnlyList<(int X, int Y)> footprint, Span<ServiceCell> cells)
+    {
+        if (stats.Structure is not { } s)
+            return 0;
+        var count = 0;
+        if (s.Role == StructureRole.Factory)
+        {
+            var exit = ExitCellOf(stats, anchor, heading, footprint);
+            cells[count++] = new ServiceCell(exit.X, exit.Y, ServiceKind.Exit);
+        }
+        else if (s.Role is StructureRole.Teleporter or StructureRole.TunnelEntrance && s.Exit is { } door)
+            Add(door, ServiceKind.Exit, cells);
+
+        if (s.Landing is { } landing)
+            Add(landing, ServiceKind.Landing, cells);
+        if (s.Loading1 is { } first)
+            Add(first, ServiceKind.Loading, cells);
+        if (s.Loading2 is { } second)
+            Add(second, ServiceKind.Loading, cells);
+        return count;
+
+        void Add((int X, int Y) offset, ServiceKind kind, Span<ServiceCell> into)
+        {
+            var (ox, oy) = Turn(offset, heading);
+            into[count++] = new ServiceCell(anchor.X + ox, anchor.Y + oy, kind);
+        }
+    }
+
+    /// <summary>
+    /// Whether a service cell is unusable: ground vehicles cannot drive on it, works are planned there, or a building
+    /// stands there (also one the navigation grid lets units onto: a finished tunnel entrance, a teleporter's pad). A unit
+    /// on it does not count.
+    /// </summary>
+    public bool ServiceCellBlocked(int x, int y) => !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || OpenBuildingAt(x, y);
+
+    /// <summary>A surface building on a cell the navigation grid keeps open: a finished tunnel entrance's cells, a teleporter's pad.</summary>
+    private bool OpenBuildingAt(int x, int y)
+    {
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || unit.Layer != SurfaceLayer || unit.Stats.Structure is not { } s)
+                continue;
+            if (s.Role == StructureRole.Teleporter && TeleporterPad(unit) == (x, y))
+                return true;
+            if (s.Role != StructureRole.TunnelEntrance || unit.Footprint.Count > 0)
+                continue;
+            var offsets = (s.Footprint ?? FootprintShape.Single).Offsets(FootprintShape.Bucket(unit.Heading));
+            var (ax, ay) = unit.Position.Cell;
+            for (var i = 0; i < offsets.Count; i++)
+            {
+                if (ax + offsets[i].X == x && ay + offsets[i].Y == y)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The first of a site's service cells that is unusable (<see cref="ServiceCellBlocked"/>), as a problem, or null. A
+    /// production building's own door is left to the stricter rule of <see cref="AccessProblem"/>; a shipyard's lies on the
+    /// water and falls under its shore rule.
+    /// </summary>
+    private string? ServiceProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int heading, (int X, int Y) anchor)
+    {
+        Span<ServiceCell> cells = stackalloc ServiceCell[MaxServiceCells];
+        var count = ServiceCells(stats, anchor, heading, footprint, cells);
+        for (var i = 0; i < count; i++)
+        {
+            var cell = cells[i];
+            if (cell.Kind == ServiceKind.Exit && stats.Structure!.Role == StructureRole.Factory)
+                continue; // stats.Structure: ServiceCells found a cell
+            if (ServiceCellBlocked(cell.X, cell.Y))
+            {
+                return cell.Kind switch
+                {
+                    ServiceKind.Exit => "exit blocked",
+                    ServiceKind.Landing => "landing pad blocked",
+                    _ => "loading point blocked",
+                };
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a footprint cell keeps a building with <paramref name="stats"/> off a site (the cells the plan marks in
+    /// red): ground vehicles cannot drive there (a shipyard: neither free ground nor open water), works are planned there,
+    /// or a unit stands there.
+    /// </summary>
+    public bool SiteCellBlocked(UnitStats stats, int x, int y) =>
+        stats.Structure is { Shipyard: true }
+            ? !ShipyardCellFree(x, y)
+            : !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || UnitAt(SurfaceLayer, x, y) != 0;
+
+    /// <summary>
+    /// The arrow in front of a building that shows which way it faces: in front of the footprint's front row (its cells
+    /// furthest in the facing direction, counted from the left as seen from the building), before the first cell when the
+    /// row has one or two, before the second when it has three or four; one cell further out when that cell is one of
+    /// <paramref name="service"/>. <paramref name="direction"/>: 0 north, 1 east, 2 south, 3 west. False for no footprint.
+    /// </summary>
+    public static bool FacingArrow(IReadOnlyList<(int X, int Y)> footprint, int heading, ReadOnlySpan<ServiceCell> service, out (int X, int Y) cell, out int direction)
+    {
+        var (fx, fy) = ExitDirection(heading);
+        direction = fy < 0 ? 0 : fx > 0 ? 1 : fy > 0 ? 2 : 3;
+        cell = default;
+        if (footprint.Count == 0)
+            return false;
+
+        // How far ahead (along the heading) and how far left (as seen from the building) each cell lies.
+        var front = int.MinValue;
+        for (var i = 0; i < footprint.Count; i++)
+            front = System.Math.Max(front, footprint[i].X * fx + footprint[i].Y * fy);
+        int row = 0, left = int.MinValue, second = int.MinValue;
+        (int X, int Y) leftCell = default, secondCell = default;
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            var (x, y) = footprint[i];
+            if (x * fx + y * fy != front)
+                continue;
+            row++;
+            var l = x * fy - y * fx;
+            if (l > left)
+            {
+                (second, secondCell) = (left, leftCell);
+                (left, leftCell) = (l, (x, y));
+            }
+            else if (l > second)
+                (second, secondCell) = (l, (x, y));
+        }
+
+        var from = row <= 2 ? leftCell : secondCell;
+        cell = (from.X + fx, from.Y + fy);
+        foreach (var s in service)
+        {
+            if (s.X == cell.X && s.Y == cell.Y)
+            {
+                cell = (cell.X + fx, cell.Y + fy);
+                break;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a building with <paramref name="stats"/> placed at <paramref name="position"/> by <paramref name="player"/>
+    /// would get power, as the plan shows it: power plants, add-ons and buildings that need none always do; transmitters,
+    /// batteries and consumers need a network in reach (transmitters within the connection range), and consumers one with
+    /// power to spare (<see cref="HasRoom"/>, from the last power update). Presentation only.
+    /// </summary>
+    public SitePower PlacementPower(int player, FixVec2 position, UnitStats stats)
+    {
+        if (stats.Structure is not { NeedsNetwork: true } s || s.IsPowerPlant)
+            return SitePower.Ok;
+        var connector = s.Transmitter;
+        var inReach = false;
+        foreach (var node in _units)
+        {
+            if (node.PowerNetwork == 0 || node.Owner != player || !node.IsAlive || !LendsReach(node))
+                continue;
+            var source = node.Stats.Structure!; // LendsReach: a building
+            if (PowerDistance(node.Position, position) > (connector ? source.ConnectRange : source.PowerRange))
+                continue;
+            inReach = true;
+            if (connector || s.BatteryCapacity > 0 || NetworkHasRoom(node.PowerNetwork, s.PowerNeeded))
+                return SitePower.Ok;
+        }
+
+        return inReach ? SitePower.NoRoom : SitePower.NoNetwork;
+    }
+
+    /// <summary><see cref="HasRoom"/> for a network as the last power update left it.</summary>
+    private bool NetworkHasRoom(int masterId, int need)
+    {
+        if (need <= 0)
+            return true;
+        if (!_powerBalance.TryGetValue(masterId, out var net))
+            return false;
+        if (net.Production + net.Discharge >= net.Consumption + net.Charge + need || net.Charge >= need)
+            return true;
+        foreach (var node in _units)
+        {
+            if (node.PowerNetwork == masterId && node.IsAlive && node.Stats.Structure is { BatteryCapacity: > 0 } b && !node.IsDisabled &&
+                node.StoredEnergy > 0 && (long)node.StoredEnergy * 100 / b.BatteryCapacity >= 1)
+                return true;
+        }
+
+        return false;
+    }
+}

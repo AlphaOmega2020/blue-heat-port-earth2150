@@ -9,8 +9,9 @@ Part of the [roadmap](../ROADMAP.md).
   - selection panel with model portraits, German names, status and queue progress;
   - 3×3 command card with hotkeys (Stop, Angreifen = attack-move, Ernten, Bauen, Zielort);
   - production, construction and research trays with original names, costs, research locks and tooltips;
-  - placement ghost with footprint validity and rotation (the original's exit, loading and facing marks are still
-    missing, [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44), see [Building placement](#building-placement));
+  - placement ghost with rotation and the original's plan on the ground: the verdict on the building's cells, the exit,
+    landing and loading pads, the facing arrow and the shipyard's spots on the coast
+    ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44), see [Building placement](#building-placement));
   - rally flag, floating credit gains and German feedback messages;
   - faction-coloured styling that scales with resolution; F1 toggles help.
 - Menus (`game/src/Menu`, `scenes/Menu.tscn`). A plain start opens the main menu, which shows a battle on a random showcase map behind it (or the plain level fly-over). The pages are:
@@ -325,8 +326,8 @@ manual's tips).
 
 ## Building placement
 
-What the player sees while placing a building in the original, and how the port differs. The port does not show these
-marks yet ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44); see "In the port" at the end).
+What the player sees while placing a building in the original, and how the port shows it
+([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44); see "In the port" at the end).
 
 - **The plan on the ground.** The plan follows the cursor cell by cell and turns with the building. It is drawn as
   square symbols lying flat on the terrain, one per cell, following the slopes and lit like the ground. There are three
@@ -336,8 +337,11 @@ marks yet ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44);
   blocked cell is not singled out:
   - a red factory symbol on a red grid: the building cannot stand here;
   - a green factory symbol on a green grid: it can;
-  - a yellow lightning bolt in a red frame, or a yellow battery: it can stand here, with a warning about its power
-    supply. Which situation each of the two stands for is not confirmed yet.
+  - a yellow lightning bolt in a red frame: it can stand here, but no power network of the player is in reach;
+  - a yellow battery: it can stand here and a network is in reach, but none of them has the power to spare.
+
+  Power plants, add-ons and buildings that need no power show green wherever they can stand; transmitters and
+  batteries show the lightning bolt when no network is in reach, and never the battery.
 - **Exit, landing and loading cells.** A green round pad marks them, whatever the verdict. They are:
   - the exit, the cell in front of the door where new or arriving units come out: bases, factories, shipyards, the
     teleport, tunnel entrances and the LC base;
@@ -374,10 +378,20 @@ marks yet ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44);
   where it can stand. An interface setting turns this off; it is on by default.
 - **Not confirmed:** whether the building's model is shown at the cursor too. This section describes the ground marks
   only.
-- **In the port** (`game/src/UI/HudWorld.cs`, `PlacementGhost`): a translucent model of the building tinted by the
-  verdict, each footprint cell coloured on its own, the mine's catchment (a port addition), and factories and shipyards
-  that turn by themselves to a heading that fits. Missing: the exit, landing and loading pads, the facing arrow and the
-  shipyard's coast marks. The site check (`SimWorld.SiteProblem`) keeps a new factory's door on open ground and every
-  factory's exit lane clear, but does not check landing pads or loading points. The rules read the door only for
-  factories and the teleport (`RulesAdapter.ExitOf`, `EntryOf`); the models' landing and loading points are not read
-  yet.
+- **In the port** (2026-10-29, [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44)):
+  - the plan is drawn by the terrain shader with the symbols from the player's installation (`World/PlacementMarks.cs`,
+    `shaders/placement_marks.gdshaderinc`), so it follows the ground and is lit like it; `UI/HudWorld.cs`
+    (`PlacementGhost`) builds it. The translucent model of the building stays, tinted by the verdict, and so does the
+    mine's catchment (both port additions). Port: a cell that keeps the building off the site is tinted red as well (a
+    footprint cell on ground it cannot take, with works or a unit on it; an exit, landing or loading cell that fails);
+  - the cells come from the models (`RulesAdapter`: the exit of bases, factories, shipyards, the teleport and tunnel
+    entrances, the landing zones' pad, the loading points of the buildings that take or hand over containers);
+    `SimWorld.ServiceCells`, `FacingArrow` and `PlacementPower` (`SimWorld.Placement.cs`) give the pads, the arrow and
+    the power symbol;
+  - the rule on those cells is part of `SimWorld.SiteProblem`, so computer players keep to it too; a factory's own door
+    keeps the port's stricter rule (open ground, not a pocket). Without a site's anchor (a few scans of the HUD and the
+    AI) the cells are not checked;
+  - the shipyard's spots (`UI/ShipyardSpots.cs`, option „Werftplätze anzeigen“ in Steuerung & Oberfläche, on): a spot
+    is marked where a shipyard fits at any heading, since the port turns it towards the water by itself. The cells in
+    view are checked a few per frame and again every two seconds;
+  - not shown: the plan underground (the port places no buildings while the tunnels are shown).

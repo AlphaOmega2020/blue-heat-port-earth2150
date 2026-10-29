@@ -35,6 +35,9 @@ public partial class SimulationView : Node3D
     /// <summary>Ore deposits as the local player knows them (glints, minimap marks, mine catchments); set by <see cref="Initialize"/>.</summary>
     public OreDeposits? Ore { get; private set; }
 
+    /// <summary>The plan of a building being placed, on the ground (the HUD's placement); set by <see cref="Initialize"/>.</summary>
+    public PlacementMarks? Marks { get; private set; }
+
     /// <summary>Interpolation factor between the previous and current tick for this frame.</summary>
     public float Alpha { get; private set; }
 
@@ -364,6 +367,8 @@ public partial class SimulationView : Node3D
 
         Ore = new OreDeposits { Name = "OreDeposits", World = world };
         AddChild(Ore);
+        Marks = new PlacementMarks { Name = "PlacementMarks", World = world };
+        AddChild(Marks);
 
         SyncViews();
         foreach (var view in _views.Values)

@@ -70,6 +70,8 @@ uniform int seam_rows = 0;
 #include "res://shaders/map_boundary.gdshaderinc"
 // The original's ore glints on cells with ore the player knows of (World/OreDeposits.cs; off without the ore map).
 #include "res://shaders/ore_glints.gdshaderinc"
+// The plan of a building being placed: the original's symbols on the cells (World/PlacementMarks.cs; off without a plan).
+#include "res://shaders/placement_marks.gdshaderinc"
 
 // Texels per cell of the original tiles: the zoom-dependent blends below are tuned to it.
 const float TILE_TEXELS = 64.0;
@@ -609,6 +611,13 @@ void fragment() {
 	vec4 ore = ore_glint_at(p, dx_world, dy_world);
 	albedo = mix(albedo, ore.rgb, ore.a);
 	EMISSION = ore.rgb * (ore.a * ore_emission);
+
+	// The plan of a building being placed: its symbols over the ground, a blocking cell tinted red (glowing a little).
+	float plan_blocked;
+	vec4 plan = plan_mark_at(p, dx_world, dy_world, plan_blocked);
+	albedo = mix(albedo, plan.rgb, plan.a);
+	albedo = mix(albedo, plan_blocked_tint.rgb, plan_blocked_tint.a * plan_blocked);
+	EMISSION += plan_blocked_tint.rgb * (0.2 * plan_blocked);
 
 	if (boundary_strength > 0.0) {
 		vec4 boundary_light = boundary_line(p, boundary_s, boundary_px, length(VERTEX), dot(albedo, vec3(0.299, 0.587, 0.114)), world_pos.y, false);

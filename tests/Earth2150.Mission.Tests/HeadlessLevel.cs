@@ -191,9 +191,11 @@ internal static class HeadlessLevel
                             "TunnelEntrance" => StructureRole.TunnelEntrance,
                             _ => StructureRole.None,
                         },
-                        // A teleporter's pad (PR slot) and door (MV slot), as RulesAdapter takes them from the mesh.
+                        // A teleporter's pad (PR slot) and door (MV slot), a tunnel entrance's exit and a landing zone's pad (LN
+                        // slot), as RulesAdapter takes them from the mesh.
                         Entry = b.BuildingType.ToString() == "Teleport" ? Slot(fs, chassis!, 46) : null,
-                        Exit = b.BuildingType.ToString() == "Teleport" ? Slot(fs, chassis!, 47) : null,
+                        Exit = b.BuildingType.ToString() is "Teleport" or "TunnelEntrance" ? Slot(fs, chassis!, 47) : null,
+                        Landing = b.BuildingType.ToString() == "TransportCenter" ? Slot(fs, chassis!, 48) : null,
                         ShipmentSize = Math.Max(b.ResourcesPerTransport, 0),
                         Transporter = b.BuildingType.ToString() == "TransportCenter" && !string.IsNullOrWhiteSpace(b.TransporterId) ? b.TransporterId.Trim() : null,
                     }

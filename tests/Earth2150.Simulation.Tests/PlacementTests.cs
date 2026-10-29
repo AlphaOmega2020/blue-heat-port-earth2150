@@ -1,0 +1,219 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+using Xunit;
+
+namespace Earth2150.Simulation.Tests;
+
+/// <summary>
+/// The plan of a building being placed (SimWorld.Placement, docs/roadmap/interface.md "Building placement"): the cells
+/// its units use outside it (exit, landing pad, loading points), the rule that keeps them drivable and free of buildings,
+/// the facing arrow, and the power the plan shows.
+/// </summary>
+public class PlacementTests
+{
+    private const int East = 0, South = 16384, West = 32768, North = 49152;
+    private static readonly int[] Headings = [East, South, West, North];
+
+    /// <summary>Turns a native (east-facing) offset to <paramref name="heading"/>, as the footprints turn.</summary>
+    private static (int X, int Y) Turned((int X, int Y) v, int heading) => heading switch
+    {
+        East => v,
+        South => (-v.Y, v.X),
+        West => (-v.X, -v.Y),
+        _ => (v.Y, -v.X),
+    };
+
+    private static UnitStats Building(StructureStats structure) => new() { MaxHp = 1000, Cost = 100, BuildTicks = 20, Speed = Fix.Zero, Structure = structure };
+
+    // The shapes of docs/formats/MSH.md, facing east, with the cells of docs/roadmap/interface.md.
+    private static readonly (int X, int Y)[] Square = [(0, 0), (1, 0), (0, 1), (1, 1)];
+    private static readonly (int X, int Y)[] Notched = [(0, 0), (1, 0), (0, 1), (1, 1), (2, 1)]; // ##. / ###
+    private static readonly (int X, int Y)[] Tall = [(0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)]; // ## / ## / ##
+    private static readonly (int X, int Y)[] Big = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2)];
+    private static readonly (int X, int Y)[] Mine = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1)]; // ### / ##.
+    private static readonly (int X, int Y)[] Pair = [(0, 0), (0, 1)]; // # / #
+    private static readonly (int X, int Y)[] One = [(0, 0)];
+
+    private static readonly UnitStats EdMine = Building(new StructureStats
+    {
+        Role = StructureRole.Mine, Footprint = FootprintShape.FromNative(Mine), Loading1 = (2, 1), Loading2 = (2, -1),
+    });
+
+    public static TheoryData<string, UnitStats, (int X, int Y)[], (int X, int Y)> Plans => new()
+    {
+        { "ED factory", Building(new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.FromNative(Square), Exit = (2, 1) }), [(2, 1)], (2, 0) },
+        { "UCS factory", Building(new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.FromNative(Notched), Exit = (2, 0) }), [(2, 0)], (3, 1) },
+        { "UCS base", Building(new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.FromNative(Tall), Exit = (2, 1) }), [(2, 1)], (3, 1) },
+        { "LC base", Building(new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.FromNative(Big), Exit = (3, 1) }), [(3, 1)], (4, 1) },
+        { "shipyard", Building(new StructureStats { Role = StructureRole.Factory, Shipyard = true, Footprint = FootprintShape.FromNative(Notched), Exit = (3, 1) }), [(3, 1)], (4, 1) },
+        { "tunnel entrance", Building(new StructureStats { Role = StructureRole.TunnelEntrance, Footprint = FootprintShape.FromNative(Pair), Exit = (1, 0) }), [(1, 0)], (2, 0) },
+        { "teleporter", Building(new StructureStats { Role = StructureRole.Teleporter, Footprint = FootprintShape.FromNative(Tall), Entry = (1, 1), Exit = (2, 1) }), [(2, 1)], (3, 1) },
+        { "landing zone", Building(new StructureStats { Role = StructureRole.LandingZone, Footprint = FootprintShape.FromNative(One), Landing = (1, 0) }), [(1, 0)], (2, 0) },
+        { "ED mine", EdMine, [(2, 1), (2, -1)], (3, 0) },
+        { "UCS refinery", Building(new StructureStats { Role = StructureRole.Refinery, Footprint = FootprintShape.FromNative(Square), Loading1 = (2, 1) }), [(2, 1)], (2, 0) },
+        { "LC mining refinery", Building(new StructureStats { Role = StructureRole.MiningRefinery, Footprint = FootprintShape.FromNative(Square) }), [], (2, 0) },
+    };
+
+    [Theory]
+    [MemberData(nameof(Plans))]
+    public void Service_cells_and_the_arrow_turn_with_the_building(string name, UnitStats stats, (int X, int Y)[] service, (int X, int Y) arrow)
+    {
+        var anchor = (X: 20, Y: 20);
+        Span<ServiceCell> cells = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        foreach (var heading in Headings)
+        {
+            var footprint = SimWorld.FootprintOf(stats, anchor, heading);
+            var count = SimWorld.ServiceCells(stats, anchor, heading, footprint, cells);
+            var expected = service.Select(c => Turned(c, heading)).Select(c => (anchor.X + c.X, anchor.Y + c.Y)).ToArray();
+            Assert.Equal(expected, cells[..count].ToArray().Select(c => (c.X, c.Y)).ToArray());
+
+            Assert.True(SimWorld.FacingArrow(footprint, heading, cells[..count], out var cell, out var direction), name);
+            var turned = Turned(arrow, heading);
+            Assert.Equal((anchor.X + turned.X, anchor.Y + turned.Y), cell);
+            Assert.Equal(heading switch { East => 1, South => 2, West => 3, _ => 0 }, direction);
+        }
+    }
+
+    [Fact]
+    public void Arrow_and_service_cells_allocate_nothing()
+    {
+        var footprint = SimWorld.FootprintOf(EdMine, (20, 20), East);
+        Span<ServiceCell> cells = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        var count = SimWorld.ServiceCells(EdMine, (20, 20), East, footprint, cells);
+        SimWorld.FacingArrow(footprint, East, cells[..count], out _, out _);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            count = SimWorld.ServiceCells(EdMine, (20, 20), East, footprint, cells);
+            SimWorld.FacingArrow(footprint, East, cells[..count], out _, out _);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    // ---------------------------------------------------------------- the placement rule
+
+    private static readonly UnitStats Tank = new() { MaxHp = 200, Cost = 100, BuildTicks = 20 };
+    private static readonly UnitStats Wall = Building(new StructureStats { Footprint = FootprintShape.Single });
+    private static readonly UnitStats Entrance = Building(new StructureStats { Role = StructureRole.TunnelEntrance });
+    private static readonly UnitStats Zone = Building(new StructureStats { Role = StructureRole.LandingZone, Landing = (1, 0) });
+    private static readonly UnitStats Teleporter = Building(new StructureStats
+    {
+        Role = StructureRole.Teleporter, Footprint = FootprintShape.FromNative(Tall), Entry = (1, 1), Exit = (2, 1),
+    });
+
+    private static SimWorld World(NavGrid grid) => new(grid, seed: 5) { StatsResolver = _ => Tank };
+
+    /// <summary>Why the ED mine (loading points (2, 1) and (2, −1) facing east) cannot stand at (20, 20) facing <paramref name="heading"/>.</summary>
+    private static string? MineProblem(SimWorld world, int heading = East, UnitStats? stats = null, bool anchor = true)
+    {
+        stats ??= EdMine;
+        return world.SiteProblem(stats, SimWorld.FootprintOf(stats, (20, 20), heading), heading, anchor ? (20, 20) : null);
+    }
+
+    [Fact]
+    public void Loading_points_must_be_drivable_and_free_of_buildings()
+    {
+        var grid = new NavGrid(48, 48);
+        var world = World(grid);
+        Assert.Null(MineProblem(world));
+
+        grid.SetTerrainCost(22, 19, NavGrid.Blocked);
+        Assert.Equal("loading point blocked", MineProblem(world));
+        // Only with the anchor, like the door rule; a mine without loading points does not care.
+        Assert.Null(MineProblem(world, anchor: false));
+        Assert.Null(MineProblem(world, stats: Building(new StructureStats { Role = StructureRole.Mine, Footprint = FootprintShape.FromNative(Mine) })));
+
+        grid.SetTerrainCost(22, 19, 1);
+        world.SpawnStructure("WALL", 1, (22, 21), East, Wall, [(22, 21)]);
+        Assert.Equal("loading point blocked", MineProblem(world));
+    }
+
+    [Fact]
+    public void A_unit_on_a_loading_point_does_not_stop_the_site()
+    {
+        var world = World(new NavGrid(48, 48));
+        world.SpawnUnit("TANK", 1, FixVec2.CellCenter(22, 21), stats: Tank);
+        world.SpawnUnit("TANK", 1, FixVec2.CellCenter(22, 19), stats: Tank);
+        Assert.Null(MineProblem(world));
+    }
+
+    [Fact]
+    public void Loading_points_turn_with_the_heading()
+    {
+        var grid = new NavGrid(48, 48);
+        var world = World(grid);
+        // Facing south, (2, 1) and (2, −1) lie at (−1, 2) and (1, 2) from the anchor.
+        grid.SetTerrainCost(19, 22, NavGrid.Blocked);
+        Assert.Equal("loading point blocked", MineProblem(world, South));
+        Assert.Null(MineProblem(world, East));
+        Assert.Null(MineProblem(world, North));
+    }
+
+    [Fact]
+    public void Tunnel_entrances_and_teleporter_pads_count_as_buildings()
+    {
+        var world = World(new NavGrid(48, 48));
+        // A finished tunnel entrance keeps no footprint, so the grid lets units onto it.
+        world.SpawnStructure("ENTRANCE", 1, (22, 19), East, Entrance, []);
+        Assert.Equal("loading point blocked", MineProblem(world));
+
+        // A finished teleporter's pad leaves its footprint so vehicles can drive on.
+        var other = World(new NavGrid(48, 48));
+        var teleporter = other.SpawnStructure("TELEPORTER", 1, (24, 18), East, Teleporter, SimWorld.FootprintOf(Teleporter, (24, 18), East));
+        for (var i = 0; i < 5; i++)
+            other.Step();
+        var pad = other.TeleporterPad(teleporter);
+        Assert.True(other.Nav.IsPassable(pad.X, pad.Y));
+        Assert.True(other.ServiceCellBlocked(pad.X, pad.Y));
+        Assert.False(other.ServiceCellBlocked(pad.X, pad.Y + 3));
+    }
+
+    [Fact]
+    public void Landing_pads_and_teleporter_exits_must_be_free()
+    {
+        var grid = new NavGrid(48, 48);
+        var world = World(grid);
+        grid.SetTerrainCost(21, 20, NavGrid.Blocked);
+        Assert.Equal("landing pad blocked", world.SiteProblem(Zone, [(20, 20)], East, (20, 20)));
+        Assert.Equal("landing pad blocked", world.SiteProblem(Zone, [(22, 20)], West, (22, 20)));
+        Assert.Null(world.SiteProblem(Zone, [(20, 20)], South, (20, 20)));
+
+        // The teleporter's door (2, 1) facing east from (19, 19): the blocked (21, 20).
+        Assert.Equal("exit blocked", world.SiteProblem(Teleporter, SimWorld.FootprintOf(Teleporter, (19, 19), East), East, (19, 19)));
+    }
+
+    // ---------------------------------------------------------------- power
+
+    private static readonly UnitStats Plant = Building(new StructureStats { Role = StructureRole.PowerPlant, PowerProduced = 200, PowerRange = 10, ConnectRange = 10 });
+    private static readonly UnitStats Consumer = Building(new StructureStats { PowerNeeded = 150 });
+    private static readonly UnitStats Transmitter = Building(new StructureStats { Transmitter = true, PowerRange = 8, ConnectRange = 16 });
+    private static readonly UnitStats Plain = Building(new StructureStats());
+
+    [Fact]
+    public void The_plan_shows_whether_the_building_gets_power()
+    {
+        var world = new SimWorld(new NavGrid(80, 80), seed: 21)
+        {
+            StatsResolver = type => type switch { "PLANT" => Plant, "CONSUMER" => Consumer, _ => Plain },
+        };
+        world.SpawnStructure("PLANT", 1, (10, 10), East, Plant, [(10, 10)]);
+        for (var i = 0; i < 40; i++)
+            world.Step();
+
+        Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(14, 10), Consumer));
+        Assert.Equal(SitePower.NoNetwork, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Consumer));
+        Assert.Equal(SitePower.NoNetwork, world.PlacementPower(2, FixVec2.CellCenter(14, 10), Consumer));
+        Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Plant));
+        Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Plain));
+        Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(18, 10), Transmitter)); // within the plant's connect range
+        Assert.Equal(SitePower.NoNetwork, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Transmitter));
+
+        // A consumer takes 150 of the 200: the next one finds no power to spare.
+        world.SpawnStructure("CONSUMER", 1, (12, 10), East, Consumer, [(12, 10)]);
+        for (var i = 0; i < 40; i++)
+            world.Step();
+        Assert.Equal(SitePower.NoRoom, world.PlacementPower(1, FixVec2.CellCenter(14, 12), Consumer));
+    }
+}

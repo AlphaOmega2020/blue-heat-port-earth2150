@@ -1595,6 +1595,14 @@ msgid "Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stund
 msgstr "L’heure au format 12 heures avec AM et PM, comme dans l’original. Désactivé : format 24 heures (p. ex. 14:30)."
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Werftplätze anzeigen"
+msgstr "Afficher les emplacements de chantier naval"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
+msgstr "Comme dans l’original : quand vous placez un chantier naval, tous les emplacements visibles où il peut se trouver sont marqués au sol."
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Welt & Wetter"
 msgstr "Monde et météo"
 

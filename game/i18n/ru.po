@@ -1613,6 +1613,14 @@ msgid "Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stund
 msgstr "Время суток, как в оригинале, в 12-часовом формате с AM и PM. Выключено: 24-часовой формат (например, 14:30)."
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Werftplätze anzeigen"
+msgstr "Показывать места для верфи"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
+msgstr "Как в оригинале: при постройке верфи на земле отмечены все видимые места, где она может встать."
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Welt & Wetter"
 msgstr "Мир и погода"
 

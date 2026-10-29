@@ -18,11 +18,14 @@ public sealed class MeshInfo
     public const int FirstCannon = 0;
     public const int FirstMarker = 4; // MI1..MI4
     public const int FirstMuzzle = 8; // SS1..SS4
+    public const int Loading1 = 20; // TR1: where vehicles load or unload containers at a mine, refinery or transport base
+    public const int Loading2 = 21; // TR2: the second loading point (ED's mine, refinery and transport base)
     public const int FirstHitTarget = 24; // HT1..HT4: where shots at the entity aim
     public const int Interface = 44; // IN: child alignment offset
     public const int Center = 45; // CE
     public const int Production = 46; // PR: where a production building makes a unit (inside)
     public const int Move = 47; // MV: where the new unit drives to, in front of the door
+    public const int Landing = 48; // LN: a landing zone's pad
 
     public required MeshAttachment?[] Attachments { get; init; }
 

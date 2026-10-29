@@ -36,6 +36,7 @@ public partial class QaDriver : Node
 
     // Current game scene (set by WaitForGame).
     private SimulationView _view = null!;
+    private bool _loadingShot;
     private SimWorld _world = null!;
     private SelectionController _selection = null!;
     private GameHud _hud = null!;
@@ -391,6 +392,12 @@ public partial class QaDriver : Node
         await Click(CellScreen(bx, by));
         await Frames(3);
         Check("blocked site refused", !_orders.OfType<BuildCommand>().Any() && _hud.Mode == HudMode.Place && !_hud.Ghost.Valid);
+        // The plan says so on the ground: the red symbol on every cell, the cells under the blocker tinted.
+        var blockedPlan = _hud.Ghost.PlanMarks.Take(_hud.Ghost.Footprint.Count).ToList();
+        Check("blocked plan on the ground", blockedPlan.Count > 0 &&
+                                            blockedPlan.All(m => (m.Mark & ~PlacementMarks.BlockingBit) == PlacementMarks.Mark(PlacementMarks.BlockedFrame)) &&
+                                            blockedPlan.Any(m => (m.Mark & PlacementMarks.BlockingBit) != 0),
+            $"{blockedPlan.Count(m => (m.Mark & PlacementMarks.BlockingBit) != 0)} of {blockedPlan.Count} cells blocking");
         await Shot("ghost_blocked");
         Key(Godot.Key.Escape);
         await Frames(2);
@@ -433,8 +440,22 @@ public partial class QaDriver : Node
             LookCell(site.X, site.Y, 26);
             await Frames(3);
             _hud.Ghost.MoveTo(site.X, site.Y); // the ghost follows the mouse in a real game
+            // The plan on the ground: the verdict on every cell, a pad on each exit, landing or loading cell, the arrow.
+            var pads = ServiceCellCount(design.Stats, site);
+            var plan = _hud.Ghost.PlanMarks;
+            Check($"plan of {design.Type}", plan.Count == _hud.Ghost.Footprint.Count + pads + 1 &&
+                                            plan.Count(m => (m.Mark & ~PlacementMarks.BlockingBit) == PlacementMarks.Mark(PlacementMarks.PadFrame)) == pads &&
+                                            (plan[0].Mark & ~PlacementMarks.BlockingBit) != PlacementMarks.Mark(PlacementMarks.BlockedFrame),
+                $"{plan.Count} marks, {pads} pads, power {_hud.Ghost.Power}");
             if (placed.Count == 0)
                 await Shot("ghost_valid");
+            else if (pads == 2 && !_loadingShot)
+            {
+                // The two loading pads and the arrow next to the ghost.
+                _loadingShot = true;
+                await Frames(2);
+                await Shot("ghost_loading");
+            }
             _orders.Clear();
             var events = _events.Count;
             await Click(CellScreen(site.X, site.Y));
@@ -1297,6 +1318,13 @@ public partial class QaDriver : Node
                     yield return (c.X + dx, c.Y + dy);
             }
         }
+    }
+
+    /// <summary>How many exit, landing and loading cells the ghost's building has where it stands now.</summary>
+    private int ServiceCellCount(UnitStats stats, (int X, int Y) site)
+    {
+        Span<ServiceCell> cells = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        return SimWorld.ServiceCells(stats, site, LevelLoader.SimHeading(_hud.Ghost.MisHeading), _hud.Ghost.Footprint, cells);
     }
 
     /// <summary>The nearest anchor where the HUD ghost is valid with a free ring around it (builders need to reach it).</summary>
