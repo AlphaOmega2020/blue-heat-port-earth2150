@@ -164,7 +164,7 @@ public partial class GameHud : Control
         };
         _worldRoot.AddChild(_ghost);
         _shipyardSpots = new ShipyardSpots(World, () => View.Marks);
-        _rally =new RallyMarkers { Name = "RallyMarkers", World = World, Height = View.HeightSampler, Color = HudStyle.Accent.Lightened(0.2f) };
+        _rally = new RallyMarkers { Name = "RallyMarkers", World = World, Height = View.HeightSampler, Color = HudStyle.Accent.Lightened(0.2f) };
         _worldRoot.AddChild(_rally);
         SetupWorks();
 
@@ -970,6 +970,8 @@ public partial class GameHud : Control
         "tunnel not reachable" => UiText.L("Tunnel nicht erreichbar"),
         "keep the factory exit clear" => UiText.L("Die Ausfahrt der Fabrik muss frei bleiben"),
         "exit blocked" => UiText.L("Ausfahrt blockiert"),
+        "landing pad blocked" => UiText.L("Landeplatz blockiert"),
+        "loading point blocked" => UiText.L("Ladeplatz blockiert"),
         "would trap units" => UiText.L("Würde Einheiten einschließen"),
         "would block a factory exit" => UiText.L("Würde die Ausfahrt einer Fabrik versperren"),
         "shipyard needs water" or "shipyard needs a shore" => UiText.L("Die Werft muss am Ufer stehen"),

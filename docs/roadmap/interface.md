@@ -10,8 +10,9 @@ Part of the [roadmap](../ROADMAP.md).
   - 3×3 command card with hotkeys (Stop, Angreifen = attack-move, Ernten, Bauen, Zielort);
   - production, construction and research trays with original names, costs, research locks and tooltips;
   - placement ghost with rotation and the original's plan on the ground: the verdict on the building's cells, the exit,
-    landing and loading pads, the facing arrow and the shipyard's spots on the coast
-    ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44), see [Building placement](#building-placement));
+    landing and loading pads, the facing arrow and the shipyard's spots on the coast; a tunnel entrance's plan
+    underground is still missing ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44), see
+    [Building placement](#building-placement));
   - rally flag, floating credit gains and German feedback messages;
   - faction-coloured styling that scales with resolution; F1 toggles help.
 - Menus (`game/src/Menu`, `scenes/Menu.tscn`). A plain start opens the main menu, which shows a battle on a random showcase map behind it (or the plain level fly-over). The pages are:
@@ -394,4 +395,5 @@ What the player sees while placing a building in the original, and how the port 
   - the shipyard's spots (`UI/ShipyardSpots.cs`, option „Werftplätze anzeigen“ in Steuerung & Oberfläche, on): a spot
     is marked where a shipyard fits at any heading, since the port turns it towards the water by itself. The cells in
     view are checked a few per frame and again every two seconds;
-  - not shown: the plan underground (the port places no buildings while the tunnels are shown).
+  - not shown yet: a tunnel entrance's plan underground (the port places no buildings while the tunnels are shown);
+    still open in [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44).

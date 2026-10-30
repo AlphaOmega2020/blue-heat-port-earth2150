@@ -30,6 +30,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level
 - [#14](https://github.com/N2Devil/blue-heat-port-earth2150/issues/14) LC buildings flown in by the LC builder transporter
 - [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, night and lights-off slowing, a limit on route planning per tick, workers waiting instead of stopping short
+- [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
+
 ### Known bugs
 
 - [#15](https://github.com/N2Devil/blue-heat-port-earth2150/issues/15) Edge scrolling in windowed mode and in the editor's embedded game view

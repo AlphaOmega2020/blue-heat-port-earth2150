@@ -74,10 +74,11 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ Select all visible units, follow camera, centre on selection, 10 control groups.
 - ✅ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons in the interface: form, add, remove, dispose and rotate on the command card or with the original's keys (P, K, =, -, Shift+\, [ ]); the platoons tab of the panel (Alt+C), the platoon icons in the top left corner and Alt+1…0 to select one; whole-platoon selection, leader mark, type, mode, headlights and walls; voices.
 - ✅ Rebindable keys; the original cursor as an option.
-- ✅ [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement as in the original: the plan on the ground with the verdict and power symbols, exit, landing and loading pads and a facing arrow; the shipyard's spots on the coast (option); the cells that block tinted red (port addition).
+- 🚧 [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement as in the original: the plan on the ground with the verdict and power symbols, exit, landing and loading pads and a facing arrow; the shipyard's spots on the coast (option); the cells that block tinted red (port addition). Still missing: a tunnel entrance's plan shown underground.
 - 🚧 [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) The original key layout as a choice.
 - ⬜ [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme (right mouse button rotates, both buttons zoom, middle button pans, numpad).
 - ⬜ [#2](https://github.com/N2Devil/blue-heat-port-earth2150/issues/2) Tutorial hints for the new controls.
+
 ## Presentation (port additions)
 - ✅ Free camera with rotation, tilt and deep zoom; landscape beyond the map edge with a light map barrier.
 - ✅ Day and night cycle with unit and building lights; rain, snow, storms, ash, clouds, ground fog.

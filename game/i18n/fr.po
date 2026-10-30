@@ -3238,6 +3238,14 @@ msgid "Ausfahrt blockiert"
 msgstr "Sortie bloquée"
 
 #: game/src/UI/GameHud.cs
+msgid "Landeplatz blockiert"
+msgstr "Point d’atterrissage bloqué"
+
+#: game/src/UI/GameHud.cs
+msgid "Ladeplatz blockiert"
+msgstr "Point de chargement bloqué"
+
+#: game/src/UI/GameHud.cs
 msgid "Würde Einheiten einschließen"
 msgstr "Enfermerait des unités"
 

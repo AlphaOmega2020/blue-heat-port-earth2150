@@ -131,7 +131,7 @@ public partial class PlacementMarks : Node
             _changed.Clear();
             if (changed)
             {
-                _image!.SetData(_width, _height, false, Image.Format.R8, _cells);
+                _image!.SetData(_width, _height, false, Image.Format.R8, _cells); // _Ready made both (_changed is empty before it)
                 _texture!.Update(_image);
             }
         }
@@ -146,7 +146,7 @@ public partial class PlacementMarks : Node
         if (strength == 0f && _appliedStrength <= 0f)
             return;
         if (_terrain == null || !IsInstanceValid(_terrain))
-            _terrain = GetParent()?.GetParent()?.GetChildren().OfType<TerrainRenderer>().FirstOrDefault();
+            _terrain = FindTerrain();
         var material = _terrain?.TerrainMaterial;
         if (material == null)
             return;
@@ -166,7 +166,7 @@ public partial class PlacementMarks : Node
         if (material != _material)
         {
             _material = material;
-            material.SetShaderParameter(PlanMap, _texture!);
+            material.SetShaderParameter(PlanMap, _texture!); // made in _Ready
             material.SetShaderParameter(PlanSymbols, _symbols != null ? _symbols.Array : default(Variant));
             _appliedStrength = -1f;
         }
@@ -176,5 +176,19 @@ public partial class PlacementMarks : Node
             return;
         _appliedStrength = strength;
         material.SetShaderParameter(PlanStrength, strength);
+    }
+
+    /// <summary>The terrain next to this node's parent, looked for without allocating (asked every frame until it is there).</summary>
+    private TerrainRenderer? FindTerrain()
+    {
+        if (GetParent()?.GetParent() is not { } root)
+            return null;
+        for (var i = 0; i < root.GetChildCount(); i++)
+        {
+            if (root.GetChild(i) is TerrainRenderer terrain)
+                return terrain;
+        }
+
+        return null;
     }
 }

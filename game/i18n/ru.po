@@ -3269,6 +3269,14 @@ msgid "Ausfahrt blockiert"
 msgstr "Выезд перекрыт"
 
 #: game/src/UI/GameHud.cs
+msgid "Landeplatz blockiert"
+msgstr "Место посадки перекрыто"
+
+#: game/src/UI/GameHud.cs
+msgid "Ladeplatz blockiert"
+msgstr "Место погрузки перекрыто"
+
+#: game/src/UI/GameHud.cs
 msgid "Würde Einheiten einschließen"
 msgstr "Единицы окажутся заперты"
 
