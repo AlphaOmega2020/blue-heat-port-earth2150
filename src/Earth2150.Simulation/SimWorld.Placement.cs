@@ -22,7 +22,7 @@ public enum SitePower
 {
     /// <summary>Gets power, or needs none.</summary>
     Ok,
-    /// <summary>No power network of the player in reach.</summary>
+    /// <summary>No power network of the player in reach (a power plant: the player has networks, but none in reach).</summary>
     NoNetwork,
     /// <summary>In reach of networks, none of which has the power to spare.</summary>
     NoRoom,
@@ -193,28 +193,35 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Whether a building with <paramref name="stats"/> placed at <paramref name="position"/> by <paramref name="player"/>
-    /// would get power, as the plan shows it: power plants, add-ons and buildings that need none always do; transmitters,
-    /// batteries and consumers need a network in reach (transmitters within the connection range), and consumers one with
-    /// power to spare (<see cref="HasRoom"/>, from the last power update). Presentation only.
+    /// would get power, as the plan shows it (Earth2150.exe 0x42A030: 3 fine, 1 no network in reach, 2 no network in reach
+    /// with power to spare, which 0x53CA20 paints as Symbolic.tex frames 11, 9 and 10). Add-ons and buildings that need
+    /// none always do. Plants and transmitters look for a network within the connection range, the others within the
+    /// power range (<see cref="PowerDistance"/>). A plant is fine in reach of a network, or when its player has none yet
+    /// (it founds one); a battery is fine in reach of any network; transmitters and consumers need one with room for their
+    /// need (<see cref="NetworkHasRoom"/>, from the last power update), a tunnel entrance for twice its need. Presentation only.
     /// </summary>
     public SitePower PlacementPower(int player, FixVec2 position, UnitStats stats)
     {
-        if (stats.Structure is not { NeedsNetwork: true } s || s.IsPowerPlant)
+        if (stats.Structure is not { NeedsNetwork: true } s)
             return SitePower.Ok;
-        var connector = s.Transmitter;
-        var inReach = false;
+        var connector = s.IsPowerPlant || s.Transmitter;
+        var need = s.Role == StructureRole.TunnelEntrance ? 2 * s.PowerNeeded : s.PowerNeeded;
+        bool anyNetwork = false, inReach = false;
         foreach (var node in _units)
         {
             if (node.PowerNetwork == 0 || node.Owner != player || !node.IsAlive || !LendsReach(node))
                 continue;
+            anyNetwork = true; // every network has a plant or transmitter (its master is a plant)
             var source = node.Stats.Structure!; // LendsReach: a building
             if (PowerDistance(node.Position, position) > (connector ? source.ConnectRange : source.PowerRange))
                 continue;
             inReach = true;
-            if (connector || s.BatteryCapacity > 0 || NetworkHasRoom(node.PowerNetwork, s.PowerNeeded))
+            if (s.IsPowerPlant || s.BatteryCapacity > 0 || NetworkHasRoom(node.PowerNetwork, need))
                 return SitePower.Ok;
         }
 
+        if (s.IsPowerPlant)
+            return anyNetwork ? SitePower.NoNetwork : SitePower.Ok;
         return inReach ? SitePower.NoRoom : SitePower.NoNetwork;
     }
 

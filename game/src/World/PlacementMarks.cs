@@ -17,7 +17,9 @@ public partial class PlacementMarks : Node
 {
     public const string SymbolsPath = @"Textures\Symbolic.tex";
 
-    // Frames of Symbolic.tex: the verdict on a site, the pad of an exit, landing or loading cell, the arrows.
+    // Frames of Symbolic.tex: the verdict on a site, the pad of an exit, landing or loading cell, the arrows. Earth2150.exe
+    // paints marks 6-9 for the site's status 0-3, 10 for a pad and 11-14 for the arrows (0x53CA20); its frame table
+    // (0xA30470, filled at 0x53D720) turns them into frames 8-11, 6 and 20-23. Frame 9 is the lightning, 10 the battery.
     public const int BlockedFrame = 8, NoNetworkFrame = 9, NoRoomFrame = 10, OkFrame = 11, PadFrame = 6;
     /// <summary>The arrow pointing north; east, south and west follow.</summary>
     public const int FirstArrowFrame = 20;

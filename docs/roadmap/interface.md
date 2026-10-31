@@ -341,8 +341,11 @@ What the player sees while placing a building in the original, and how the port 
   - a yellow lightning bolt in a red frame: it can stand here, but no power network of the player is in reach;
   - a yellow battery: it can stand here and a network is in reach, but none of them has the power to spare.
 
-  Power plants, add-ons and buildings that need no power show green wherever they can stand; transmitters and
-  batteries show the lightning bolt when no network is in reach, and never the battery.
+  Add-ons and buildings that need no power show green wherever they can stand. A power plant shows the lightning bolt
+  when the player already has a network and the plant reaches none of them; as the player's first plant it is green.
+  Plants and transmitters reach a network by the connection range, the other buildings by the power range. A battery
+  only needs a network in reach and never shows the battery; a transmitter that needs power, like any other building,
+  needs a network with room for it, and a tunnel entrance with room for twice its need, as it stands on both levels.
 - **Exit, landing and loading cells.** A green round pad marks them, whatever the verdict. They are:
   - the exit, the cell in front of the door where new or arriving units come out: bases, factories, shipyards, the
     teleport, tunnel entrances and the LC base;

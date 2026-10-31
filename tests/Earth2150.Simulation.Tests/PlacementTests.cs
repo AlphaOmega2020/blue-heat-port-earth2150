@@ -205,7 +205,6 @@ public class PlacementTests
         Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(14, 10), Consumer));
         Assert.Equal(SitePower.NoNetwork, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Consumer));
         Assert.Equal(SitePower.NoNetwork, world.PlacementPower(2, FixVec2.CellCenter(14, 10), Consumer));
-        Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Plant));
         Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Plain));
         Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(18, 10), Transmitter)); // within the plant's connect range
         Assert.Equal(SitePower.NoNetwork, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Transmitter));
@@ -215,5 +214,37 @@ public class PlacementTests
         for (var i = 0; i < 40; i++)
             world.Step();
         Assert.Equal(SitePower.NoRoom, world.PlacementPower(1, FixVec2.CellCenter(14, 12), Consumer));
+    }
+
+    [Fact]
+    public void Plants_batteries_transmitters_and_tunnel_entrances_as_the_original_shows_them()
+    {
+        var world = new SimWorld(new NavGrid(80, 80), seed: 21)
+        {
+            StatsResolver = type => type switch { "PLANT" => Plant, "CONSUMER" => Consumer, _ => Plain },
+        };
+        world.SpawnStructure("PLANT", 1, (10, 10), East, Plant, [(10, 10)]);
+        world.SpawnStructure("CONSUMER", 1, (12, 10), East, Consumer, [(12, 10)]);
+        for (var i = 0; i < 40; i++)
+            world.Step();
+
+        // A plant: fine in reach of a network or as its player's first; out of reach of the player's networks, the lightning.
+        Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(18, 10), Plant));
+        Assert.Equal(SitePower.NoNetwork, world.PlacementPower(1, FixVec2.CellCenter(40, 40), Plant));
+        Assert.Equal(SitePower.Ok, world.PlacementPower(2, FixVec2.CellCenter(40, 40), Plant));
+
+        // A battery needs a network in reach, not power to spare (the network has 50 left).
+        var battery = Building(new StructureStats { BatteryCapacity = 1000 });
+        Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(14, 12), battery));
+        Assert.Equal(SitePower.NoNetwork, world.PlacementPower(1, FixVec2.CellCenter(40, 40), battery));
+
+        // A transmitter that needs power needs room for it, like a consumer.
+        var hungry = Building(new StructureStats { Transmitter = true, PowerNeeded = 80, PowerRange = 8, ConnectRange = 16 });
+        Assert.Equal(SitePower.NoRoom, world.PlacementPower(1, FixVec2.CellCenter(18, 10), hungry));
+
+        // A tunnel entrance needs room for twice its need: 40 fits into the 50 left, 2 × 40 does not.
+        var entrance = Building(new StructureStats { Role = StructureRole.TunnelEntrance, PowerNeeded = 40 });
+        Assert.Equal(SitePower.Ok, world.PlacementPower(1, FixVec2.CellCenter(14, 12), Building(new StructureStats { PowerNeeded = 40 })));
+        Assert.Equal(SitePower.NoRoom, world.PlacementPower(1, FixVec2.CellCenter(14, 12), entrance));
     }
 }
