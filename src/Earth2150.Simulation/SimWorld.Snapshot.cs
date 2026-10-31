@@ -226,6 +226,13 @@ public sealed class PlayerSnapshot
     public int PowerProduced { get; set; }
     public int PowerNeeded { get; set; }
     public bool Defeated { get; set; }
+
+    // ---- LC building deliveries (SimWorld.LcDelivery; any version)
+
+    /// <summary>Ticks until the delivery queue is looked through again (0 is not written).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DeliveryClock { get; set; }
+    /// <summary>LC buildings waiting in the delivery queue, oldest first, as "blueprint|x|y|heading|price|time|paid|transporters" (null: none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Deliveries { get; set; }
 }
 
 /// <summary>A shot in flight (version 3): its weapon by the shooter's type and the weapon id.</summary>
@@ -433,6 +440,12 @@ public sealed class WorldSnapshot
     /// <summary>The id the next platoon gets (absent until a platoon was made).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int NextPlatoonId { get; set; }
+    /// <summary>
+    /// LC building deliveries under way (SimWorld.LcDelivery), as [owner, building, leader, escort, escort, phase, height,
+    /// target, speed, foundation, falling, fall height, fall step] with entity ids; null: none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<int[]>? Deliveries { get; set; }
 }
 
 /// <summary>A platoon (version 3): <see cref="Members"/> are [unit id, dx, dy, member flags], leader first.</summary>
@@ -704,6 +717,7 @@ public sealed partial class SimWorld
                     ? research.QueueInternal.Where(research.PausedInternal.Contains).Select(NameOfResearch).OfType<string>().ToList()
                     : null,
                 PowerProduced = player.PowerProduced, PowerNeeded = player.PowerNeeded, Defeated = player.Defeated,
+                DeliveryClock = player.DeliveryClock, Deliveries = CaptureDeliveryOrders(player), // SimWorld.LcDelivery
             });
         }
 
@@ -894,6 +908,7 @@ public sealed partial class SimWorld
             }
         }
 
+        snapshot.Deliveries = CaptureDeliveryFlights(); // SimWorld.LcDelivery
         foreach (var reveal in _reveals)
             snapshot.Reveals.Add([reveal.Viewers, reveal.X, reveal.Y, reveal.Radius, reveal.Until, reveal.Layer]);
         snapshot.Visible = Encode(Vision.VisibleMasks);
@@ -1042,6 +1057,7 @@ public sealed partial class SimWorld
         {
             var player = Player(p.Id);
             player.Money = p.Money;
+            RestoreDeliveryOrders(player, p); // SimWorld.LcDelivery
             var research = player.Research;
             foreach (var name in p.Research)
             {
@@ -1262,6 +1278,7 @@ public sealed partial class SimWorld
         }
 
         RestorePlatoons(snapshot);
+        RestoreDeliveryFlights(snapshot); // SimWorld.LcDelivery
         foreach (var entry in snapshot.Reveals)
         {
             if (entry is [var viewers, var x, var y, var radius, var until, var layer])

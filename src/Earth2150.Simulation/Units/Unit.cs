@@ -61,8 +61,11 @@ public sealed class Unit
     public int Hp { get; internal set; }
     /// <summary>Removed by its owner (sold) rather than destroyed.</summary>
     internal bool Sold { get; set; }
-    /// <summary>Flying (aircraft): only anti-air weapons can hit it.</summary>
-    public bool IsAirborne => Stats.Movement == Navigation.MovementClass.Air;
+    /// <summary>
+    /// Flying (aircraft, and an LC building hanging under its transporter or falling, see <see cref="InDelivery"/>): only
+    /// anti-air weapons can hit it.
+    /// </summary>
+    public bool IsAirborne => Stats.Movement == Navigation.MovementClass.Air || InDelivery;
     /// <summary>Unit whose shot last damaged this one (0 = none).</summary>
     public int LastAttackerId { get; internal set; }
     public bool IsAlive => Hp > 0;
@@ -235,8 +238,15 @@ public sealed class Unit
     public int LastWorkTick { get; internal set; } = int.MinValue / 2;
     /// <summary>What the builder did at <see cref="LastWorkTick"/>: <see cref="UnitOrder.Build"/>, <see cref="UnitOrder.Terraform"/> or <see cref="UnitOrder.Dig"/>.</summary>
     public UnitOrder LastWorkKind { get; internal set; }
-    /// <summary>Site placed without builders (e.g. LC delivery): it assembles itself.</summary>
+    /// <summary>Site placed without builders (ED/UCS sites ordered by scripts or with nobody selected): it assembles itself.</summary>
     internal bool SelfBuild { get; set; }
+    /// <summary>
+    /// An LC building on its way down: hanging under its building transporter or falling (SimWorld.LcDelivery). It stays
+    /// <see cref="UnderConstruction"/> until it touches down, finished at once.
+    /// </summary>
+    public bool InDelivery { get; internal set; }
+    /// <summary>An LC building transporter at work (SimWorld.LcDelivery): it takes no orders and holds no air band.</summary>
+    public DeliveryRole DeliveryRole { get; internal set; }
 
     // ---- economy
     /// <summary>Containers stored (mines, refineries) or carried (harvesters).</summary>

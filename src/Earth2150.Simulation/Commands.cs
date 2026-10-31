@@ -54,6 +54,12 @@ public sealed record SetRallyPointCommand(int Player, int FactoryId, int X, int 
 public sealed record BuildCommand(int Player, IReadOnlyList<int> BuilderIds, string Blueprint, int X, int Y, int Heading,
     OrderQueue Queue = OrderQueue.Now) : Command(Player);
 
+/// <summary>
+/// Takes the newest waiting LC building of <paramref name="Blueprint"/>'s type out of the player's delivery queue, refunding
+/// it if it was paid; a building on its way down cannot be cancelled (SimWorld.LcDelivery).
+/// </summary>
+public sealed record CancelDeliveryCommand(int Player, string Blueprint) : Command(Player);
+
 /// <summary>Sells one of the player's buildings: it is removed and half its price (scaled by health) refunded.</summary>
 public sealed record SellCommand(int Player, int StructureId) : Command(Player);
 

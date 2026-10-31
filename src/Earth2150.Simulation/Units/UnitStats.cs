@@ -222,6 +222,12 @@ public sealed class StructureStats
     /// </summary>
     public string? Transporter { get; init; }
     /// <summary>
+    /// LC buildings: the blueprint of the building transporter that lowers them onto their site (the rules'
+    /// BuildLCTransporterId, LCUBU). An order goes into the player's delivery queue instead of starting a site (see
+    /// SimWorld.LcDelivery). Null: built on the ground.
+    /// </summary>
+    public string? DeliveredBy { get; init; }
+    /// <summary>
     /// Add-on buildings this one takes (the rules' SlaveBuildingId with MaxSubBuildingCount): LC solar power plants
     /// solar cells (LCBSB, 10), UCS nuclear plants reactors (UCSBPR, 4), ED ballistic control silos (EDBSI), UCS plasma
     /// control cannons (UCSBPC). Null: none. See SimWorld.AddOns.
@@ -390,6 +396,11 @@ public sealed class UnitStats
     /// its own commands are those of SimWorld.Transporter.
     /// </summary>
     public int TransportCapacity { get; init; }
+    /// <summary>
+    /// Vertical transporters (the LC building transporter LCUBU, the orbital and unit transporters): the rules'
+    /// VehicleSpeed, the height they sink or climb per tick in the terrain's 8.8 units (256 to a cell). 0 for the rest.
+    /// </summary>
+    public int VehicleSpeed { get; init; }
     /// <summary>
     /// Counts towards the original's military unit limit (Earth2150.exe 0x52B570, 0x4CBA20): a weapon in any slot, or a
     /// minelayer chassis. Builders, harvesters, transporters and repair units without weapons do not. See SimWorld.UnitLimit.

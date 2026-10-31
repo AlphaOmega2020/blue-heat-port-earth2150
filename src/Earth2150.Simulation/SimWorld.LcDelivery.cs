@@ -1,0 +1,583 @@
+using Earth2150.Simulation.Economy;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>What a unit does in an LC building delivery (SimWorld.LcDelivery).</summary>
+public enum DeliveryRole
+{
+    None,
+    /// <summary>The transporter that carries the building and sets the pace.</summary>
+    Leader,
+    /// <summary>One of the two more under a building of more than one cell; it keeps the leader's height.</summary>
+    Escort,
+}
+
+/// <summary>Where a delivery stands (the transporter's states 1-3, Earth2150.exe 0x555100).</summary>
+public enum DeliveryPhase
+{
+    /// <summary>The transporters sink with the building hanging below them.</summary>
+    Descent = 1,
+    /// <summary>The building is down; it is finished on the next tick.</summary>
+    Touchdown = 2,
+    /// <summary>The transporters climb away and vanish at the top.</summary>
+    Ascent = 3,
+}
+
+/// <summary>An LC building in its player's delivery queue (Earth2150.exe 0x46B560: 52-byte entries of the side's record at +216).</summary>
+public sealed class DeliveryOrder
+{
+    public string Blueprint { get; internal init; } = "";
+    public int X { get; internal init; }
+    public int Y { get; internal init; }
+    /// <summary>The building's heading (binary angle, a quarter turn).</summary>
+    public int Heading { get; internal init; }
+    public int Price { get; internal init; }
+    /// <summary>Ticks to wait once paid before it may start (the build time less the descent).</summary>
+    public int Time { get; internal set; }
+    public bool Paid { get; internal set; }
+    /// <summary>Building transporters it takes: one for a building on a single cell, three otherwise.</summary>
+    public int Transporters { get; internal init; }
+}
+
+/// <summary>An LC building delivery under way: its building and transporters, and their height.</summary>
+public sealed class DeliveryFlight
+{
+    public int Owner { get; internal init; }
+    /// <summary>The building (0 once it is finished or destroyed).</summary>
+    public int BuildingId { get; internal set; }
+    /// <summary>The leading transporter (0 once none is left).</summary>
+    public int LeaderId { get; internal set; }
+    public int EscortA { get; internal set; }
+    public int EscortB { get; internal set; }
+    public DeliveryPhase Phase { get; internal set; }
+    /// <summary>The transporters' height, in the terrain's 8.8 units (256 to a cell).</summary>
+    public int Height { get; internal set; }
+    /// <summary>The height the transporters head for.</summary>
+    internal int Target { get; set; }
+    /// <summary>Height per tick.</summary>
+    internal int Speed { get; set; }
+    /// <summary>The ground height the building comes down to.</summary>
+    public int Foundation { get; internal init; }
+    /// <summary>The building drops (its delivery broke off, or it was shot down well above the ground).</summary>
+    public bool Falling { get; internal set; }
+    internal int FallHeight { get; set; }
+    internal int FallStep { get; set; }
+
+    /// <summary>The building's height: <see cref="SimWorld.DeliveryHangDepth"/> below the transporters while it hangs.</summary>
+    public int BuildingHeight => Falling ? FallHeight : Phase == DeliveryPhase.Descent ? Height - SimWorld.DeliveryHangDepth : Foundation;
+}
+
+/// <summary>
+/// LC buildings are not built on the ground: they come down from the sky under their building transporter (the rules'
+/// BuildLCTransporterId, LCUBU; Earth2150.exe, read 2026-10-31, docs/roadmap/simulation.md "LC building delivery").
+/// <para>
+/// An order goes into its player's queue unpaid and unchecked. The queue counts the paid orders' time down every tick and
+/// is looked through every 21st tick (0x472760, run once a tick by the side's tick 0x46DF20): an unpaid order pays its
+/// whole price when the player has it, without holding up the orders behind; a paid one whose time is up starts while
+/// the player has at most 6 transporters in flight with it. The site is checked at the start: a blocked one gives the
+/// price back and the order is dropped (0x555A50, 0x472760). Cancelling takes the newest waiting order of a type back
+/// and refunds it if paid (0x472070); an order on its way cannot be cancelled.
+/// </para>
+/// <para>
+/// The start (0x472340, 0x555B30) puts the building on its site at once, its cells taken, as a hull of 50 hit points
+/// hanging 768 below its transporters (0x41A5C0), which appear at min(ground + 4096, 7936) straight above it: one for a
+/// building on a single cell, three otherwise. In the port all three stand over the building's centre; the original
+/// puts the other two 1.5 cells away. The transporters sink by their VehicleSpeed a tick until they are 768 above the
+/// ground (0x554300); on the next tick the building is finished as it is (0x41AD80: hit points scaled from the hull's
+/// 50), and the transporters climb 4096 at twice the speed and vanish (0x5543B0, 0x5543F0). A transporter or the
+/// building lost on the way down breaks the delivery off (0x555100, 0x554D60): the building drops 7 more each tick and is
+/// destroyed on the ground, the transporters left climb away; a building shot down more than 30 above the ground falls
+/// instead of dying on the spot (0x422480, 0x428430). Nothing is refunded once the building is on its way.
+/// </para>
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>The queue is looked through when its clock is 0, then the clock starts again from 20 (every 21st tick).</summary>
+    public const int DeliveryScanTicks = 20;
+    /// <summary>Building transporters a player may have in flight (0x472760).</summary>
+    public const int MaxDeliveryTransporters = 6;
+    /// <summary>How far above the ground the transporters appear, and climb when they leave (8.8 units: 16 cells).</summary>
+    public const int DeliveryStartHeight = 4096;
+    /// <summary>The highest the transporters go (8.8 units).</summary>
+    public const int DeliveryCeiling = 7936;
+    /// <summary>How far below its transporters the building hangs (8.8 units: 3 cells).</summary>
+    public const int DeliveryHangDepth = 768;
+    /// <summary>The hanging building's hit points (0x41A5C0).</summary>
+    public const int DeliveryHullHp = 50;
+    /// <summary>A building shot down more than this above the ground falls instead of dying on the spot (0x422480).</summary>
+    private const int DeliverySafeDrop = 30;
+    /// <summary>A falling building drops 7 more each tick (0x428430: 0, 7, 14, ...).</summary>
+    private const int DeliveryFallAcceleration = 7;
+
+    private readonly List<DeliveryFlight> _deliveryFlights = [];
+    private readonly List<PlayerState> _deliveryPlayers = [];
+    private static readonly Comparison<PlayerState> ById = static (a, b) => a.Id.CompareTo(b.Id);
+
+    /// <summary>LC building deliveries under way, oldest first.</summary>
+    public IReadOnlyList<DeliveryFlight> DeliveryFlights => _deliveryFlights;
+
+    /// <summary>The delivery a unit takes part in (its building or one of its transporters), or null.</summary>
+    public DeliveryFlight? DeliveryOf(int unitId)
+    {
+        foreach (var flight in _deliveryFlights)
+        {
+            if (unitId != 0 && (flight.BuildingId == unitId || flight.LeaderId == unitId || flight.EscortA == unitId || flight.EscortB == unitId))
+                return flight;
+        }
+
+        return null;
+    }
+
+    // ---------------------------------------------------------------- orders
+
+    /// <summary>
+    /// Queues an LC building (from <see cref="PlaceBuilding"/>): unpaid, its site unchecked. Its wait is the build time
+    /// less the descent from the ground height of the anchor now (0x46B560), at least 0.
+    /// </summary>
+    private void OrderDelivery(int player, string blueprint, UnitStats stats, string carrier, (int X, int Y) anchor, int heading, int cells)
+    {
+        var ground = GroundHeight(anchor.X, anchor.Y);
+        var descent = System.Math.Max(System.Math.Min(ground + DeliveryStartHeight, DeliveryCeiling) - ground, 0) /
+                      System.Math.Max(Resolve(carrier).VehicleSpeed, 1);
+        Player(player).DeliveryOrders.Add(new DeliveryOrder
+        {
+            Blueprint = blueprint, X = anchor.X, Y = anchor.Y, Heading = heading, Price = stats.Cost,
+            Time = System.Math.Max(stats.BuildTicks - descent, 0), Transporters = cells == 1 ? 1 : 3,
+        });
+    }
+
+    /// <summary>Takes the newest waiting order of the type back, refunding it if it was paid (0x472070).</summary>
+    private void CancelDelivery(CancelDeliveryCommand cancel)
+    {
+        var player = Player(cancel.Player);
+        var orders = player.DeliveryOrders;
+        var type = ChassisOf(cancel.Blueprint);
+        for (var i = orders.Count - 1; i >= 0; i--)
+        {
+            if (!string.Equals(ChassisOf(orders[i].Blueprint), type, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (orders[i].Paid)
+                RefundDelivery(player, orders[i]);
+            orders.RemoveAt(i);
+            return;
+        }
+    }
+
+    private static string ChassisOf(string blueprint) => blueprint.Split('#')[0].Trim();
+
+    private void RefundDelivery(PlayerState player, DeliveryOrder order)
+    {
+        player.Money += order.Price;
+        CountSpending(player.Id, Spending.Buildings, -order.Price); // SimWorld.Statistics
+    }
+
+    /// <summary>The ground height of a vertex (the anchor cell's corner, 8.8 units), 0 without terrain heights.</summary>
+    private int GroundHeight(int x, int y) => Heights is { } heights && heights.InBounds(x, y) ? heights[x, y] : 0;
+
+    // ---------------------------------------------------------------- the queue
+
+    /// <summary>Every player's delivery queue, in player order (the side's tick, once a tick).</summary>
+    private void UpdateDeliveryQueues()
+    {
+        if (_players.Count == 0)
+            return;
+        _deliveryPlayers.Clear();
+        foreach (var player in _players.Values)
+            _deliveryPlayers.Add(player);
+        _deliveryPlayers.Sort(ById);
+        foreach (var player in _deliveryPlayers)
+            UpdateDeliveryQueue(player);
+    }
+
+    private void UpdateDeliveryQueue(PlayerState player)
+    {
+        var orders = player.DeliveryOrders;
+        foreach (var order in orders)
+        {
+            if (order.Paid && order.Time > 0)
+                order.Time--;
+        }
+
+        if (player.DeliveryClock > 0)
+        {
+            player.DeliveryClock--;
+            return;
+        }
+
+        player.DeliveryClock = DeliveryScanTicks;
+        if (orders.Count == 0)
+            return;
+        var inFlight = TransportersInFlight(player.Id);
+        for (var i = 0; i < orders.Count;)
+        {
+            var order = orders[i];
+            if (!order.Paid)
+            {
+                if (player.Money < order.Price)
+                {
+                    i++;
+                    continue;
+                }
+
+                player.Money -= order.Price;
+                CountSpending(player.Id, Spending.Buildings, order.Price); // SimWorld.Statistics
+                order.Paid = true;
+            }
+
+            if (order.Time > 0 || inFlight + order.Transporters > MaxDeliveryTransporters)
+            {
+                i++;
+                continue;
+            }
+
+            orders.RemoveAt(i);
+            var launched = LaunchDelivery(player.Id, order);
+            if (launched == 0)
+                RefundDelivery(player, order);
+            inFlight += launched;
+        }
+    }
+
+    /// <summary>The player's building transporters still alive in deliveries.</summary>
+    private int TransportersInFlight(int owner)
+    {
+        var count = 0;
+        foreach (var flight in _deliveryFlights)
+        {
+            if (flight.Owner != owner)
+                continue;
+            count += (Find(flight.LeaderId)?.IsAlive == true ? 1 : 0) + (Find(flight.EscortA)?.IsAlive == true ? 1 : 0) +
+                     (Find(flight.EscortB)?.IsAlive == true ? 1 : 0);
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Starts a delivery: the building on its site as a hanging hull and its transporters above it. Returns the
+    /// transporters sent, 0 when the site is blocked (the queue then refunds the order).
+    /// </summary>
+    private int LaunchDelivery(int owner, DeliveryOrder order)
+    {
+        var stats = Resolve(order.Blueprint);
+        if (stats.Structure is not { DeliveredBy: { } carrierType })
+            return 0;
+        var footprint = FootprintOf(stats, (order.X, order.Y), order.Heading);
+        if (SiteProblem(stats, footprint, order.Heading, (order.X, order.Y)) is { } problem)
+        {
+            Reject(owner, problem);
+            return 0;
+        }
+
+        var carrier = Resolve(carrierType);
+        var ground = GroundHeight(order.X, order.Y);
+        var building = SpawnStructure(order.Blueprint, owner, (order.X, order.Y), order.Heading, stats, footprint);
+        building.UnderConstruction = true;
+        building.BuildProgress = Fix.Zero;
+        building.Hp = System.Math.Min(DeliveryHullHp, building.MaxHp);
+        building.InDelivery = true;
+        _events.Add(new ConstructionStarted(Tick, building.Id));
+
+        var flight = new DeliveryFlight
+        {
+            Owner = owner, BuildingId = building.Id, Phase = DeliveryPhase.Descent, Foundation = ground,
+            Height = System.Math.Min(ground + DeliveryStartHeight, DeliveryCeiling), Target = ground + DeliveryHangDepth,
+            Speed = System.Math.Max(carrier.VehicleSpeed, 1),
+        };
+        flight.LeaderId = SpawnTransporter(carrierType, owner, building, carrier, DeliveryRole.Leader);
+        if (order.Transporters > 1)
+        {
+            flight.EscortA = SpawnTransporter(carrierType, owner, building, carrier, DeliveryRole.Escort);
+            flight.EscortB = SpawnTransporter(carrierType, owner, building, carrier, DeliveryRole.Escort);
+        }
+
+        _deliveryFlights.Add(flight);
+        return order.Transporters > 1 ? 3 : 1;
+    }
+
+    private int SpawnTransporter(string type, int owner, Unit building, UnitStats stats, DeliveryRole role)
+    {
+        var transporter = SpawnUnit(type, owner, building.Position, building.Heading, stats);
+        transporter.DeliveryRole = role;
+        return transporter.Id;
+    }
+
+    // ---------------------------------------------------------------- flights
+
+    /// <summary>The deliveries under way, after the weapons (a building shot down this tick is caught before removal).</summary>
+    private void UpdateDeliveryFlights()
+    {
+        for (var i = 0; i < _deliveryFlights.Count; i++)
+        {
+            var flight = _deliveryFlights[i];
+            UpdateDeliveryFlight(flight);
+            if (flight.BuildingId == 0 && flight.LeaderId == 0)
+                _deliveryFlights.RemoveAt(i--);
+        }
+    }
+
+    private void UpdateDeliveryFlight(DeliveryFlight flight)
+    {
+        var lost = DropLostTransporters(flight);
+        var building = Find(flight.BuildingId);
+        if (building == null)
+            flight.BuildingId = 0;
+        else if (!building.IsAlive && building.InDelivery)
+        {
+            // Shot down well above the ground it falls (and may be hit again on the way); low down it dies on the spot.
+            if (flight.BuildingHeight > flight.Foundation + DeliverySafeDrop)
+            {
+                building.Hp = 1;
+                if (!flight.Falling)
+                    StartFall(flight);
+            }
+            else
+            {
+                flight.BuildingId = 0;
+                flight.Falling = false;
+            }
+
+            lost = true;
+        }
+
+        switch (flight.Phase)
+        {
+            case DeliveryPhase.Descent when lost || flight.BuildingId == 0 || flight.LeaderId == 0:
+                // A transporter or the building lost on the way down: the building drops, the transporters climb away.
+                if (flight.BuildingId != 0 && !flight.Falling)
+                    StartFall(flight);
+                StartAscent(flight);
+                break;
+            case DeliveryPhase.Descent:
+                if (flight.Height - flight.Speed > flight.Target)
+                    flight.Height -= flight.Speed;
+                else
+                {
+                    flight.Height = flight.Target;
+                    flight.Phase = DeliveryPhase.Touchdown;
+                }
+
+                break;
+            case DeliveryPhase.Touchdown:
+                if (Find(flight.BuildingId) is { IsAlive: true } down)
+                    FinishDelivery(down);
+                flight.BuildingId = 0;
+                StartAscent(flight);
+                break;
+            case DeliveryPhase.Ascent when flight.LeaderId != 0:
+                if (flight.Height + flight.Speed >= flight.Target)
+                {
+                    flight.Height = flight.Target;
+                    RemoveTransporters(flight);
+                }
+                else
+                {
+                    flight.Height += flight.Speed;
+                }
+
+                break;
+        }
+
+        if (flight.Falling)
+            Fall(flight);
+    }
+
+    /// <summary>
+    /// Takes destroyed transporters off the delivery; the first escort left takes the lead (0x554D60). True when one was
+    /// lost this tick.
+    /// </summary>
+    private bool DropLostTransporters(DeliveryFlight flight)
+    {
+        var lost = false;
+        if (flight.EscortA != 0 && Find(flight.EscortA) is not { IsAlive: true })
+        {
+            flight.EscortA = 0;
+            lost = true;
+        }
+
+        if (flight.EscortB != 0 && Find(flight.EscortB) is not { IsAlive: true })
+        {
+            flight.EscortB = 0;
+            lost = true;
+        }
+
+        if (flight.LeaderId != 0 && Find(flight.LeaderId) is not { IsAlive: true })
+        {
+            lost = true;
+            flight.LeaderId = flight.EscortA != 0 ? flight.EscortA : flight.EscortB;
+            if (flight.LeaderId == flight.EscortA)
+                flight.EscortA = 0;
+            else
+                flight.EscortB = 0;
+            if (Find(flight.LeaderId) is { } leader)
+                leader.DeliveryRole = DeliveryRole.Leader;
+        }
+
+        return lost;
+    }
+
+    /// <summary>The transporters climb 4096 more (at most to the ceiling) at twice their speed (0x5543B0).</summary>
+    private void StartAscent(DeliveryFlight flight)
+    {
+        flight.Phase = DeliveryPhase.Ascent;
+        flight.Target = System.Math.Min(flight.Height + DeliveryStartHeight, DeliveryCeiling);
+        flight.Speed = 2 * System.Math.Max(Find(flight.LeaderId)?.Stats.VehicleSpeed ?? 1, 1);
+    }
+
+    /// <summary>At the top the transporters vanish: no wreck, no loss.</summary>
+    private void RemoveTransporters(DeliveryFlight flight)
+    {
+        Vanish(flight.EscortA);
+        Vanish(flight.EscortB);
+        Vanish(flight.LeaderId);
+        flight.LeaderId = flight.EscortA = flight.EscortB = 0;
+
+        void Vanish(int id)
+        {
+            if (Find(id) is { IsAlive: true } transporter)
+            {
+                transporter.Sold = true;
+                transporter.Hp = 0;
+            }
+        }
+    }
+
+    private void StartFall(DeliveryFlight flight)
+    {
+        flight.FallHeight = flight.BuildingHeight;
+        flight.FallStep = 0;
+        flight.Falling = true;
+    }
+
+    /// <summary>A step of the fall: 7 more each tick; on the ground the building is destroyed (0x428430).</summary>
+    private void Fall(DeliveryFlight flight)
+    {
+        flight.FallHeight -= DeliveryFallAcceleration * flight.FallStep++;
+        if (flight.FallHeight > flight.Foundation)
+            return;
+        flight.FallHeight = flight.Foundation;
+        flight.Falling = false;
+        if (Find(flight.BuildingId) is { } building)
+            building.Hp = 0; // destroyed on the ground (its shooter was credited when it was hit)
+        flight.BuildingId = 0;
+    }
+
+    /// <summary>The building touched down: finished as it is, its hit points scaled from the hull's (0x41AD80).</summary>
+    private void FinishDelivery(Unit building)
+    {
+        building.InDelivery = false;
+        building.UnderConstruction = false;
+        building.BuildProgress = Fix.FromInt(System.Math.Max(building.Stats.BuildTicks, 1));
+        building.Hp = (int)System.Math.Clamp((long)building.MaxHp * building.Hp / DeliveryHullHp, 1, building.MaxHp);
+        _events.Add(new ConstructionCompleted(Tick, building.Id));
+    }
+
+    // ---------------------------------------------------------------- state
+
+    /// <summary>The queues and deliveries; 0 while no player ordered an LC building (other games hash as before).</summary>
+    private long DeliveryHash()
+    {
+        long hash = 0;
+        foreach (var player in _players.Values.OrderBy(p => p.Id))
+        {
+            if (player.DeliveryOrders.Count == 0)
+                continue;
+            hash = hash * 31 + player.Id;
+            hash = hash * 31 + player.DeliveryClock;
+            foreach (var order in player.DeliveryOrders)
+            {
+                hash = hash * 31 + StableHash(order.Blueprint);
+                hash = hash * 31 + order.X;
+                hash = hash * 31 + order.Y;
+                hash = hash * 31 + order.Heading;
+                hash = hash * 31 + order.Price;
+                hash = hash * 31 + order.Time;
+                hash = hash * 31 + (order.Paid ? 1 : 0);
+                hash = hash * 31 + order.Transporters;
+            }
+        }
+
+        foreach (var flight in _deliveryFlights)
+        {
+            hash = hash * 31 + flight.Owner;
+            hash = hash * 31 + flight.BuildingId;
+            hash = hash * 31 + flight.LeaderId;
+            hash = hash * 31 + flight.EscortA;
+            hash = hash * 31 + flight.EscortB;
+            hash = hash * 31 + (int)flight.Phase;
+            hash = hash * 31 + flight.Height;
+            hash = hash * 31 + flight.Target;
+            hash = hash * 31 + flight.Speed;
+            hash = hash * 31 + flight.Foundation;
+            hash = hash * 31 + (flight.Falling ? 1 : 0);
+            hash = hash * 31 + flight.FallHeight;
+            hash = hash * 31 + flight.FallStep;
+        }
+
+        return hash;
+    }
+
+    /// <summary>A player's waiting orders for a world snapshot: "blueprint|x|y|heading|price|time|paid|transporters"; null: none.</summary>
+    private static List<string>? CaptureDeliveryOrders(PlayerState player) =>
+        player.DeliveryOrders.Count == 0
+            ? null
+            : player.DeliveryOrders.Select(o => $"{o.Blueprint}|{o.X}|{o.Y}|{o.Heading}|{o.Price}|{o.Time}|{(o.Paid ? 1 : 0)}|{o.Transporters}").ToList();
+
+    private static void RestoreDeliveryOrders(PlayerState player, PlayerSnapshot saved)
+    {
+        player.DeliveryOrders.Clear();
+        player.DeliveryClock = saved.DeliveryClock;
+        foreach (var entry in saved.Deliveries ?? [])
+        {
+            if (entry.Split('|') is not [var blueprint, var x, var y, var heading, var price, var time, var paid, var transporters])
+                continue;
+            player.DeliveryOrders.Add(new DeliveryOrder
+            {
+                Blueprint = blueprint, X = int.Parse(x), Y = int.Parse(y), Heading = int.Parse(heading), Price = int.Parse(price),
+                Time = int.Parse(time), Paid = paid == "1", Transporters = int.Parse(transporters),
+            });
+        }
+    }
+
+    /// <summary>The deliveries under way for a world snapshot; null: none.</summary>
+    private List<int[]>? CaptureDeliveryFlights() =>
+        _deliveryFlights.Count == 0
+            ? null
+            : _deliveryFlights.Select(f => new[]
+            {
+                f.Owner, f.BuildingId, f.LeaderId, f.EscortA, f.EscortB, (int)f.Phase, f.Height, f.Target, f.Speed, f.Foundation,
+                f.Falling ? 1 : 0, f.FallHeight, f.FallStep,
+            }).ToList();
+
+    /// <summary>Restores the deliveries under way (after the entities) and marks their building and transporters.</summary>
+    private void RestoreDeliveryFlights(WorldSnapshot snapshot)
+    {
+        _deliveryFlights.Clear();
+        foreach (var entry in snapshot.Deliveries ?? [])
+        {
+            if (entry is not [var owner, var building, var leader, var escortA, var escortB, var phase, var height, var target, var speed,
+                    var foundation, var falling, var fallHeight, var fallStep])
+                continue;
+            var flight = new DeliveryFlight
+            {
+                Owner = owner, BuildingId = building, LeaderId = leader, EscortA = escortA, EscortB = escortB, Phase = (DeliveryPhase)phase,
+                Height = height, Target = target, Speed = speed, Foundation = foundation, Falling = falling != 0, FallHeight = fallHeight,
+                FallStep = fallStep,
+            };
+            if (Find(building) is { } hull && (flight.Phase == DeliveryPhase.Descent || flight.Falling))
+                hull.InDelivery = true;
+            Mark(leader, DeliveryRole.Leader);
+            Mark(escortA, DeliveryRole.Escort);
+            Mark(escortB, DeliveryRole.Escort);
+            _deliveryFlights.Add(flight);
+        }
+
+        void Mark(int id, DeliveryRole role)
+        {
+            if (Find(id) is { } transporter)
+                transporter.DeliveryRole = role;
+        }
+    }
+}

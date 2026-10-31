@@ -32,7 +32,8 @@ public sealed partial class SimWorld
         foreach (var unit in _units)
         {
             // Walls and bridges alone don't keep a player in the game.
-            if (unit.IsAlive && unit.Owner != NeutralOwner && unit.Stats.Works is not (WorksKind.Wall or WorksKind.Bridge))
+            // Nor do LC building transporters, which vanish once their building is down [port].
+            if (unit.IsAlive && unit.Owner != NeutralOwner && unit.Stats.Works is not (WorksKind.Wall or WorksKind.Bridge) && unit.DeliveryRole == DeliveryRole.None)
                 alive.Add(unit.Owner);
         }
 

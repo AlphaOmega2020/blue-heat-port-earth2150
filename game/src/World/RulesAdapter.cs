@@ -95,7 +95,7 @@ public static partial class RulesAdapter
             RequiredResearch = (chassis?.RequiredResearch ?? []).Concat(partNames.SelectMany(n => rules.Find(n)?.RequiredResearch ?? []))
                 .Distinct().OrderBy(id => id).ToArray(),
             // The campaign's unit transporters (EDUTA1, UCSUTA1, LCUTA1) hover; their movement delays give only air.
-            Movement = chassis?.Model is UnitTransporter ? MovementClass.Air : MovementOf(chassis?.Movement),
+            Movement = chassis?.Model is UnitTransporter or BuildingTransporter ? MovementClass.Air : MovementOf(chassis?.Movement),
             Armor = Math.Clamp(chassis?.Armor ?? 0, 0, 90),
             Speed = building != null || works != WorksKind.None ? Fix.Zero : Speed(chassis?.Movement),
             // The delay experience shortens (SimWorld.Experience; Unit.Speed).
@@ -129,6 +129,7 @@ public static partial class RulesAdapter
             Regenerator = regenerator,
             Supply = chassis?.Model is SupplyTransporter transporter && !Legacy ? SupplyOf(transporter) : null,
             TransportCapacity = chassis?.Model is UnitTransporter carrier ? Math.Max(carrier.UnitsCount, 1) : 0,
+            VehicleSpeed = chassis?.Model is EarthTool.PAR.Models.Abstracts.VerticalTransporter vertical ? Math.Max(vertical.VehicleSpeed, 0) : 0,
             // The original's military unit limit counts units with a weapon in any slot and minelayers (SimWorld.UnitLimit).
             Military = building == null && (weapons.Count > 0 || chassis?.Kind == ParEntityKind.Sapper),
             AimPoints = Legacy ? [] : AimPointsOf(info),
@@ -326,6 +327,11 @@ public static partial class RulesAdapter
             ShipsResources = b.BuildingType.ToString() is "ResourceTransportBase" or "MinningRefinery" &&
                              b.ResourceInputOutput.ToString().Contains("OutputTransportSluice", StringComparison.Ordinal),
             Transporter = role == StructureRole.LandingZone && !string.IsNullOrWhiteSpace(b.TransporterId) ? b.TransporterId.Trim() : null,
+            // LC buildings come down from the sky under their building transporter (SimWorld.LcDelivery).
+            DeliveredBy = !Legacy && !string.IsNullOrWhiteSpace(b.BuildLCTransporterId) &&
+                          GameAssets.Rules.Find(b.BuildLCTransporterId.Trim())?.Model is BuildingTransporter
+                ? b.BuildLCTransporterId.Trim()
+                : null,
             // Add-ons (SimWorld.AddOns): what a master takes, and whether this is one; LC's battery (LCBBA) stores
             // FullEnergyPowerInDay for one day of the original clock.
             AddOn = AddOnOf(b),

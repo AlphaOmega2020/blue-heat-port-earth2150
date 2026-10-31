@@ -31,7 +31,9 @@ public sealed partial class SimWorld
     private static ushort BandMask(int band) =>
         (ushort)((band > 0 ? 1 << (band - 1) : 0) | 1 << band | (band < AirBandCount - 1 ? 1 << (band + 1) : 0));
 
-    private static bool FliesInBands(Unit unit) => unit.IsAlive && !unit.IsStructure && unit.Stats.Movement == MovementClass.Air && unit.Layer == SurfaceLayer;
+    // LC building transporters fly far above the bands (SimWorld.LcDelivery).
+    private static bool FliesInBands(Unit unit) =>
+        unit.IsAlive && !unit.IsStructure && unit.Stats.Movement == MovementClass.Air && unit.Layer == SurfaceLayer && unit.DeliveryRole == DeliveryRole.None;
 
     /// <summary>The bands taken above a cell (bit per band), or 0.</summary>
     public int AirBandsAt(int x, int y) =>

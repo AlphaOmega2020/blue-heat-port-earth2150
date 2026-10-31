@@ -40,7 +40,7 @@ public sealed partial class SimWorld
                 PlaceAddOn(add);
                 break;
 
-            case SelfDestructCommand self when Find(self.StructureId) is { IsAlive: true, IsStructure: true } building && building.Owner == self.Player &&
+            case SelfDestructCommand self when Find(self.StructureId) is { IsAlive: true, IsStructure: true, InDelivery: false } building && building.Owner == self.Player &&
                                                building.Stats.Works is WorksKind.None or WorksKind.LaserWall:
                 if (!self.On)
                     building.SelfDestructTicks = 0;

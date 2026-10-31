@@ -514,7 +514,7 @@ public sealed partial class SimWorld
     /// <summary>One unit's script for this tick: its order list, the events since the last tick and its state.</summary>
     private void UpdateBehaviour(Unit unit)
     {
-        if (!unit.IsAlive || unit.IsStructure)
+        if (!unit.IsAlive || unit.IsStructure || unit.DeliveryRole != DeliveryRole.None)
             return;
         var b = unit.Behaviour;
         if (b.Queue.Count > 0 && FreeForNextOrder(unit))
