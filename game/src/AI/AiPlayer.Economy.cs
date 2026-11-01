@@ -251,13 +251,20 @@ public sealed partial class AiPlayer
         foreach (var s in _structures)
         {
             var structure = s.Stats.Structure!;
-            if (!structure.IsAddOn || (s.AddOnOf != 0 && World.Find(s.AddOnOf) is { IsAlive: true }))
+            // An LC add-on on its way down joins its plant on touchdown (Simulation.SimWorld.LcDelivery).
+            var master = s.AddOnOf != 0 ? s.AddOnOf : World.DeliveryOf(s.Id)?.Parent ?? 0;
+            if (!structure.IsAddOn || (master != 0 && World.Find(master) is { IsAlive: true }))
                 produced += structure.PowerProduced;
             needed += structure.PowerNeeded;
         }
 
         foreach (var (_, power, _) in _pendingAddOns)
             produced += power;
+        foreach (var order in World.Player(Player).Deliveries)
+        {
+            if (order.Parent != 0) // LC add-ons waiting in the queue
+                produced += Catalog.Stats(order.Blueprint).Structure?.PowerProduced ?? 0;
+        }
 
         foreach (var p in _pending)
         {
@@ -328,8 +335,9 @@ public sealed partial class AiPlayer
             var type = plant.Stats.Structure!.AddOn!;
             var blueprint = Earth2150.World.RulesAdapter.BuildingBlueprint(type, []);
             var stats = Catalog.Stats(blueprint);
+            // One at a time per plant: none being built, ordered just now, or (LC) waiting in the queue or on its way down.
             if (stats.Structure is not { PowerProduced: > 0 } addOn || World.AddOnsOf(plant).Any(a => a.UnderConstruction) ||
-                _pendingAddOns.Any(p => p.Master == plant.Id))
+                _pendingAddOns.Any(p => p.Master == plant.Id) || World.PendingAddOns(plant.Id) > 0)
                 continue;
             if (_money < stats.Cost)
             {
@@ -343,6 +351,7 @@ public sealed partial class AiPlayer
             if (!Order(new AddOnCommand(Player, plant.Id, site.X, site.Y, Catalog.SimHeading(BuildingHeading))))
                 return null;
             _pendingAddOns.Add((plant.Id, addOn.PowerProduced, World.Tick));
+            WatchDelivery(blueprint, (site.X, site.Y), null, plant.Id); // AiPlayer.Placement.cs
             foreach (var c in site.Cells)
                 _reserved.Add(c);
             _money -= stats.Cost;

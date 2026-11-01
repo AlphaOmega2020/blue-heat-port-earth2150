@@ -197,7 +197,7 @@ public sealed partial class SimWorld
     /// A master's add-ons on order or on their way down, which take up its room until they touch down (the master's count
     /// at +312, 0x41DF00, 0x41EAE0). A cancelled add-on order frees its room as well [port: 0x472070 leaves the count].
     /// </summary>
-    private int PendingAddOns(int masterId)
+    public int PendingAddOns(int masterId)
     {
         var count = 0;
         foreach (var player in _players.Values)

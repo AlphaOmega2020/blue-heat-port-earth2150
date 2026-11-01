@@ -216,7 +216,7 @@ LC has no builder vehicles. Its buildings are ordered into a queue of the player
 **Cancelling.** The panel shows how many orders of each type are waiting in the queue. A cancel (command 0x126, 0x4EE690 → 0x48E1A0, handled by 0x472070) removes the newest waiting order of that type and refunds it if it was paid [V]; it does not take an add-on off its master's pending count [V], but whether the panel can cancel an add-on at all was not traced [H]. An order whose delivery has started has left the queue and cannot be cancelled [V]. Which mouse button cancels was not traced [H].
 
 **Launch** (`Order_FirePacket` 0x472340, `Fire_Execute` 0x555B30) [V]. The transporter and the building are created for the owner straight above the site; nothing flies in from a base or the map edge.
-- The site check (0x555A50) is the builders' one (0x428600 → 0x428630; laser fences 0x43FC90; add-ons 0x41E4C0, next to the master, one of its add-ons or one of its pending cells, 0x41E6E0). When it fails, nothing is placed and the queue refunds the price and drops the order; an add-on leaves its master's pending count (0x41EAE0). A computer player may then order again, except for a fence post (0x4CC8E0 → 0x585140, with its own random numbers) [H for the computer player].
+- The site check (0x555A50) is the builders' one (0x428600 → 0x428630; laser fences 0x43FC90; add-ons 0x41E4C0, next to the master, one of its add-ons or one of its pending cells, 0x41E6E0). When it fails, nothing is placed and the queue refunds the price and drops the order; an add-on leaves its master's pending count (0x41EAE0). A side the computer controls then orders the same building on the same cell with the same heading again with a chance of 13 in 17 (0x4CC8E0 → 0x585140: a random number below 17 from the LCG at 0x757134, re-ordered up to 12; an add-on again from its master), otherwise its computer player forgets the site (0x5856A0); a fence post is never ordered again [V].
 - The building becomes a temporary hull (0x41A5C0): kind 35 with 50 of 50 hit points (flag 0x10 cleared, probably its regeneration [H]). Its whole footprint is reserved at once with building occupancy (4) and bit 15 of the band word on every cell.
 - The leading transporter starts at min(H + 4096, 7936) above the anchor cell, the building 768 below it. The transporters hold the building by slot 45 of both meshes. Three transporters stand 384 from that point, a third of a turn apart, and each has a construction beam (`LCUBULINE`, 0x416E90) from its slot 45 to the building's.
 - The player's transporters in flight go up by 1 or 3, and the delivery is noted in a list of started orders.
@@ -228,7 +228,7 @@ LC has no builder vehicles. Its buildings are ordered into a queue of the player
 **Return** (state 3, 0x5543B0, 0x5543F0) [V]. The beams go, and the transporters climb 4096 (at most to 7936) at twice their speed, straight up because `LCUBU`'s `VerticalVehicleAnimationType` is 0 (with bit 1 they would climb diagonally). At the top they vanish; the transporters in flight go down by the number still alive (0x4CE310).
 
 **Losses** [V]. The transporter (600 hit points) and the hanging building count as airborne (virtual +180), so target searches skip them unless the weapon can hit aircraft (0x4127C0, 0x4136B0, 0x4142B0; that the flag means anti-air is [H]).
-- If the building, its master or one of the transporters is destroyed during the descent, the delivery is aborted: the building drops (0x41A7A0, state 34), an add-on leaves its master's pending count (0x41EAE0) and the remaining transporters climb away. When the leader is destroyed (0x554D60), the first remaining transporter leads the other away. A destroyed transporter is taken off the count at once (0x4709E0).
+- If the building, its master or one of the transporters is destroyed during the descent, the delivery is aborted: the building drops (0x41A7A0, state 34), an add-on leaves its master's pending count (0x41EAE0), a computer player answers as for a refused start (0x4CC8E0, not for a fence post) and the remaining transporters climb away. When the leader is destroyed (0x554D60), the first remaining transporter leads the other away. A destroyed transporter is taken off the count at once (0x4709E0).
 - A hull destroyed more than 30 above the ground falls instead of dying (0x422480). The fall (0x428430) gains 7 per tick, the first step 0; on the ground the building is destroyed and its cells are freed (0x420860).
 - Money is never refunded after the launch.
 
@@ -241,12 +241,12 @@ LC has no builder vehicles. Its buildings are ordered into a queue of the player
 - Open in the port: a falling building hit again credits its shooter with another kill (experience); a mission script handing a building over on its way down (`ScriptTransferUnit`) loses the delivery; the builders' walls still snap to 8 directions, while the original may lay them with the same line (0x43FA50 → 0x43FBE0) [H].
 - HUD (interface.md): the side's LC build panel without a base, orders without the money, the waiting orders and cancelling on the tiles, the delivery and the fall in the selection panel; the transporters cannot be selected.
 - On screen (`SimulationView.PresentDelivery`): the hanging building whole at its height, the transporters at theirs, three of them a third of a turn apart 1.5 cells around the point they hold, a construction beam from each down to the building while it is lowered, the fall from where it broke off. Stand-ins: the beams are plain glowing cylinders (the original's `LCUBULINE` from slot 45 to slot 45), meeting the building 2 cells above its base; the edge objects 30 above the ground are not shown.
-- Not yet: `Footprint_Kill` and bit 15 of the bands; the computer players (they still expect a site within 3 ticks). Saves and replays of LC games from before diverge (they are command logs).
+- Computer players (ai.md): LC orders tracked in the delivery queue, unpaid ones kept back from spending, solar cells on order counted, a delivery refused or broken off ordered again with a chance of 13 in 17 as in the original.
+- Not yet: `Footprint_Kill` and bit 15 of the bands. Saves and replays of LC games from before diverge (they are command logs).
 
 **Open** [H]:
 - which mouse button cancels;
 - whether anything else gates the LC panel (a building, the game mode);
 - the edge objects (building rules +304), and whether they do damage;
 - what `Ent_Place` hooks up for a delivered building;
-- how the step code treats a reserved site;
-- what 0x585140 does for computer players.
+- how the step code treats a reserved site.
