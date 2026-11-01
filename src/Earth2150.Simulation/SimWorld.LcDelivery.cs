@@ -131,6 +131,14 @@ public sealed partial class SimWorld
     private const int DeliverySafeDrop = 30;
     /// <summary>A falling building drops 7 more each tick (0x428430: 0, 7, 14, ...).</summary>
     private const int DeliveryFallAcceleration = 7;
+    /// <summary>
+    /// Bit 15 of a cell's band word (SimWorld.Air): an LC building in the air over it, from the start (0x41A5C0) until it is
+    /// down or destroyed (0x41AD80, 0x420860). The aircraft's band choice leaves it out; the original's free-cell and route
+    /// searches test the word whole (0x4A3020, 0x4A3AA0, 0x567990), which the port's aircraft do not have.
+    /// </summary>
+    public const ushort DeliveryBandBit = 0x8000;
+    /// <summary>A height band, in the terrain's 8.8 units (a quarter of a cell).</summary>
+    private const int DeliveryBandHeight = 64;
 
     private readonly List<DeliveryFlight> _deliveryFlights = [];
     private readonly List<PlayerState> _deliveryPlayers = [];
@@ -467,6 +475,8 @@ public sealed partial class SimWorld
                     flight.Phase = DeliveryPhase.Touchdown;
                 }
 
+                if (Find(flight.BuildingId) is { } hanging)
+                    SweepAircraft(flight, hanging, flight.Speed, lowered: true); // the building moved (0x41B270)
                 break;
             case DeliveryPhase.Touchdown:
                 if (Find(flight.BuildingId) is { IsAlive: true } down)
@@ -562,7 +572,10 @@ public sealed partial class SimWorld
     /// <summary>A step of the fall: 7 more each tick; on the ground the building is destroyed (0x428430).</summary>
     private void Fall(DeliveryFlight flight)
     {
-        flight.FallHeight -= DeliveryFallAcceleration * flight.FallStep++;
+        var drop = DeliveryFallAcceleration * flight.FallStep++;
+        flight.FallHeight -= drop;
+        if (Find(flight.BuildingId) is { } falling)
+            SweepAircraft(flight, falling, drop, lowered: false);
         if (flight.FallHeight > flight.Foundation)
             return;
         flight.FallHeight = flight.Foundation;
@@ -570,6 +583,87 @@ public sealed partial class SimWorld
         if (Find(flight.BuildingId) is { } building)
             building.Hp = 0; // destroyed on the ground (its shooter was credited when it was hit)
         flight.BuildingId = 0;
+    }
+
+    /// <summary>
+    /// Footprint_Kill (0x41AEF0), on each step of the descent and of the fall while the building's base is 1 to 16 bands above
+    /// the ground it comes down to (bands 64 high): over each of its cells the aircraft in the bands its body takes (from its
+    /// base up to <see cref="StructureStats.BodyHeight"/>, at most band 14) and in those it fell past this tick are destroyed
+    /// (32,767 damage, nobody credited); while it is lowered, the aircraft below it are sent to the cell 5 east of theirs if
+    /// they are idle or heading for one of its cells. 15 or 16 bands up, a lowered building only sends them away. The
+    /// original takes each cell's own height (the mesh's box tops); the port takes the tallest box for every cell.
+    /// </summary>
+    private void SweepAircraft(DeliveryFlight flight, Unit building, int drop, bool lowered)
+    {
+        var level = (flight.BuildingHeight - flight.Foundation) / DeliveryBandHeight;
+        if (level <= 0 || level > 16 || _aircraft.Count == 0)
+            return;
+        int reach;
+        if (level < AirBandCount)
+            reach = lowered ? 1 : System.Math.Min(System.Math.Max(drop / DeliveryBandHeight, 1), level + 1);
+        else if (lowered)
+            (level, reach) = (AirBandCount - 1, 0);
+        else
+            return;
+
+        var body = System.Math.Min((building.Stats.Structure?.BodyHeight ?? 0) / DeliveryBandHeight, AirBandCount - 1 - level);
+        int top = level + body, bottom = level - reach + 1;
+        var footprint = building.Footprint;
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            var cell = footprint[i];
+            foreach (var aircraft in _aircraft)
+            {
+                if (!aircraft.IsAlive || BandOver(aircraft, cell) is not { } band)
+                    continue;
+                if (band >= bottom && band <= top)
+                {
+                    aircraft.LastAttackerId = 0;
+                    aircraft.Hp = 0;
+                }
+                else if (lowered && band < bottom && (aircraft.Order == UnitOrder.Idle || HeadsInto(aircraft, footprint)))
+                {
+                    aircraft.AttackOrderTargetId = 0;
+                    aircraft.Order = UnitOrder.Move;
+                    PlanPath(aircraft, (System.Math.Min(cell.X + 5, Nav.Width - 1), cell.Y));
+                }
+            }
+        }
+    }
+
+    /// <summary>The band an aircraft flies in over a cell (stepping: the one it holds there), or null when it is not over it.</summary>
+    private static int? BandOver(Unit aircraft, (int X, int Y) cell)
+    {
+        if (aircraft.StepActive)
+            return aircraft.StepTo == cell ? aircraft.AirBand : aircraft.StepFrom == cell ? aircraft.AirBandFrom : null;
+        return aircraft.Position.Cell == cell ? aircraft.AirBand : null;
+    }
+
+    private static bool HeadsInto(Unit aircraft, IReadOnlyList<(int X, int Y)> footprint)
+    {
+        if (aircraft.Path.Count == 0)
+            return false;
+        var goal = aircraft.Path[^1];
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            if (footprint[i] == goal)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Bit 15 over the cells of the buildings coming down or falling (with the air bands, SimWorld.Air).</summary>
+    private void MarkDeliveryBands()
+    {
+        foreach (var flight in _deliveryFlights)
+        {
+            if (flight.BuildingId == 0 || (flight.Phase != DeliveryPhase.Descent && !flight.Falling) || Find(flight.BuildingId) is not { } building)
+                continue;
+            var footprint = building.Footprint;
+            for (var i = 0; i < footprint.Count; i++)
+                MarkBandBits(DeliveryBandBit, footprint[i].X, footprint[i].Y);
+        }
     }
 
     /// <summary>

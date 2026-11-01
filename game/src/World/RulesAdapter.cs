@@ -332,6 +332,7 @@ public static partial class RulesAdapter
                           GameAssets.Rules.Find(b.BuildLCTransporterId.Trim())?.Model is BuildingTransporter
                 ? b.BuildLCTransporterId.Trim()
                 : null,
+            BodyHeight = mesh?.Footprint is { } boxes ? boxes.Heights.Max() : 0,
             // Add-ons (SimWorld.AddOns): what a master takes, and whether this is one; LC's battery (LCBBA) stores
             // FullEnergyPowerInDay for one day of the original clock.
             AddOn = AddOnOf(b),

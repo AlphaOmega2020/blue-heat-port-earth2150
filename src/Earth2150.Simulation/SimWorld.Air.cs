@@ -35,7 +35,7 @@ public sealed partial class SimWorld
     private static bool FliesInBands(Unit unit) =>
         unit.IsAlive && !unit.IsStructure && unit.Stats.Movement == MovementClass.Air && unit.Layer == SurfaceLayer && unit.DeliveryRole == DeliveryRole.None;
 
-    /// <summary>The bands taken above a cell (bit per band), or 0.</summary>
+    /// <summary>The bands taken above a cell (bit per band; bit 15: an LC building in the air over it), or 0.</summary>
     public int AirBandsAt(int x, int y) =>
         _airBands != null && Nav.InBounds(x, y) && _airBands.Length == Nav.Width * Nav.Height ? _airBands[y * Nav.Width + x] : 0;
 
@@ -50,7 +50,9 @@ public sealed partial class SimWorld
         return _airBands;
     }
 
-    private void MarkBands(int band, int x, int y)
+    private void MarkBands(int band, int x, int y) => MarkBandBits(BandMask(band), x, y);
+
+    private void MarkBandBits(ushort bits, int x, int y)
     {
         if (!Nav.InBounds(x, y))
             return;
@@ -58,7 +60,7 @@ public sealed partial class SimWorld
         var index = y * Nav.Width + x;
         if (grid[index] == 0)
             _airBandsUsed.Add(index);
-        grid[index] |= BandMask(band);
+        grid[index] |= bits;
     }
 
     /// <summary>Fills the grid from the aircraft (in id order); one found in bands another holds takes the nearest free band.</summary>
@@ -90,6 +92,8 @@ public sealed partial class SimWorld
             MarkBands(unit.AirBandFrom, from.X, from.Y);
             MarkBands(unit.AirBand, to.X, to.Y);
         }
+
+        MarkDeliveryBands(); // bit 15 over LC buildings in the air (SimWorld.LcDelivery)
     }
 
     private bool BandsFree(int band, (int X, int Y) a, (int X, int Y) b) =>

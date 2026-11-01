@@ -61,6 +61,17 @@ public class LcDeliveryTests
 
     private static readonly UnitStats Tank = new() { MaxHp = 200, Cost = 500, BuildTicks = 20 };
 
+    /// <summary>A post 8 bands tall (512 in 8.8 units).</summary>
+    private static readonly UnitStats TallPost = new()
+    {
+        MaxHp = 600, Cost = 100, BuildTicks = 500, Speed = Fix.Zero,
+        Structure = new StructureStats { Footprint = FootprintShape.Single, DeliveredBy = "LCUBU", BodyHeight = 512 },
+    };
+
+    /// <summary>A helicopter (6 ticks a cell) and one that cannot move.</summary>
+    private static readonly UnitStats Heli = new() { MaxHp = 100, Speed = Fix.FromRatio(20, 6), MoveDelay = 6, Movement = MovementClass.Air, TurnRate = 65536 };
+    private static readonly UnitStats StuckHeli = new() { MaxHp = 100, Speed = Fix.Zero, Movement = MovementClass.Air };
+
     /// <summary>Ticks from the start to touchdown on flat ground: 4096 down to 768 above the ground at 5 a tick.</summary>
     private const int DescentTicks = 666;
 
@@ -77,6 +88,9 @@ public class LcDeliveryTests
                 "LCWALL" => FencePost,
                 "LCBPP" => SolarPlant,
                 "LCCELL" => SolarCell,
+                "LCTALL" => TallPost,
+                "HELI" => Heli,
+                "STUCK" => StuckHeli,
                 _ => Tank,
             },
         };
@@ -426,6 +440,56 @@ public class LcDeliveryTests
         Assert.Single(blocked.DeliveryFlights);
         Assert.Empty(blocked.Player(1).Deliveries);
         Assert.Equal(100, blocked.Player(1).Money);
+    }
+
+    // ---------------------------------------------------------------- aircraft
+
+    [Fact]
+    public void A_building_coming_down_sends_idle_aircraft_away_and_destroys_those_that_stay_in_its_bands()
+    {
+        var world = World();
+        var heli = world.SpawnUnit("HELI", 2, FixVec2.CellCenter(10, 10), stats: Heli);
+        var stuck = world.SpawnUnit("STUCK", 2, FixVec2.CellCenter(10, 10), stats: StuckHeli);
+        Order(world, "LCTALL", 10, 10);
+        Run(world, 2);
+        Assert.NotEqual(0, world.AirBandsAt(10, 10) & SimWorld.DeliveryBandBit); // an LC building in the air over the cell
+        Assert.NotEqual(heli.AirBand, stuck.AirBand);
+
+        // Far up nothing happens; 16 bands (1024) above the ground the building starts sweeping.
+        Run(world, 400);
+        Assert.Equal(UnitOrder.Idle, heli.Order);
+        var destroyed = new List<UnitDestroyed>();
+        for (var i = 0; i < 300 && stuck.IsAlive; i++)
+        {
+            world.Step();
+            destroyed.AddRange(world.Events.OfType<UnitDestroyed>());
+        }
+
+        // The idle helicopter was sent to the cell 5 east and got away; the one that could not move was destroyed.
+        Assert.True(heli.IsAlive);
+        Assert.Equal((15, 10), heli.Position.Cell);
+        Assert.False(stuck.IsAlive);
+        Assert.Equal(0, Assert.Single(destroyed, d => d.UnitId == stuck.Id).KillerId);
+
+        Run(world, 300);
+        Assert.Equal(0, world.AirBandsAt(10, 10) & SimWorld.DeliveryBandBit); // down
+    }
+
+    [Fact]
+    public void A_falling_building_destroys_the_aircraft_in_the_bands_it_falls_through()
+    {
+        var world = World();
+        var stuck = world.SpawnUnit("STUCK", 2, FixVec2.CellCenter(10, 10), stats: StuckHeli);
+        Order(world, "LCTALL", 10, 10);
+        Run(world, 1);
+        var flight = world.DeliveryFlights[0];
+        Run(world, 520); // its base 11 bands up: the bands of its body (11 to 14) are swept, band 4 below is not
+        Assert.True(stuck.IsAlive);
+        world.ScriptKillUnit(flight.LeaderId);
+        Run(world, 2);
+        Assert.True(flight.Falling);
+        Run(world, 60);
+        Assert.False(stuck.IsAlive);
     }
 
     // ---------------------------------------------------------------- add-ons

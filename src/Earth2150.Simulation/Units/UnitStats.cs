@@ -228,6 +228,11 @@ public sealed class StructureStats
     /// </summary>
     public string? DeliveredBy { get; init; }
     /// <summary>
+    /// How high the building stands above the ground, in the terrain's 8.8 units: its mesh's tallest box top (MSH header
+    /// 0x178). An LC building coming down sweeps the air bands up to there (SimWorld.LcDelivery). 0: unknown.
+    /// </summary>
+    public int BodyHeight { get; init; }
+    /// <summary>
     /// Add-on buildings this one takes (the rules' SlaveBuildingId with MaxSubBuildingCount): LC solar power plants
     /// solar cells (LCBSB, 10), UCS nuclear plants reactors (UCSBPR, 4), ED ballistic control silos (EDBSI), UCS plasma
     /// control cannons (UCSBPC). Null: none. See SimWorld.AddOns.
