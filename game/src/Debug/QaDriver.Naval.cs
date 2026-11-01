@@ -82,10 +82,9 @@ public partial class QaDriver
             $"({site.X},{site.Y}) heading {_hud.Ghost.MisHeading}, {_hud.Ghost.Footprint.Count(c => _world.Nav.IsWater(c.X, c.Y))} of {_hud.Ghost.Footprint.Count} cells over water");
         // The plan on the ground: the verdict on every cell, the dock's exit pad and the facing arrow; the coast's spots around it.
         var plan = _hud.Ghost.PlanMarks;
-        Check("shipyard plan on the ground", plan.Count == _hud.Ghost.Footprint.Count + 2 &&
-                                             plan.Count(m => m.Mark == PlacementMarks.Mark(PlacementMarks.PadFrame)) == 1 &&
-                                             _view.Marks?.MarkAt(plan[0].X, plan[0].Y) == plan[0].Mark,
-            $"{plan.Count} marks for {_hud.Ghost.Footprint.Count} cells, power {_hud.Ghost.Power}");
+        var planProblem = PlanProblem();
+        Check("shipyard plan on the ground", planProblem == null && plan.Count == _hud.Ghost.Footprint.Count + 2,
+            planProblem ?? $"{plan.Count} marks for {_hud.Ghost.Footprint.Count} cells, power {_hud.Ghost.Power}");
         var spotted = await Until(() => _hud.ShipyardSpots.Marked >= 3, 120);
         Check("shipyard spots on the coast", spotted, $"{_hud.ShipyardSpots.Marked} spots");
         await Shot("shipyard_ghost");

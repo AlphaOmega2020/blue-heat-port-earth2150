@@ -11,9 +11,9 @@ namespace Earth2150.UI;
 /// with the plan's verdict symbol (fine, no power network in reach, network short of power), as the original did
 /// (option „Werftplätze anzeigen“, its interface.DrawWaterBasePlaces, on by default). The original marked the spots for
 /// the heading the player had turned the shipyard to; the port turns a shipyard towards the water by itself
-/// (UI.PlacementGhost), so a spot is marked when the shipyard fits there at any heading. The cells in view are checked a
-/// few per frame with the simulation's own rule (SimWorld.SiteProblem) and checked again every two seconds and when the
-/// map changes. Presentation only.
+/// (UI.PlacementGhost), so a spot is marked when the shipyard fits there at any heading. Every cell in view near the
+/// shore is checked, a few per frame, with the simulation's own rule (SimWorld.SiteProblem), and checked again every two
+/// seconds, when the map changes and when the view moves; spots that leave the view are taken off. Presentation only.
 /// </summary>
 public sealed class ShipyardSpots
 {
@@ -21,13 +21,15 @@ public sealed class ShipyardSpots
     private const int ChecksPerFrame = 24, CellsPerFrame = 4096;
     /// <summary>Ticks after which a finished pass starts again (buildings, units and power change).</summary>
     private const int RecheckTicks = 40;
-    /// <summary>The most cells on a side of the area looked at (zoomed far out).</summary>
-    private const int MaxSide = 128;
+    /// <summary>How far from a cell a shipyard reaches at any heading (its 4 × 4 area): water and land within it make a shore.</summary>
+    private const int ShoreReach = 3;
 
     private readonly SimWorld _world;
     private readonly Func<PlacementMarks?> _marks;
     private readonly List<(int X, int Y)> _footprint = [];
     private int[] _checked = [];
+    // Water cells above and left of each corner ((width + 1) × (height + 1)), for the shore test in constant time.
+    private int[] _waterSums = [];
     private int _pass = 1, _gridVersion = -1, _passTick, _cursor;
     private Rect2I _area;
     private UnitStats? _stats;
@@ -44,7 +46,7 @@ public sealed class ShipyardSpots
 
     /// <summary>
     /// Goes on checking the spots of a shipyard with <paramref name="stats"/> placed by <paramref name="player"/> in the
-    /// cells of <paramref name="view"/> (clamped to the map and to <see cref="MaxSide"/>).
+    /// cells of <paramref name="view"/> (clamped to the map).
     /// </summary>
     public void Update(UnitStats stats, int player, Rect2I view)
     {
@@ -61,9 +63,21 @@ public sealed class ShipyardSpots
             NewPass();
         }
 
-        if (nav.Version != _gridVersion)
+        if (nav.Version != _gridVersion || _waterSums.Length != (nav.Width + 1) * (nav.Height + 1))
+        {
+            CountWater();
             NewPass();
-        _area = Clamp(view, nav.Width, nav.Height);
+        }
+
+        var area = Clamp(view, nav.Width, nav.Height);
+        if (area != _area)
+        {
+            // The view moved: spots out of it go, the cells in it are checked afresh.
+            _area = area;
+            marks.ClearSpotsOutside(area);
+            NewPass();
+        }
+
         var cells = _area.Size.X * _area.Size.Y;
         if (cells <= 0)
             return;
@@ -112,34 +126,38 @@ public sealed class ShipyardSpots
 
     private static Rect2I Clamp(Rect2I view, int width, int height)
     {
-        var centre = view.Position + view.Size / 2;
-        var size = new Vector2I(Math.Min(view.Size.X, MaxSide), Math.Min(view.Size.Y, MaxSide));
-        var from = (centre - size / 2).Clamp(Vector2I.Zero, new Vector2I(width, height));
-        var to = (centre - size / 2 + size).Clamp(Vector2I.Zero, new Vector2I(width, height));
+        var from = view.Position.Clamp(Vector2I.Zero, new Vector2I(width, height));
+        var to = view.End.Clamp(Vector2I.Zero, new Vector2I(width, height));
         return new Rect2I(from, to - from);
+    }
+
+    /// <summary>Counts the map's water cells into <see cref="_waterSums"/> (again when the map changes).</summary>
+    private void CountWater()
+    {
+        var nav = _world.Nav;
+        int width = nav.Width, height = nav.Height, stride = width + 1;
+        if (_waterSums.Length != stride * (height + 1))
+            _waterSums = new int[stride * (height + 1)]; // row 0 and column 0 stay 0
+        for (var y = 0; y < height; y++)
+        {
+            var row = 0;
+            for (var x = 0; x < width; x++)
+            {
+                row += nav.IsWater(x, y) ? 1 : 0;
+                _waterSums[(y + 1) * stride + x + 1] = _waterSums[y * stride + x + 1] + row;
+            }
+        }
     }
 
     /// <summary>Whether water and land both lie within a shipyard's reach of the cell (its 4 × 4 area at any heading), a quick test before the rule.</summary>
     private bool NearShore(int x, int y)
     {
         var nav = _world.Nav;
-        bool water = false, land = false;
-        for (var dy = -3; dy <= 3; dy++)
-        {
-            for (var dx = -3; dx <= 3; dx++)
-            {
-                if (!nav.InBounds(x + dx, y + dy))
-                    continue;
-                if (nav.IsWater(x + dx, y + dy))
-                    water = true;
-                else
-                    land = true;
-                if (water && land)
-                    return true;
-            }
-        }
-
-        return false;
+        var stride = nav.Width + 1;
+        int x0 = Math.Max(x - ShoreReach, 0), y0 = Math.Max(y - ShoreReach, 0);
+        int x1 = Math.Min(x + ShoreReach + 1, nav.Width), y1 = Math.Min(y + ShoreReach + 1, nav.Height);
+        var water = _waterSums[y1 * stride + x1] - _waterSums[y0 * stride + x1] - _waterSums[y1 * stride + x0] + _waterSums[y0 * stride + x0];
+        return water > 0 && water < (x1 - x0) * (y1 - y0);
     }
 
     /// <summary>Whether the shipyard stands at (<paramref name="x"/>, <paramref name="y"/>) at one of the four headings (the rule with the anchor, as the ghost asks it).</summary>

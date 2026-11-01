@@ -78,6 +78,26 @@ public partial class PlacementMarks : Node
     /// <summary>Removes every shipyard spot.</summary>
     public void ClearSpots() => Clear(_spots, _spotCells);
 
+    /// <summary>Removes the shipyard spots outside <paramref name="area"/> (cells of the map).</summary>
+    public void ClearSpotsOutside(Rect2I area)
+    {
+        var kept = 0;
+        for (var k = 0; k < _spotCells.Count; k++)
+        {
+            var i = _spotCells[k];
+            if (area.HasPoint(new Vector2I(i % _width, i / _width)))
+            {
+                _spotCells[kept++] = i;
+                continue;
+            }
+
+            _spots[i] = 0;
+            _changed.Add(i);
+        }
+
+        _spotCells.RemoveRange(kept, _spotCells.Count - kept);
+    }
+
     /// <summary>Marks a shipyard spot (0: none).</summary>
     public void SetSpot(int x, int y, byte mark)
     {

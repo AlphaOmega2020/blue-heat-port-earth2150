@@ -401,7 +401,8 @@ What the player sees while placing a building in the original, and how the port 
     addition open onto open ground, not into a pocket (the port's rule, see [simulation](simulation.md)). Without a
     site's anchor (the HUD's `FindFreeSite` scan) the cells are not checked;
   - the shipyard's spots (`UI/ShipyardSpots.cs`, option „Werftplätze anzeigen“ in Steuerung & Oberfläche, on): a spot
-    is marked where a shipyard fits at any heading, since the port turns it towards the water by itself. The cells in
-    view, at most 128 × 128 around its centre, are checked a few per frame and again every two seconds;
+    is marked where a shipyard fits at any heading, since the port turns it towards the water by itself. Every cell in
+    view near the shore is checked, a few per frame, and again every two seconds and when the view moves; spots that
+    leave the view are taken off;
   - not shown yet: a tunnel entrance's plan underground (the port places no buildings while the tunnels are shown);
     still open in [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44).

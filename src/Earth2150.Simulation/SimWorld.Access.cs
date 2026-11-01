@@ -346,8 +346,10 @@ public sealed partial class SimWorld
     // Exit lanes (door cell and the one beyond) of the surface production buildings, rebuilt by every check (the HUD
     // checks between ticks, so nothing may be cached that the next commands would see).
     private readonly List<(int X, int Y)> _exitLanes = [];
-    // The cells around the site being checked (a placement check runs often while the HUD shows a plan).
+    // The cells around the site being checked and a pocket found next to it (a placement check runs often while the HUD
+    // shows a plan, and many times a frame while it marks a shipyard's spots).
     private readonly List<(int X, int Y)> _ringCells = [];
+    private readonly List<int> _pocketCells = [];
 
     /// <summary>Prepares the flood arrays for one placement check (stamps never wrap during a check).</summary>
     private void BeginFloods()
@@ -462,10 +464,11 @@ public sealed partial class SimWorld
                 _floodDone[i] = done;
             if (size >= OpenAreaCells)
                 continue;
-            var pocket = _floodCells.ToList();
+            _pocketCells.Clear();
+            _pocketCells.AddRange(_floodCells);
             if (Flood(cell, 0, OpenAreaCells) < OpenAreaCells)
                 continue; // a pocket already: the building does not make it one
-            if (PocketProblem(pocket, lanes) is { } problem)
+            if (PocketProblem(_pocketCells, lanes) is { } problem)
                 return problem;
         }
 

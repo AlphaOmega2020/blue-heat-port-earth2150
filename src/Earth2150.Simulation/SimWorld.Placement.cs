@@ -58,8 +58,8 @@ public sealed partial class SimWorld
         else if (s.Role is StructureRole.Teleporter or StructureRole.TunnelEntrance && s.Exit is { } door)
             Add(door, ServiceKind.Exit, cells);
 
-        if (s.Landing is { } landing)
-            Add(landing, ServiceKind.Landing, cells);
+        if (s.Role == StructureRole.LandingZone)
+            Add(PadOffset(s), ServiceKind.Landing, cells); // the cell its transporter uses, also without an LN slot
         if (s.Loading1 is { } first)
             Add(first, ServiceKind.Loading, cells);
         if (s.Loading2 is { } second)

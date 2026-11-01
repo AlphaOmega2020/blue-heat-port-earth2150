@@ -269,6 +269,47 @@ public class PlacementTests
         Assert.False(tunnel.ServiceCellBlocked(21, 20)); // on the surface it is free
     }
 
+    [Fact]
+    public void A_landing_zone_without_an_LN_slot_keeps_its_transporters_cell_free()
+    {
+        // No pad in the rules: the transporter hovers one cell ahead (PadCellOf), so the plan marks and checks that cell.
+        var bare = Building(new StructureStats { Role = StructureRole.LandingZone });
+        var grid = new NavGrid(48, 48);
+        var world = World(grid);
+        var zone = world.SpawnStructure("ZONE", 1, (10, 10), East, bare, [(10, 10)]);
+        Span<ServiceCell> cells = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        Assert.Equal(1, SimWorld.ServiceCells(bare, (10, 10), East, [(10, 10)], cells));
+        Assert.Equal(world.PadCellOf(zone), (cells[0].X, cells[0].Y));
+
+        Assert.Null(world.SiteProblem(bare, [(20, 20)], East, (20, 20)));
+        grid.SetTerrainCost(21, 20, NavGrid.Blocked);
+        Assert.Equal("landing pad blocked", world.SiteProblem(bare, [(20, 20)], East, (20, 20)));
+    }
+
+    [Fact]
+    public void Site_checks_allocate_nothing_also_next_to_a_pocket()
+    {
+        // A corridor (30..33, 30) walled in on three sides; a wall at its mouth (33, 30) closes it into a pocket of three
+        // empty cells, which the check floods and keeps (an empty pocket is allowed).
+        var grid = new NavGrid(48, 48);
+        for (var y = 29; y <= 31; y++)
+        {
+            for (var x = 29; x <= 33; x++)
+            {
+                if (y != 30 || x == 29)
+                    grid.SetTerrainCost(x, y, NavGrid.Blocked);
+            }
+        }
+
+        var world = World(grid);
+        List<(int X, int Y)> mouth = [(33, 30)];
+        Assert.Null(world.SiteProblem(Wall, mouth, East, (33, 30)));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+            world.SiteProblem(Wall, mouth, East, (33, 30));
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
     // ---------------------------------------------------------------- power
 
     private static readonly UnitStats Plant = Building(new StructureStats { Role = StructureRole.PowerPlant, PowerProduced = 200, PowerRange = 10, ConnectRange = 10 });
