@@ -492,14 +492,17 @@ public partial class Beam : MeshInstance3D
     }
 
     /// <summary>Runs the beam from <paramref name="from"/> to <paramref name="to"/> (world space; both ends may move).</summary>
-    public void SetEnds(Vector3 from, Vector3 to)
+    public void SetEnds(Vector3 from, Vector3 to) => Stretch(this, from, to);
+
+    /// <summary>Places a unit cylinder along +Y (<paramref name="node"/>) from <paramref name="from"/> to <paramref name="to"/> (world space).</summary>
+    public static void Stretch(Node3D node, Vector3 from, Vector3 to)
     {
         var length = Mathf.Max(from.DistanceTo(to), 1e-3f);
-        GlobalPosition = (from + to) / 2;
+        node.GlobalPosition = (from + to) / 2;
         // Cylinder axis is +Y: orient it along the beam and stretch it to the length.
         var axis = (to - from) / length;
         var side = axis.Cross(Vector3.Up).LengthSquared() < 1e-4f ? Vector3.Right : axis.Cross(Vector3.Up).Normalized();
-        GlobalBasis = new Basis(side, axis * length, side.Cross(axis));
+        node.GlobalBasis = new Basis(side, axis * length, side.Cross(axis));
     }
 
     public override void _Process(double delta)

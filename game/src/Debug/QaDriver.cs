@@ -37,6 +37,7 @@ public partial class QaDriver : Node
     // Current game scene (set by WaitForGame).
     private SimulationView _view = null!;
     private bool _loadingShot;
+    private bool _deliveryShot;
     private SimWorld _world = null!;
     private SelectionController _selection = null!;
     private GameHud _hud = null!;
@@ -610,6 +611,19 @@ public partial class QaDriver : Node
             }
 
             placed.Add((design, siteUnit));
+            // LC: the first building of several cells on its way down, under its three transporters and their beams.
+            if (!_deliveryShot && siteUnit.Footprint.Count > 1 && _world.DeliveryOf(siteUnit.Id) is { } flight)
+            {
+                _deliveryShot = true;
+                await FastForward(() => flight.Height < flight.Foundation + 1300 || !siteUnit.InDelivery, 60);
+                Look(siteUnit, 24);
+                await Frames(10);
+                Check("delivered building hangs under its transporters", siteUnit.InDelivery && _view.ViewOf(siteUnit.Id) is { } hanging &&
+                                                                         hanging.Position.Y > _view.HeightSampler(hanging.Position.X, hanging.Position.Z) + 1f,
+                    $"height {flight.Height}, foundation {flight.Foundation}");
+                await Shot("delivery");
+            }
+
             // ED/UCS builders put up one site at a time: finish it before the next.
             var done = await FastForward(() => !siteUnit.UnderConstruction || !siteUnit.IsAlive, 240);
             Check($"construct {design.Type}", done && siteUnit.IsAlive, $"progress {siteUnit.BuildProgress}, builder order {Constructor()?.Order}");
