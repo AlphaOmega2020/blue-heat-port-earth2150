@@ -3703,6 +3703,14 @@ msgstr "Aucune recherche – choisir un sujet dans le menu de recherche"
 
 
 #: game/src/UI/HudSelectionPanel.cs
+msgid "Wird geliefert – {0:0} %"
+msgstr "En livraison – {0:0} %"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Stürzt ab"
+msgstr "En chute"
+
+#: game/src/UI/HudSelectionPanel.cs
 msgid "Im Bau – {0:0} %"
 msgstr "En construction – {0:0} %"
 
@@ -3947,8 +3955,16 @@ msgid "Benötigt Forschung: {0}"
 msgstr "Recherche requise : {0}"
 
 #: game/src/UI/HudTray.cs
-msgid "Lieferung durch die Basis"
-msgstr "Livraison par la base"
+msgid "Lieferung per Transporter"
+msgstr "Livraison par transporteur"
+
+#: game/src/UI/HudTray.cs
+msgid "Bestellt"
+msgstr "Commandés"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: platzieren · Rechtsklick: Bestellung zurücknehmen"
+msgstr "Clic gauche : placer · clic droit : retirer une commande"
 
 #: game/src/UI/HudTray.cs
 msgid "{0} Baufahrzeug"
@@ -6550,6 +6566,10 @@ msgstr "Toutes vos unités par type et par tâche. Un clic gauche sélectionne l
 #: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
 msgid "Die ausgewählten Einheiten und Gebäude."
 msgstr "Les unités et bâtiments sélectionnés."
+
+#: game/src/UI/HudRoster.cs
+msgid "Wird geliefert"
+msgstr "En livraison"
 
 #: game/src/UI/HudRoster.cs
 msgid "Im Bau"

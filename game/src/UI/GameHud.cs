@@ -128,6 +128,11 @@ public partial class GameHud : Control
     public ParFaction Faction { get; private set; } = ParFaction.ED;
     /// <summary>Build menu opened with B for a mixed selection (builder-only selections show it automatically).</summary>
     public bool BuildMenuRequested { get; set; }
+    /// <summary>
+    /// LC builds from a panel of the side's own, whatever is selected (Earth2150.exe 0x4EE0F0, built when the side is bound to
+    /// its world, 0x47D650): its buildings are ordered into the delivery queue (Simulation.SimWorld.LcDelivery).
+    /// </summary>
+    public bool LcBuildPanel => Faction == ParFaction.LC;
     public PlacementGhost Ghost => _ghost;
     /// <summary>The spots in view where the shipyard being placed fits (QA).</summary>
     public ShipyardSpots ShipyardSpots => _shipyardSpots;
@@ -440,7 +445,7 @@ public partial class GameHud : Control
 
     public void ToggleBuildMenu()
     {
-        if (Current.Constructors.Count == 0)
+        if (Current.Constructors.Count == 0 && !LcBuildPanel)
             return;
         BuildMenuRequested = !BuildMenuRequested;
         PlayClick();
@@ -535,7 +540,7 @@ public partial class GameHud : Control
             return;
         }
 
-        if (Current.Constructors.Count == 0)
+        if (Current.Constructors.Count == 0 && !LcBuildPanel)
             return;
         EnterMode(HudMode.Place);
         _ghost.Begin(design, Player);
@@ -544,7 +549,7 @@ public partial class GameHud : Control
         PlayClick();
     }
 
-    private bool ConstructorsAvailable() => Current.Constructors.Count > 0 || AddOnMasterSelected(); // add-ons: GameHud.Economy.cs
+    private bool ConstructorsAvailable() => Current.Constructors.Count > 0 || LcBuildPanel || AddOnMasterSelected(); // add-ons: GameHud.Economy.cs
 
     // ------------------------------------------------------------------ unit designer
 
@@ -809,7 +814,8 @@ public partial class GameHud : Control
             return false;
         }
 
-        if (World.Player(Player).Money < design.Stats.Cost)
+        // An LC building is ordered unpaid: the queue pays it once the money is there (SimWorld.LcDelivery).
+        if (design.Stats.Structure?.DeliveredBy == null && World.Player(Player).Money < design.Stats.Cost)
         {
             Toast(UiText.L("Nicht genug Credits"), HudStyle.Bad);
             return false;
@@ -868,7 +874,7 @@ public partial class GameHud : Control
             BeginAttack();
         else if (Current.Harvesters.Count > 0 && InputBindings.Is(KeyActions.Harvest, key))
             Harvest();
-        else if (Current.Constructors.Count > 0 && InputBindings.Is(KeyActions.Build, key))
+        else if ((Current.Constructors.Count > 0 || LcBuildPanel) && InputBindings.Is(KeyActions.Build, key))
             ToggleBuildMenu();
         else if (Current.Factories.Count > 0 && InputBindings.Is(KeyActions.Rally, key))
             BeginRally();
@@ -1060,11 +1066,16 @@ public partial class GameHud : Control
                     World.Issue(new ResearchCommand(Player, t.Id));
                 break;
             case "build" or "place" or "place-blocked":
-                if ((Pick(u => u.Stats.CanBuild) ?? Pick(HudCatalog.IsLcConstructionBase)) is { } constructor)
+                if (Pick(u => u.Stats.CanBuild) is { } constructor)
                 {
                     Selection.Select([constructor.Id]);
                     BuildMenuRequested = true;
                     Focus(constructor, 24);
+                }
+                else if (LcBuildPanel && Pick(u => u.IsStructure) is { } lcBuilding)
+                {
+                    BuildMenuRequested = true; // the side's panel, nothing to select
+                    Focus(lcBuilding, 24);
                 }
 
                 break;
@@ -1122,7 +1133,7 @@ public partial class GameHud : Control
             {
                 var design = HudCatalog.Buildings(Faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.PowerPlant) ?? HudCatalog.Buildings(Faction)[0];
                 BeginPlacement(design);
-                if (Current.Constructors.FirstOrDefault() is { } c)
+                if ((Current.Constructors.FirstOrDefault() ?? (LcBuildPanel ? own.FirstOrDefault(u => u.IsStructure) : null)) is { } c)
                 {
                     var (cx, cy) = c.Position.Cell;
                     if (_demo == "place-blocked" && own.FirstOrDefault(u => u.IsStructure && u.Footprint.Count > 0) is { } blocker)

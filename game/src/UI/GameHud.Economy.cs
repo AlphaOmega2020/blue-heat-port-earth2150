@@ -80,7 +80,8 @@ public partial class GameHud
             return false;
         }
 
-        if (World.Player(Player).Money < design.Stats.Cost)
+        // LC's solar cells are ordered unpaid like its other buildings (Simulation.SimWorld.LcDelivery).
+        if (design.Stats.Structure?.DeliveredBy == null && World.Player(Player).Money < design.Stats.Cost)
         {
             Toast(UiText.L("Nicht genug Credits"), HudStyle.Bad);
             return false;
@@ -90,5 +91,32 @@ public partial class GameHud
         MoveMarker.Spawn(View, new Vector3(_ghost.Anchor.X + 0.5f, View.HeightSampler(_ghost.Anchor.X + 0.5f, _ghost.Anchor.Y + 0.5f), _ghost.Anchor.Y + 0.5f), HudStyle.Accent);
         PlayClick();
         return true;
+    }
+
+    // ------------------------------------------------------------------ LC deliveries
+
+    /// <summary>The side's orders of a building type still waiting in the delivery queue (paid or not; per frame, no allocation).</summary>
+    public int WaitingDeliveries(string type)
+    {
+        var orders = World.Player(Player).Deliveries;
+        var count = 0;
+        for (var i = 0; i < orders.Count; i++)
+        {
+            var blueprint = orders[i].Blueprint;
+            var hash = blueprint.IndexOf('#');
+            var chassis = (hash < 0 ? blueprint.AsSpan() : blueprint.AsSpan(0, hash)).Trim();
+            count += chassis.Equals(type.AsSpan().Trim(), StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        }
+
+        return count;
+    }
+
+    /// <summary>Takes the newest waiting order of the building's type back, refunded if it was paid (the tile's right-click).</summary>
+    public void CancelDelivery(BuildingDesign building)
+    {
+        if (WaitingDeliveries(building.Type) == 0)
+            return;
+        World.Issue(new CancelDeliveryCommand(Player, building.Blueprint));
+        PlayClick();
     }
 }

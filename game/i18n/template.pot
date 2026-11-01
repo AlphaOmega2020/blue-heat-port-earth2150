@@ -5538,6 +5538,10 @@ msgid "Shadower"
 msgstr ""
 
 #: game/src/UI/HudRoster.cs
+msgid "Wird geliefert"
+msgstr ""
+
+#: game/src/UI/HudRoster.cs
 msgid "Im Bau"
 msgstr ""
 
@@ -5996,6 +6000,14 @@ msgid "Klick: im Forschungsbaum zeigen · Rechtsklick: abbrechen"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
+msgid "Stürzt ab"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Wird geliefert – {0:0} %"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
 msgid "Im Bau – {0:0} %"
 msgstr ""
 
@@ -6308,7 +6320,7 @@ msgid "Linksklick: produzieren · Shift: 5× · Rechtsklick: abbrechen"
 msgstr ""
 
 #: game/src/UI/HudTray.cs
-msgid "Lieferung durch die Basis"
+msgid "Lieferung per Transporter"
 msgstr ""
 
 #: game/src/UI/HudTray.cs
@@ -6317,6 +6329,10 @@ msgstr ""
 
 #: game/src/UI/HudTray.cs
 msgid "{0} Schaden · RW {1:0}"
+msgstr ""
+
+#: game/src/UI/HudTray.cs
+msgid "Bestellt"
 msgstr ""
 
 #: game/src/UI/HudTray.cs
@@ -6345,6 +6361,10 @@ msgstr ""
 
 #: game/src/UI/HudTray.cs
 msgid "Verteidigungsanlage"
+msgstr ""
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: platzieren · Rechtsklick: Bestellung zurücknehmen"
 msgstr ""
 
 #: game/src/UI/HudTray.cs

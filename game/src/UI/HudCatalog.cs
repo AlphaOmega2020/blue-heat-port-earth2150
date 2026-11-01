@@ -124,17 +124,9 @@ public static class HudCatalog
 
     // ------------------------------------------------------------------ who can do what
 
-    /// <summary>
-    /// LC main base / headquarters: deliver self-assembling buildings (LC has no builder vehicles). The landing zone
-    /// ("TransportCenter") also orders buildings, a stand-in for what the home base flew in: several LC missions start
-    /// with nothing but a landing zone (see docs/formats/ECO.md, "Mission playability").
-    /// </summary>
-    public static bool IsLcConstructionBase(Unit unit) =>
-        unit.IsStructure && FactionOf(unit.TypeId) == ParFaction.LC &&
-        BuildingType(unit.TypeId) is "MinningResourceTransportBase" or "Headquater" or "TransportCenter";
-
+    /// <summary>Builder vehicles (ED/UCS). LC has none: it builds from the side's panel (GameHud.LcBuildPanel).</summary>
     public static bool CanConstruct(Unit unit) =>
-        unit is { IsAlive: true, UnderConstruction: false } && (unit.Stats.CanBuild || IsLcConstructionBase(unit));
+        unit is { IsAlive: true, UnderConstruction: false } && unit.Stats.CanBuild;
 
     public static bool IsFactory(Unit unit) =>
         unit is { IsAlive: true, UnderConstruction: false } && unit.Stats.Structure?.Role == StructureRole.Factory;

@@ -3737,6 +3737,14 @@ msgstr "Brak badań – wybierz temat w menu badań"
 
 
 #: game/src/UI/HudSelectionPanel.cs
+msgid "Wird geliefert – {0:0} %"
+msgstr "W dostawie – {0:0}%"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Stürzt ab"
+msgstr "Spada"
+
+#: game/src/UI/HudSelectionPanel.cs
 msgid "Im Bau – {0:0} %"
 msgstr "W budowie – {0:0}%"
 
@@ -3983,8 +3991,16 @@ msgid "Benötigt Forschung: {0}"
 msgstr "Wymaga badania: {0}"
 
 #: game/src/UI/HudTray.cs
-msgid "Lieferung durch die Basis"
-msgstr "Dostawa z bazy"
+msgid "Lieferung per Transporter"
+msgstr "Dostawa transporterem"
+
+#: game/src/UI/HudTray.cs
+msgid "Bestellt"
+msgstr "Zamówione"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: platzieren · Rechtsklick: Bestellung zurücknehmen"
+msgstr "LPM: umieść · PPM: wycofaj zamówienie"
 
 #: game/src/UI/HudTray.cs
 msgid "{0} Baufahrzeug"
@@ -6596,6 +6612,10 @@ msgstr "Wszystkie własne jednostki według typu i zadania. LPM wybiera grupę, 
 #: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
 msgid "Die ausgewählten Einheiten und Gebäude."
 msgstr "Wybrane jednostki i budynki."
+
+#: game/src/UI/HudRoster.cs
+msgid "Wird geliefert"
+msgstr "W dostawie"
 
 #: game/src/UI/HudRoster.cs
 msgid "Im Bau"

@@ -302,14 +302,14 @@ public partial class HudRoster : PanelContainer
             {
                 var builders = own.Where(HudCatalog.CanConstruct).OrderBy(u => u.IsStructure).ThenBy(u => u.Order != UnitOrder.Idle).ThenBy(u => u.Id)
                     .Select(u => new Entry($"c{u.Id}", HudCatalog.DisplayName(u.TypeId), u.TypeId, [u])).ToList();
-                // Construction sites in progress after the builders.
+                // Construction sites in progress after the builders (LC buildings on their way down: being delivered).
                 var sites = own.Where(u => u.IsStructure && u.UnderConstruction && u.Stats.Works == WorksKind.None).OrderBy(u => u.Id)
-                    .Select(u => new Entry($"s{u.Id}", HudCatalog.DisplayName(u.TypeId), u.TypeId, [u], UiText.L("Im Bau")));
+                    .Select(u => new Entry($"s{u.Id}", HudCatalog.DisplayName(u.TypeId), u.TypeId, [u], u.InDelivery ? UiText.L("Wird geliefert") : UiText.L("Im Bau")));
                 return builders.Concat(sites).ToList();
             }
             default:
             {
-                var mobile = own.Where(u => !u.IsStructure).ToList();
+                var mobile = own.Where(u => !u.IsStructure && u.DeliveryRole == Simulation.DeliveryRole.None).ToList(); // not LC's building transporters
                 var combat = mobile.Where(u => CategoryOf(u) == null).GroupBy(u => u.TypeId).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
                     .Select(g => new Entry($"t{g.Key}", HudCatalog.DisplayName(g.Key), g.Key, g.OrderBy(u => u.Id).ToList()));
                 var civil = mobile.Select(u => (Unit: u, Category: CategoryOf(u))).Where(x => x.Category != null).GroupBy(x => x.Category!.Value)
@@ -572,7 +572,7 @@ public partial class HudRoster : PanelContainer
         else
             Hud.SelectFromRoster(ids, additive: shift);
         if (panel == HudPanel.Build)
-            Hud.BuildMenuRequested = Hud.Current.Constructors.Count > 0 || entry.Units.Any(HudCatalog.CanConstruct);
+            Hud.BuildMenuRequested = Hud.Current.Constructors.Count > 0 || entry.Units.Any(HudCatalog.CanConstruct) || Hud.LcBuildPanel;
         if (doubleClick)
             Hud.ShowPanel(HudPanel.Selected);
         Hud.PlayClick();

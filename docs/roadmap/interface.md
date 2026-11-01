@@ -10,6 +10,13 @@ Part of the [roadmap](../ROADMAP.md).
   - selection panel with model portraits, German names, status and queue progress;
   - 3×3 command card with hotkeys (Stop, Angreifen = attack-move, Ernten, Bauen, Zielort);
   - production, construction and research trays with original names, costs, research locks and tooltips;
+  - LC's build panel is the side's own, as in the original (0x4EE0F0, issue #14): B, the command card's "Bauen" and the
+    "Bau-Register" open it whatever is selected, and it shows while nothing is; the laser fence's line comes from it too.
+    A building is ordered without the money (the queue pays it); its tile counts the orders of its type still waiting
+    (also in the tooltip, "Bestellt"), and a right-click takes the newest back (which button the original uses was not
+    traced). The selection panel shows a building on its way down as „Wird geliefert – N %“ or „Stürzt ab“, the
+    "Bau-Register" as „Wird geliefert“; the building transporters cannot be selected and are not in the unit lists.
+    The landing zone and bases no longer stand in as LC's "builders";
   - placement ghost with rotation and the original's plan on the ground: the verdict on the building's cells, the exit,
     landing and loading pads, the facing arrow and the shipyard's spots on the coast; a tunnel entrance's plan
     underground is still missing ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44), see
@@ -310,7 +317,7 @@ manual's tips).
   keys work), a right click takes the camera there. "Einheiten": combat units by type, then the original's civil
   categories (builders, harvesters, container transporters, repair units, supply transporters, minelayers, radars,
   screamers, shadowers; the regenerators and "Raketenwerfer" stay with their types); a click selects the whole group, a
-  right click goes to its next unit, round and round. "Bauen": the builders (and LC bases) and the sites under
+  right click goes to its next unit, round and round. "Bauen": the builders and the sites under
   construction; a click selects a builder and opens its build menu. Shift+click adds or takes away, a double click
   switches to "Selektiert" (the original's default), and a selection made in the world (a click, a box, a group key)
   shows "Selektiert" again. The fifth tab, "Züge" (`translateTabPlatoons*`, Alt+C), lists the platoons (see "Platoons in the interface" above).

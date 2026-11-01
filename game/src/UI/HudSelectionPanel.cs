@@ -339,6 +339,16 @@ public partial class HudSelectionPanel : PanelContainer
         // Self-destruction countdown (HudSelectionPanel.Economy.cs), also on construction sites being cancelled.
         if (u.IsStructure && u.SelfDestructTicks > 0)
             return (SelfDestructText(u), HudStyle.Bad);
+        // An LC building on its way down: how far it has come (SimWorld.LcDelivery), or its fall.
+        if (u.InDelivery && Hud.World.DeliveryOf(u.Id) is { } flight)
+        {
+            if (flight.Falling)
+                return (UiText.L("Stürzt ab"), HudStyle.Bad);
+            var top = Math.Min(flight.Foundation + SimWorld.DeliveryStartHeight, SimWorld.DeliveryCeiling);
+            var bottom = flight.Foundation + SimWorld.DeliveryHangDepth;
+            return (UiText.F("Wird geliefert – {0:0} %", Math.Clamp((top - flight.Height) * 100f / Math.Max(top - bottom, 1), 0f, 100f)), HudStyle.Warn);
+        }
+
         if (u.UnderConstruction)
         {
             var total = Math.Max(u.Stats.BuildTicks, 1);

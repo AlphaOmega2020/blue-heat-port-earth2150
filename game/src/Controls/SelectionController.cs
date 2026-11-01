@@ -535,8 +535,12 @@ public partial class SelectionController : Control
     private static bool LeadsPlatoon(SimWorld world, Unit unit) =>
         unit.PlatoonId != 0 && world.FindPlatoon(unit.PlatoonId) is { } platoon && platoon.LeaderId == unit.Id;
 
-    /// <summary>Own units on the layer in view (units on the other layer are hidden and cannot be picked).</summary>
-    private IEnumerable<UnitView> OwnViews() => View.Views.Where(v => v.Unit.Owner == Player && LayerView.Shows(v.Unit.Layer));
+    /// <summary>
+    /// Own units on the layer in view (units on the other layer are hidden and cannot be picked), but not LC's building
+    /// transporters, which take no orders (Simulation.SimWorld.LcDelivery).
+    /// </summary>
+    private IEnumerable<UnitView> OwnViews() =>
+        View.Views.Where(v => v.Unit.Owner == Player && LayerView.Shows(v.Unit.Layer) && v.Unit.DeliveryRole == DeliveryRole.None);
 
     private bool OnScreen(UnitView view, Rect2 rect)
     {
@@ -570,7 +574,7 @@ public partial class SelectionController : Control
         foreach (var view in View.Views)
         {
             var isOwn = view.Unit.Owner == Player;
-            if (!(isOwn ? own : enemies) || !view.Visible || view.Ghost)
+            if (!(isOwn ? own : enemies) || !view.Visible || view.Ghost || (isOwn && view.Unit.DeliveryRole != DeliveryRole.None))
                 continue;
             var center = view.PickPoint;
             if (camera.IsPositionBehind(center))

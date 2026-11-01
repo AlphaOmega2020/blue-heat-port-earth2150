@@ -43,10 +43,10 @@ public partial class GameHud
     /// <summary>Kind of works being placed in line mode (None otherwise).</summary>
     public WorksKind LineKind => Mode == HudMode.Line && _line != null ? _line.Kind : WorksKind.None;
 
-    /// <summary>Wall type the selection can build: the builders' own (Builder.WallId), or the laser fence for LC bases.</summary>
-    public static string? WallBlueprintFor(HudSelection selection) =>
+    /// <summary>Wall type the selection can build: the builders' own (Builder.WallId), or LC's laser fence from the side's panel.</summary>
+    public string? WallBlueprintFor(HudSelection selection) =>
         selection.Constructors.Select(u => u.Stats.Builder?.Wall).FirstOrDefault(w => w != null)
-        ?? (selection.Constructors.Any(HudCatalog.IsLcConstructionBase) && GameAssets.Rules.Find(LaserFence) != null ? LaserFence : null);
+        ?? (LcBuildPanel && GameAssets.Rules.Find(LaserFence) != null ? LaserFence : null);
 
     public static BridgePieces? BridgeFor(HudSelection selection) =>
         selection.Constructors.Select(u => u.Stats.Builder?.Bridge).FirstOrDefault(b => b != null);
@@ -94,7 +94,7 @@ public partial class GameHud
         return false;
     }
 
-    /// <summary>Starts placing a wall line (ED/UCS segments built by the selected builders; LC: self-assembling fence).</summary>
+    /// <summary>Starts placing a wall line (ED/UCS segments built by the selected builders; LC: the laser fence, delivered post by post).</summary>
     public void BeginWall()
     {
         if (WallBlueprintFor(Current) is not { } blueprint)
@@ -301,7 +301,9 @@ public partial class GameHud
             return false;
         }
 
-        if (World.Player(Player).Money < plan.Cost)
+        // LC's fence is ordered unpaid, post by post (SimWorld.LcDelivery).
+        var delivered = _line.Blueprint != null && RulesAdapter.ForBlueprint(_line.Blueprint).Structure?.DeliveredBy != null;
+        if (!delivered && World.Player(Player).Money < plan.Cost)
         {
             Toast(RejectionText("not enough credits"), HudStyle.Bad);
             return false;
@@ -339,11 +341,12 @@ public partial class GameHud
     private void RunWorksDemo(string demo)
     {
         var fence = demo == "works-fence";
+        // A fence comes from LC's panel; one of the side's buildings only gives the demo a place to start from.
         var constructor = World.Units.Where(u => u.Owner == Player && u.IsAlive)
-            .FirstOrDefault(u => fence ? HudCatalog.IsLcConstructionBase(u) : u.Stats.Builder != null);
+            .FirstOrDefault(u => fence ? LcBuildPanel && u.IsStructure : u.Stats.Builder != null);
         if (constructor == null)
         {
-            GD.PushWarning($"{demo}: player {Player} has no {(fence ? "LC base" : "builder")}");
+            GD.PushWarning($"{demo}: player {Player} has no {(fence ? "LC building" : "builder")}");
             return;
         }
 

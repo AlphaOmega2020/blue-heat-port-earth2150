@@ -135,15 +135,17 @@ public partial class HudTray : PanelContainer
 
     private (TrayKind, string) Decide(HudSelection s)
     {
-        // B (build menu) wins, so the LC base (factory and constructor) can switch between both.
-        var build = (TrayKind.Build, "B:" + (s.Constructors.Count > 0 ? HudCatalog.FactionOf(s.Constructors[0].TypeId).ToString() : ""));
-        if (s.Constructors.Count > 0 && (Hud.BuildMenuRequested || Hud.Mode == HudMode.Place))
+        // B (build menu) wins, so a selection that also produces or researches can switch between them. LC's build panel is
+        // the side's own (GameHud.LcBuildPanel): B opens it whatever is selected, and it shows while nothing is.
+        var lc = Hud.LcBuildPanel && s.Constructors.Count == 0;
+        var build = (TrayKind.Build, "B:" + (s.Constructors.Count > 0 ? HudCatalog.FactionOf(s.Constructors[0].TypeId).ToString() : lc ? "LC" : ""));
+        if ((s.Constructors.Count > 0 || lc) && (Hud.BuildMenuRequested || Hud.Mode == HudMode.Place))
             return build;
         if (s.Factories.Count > 0)
             return (TrayKind.Production, "P:" + string.Join(",", s.Factories.Select(f => f.TypeId).Distinct().Order()) + ":" + DesignStore.Version);
         if (s.ResearchCenters.Count > 0)
             return (TrayKind.Research, "R");
-        if (s.Constructors.Count > 0 && s.Constructors.Count == s.Units.Count)
+        if ((s.Constructors.Count > 0 && s.Constructors.Count == s.Units.Count) || (lc && s.Units.Count == 0))
             return build;
         return (TrayKind.None, "");
     }
@@ -367,20 +369,22 @@ public partial class HudTray : PanelContainer
 
     private void BuildConstruction(HudSelection selection)
     {
-        var faction = HudCatalog.FactionOf(selection.Constructors[0].TypeId);
+        var faction = selection.Constructors.Count > 0 ? HudCatalog.FactionOf(selection.Constructors[0].TypeId) : Hud.Faction;
         var buildings = HudCatalog.Buildings(faction).Where(b => HudCatalog.Reachable(Hud.World, b.Stats.RequiredResearch)).ToList();
         var groups = buildings.Select(b => b.Group).Distinct().ToList();
         SetTabs(groups.Select(HudCatalog.GroupTitle));
         _title.Text = Menu.MenuText.T("translateTabBuildLong", "Bauen");
-        _info.Text = faction == ParFaction.LC ? UiText.L("Lieferung durch die Basis")
-            : UiText.P("{0} Baufahrzeug", "{0} Baufahrzeuge", Math.Max(selection.Constructors.Count, 1));
+        _info.Text = selection.Constructors.Count == 0 ? UiText.L("Lieferung per Transporter")
+            : UiText.P("{0} Baufahrzeug", "{0} Baufahrzeuge", selection.Constructors.Count);
 
         var group = groups.Count > 0 ? groups[Mathf.Min(_tab, groups.Count - 1)] : BuildingGroup.Production;
         foreach (var building in buildings.Where(b => b.Group == group))
         {
+            // A delivered building waits in the side's queue: the tile counts its orders, a right-click takes the newest back.
+            var delivered = building.Stats.Structure?.DeliveredBy != null;
             AddTile(Hud.Portraits.Get(building.Blueprint, Hud.Player), building.Name, building.Stats.Cost,
                 _ => Hud.BeginPlacement(building),
-                null,
+                delivered ? () => Hud.CancelDelivery(building) : null,
                 () => BuildingTooltip(building),
                 tile =>
                 {
@@ -388,6 +392,11 @@ public partial class HudTray : PanelContainer
                     tile.Locked = locked;
                     tile.Expensive = !locked && Hud.World.Player(Hud.Player).Money < building.Stats.Cost;
                     tile.Highlight = Hud.Mode == HudMode.Place && Hud.Ghost.Design?.Type == building.Type;
+                    if (delivered)
+                    {
+                        var waiting = Hud.WaitingDeliveries(building.Type);
+                        tile.Badge = waiting > 0 ? waiting.ToString() : "";
+                    }
                 });
         }
     }
@@ -411,6 +420,9 @@ public partial class HudTray : PanelContainer
 
         foreach (var w in s.Weapons.GroupBy(w => w.Id))
             lines.Add((HudCatalog.Name(w.Key), UiText.F("{0} Schaden · RW {1:0}", WeaponRating.Damage(Hud.World, Hud.Player, w.First()), w.First().Range.ToFloat()), null));
+        var delivered = s.Structure?.DeliveredBy != null;
+        if (delivered)
+            lines.Add((UiText.L("Bestellt"), Hud.WaitingDeliveries(building.Type).ToString(), null));
         var missing = HudCatalog.MissingResearch(Hud.World, Hud.Player, s.RequiredResearch).ToList();
         var role = s.Structure?.Role switch
         {
@@ -422,7 +434,8 @@ public partial class HudTray : PanelContainer
             StructureRole.ResearchCenter => UiText.L("Erforscht neue Technologien"),
             _ => s.Weapons.Count > 0 ? UiText.L("Verteidigungsanlage") : null,
         };
-        return HudTooltip.Build(building.Name, role, lines, UiText.L("Linksklick: platzieren"), missing.Count > 0 ? UiText.F("Benötigt Forschung: {0}", string.Join(", ", missing)) : null);
+        return HudTooltip.Build(building.Name, role, lines, delivered ? UiText.L("Linksklick: platzieren · Rechtsklick: Bestellung zurücknehmen") : UiText.L("Linksklick: platzieren"),
+            missing.Count > 0 ? UiText.F("Benötigt Forschung: {0}", string.Join(", ", missing)) : null);
     }
 
     // ------------------------------------------------------------------ research

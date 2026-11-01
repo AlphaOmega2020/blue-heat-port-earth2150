@@ -3703,6 +3703,14 @@ msgstr "No research – choose a topic in the research menu"
 
 
 #: game/src/UI/HudSelectionPanel.cs
+msgid "Wird geliefert – {0:0} %"
+msgstr "Being delivered – {0:0}%"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Stürzt ab"
+msgstr "Falling"
+
+#: game/src/UI/HudSelectionPanel.cs
 msgid "Im Bau – {0:0} %"
 msgstr "Under construction – {0:0}%"
 
@@ -3947,8 +3955,16 @@ msgid "Benötigt Forschung: {0}"
 msgstr "Requires research: {0}"
 
 #: game/src/UI/HudTray.cs
-msgid "Lieferung durch die Basis"
-msgstr "Delivered by the base"
+msgid "Lieferung per Transporter"
+msgstr "Delivered by transporter"
+
+#: game/src/UI/HudTray.cs
+msgid "Bestellt"
+msgstr "Ordered"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: platzieren · Rechtsklick: Bestellung zurücknehmen"
+msgstr "Left-click: place · right-click: take an order back"
 
 #: game/src/UI/HudTray.cs
 msgid "{0} Baufahrzeug"
@@ -6550,6 +6566,10 @@ msgstr "All your units by type and task. Left-click selects the group, right-cli
 #: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
 msgid "Die ausgewählten Einheiten und Gebäude."
 msgstr "The selected units and buildings."
+
+#: game/src/UI/HudRoster.cs
+msgid "Wird geliefert"
+msgstr "Being delivered"
 
 #: game/src/UI/HudRoster.cs
 msgid "Im Bau"

@@ -505,12 +505,12 @@ public partial class QaDriver : Node
             return;
         _world.SetMoney(_player, 500000);
         var faction = _hud.Faction;
-        var builder = Constructor();
+        var builder = BuildAnchor();
         Check("constructor available", builder != null);
         if (builder == null)
             return;
         var moneyStart = _world.Player(_player).Money;
-        _selection.Select([builder.Id]);
+        SelectBuilder(builder);
         Look(builder, 24);
         await Frames(5);
         Key(GameHud.BuildKey);
@@ -527,6 +527,7 @@ public partial class QaDriver : Node
         var (bx, by) = blocker.Footprint[0];
         LookCell(bx, by, 24);
         await Frames(3);
+        _hud.Ghost.MoveTo(bx, by); // the ghost follows the mouse in a real game (a click alone missed the ground at 1 FPS)
         _orders.Clear();
         await Click(CellScreen(bx, by));
         await Frames(3);
@@ -548,9 +549,9 @@ public partial class QaDriver : Node
         {
             foreach (var r in design.Stats.RequiredResearch)
                 _world.GrantResearch(_player, r);
-            if (Constructor() is not { } b)
+            if (BuildAnchor() is not { } b)
                 break;
-            _selection.Select([b.Id]);
+            SelectBuilder(b);
             await Frames(2);
             _hud.BeginPlacement(design);
             await Frames(1);
@@ -598,7 +599,8 @@ public partial class QaDriver : Node
             await Click(CellScreen(site.X, site.Y));
             await Frames(3);
             var order = _orders.OfType<BuildCommand>().FirstOrDefault();
-            var started = await Until(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 30);
+            // LC: on the delivery queue's next look (21 ticks), or once the transporters of the buildings before are gone (at most 6 fly).
+            var started = await FastForward(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 60);
             var siteUnit = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
             Check($"place {design.Type}", order != null && started && siteUnit != null, order == null ? $"no order, mode {_hud.Mode}, ghost valid {_hud.Ghost.Valid}" : $"site {siteUnit?.Id}");
             if (siteUnit == null)
@@ -670,7 +672,15 @@ public partial class QaDriver : Node
 
         // Research.
         var lab = _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive && !u.UnderConstruction && u.Stats.Structure?.Role == StructureRole.ResearchCenter);
-        Check("research centre available", lab != null);
+        // The one built may have been shot by an enemy standing near its site (LC's deliveries take minutes): the research
+        // step is then left out (the panels scenario covers research).
+        var lost = _events.OfType<UnitDestroyed>().FirstOrDefault(d => d.Owner == _player &&
+                                                                      placed.Any(p => p.Site.Id == d.UnitId && p.Design.Stats.Structure?.Role == StructureRole.ResearchCenter));
+        if (lab == null && lost != null)
+            GD.Print($"QA NOTE build: the research centre built ({lost.TypeId}) was destroyed at tick {lost.Tick} by #{lost.KillerId} " +
+                     $"{_world.Find(lost.KillerId)?.TypeId}; no research step");
+        else
+            Check("research centre available", lab != null);
         if (lab != null)
         {
             _selection.Select([lab.Id]);
@@ -702,16 +712,16 @@ public partial class QaDriver : Node
         if (!await RequireGame())
             return;
         _world.SetMoney(_player, 500000);
-        var builder = Constructor();
+        var builder = BuildAnchor();
         Check("constructor available", builder != null);
         if (builder == null)
             return;
-        _selection.Select([builder.Id]);
+        SelectBuilder(builder);
         await Frames(5);
         var origin = builder.Position.Cell;
 
         // Wall / laser fence: two clicks.
-        var wall = GameHud.WallBlueprintFor(_hud.Current);
+        var wall = _hud.WallBlueprintFor(_hud.Current);
         Check("wall type", wall != null, wall ?? "none");
         if (wall != null)
         {
@@ -720,11 +730,13 @@ public partial class QaDriver : Node
             Key(GameHud.WallKey);
             await Frames(2);
             Check(", starts the wall line", _hud.Mode == HudMode.Line && _hud.LineKind is WorksKind.Wall or WorksKind.LaserWall, $"{_hud.Mode} {_hud.LineKind}");
-            var line = FindLine(origin, 6, (a, b) => _world.PlanWall(_player, a, b, wall).CanBuild);
+            // At least three pieces: LC's fence passes over cells that can't take a post instead of refusing the line.
+            var line = FindLine(origin, 6, (a, b) => _world.PlanWall(_player, a, b, wall) is { CanBuild: true } plan && plan.Pieces.Count(p => p.Valid) >= 3);
             if (line is { } l)
             {
+                // The camera must stand still: a click whose press and release land on different cells is a drag, a line of its own.
                 LookCell((l.A.X + l.B.X) / 2, (l.A.Y + l.B.Y) / 2, 22);
-                await Frames(3);
+                await Frames(30);
                 _orders.Clear();
                 await Click(CellScreen(l.A.X, l.A.Y));
                 await Click(CellScreen(l.B.X, l.B.Y));
@@ -734,7 +746,10 @@ public partial class QaDriver : Node
                 var job = _world.Units.Count(u => u.Owner == _player && u.Stats.Works is WorksKind.Wall or WorksKind.LaserWall);
                 await FastForward(() => _world.Units.Count(u => u.Owner == _player && u.Stats.Works is WorksKind.Wall or WorksKind.LaserWall && !u.UnderConstruction) >= 3, 240);
                 var finished = _world.Units.Count(u => u.Owner == _player && u.Stats.Works is WorksKind.Wall or WorksKind.LaserWall && !u.UnderConstruction);
-                Check("wall segments built", finished >= 2, $"{job} pieces, {finished} finished");
+                Check("wall segments built", finished >= 2,
+                    $"{job} pieces, {finished} finished; line {l.A}->{l.B}, order {order?.From}->{order?.To}, " +
+                    $"plan {(order != null ? _world.PlanWall(_player, order.From, order.To, wall).Pieces.Count(p => p.Valid) : 0)}, " +
+                    $"waiting {_world.Player(_player).Deliveries.Count}, flights {_world.DeliveryFlights.Count}");
                 await Shot("wall");
                 LookCell((l.A.X + l.B.X) / 2, (l.A.Y + l.B.Y) / 2, 9);
                 await Frames(20);
@@ -788,7 +803,7 @@ public partial class QaDriver : Node
             Check("; starts levelling", _hud.LineKind == WorksKind.Flatten, _hud.LineKind.ToString());
             var (fx, fy) = FreeCellNear(origin, 7);
             LookCell(fx, fy, 22);
-            await Frames(3);
+            await Frames(30); // the camera standing still, as for the wall line
             _orders.Clear();
             await Drag(CellScreen(fx, fy), CellScreen(fx + 3, fy + 3));
             await Frames(3);
@@ -806,7 +821,7 @@ public partial class QaDriver : Node
             if (trench is { } t)
             {
                 LookCell(t.A.X, t.A.Y, 22);
-                await Frames(3);
+                await Frames(30);
                 await Click(CellScreen(t.A.X, t.A.Y), shift: true);
                 await Click(CellScreen(t.B.X, t.B.Y), shift: true);
                 await Frames(3);
@@ -829,14 +844,14 @@ public partial class QaDriver : Node
         Check("level has an underground layer", layers != null);
         if (layers == null)
             return;
-        var builder = Constructor();
+        var builder = BuildAnchor();
         if (builder == null)
         {
             Check("constructor available", false);
             return;
         }
 
-        _selection.Select([builder.Id]);
+        SelectBuilder(builder);
         Look(builder, 24);
         await Frames(3);
         Key(InputBindings.PrimaryKey(KeyActions.ToggleLayer));
@@ -1393,8 +1408,15 @@ public partial class QaDriver : Node
     }
 
     private Unit? Constructor() =>
-        _world.Units.Where(u => u.Owner == _player && u.IsAlive && !u.UnderConstruction && u.Layer == SimWorld.SurfaceLayer && (u.Stats.CanBuild || HudCatalog.IsLcConstructionBase(u)))
+        _world.Units.Where(u => u.Owner == _player && u.IsAlive && !u.UnderConstruction && u.Layer == SimWorld.SurfaceLayer && u.Stats.CanBuild)
             .OrderBy(u => u.IsStructure).FirstOrDefault();
+
+    /// <summary>Where building starts from: a builder, or for LC (which builds from the side's panel) one of its buildings.</summary>
+    private Unit? BuildAnchor() =>
+        Constructor() ?? (_hud.LcBuildPanel ? _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive && u.IsStructure && !u.UnderConstruction) : null);
+
+    /// <summary>Selects the builder, or nothing for LC's panel.</summary>
+    private void SelectBuilder(Unit anchor) => _selection.Select(anchor.Stats.CanBuild ? [anchor.Id] : []);
 
     private FixVec2 Home() => _world.Units.Where(u => u.Owner == _player && u.IsStructure).Select(u => u.Position).FirstOrDefault();
 
