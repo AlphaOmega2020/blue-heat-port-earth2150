@@ -26,36 +26,43 @@ public sealed partial class SimWorld
     /// exit, and with the <paramref name="anchor"/> a production building's door must open onto open ground, and the
     /// cells its units use (the exit of production buildings, shipyards, teleporters and tunnel entrances, a landing pad,
     /// loading points) must be free of buildings and, on land, drivable (<see cref="ServiceCells"/>; the original's
-    /// 0x428630, for shipyards 0x4292D0).
+    /// 0x428630, for shipyards 0x4292D0). No footprint cell may hold a building, also not one the grid lets units onto (a
+    /// finished tunnel entrance, a teleporter's pad: 0x428630 refuses a building's cell).
     /// </summary>
     public string? SiteProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading = null, (int X, int Y)? anchor = null)
     {
         if (stats.Structure == null || footprint.Count == 0)
             return "not a building";
+        var open = OpenBuildingCells(SurfaceLayer, _openCells);
         if (stats.Structure.Shipyard)
-            return ShipyardSiteProblem(footprint, heading) ?? ServiceProblem(stats, footprint, heading, anchor) ?? AccessProblem(stats, footprint, heading, anchor);
+            return ShipyardSiteProblem(footprint, heading, open) ?? ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor);
         for (var i = 0; i < footprint.Count; i++)
         {
             var c = footprint[i];
-            if (!Nav.IsPassable(c.X, c.Y) || _worksCells.ContainsKey(c) || UnitAt(SurfaceLayer, c.X, c.Y) != 0)
+            if (!Nav.IsPassable(c.X, c.Y) || _worksCells.ContainsKey(c) || UnitAt(SurfaceLayer, c.X, c.Y) != 0 || Covers(open, c))
                 return "site blocked"; // a unit on a cell stops the site: the original's builders give up, 0x428630
         }
 
-        return ServiceProblem(stats, footprint, heading, anchor) ?? AccessProblem(stats, footprint, heading, anchor);
+        return ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor);
     }
 
-    /// <summary>Whether a footprint cell can carry a shipyard: free dry ground or water (shore or open, no bridge).</summary>
-    public bool ShipyardCellFree(int x, int y) =>
-        !_worksCells.ContainsKey((x, y)) && !Nav.IsOccupied(x, y) && UnitAt(SurfaceLayer, x, y) == 0 &&
+    /// <summary>
+    /// Whether a footprint cell can carry a shipyard: free dry ground or water (shore or open, no bridge), no building on
+    /// it (also not a finished tunnel entrance or a teleporter's pad).
+    /// </summary>
+    public bool ShipyardCellFree(int x, int y) => ShipyardCellFree(x, y, OpenBuildingCells(SurfaceLayer, _openCells));
+
+    private bool ShipyardCellFree(int x, int y, List<(int X, int Y)> open) =>
+        !_worksCells.ContainsKey((x, y)) && !Nav.IsOccupied(x, y) && UnitAt(SurfaceLayer, x, y) == 0 && !Covers(open, (x, y)) &&
         (Nav.IsPassable(x, y) || (Nav.IsWater(x, y) && !Nav.IsDeck(x, y)));
 
-    private string? ShipyardSiteProblem(IReadOnlyList<(int X, int Y)> footprint, int? heading)
+    private string? ShipyardSiteProblem(IReadOnlyList<(int X, int Y)> footprint, int? heading, List<(int X, int Y)> open)
     {
         int water = 0, land = 0;
         for (var i = 0; i < footprint.Count; i++)
         {
             var (x, y) = footprint[i];
-            if (!ShipyardCellFree(x, y))
+            if (!ShipyardCellFree(x, y, open))
                 return "site blocked";
             if (Nav.IsWater(x, y))
                 water++;

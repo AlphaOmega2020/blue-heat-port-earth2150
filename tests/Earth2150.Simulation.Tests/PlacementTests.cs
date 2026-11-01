@@ -202,10 +202,9 @@ public class PlacementTests
         Role = StructureRole.Factory, Shipyard = true, Footprint = FootprintShape.FromNative(Notched), Exit = (3, 1),
     });
 
-    [Fact]
-    public void A_shipyards_exit_on_the_water_must_be_free_of_buildings()
+    /// <summary>Land on x &lt; 20, a sea on x ≥ 20 whose first column is shallow shore.</summary>
+    private static SimWorld Coast()
     {
-        // Land on x < 20, a sea on x ≥ 20 whose first column is shallow shore.
         var grid = new NavGrid(48, 48);
         for (var y = 0; y < 48; y++)
         {
@@ -217,7 +216,13 @@ public class PlacementTests
             }
         }
 
-        var world = World(grid);
+        return World(grid);
+    }
+
+    [Fact]
+    public void A_shipyards_exit_on_the_water_must_be_free_of_buildings()
+    {
+        var world = Coast();
         var footprint = SimWorld.FootprintOf(Shipyard, (18, 10), East); // the notch's cell (20, 11) over the shore
         Assert.Null(world.SiteProblem(Shipyard, footprint, East, (18, 10)));
 
@@ -267,6 +272,34 @@ public class PlacementTests
         tunnel.SpawnStructure("ENTRANCE", 1, (21, 20), East, Entrance, [], SimWorld.UndergroundLayer);
         Assert.Equal("exit blocked", tunnel.SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
         Assert.False(tunnel.ServiceCellBlocked(21, 20)); // on the surface it is free
+    }
+
+    [Fact]
+    public void No_building_may_stand_on_a_finished_tunnel_entrance_or_a_teleporters_pad()
+    {
+        // The grid lets units onto both, so only the buildings themselves tell (Earth2150.exe 0x428630 refuses a building's cell).
+        var world = World(new NavGrid(48, 48));
+        Assert.Null(world.SiteProblem(Wall, [(22, 19)]));
+        world.SpawnStructure("ENTRANCE", 1, (22, 19), East, Entrance, []);
+        Assert.Equal("site blocked", world.SiteProblem(Wall, [(22, 19)]));
+        Assert.True(world.SiteCellBlocked(Wall, 22, 19));
+        Assert.Null(world.SiteProblem(Wall, [(23, 19)]));
+
+        var other = World(new NavGrid(48, 48));
+        var teleporter = other.SpawnStructure("TELEPORTER", 1, (24, 18), East, Teleporter, SimWorld.FootprintOf(Teleporter, (24, 18), East));
+        for (var i = 0; i < 5; i++)
+            other.Step();
+        var pad = other.TeleporterPad(teleporter);
+        Assert.True(other.Nav.IsPassable(pad.X, pad.Y));
+        Assert.Equal("site blocked", other.SiteProblem(Wall, [pad]));
+
+        // A shipyard's land cells too: the entrance at (19, 11) under the notched footprint's back row.
+        var coast = Coast();
+        var footprint = SimWorld.FootprintOf(Shipyard, (18, 10), East);
+        Assert.Null(coast.SiteProblem(Shipyard, footprint, East, (18, 10)));
+        coast.SpawnStructure("ENTRANCE", 1, (19, 11), East, Entrance, []);
+        Assert.Equal("site blocked", coast.SiteProblem(Shipyard, footprint, East, (18, 10)));
+        Assert.True(coast.SiteCellBlocked(Shipyard, 19, 11));
     }
 
     [Fact]

@@ -73,12 +73,19 @@ public sealed partial class SimWorld
         }
     }
 
+    // Cells of buildings the navigation grid lets units onto, on the surface and below, collected once per check like the
+    // exit lanes (SimWorld.Access): a site's cells then cost one pass over the units, not one each.
+    private readonly List<(int X, int Y)> _openCells = [], _openCellsBelow = [];
+
     /// <summary>
     /// Whether a service cell is unusable: ground vehicles cannot drive on it, works are planned there, or a building
     /// stands there (also one the navigation grid lets units onto: a finished tunnel entrance, a teleporter's pad). A unit
     /// on it does not count.
     /// </summary>
-    public bool ServiceCellBlocked(int x, int y) => !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || OpenBuildingAt(SurfaceLayer, x, y);
+    public bool ServiceCellBlocked(int x, int y) => ServiceCellBlocked(x, y, OpenBuildingCells(SurfaceLayer, _openCells));
+
+    private bool ServiceCellBlocked(int x, int y, List<(int X, int Y)> open) =>
+        !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || Covers(open, (x, y));
 
     /// <summary>
     /// Whether a service <paramref name="cell"/> of a building with <paramref name="stats"/> is unusable, as Earth2150.exe
@@ -89,51 +96,52 @@ public sealed partial class SimWorld
     /// building may stand there below; without one, it may not lie over hard rock (0x428630, building type 25: tile flag
     /// 0x80000, tunnel plane 0x41).
     /// </summary>
-    public bool ServiceCellBlocked(UnitStats stats, ServiceCell cell)
+    public bool ServiceCellBlocked(UnitStats stats, ServiceCell cell) => ServiceCellBlocked(stats, cell, OpenBuildingCells(SurfaceLayer, _openCells));
+
+    private bool ServiceCellBlocked(UnitStats stats, ServiceCell cell, List<(int X, int Y)> open)
     {
         var (x, y) = (cell.X, cell.Y);
         if (cell.Kind == ServiceKind.Exit && stats.Structure is { Shipyard: true })
-            return !Nav.InBounds(x, y) || Nav.IsOccupied(x, y) || Nav.IsDeck(x, y) || _worksCells.ContainsKey((x, y)) || OpenBuildingAt(SurfaceLayer, x, y);
-        if (ServiceCellBlocked(x, y))
+            return !Nav.InBounds(x, y) || Nav.IsOccupied(x, y) || Nav.IsDeck(x, y) || _worksCells.ContainsKey((x, y)) || Covers(open, (x, y));
+        if (ServiceCellBlocked(x, y, open))
             return true;
         if (cell.Kind != ServiceKind.Exit || stats.Structure is not { Role: StructureRole.TunnelEntrance } || !HasUnderground)
             return false;
         return IsTunnelCell(x, y)
-            ? Underground.IsOccupied(x, y) || OpenBuildingAt(UndergroundLayer, x, y)
+            ? Underground.IsOccupied(x, y) || Covers(OpenBuildingCells(UndergroundLayer, _openCellsBelow), (x, y))
             : TunnelValueAt(x, y) == HardRock;
     }
 
     /// <summary>
-    /// A building on <paramref name="layer"/> on a cell the navigation grid keeps open: a finished tunnel entrance's cells
-    /// (on either layer), a teleporter's pad.
+    /// The cells of the buildings on <paramref name="layer"/> that the navigation grid keeps open, written to
+    /// <paramref name="cells"/> (cleared first): a finished tunnel entrance's cells (on either layer), a teleporter's pad.
     /// </summary>
-    private bool OpenBuildingAt(int layer, int x, int y)
+    private List<(int X, int Y)> OpenBuildingCells(int layer, List<(int X, int Y)> cells)
     {
+        cells.Clear();
         foreach (var unit in _units)
         {
             if (!unit.IsAlive || unit.Layer != layer || unit.Stats.Structure is not { } s)
                 continue;
-            if (s.Role == StructureRole.Teleporter && TeleporterPad(unit) == (x, y))
-                return true;
+            if (s.Role == StructureRole.Teleporter)
+                cells.Add(TeleporterPad(unit));
             if (s.Role != StructureRole.TunnelEntrance || unit.Footprint.Count > 0)
                 continue;
             var offsets = (s.Footprint ?? FootprintShape.Single).Offsets(FootprintShape.Bucket(unit.Heading));
             var (ax, ay) = unit.Position.Cell;
             for (var i = 0; i < offsets.Count; i++)
-            {
-                if (ax + offsets[i].X == x && ay + offsets[i].Y == y)
-                    return true;
-            }
+                cells.Add((ax + offsets[i].X, ay + offsets[i].Y));
         }
 
-        return false;
+        return cells;
     }
 
     /// <summary>
     /// The first of a site's service cells that is unusable (<see cref="ServiceCellBlocked(UnitStats, ServiceCell)"/>), as a
-    /// problem, or null; none without the site's <paramref name="heading"/> and <paramref name="anchor"/>.
+    /// problem, or null; none without the site's <paramref name="heading"/> and <paramref name="anchor"/>. <paramref name="open"/>:
+    /// the surface's <see cref="OpenBuildingCells"/>.
     /// </summary>
-    private string? ServiceProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor)
+    private string? ServiceProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor, List<(int X, int Y)> open)
     {
         if (heading is not { } h || anchor is not { } a)
             return null;
@@ -142,7 +150,7 @@ public sealed partial class SimWorld
         for (var i = 0; i < count; i++)
         {
             var cell = cells[i];
-            if (ServiceCellBlocked(stats, cell))
+            if (ServiceCellBlocked(stats, cell, open))
             {
                 return cell.Kind switch
                 {
@@ -159,12 +167,14 @@ public sealed partial class SimWorld
     /// <summary>
     /// Whether a footprint cell keeps a building with <paramref name="stats"/> off a site (the cells the plan marks in
     /// red): ground vehicles cannot drive there (a shipyard: neither free ground nor open water), works are planned there,
-    /// or a unit stands there.
+    /// a unit stands there, or a building the grid lets units onto (a finished tunnel entrance, a teleporter's pad).
     /// </summary>
-    public bool SiteCellBlocked(UnitStats stats, int x, int y) =>
+    public bool SiteCellBlocked(UnitStats stats, int x, int y) => SiteCellBlocked(stats, x, y, OpenBuildingCells(SurfaceLayer, _openCells));
+
+    private bool SiteCellBlocked(UnitStats stats, int x, int y, List<(int X, int Y)> open) =>
         stats.Structure is { Shipyard: true }
-            ? !ShipyardCellFree(x, y)
-            : !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || UnitAt(SurfaceLayer, x, y) != 0;
+            ? !ShipyardCellFree(x, y, open)
+            : !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || UnitAt(SurfaceLayer, x, y) != 0 || Covers(open, (x, y));
 
     /// <summary>
     /// The arrow in front of a building that shows which way it faces: in front of the footprint's front row (its cells

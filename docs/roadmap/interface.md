@@ -391,7 +391,8 @@ What the player sees while placing a building in the original, and how the port 
     (`PlacementGhost`) builds it. The translucent model of the building stays, tinted by the verdict (whether the
     original showed it is not confirmed, see above), and so does the mine's catchment (a port addition). Port: a cell
     that keeps the building off the site is tinted red as well (a
-    footprint cell on ground it cannot take, with works or a unit on it; an exit, landing or loading cell that fails);
+    footprint cell on ground it cannot take, with works, a unit or a building on it, a finished tunnel entrance or a
+    teleporter's pad included; an exit, landing or loading cell that fails);
   - the cells come from the models (`RulesAdapter`: the exit of bases, factories, shipyards, the teleport and tunnel
     entrances, the landing zones' pad, the loading points of the buildings that take or hand over containers);
     `SimWorld.ServiceCells`, `FacingArrow` and `PlacementPower` (`SimWorld.Placement.cs`) give the pads, the arrow and
