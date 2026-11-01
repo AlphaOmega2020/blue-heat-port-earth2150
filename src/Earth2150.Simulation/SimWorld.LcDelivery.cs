@@ -39,6 +39,11 @@ public sealed class DeliveryOrder
     public bool Paid { get; internal set; }
     /// <summary>Building transporters it takes: one for a building on a single cell, three otherwise.</summary>
     public int Transporters { get; internal init; }
+    /// <summary>An add-on's master building (0 = none; 0x472170).</summary>
+    public int Parent { get; internal init; }
+    /// <summary>A laser fence post's neighbours in its line (<see cref="SimWorld.NoFencePost"/> = none; command 0x125).</summary>
+    public (int X, int Y) Previous { get; internal init; } = SimWorld.NoFencePost;
+    public (int X, int Y) Next { get; internal init; } = SimWorld.NoFencePost;
 }
 
 /// <summary>An LC building delivery under way: its building and transporters, and their height.</summary>
@@ -64,6 +69,11 @@ public sealed class DeliveryFlight
     public bool Falling { get; internal set; }
     internal int FallHeight { get; set; }
     internal int FallStep { get; set; }
+    /// <summary>An add-on's master building (0 = none): it gets the add-on on touchdown, and losing it breaks the delivery off.</summary>
+    public int Parent { get; internal init; }
+    /// <summary>A laser fence post's neighbours, linked up with on touchdown (0x42D920).</summary>
+    public (int X, int Y) Previous { get; internal init; } = SimWorld.NoFencePost;
+    public (int X, int Y) Next { get; internal init; } = SimWorld.NoFencePost;
 
     /// <summary>The building's height: <see cref="SimWorld.DeliveryHangDepth"/> below the transporters while it hangs.</summary>
     public int BuildingHeight => Falling ? FallHeight : Phase == DeliveryPhase.Descent ? Height - SimWorld.DeliveryHangDepth : Foundation;
@@ -91,9 +101,20 @@ public sealed class DeliveryFlight
 /// destroyed on the ground, the transporters left climb away; a building shot down more than 30 above the ground falls
 /// instead of dying on the spot (0x422480, 0x428430). Nothing is refunded once the building is on its way.
 /// </para>
+/// <para>
+/// A laser fence is ordered as one order per post (command 0x125, 0x471870; SimWorld.Works PlanDeliveredFence), each
+/// with the cells of the posts before and after it; a post links up with them when it touches down (0x42D920). An
+/// add-on is ordered from its master (0x41DF00 → 0x472170): only the master's room counts, the add-ons on order or on
+/// their way included (0x41EA40); the site is checked at the start like other sites, next to the master, its add-ons or
+/// the add-ons still pending (0x41E4C0, 0x41E6E0). An add-on whose master is gone is refunded if it was paid and dropped
+/// on the next look through the queue (0x472760); losing the master on the way down breaks the delivery off.
+/// </para>
 /// </summary>
 public sealed partial class SimWorld
 {
+    /// <summary>No neighbouring post for a laser fence post (the original's -1, -1).</summary>
+    public static readonly (int X, int Y) NoFencePost = (-1, -1);
+
     /// <summary>The queue is looked through when its clock is 0, then the clock starts again from 20 (every 21st tick).</summary>
     public const int DeliveryScanTicks = 20;
     /// <summary>Building transporters a player may have in flight (0x472760).</summary>
@@ -133,10 +154,12 @@ public sealed partial class SimWorld
     // ---------------------------------------------------------------- orders
 
     /// <summary>
-    /// Queues an LC building (from <see cref="PlaceBuilding"/>): unpaid, its site unchecked. Its wait is the build time
-    /// less the descent from the ground height of the anchor now (0x46B560), at least 0.
+    /// Queues an LC building (from <see cref="PlaceBuilding"/>, <see cref="OrderFence"/> or an add-on order): unpaid, its
+    /// site unchecked. Its wait is the build time less the descent from the ground height of the anchor now (0x46B560), at
+    /// least 0.
     /// </summary>
-    private void OrderDelivery(int player, string blueprint, UnitStats stats, string carrier, (int X, int Y) anchor, int heading, int cells)
+    private void OrderDelivery(int player, string blueprint, UnitStats stats, string carrier, (int X, int Y) anchor, int heading, int cells,
+        int parent = 0, (int X, int Y)? previous = null, (int X, int Y)? next = null)
     {
         var ground = GroundHeight(anchor.X, anchor.Y);
         var descent = System.Math.Max(System.Math.Min(ground + DeliveryStartHeight, DeliveryCeiling) - ground, 0) /
@@ -145,8 +168,75 @@ public sealed partial class SimWorld
         {
             Blueprint = blueprint, X = anchor.X, Y = anchor.Y, Heading = heading, Price = stats.Cost,
             Time = System.Math.Max(stats.BuildTicks - descent, 0), Transporters = cells == 1 ? 1 : 3,
+            Parent = parent, Previous = previous ?? NoFencePost, Next = next ?? NoFencePost,
         });
     }
+
+    /// <summary>
+    /// Queues a laser fence (command 0x125, 0x471870): an order per post of the plan, with the cells of the posts before
+    /// and after it in the line. Nothing is paid or checked but the research and the mission's ban, as for other LC orders.
+    /// </summary>
+    private void OrderFence(int player, WorksPlan plan, UnitStats stats, string carrier)
+    {
+        if (plan.Problem != null)
+        {
+            Reject(player, plan.Problem);
+            return;
+        }
+
+        var posts = plan.Pieces;
+        for (var i = 0; i < posts.Count; i++)
+        {
+            (int X, int Y)? previous = i > 0 ? (posts[i - 1].X, posts[i - 1].Y) : null;
+            (int X, int Y)? next = i < posts.Count - 1 ? (posts[i + 1].X, posts[i + 1].Y) : null;
+            OrderDelivery(player, posts[i].Blueprint, stats, carrier, (posts[i].X, posts[i].Y), 0, 1, 0, previous, next);
+        }
+    }
+
+    /// <summary>
+    /// A master's add-ons on order or on their way down, which take up its room until they touch down (the master's count
+    /// at +312, 0x41DF00, 0x41EAE0). A cancelled add-on order frees its room as well [port: 0x472070 leaves the count].
+    /// </summary>
+    private int PendingAddOns(int masterId)
+    {
+        var count = 0;
+        foreach (var player in _players.Values)
+        {
+            foreach (var order in player.DeliveryOrders)
+                count += order.Parent == masterId ? 1 : 0;
+        }
+
+        foreach (var flight in _deliveryFlights)
+            count += PendingAddOn(flight, masterId) ? 1 : 0;
+        return count;
+    }
+
+    /// <summary>The cells of a master's pending add-ons (the master's list at +320, 0x41E6E0).</summary>
+    private IEnumerable<(int X, int Y)> PendingAddOnCells(int masterId)
+    {
+        foreach (var player in _players.Values)
+        {
+            foreach (var order in player.DeliveryOrders)
+            {
+                if (order.Parent != masterId)
+                    continue;
+                foreach (var cell in FootprintOf(Resolve(order.Blueprint), (order.X, order.Y), order.Heading))
+                    yield return cell;
+            }
+        }
+
+        foreach (var flight in _deliveryFlights)
+        {
+            if (!PendingAddOn(flight, masterId) || Find(flight.BuildingId) is not { } hull)
+                continue;
+            foreach (var cell in hull.Footprint)
+                yield return cell;
+        }
+    }
+
+    /// <summary>An add-on of the master still on its way down (a broken-off delivery leaves the count at once, 0x555100).</summary>
+    private static bool PendingAddOn(DeliveryFlight flight, int masterId) =>
+        flight.Parent == masterId && flight.BuildingId != 0 && !flight.Falling && flight.Phase != DeliveryPhase.Ascent;
 
     /// <summary>Takes the newest waiting order of the type back, refunding it if it was paid (0x472070).</summary>
     private void CancelDelivery(CancelDeliveryCommand cancel)
@@ -213,6 +303,15 @@ public sealed partial class SimWorld
         for (var i = 0; i < orders.Count;)
         {
             var order = orders[i];
+            if (order.Parent != 0 && Find(order.Parent) is not { IsAlive: true })
+            {
+                // An add-on whose master is gone: refunded if it was paid, and dropped.
+                if (order.Paid)
+                    RefundDelivery(player, order);
+                orders.RemoveAt(i);
+                continue;
+            }
+
             if (!order.Paid)
             {
                 if (player.Money < order.Price)
@@ -264,8 +363,15 @@ public sealed partial class SimWorld
         var stats = Resolve(order.Blueprint);
         if (stats.Structure is not { DeliveredBy: { } carrierType })
             return 0;
+        // The site check of the kind (0x555A50): an add-on's next to its master (0x41E4C0), a fence post's cell (0x43FC90),
+        // the builders' one for the rest (0x428600).
         var footprint = FootprintOf(stats, (order.X, order.Y), order.Heading);
-        if (SiteProblem(stats, footprint, order.Heading, (order.X, order.Y)) is { } problem)
+        var problem = order.Parent != 0
+            ? Find(order.Parent) is { IsAlive: true } master ? AddOnSiteProblem(master, stats, footprint, order.Heading, (order.X, order.Y)) : "not a building"
+            : stats.Works == WorksKind.LaserWall
+                ? FenceCellOpen(order.X, order.Y) ? null : "site blocked"
+                : SiteProblem(stats, footprint, order.Heading, (order.X, order.Y));
+        if (problem != null)
         {
             Reject(owner, problem);
             return 0;
@@ -284,7 +390,7 @@ public sealed partial class SimWorld
         {
             Owner = owner, BuildingId = building.Id, Phase = DeliveryPhase.Descent, Foundation = ground,
             Height = System.Math.Min(ground + DeliveryStartHeight, DeliveryCeiling), Target = ground + DeliveryHangDepth,
-            Speed = System.Math.Max(carrier.VehicleSpeed, 1),
+            Speed = System.Math.Max(carrier.VehicleSpeed, 1), Parent = order.Parent, Previous = order.Previous, Next = order.Next,
         };
         flight.LeaderId = SpawnTransporter(carrierType, owner, building, carrier, DeliveryRole.Leader);
         if (order.Transporters > 1)
@@ -344,8 +450,10 @@ public sealed partial class SimWorld
 
         switch (flight.Phase)
         {
-            case DeliveryPhase.Descent when lost || flight.BuildingId == 0 || flight.LeaderId == 0:
-                // A transporter or the building lost on the way down: the building drops, the transporters climb away.
+            case DeliveryPhase.Descent when lost || flight.BuildingId == 0 || flight.LeaderId == 0 ||
+                                            (flight.Parent != 0 && Find(flight.Parent) is not { IsAlive: true }):
+                // A transporter, the building or an add-on's master lost on the way down: the building drops, the
+                // transporters climb away.
                 if (flight.BuildingId != 0 && !flight.Falling)
                     StartFall(flight);
                 StartAscent(flight);
@@ -362,7 +470,7 @@ public sealed partial class SimWorld
                 break;
             case DeliveryPhase.Touchdown:
                 if (Find(flight.BuildingId) is { IsAlive: true } down)
-                    FinishDelivery(down);
+                    FinishDelivery(down, flight);
                 flight.BuildingId = 0;
                 StartAscent(flight);
                 break;
@@ -464,13 +572,24 @@ public sealed partial class SimWorld
         flight.BuildingId = 0;
     }
 
-    /// <summary>The building touched down: finished as it is, its hit points scaled from the hull's (0x41AD80).</summary>
-    private void FinishDelivery(Unit building)
+    /// <summary>
+    /// The building touched down: finished as it is, its hit points scaled from the hull's (0x41AD80); an add-on joins its
+    /// master, a fence post links up with its neighbours (0x555100 state 2, 0x42D920).
+    /// </summary>
+    private void FinishDelivery(Unit building, DeliveryFlight flight)
     {
         building.InDelivery = false;
         building.UnderConstruction = false;
         building.BuildProgress = Fix.FromInt(System.Math.Max(building.Stats.BuildTicks, 1));
         building.Hp = (int)System.Math.Clamp((long)building.MaxHp * building.Hp / DeliveryHullHp, 1, building.MaxHp);
+        if (flight.Parent != 0 && Find(flight.Parent) is { IsAlive: true } master)
+            building.AddOnOf = master.Id;
+        if (building.Stats.Works == WorksKind.LaserWall)
+        {
+            LinkDeliveredPost(building, flight.Previous); // SimWorld.Works
+            LinkDeliveredPost(building, flight.Next);
+        }
+
         _events.Add(new ConstructionCompleted(Tick, building.Id));
     }
 
@@ -496,6 +615,9 @@ public sealed partial class SimWorld
                 hash = hash * 31 + order.Time;
                 hash = hash * 31 + (order.Paid ? 1 : 0);
                 hash = hash * 31 + order.Transporters;
+                hash = hash * 31 + order.Parent;
+                hash = hash * 31 + order.Previous.X * 256 + order.Previous.Y;
+                hash = hash * 31 + order.Next.X * 256 + order.Next.Y;
             }
         }
 
@@ -514,16 +636,23 @@ public sealed partial class SimWorld
             hash = hash * 31 + (flight.Falling ? 1 : 0);
             hash = hash * 31 + flight.FallHeight;
             hash = hash * 31 + flight.FallStep;
+            hash = hash * 31 + flight.Parent;
+            hash = hash * 31 + flight.Previous.X * 256 + flight.Previous.Y;
+            hash = hash * 31 + flight.Next.X * 256 + flight.Next.Y;
         }
 
         return hash;
     }
 
-    /// <summary>A player's waiting orders for a world snapshot: "blueprint|x|y|heading|price|time|paid|transporters"; null: none.</summary>
+    /// <summary>
+    /// A player's waiting orders for a world snapshot: "blueprint|x|y|heading|price|time|paid|transporters|parent|previous
+    /// x|y|next x|y"; null: none.
+    /// </summary>
     private static List<string>? CaptureDeliveryOrders(PlayerState player) =>
         player.DeliveryOrders.Count == 0
             ? null
-            : player.DeliveryOrders.Select(o => $"{o.Blueprint}|{o.X}|{o.Y}|{o.Heading}|{o.Price}|{o.Time}|{(o.Paid ? 1 : 0)}|{o.Transporters}").ToList();
+            : player.DeliveryOrders.Select(o => $"{o.Blueprint}|{o.X}|{o.Y}|{o.Heading}|{o.Price}|{o.Time}|{(o.Paid ? 1 : 0)}|{o.Transporters}|" +
+                                                $"{o.Parent}|{o.Previous.X}|{o.Previous.Y}|{o.Next.X}|{o.Next.Y}").ToList();
 
     private static void RestoreDeliveryOrders(PlayerState player, PlayerSnapshot saved)
     {
@@ -531,12 +660,14 @@ public sealed partial class SimWorld
         player.DeliveryClock = saved.DeliveryClock;
         foreach (var entry in saved.Deliveries ?? [])
         {
-            if (entry.Split('|') is not [var blueprint, var x, var y, var heading, var price, var time, var paid, var transporters])
+            if (entry.Split('|') is not [var blueprint, var x, var y, var heading, var price, var time, var paid, var transporters, var parent,
+                    var previousX, var previousY, var nextX, var nextY])
                 continue;
             player.DeliveryOrders.Add(new DeliveryOrder
             {
                 Blueprint = blueprint, X = int.Parse(x), Y = int.Parse(y), Heading = int.Parse(heading), Price = int.Parse(price),
-                Time = int.Parse(time), Paid = paid == "1", Transporters = int.Parse(transporters),
+                Time = int.Parse(time), Paid = paid == "1", Transporters = int.Parse(transporters), Parent = int.Parse(parent),
+                Previous = (int.Parse(previousX), int.Parse(previousY)), Next = (int.Parse(nextX), int.Parse(nextY)),
             });
         }
     }
@@ -548,7 +679,7 @@ public sealed partial class SimWorld
             : _deliveryFlights.Select(f => new[]
             {
                 f.Owner, f.BuildingId, f.LeaderId, f.EscortA, f.EscortB, (int)f.Phase, f.Height, f.Target, f.Speed, f.Foundation,
-                f.Falling ? 1 : 0, f.FallHeight, f.FallStep,
+                f.Falling ? 1 : 0, f.FallHeight, f.FallStep, f.Parent, f.Previous.X, f.Previous.Y, f.Next.X, f.Next.Y,
             }).ToList();
 
     /// <summary>Restores the deliveries under way (after the entities) and marks their building and transporters.</summary>
@@ -558,13 +689,13 @@ public sealed partial class SimWorld
         foreach (var entry in snapshot.Deliveries ?? [])
         {
             if (entry is not [var owner, var building, var leader, var escortA, var escortB, var phase, var height, var target, var speed,
-                    var foundation, var falling, var fallHeight, var fallStep])
+                    var foundation, var falling, var fallHeight, var fallStep, var parent, var previousX, var previousY, var nextX, var nextY])
                 continue;
             var flight = new DeliveryFlight
             {
                 Owner = owner, BuildingId = building, LeaderId = leader, EscortA = escortA, EscortB = escortB, Phase = (DeliveryPhase)phase,
                 Height = height, Target = target, Speed = speed, Foundation = foundation, Falling = falling != 0, FallHeight = fallHeight,
-                FallStep = fallStep,
+                FallStep = fallStep, Parent = parent, Previous = (previousX, previousY), Next = (nextX, nextY),
             };
             if (Find(building) is { } hull && (flight.Phase == DeliveryPhase.Descent || flight.Falling))
                 hull.InDelivery = true;

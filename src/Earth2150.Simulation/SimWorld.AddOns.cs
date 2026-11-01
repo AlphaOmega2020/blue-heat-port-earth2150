@@ -12,7 +12,8 @@ namespace Earth2150.Simulation;
 /// control UCSBPB cannons UCSBPC) gets them by its own command ("Solarzelle", "Atomreaktor", ...): the player places
 /// each one next to the master or next to one of its add-ons. A solar cell or reactor gives its power only while it is
 /// attached to its finished master of the same owner; a solar power plant itself gives none. Levels attach their
-/// pre-placed add-ons by the MIS link (World.LevelLoader).
+/// pre-placed add-ons by the MIS link (World.LevelLoader). LC's solar cells come down under the building transporter
+/// like other LC buildings (SimWorld.LcDelivery).
 /// </para>
 /// <para>
 /// Batteries (LC LCBBA): each holds the rules' FullEnergyPowerInDay for one day of the original clock (500 power for
@@ -60,18 +61,22 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>How many more add-ons <paramref name="master"/> takes (0 for buildings without add-ons or unfinished ones).</summary>
+    /// <summary>
+    /// How many more add-ons <paramref name="master"/> takes (0 for buildings without add-ons or unfinished ones). LC
+    /// add-ons on order or on their way down count as taken (0x41EA40: attached plus pending below the maximum).
+    /// </summary>
     public int AddOnRoom(Unit master)
     {
         if (master is not { IsAlive: true, UnderConstruction: false } || master.Stats.Structure is not { AddOn: not null, MaxAddOns: > 0 } s)
             return 0;
-        return System.Math.Max(s.MaxAddOns - AddOnsOf(master).Count(), 0);
+        return System.Math.Max(s.MaxAddOns - AddOnsOf(master).Count() - PendingAddOns(master.Id), 0); // SimWorld.LcDelivery
     }
 
     /// <summary>
     /// Why an add-on of <paramref name="master"/> can't stand on <paramref name="footprint"/>, or null: the building
     /// rules (<see cref="SiteProblem"/>), and it must touch the master or one of its add-ons (Earth2150.exe 0x41E210:
-    /// a cell orthogonally next to one of theirs).
+    /// a cell orthogonally next to one of theirs). LC add-ons still on order or on their way down count as the master's
+    /// (0x41E6E0 looks through its pending cells), and their cells are taken (0x41E4C0).
     /// </summary>
     public string? AddOnSiteProblem(Unit master, UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int heading, (int X, int Y)? anchor = null)
     {
@@ -79,16 +84,16 @@ public sealed partial class SimWorld
             return "not a building";
         if (SiteProblem(stats, footprint, heading, anchor) is { } problem)
             return problem;
+        var pending = PendingAddOnCells(master.Id).ToHashSet(); // SimWorld.LcDelivery
+        if (footprint.Any(pending.Contains))
+            return "site blocked";
         var neighbours = new HashSet<(int X, int Y)>();
-        foreach (var owner in AddOnsOf(master).Prepend(master))
+        foreach (var (x, y) in AddOnsOf(master).Prepend(master).SelectMany(o => o.Footprint.Count > 0 ? o.Footprint : [o.Position.Cell]).Concat(pending))
         {
-            foreach (var (x, y) in owner.Footprint.Count > 0 ? owner.Footprint : [owner.Position.Cell])
-            {
-                neighbours.Add((x + 1, y));
-                neighbours.Add((x - 1, y));
-                neighbours.Add((x, y + 1));
-                neighbours.Add((x, y - 1));
-            }
+            neighbours.Add((x + 1, y));
+            neighbours.Add((x - 1, y));
+            neighbours.Add((x, y + 1));
+            neighbours.Add((x, y - 1));
         }
 
         return footprint.Any(neighbours.Contains) ? null : "add-on must touch its building";
@@ -114,6 +119,14 @@ public sealed partial class SimWorld
 
         var heading = FootprintShape.Quarter(add.Heading);
         var footprint = FootprintOf(stats, (add.X, add.Y), heading);
+        if (stats.Structure.DeliveredBy is { } carrier)
+        {
+            // LC (the solar cells): into the queue under the master, unpaid and its site unchecked like the other LC
+            // orders; only the room counts (0x41DF00 → 0x472170). SimWorld.LcDelivery.
+            OrderDelivery(add.Player, blueprint, stats, carrier, (add.X, add.Y), heading, footprint.Count, master.Id);
+            return;
+        }
+
         if (AddOnSiteProblem(master, stats, footprint, heading, (add.X, add.Y)) is { } problem)
         {
             Reject(add.Player, problem);
@@ -127,9 +140,9 @@ public sealed partial class SimWorld
             return;
         }
 
-        // Paid when placed like other buildings; it assembles itself (the original's plant builds its reactors, LC's
-        // building transporter brings the cells). Research: add-ons need none of their own (they require the
-        // never-researched NOT_FOR_BUILD topics, which only keep them out of the build menus).
+        // Paid when placed like other buildings; it assembles itself (the original's plant builds its reactors). Research:
+        // add-ons need none of their own (they require the never-researched NOT_FOR_BUILD topics, which only keep them out
+        // of the build menus).
         player.Money -= stats.Cost;
         var site = StartSite(blueprint, add.Player, (add.X, add.Y), heading, stats, footprint);
         site.SelfBuild = true;

@@ -9,11 +9,36 @@ namespace Earth2150.Simulation.Tests;
 /// <summary>
 /// LC buildings delivered by their building transporter (SimWorld.LcDelivery; docs/roadmap/simulation.md "LC building
 /// delivery"): the queue paid on its scans, the limit of 6 transporters, cancelling, the site check at the start, the
-/// descent and touchdown, losses on the way down and snapshots mid-flight.
+/// descent and touchdown, losses on the way down, laser fences post by post, add-ons under their master and snapshots
+/// mid-flight.
 /// </summary>
 public class LcDeliveryTests
 {
     private static readonly UnitStats Carrier = new() { MaxHp = 600, Movement = MovementClass.Air, VehicleSpeed = 5, Speed = Fix.Zero };
+
+    /// <summary>A laser fence post (LCLASERWALL).</summary>
+    private static readonly UnitStats FencePost = new()
+    {
+        MaxHp = 600, Cost = 100, BuildTicks = 500, Speed = Fix.Zero, Works = WorksKind.LaserWall,
+        Structure = new StructureStats { Footprint = FootprintShape.Single, DeliveredBy = "LCUBU" },
+    };
+
+    /// <summary>A solar power plant taking two solar cells (LCBPP takes 10 LCBSB).</summary>
+    private static readonly UnitStats SolarPlant = new()
+    {
+        MaxHp = 3000, Cost = 700, BuildTicks = 500, Speed = Fix.Zero,
+        Structure = new StructureStats
+        {
+            Role = StructureRole.PowerPlant, Footprint = FootprintShape.Rect(2, 2), AddOn = "LCCELL", MaxAddOns = 2, PowerRange = 500,
+            ConnectRange = 500, DeliveredBy = "LCUBU",
+        },
+    };
+
+    private static readonly UnitStats SolarCell = new()
+    {
+        MaxHp = 600, Cost = 100, BuildTicks = 500, Speed = Fix.Zero,
+        Structure = new StructureStats { Footprint = FootprintShape.Single, PowerProduced = 100, IsAddOn = true, DeliveredBy = "LCUBU" },
+    };
 
     private static readonly UnitStats Headquarters = new()
     {
@@ -49,6 +74,9 @@ public class LcDeliveryTests
                 "LCBHQ" => Headquarters,
                 "LCPOST" => Post,
                 "LCSLOW" => SlowPost,
+                "LCWALL" => FencePost,
+                "LCBPP" => SolarPlant,
+                "LCCELL" => SolarCell,
                 _ => Tank,
             },
         };
@@ -65,6 +93,16 @@ public class LcDeliveryTests
     private static void Order(SimWorld world, string blueprint, int x, int y) => world.Issue(new BuildCommand(1, [], blueprint, x, y, 0));
 
     private static IEnumerable<Unit> Alive(SimWorld world, string type) => world.Units.Where(u => u.IsAlive && u.TypeId == type);
+
+    private static void Fence(SimWorld world, (int X, int Y) from, (int X, int Y) to) => world.Issue(new BuildWallCommand(1, [], from, to, "LCWALL"));
+
+    private static IEnumerable<(int X, int Y)> Posts(SimWorld world, (int X, int Y) from, (int X, int Y) to) =>
+        world.PlanWall(1, from, to, "LCWALL").Pieces.Select(p => (p.X, p.Y));
+
+    private static Unit PostAt(SimWorld world, int x, int y) => world.Units.Single(u => u.IsAlive && u.TypeId == "LCWALL" && u.Position.Cell == (x, y));
+
+    private static bool Linked(SimWorld world, Unit a, Unit b) =>
+        world.LaserLinks.Any(l => (l.TowerA == a.Id && l.TowerB == b.Id) || (l.TowerA == b.Id && l.TowerB == a.Id));
 
     [Fact]
     public void An_order_is_paid_on_a_scan_lowered_by_its_transporter_and_finished_on_touchdown()
@@ -290,5 +328,186 @@ public class LcDeliveryTests
         Assert.Empty(live.DeliveryFlights);
         Assert.Empty(live.Player(1).Deliveries);
         Assert.Single(live.Units, u => u is { IsAlive: true, TypeId: "LCSLOW", UnderConstruction: false });
+    }
+
+    // ---------------------------------------------------------------- laser fences
+
+    [Fact]
+    public void The_fence_line_and_its_posts_are_laid_out_as_in_the_original()
+    {
+        // Cells touch by a side: round each corner along y where the line is at least as steep as 45°, else along x.
+        Assert.Equal([(10, 10), (10, 11), (11, 11), (11, 12), (12, 12), (12, 13), (13, 13), (13, 14), (14, 14), (14, 15), (15, 15), (15, 16), (16, 16)],
+            SimWorld.FenceLine((10, 10), (16, 16)));
+        Assert.Equal([(10, 10), (11, 10), (12, 10), (12, 11), (13, 11), (14, 11), (14, 12), (15, 12)], SimWorld.FenceLine((10, 10), (15, 12)));
+        Assert.Equal([(5, 5)], SimWorld.FenceLine((5, 5), (5, 5)));
+
+        // A post every 4 (the longer axis plus half the shorter), and one on the last cell however close.
+        var world = World();
+        Assert.Equal([(10, 10), (14, 10), (18, 10), (22, 10)], Posts(world, (10, 10), (22, 10)));
+        Assert.Equal([(10, 10), (14, 10), (18, 10), (20, 10)], Posts(world, (10, 10), (20, 10)));
+        Assert.Equal([(10, 10), (12, 13), (15, 15), (16, 16)], Posts(world, (10, 10), (16, 16)));
+        Assert.Equal([(4, 1), (8, 1)], Posts(world, (1, 1), (8, 1))); // the original counts the first from cell (0, 0)
+        Assert.Equal(400, world.PlanWall(1, (10, 10), (22, 10), "LCWALL").Cost);
+
+        // A cell that can't take a post is passed over, not refused.
+        world.SpawnUnit("TANK", 2, FixVec2.CellCenter(14, 10), stats: Tank);
+        Run(world, 1);
+        Assert.Equal([(10, 10), (15, 10), (19, 10), (22, 10)], Posts(world, (10, 10), (22, 10)));
+    }
+
+    [Fact]
+    public void A_fence_comes_post_by_post_and_the_posts_link_up_on_touchdown()
+    {
+        var world = World();
+        Fence(world, (10, 10), (22, 10));
+        Run(world, 1);
+        Assert.Equal(4, world.DeliveryFlights.Count); // a transporter for each post, all paid on the first scan
+        Assert.Equal(4600, world.Player(1).Money);
+        Assert.Empty(world.LaserLinks); // nothing links before the posts are down
+        Assert.False(world.Nav.IsPassable(14, 10));
+
+        Run(world, DescentTicks + 1);
+        Assert.Equal(3, world.LaserLinks.Count);
+        Assert.All(world.LaserLinks, l => Assert.True(l.Active));
+        Assert.All(new[] { 11, 12, 13, 15, 16, 17, 19, 20, 21 }, x => Assert.False(world.Nav.IsPassable(x, 10)));
+        Assert.True(world.Nav.IsPassable(16, 11));
+    }
+
+    [Fact]
+    public void A_post_links_up_with_a_neighbour_already_down_unless_a_unit_stands_in_between()
+    {
+        var world = World();
+        world.SetMoney(1, 100); // the first post now, the others later
+        Fence(world, (10, 10), (18, 10)); // posts 10, 14, 18
+        Run(world, 1 + DescentTicks + 1);
+        var first = PostAt(world, 10, 10);
+        Assert.False(first.UnderConstruction);
+        Assert.Empty(world.LaserLinks); // its neighbour is not there yet
+
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 10), stats: Tank); // on the beam between 14 and 18
+        world.SetMoney(1, 200);
+        Run(world, SimWorld.DeliveryScanTicks + 1 + DescentTicks + 2);
+        var second = PostAt(world, 14, 10);
+        var third = PostAt(world, 18, 10);
+        Assert.False(third.UnderConstruction);
+        Assert.True(Linked(world, first, second)); // the later post links up with the earlier one
+        Assert.False(Linked(world, second, third)); // a unit on the beam's cells: refused, and not tried again
+        world.ScriptKillUnit(tank.Id);
+        Run(world, 100);
+        Assert.Single(world.LaserLinks);
+    }
+
+    [Fact]
+    public void Posts_too_far_apart_stay_unlinked_and_a_blocked_post_is_refunded_at_the_start()
+    {
+        var world = World();
+        for (var x = 12; x <= 16; x++)
+            world.Nav.Occupy(x, 10, true); // something in the way
+        Assert.Equal([(10, 10), (17, 10), (20, 10)], Posts(world, (10, 10), (20, 10)));
+        Fence(world, (10, 10), (20, 10));
+        Run(world, 1 + DescentTicks + 1);
+        var link = Assert.Single(world.LaserLinks); // 7 cells is too far for a beam, 3 is not
+        Assert.Equal((PostAt(world, 17, 10).Id, PostAt(world, 20, 10).Id), (link.TowerA, link.TowerB));
+
+        var blocked = World();
+        blocked.SetMoney(1, 0);
+        Fence(blocked, (10, 10), (14, 10));
+        Run(blocked, 1);
+        blocked.SpawnUnit("TANK", 2, FixVec2.CellCenter(14, 10), stats: Tank);
+        blocked.SetMoney(1, 200);
+        var rejected = false;
+        for (var i = 0; i < SimWorld.DeliveryScanTicks + 2; i++)
+        {
+            blocked.Step();
+            rejected |= blocked.Events.Any(e => e is CommandRejected { Reason: "site blocked" });
+        }
+
+        Assert.True(rejected);
+        Assert.Single(blocked.DeliveryFlights);
+        Assert.Empty(blocked.Player(1).Deliveries);
+        Assert.Equal(100, blocked.Player(1).Money);
+    }
+
+    // ---------------------------------------------------------------- add-ons
+
+    [Fact]
+    public void An_add_on_comes_down_beside_its_master_and_takes_up_its_room_on_the_way()
+    {
+        var world = World();
+        var plant = world.SpawnStructure("LCBPP", 1, (20, 20), 0, SolarPlant); // cells 20..21
+        world.Issue(new AddOnCommand(1, plant.Id, 22, 20, 0));
+        world.Issue(new AddOnCommand(1, plant.Id, 23, 20, 0)); // touches only the first, which is still on order
+        world.Issue(new AddOnCommand(1, plant.Id, 20, 22, 0)); // the room is taken by the two on order
+        Run(world, 1);
+        Assert.Contains(world.Events, e => e is CommandRejected { Reason: "no room for add-ons" });
+        Assert.Equal(2, world.DeliveryFlights.Count);
+        Assert.Equal(4800, world.Player(1).Money);
+        Assert.Equal(0, world.AddOnRoom(plant));
+        Assert.Empty(world.AddOnsOf(plant)); // not attached on the way down
+        Assert.Null(world.AddOnSiteProblem(plant, SolarCell, [(24, 20)], 0)); // next to one on its way counts as next to the plant
+
+        Run(world, DescentTicks + 1);
+        Assert.Equal(2, world.AddOnsOf(plant).Count());
+        Assert.All(world.AddOnsOf(plant), cell => Assert.False(cell.UnderConstruction));
+        Assert.Equal(0, world.AddOnRoom(plant));
+    }
+
+    [Fact]
+    public void An_add_on_whose_master_is_gone_is_refunded_while_waiting_and_drops_on_the_way_down()
+    {
+        // Paid and waiting for transporters (two headquarters take all six): refunded on the next scan.
+        var world = World();
+        var plant = world.SpawnStructure("LCBPP", 1, (20, 20), 0, SolarPlant);
+        Order(world, "LCBHQ", 10, 10);
+        Order(world, "LCBHQ", 30, 30);
+        world.Issue(new AddOnCommand(1, plant.Id, 22, 20, 0));
+        Run(world, 1);
+        Assert.Equal(5000 - 3000 - 100, world.Player(1).Money);
+        Assert.True(Assert.Single(world.Player(1).Deliveries).Paid);
+        world.ScriptKillUnit(plant.Id);
+        Run(world, SimWorld.DeliveryScanTicks + 1);
+        Assert.Empty(world.Player(1).Deliveries);
+        Assert.Equal(5000 - 3000, world.Player(1).Money);
+
+        // On its way down: the delivery breaks off, the cell falls and is destroyed, nothing comes back.
+        var flying = World();
+        var master = flying.SpawnStructure("LCBPP", 1, (20, 20), 0, SolarPlant);
+        flying.Issue(new AddOnCommand(1, master.Id, 22, 20, 0));
+        Run(flying, 10);
+        var cell = flying.Units.Single(u => u.TypeId == "LCCELL");
+        flying.ScriptKillUnit(master.Id);
+        Run(flying, 2);
+        Assert.True(flying.DeliveryFlights[0] is { Falling: true, Phase: DeliveryPhase.Ascent });
+        Run(flying, 60);
+        Assert.False(cell.IsAlive);
+        Assert.Equal(4900, flying.Player(1).Money);
+    }
+
+    [Fact]
+    public void A_snapshot_keeps_the_fence_neighbours_and_the_add_on_masters()
+    {
+        var live = World();
+        var plant = live.SpawnStructure("LCBPP", 1, (20, 20), 0, SolarPlant);
+        live.SetMoney(1, 200);
+        live.Issue(new AddOnCommand(1, plant.Id, 22, 20, 0)); // on its way under its master
+        Fence(live, (10, 10), (18, 10)); // the first post flies, the other two wait unpaid with their neighbours
+        Run(live, 30);
+
+        var json = JsonSerializer.Serialize(live.CaptureSnapshot());
+        var restored = World();
+        restored.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(json)!);
+        Assert.Equal(live.StateHash(), restored.StateHash());
+        Assert.Equal(json, JsonSerializer.Serialize(restored.CaptureSnapshot()));
+        live.SetMoney(1, 1000);
+        restored.SetMoney(1, 1000);
+        for (var i = 0; i < 1500; i++)
+        {
+            live.Step();
+            restored.Step();
+            Assert.True(live.StateHash() == restored.StateHash(), $"diverged at tick {live.Tick}");
+        }
+
+        Assert.Equal(2, restored.LaserLinks.Count);
+        Assert.Single(restored.AddOnsOf(restored.Find(plant.Id)!));
     }
 }

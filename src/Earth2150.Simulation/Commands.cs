@@ -68,10 +68,11 @@ public sealed record AssistBuildCommand(int Player, IReadOnlyList<int> BuilderId
 
 /// <summary>
 /// Lays a straight line of wall segments from one cell to another (snapped to the nearest of 8 directions). ED/UCS
-/// builders put up their own wall type (Builder.WallId) segment by segment, in line order; LC raises self-assembling
-/// laser-fence towers (<paramref name="Blueprint"/> LCLASERWALL) with beams between them. <paramref name="Blueprint"/>
-/// null = the builders' wall. Paid in full when placed; blocked cells are skipped. With <paramref name="Queue"/> the
-/// builders finish their current works orders first (Shift).
+/// builders put up their own wall type (Builder.WallId) segment by segment, in line order, paid in full when placed;
+/// blocked cells are skipped. LC laser fences (<paramref name="Blueprint"/> LCLASERWALL) go into the delivery queue post
+/// by post along the original's line, the posts linking up with beams as they come down (SimWorld.LcDelivery).
+/// <paramref name="Blueprint"/> null = the builders' wall. With <paramref name="Queue"/> the builders finish their
+/// current works orders first (Shift).
 /// </summary>
 public sealed record BuildWallCommand(int Player, IReadOnlyList<int> BuilderIds, (int X, int Y) From, (int X, int Y) To,
     string? Blueprint = null, bool Queue = false) : Command(Player);
@@ -225,6 +226,7 @@ public sealed record SetPlatoonWallsCommand(int Player, int PlatoonId, bool On) 
 /// AddSilos, AddPlasmaCannon): the master's add-on type (UnitStats.Structure.AddOn) placed at the anchor cell with
 /// the cells its shape, anchor and heading give (like <see cref="BuildCommand"/>). It must touch the master or one of its
 /// add-ons, and the master must have room (MaxAddOns). Paid when placed; the add-on assembles itself. See SimWorld.AddOns.
+/// LC's solar cells go into the delivery queue under their master instead, only its room checked (SimWorld.LcDelivery).
 /// </summary>
 public sealed record AddOnCommand(int Player, int MasterId, int X, int Y, int Heading) : Command(Player);
 
