@@ -256,7 +256,7 @@ public partial class QaDriver
                     if (!_world.Nav.IsPassable(x + 2 * dx, y + 2 * dy, MovementClass.Naval) || !_world.Nav.IsPassable(x - 2 * dx, y - 2 * dy))
                         continue;
                     var cells = LevelLoader.FootprintCells(yard.Blueprint, x, y, heading);
-                    if (_world.SiteProblem(yard.Stats, cells, LevelLoader.SimHeading(heading)) != null)
+                    if (_world.SiteProblem(yard.Stats, cells, LevelLoader.SimHeading(heading), (x, y)) != null)
                         continue;
                     var back = (x - 3 * dx, y - 3 * dy);
                     var path = finder.FindPath(origin, back, MovementClass.Ground);

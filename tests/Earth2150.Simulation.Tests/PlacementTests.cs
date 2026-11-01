@@ -184,6 +184,91 @@ public class PlacementTests
         Assert.Equal("exit blocked", world.SiteProblem(Teleporter, SimWorld.FootprintOf(Teleporter, (19, 19), East), East, (19, 19)));
     }
 
+    private static readonly UnitStats EdFactory = Building(new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.FromNative(Square), Exit = (2, 1) });
+
+    [Fact]
+    public void A_factory_door_may_not_open_onto_a_finished_tunnel_entrance()
+    {
+        var world = World(new NavGrid(48, 48));
+        Assert.Null(world.SiteProblem(EdFactory, SimWorld.FootprintOf(EdFactory, (20, 20), East), East, (20, 20)));
+
+        // The door (2, 1) facing east from (20, 20): the grid lets units onto the entrance, the original counts it as a building.
+        world.SpawnStructure("ENTRANCE", 1, (22, 21), East, Entrance, []);
+        Assert.Equal("exit blocked", world.SiteProblem(EdFactory, SimWorld.FootprintOf(EdFactory, (20, 20), East), East, (20, 20)));
+    }
+
+    private static readonly UnitStats Shipyard = Building(new StructureStats
+    {
+        Role = StructureRole.Factory, Shipyard = true, Footprint = FootprintShape.FromNative(Notched), Exit = (3, 1),
+    });
+
+    [Fact]
+    public void A_shipyards_exit_on_the_water_must_be_free_of_buildings()
+    {
+        // Land on x < 20, a sea on x ≥ 20 whose first column is shallow shore.
+        var grid = new NavGrid(48, 48);
+        for (var y = 0; y < 48; y++)
+        {
+            for (var x = 20; x < 48; x++)
+            {
+                grid.SetWater(x, y, true);
+                grid.SetTerrainCost(x, y, NavGrid.Blocked);
+                grid.SetShallow(x, y, x == 20);
+            }
+        }
+
+        var world = World(grid);
+        var footprint = SimWorld.FootprintOf(Shipyard, (18, 10), East); // the notch's cell (20, 11) over the shore
+        Assert.Null(world.SiteProblem(Shipyard, footprint, East, (18, 10)));
+
+        // A ship on the exit (21, 11) does not count; a building there does (Earth2150.exe 0x4292D0).
+        world.SpawnUnit("TANK", 1, FixVec2.CellCenter(21, 11), stats: Tank);
+        Assert.Null(world.SiteProblem(Shipyard, footprint, East, (18, 10)));
+        world.SpawnStructure("WALL", 1, (21, 11), East, Wall, [(21, 11)]);
+        Assert.Equal("exit blocked", world.SiteProblem(Shipyard, footprint, East, (18, 10)));
+        Assert.True(world.ServiceCellBlocked(Shipyard, new ServiceCell(21, 11, ServiceKind.Exit)));
+        Assert.False(world.ServiceCellBlocked(Shipyard, new ServiceCell(21, 12, ServiceKind.Exit)));
+        // Without the anchor (the HUD's scans) the exit is not looked at, like a factory's door.
+        Assert.Null(world.SiteProblem(Shipyard, footprint, East));
+    }
+
+    private static readonly UnitStats SurfaceEntrance = Building(new StructureStats
+    {
+        Role = StructureRole.TunnelEntrance, Footprint = FootprintShape.FromNative(Pair), Exit = (1, 0),
+    });
+
+    [Fact]
+    public void A_tunnel_entrances_exit_is_checked_underground_too()
+    {
+        // The entrance at (20, 20) facing east: its exit (21, 20). Without an underground nothing is checked below.
+        var footprint = SimWorld.FootprintOf(SurfaceEntrance, (20, 20), East);
+        Assert.Null(World(new NavGrid(48, 48)).SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+
+        static SimWorld Below(byte exitCell)
+        {
+            var underground = new NavGrid(48, 48, NavGrid.Blocked);
+            var plane = new byte[48 * 48];
+            Array.Fill(plane, (byte)0x40);
+            plane[20 * 48 + 21] = exitCell;
+            if (exitCell < 0x40)
+                underground.SetTerrainCost(21, 20, 1);
+            var world = World(new NavGrid(48, 48));
+            world.SetUnderground(underground, plane);
+            return world;
+        }
+
+        // Rock under the exit: fine (a builder may dig there); hard rock: refused (Earth2150.exe 0x428630, type 25).
+        Assert.Null(Below(0x40).SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+        Assert.Equal("exit blocked", Below(0x41).SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+
+        // A tunnel under the exit: fine, unless a building stands there below (another entrance's lower end).
+        var tunnel = Below(8);
+        Assert.Null(tunnel.SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+        tunnel.SpawnStructure("ENTRANCE", 1, (21, 20), East, Entrance, [], SimWorld.UndergroundLayer);
+        Assert.Equal("exit blocked", tunnel.SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+        Assert.False(tunnel.ServiceCellBlocked(21, 20)); // on the surface it is free
+    }
+
     // ---------------------------------------------------------------- power
 
     private static readonly UnitStats Plant = Building(new StructureStats { Role = StructureRole.PowerPlant, PowerProduced = 200, PowerRange = 10, ConnectRange = 10 });

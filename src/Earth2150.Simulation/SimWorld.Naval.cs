@@ -24,15 +24,16 @@ public sealed partial class SimWorld
     /// edge reaches into the water and its back edge stands on land. Every building keeps units free to move (see
     /// SimWorld.Access): it may not cover a production exit lane or cut off a pocket holding a ground unit or a production
     /// exit, and with the <paramref name="anchor"/> a production building's door must open onto open ground, and the
-    /// other cells its units use (a teleporter's or tunnel entrance's exit, a landing pad, loading points) must be
-    /// drivable and free of buildings (<see cref="ServiceCells"/>; the original's 0x428630).
+    /// cells its units use (the exit of production buildings, shipyards, teleporters and tunnel entrances, a landing pad,
+    /// loading points) must be free of buildings and, on land, drivable (<see cref="ServiceCells"/>; the original's
+    /// 0x428630, for shipyards 0x4292D0).
     /// </summary>
     public string? SiteProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading = null, (int X, int Y)? anchor = null)
     {
         if (stats.Structure == null || footprint.Count == 0)
             return "not a building";
         if (stats.Structure.Shipyard)
-            return ShipyardSiteProblem(footprint, heading) ?? AccessProblem(stats, footprint, heading, anchor);
+            return ShipyardSiteProblem(footprint, heading) ?? ServiceProblem(stats, footprint, heading, anchor) ?? AccessProblem(stats, footprint, heading, anchor);
         for (var i = 0; i < footprint.Count; i++)
         {
             var c = footprint[i];
@@ -40,9 +41,7 @@ public sealed partial class SimWorld
                 return "site blocked"; // a unit on a cell stops the site: the original's builders give up, 0x428630
         }
 
-        if (heading is { } h && anchor is { } a && ServiceProblem(stats, footprint, h, a) is { } service)
-            return service;
-        return AccessProblem(stats, footprint, heading, anchor);
+        return ServiceProblem(stats, footprint, heading, anchor) ?? AccessProblem(stats, footprint, heading, anchor);
     }
 
     /// <summary>Whether a footprint cell can carry a shipyard: free dry ground or water (shore or open, no bridge).</summary>

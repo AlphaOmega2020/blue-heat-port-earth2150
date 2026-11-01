@@ -24,6 +24,7 @@ public sealed partial class SimWorld
     public const int MaxTunnelLength = 32;
 
     private const byte SolidRock = 0x40;
+    private const byte HardRock = 0x41;
 
     private byte[]? _tunnelPlane;
     private readonly SortedDictionary<int, DigOrder> _digOrders = new();

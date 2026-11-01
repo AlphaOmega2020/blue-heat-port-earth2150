@@ -78,14 +78,40 @@ public sealed partial class SimWorld
     /// stands there (also one the navigation grid lets units onto: a finished tunnel entrance, a teleporter's pad). A unit
     /// on it does not count.
     /// </summary>
-    public bool ServiceCellBlocked(int x, int y) => !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || OpenBuildingAt(x, y);
+    public bool ServiceCellBlocked(int x, int y) => !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || OpenBuildingAt(SurfaceLayer, x, y);
 
-    /// <summary>A surface building on a cell the navigation grid keeps open: a finished tunnel entrance's cells, a teleporter's pad.</summary>
-    private bool OpenBuildingAt(int x, int y)
+    /// <summary>
+    /// Whether a service <paramref name="cell"/> of a building with <paramref name="stats"/> is unusable, as Earth2150.exe
+    /// 0x428630 checks it. Exits, landing pads and loading points as <see cref="ServiceCellBlocked(int, int)"/>; a factory's
+    /// door also falls under the port's rule of <see cref="AccessProblem"/> (open ground, not a pocket). A shipyard's exit
+    /// lies on the water: only a building stands in its way (0x4292D0 refuses a building on the MV cell), here also works,
+    /// a bridge deck or the map's edge. A tunnel entrance's exit is checked underground too: with a tunnel under it, no
+    /// building may stand there below; without one, it may not lie over hard rock (0x428630, building type 25: tile flag
+    /// 0x80000, tunnel plane 0x41).
+    /// </summary>
+    public bool ServiceCellBlocked(UnitStats stats, ServiceCell cell)
+    {
+        var (x, y) = (cell.X, cell.Y);
+        if (cell.Kind == ServiceKind.Exit && stats.Structure is { Shipyard: true })
+            return !Nav.InBounds(x, y) || Nav.IsOccupied(x, y) || Nav.IsDeck(x, y) || _worksCells.ContainsKey((x, y)) || OpenBuildingAt(SurfaceLayer, x, y);
+        if (ServiceCellBlocked(x, y))
+            return true;
+        if (cell.Kind != ServiceKind.Exit || stats.Structure is not { Role: StructureRole.TunnelEntrance } || !HasUnderground)
+            return false;
+        return IsTunnelCell(x, y)
+            ? Underground.IsOccupied(x, y) || OpenBuildingAt(UndergroundLayer, x, y)
+            : TunnelValueAt(x, y) == HardRock;
+    }
+
+    /// <summary>
+    /// A building on <paramref name="layer"/> on a cell the navigation grid keeps open: a finished tunnel entrance's cells
+    /// (on either layer), a teleporter's pad.
+    /// </summary>
+    private bool OpenBuildingAt(int layer, int x, int y)
     {
         foreach (var unit in _units)
         {
-            if (!unit.IsAlive || unit.Layer != SurfaceLayer || unit.Stats.Structure is not { } s)
+            if (!unit.IsAlive || unit.Layer != layer || unit.Stats.Structure is not { } s)
                 continue;
             if (s.Role == StructureRole.Teleporter && TeleporterPad(unit) == (x, y))
                 return true;
@@ -104,20 +130,19 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The first of a site's service cells that is unusable (<see cref="ServiceCellBlocked"/>), as a problem, or null. A
-    /// production building's own door is left to the stricter rule of <see cref="AccessProblem"/>; a shipyard's lies on the
-    /// water and falls under its shore rule.
+    /// The first of a site's service cells that is unusable (<see cref="ServiceCellBlocked(UnitStats, ServiceCell)"/>), as a
+    /// problem, or null; none without the site's <paramref name="heading"/> and <paramref name="anchor"/>.
     /// </summary>
-    private string? ServiceProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int heading, (int X, int Y) anchor)
+    private string? ServiceProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor)
     {
+        if (heading is not { } h || anchor is not { } a)
+            return null;
         Span<ServiceCell> cells = stackalloc ServiceCell[MaxServiceCells];
-        var count = ServiceCells(stats, anchor, heading, footprint, cells);
+        var count = ServiceCells(stats, a, h, footprint, cells);
         for (var i = 0; i < count; i++)
         {
             var cell = cells[i];
-            if (cell.Kind == ServiceKind.Exit && stats.Structure!.Role == StructureRole.Factory)
-                continue; // stats.Structure: ServiceCells found a cell
-            if (ServiceCellBlocked(cell.X, cell.Y))
+            if (ServiceCellBlocked(stats, cell))
             {
                 return cell.Kind switch
                 {

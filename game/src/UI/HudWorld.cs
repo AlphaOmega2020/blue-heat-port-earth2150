@@ -269,12 +269,11 @@ public partial class PlacementGhost : Node3D
 
         Span<ServiceCell> service = stackalloc ServiceCell[SimWorld.MaxServiceCells];
         var count = SimWorld.ServiceCells(stats, Anchor, heading, Footprint, service);
-        var shipyard = stats.Structure is { Shipyard: true };
         for (var i = 0; i < count; i++)
         {
             var cell = service[i];
-            // A shipyard's exit lies on the water (its shore rule decides); a factory's door also blocks when it opens into a pocket.
-            var blocking = !shipyard && (World.ServiceCellBlocked(cell.X, cell.Y) || (cell.Kind == ServiceKind.Exit && _problem == "exit blocked"));
+            // A factory's door also blocks when it opens into a pocket (SimWorld.AccessProblem).
+            var blocking = World.ServiceCellBlocked(stats, cell) || (cell.Kind == ServiceKind.Exit && _problem == "exit blocked");
             _marks.Add((cell.X, cell.Y, PlacementMarks.Mark(PlacementMarks.PadFrame, blocking)));
         }
 
