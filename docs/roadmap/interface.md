@@ -5,6 +5,7 @@ Part of the [roadmap](../ROADMAP.md).
 ## Status
 
 - RTS camera, box/click/double-click selection, control groups, move orders, and a minimap with view footprint.
+  - Picking (`SelectionController.UnitAt`, used by clicks, hovering and orders on a target): a unit within a radius of its position on screen; a building anywhere over its frame, every cell and its model up to the model's top (`UnitView.FrameHit`), the building whose cell is under the cursor first (a frame is a box and can reach over a neighbour's cells where its model does not), otherwise the nearest along the view ray. A unit near the cursor goes before a building. Until 2026-11-02 a building was picked only near its position, the middle of its anchor cell, so its other cells could not be clicked, hovered or attacked. Box selection and the double click aim at the middle of a building's frame (`UnitView.PickPoint`).
 - Command HUD (`game/src/UI/Hud*`):
   - selection panel with model portraits, German names, status and queue progress;
   - 3×3 command card with hotkeys (Stop, Angreifen = attack-move, Ernten, Bauen, Zielort);

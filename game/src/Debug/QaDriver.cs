@@ -232,6 +232,7 @@ public partial class QaDriver : Node
     {
         if (!await RequireGame())
             return;
+        await BuildingCellClicks();
         var spawned = SpawnSquad(4, 2);
         Check("squad spawned", spawned.Count >= 4, $"{spawned.Count} units of {_hud.Faction}");
         await Frames(10);
@@ -356,6 +357,43 @@ public partial class QaDriver : Node
             Check("minimap right click orders a move", _orders.OfType<MoveCommand>().Any(), OrderNames());
             await Shot("minimap");
         }
+    }
+
+    /// <summary>
+    /// A click on every cell of the largest own building selects it, not only on its anchor cell (where the building's
+    /// position is). Units near it would win the click, so the building is one with none within two cells.
+    /// </summary>
+    private async Task BuildingCellClicks()
+    {
+        var building = _world.Units.Where(u => u is { IsAlive: true, IsStructure: true, UnderConstruction: false } && u.Owner == _player && u.Footprint.Count > 1 &&
+                                               !_world.Units.Any(o => o.IsAlive && !o.IsStructure && u.Footprint.Any(c =>
+                                                   Math.Abs(o.Position.Cell.X - c.X) <= 2 && Math.Abs(o.Position.Cell.Y - c.Y) <= 2)))
+            .OrderByDescending(u => u.Footprint.Count).FirstOrDefault();
+        if (building == null)
+        {
+            Check("a building of several cells", false);
+            return;
+        }
+
+        Look(building, 14);
+        await Frames(10);
+        var missed = new List<string>();
+        foreach (var (x, y) in building.Footprint)
+        {
+            _selection.Select([]);
+            await Frames(25); // apart from the last click (double-click window 0.35 s)
+            await Click(CellScreen(x, y));
+            await Frames(3);
+            if (_selection.SelectedIds.Count != 1 || !_selection.SelectedIds.Contains(building.Id))
+                missed.Add($"({x}, {y}): {Ids()}");
+        }
+
+        _selection.Select([building.Id]);
+        await Frames(3);
+        await Shot("building");
+        Check("a click on every cell of a building selects it", missed.Count == 0,
+            $"{building.TypeId}, {building.Footprint.Count} cells, anchor {building.Position.Cell}{(missed.Count > 0 ? ", missed " + string.Join("; ", missed) : "")}");
+        _selection.Select([]);
     }
 
     /// <summary>Every building type via the HUD (ghost, rotation, invalid site), construction, production incl. a custom design, research, harvesting.</summary>

@@ -540,27 +540,57 @@ public partial class SelectionController : Control
 
     private bool OnScreen(UnitView view, Rect2 rect)
     {
-        var position = view.GlobalPosition + Vector3.Up * 0.4f;
+        var position = view.PickPoint;
         return !Camera.Camera.IsPositionBehind(position) && rect.HasPoint(Camera.Camera.UnprojectPosition(position));
     }
 
     /// <summary>
-    /// Own (or enemy) unit closest to the cursor within a radius that scales with apparent unit size. Enemies hidden by
-    /// the fog of war cannot be picked; remembered buildings can (an attack order heads for them).
+    /// Own (or enemy) unit closest to the cursor within a radius that scales with apparent unit size. A building is
+    /// picked anywhere over its frame (all its cells and its model, <see cref="UnitView.FrameHit"/>): the one whose cell
+    /// is under the cursor, else the nearest along the view ray (a frame is a box, so it may reach over a neighbour's
+    /// cells where its model does not); a unit near the cursor goes before them. Enemies hidden by the fog of war cannot
+    /// be picked; remembered buildings can (an attack order heads for them).
     /// </summary>
     private UnitView? UnitAt(Vector2 screen, bool enemies = false)
     {
-        UnitView? best = null;
-        var bestDistance = float.MaxValue;
+        UnitView? best = null, building = null;
+        float bestDistance = float.MaxValue, buildingDepth = float.MaxValue;
+        var camera = Camera.Camera;
+        var origin = camera.ProjectRayOrigin(screen);
+        var ray = camera.ProjectRayNormal(screen);
+        (int X, int Y)? cell = null;
+        var groundPicked = false;
         foreach (var view in View.Views.Where(v => (v.Unit.Owner == Player) != enemies && v.Visible && !v.Ghost))
         {
-            var center = view.GlobalPosition + Vector3.Up * 0.4f;
-            if (Camera.Camera.IsPositionBehind(center))
+            var center = view.PickPoint;
+            if (camera.IsPositionBehind(center))
                 continue;
-            var p = Camera.Camera.UnprojectPosition(center);
-            var edge = Camera.Camera.UnprojectPosition(center + Camera.Camera.GlobalBasis.X * 0.7f);
+            var p = camera.UnprojectPosition(center);
+            var edge = camera.UnprojectPosition(center + camera.GlobalBasis.X * 0.7f);
             var radius = Mathf.Max(p.DistanceTo(edge), 10f);
             var distance = p.DistanceTo(screen);
+            if (view.Unit.IsStructure)
+            {
+                // The disc keeps a small building pickable when it is only a few pixels wide at far zoom.
+                if ((view.FrameHit(origin, ray) ?? (distance < radius ? center.DistanceTo(origin) : null)) is not { } depth)
+                    continue;
+                if (!groundPicked)
+                {
+                    groundPicked = true; // the ground under the cursor only when a building is near it
+                    cell = GroundPicker(screen) is { } ground ? (Mathf.FloorToInt(ground.X), Mathf.FloorToInt(ground.Z)) : null;
+                }
+
+                if (cell is { } c && (view.Unit.Position.Cell == c || view.Unit.Footprint.Contains(c)))
+                    depth = 0f;
+                if (depth < buildingDepth)
+                {
+                    building = view;
+                    buildingDepth = depth;
+                }
+
+                continue;
+            }
+
             if (distance < radius && distance < bestDistance)
             {
                 best = view;
@@ -568,7 +598,7 @@ public partial class SelectionController : Control
             }
         }
 
-        return best;
+        return best ?? building;
     }
 }
 

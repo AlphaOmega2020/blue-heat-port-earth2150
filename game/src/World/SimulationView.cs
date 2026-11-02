@@ -710,7 +710,7 @@ public partial class UnitView : Node3D
     }
     private Vector3 _shownBarPosition = new(float.NaN, float.NaN, float.NaN);
     private bool _selected, _hovered, _hoveredEnemy;
-    private (float Radius, float Top)? _size;
+    private (float Radius, float Top, Vector2 Centre, Vector2 Half)? _size;
     // Movement presentation (altitude, hover, tilt, bob) and MSH animation classes; see UnitMotion / UnitAnimator.
     private readonly Node3D? _model;
 
@@ -1081,7 +1081,8 @@ public partial class UnitView : Node3D
 
         // Above the model's top, following its altitude and tilt (aircraft, hover units).
         var model = _modelShown ? _shownModel : _model?.Transform ?? Transform3D.Identity; // the pose this view wrote last
-        var barPosition = model * new Vector3(0, Size().Top, 0);
+        var (_, top, centre, _) = Size();
+        var barPosition = model * new Vector3(centre.X, top, centre.Y);
         if (barPosition != _shownBarPosition)
         {
             _healthBar.Position = barPosition;
@@ -1094,18 +1095,106 @@ public partial class UnitView : Node3D
     private static readonly Color SelectedColor = new(0.25f, 0.95f, 0.35f);
     private static readonly Color HoverEnemyColor = new(1f, 0.32f, 0.26f, 0.6f);
 
-    /// <summary>Footprint radius and top of the model (measured once, for the ring and the health bar).</summary>
-    private (float Radius, float Top) Size() => _size ??= _model == null ? (0.5f, 1f) : SelectionRing.Measure(_model);
+    /// <summary>
+    /// Footprint radius, top, ground centre and half sides of the model (measured once, for the ring, the health bar and
+    /// picking). A building's centre and half sides take in all its cells as well, so its frame and the area that picks it
+    /// cover the whole building, also where the model is narrower than its cells.
+    /// </summary>
+    private (float Radius, float Top, Vector2 Centre, Vector2 Half) Size()
+    {
+        if (_size is { } known)
+            return known;
+        (float Radius, float Top, Vector2 Centre, Vector2 Half) size =
+            _model == null ? (0.5f, 1f, Vector2.Zero, new Vector2(0.5f, 0.5f)) : SelectionRing.Measure(_model, Unit.IsStructure);
+        if (Unit.IsStructure && CellBounds() is { } cells)
+        {
+            var frame = new Rect2(size.Centre - size.Half, size.Half * 2f).Merge(cells);
+            size.Centre = frame.GetCenter();
+            size.Half = frame.Size * 0.5f;
+        }
 
-    /// <summary>Ground ring: full when selected, faint while hovered (red over enemies).</summary>
+        _size = size;
+        return size;
+    }
+
+    /// <summary>A building's cells in the view's own space (x, z); the origin is the middle of the anchor cell.</summary>
+    private Rect2? CellBounds()
+    {
+        var cells = Unit.Footprint;
+        // The inverse of the view's yaw (Read): buildings stand in quarter turns, so the cells stay squares along the axes.
+        var turn = new Basis(Vector3.Up, BinaryAngle.ToRadians(Unit.Heading));
+        float originX = Unit.Position.X.ToFloat(), originY = Unit.Position.Y.ToFloat();
+        Rect2? bounds = null;
+        for (var i = 0; i < cells.Count; i++)
+        {
+            var middle = turn * new Vector3(cells[i].X + 0.5f - originX, 0f, cells[i].Y + 0.5f - originY);
+            var cell = new Rect2(middle.X - 0.5f, middle.Z - 0.5f, 1f, 1f);
+            bounds = bounds is { } b ? b.Merge(cell) : cell;
+        }
+
+        return bounds;
+    }
+
+    /// <summary>Where the view is aimed at on screen (box selection, the pick disc): above the middle of a building's frame.</summary>
+    internal Vector3 PickPoint
+    {
+        get
+        {
+            if (!Unit.IsStructure)
+                return GlobalPosition + Vector3.Up * 0.4f;
+            var centre = Size().Centre;
+            return ToGlobal(new Vector3(centre.X, 0f, centre.Y)) + Vector3.Up * 0.4f;
+        }
+    }
+
+    /// <summary>
+    /// How far along a world ray (<paramref name="origin"/>, <paramref name="direction"/>) it enters a building's frame,
+    /// up to the model's top: the whole building picks it, every cell and the model. Null when the ray misses it.
+    /// </summary>
+    internal float? FrameHit(Vector3 origin, Vector3 direction)
+    {
+        var (_, top, centre, half) = Size();
+        var inverse = GlobalTransform.AffineInverse();
+        var from = inverse * origin;
+        var along = inverse.Basis * direction;
+        var min = new Vector3(centre.X - half.X, -0.2f, centre.Y - half.Y);
+        var max = new Vector3(centre.X + half.X, top, centre.Y + half.Y);
+        // Slab test: the ray is inside the box between the latest entry and the earliest exit over the three axes.
+        float enter = 0f, leave = float.MaxValue;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (Mathf.Abs(along[axis]) < 1e-6f)
+            {
+                if (from[axis] < min[axis] || from[axis] > max[axis])
+                    return null;
+                continue;
+            }
+
+            float near = (min[axis] - from[axis]) / along[axis], far = (max[axis] - from[axis]) / along[axis];
+            if (near > far)
+                (near, far) = (far, near);
+            enter = Mathf.Max(enter, near);
+            leave = Mathf.Min(leave, far);
+            if (enter > leave)
+                return null;
+        }
+
+        return enter * along.Length();
+    }
+
+    /// <summary>Ground ring (a frame with rounded corners around a building): full when selected, faint while hovered (red over enemies).</summary>
     private void UpdateRing()
     {
         var show = _selected || _hovered;
         if (show && _selectionRing == null)
         {
-            _selectionRing = new SelectionRing { Name = "SelectionRing", Position = new Vector3(0, 0.03f, 0) };
+            var (radius, _, centre, half) = Size();
+            _selectionRing = new SelectionRing { Name = "SelectionRing", Position = new Vector3(centre.X, 0.03f, centre.Y) };
             AddChild(_selectionRing);
-            _selectionRing.Radius = Size().Radius;
+            if (Unit.IsStructure)
+                _selectionRing.Box = half;
+            else
+                _selectionRing.Radius = radius;
             _selectionRing.Structure = Unit.IsStructure;
         }
 
