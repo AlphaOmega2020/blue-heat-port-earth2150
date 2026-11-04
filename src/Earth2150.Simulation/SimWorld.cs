@@ -966,6 +966,18 @@ public sealed partial class SimWorld
             Mix(unit.QueueInternal.Count);
             Mix(unit.WorkProgress.Raw);
             Mix((int)unit.Harvest);
+            // ED's container cycle (SimWorld.Containers), mixed only when set, so hashes of games without it stay as they were.
+            if (unit.Grab != GrabPhase.None || unit.CraneTicks != 0 || unit.ContainerLockHolder != 0 || unit.NextLoadingPoint || unit.HarvestFacing >= 0)
+            {
+                Mix((int)unit.Grab);
+                Mix(unit.GrabTicks);
+                Mix(unit.CraneTicks);
+                Mix(unit.ContainerLockHolder);
+                Mix(unit.ContainerLockTick);
+                Mix(unit.NextLoadingPoint ? 1 : 0);
+                Mix(unit.HarvestFacing);
+            }
+
             // A harvester waiting to set out again (SimWorld.Economy) decides by its countdown, so it is mixed while it waits. Only
             // then: the countdowns of chases, builders and supply units are not mixed, and those games hash as they did.
             if (unit.Harvest == HarvestState.Idle && unit.Order == UnitOrder.Harvest && unit.RepathCountdown != 0)

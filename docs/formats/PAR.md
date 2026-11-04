@@ -228,7 +228,8 @@ jam, everything else damages the hull.
   [Experience and banners](#experience-and-banners)); `LookRoundTypeMask` bit 1 marks a banner, 2 a radar, 4 a screamer,
   8 a shadow, 0x10 a regenerator, 0x20 a shield charger (the aura routine 0x497A30 tests them in that order; radar,
   screamer and shadow: [Stealth and detection](#stealth-and-detection)).
-* `ContainerTransporter`: harvester/transport container animations.
+* `ContainerTransporter`: the grabber's frame ranges `AnimContainerDownStart/End`, `AnimContainerUpStart/End` (class C of
+  its mesh; `EDSCA1` 0..24, 25..48, air `EDSACA1` 0..40, 41..60), see [Containers](#containers-read-2026-11-04).
 * `ShieldGenerator` (typeless): `ShieldCost`, `ShieldValue` (shield points, taken one per damage point), `ReloadTime`
   (ticks per regained point), `ShieldMeshName` (`NEMPS1-3`); V. `language.lan` names the generators by a third of
   `ShieldValue` (ED/UCS 200/400/600 "PSU", LC 400/800/1200); the code does not use that number, see
@@ -824,6 +825,25 @@ read from the code, **H** consistent evidence, **M** inferred, **L** low/assumed
 | Production loop | "Wiederholen" / "Produktionsschleife" (`ProductionContinuous`) toggles factory+0x1C8 for Base, Factory, WaterBase and the LC base (0x424745); a finished item stays and the queue index moves on, wrapping to the first (0x425A11, 0x425C5B) | V |
 | Mines | "%d Rohstoffe" / "Verf.: %d", "Mine erschöpft" for mines, recyclers and mining refineries: the ore of the 7 × 7 cells around the building, in whole containers (the last rounded up) of `building.resourcesPerContainer` (8) at `building.moneyPerContainer` (250) (0x423620, 0x423530, 0x4DB7D9) | V |
 | Refineries | with a container input or output (`ResourceInputOutput` 0x1 or 0x10: ED) "Container übrig: %d", otherwise (UCS sluice) "Verbleibende Rohstoffe: %d" (0x4DC4DF) | V |
+
+## Containers (read 2026-11-04)
+
+ED's container cycle, from the carrier script `units\Carrier.eco` and `Earth2150.exe`. The port's rules:
+[economy.md](../roadmap/economy.md#economy-and-production).
+
+| Rule | Original | Conf. |
+| --- | --- | --- |
+| Who has containers | a building with `ResourceInputOutput` & 0x11 (container in or out): 0x423850, and the transporter's source and destination checks 0x45B280, 0x45B450 | V |
+| Mine | state 1 counts `TickPerContainer` down, takes `building.resourcesPerContainer` of ore from one cell, makes the `ContainerId` object in slot 0, state 3 plays class B one frame a tick (0x4260A0); ready in state 0 with a full slot (0x4236E0). Taking the container starts state 1 again, or state 2 when the ore is gone (0x423670, 0x423730). So one container at a time | V |
+| Turns | a transporter takes a building for itself (flag +0x1F4, tick +0x1F8, 0x423820) from before the grabber runs until after it has come back (0x459C50); other transporters wait; the claim lapses after 400 ticks (0x4236E0, 0x4237E0) | V |
+| Loading points | TR1 and TR2 in turn per order (toggle +0x1F0), the other when the cell is blocked; TR3 for aircraft (0x42E850). The slot's heading is added to the building's and snaps to 32 units of 256 (a remainder of 15 or more rounds up, less rounds down) | V |
+| Loading | states 0x19-0x1E (0x459C50): arrive, turn, wait for the mine, grabber from the down range's start to its end (0x45BFC0, 0x45C030), the container moves to the grabber's slot 0 (0x423670, 0x45C1C0), grabber through the up range (0x45C000) | V |
+| Unloading | states 0x21-0x26: the same with the up range backwards (0x45C070, 0x45C0E0), the hand-over (0x45C140, 0x4237B0), then the down range backwards (0x45C0B0) | V |
+| Refinery | the container comes in with class B one frame a tick (state 3, 0x423850), then leaves the slot and counts as waiting (+0x208, 0x426580). The refinery smelts one after the other, `ContainerSmeltingTicks` each, and pays `moneyPerContainer / ticks` a tick with the rest at the end (0x4262C0, 0x426580) | V |
+| What it holds | the script only asks `HaveContainer`, and the grabber has one slot: one container | V |
+| Trips | the script keeps its source and destination (`GetSourceBuilding`, `GetDestinationBuilding`) and looks for the nearest only without one (0x412F80, powered buildings first [H]). `SetContainerSource`, `SetContainerDestination` and `GetSingleContainer` are its orders. It starts idle, and after `Move` or `Stop` it stays idle until ordered | V |
+| Loose containers | the script can fetch one from the ground (`FindSingleContainer`, `IsContainerInPoint`); no level and no script places any. What leaves one there is not known | M |
+| Where it stands | MI1 marks the part (flag 0x1000): `EDBMI` and `EDBTC` a small helper on class B, `EDBRE` too, `EDSCA` the grabber's end. The mark is in the part's space: pivot + MI1 = SS1 on all of them. The hand-over heading is SS1's (mesh +550, attachment 8). Container mesh `NERCONT`, 0.21 high. The IN offset of 0.32 does not fit: measured in the port, crane end and grabber meet within 0.01 cells on the ground and 0.12 in height, on the ramp's level, so the base stands on the mark | H |
 
 ## Super weapons and weather (read 2026-10-22)
 

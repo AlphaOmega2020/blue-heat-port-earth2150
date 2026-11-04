@@ -38,7 +38,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
 - [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34) Buildings on slopes float or sink into the terrain
-- [#38](https://github.com/N2Devil/blue-heat-port-earth2150/issues/38) ED transporters look empty: containers are never shown
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later

@@ -95,6 +95,7 @@ public partial class QaDriver : Node
                     "mines" => MinesScenario(), // experience from kills, a banner, a mine line laid and set off (QaDriver.Mines.cs)
                     "stealth" => StealthScenario(), // teleporters connected and used, a shadow generator hiding a unit until a screamer comes (QaDriver.Stealth.cs)
                     "economy" => EconomyScenario(), // add-ons, production loop, self-destruction, cancelled sites (QaDriver.Economy.cs)
+                    "containers" => ContainersScenario(), // ED's mining with the real units and buildings (QaDriver.Containers.cs)
                     "superweapons" => SuperWeaponsScenario(), // silos, plasma cannons, weather control, SDI (QaDriver.SuperWeapons.cs)
                     "supermissions" => SuperMissionsScenario(), // !262, !354, !144 with their super weapons (QaDriver.SuperMissions.cs)
                     "statistics" => StatisticsScenario(), // an AI skirmish won, then its statistics (QaDriver.Statistics.cs)

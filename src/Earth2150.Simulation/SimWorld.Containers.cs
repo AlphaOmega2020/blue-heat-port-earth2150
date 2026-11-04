@@ -1,0 +1,427 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// ED's container cycle, as the original's carrier script (units\Carrier.eco) and engine run it (Earth2150.exe 0x459C50,
+/// 0x45A720, 0x423670-0x423850, 0x4260A0, 0x426580, 0x42E850; docs/roadmap/economy.md "Containers"):
+/// <list type="bullet">
+/// <item>A mine holds one container. It starts the next when that one is taken: TickPerContainer, then the crane runs the
+/// new container out (<see cref="StructureStats.CraneTicks"/>). A transporter can take it only when the crane has stopped.</item>
+/// <item>A transporter carries one container. It drives to a loading point (TR1 and TR2 in turn, the other when that one is
+/// blocked, TR3 for aircraft), turns its back to the container and waits for its turn: a mine or refinery serves one
+/// transporter at a time. The grabber runs down, takes the container and runs up; it unloads the same way backwards.</item>
+/// <item>A refinery takes a container in (<see cref="StructureStats.CraneTicks"/>) before it counts it as waiting, then
+/// smelts one after the other and pays while it smelts.</item>
+/// </list>
+/// The port has no orders for a transporter's mine and refinery yet (issue #6), so it picks them anew on every trip.
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>A transporter keeps a mine or refinery to itself this long at the most (0x4236E0, 0x4237E0): one that is shot there frees it.</summary>
+    private const int ContainerLockTicks = 400;
+
+    // ---------------------------------------------------------------- mines and refineries
+
+    private void UpdateMine(Unit mine, StructureStats s, Fix power)
+    {
+        if (mine.CraneTicks > 0)
+        {
+            if (mine.HasPower)
+                mine.CraneTicks--;
+            return;
+        }
+
+        if (mine.Containers >= s.Storage)
+            return;
+        var ticks = Fix.FromInt(s.TicksPerContainer);
+        if (mine.WorkProgress < ticks)
+            mine.WorkProgress += power;
+        if (mine.WorkProgress < ticks || Resources.Take(mine.Position.Cell.X, mine.Position.Cell.Y, MineRadius, OreTakenPerContainer) <= 0)
+            return;
+        mine.Containers++;
+        mine.WorkProgress = Fix.Zero;
+        mine.CraneTicks = s.CraneTicks;
+    }
+
+    private void UpdateRefinery(Unit refinery, StructureStats s)
+    {
+        if (!refinery.HasPower)
+            return;
+        if (refinery.CraneTicks > 0 && --refinery.CraneTicks == 0)
+            refinery.Containers++;
+        if (refinery.Containers > 0)
+            Smelt(refinery, s);
+    }
+
+    /// <summary>One tick of smelting: the credits come in while it smelts and add up to a whole container (0x4262C0, 0x426580).</summary>
+    private void Smelt(Unit refinery, StructureStats s)
+    {
+        var ticks = System.Math.Max(s.SmeltTicks, 1);
+        var done = refinery.WorkProgress.FloorToInt() + 1;
+        var credits = CreditsPerContainer * done / ticks - CreditsPerContainer * (done - 1) / ticks;
+        if (done < ticks)
+        {
+            refinery.WorkProgress = Fix.FromInt(done);
+            if (credits != 0)
+                Earn(refinery, credits, 0);
+            return;
+        }
+
+        refinery.WorkProgress = Fix.Zero;
+        refinery.Containers--;
+        Earn(refinery, credits, CreditsPerContainer);
+    }
+
+    /// <summary>Whether a mine or refinery is free for a transporter: nobody has it, or the one who took it has had it too long.</summary>
+    private bool ContainerLockFree(Unit building)
+    {
+        if (building.ContainerLockHolder == 0)
+            return true;
+        if (Tick <= building.ContainerLockTick + ContainerLockTicks)
+            return false;
+        building.ContainerLockHolder = 0;
+        building.ContainerLockTick = 0;
+        return true;
+    }
+
+    private bool ContainerReady(Unit mine) => mine.Containers > 0 && mine.CraneTicks == 0 && ContainerLockFree(mine);
+
+    private bool RefineryFree(Unit refinery) => refinery.CraneTicks == 0 && ContainerLockFree(refinery);
+
+    // ---------------------------------------------------------------- transporters
+
+    private void UpdateCarrier(Unit unit, HarvestStats h)
+    {
+        switch (unit.Harvest)
+        {
+            case HarvestState.Idle:
+                // A trip that ended short (it stopped short of units waiting there, SimWorld.Cells) sets out again a second later
+                // at the soonest: in a queue out of reach it planned its way again every other tick.
+                if (unit.RepathCountdown > 0)
+                {
+                    unit.RepathCountdown--;
+                    break;
+                }
+
+                if (unit.Containers > 0)
+                    GoToContainerRefinery(unit);
+                else
+                    GoToMine(unit);
+                break;
+
+            case HarvestState.ToSource when !unit.StepActive && (unit.Path.Count == 0 || AtLoadingPoint(unit)):
+                ArriveAtBuilding(unit, HarvestState.Loading);
+                break;
+
+            case HarvestState.ToRefinery when !unit.StepActive && (unit.Path.Count == 0 || AtLoadingPoint(unit)):
+                ArriveAtBuilding(unit, HarvestState.Unloading);
+                break;
+
+            case HarvestState.Loading:
+                LoadContainer(unit, h);
+                break;
+
+            case HarvestState.Unloading:
+                UnloadContainer(unit, h);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Picks the mine for the next trip: the nearest with a container, else the nearest with power that still has ore, else
+    /// the nearest that still has ore. Mined-out mines are left out: the original's transporter would wait at one for good.
+    /// </summary>
+    private Unit? PickMine(Unit unit)
+    {
+        Unit? ready = null, powered = null, unpowered = null;
+        Fix readyDistance = Fix.MaxValue, poweredDistance = Fix.MaxValue, unpoweredDistance = Fix.MaxValue;
+        foreach (var mine in _units)
+        {
+            if (!mine.IsAlive || mine.Owner != unit.Owner || mine.UnderConstruction || mine.Stats.Structure?.Role != StructureRole.Mine)
+                continue;
+            if (mine.Containers > 0)
+                Closer(unit, mine, ref ready, ref readyDistance);
+            else if (MineCanProduce(mine))
+            {
+                if (mine.HasPower)
+                    Closer(unit, mine, ref powered, ref poweredDistance);
+                else
+                    Closer(unit, mine, ref unpowered, ref unpoweredDistance);
+            }
+        }
+
+        return ready ?? powered ?? unpowered;
+    }
+
+    /// <summary>Takes a building that is nearer than the best so far, if the transporter can load or unload there.</summary>
+    private void Closer(Unit unit, Unit candidate, ref Unit? best, ref Fix bestDistance)
+    {
+        var distance = (candidate.Position - unit.Position).LengthSquared;
+        if (distance >= bestDistance || !CanServe(unit, candidate))
+            return;
+        best = candidate;
+        bestDistance = distance;
+    }
+
+    /// <summary>
+    /// Whether a transporter can work at a building: one without loading points from any side (mods; the original's all have
+    /// them), one with loading points only there. With both blocked it cannot: the original knows no other way to it.
+    /// </summary>
+    private bool CanServe(Unit unit, Unit building)
+    {
+        if (building.Stats.Structure is not { } s || unit.Stats.Movement == MovementClass.Air || (s.Loading1 == null && s.Loading2 == null))
+            return true;
+        return UsablePoint(unit, building, s.Loading1, s.Loading1Heading) != null || UsablePoint(unit, building, s.Loading2, s.Loading2Heading) != null;
+    }
+
+    /// <summary>
+    /// Whether a building placed so can be served: it has no loading points, or a vehicle can stand on one of them. For the
+    /// computer players' choice of a site; a building that leaves neither open would stand there unused.
+    /// </summary>
+    public bool LoadingPointOpen(UnitStats stats, (int X, int Y) anchor, int heading)
+    {
+        if (stats.Structure is not { } s || (s.Loading1 == null && s.Loading2 == null))
+            return true;
+        return PointOpen(s.Loading1, anchor, heading) || PointOpen(s.Loading2, anchor, heading);
+    }
+
+    private bool PointOpen((int X, int Y)? offset, (int X, int Y) anchor, int heading)
+    {
+        if (offset is not { } o)
+            return false;
+        var (ox, oy) = Turn(o, heading);
+        return Nav.IsPassable(anchor.X + ox, anchor.Y + oy, MovementClass.Ground);
+    }
+
+    private void GoToMine(Unit unit)
+    {
+        if (PickMine(unit) is { } mine)
+            SetOut(unit, mine, HarvestState.ToSource);
+        else
+            StandBy(unit);
+    }
+
+    private void GoToContainerRefinery(Unit unit)
+    {
+        Unit? best = null;
+        var bestDistance = Fix.MaxValue;
+        foreach (var building in _units)
+        {
+            if (building.IsAlive && building.Owner == unit.Owner && !building.UnderConstruction && building.Stats.Structure is { Role: StructureRole.Refinery, Sluice: false })
+                Closer(unit, building, ref best, ref bestDistance);
+        }
+
+        if (best != null)
+            SetOut(unit, best, HarvestState.ToRefinery);
+        else
+            StandBy(unit);
+    }
+
+    /// <summary>Nothing to drive to: it looks again a second later.</summary>
+    private static void StandBy(Unit unit)
+    {
+        unit.Order = UnitOrder.Idle;
+        unit.RepathCountdown = RepathInterval;
+    }
+
+    private void SetOut(Unit unit, Unit building, HarvestState trip)
+    {
+        unit.HarvestTargetId = building.Id;
+        if (LoadingPoint(unit, building) is { } point)
+        {
+            unit.HarvestCell = point.Cell;
+            unit.HarvestFacing = point.Facing;
+        }
+        else
+        {
+            // No points on this building (see CanServe): any side will do.
+            unit.HarvestCell = ApproachCell(unit.Position, building, unit.Stats.Movement);
+            unit.HarvestFacing = -1;
+        }
+
+        PlanPath(unit, unit.HarvestCell, building.Layer); // from a tunnel by way of a lift
+        unit.Harvest = trip;
+        unit.Order = UnitOrder.Harvest;
+    }
+
+    /// <summary>
+    /// The point a transporter loads or unloads at (0x42E850): aircraft TR3; vehicles TR1 and TR2 in turn, the other one when
+    /// this one is blocked. Null: the building has none the transporter can get to.
+    /// </summary>
+    private ((int X, int Y) Cell, int Facing)? LoadingPoint(Unit unit, Unit building)
+    {
+        if (building.Stats.Structure is not { } s)
+            return null;
+        if (unit.Stats.Movement == MovementClass.Air)
+            return s.LoadingAir is { } air ? PointOf(building, air, s.LoadingAirHeading) : null;
+        var second = building.NextLoadingPoint;
+        building.NextLoadingPoint = !second;
+        return UsablePoint(unit, building, second ? s.Loading2 : s.Loading1, second ? s.Loading2Heading : s.Loading1Heading)
+               ?? UsablePoint(unit, building, second ? s.Loading1 : s.Loading2, second ? s.Loading1Heading : s.Loading2Heading);
+    }
+
+    private ((int X, int Y) Cell, int Facing)? UsablePoint(Unit unit, Unit building, (int X, int Y)? offset, int heading)
+    {
+        if (offset is not { } o)
+            return null;
+        var point = PointOf(building, o, heading);
+        var (x, y) = point.Cell;
+        var movement = unit.Stats.Movement;
+        if (!NavFor(building.Layer).IsPassable(x, y, movement))
+            return null;
+        if (unit.Layer != building.Layer)
+            return point; // the way there leads over a lift; the regions of a layer say nothing about it
+        var area = ReachableArea(unit.Position.Cell, movement, building.Layer);
+        return area == 0 || PathfinderFor(building.Layer).Region(x, y, movement, out _) == area ? point : null;
+    }
+
+    private static ((int X, int Y) Cell, int Facing) PointOf(Unit building, (int X, int Y) offset, int heading)
+    {
+        var (ox, oy) = Turn(offset, building.Heading);
+        var (ax, ay) = building.Position.Cell;
+        // The slot's heading turns with the building and snaps to an eighth of a turn as in 0x42E850: 15 of 32 units and more round up.
+        var facing = (building.Heading + heading) >> 8 & 0xFF;
+        facing = (facing & 0x1F) >= 15 ? (facing & 0xE0) + 32 : facing & 0xE0;
+        return ((ax + ox, ay + oy), (facing & 0xFF) << 8);
+    }
+
+    private bool AtLoadingPoint(Unit unit) =>
+        unit.Position.Cell == unit.HarvestCell && Find(unit.HarvestTargetId) is { } building && building.Layer == unit.Layer;
+
+    /// <summary>A mine or refinery a transporter cannot go on with: it is gone or has changed hands.</summary>
+    private static bool Lost(Unit? building, Unit unit) => building is not { IsAlive: true } || building.Owner != unit.Owner;
+
+    private void ArriveAtBuilding(Unit unit, HarvestState work)
+    {
+        var building = Find(unit.HarvestTargetId);
+        var lost = Lost(building, unit);
+        var there = !lost && (AtLoadingPoint(unit) || (unit.HarvestFacing < 0 && unit.Layer == building!.Layer && IsNear(unit, building)));
+        unit.Path.Clear();
+        unit.Harvest = there ? work : HarvestState.Idle;
+        unit.Grab = GrabPhase.None;
+        if (!there && !lost)
+            unit.RepathCountdown = RepathInterval;
+    }
+
+    /// <summary>Turns to the loading point's heading; true when it stands that way (or the point has none).</summary>
+    private static bool FaceLoadingPoint(Unit unit)
+    {
+        if (unit.HarvestFacing < 0 || unit.Heading == unit.HarvestFacing)
+            return true;
+        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, unit.HarvestFacing, System.Math.Max(unit.TurnRate, 1));
+        return unit.Heading == unit.HarvestFacing;
+    }
+
+    private void LoadContainer(Unit unit, HarvestStats h)
+    {
+        var mine = Find(unit.HarvestTargetId);
+        if (Lost(mine, unit))
+        {
+            EndGrab(unit);
+            unit.Harvest = HarvestState.Idle;
+            return;
+        }
+
+        switch (unit.Grab)
+        {
+            case GrabPhase.None:
+                if (!FaceLoadingPoint(unit))
+                    return;
+                if (!ContainerReady(mine!))
+                {
+                    // Its ore is gone and nothing is left on the crane: look for a mine that still produces.
+                    if (mine!.Containers == 0 && !MineCanProduce(mine))
+                        unit.Harvest = HarvestState.Idle;
+                    return;
+                }
+
+                StartGrab(unit, mine!, h.GrabDownTicks);
+                goto case GrabPhase.ToHandOver;
+
+            case GrabPhase.ToHandOver:
+                if (unit.GrabTicks > 0 && --unit.GrabTicks > 0)
+                    return;
+                if (mine!.Containers > 0)
+                {
+                    mine.Containers--;
+                    unit.Containers++;
+                }
+
+                unit.Grab = GrabPhase.FromHandOver;
+                unit.GrabTicks = h.GrabUpTicks;
+                goto case GrabPhase.FromHandOver;
+
+            case GrabPhase.FromHandOver:
+                if (unit.GrabTicks > 0 && --unit.GrabTicks > 0)
+                    return;
+                EndGrab(unit);
+                unit.Harvest = HarvestState.Idle;
+                return;
+        }
+    }
+
+    private void UnloadContainer(Unit unit, HarvestStats h)
+    {
+        var refinery = Find(unit.HarvestTargetId);
+        if (Lost(refinery, unit) || (unit.Containers == 0 && unit.Grab != GrabPhase.FromHandOver))
+        {
+            EndGrab(unit);
+            unit.Harvest = HarvestState.Idle;
+            return;
+        }
+
+        switch (unit.Grab)
+        {
+            case GrabPhase.None:
+                if (!FaceLoadingPoint(unit) || !RefineryFree(refinery!))
+                    return;
+                StartGrab(unit, refinery!, h.GrabUpTicks);
+                goto case GrabPhase.ToHandOver;
+
+            case GrabPhase.ToHandOver:
+                if (unit.GrabTicks > 0 && --unit.GrabTicks > 0)
+                    return;
+                if (refinery!.CraneTicks > 0)
+                    return; // the crane is busy with another's container (a claim that ran out): the container waits on the grabber
+                unit.Containers--;
+                var crane = refinery.Stats.Structure?.CraneTicks ?? 0;
+                refinery.CraneTicks = crane;
+                if (crane == 0)
+                    refinery.Containers++;
+                unit.Grab = GrabPhase.FromHandOver;
+                unit.GrabTicks = h.GrabDownTicks;
+                goto case GrabPhase.FromHandOver;
+
+            case GrabPhase.FromHandOver:
+                if (unit.GrabTicks > 0 && --unit.GrabTicks > 0)
+                    return;
+                EndGrab(unit);
+                unit.Harvest = HarvestState.Idle;
+                return;
+        }
+    }
+
+    private void StartGrab(Unit unit, Unit building, int ticks)
+    {
+        building.ContainerLockHolder = unit.Id;
+        building.ContainerLockTick = Tick;
+        unit.Grab = GrabPhase.ToHandOver;
+        unit.GrabTicks = ticks;
+    }
+
+    /// <summary>The grabber is done, or the transporter was ordered away: its mine or refinery is free again, if it still has it.</summary>
+    private void EndGrab(Unit unit)
+    {
+        if (Find(unit.HarvestTargetId) is { } building && building.ContainerLockHolder == unit.Id)
+        {
+            building.ContainerLockHolder = 0;
+            building.ContainerLockTick = 0;
+        }
+
+        unit.Grab = GrabPhase.None;
+        unit.GrabTicks = 0;
+    }
+}

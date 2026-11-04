@@ -114,6 +114,10 @@ public sealed partial class SimWorld
         unit.SelfBuild = old.SelfBuild;
         unit.Containers = old.Containers;
         unit.WorkProgress = old.WorkProgress;
+        // A container on a crane counts nowhere else (SimWorld.Containers); a transporter at work frees its mine or refinery.
+        unit.CraneTicks = old.CraneTicks;
+        unit.NextLoadingPoint = old.NextLoadingPoint;
+        EndGrab(old);
         unit.AutoHarvest = old.AutoHarvest;
         // Add-on links follow the new id (the original keeps the object), and so does a super weapon's charge.
         unit.AddOnOf = old.AddOnOf;

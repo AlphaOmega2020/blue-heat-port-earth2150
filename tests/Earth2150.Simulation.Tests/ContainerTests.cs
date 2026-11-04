@@ -1,0 +1,617 @@
+using System.Text.Json;
+using Earth2150.Simulation.Economy;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+using Xunit;
+
+namespace Earth2150.Simulation.Tests;
+
+/// <summary>
+/// ED's container cycle (SimWorld.Containers, issue #38): a mine holds one container, a transporter carries one, a building
+/// serves one transporter at a time at two loading points, a refinery takes a container in and pays while it smelts.
+/// </summary>
+public class ContainerTests
+{
+    private const int Size = 48;
+    private const int Crane = 5, MineTicks = 40, SmeltTicks = 20, GrabDown = 6, GrabUp = 4;
+
+    // A 2×2 building at (10, 10) with its loading points three cells ahead of the anchor, one to each side.
+    private static readonly (int X, int Y) Point1 = (13, 9), Point2 = (13, 11);
+
+    private static SimWorld World()
+    {
+        var ore = new int[Size * Size];
+        for (var y = 8; y <= 12; y++)
+        {
+            for (var x = 8; x <= 12; x++)
+                ore[y * Size + x] = 100;
+        }
+
+        return new SimWorld(new NavGrid(Size, Size), seed: 3, new ResourceField(Size, Size, ore));
+    }
+
+    private static UnitStats Building(StructureRole role, bool sluice = false) => new()
+    {
+        MaxHp = 1000,
+        Speed = Fix.Zero,
+        Structure = new StructureStats
+        {
+            Role = role, TicksPerContainer = role == StructureRole.Mine ? MineTicks : 0, SmeltTicks = SmeltTicks, CraneTicks = Crane, Sluice = sluice,
+            Loading1 = (3, -1), Loading1Heading = 0x4000, Loading2 = (3, 1), Loading2Heading = 0xC000,
+        },
+    };
+
+    private static readonly UnitStats Carrier = new()
+    {
+        MaxHp = 100,
+        Speed = Fix.FromInt(4),
+        TurnRate = 4096,
+        Harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = 1, TicksPerContainer = GrabDown + GrabUp, GrabDownTicks = GrabDown, GrabUpTicks = GrabUp },
+    };
+
+    private static List<(int X, int Y)> Square(int x, int y, int size = 2) =>
+        Enumerable.Range(0, size * size).Select(i => (x + i % size, y + i / size)).ToList();
+
+    private static Unit Mine(SimWorld world) => world.SpawnStructure("MINE", 1, (10, 10), 0, Building(StructureRole.Mine), Square(10, 10));
+
+    private static Unit Refinery(SimWorld world, bool sluice = false) =>
+        world.SpawnStructure("REFINERY", 1, (30, 10), 0, Building(StructureRole.Refinery, sluice), Square(30, 10));
+
+    private static Unit Transporter(SimWorld world, (int X, int Y) at) => world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(at.X, at.Y), stats: Carrier);
+
+    private static void Run(SimWorld world, int ticks)
+    {
+        for (var i = 0; i < ticks; i++)
+            world.Step();
+    }
+
+    /// <summary>Steps until the condition holds (fails after a long while) and returns the ticks it took.</summary>
+    private static int Until(SimWorld world, Func<bool> condition)
+    {
+        for (var i = 0; i < 2000; i++)
+        {
+            if (condition())
+                return i;
+            world.Step();
+        }
+
+        Assert.Fail("the condition never came true");
+        return 0;
+    }
+
+    [Fact]
+    public void A_mine_holds_one_container_and_starts_the_next_when_that_one_is_taken()
+    {
+        var world = World();
+        var mine = Mine(world);
+        var before = world.Resources.Total;
+        Run(world, MineTicks * 10);
+        Assert.Equal(1, mine.Containers);
+        Assert.Equal(before - world.OreTakenPerContainer, world.Resources.Total);
+    }
+
+    [Fact]
+    public void The_crane_runs_a_container_out_before_a_transporter_can_take_it()
+    {
+        var world = World();
+        var mine = Mine(world);
+        Refinery(world);
+        var transporter = Transporter(world, Point1);
+        Until(world, () => mine.Containers == 1);
+        Assert.Equal(Crane, mine.CraneTicks);
+        Assert.Equal(GrabPhase.None, transporter.Grab);
+
+        var ticks = Until(world, () => transporter.Grab != GrabPhase.None);
+        Assert.InRange(ticks, Crane, Crane + 2);
+    }
+
+    [Fact]
+    public void A_transporter_turns_its_back_to_the_container_before_it_grabs()
+    {
+        var world = World();
+        var mine = Mine(world);
+        Refinery(world);
+        var transporter = Transporter(world, (13, 5));
+        Until(world, () => transporter.Grab != GrabPhase.None);
+        Assert.Equal(1, mine.Containers);
+        Assert.Equal(Point1, transporter.Position.Cell);
+        Assert.Equal(0x4000, transporter.Heading);
+    }
+
+    [Fact]
+    public void The_grabber_runs_down_takes_the_container_and_runs_up()
+    {
+        var world = World();
+        var mine = Mine(world);
+        Refinery(world);
+        var transporter = Transporter(world, Point1);
+        Until(world, () => transporter.Grab == GrabPhase.ToHandOver);
+
+        var down = Until(world, () => transporter.Containers == 1);
+        Assert.Equal(GrabDown - 1, down);
+        Assert.Equal(0, mine.Containers);
+        Assert.Equal(GrabPhase.FromHandOver, transporter.Grab);
+
+        var up = Until(world, () => transporter.Grab == GrabPhase.None);
+        Assert.Equal(GrabUp - 1, up + 0);
+        Assert.Equal(1, transporter.Containers);
+    }
+
+    [Fact]
+    public void A_transporter_carries_one_container()
+    {
+        var world = World();
+        var mine = Mine(world);
+        Refinery(world);
+        var transporter = Transporter(world, Point1);
+        var most = 0;
+        for (var i = 0; i < 90 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            most = System.Math.Max(most, transporter.Containers);
+            Assert.InRange(mine.Containers, 0, 1);
+        }
+
+        Assert.Equal(1, most);
+        Assert.True(world.Player(1).Money >= 3 * SimWorld.CreditsPerContainer, $"money {world.Player(1).Money}");
+    }
+
+    [Fact]
+    public void Transporters_take_the_two_loading_points_in_turn()
+    {
+        var world = World();
+        Mine(world);
+        var first = Transporter(world, (16, 9));
+        var second = Transporter(world, (16, 11));
+        Run(world, 5 * SimWorld.TicksPerSecond);
+        Assert.Equal(new[] { Point1, Point2 }.ToHashSet(), new[] { first.Position.Cell, second.Position.Cell }.ToHashSet());
+    }
+
+    [Fact]
+    public void A_blocked_loading_point_sends_transporters_to_the_other()
+    {
+        var world = World();
+        world.Nav.SetTerrainCost(Point1.X, Point1.Y, NavGrid.Blocked);
+        Mine(world);
+        var first = Transporter(world, (16, 9));
+        Run(world, 5 * SimWorld.TicksPerSecond);
+        Assert.Equal(Point2, first.Position.Cell);
+    }
+
+    [Fact]
+    public void A_building_without_loading_points_is_served_from_any_side()
+    {
+        var world = World();
+        var stats = new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero, Structure = new StructureStats { Role = StructureRole.Mine, TicksPerContainer = MineTicks },
+        };
+        world.SpawnStructure("MINE", 1, (10, 10), 0, stats, Square(10, 10));
+        world.SpawnStructure("REFINERY", 1, (30, 10), 0, new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero, Structure = new StructureStats { Role = StructureRole.Refinery, SmeltTicks = SmeltTicks },
+        }, Square(30, 10));
+        Transporter(world, (16, 9));
+        Run(world, 60 * SimWorld.TicksPerSecond);
+        Assert.True(world.Player(1).Money >= SimWorld.CreditsPerContainer, $"money {world.Player(1).Money}");
+    }
+
+    [Fact]
+    public void A_mine_serves_one_transporter_at_a_time()
+    {
+        var world = World();
+        Mine(world);
+        Refinery(world);
+        var first = Transporter(world, Point1);
+        var second = Transporter(world, Point2);
+        var both = 0;
+        var grabbed = 0;
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            if (first.Grab != GrabPhase.None && second.Grab != GrabPhase.None && first.Harvest == HarvestState.Loading && second.Harvest == HarvestState.Loading)
+                both++;
+            if (first.Harvest == HarvestState.Loading && first.Grab != GrabPhase.None)
+                grabbed++;
+        }
+
+        Assert.Equal(0, both);
+        Assert.True(grabbed > 0);
+    }
+
+    [Fact]
+    public void An_order_frees_the_mine_for_the_next_transporter()
+    {
+        var world = World();
+        var mine = Mine(world);
+        Refinery(world);
+        var first = Transporter(world, Point1);
+        var second = Transporter(world, Point2);
+        Until(world, () => first.Grab != GrabPhase.None || second.Grab != GrabPhase.None);
+        var (grabbing, waiting) = first.Grab != GrabPhase.None ? (first, second) : (second, first);
+        Assert.Equal(1, mine.Containers);
+
+        world.Issue(new MoveCommand(1, [grabbing.Id], 20, 30));
+        Until(world, () => waiting.Containers == 1);
+        Assert.Equal(GrabPhase.None, grabbing.Grab);
+        Assert.Equal(0, grabbing.Containers);
+    }
+
+    [Fact]
+    public void A_transporter_lost_at_the_mine_frees_it_after_400_ticks()
+    {
+        var world = World();
+        var mine = Mine(world);
+        Refinery(world);
+        var first = Transporter(world, Point1);
+        var second = Transporter(world, Point2);
+        Until(world, () => first.Grab != GrabPhase.None || second.Grab != GrabPhase.None);
+        var (grabbing, waiting) = first.Grab != GrabPhase.None ? (first, second) : (second, first);
+
+        world.ScriptKillUnit(grabbing.Id);
+        var ticks = Until(world, () => waiting.Grab != GrabPhase.None);
+        Assert.InRange(ticks, 395, 405);
+        Assert.Equal(1, mine.Containers);
+    }
+
+    [Fact]
+    public void A_refinery_takes_a_container_in_and_pays_while_it_smelts()
+    {
+        var world = World();
+        var refinery = Refinery(world);
+        var mine = Mine(world);
+        var transporter = Transporter(world, Point1);
+        Until(world, () => transporter.Containers == 1);
+        world.ScriptKillUnit(mine.Id); // no second container to count
+        Until(world, () => transporter.Containers == 0);
+        Assert.Equal(Crane, refinery.CraneTicks);
+        Assert.Equal(0, refinery.Containers);
+        Assert.Equal(0, world.Player(1).Money);
+
+        Until(world, () => refinery.Containers == 1);
+        var seen = new HashSet<int>();
+        var earned = world.Events.OfType<CreditsEarned>().Sum(e => e.Amount);
+        var shown = world.Events.OfType<CreditsEarned>().Sum(e => e.Total);
+        for (var i = 0; i < SmeltTicks && refinery.Containers > 0; i++)
+        {
+            seen.Add(world.Player(1).Money);
+            world.Step();
+            earned += world.Events.OfType<CreditsEarned>().Sum(e => e.Amount);
+            shown += world.Events.OfType<CreditsEarned>().Sum(e => e.Total);
+        }
+
+        Assert.Equal(SimWorld.CreditsPerContainer, world.Player(1).Money);
+        Assert.Equal(SimWorld.CreditsPerContainer, earned);
+        Assert.Equal(SimWorld.CreditsPerContainer, shown); // the HUD shows the whole load once
+        Assert.True(seen.Count > SmeltTicks / 2, "the credits came in at once");
+        Assert.Equal(0, refinery.Containers);
+    }
+
+    [Fact]
+    public void A_refinery_lost_while_it_smelts_has_reported_what_it_paid()
+    {
+        var world = World();
+        var refinery = Refinery(world);
+        var mine = Mine(world);
+        var transporter = Transporter(world, Point1);
+        Until(world, () => transporter.Containers == 1);
+        world.ScriptKillUnit(mine.Id);
+        var earned = 0;
+        for (var i = 0; i < 2000 && !(refinery.Containers == 1 && world.Player(1).Money > 0); i++)
+        {
+            world.Step();
+            earned += world.Events.OfType<CreditsEarned>().Sum(e => e.Amount);
+        }
+
+        Assert.InRange(world.Player(1).Money, 1, SimWorld.CreditsPerContainer - 1);
+        world.ScriptKillUnit(refinery.Id);
+        Run(world, 10);
+        Assert.Equal(world.Player(1).Money, earned);
+    }
+
+    [Theory]
+    [InlineData(0, 13, 9, 0x4000)]
+    [InlineData(0x4000, 11, 13, 0x8000)]
+    [InlineData(0x8000, 7, 11, 0xC000)]
+    [InlineData(0xC000, 9, 7, 0)]
+    public void Loading_points_turn_with_the_building(int heading, int x, int y, int facing)
+    {
+        var world = World();
+        world.SpawnStructure("MINE", 1, (10, 10), heading, Building(StructureRole.Mine), [(10, 10)]);
+        var transporter = Transporter(world, (10, 20));
+        Until(world, () => transporter.Grab != GrabPhase.None);
+        Assert.Equal((x, y), transporter.Position.Cell);
+        Assert.Equal(facing, transporter.Heading);
+    }
+
+    [Fact]
+    public void Aircraft_load_at_their_own_point()
+    {
+        var world = World();
+        var stats = Building(StructureRole.Mine);
+        var mine = world.SpawnStructure("MINE", 1, (10, 10), 0, new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero,
+            Structure = new StructureStats
+            {
+                Role = StructureRole.Mine, TicksPerContainer = MineTicks, CraneTicks = Crane, Loading1 = stats.Structure!.Loading1, Loading2 = stats.Structure.Loading2,
+                LoadingAir = (3, 0), LoadingAirHeading = 0x8000,
+            },
+        }, Square(10, 10));
+        var aircraft = world.SpawnUnit("THOR", 1, FixVec2.CellCenter(20, 20), stats: new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromInt(4), TurnRate = 4096, Movement = MovementClass.Air, Harvest = Carrier.Harvest,
+        });
+        Until(world, () => aircraft.Grab != GrabPhase.None);
+        Assert.Equal((13, 10), aircraft.Position.Cell);
+        Assert.Equal(0x8000, aircraft.Heading);
+        Assert.Equal(1, mine.Containers);
+    }
+
+    [Fact]
+    public void Both_loading_points_blocked_the_transporter_takes_another_mine()
+    {
+        var ore = new int[Size * Size];
+        foreach (var x in new[] { 10, 24 })
+            ore[10 * Size + x] = 100;
+        var world = new SimWorld(new NavGrid(Size, Size), seed: 3, new ResourceField(Size, Size, ore));
+        world.Nav.SetTerrainCost(Point1.X, Point1.Y, NavGrid.Blocked);
+        world.Nav.SetTerrainCost(Point2.X, Point2.Y, NavGrid.Blocked);
+        Mine(world);
+        world.SpawnStructure("MINE", 1, (24, 10), 0, Building(StructureRole.Mine), Square(24, 10));
+        var transporter = Transporter(world, (16, 12)); // the first mine is the nearer one
+        Until(world, () => transporter.Grab != GrabPhase.None);
+        Assert.Contains(transporter.Position.Cell, new[] { (27, 9), (27, 11) });
+    }
+
+    [Fact]
+    public void With_every_loading_point_blocked_nobody_loads_from_another_side()
+    {
+        var world = World();
+        world.Nav.SetTerrainCost(Point1.X, Point1.Y, NavGrid.Blocked);
+        world.Nav.SetTerrainCost(Point2.X, Point2.Y, NavGrid.Blocked);
+        var mine = Mine(world);
+        var transporter = Transporter(world, (16, 12));
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal(0, transporter.Containers);
+        Assert.Equal(1, mine.Containers);
+        Assert.Equal(GrabPhase.None, transporter.Grab);
+    }
+
+    [Fact]
+    public void A_site_must_leave_a_loading_point_open()
+    {
+        var world = World();
+        var mine = Building(StructureRole.Mine);
+        Assert.True(world.LoadingPointOpen(mine, (10, 10), 0));
+        world.Nav.SetTerrainCost(Point1.X, Point1.Y, NavGrid.Blocked);
+        Assert.True(world.LoadingPointOpen(mine, (10, 10), 0));
+        world.Nav.SetTerrainCost(Point2.X, Point2.Y, NavGrid.Blocked);
+        Assert.False(world.LoadingPointOpen(mine, (10, 10), 0));
+        Assert.True(world.LoadingPointOpen(mine, (10, 10), 0x8000)); // turned round, its points lie on the other side
+        Assert.True(world.LoadingPointOpen(new UnitStats { MaxHp = 100, Structure = new StructureStats { Role = StructureRole.Mine } }, (10, 10), 0));
+    }
+
+    [Fact]
+    public void A_transporter_in_a_tunnel_does_not_load_through_the_ceiling()
+    {
+        var world = World();
+        world.SetUnderground(new NavGrid(Size, Size));
+        var mine = Mine(world);
+        var transporter = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(Point1.X, Point1.Y), stats: Carrier, layer: SimWorld.UndergroundLayer);
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal(0, transporter.Containers);
+        Assert.Equal(1, mine.Containers);
+    }
+
+    [Fact]
+    public void A_mine_taken_over_is_left_alone_by_the_old_owner()
+    {
+        // The transporter waits at the mine for its first container while an ion gun disables the mine and a repair unit takes it.
+        var world = World();
+        var stats = Building(StructureRole.Mine).Structure!;
+        var mine = world.SpawnStructure("MINE", 1, (10, 10), 0, new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero, DisableResist = 200,
+            Structure = new StructureStats
+            {
+                Role = StructureRole.Mine, TicksPerContainer = 400, CraneTicks = Crane, Loading1 = stats.Loading1, Loading1Heading = stats.Loading1Heading,
+                Loading2 = stats.Loading2, Loading2Heading = stats.Loading2Heading,
+            },
+        }, Square(10, 10));
+        var transporter = Transporter(world, Point1);
+        var ion = new WeaponStats { Id = "ION", Range = Fix.FromInt(6), Damage = 100, ShootDelay = 5, Energy = true, Effect = WeaponEffect.Disable };
+        var gun = world.SpawnUnit("IONGUN", 2, FixVec2.CellCenter(7, 8), stats: new UnitStats { MaxHp = 100000, Weapons = [ion] });
+        world.Issue(new AttackCommand(2, [gun.Id], mine.Id));
+        Until(world, () => mine.IsDisabled);
+        world.ScriptKillUnit(gun.Id);
+        var repairer = world.SpawnUnit("REPAIRER", 2, FixVec2.CellCenter(9, 8), stats: new UnitStats
+        {
+            MaxHp = 600, Speed = Fix.FromInt(2), SightRadius = 10, Repair = new RepairStats { Id = "REPAIR", CapturesBuildings = true, CaptureTicks = 25 },
+        });
+        world.Issue(new CaptureCommand(2, [repairer.Id], mine.Id));
+        Until(world, () => mine.Owner == 2);
+
+        Run(world, 600);
+        Assert.Equal(1, mine.Containers); // the new owner's, and no transporter of the old one took it
+        Assert.Equal(0, transporter.Containers);
+    }
+
+    [Fact]
+    public void A_container_on_the_crane_stays_when_a_script_hands_the_refinery_over()
+    {
+        var world = World();
+        var refinery = Refinery(world);
+        var mine = Mine(world);
+        var transporter = Transporter(world, Point1);
+        Until(world, () => transporter.Containers == 1);
+        world.ScriptKillUnit(mine.Id);
+        Until(world, () => refinery.CraneTicks > 0);
+
+        var moved = world.ScriptTransferUnit(refinery.Id, 2);
+        Assert.NotNull(moved);
+        Assert.True(moved.CraneTicks > 0);
+        Run(world, Crane + SmeltTicks + 5);
+        Assert.Equal(SimWorld.CreditsPerContainer, world.Player(2).Money);
+    }
+
+    [Fact]
+    public void Without_power_cranes_stand_still()
+    {
+        var world = World();
+        var plant = world.SpawnStructure("PLANT", 1, (40, 40), 0, new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero,
+            Structure = new StructureStats { Role = StructureRole.PowerPlant, PowerProduced = 500, PowerRange = 500, ConnectRange = 500 },
+        }, Square(40, 40));
+        var needs = Building(StructureRole.Mine).Structure!;
+        var mine = world.SpawnStructure("MINE", 1, (10, 10), 0, new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero,
+            Structure = new StructureStats { Role = StructureRole.Mine, TicksPerContainer = MineTicks, CraneTicks = Crane, PowerNeeded = 100, Loading1 = needs.Loading1, Loading2 = needs.Loading2 },
+        }, Square(10, 10));
+        Until(world, () => mine.CraneTicks == Crane - 1);
+        world.ScriptKillUnit(plant.Id);
+        Run(world, 40);
+        Assert.False(mine.HasPower);
+        Assert.InRange(mine.CraneTicks, 1, Crane - 1);
+        var stopped = mine.CraneTicks;
+        Run(world, 40);
+        Assert.Equal(stopped, mine.CraneTicks);
+    }
+
+    [Fact]
+    public void A_claim_that_ran_out_stays_with_the_transporter_that_has_it_now()
+    {
+        // A mod's grabber slower than the 400-tick claim: the second transporter takes over, and the first, when it is done, must
+        // not free the mine under it.
+        var slow = new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromInt(4), TurnRate = 4096,
+            Harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = 1, TicksPerContainer = 1000, GrabDownTicks = 500, GrabUpTicks = 500 },
+        };
+        var world = World();
+        var mine = Mine(world);
+        var first = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(Point1.X, Point1.Y), stats: slow);
+        var second = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(Point2.X, Point2.Y), stats: slow);
+        var third = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(Point1.X, Point1.Y - 1), stats: slow);
+        Until(world, () => first.Grab != GrabPhase.None || second.Grab != GrabPhase.None);
+        for (var i = 0; i < 1500; i++)
+        {
+            world.Step();
+            Assert.InRange(mine.Containers, 0, 1);
+            Assert.InRange(new[] { first, second, third }.Count(u => u.Grab == GrabPhase.ToHandOver), 0, 2);
+        }
+    }
+
+    [Fact]
+    public void An_old_snapshot_pays_the_whole_container_in_hand()
+    {
+        // Until version 4 a refinery paid when it was done, so a container half smelted has paid nothing yet.
+        SimWorld Make()
+        {
+            var world = World();
+            world.StatsResolver = type => type switch
+            {
+                "MINE" => Building(StructureRole.Mine),
+                "REFINERY" => Building(StructureRole.Refinery),
+                _ => Carrier,
+            };
+            return world;
+        }
+
+        var a = Make();
+        var refinery = Refinery(a);
+        var mine = Mine(a);
+        var transporter = Transporter(a, Point1);
+        Until(a, () => transporter.Containers == 1);
+        a.ScriptKillUnit(mine.Id);
+        Until(a, () => refinery.Containers == 1 && a.Player(1).Money > 0);
+        var snapshot = a.CaptureSnapshot();
+        var money = a.Player(1).Money;
+        snapshot.Version = 4;
+
+        var b = Make();
+        b.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(JsonSerializer.Serialize(snapshot))!);
+        Run(b, SmeltTicks + 5);
+        Assert.Equal(money + SimWorld.CreditsPerContainer, b.Player(1).Money);
+    }
+
+    [Fact]
+    public void The_state_hash_sees_a_transporter_s_heading_at_the_loading_point()
+    {
+        // Two worlds alike but for the heading the transporter will take when it arrives: they must not hash alike on the way.
+        static ulong HashWith(int heading)
+        {
+            var world = World();
+            world.SpawnStructure("MINE", 1, (10, 10), 0, new UnitStats
+            {
+                MaxHp = 1000, Speed = Fix.Zero,
+                Structure = new StructureStats { Role = StructureRole.Mine, TicksPerContainer = 1_000_000, Loading1 = (3, -1), Loading1Heading = heading, Loading2 = (3, 1), Loading2Heading = heading },
+            }, Square(10, 10));
+            Transporter(world, (30, 30));
+            Run(world, 5);
+            return world.StateHash();
+        }
+
+        Assert.NotEqual(HashWith(0x4000), HashWith(0x8000));
+    }
+
+    [Fact]
+    public void No_transporter_unloads_at_a_sluice()
+    {
+        var world = World();
+        var mine = Mine(world);
+        var refinery = Refinery(world, sluice: true);
+        var transporter = Transporter(world, Point1);
+        Until(world, () => transporter.Containers == 1);
+        world.ScriptKillUnit(mine.Id);
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal(1, transporter.Containers);
+        Assert.Equal(0, refinery.Containers);
+        Assert.Equal(0, world.Player(1).Money);
+    }
+
+    [Fact]
+    public void The_cycle_survives_a_snapshot_in_the_middle_of_a_grab()
+    {
+        static SimWorld Make(out Unit transporter)
+        {
+            var world = World();
+            world.StatsResolver = type => type switch
+            {
+                "MINE" => Building(StructureRole.Mine),
+                "REFINERY" => Building(StructureRole.Refinery),
+                _ => Carrier,
+            };
+            Mine(world);
+            Refinery(world);
+            transporter = Transporter(world, Point1);
+            return world;
+        }
+
+        void Check(SimWorld a)
+        {
+            var json = JsonSerializer.Serialize(a.CaptureSnapshot());
+            var b = Make(out _);
+            b.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(json)!);
+            Assert.Equal(json, JsonSerializer.Serialize(b.CaptureSnapshot())); // carried again unchanged
+            Assert.Equal(a.StateHash(), b.StateHash());
+            for (var i = 0; i < 400; i++)
+            {
+                a.Step();
+                b.Step();
+                Assert.Equal(a.StateHash(), b.StateHash());
+            }
+        }
+
+        var world = Make(out var unit);
+        Until(world, () => unit.Grab == GrabPhase.ToHandOver && unit.GrabTicks == 3); // the grabber on its way
+        Check(world);
+        var refinery = world.Units.First(u => u.TypeId == "REFINERY");
+        Until(world, () => refinery.CraneTicks == 3); // a container on the refinery's crane
+        Check(world);
+        Assert.True(world.Player(1).Money > 0);
+    }
+}

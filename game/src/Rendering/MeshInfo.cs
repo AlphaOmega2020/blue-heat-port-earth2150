@@ -20,6 +20,7 @@ public sealed class MeshInfo
     public const int FirstMuzzle = 8; // SS1..SS4
     public const int Loading1 = 20; // TR1: where vehicles load or unload containers at a mine, refinery or transport base
     public const int Loading2 = 21; // TR2: the second loading point (ED's mine, refinery and transport base)
+    public const int LoadingAir = 22; // TR3: the loading point of aircraft (above the first two)
     public const int FirstHitTarget = 24; // HT1..HT4: where shots at the entity aim
     public const int Interface = 44; // IN: child alignment offset
     public const int Center = 45; // CE
@@ -37,6 +38,9 @@ public sealed class MeshInfo
 
     /// <summary>The map cells the mesh occupies per heading (the header's rotated 4×4 occupancy descriptors).</summary>
     public MeshFootprint? Footprint { get; init; }
+
+    /// <summary>Frames of the animation classes A..D (the header's lengths).</summary>
+    public int[] AnimationLengths { get; init; } = new int[4];
 
     public static MeshInfo From(StaticMeshAsset mesh)
     {
@@ -67,6 +71,7 @@ public sealed class MeshInfo
         return new MeshInfo
         {
             Attachments = attachments, CannonPositions = cannonPositions, Lights = MeshLights.Read(header), Footprint = MeshFootprint.From(header),
+            AnimationLengths = [header.AnimationLengths.A, header.AnimationLengths.B, header.AnimationLengths.C, header.AnimationLengths.D],
         };
     }
 }

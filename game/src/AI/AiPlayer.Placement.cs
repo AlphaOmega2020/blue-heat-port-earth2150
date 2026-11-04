@@ -330,6 +330,9 @@ public sealed partial class AiPlayer
         return true;
     }
 
+    /// <summary>A site score at or below this refuses the site (<see cref="FindSite"/>).</summary>
+    private const double NoSite = double.MinValue / 4;
+
     private (int X, int Y, IReadOnlyList<(int X, int Y)> Cells)? FindSite(AiBuildingOption option, (int X, int Y) anchor, int maxRadius,
         Func<int, int, double>? score, Func<int, int, bool>? cellFilter)
     {
@@ -357,9 +360,14 @@ public sealed partial class AiPlayer
                     // The simulation's rule too: factory doors open onto open ground, exits and units are not sealed in.
                     if (World.SiteProblem(option.Stats, cells, Catalog.SimHeading(BuildingHeading), (x, y)) != null)
                         continue;
+                    // A mine or refinery must leave a transporter somewhere to stand (SimWorld.Containers).
+                    if (!World.LoadingPointOpen(option.Stats, (x, y), Catalog.SimHeading(BuildingHeading)))
+                        continue;
                     if (score == null)
                         return (x, y, cells);
                     var s = score(x, y) - r * 0.01;
+                    if (s <= NoSite)
+                        continue; // the score refuses this site: better none than a mine with no ore around it
                     if (s > bestScore)
                     {
                         bestScore = s;

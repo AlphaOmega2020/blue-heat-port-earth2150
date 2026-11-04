@@ -51,8 +51,12 @@ public sealed record ConstructionCompleted(int Tick, int StructureId) : SimEvent
 /// <summary>A command was rejected (not enough credits, blocked site, ...), for UI feedback.</summary>
 public sealed record CommandRejected(int Tick, int Player, string Reason) : SimEvent(Tick);
 
-/// <summary>A refinery turned ore into credits.</summary>
-public sealed record CreditsEarned(int Tick, int StructureId, int Owner, int Amount) : SimEvent(Tick);
+/// <summary>
+/// Credits came in from a refinery. <paramref name="Amount"/> is what came in this tick: a refinery pays while it smelts, so
+/// money, statistics and missions agree even when it is lost halfway. <paramref name="Total"/> is what the whole load came
+/// to, on the tick it is complete, else 0 (what the HUD shows).
+/// </summary>
+public sealed record CreditsEarned(int Tick, int StructureId, int Owner, int Amount, int Total) : SimEvent(Tick);
 
 /// <summary>A finished bridge piece was destroyed: its cell is water again (ground units on it were lost).</summary>
 public sealed record BridgeCollapsed(int Tick, int PieceId, int X, int Y) : SimEvent(Tick);

@@ -5,8 +5,8 @@ using Earth2150.Simulation.Units;
 namespace Earth2150.Simulation;
 
 /// <summary>
-/// Economy: power balance, mines, refineries, mining refineries and harvester/transporter trips.
-/// Ore â†’ credits conversion is a working assumption until confirmed from the original engine:
+/// Economy: power balance, mines, refineries, mining refineries and harvester trips; ED's container cycle is in
+/// SimWorld.Containers. Ore â†’ credits conversion is a working assumption until confirmed from the original engine:
 /// one container = <see cref="OrePerContainer"/> ore from the field = <see cref="CreditsPerContainer"/> credits. Game types
 /// change the ore a container takes (ResourcesPerContainer, <see cref="OreTakenPerContainer"/>; SimWorld.GameRules).
 /// </summary>
@@ -17,6 +17,7 @@ public sealed partial class SimWorld
     public const int CreditsPerContainer = 500;
     /// <summary>Radius (cells) around a mine's anchor from which it extracts ore.</summary>
     public const int MineRadius = 3;
+    /// <summary>Ticks a digging harvester takes per container at a refinery's sluice.</summary>
     private const int UnloadTicksPerContainer = 20;
     private const int ResourceSearchRadius = 64;
 
@@ -81,8 +82,14 @@ public sealed partial class SimWorld
                 if (!unit.UnderConstruction)
                     UpdateStructureEconomy(unit, structure);
             }
-            else if (unit.Stats.Harvest is { } harvest && unit.AutoHarvest && unit.Order is UnitOrder.Idle or UnitOrder.Harvest)
-                UpdateHarvester(unit, harvest);
+            else if (unit.Stats.Harvest is { } harvest)
+            {
+                // An order that took a transporter away from its mine or refinery frees it (SimWorld.Containers).
+                if (unit.Grab != GrabPhase.None && unit.Harvest is not (HarvestState.Loading or HarvestState.Unloading))
+                    EndGrab(unit);
+                if (unit.AutoHarvest && unit.Order is UnitOrder.Idle or UnitOrder.Harvest)
+                    UpdateHarvester(unit, harvest);
+            }
         }
     }
 
@@ -93,26 +100,12 @@ public sealed partial class SimWorld
         var (ax, ay) = building.Position.Cell;
         switch (s.Role)
         {
-            case StructureRole.Mine when building.Containers < s.Storage && s.TicksPerContainer > 0:
-                if (building.WorkProgress < Fix.FromInt(s.TicksPerContainer))
-                    building.WorkProgress += ratio;
-                if (building.WorkProgress >= Fix.FromInt(s.TicksPerContainer) && Resources.Take(ax, ay, MineRadius, OreTakenPerContainer) > 0)
-                {
-                    building.Containers++;
-                    building.WorkProgress -= Fix.FromInt(s.TicksPerContainer);
-                }
-
+            case StructureRole.Mine when s.TicksPerContainer > 0:
+                UpdateMine(building, s, ratio); // SimWorld.Containers
                 break;
 
-            case StructureRole.Refinery when building.Containers > 0:
-                building.WorkProgress += ratio;
-                if (building.WorkProgress >= Fix.FromInt(System.Math.Max(s.SmeltTicks, 1)))
-                {
-                    building.WorkProgress = Fix.Zero;
-                    building.Containers--;
-                    Earn(building, CreditsPerContainer);
-                }
-
+            case StructureRole.Refinery:
+                UpdateRefinery(building, s); // SimWorld.Containers
                 break;
 
             case StructureRole.MiningRefinery when s.TicksPerContainer > 0:
@@ -122,37 +115,46 @@ public sealed partial class SimWorld
                     building.WorkProgress = Fix.Zero;
                     var ore = Resources.Take(ax, ay, MineRadius, OreTakenPerContainer);
                     if (ore > 0)
-                        Earn(building, CreditsForOre(ore));
+                        Earn(building, CreditsForOre(ore), CreditsForOre(ore));
                 }
 
                 break;
         }
     }
 
-    private void Earn(Unit building, int credits)
+    /// <param name="building">The refinery that earned them.</param>
+    /// <param name="credits">The credits that come in now.</param>
+    /// <param name="total">What the whole load came to, on the tick it is complete, else 0 (<see cref="CreditsEarned"/>).</param>
+    private void Earn(Unit building, int credits, int total)
     {
         // A campaign mission's transport bases send their credits to the home base (SimWorld.Transport).
         if (TryShip(building, credits))
             return;
         Player(building.Owner).Money += credits;
-        _events.Add(new CreditsEarned(Tick, building.Id, building.Owner, credits));
+        _events.Add(new CreditsEarned(Tick, building.Id, building.Owner, credits, total));
     }
 
     // ---------------------------------------------------------------- harvesters
 
     private void UpdateHarvester(Unit unit, HarvestStats h)
     {
+        if (h.Mode == HarvestMode.Carry)
+        {
+            UpdateCarrier(unit, h); // SimWorld.Containers
+            return;
+        }
+
         switch (unit.Harvest)
         {
             case HarvestState.Idle:
-                // A trip that ended short of its ore, mine or refinery (it stopped short of units waiting there, SimWorld.Cells) sets
-                // out again a second later at the soonest: in a queue out of reach it planned its way again every other tick. The wait is
+                // A trip that ended short of its ore or refinery (it stopped short of units waiting there, SimWorld.Cells) sets out
+                // again a second later at the soonest: in a queue out of reach it planned its way again every other tick. The wait is
                 // the harvester's own, so it keeps its harvest order meanwhile: a countdown left by whatever took that order away (a
                 // chase, a build, a new owner, a new harvest order) does not hold the next trip back. It also ends as soon as what the
-                // trip went for is gone (the mine or refinery destroyed, the ore dug out).
+                // trip went for is gone (the refinery destroyed, the ore dug out). Transporters: UpdateCarrier.
                 if (unit.RepathCountdown > 0)
                 {
-                    if (unit.Order == UnitOrder.Harvest && TripTargetRemains(unit, h))
+                    if (unit.Order == UnitOrder.Harvest && TripTargetRemains(unit))
                     {
                         unit.RepathCountdown--;
                         break;
@@ -161,35 +163,25 @@ public sealed partial class SimWorld
                     unit.RepathCountdown = 0;
                 }
 
-                if (unit.Containers >= h.Capacity || (unit.Containers > 0 && !SourceAvailable(unit, h)))
+                if (unit.Containers >= h.Capacity || (unit.Containers > 0 && !SourceAvailable(unit)))
                     GoToRefinery(unit);
                 else
-                    GoToSource(unit, h);
+                    GoToSource(unit);
                 break;
 
-            case HarvestState.ToSource when unit.Path.Count == 0 || ArrivedEarly(unit, h):
-                if (h.Mode == HarvestMode.Dig)
-                {
-                    // Only dig when actually next to the ore cell. Short of it the harvester looks again; the ore is not marked
-                    // unreachable here: GoToSource found a way to it, and a way ends short when the harvester gave it up waiting
-                    // for cells other units hold (SimWorld.Cells.WaitForCell), not because the ore cannot be reached.
-                    var (hx, hy) = unit.Position.Cell;
-                    var adjacent = System.Math.Max(System.Math.Abs(hx - unit.HarvestCell.X), System.Math.Abs(hy - unit.HarvestCell.Y)) <= 1;
-                    unit.Harvest = adjacent && Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0 ? HarvestState.Loading : HarvestState.Idle;
-                    if (!adjacent && Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0)
-                        unit.RepathCountdown = RepathInterval;
-                }
-                else
-                {
-                    var mine = Find(unit.HarvestTargetId);
-                    var near = mine is { IsAlive: true } && IsNear(unit, mine);
-                    unit.Harvest = near ? HarvestState.Loading : HarvestState.Idle;
-                    if (!near && mine is { IsAlive: true })
-                        unit.RepathCountdown = RepathInterval;
-                }
-
+            case HarvestState.ToSource when unit.Path.Count == 0 || ArrivedEarly(unit):
+            {
+                // Only dig when actually next to the ore cell. Short of it the harvester looks again; the ore is not marked
+                // unreachable here: GoToSource found a way to it, and a way ends short when the harvester gave it up waiting
+                // for cells other units hold (SimWorld.Cells.WaitForCell), not because the ore cannot be reached.
+                var (hx, hy) = unit.Position.Cell;
+                var adjacent = System.Math.Max(System.Math.Abs(hx - unit.HarvestCell.X), System.Math.Abs(hy - unit.HarvestCell.Y)) <= 1;
+                unit.Harvest = adjacent && Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0 ? HarvestState.Loading : HarvestState.Idle;
+                if (!adjacent && Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0)
+                    unit.RepathCountdown = RepathInterval;
                 unit.WorkProgress = Fix.Zero;
                 break;
+            }
 
             case HarvestState.Loading:
                 Load(unit, h);
@@ -230,43 +222,14 @@ public sealed partial class SimWorld
 
     private void Load(Unit unit, HarvestStats h)
     {
-        if (h.Mode == HarvestMode.Dig)
-        {
-            unit.WorkProgress += Fix.One;
-            if (unit.WorkProgress < Fix.FromInt(h.TicksPerContainer))
-                return;
-            unit.WorkProgress = Fix.Zero;
-            var (cx, cy) = unit.HarvestCell;
-            if (Resources.Take(cx, cy, 1, OreTakenPerContainer) > 0)
-                unit.Containers++;
-            if (unit.Containers >= h.Capacity || !Resources.HasAny(cx, cy, 1))
-                unit.Harvest = HarvestState.Idle;
-            return;
-        }
-
-        var mine = Find(unit.HarvestTargetId);
-        if (mine is not { IsAlive: true })
-        {
-            unit.Harvest = HarvestState.Idle;
-            return;
-        }
-
-        if (mine.Containers == 0)
-        {
-            // Mine is empty: deliver what we have, otherwise wait here for the next container (unless its ore is gone:
-            // then look for a mine that still produces).
-            if (unit.Containers > 0 || !MineCanProduce(mine))
-                unit.Harvest = HarvestState.Idle;
-            return;
-        }
-
         unit.WorkProgress += Fix.One;
         if (unit.WorkProgress < Fix.FromInt(h.TicksPerContainer))
             return;
         unit.WorkProgress = Fix.Zero;
-        mine.Containers--;
-        unit.Containers++;
-        if (unit.Containers >= h.Capacity)
+        var (cx, cy) = unit.HarvestCell;
+        if (Resources.Take(cx, cy, 1, OreTakenPerContainer) > 0)
+            unit.Containers++;
+        if (unit.Containers >= h.Capacity || !Resources.HasAny(cx, cy, 1))
             unit.Harvest = HarvestState.Idle;
     }
 
@@ -274,69 +237,46 @@ public sealed partial class SimWorld
     private bool MineCanProduce(Unit mine) => Resources.HasAny(mine.Position.Cell.X, mine.Position.Cell.Y, MineRadius);
 
     /// <summary>
-    /// Whether what a harvester's last trip went for is still there: the mine or refinery it set out for, or for a digging trip
-    /// (which names no unit, see GoToSource) ore on its cell.
+    /// Whether what a digging harvester's last trip went for is still there: the refinery it set out for, or for a trip to the
+    /// ore (which names no unit, see GoToSource) ore on its cell.
     /// </summary>
-    private bool TripTargetRemains(Unit unit, HarvestStats h) =>
-        h.Mode == HarvestMode.Dig && unit.HarvestTargetId == 0
+    private bool TripTargetRemains(Unit unit) =>
+        unit.HarvestTargetId == 0
             ? Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0
             : Find(unit.HarvestTargetId) is { IsAlive: true };
 
-    private bool SourceAvailable(Unit unit, HarvestStats h)
-    {
-        if (h.Mode == HarvestMode.Dig)
-            return NearestReachableOre(unit.Position.Cell.X, unit.Position.Cell.Y, unit.Stats.Movement) != null;
-        return _units.Any(u => u.IsAlive && u.Owner == unit.Owner && u.Stats.Structure?.Role == StructureRole.Mine && u.Containers > 0);
-    }
+    private bool SourceAvailable(Unit unit) => NearestReachableOre(unit.Position.Cell.X, unit.Position.Cell.Y, unit.Stats.Movement) != null;
 
-    private void GoToSource(Unit unit, HarvestStats h)
+    private void GoToSource(Unit unit)
     {
-        if (h.Mode == HarvestMode.Dig)
+        // Nearest ore this unit can actually reach (cells found unreachable are remembered per movement class).
+        var (ux, uy) = unit.Position.Cell;
+        var movement = unit.Stats.Movement;
+        var found = false;
+        for (var attempt = 0; attempt < 6 && !found; attempt++)
         {
-            // Nearest ore this unit can actually reach (cells found unreachable are remembered per movement class).
-            var (ux, uy) = unit.Position.Cell;
-            var movement = unit.Stats.Movement;
-            var found = false;
-            for (var attempt = 0; attempt < 6 && !found; attempt++)
+            if (NearestReachableOre(ux, uy, movement) is not { } cell)
+                break;
+            PlanPath(unit, cell);
+            var end = unit.Path.Count > 0 ? unit.Path[^1] : (ux, uy);
+            if (System.Math.Max(System.Math.Abs(end.Item1 - cell.X), System.Math.Abs(end.Item2 - cell.Y)) <= 1)
             {
-                if (NearestReachableOre(ux, uy, movement) is not { } cell)
-                    break;
-                PlanPath(unit, cell);
-                var end = unit.Path.Count > 0 ? unit.Path[^1] : (ux, uy);
-                if (System.Math.Max(System.Math.Abs(end.Item1 - cell.X), System.Math.Abs(end.Item2 - cell.Y)) <= 1)
-                {
-                    unit.HarvestCell = cell;
-                    found = true;
-                }
-                else
-                {
-                    MarkUnreachableOre(movement, cell.X, cell.Y);
-                }
+                unit.HarvestCell = cell;
+                found = true;
             }
-
-            if (!found)
+            else
             {
-                unit.Path.Clear();
-                unit.Order = UnitOrder.Idle;
-                return;
+                MarkUnreachableOre(movement, cell.X, cell.Y);
             }
 
             unit.HarvestTargetId = 0; // a digging trip goes for a cell, not for the refinery of the last one (TripTargetRemains)
         }
-        else
-        {
-            // Prefer the nearest mine that has containers waiting, else the nearest mine that still has ore around it,
-            // else the nearest mine.
-            var mines = _units.Where(u => u.IsAlive && u.Owner == unit.Owner && u.Stats.Structure?.Role == StructureRole.Mine).ToList();
-            var mine = Nearest(unit, mines.Where(m => m.Containers > 0)) ?? Nearest(unit, mines.Where(MineCanProduce)) ?? Nearest(unit, mines);
-            if (mine == null)
-            {
-                unit.Order = UnitOrder.Idle;
-                return;
-            }
 
-            unit.HarvestTargetId = mine.Id;
-            PlanPath(unit, ApproachCell(unit.Position, mine));
+        if (!found)
+        {
+            unit.Path.Clear();
+            unit.Order = UnitOrder.Idle;
+            return;
         }
 
         unit.Harvest = HarvestState.ToSource;
@@ -435,11 +375,9 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Reached the source before the end of the path (e.g. nudged by other units): stop and start loading.</summary>
-    private bool ArrivedEarly(Unit unit, HarvestStats h)
+    private static bool ArrivedEarly(Unit unit)
     {
-        var arrived = h.Mode == HarvestMode.Dig
-            ? (FixVec2.CellCenter(unit.HarvestCell.X, unit.HarvestCell.Y) - unit.Position).LengthSquared <= Fix.Half * Fix.Half
-            : Find(unit.HarvestTargetId) is { } mine && IsNear(unit, mine);
+        var arrived = (FixVec2.CellCenter(unit.HarvestCell.X, unit.HarvestCell.Y) - unit.Position).LengthSquared <= Fix.Half * Fix.Half;
         if (arrived)
             unit.Path.Clear();
         return arrived;

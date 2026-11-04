@@ -177,8 +177,15 @@ public sealed class StructureStats
     public int SmeltTicks { get; init; }
     public int PowerProduced { get; init; }
     public int PowerNeeded { get; init; }
-    /// <summary>Containers a mine or refinery can hold.</summary>
-    public int Storage { get; init; } = 6;
+    /// <summary>Containers a mine holds ready: one, it starts the next when that one is taken (SimWorld.Containers).</summary>
+    public int Storage { get; init; } = 1;
+    /// <summary>
+    /// Ticks a mine's crane runs a new container out, or a refinery takes one in: one frame of the mesh's class B animation
+    /// a tick (mesh byte +0x16; EDBMI and EDBRE 32). 0: at once.
+    /// </summary>
+    public int CraneTicks { get; init; }
+    /// <summary>Refineries fed through a sluice (UCS, ResourceInputOutput without a container bit): no transporter unloads there.</summary>
+    public bool Sluice { get; init; }
     /// <summary>Tunnel entrances: profile id of the room dug below them (Building.BuildingTunnelNumber), or -1.</summary>
     public int TunnelId { get; init; } = -1;
     /// <summary>Surface tunnel entrances: blueprint of the lift's underground end (EDBEN1 → EDBEN2), placed when finished.</summary>
@@ -206,6 +213,14 @@ public sealed class StructureStats
     public (int X, int Y)? Loading1 { get; init; }
     /// <inheritdoc cref="Loading1"/>
     public (int X, int Y)? Loading2 { get; init; }
+    /// <summary>The point where aircraft load and unload containers, from the mesh's TR3 slot. Null: none.</summary>
+    public (int X, int Y)? LoadingAir { get; init; }
+    /// <summary>The headings of <see cref="Loading1"/>, <see cref="Loading2"/> and <see cref="LoadingAir"/> (a transporter turns its back to the container, 65,536 units per turn).</summary>
+    public int Loading1Heading { get; init; }
+    /// <inheritdoc cref="Loading1Heading"/>
+    public int Loading2Heading { get; init; }
+    /// <inheritdoc cref="Loading1Heading"/>
+    public int LoadingAirHeading { get; init; }
     /// <summary>
     /// Credits per transport (the rules' ResourcesPerTransport): a transport base's resource transporter load (2000), a
     /// space port's shuttle (10,000). 0: not given.
@@ -301,6 +316,13 @@ public sealed class HarvestStats
     public int Capacity { get; init; } = 2;
     /// <summary>Ticks per container to dig (Dig) or load (Carry).</summary>
     public int TicksPerContainer { get; init; } = 40;
+    /// <summary>
+    /// Carry: ticks of the grabber's two runs, one frame a tick (the part's AnimContainerDown and AnimContainerUp ranges). It
+    /// loads with the down run, takes the container and lifts it with the up run; it unloads the same way backwards.
+    /// </summary>
+    public int GrabDownTicks { get; init; }
+    /// <inheritdoc cref="GrabDownTicks"/>
+    public int GrabUpTicks { get; init; }
 }
 
 /// <summary>Static rules of a unit type.</summary>

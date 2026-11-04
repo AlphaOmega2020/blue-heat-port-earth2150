@@ -920,8 +920,8 @@ public partial class GameHud : Control
         {
             switch (e)
             {
-                case CreditsEarned credits when credits.Owner == Player && World.Find(credits.StructureId) is { } refinery:
-                    FloatingText.Spawn(_worldRoot, View.ToWorld(refinery.Position, 2.2f), $"+{credits.Amount}", HudStyle.Credits);
+                case CreditsEarned { Total: > 0 } credits when credits.Owner == Player && World.Find(credits.StructureId) is { } refinery:
+                    FloatingText.Spawn(_worldRoot, View.ToWorld(refinery.Position, 2.2f), $"+{credits.Total}", HudStyle.Credits);
                     break;
                 case CommandRejected rejected when rejected.Player == Player:
                     Toast(RejectionText(rejected.Reason), HudStyle.Bad);
