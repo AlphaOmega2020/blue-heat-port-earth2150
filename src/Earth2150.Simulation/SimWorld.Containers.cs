@@ -177,23 +177,30 @@ public sealed partial class SimWorld
         return UsablePoint(unit, building, s.Loading1, s.Loading1Heading) != null || UsablePoint(unit, building, s.Loading2, s.Loading2Heading) != null;
     }
 
-    /// <summary>
-    /// Whether a building placed so can be served: it has no loading points, or a vehicle can stand on one of them. For the
-    /// computer players' choice of a site; a building that leaves neither open would stand there unused.
-    /// </summary>
-    public bool LoadingPointOpen(UnitStats stats, (int X, int Y) anchor, int heading)
-    {
-        if (stats.Structure is not { } s || (s.Loading1 == null && s.Loading2 == null))
-            return true;
-        return PointOpen(s.Loading1, anchor, heading) || PointOpen(s.Loading2, anchor, heading);
-    }
+    /// <summary>The most cells <see cref="LoadingCells"/> writes.</summary>
+    public const int MaxLoadingCells = 2;
 
-    private bool PointOpen((int X, int Y)? offset, (int X, int Y) anchor, int heading)
+    /// <summary>
+    /// The cells where transporters would stand at a building placed so, written to <paramref name="cells"/>; returns how many.
+    /// 0 for a building no transporter works at: anything but a mine or refinery, a refinery fed through a sluice, a mod's
+    /// building without points. For the computer players' choice of a site and of a refinery.
+    /// </summary>
+    public static int LoadingCells(UnitStats stats, (int X, int Y) anchor, int heading, Span<(int X, int Y)> cells)
     {
-        if (offset is not { } o)
-            return false;
-        var (ox, oy) = Turn(o, heading);
-        return Nav.IsPassable(anchor.X + ox, anchor.Y + oy, MovementClass.Ground);
+        if (stats.Structure is not ({ Role: StructureRole.Mine } or { Role: StructureRole.Refinery, Sluice: false }) || stats.Structure is not { } s)
+            return 0;
+        var count = 0;
+        if (s.Loading1 is { } first)
+            cells[count++] = PointOf(first);
+        if (s.Loading2 is { } second)
+            cells[count++] = PointOf(second);
+        return count;
+
+        (int X, int Y) PointOf((int X, int Y) offset)
+        {
+            var (ox, oy) = Turn(offset, heading);
+            return (anchor.X + ox, anchor.Y + oy);
+        }
     }
 
     private void GoToMine(Unit unit)

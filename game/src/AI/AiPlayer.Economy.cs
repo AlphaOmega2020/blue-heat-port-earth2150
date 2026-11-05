@@ -1,4 +1,5 @@
 using Earth2150.Simulation;
+using Earth2150.Simulation.Economy;
 using Earth2150.Simulation.Navigation;
 using Earth2150.Simulation.Units;
 
@@ -214,7 +215,7 @@ public sealed partial class AiPlayer
         if (activeOreSites > 0 && activeOreSites < desiredSites && economy)
         {
             if (hasMines)
-                wants.Add(() => BuildOreSite(AiBuildingKind.Mine));
+                wants.Add(() => BuildOreSite(AiBuildingKind.Mine, anotherMine: true));
             else if (hasMiningRefineries)
                 wants.Add(() => BuildOreSite(AiBuildingKind.MiningRefinery));
         }
@@ -466,7 +467,8 @@ public sealed partial class AiPlayer
     /// <summary>ED: a working mine more than 18 cells from every refinery (built or under way), or null.</summary>
     private (int X, int Y)? MineWithoutRefinery()
     {
-        var refineries = _structures.Where(s => KindOf(s) == AiBuildingKind.Refinery).Select(s => s.Position.Cell)
+        // (A refinery with a sluice, taken from UCS, is no use to a transporter.)
+        var refineries = _structures.Where(s => KindOf(s) == AiBuildingKind.Refinery && s.Stats.Structure is { Sluice: false }).Select(s => s.Position.Cell)
             .Concat(_pending.Where(p => p.Kind == AiBuildingKind.Refinery).Select(p => p.Anchor)).ToList();
         return _structures.Where(s => KindOf(s) == AiBuildingKind.Mine && _map.OreAround(s.Position.Cell.X, s.Position.Cell.Y, SimWorld.MineRadius) >= MinSiteOre)
             .Select(s => ((int X, int Y)?)s.Position.Cell)
@@ -523,9 +525,19 @@ public sealed partial class AiPlayer
 
     /// <summary>Ore clusters we know, can reach and safely use, nearest (and richest) first.</summary>
     private IEnumerable<OreCluster> CandidateClusters(HashSet<(int X, int Y)> covered) =>
-        _map.Clusters
-            .Where(c => KnowsOre(c) && !AllyOre(c))
-            .Where(c => KnownOre(c) >= 400 && (UncoveredKnownOre(c, covered) >= 400 || RoomForAnotherMine(c)))
+        SafeClusters(_map.Clusters.Where(c => UncoveredKnownOre(c, covered) >= 400));
+
+    /// <summary>
+    /// ED: worked fields whose ore all lies in reach of our mines but that hold enough for another mine. Apart from
+    /// <see cref="CandidateClusters"/>, which means new ground: scouting and selling ask about that, and another mine on an old
+    /// field finds no new ore.
+    /// </summary>
+    private IEnumerable<OreCluster> FieldsForAnotherMine(HashSet<(int X, int Y)> covered) =>
+        SafeClusters(_map.Clusters.Where(c => UncoveredKnownOre(c, covered) < 400 && RoomForAnotherMine(c)));
+
+    private IEnumerable<OreCluster> SafeClusters(IEnumerable<OreCluster> clusters) =>
+        clusters
+            .Where(c => KnowsOre(c) && !AllyOre(c) && KnownOre(c) >= 400)
             .Where(c => _map.CanReach(SiteMovement, SiteRegion, c.Cells, 2))
             .Where(c => !ContestedBy(c) && (AiMap.Distance(c.Center, _home) <= 12 || !IsDangerous(c.Center)))
             .OrderBy(c => AiMap.Distance(c.Center, _home) - KnownOre(c) / 1500)
@@ -541,52 +553,56 @@ public sealed partial class AiPlayer
             : KnownOre(c);
 
     /// <summary>
-    /// Ore a field must hold per mine on it. A mine gives one container in 216 ticks at the most, whatever ore lies around it
-    /// (SimWorld.Containers), so ED's income grows with mines, not with transporters or new ground: a rich field takes a
-    /// second mine. 800 ore are 20 containers, three and a half minutes of a mine's work.
+    /// How far from a field's centre another mine looks for a site: the ground at the centre is taken by then, and a mine
+    /// reaches ore three cells away, so it can stand beyond the field's edge.
     /// </summary>
-    private const int MineOreShare = 800;
+    private const int AnotherMineSearch = 11;
 
-    /// <summary>Cells from a field's centre within which a mine works that field.</summary>
-    private const int FieldReach = 8;
+    /// <summary>A longer haul than this gets a refinery of its own (<see cref="MineWithoutRefinery"/>): what a mine without one reckons with.</summary>
+    private const int LongestHaul = 18;
 
-    /// <summary>ED: the field holds enough ore for one more mine, even if the mines on it already reach all of it.</summary>
+    /// <summary>ED: the field holds enough ore for one mine more than those that reach it (Simulation MinePlanning).</summary>
     private bool RoomForAnotherMine(OreCluster cluster)
     {
         if (!Catalog.OfKind(AiBuildingKind.Mine).Any())
             return false;
-        var mines = _structures.Count(s => KindOf(s) == AiBuildingKind.Mine && AiMap.Distance(s.Position.Cell, cluster.Center) <= FieldReach) +
-                    _pending.Count(p => p.Kind == AiBuildingKind.Mine && AiMap.Distance(p.Anchor, cluster.Center) <= FieldReach);
-        return KnownOre(cluster) >= MineOreShare * (mines + 1);
+        var anchors = _structures.Where(s => KindOf(s) == AiBuildingKind.Mine).Select(s => s.Position.Cell)
+            .Concat(_pending.Where(p => p.Kind == AiBuildingKind.Mine).Select(p => p.Anchor));
+        return MinePlanning.FieldHoldsAnotherMine(KnownOre(cluster), MinePlanning.MinesOn(cluster.Cells, anchors), World.OreTakenPerContainer);
     }
 
     /// <summary>
-    /// ED: the transporters a mine can use, from what the rules make of the trip. One transporter takes a container every round
-    /// trip; a mine gives one every <c>TicksPerContainer + CraneTicks</c> and the grabber's run down. More only wait in line.
-    /// At most <see cref="AiProfile.HarvestersPerSource"/>.
+    /// ED: the transporters a mine can use (Simulation MinePlanning), for the design production would build and the nearest
+    /// refinery a transporter from this mine can unload at: no sluice, on the same ground. At most
+    /// <see cref="AiProfile.HarvestersPerSource"/>.
     /// </summary>
     private int TransportersFor(Unit mine)
     {
-        if (Catalog.Harvesters.Count == 0 || mine.Stats.Structure is not { } s)
+        var design = Catalog.Harvesters.FirstOrDefault(d => Meets(Catalog.Stats(d)));
+        if (design == null || mine.Stats.Structure is not { } s || Catalog.Stats(design) is not { Harvest: { } h } stats)
             return Profile.HarvestersPerSource;
-        var stats = Catalog.Stats(Catalog.Harvesters[0]);
-        if (stats.Harvest is not { } h)
-            return Profile.HarvestersPerSource;
-        var haul = _structures.Where(r => KindOf(r) == AiBuildingKind.Refinery && !r.UnderConstruction)
-            .Select(r => (int)AiMap.Distance(r.Position.Cell, mine.Position.Cell)).DefaultIfEmpty(18).Min();
-        var ticksPerCell = SimWorld.TicksPerSecond / Math.Max(stats.Speed.FloorToInt(), 1);
-        var roundTrip = 2 * haul * ticksPerCell + 2 * h.TicksPerContainer;
-        var perContainer = Math.Max(s.TicksPerContainer + s.CraneTicks + h.GrabDownTicks, 1);
-        return Math.Clamp(1 + roundTrip / perContainer, 1, Math.Max(Profile.HarvestersPerSource, 1));
+        var region = LoadingRegion(mine);
+        var haul = LongestHaul;
+        foreach (var refinery in _structures)
+        {
+            if (KindOf(refinery) == AiBuildingKind.Refinery && !refinery.UnderConstruction && refinery.Stats.Structure is { Sluice: false } && LoadingRegion(refinery) == region)
+                haul = Math.Min(haul, AiMap.Distance(refinery.Position.Cell, mine.Position.Cell));
+        }
+
+        return MinePlanning.Transporters(haul, stats.Speed, h.TicksPerContainer, s.TicksPerContainer + s.CraneTicks + h.GrabDownTicks, Profile.HarvestersPerSource);
     }
 
-    /// <summary>Mine (ED) or mining refinery (LC) on the richest uncovered spot of the best cluster; ED's second mine on a rich field shares its ore.</summary>
-    private BuildResult BuildOreSite(AiBuildingKind kind)
+    /// <summary>
+    /// Mine (ED) or mining refinery (LC) on the richest uncovered spot of the best cluster; with <paramref name="anotherMine"/>
+    /// ED's mine may share the ore of a rich field when no new ground is left.
+    /// </summary>
+    private BuildResult BuildOreSite(AiBuildingKind kind, bool anotherMine = false)
     {
         if (Option(kind) is not { } option)
             return BuildResult.Skipped;
         var covered = CoveredOre();
-        foreach (var cluster in CandidateClusters(covered).Where(c => _clusterCooldown.GetValueOrDefault(c.Id) <= World.Tick).Take(3))
+        var clusters = anotherMine ? CandidateClusters(covered).Concat(FieldsForAnotherMine(covered)) : CandidateClusters(covered);
+        foreach (var cluster in clusters.Where(c => _clusterCooldown.GetValueOrDefault(c.Id) <= World.Tick).Take(3))
         {
             if (_money < option.Cost)
             {
@@ -595,9 +611,8 @@ public sealed partial class AiPlayer
                 return BuildResult.NoMoney;
             }
 
-            var share = kind == AiBuildingKind.Mine && RoomForAnotherMine(cluster);
-            // The ground at a field's centre is taken by then: a mine reaches ore three cells away and can stand at its edge.
-            if (TryBuild(option, cluster.Center, share ? FieldReach + SimWorld.MineRadius : 6, (x, y) =>
+            var share = anotherMine && RoomForAnotherMine(cluster);
+            if (TryBuild(option, cluster.Center, share ? AnotherMineSearch : 6, (x, y) =>
                 {
                     var ore = UncoveredOre(x, y, covered);
                     var distance = 40 * AiMap.Distance((x, y), _home) / 10.0;

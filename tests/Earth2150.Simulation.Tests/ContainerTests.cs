@@ -380,18 +380,63 @@ public class ContainerTests
     }
 
     [Fact]
-    public void A_site_must_leave_a_loading_point_open()
+    public void Loading_cells_are_those_transporters_would_use()
     {
-        var world = World();
-        var mine = Building(StructureRole.Mine);
-        Assert.True(world.LoadingPointOpen(mine, (10, 10), 0));
-        world.Nav.SetTerrainCost(Point1.X, Point1.Y, NavGrid.Blocked);
-        Assert.True(world.LoadingPointOpen(mine, (10, 10), 0));
-        world.Nav.SetTerrainCost(Point2.X, Point2.Y, NavGrid.Blocked);
-        Assert.False(world.LoadingPointOpen(mine, (10, 10), 0));
-        Assert.True(world.LoadingPointOpen(mine, (10, 10), 0x8000)); // turned round, its points lie on the other side
-        Assert.True(world.LoadingPointOpen(new UnitStats { MaxHp = 100, Structure = new StructureStats { Role = StructureRole.Mine } }, (10, 10), 0));
+        var cells = new (int X, int Y)[SimWorld.MaxLoadingCells];
+        Assert.Equal(2, SimWorld.LoadingCells(Building(StructureRole.Mine), (10, 10), 0, cells));
+        Assert.Equal(new[] { Point1, Point2 }, cells);
+        Assert.Equal(2, SimWorld.LoadingCells(Building(StructureRole.Refinery), (10, 10), 0x8000, cells));
+        Assert.Equal(new[] { (7, 11), (7, 9) }, cells); // turned round, on the other side
+
+        // No transporter works at a refinery with a sluice, at any other building, or at a building without points.
+        Assert.Equal(0, SimWorld.LoadingCells(Building(StructureRole.Refinery, sluice: true), (10, 10), 0, cells));
+        Assert.Equal(0, SimWorld.LoadingCells(Building(StructureRole.Factory), (10, 10), 0, cells));
+        Assert.Equal(0, SimWorld.LoadingCells(new UnitStats { MaxHp = 100, Structure = new StructureStats { Role = StructureRole.Mine } }, (10, 10), 0, cells));
     }
+
+    [Theory]
+    [InlineData(1599, 1, false)] // 800 ore per mine at the default 40 ore a container
+    [InlineData(1600, 1, true)]
+    [InlineData(2399, 2, false)]
+    [InlineData(2400, 2, true)]
+    public void A_field_takes_another_mine_while_it_holds_enough_for_all(int ore, int mines, bool room) =>
+        Assert.Equal(room, MinePlanning.FieldHoldsAnotherMine(ore, mines, 40));
+
+    [Fact]
+    public void A_field_holds_fewer_mines_when_a_container_takes_more_ore() =>
+        Assert.False(MinePlanning.FieldHoldsAnotherMine(1600, 1, 80));
+
+    [Fact]
+    public void Only_the_mines_that_reach_a_field_count_as_on_it()
+    {
+        IReadOnlyList<(int X, int Y)> field = [(50, 50), (51, 50), (60, 50)];
+        Assert.Equal(1, MinePlanning.MinesOn(field, [(47, 50)])); // three cells: in reach
+        Assert.Equal(0, MinePlanning.MinesOn(field, [(46, 50)])); // four cells: not, however near the field's centre
+        Assert.Equal(1, MinePlanning.MinesOn(field, [(63, 53)])); // far from the centre, in reach of the field's far end
+        Assert.Equal(2, MinePlanning.MinesOn(field, [(47, 50), (40, 40), (63, 53)])); // a mine of another field does not count
+    }
+
+    [Theory]
+    [InlineData(8, 2, 47, 216, 3, 2)]  // 160 + 94 = 254 ticks: a second transporter pays
+    [InlineData(4, 2, 47, 216, 3, 1)]  // 80 + 94 = 174: one is back in time
+    [InlineData(18, 2, 47, 216, 3, 3)] // 360 + 94 = 454
+    [InlineData(40, 2, 47, 216, 3, 3)] // never more than the profile's limit
+    [InlineData(40, 2, 47, 216, 1, 1)]
+    [InlineData(61, 4, 0, 610, 3, 1)]  // a trip of exactly one container's time: one will do
+    public void Transporters_follow_the_round_trip(int haul, int speed, int load, int containerTicks, int most, int expected) =>
+        Assert.Equal(expected, MinePlanning.Transporters(haul, Fix.FromInt(speed), load, containerTicks, most));
+
+    [Fact]
+    public void The_round_trip_keeps_a_speed_between_whole_cells()
+    {
+        // 20/7 cells a second are 7 ticks a cell: 8 cells there and back 112 ticks + 94 = 206, one transporter. Rounded down to
+        // 2 cells a second it would be 254 ticks and two.
+        Assert.Equal(1, MinePlanning.Transporters(8, Fix.FromInt(20) / 7, 47, 216, 3));
+    }
+
+    [Fact]
+    public void A_mine_without_speed_or_pace_data_keeps_the_limit() =>
+        Assert.Equal(3, MinePlanning.Transporters(8, Fix.Zero, 47, 216, 3));
 
     [Fact]
     public void A_transporter_in_a_tunnel_does_not_load_through_the_ceiling()

@@ -110,14 +110,17 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     factions (`CreditsPerContainer`). An air transporter (Thor) loads at TR3 from its cruising height: the original's
     goes down for it (states 0x19 and 0x21 of 0x459C50), which waits for aircraft landing (#6), so its container jumps
     between crane and aircraft. A transporter lost with a container loses it; whether the original drops it is not known.
-  - **Balance (72 AI games, 2026-11-04, against the same set before the change, with the computer players tuned as in
-    [ai.md](ai.md)).** ED's income falls 5.5 % over all games (48,800 → 46,100 CR; 14.6 % without the tuning), UCS's and
-    LC's stay (+2.9 %, +2.2 %). The stronger side wins 61 of 72 instead of 64: Expert with ED 4 of 8 instead of 8 of 8,
-    Hard and Normal with ED as before (6 of 8, 8 of 8). At 10:00 Expert with ED has 44,000-45,500 CR on Summer Bay
-    (53,000 before) and 26,700 on No way out (37,000 before). There its home field has no room for a second mine: of 529
-    sites around it 229 are blocked and 74 kept clear for the base, so one mine at its ceiling is all it gets. Stuck units
-    fell from 342 to 3 unit-seconds: the queues at the mines are gone.
-- **Tests:** 30 in `ContainerTests`; 12 in `AddOnTests` (cells only on their plant, the touching rule and the room, reactors, batteries,
+  - **Balance (72 AI games, 2026-11-05: Summer Bay and No way out, seeds 1 and 2, three pairs of difficulties, 25 minutes,
+    against the same set before the change, with the computer players tuned as in [ai.md](ai.md)).** ED's income falls
+    8.0 % over all games (48,800 → 44,900 CR; 14.6 % without the tuning), UCS's and LC's stay (+1.3 %, +2.1 %). The stronger
+    side wins 62 of 72 instead of 64: Expert with ED 5 of 8 instead of 8 of 8 (few games), Hard and Normal with ED as
+    before (6 of 8, 8 of 8). At 10:00 Expert with ED has 37,500-41,000 CR on Summer Bay (52,500-57,500 before) and
+    26,700-27,000 on No way out (36,500-37,000 before). On No way out it had one mine at 10:00 in all eight games, at that
+    mine's ceiling. In the one game traced the search found no site for a second one near the home field (of 529 sites
+    229 blocked, 74 kept clear for the base, others taken by units or the base's power reach); that is this base's layout
+    at that moment, other layouts were not tried. Stuck units fell from 342 to 2 unit-seconds: the queues at the mines
+    are gone.
+- **Tests:** 44 in `ContainerTests`; 12 in `AddOnTests` (cells only on their plant, the touching rule and the room, reactors, batteries,
   self-destruction and the refund, the loop, no limit without the option, the credit budget and its reservation, the
   new state through a world snapshot and in the state hash), 4 in `EconomyRulesTests` (the original data: masters,
   powers, the battery, the add-ons kept out of the build menus, the levels' links) and `MissionUnitLimitTests` (the 25
