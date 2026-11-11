@@ -11,7 +11,7 @@ namespace Earth2150.World;
 /// The presenter's pools (issue #23): its effects (<see cref="EffectPool"/>), flashes, stand-in beams and projectile
 /// visuals are built once and shown again instead of being built for every shot and freed. A free one stays a hidden,
 /// unprocessed child of the presenter. Effects that sit on a unit's view (the shield bubble, the disabled sparks) and
-/// those of other presenters are built per spawn as before. While a level loads, <see cref="WarmUp"/> builds a reserve
+/// those of other presenters are built per spawn. While a level loads, <see cref="WarmUp"/> builds a reserve
 /// per effect, so the first fight takes them from the pool. Off with <c>--no-effect-pool</c> (A/B comparisons).
 /// <para>
 /// Every spawn (taken or built) is timed per frame; <c>--frame-probe</c> prints the window's worst frame and the counts
@@ -224,6 +224,7 @@ public partial class CombatPresenter
             return BuildVisual(key, color);
         }
 
+        visual.Node.Basis = Basis.Identity; // the previous shot's heading
         visual.Node.Visible = true;
         if (visual.Tracer != null)
             visual.Tracer.MaterialOverride = TracerMaterial(color);
@@ -264,9 +265,10 @@ public partial class CombatPresenter
     /// While a level loads (a game, or the menu's background battle): builds the reserves of every effect the factions'
     /// weapons and losses can show (muzzle flashes, beams, impacts, explosions), of the plain flash and beam, and of each
     /// missile body, out of sight at <paramref name="hidden"/> (a point below the ground in the middle of the first view).
-    /// One of each is shown until a frame has been drawn, which builds their particles, meshes and materials and compiles
-    /// their shaders; otherwise the first shots of each weapon stall (up to 55 ms in one tick) and the first rocket of each
-    /// type in flight (up to 25 ms). Returns the number of effects.
+    /// One of each effect and missile body is shown until a frame has been drawn, which builds their particles, meshes and
+    /// materials and compiles their shaders (the flashes and beams are played and return as they fade); otherwise the first
+    /// shots of each weapon stall (up to 55 ms in one tick) and the first rocket of each type in flight (up to 25 ms).
+    /// Returns the number of effects.
     /// </summary>
     public int WarmUp(IReadOnlyCollection<Formats.Par.ParFaction> factions, Vector3 hidden)
     {
@@ -343,7 +345,7 @@ public partial class CombatPresenter
     private void ReleaseWarm()
     {
         _effects.ReleaseWarm();
-        if (_warmVisuals.Count == 0 || (Engine.GetFramesDrawn() <= _warmFrame && DisplayServer.GetName() != "headless"))
+        if (_warmVisuals.Count == 0 || (Engine.GetFramesDrawn() <= _warmFrame && !EffectPool.Headless))
             return;
         foreach (var visual in _warmVisuals)
             ReleaseVisual(visual);

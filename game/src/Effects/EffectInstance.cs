@@ -193,8 +193,14 @@ public partial class EffectInstance : Node3D, IPooledNode
         if (_embers != null)
         {
             _embers.SpeedScale = SpeedScale;
-            _embers.Emitting = true;
+            // A pooled instance restarts them: that clears embers left from a run taken back while they still flew. Others
+            // (loops, as in the gallery) keep theirs flying across a restart.
+            if (Recycle != null && IsInsideTree())
+                _embers.Restart();
+            else
+                _embers.Emitting = true;
         }
+
         UpdateRecords();
     }
 

@@ -347,7 +347,7 @@ public partial class Flash : MeshInstance3D, IPooledNode
 {
     private static SphereMesh? _sphere;
     private float _life, _age, _size, _lightEnergy;
-    private OmniLight3D? _light;
+    private OmniLight3D _light = null!; // made in Build
     private StandardMaterial3D _material = null!;
     private Color _color;
 
@@ -382,6 +382,9 @@ public partial class Flash : MeshInstance3D, IPooledNode
         };
         flash._material = Emissive(Colors.White, additive);
         flash.MaterialOverride = flash._material;
+        // Made here, hidden, so that a lit use of a pooled flash does not add a light during a spawn.
+        flash._light = new OmniLight3D { ShadowEnabled = false, Visible = false };
+        flash.AddChild(flash._light);
         return flash;
     }
 
@@ -398,18 +401,12 @@ public partial class Flash : MeshInstance3D, IPooledNode
         Scale = Vector3.One * size * 0.3f;
         if (light > 0)
         {
-            if (_light == null)
-            {
-                _light = new OmniLight3D { ShadowEnabled = false };
-                AddChild(_light);
-            }
-
             _light.LightColor = color;
             _light.LightEnergy = light;
             _light.OmniRange = size * 4 + 1.5f;
             _light.Visible = true;
         }
-        else if (_light != null)
+        else
         {
             _light.Visible = false;
         }
@@ -444,8 +441,7 @@ public partial class Flash : MeshInstance3D, IPooledNode
         var t = Mathf.Clamp(_age / _life, 0f, 1f);
         Scale = Vector3.One * _size * Mathf.Lerp(0.3f, 1f, Mathf.Sqrt(t));
         _material.AlbedoColor = new Color(_color.R, _color.G, _color.B, _color.A * (1 - t) * (1 - t));
-        if (_light != null)
-            _light.LightEnergy = _lightEnergy * (1 - t);
+        _light.LightEnergy = _lightEnergy * (1 - t);
         if (_age < _life)
             return;
         if (Recycle != null)

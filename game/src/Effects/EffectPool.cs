@@ -33,7 +33,8 @@ public readonly record struct EffectPoolKey(string Mesh, bool Lights, bool Spark
 /// several hundred per 10 s. A free instance stays under <see cref="Parent"/>, hidden and not processed
 /// (<see cref="EffectInstance.Park"/>), and a finished one comes back by itself once its sparks have died out. Particle
 /// emitters (<see cref="EffectOptions.Emitter"/>) are never pooled: their spawn rate and lifetime are built in.
-/// Off with <c>--no-effect-pool</c> (A/B comparisons): the owner then builds and frees every effect as before.
+/// Off with <c>--no-effect-pool</c> (A/B comparisons): the owner then builds and frees every effect per spawn
+/// (the meshes and tracer materials stay shared).
 /// </summary>
 public sealed class EffectPool
 {
@@ -45,7 +46,9 @@ public sealed class EffectPool
 
     private readonly KeyedPool<EffectPoolKey, EffectInstance> _free = new(CapPerKey, EffectPoolKey.Comparer);
     private readonly Action<EffectInstance> _recycle;
-    private readonly List<EffectInstance> _warming = [];
+    // The shown warm-up instances with the lease they were shown under: one that has finished and been taken again by a
+    // shot before ReleaseWarm runs is not the warm-up's to return.
+    private readonly List<(EffectInstance Instance, int Lease)> _warming = [];
     private int _warmFrame;
 
     public EffectPool(Node3D parent)
@@ -53,6 +56,9 @@ public sealed class EffectPool
         Parent = parent;
         _recycle = Return;
     }
+
+    /// <summary>Whether the display is headless (no frame is drawn, so a warm-up waits for none); read once.</summary>
+    internal static readonly bool Headless = DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Off with <c>--no-effect-pool</c>.</summary>
     public static bool Enabled { get; set; } = !OS.GetCmdlineUserArgs().Contains("--no-effect-pool");
@@ -104,7 +110,7 @@ public sealed class EffectPool
                 instance.Rearm(null, 1f, DefaultTarget, loop: false);
                 instance.GlobalPosition = hidden;
                 instance.Play();
-                _warming.Add(instance);
+                _warming.Add((instance, instance.Lease));
                 _warmFrame = Engine.GetFramesDrawn();
             }
             else
@@ -119,10 +125,14 @@ public sealed class EffectPool
     /// <summary>Gives the shown warm-up instances back once a frame with them has been drawn (call every frame).</summary>
     public void ReleaseWarm()
     {
-        if (_warming.Count == 0 || (Engine.GetFramesDrawn() <= _warmFrame && DisplayServer.GetName() != "headless"))
+        if (_warming.Count == 0 || (Engine.GetFramesDrawn() <= _warmFrame && !Headless))
             return;
-        foreach (var instance in _warming)
-            Return(instance);
+        foreach (var (instance, lease) in _warming)
+        {
+            if (GodotObject.IsInstanceValid(instance) && instance.Lease == lease)
+                Return(instance);
+        }
+
         _warming.Clear();
     }
 

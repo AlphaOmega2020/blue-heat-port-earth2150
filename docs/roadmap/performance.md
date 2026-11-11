@@ -241,9 +241,9 @@ Before, the combat presenter built every effect, stand-in flash and beam and pro
 Now they come from pools (`Effects/EffectPool.cs`, `Effects/KeyedPool.cs`, `World/CombatPresenter.Pools.cs`):
 
 - An effect is pooled by its mesh and whether it has lights and sparks; a flash by its blending; a projectile visual by its missile's mesh (a tracer's material follows the weapon's colour, one shared material per colour). A free one stays a hidden child of the presenter with processing off. A finished effect goes back by itself once its sparks have died out; its holder (a tracked beam) keeps the number of returns it got it with and lets go when that changes.
-- While a level loads, the warm-up builds a reserve per key, sized from the most at once in the menu's battle: shots and impacts 28, missile bodies 16, kill explosions 4, flashes 8, plain beams 4. One of each key stays visible below the ground until a frame has been drawn, so its shaders compile as before.
+- While a level loads, the warm-up builds a reserve per key, sized from the most at once in the menu's battle: shots and impacts 28, missile bodies 16, kill explosions 4, flashes 8, plain beams 4. One effect of each key and one missile body of each kind are shown below the ground until a frame has been drawn, so their shaders compile; the reserved flashes (8 per blending) and plain beams (4) are all played there and return when they fade. In the menu everything the warm-up shows stays until the battle is shown, because the presenter is disabled until then.
 - Not pooled: effects on a unit's view (the shield bubble, the disabled sparks), effects of the other presenters (super weapons, stealth, works, HUD), particle emitters.
-- `--no-effect-pool` builds and frees as before (A/B in one build). `--frame-probe` prints an `EFFECT POOL` line per window: the spawns, the worst frame's spawn time, frames over 5 ms, and the pools' counts.
+- `--no-effect-pool` builds and frees per spawn (A/B in one build); the flash sphere, beam cylinder, tracer capsule and one tracer material per colour are shared in both modes. `--frame-probe` prints an `EFFECT POOL` line per window: the spawns, the worst frame's spawn time, frames over 5 ms, and the pools' counts.
 
 The menu's battle (`_Skirmish4`, ED×3 and UCS, seed 2150), three interleaved pairs of 120 s, 12 windows each:
 

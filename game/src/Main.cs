@@ -243,8 +243,8 @@ public partial class Main : Node3D
     }
 
     /// <summary>
-    /// The effects of the factions on the map, spawned once out of sight below the first view while the level loads, so
-    /// the first shots of each weapon do not stall (see <see cref="CombatPresenter.WarmUp"/>).
+    /// The presenter's reserves of the effects of the factions on the map, built out of sight below the first view while
+    /// the level loads, so the first shots of each weapon do not stall (see <see cref="CombatPresenter.WarmUp"/>).
     /// </summary>
     private void WarmEffects(SimWorld world, Vector3 lookAt)
     {
