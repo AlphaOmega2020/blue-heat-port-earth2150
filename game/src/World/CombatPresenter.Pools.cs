@@ -1,0 +1,457 @@
+using System.Diagnostics;
+using System.Globalization;
+using Earth2150.Effects;
+using EarthTool.MSH.Assets;
+using EarthTool.PAR.Models;
+using Godot;
+
+namespace Earth2150.World;
+
+/// <summary>
+/// The presenter's pools (issue #23): its effects (<see cref="EffectPool"/>), flashes, stand-in beams and projectile
+/// visuals are built once and shown again instead of being built for every shot and freed. A free one stays a hidden,
+/// unprocessed child of the presenter. Effects that sit on a unit's view (the shield bubble, the disabled sparks) and
+/// those of other presenters are built per spawn as before. While a level loads, <see cref="WarmUp"/> builds a reserve
+/// per effect, so the first fight takes them from the pool. Off with <c>--no-effect-pool</c> (A/B comparisons).
+/// <para>
+/// Every spawn (taken or built) is timed per frame; <c>--frame-probe</c> prints the window's worst frame and the counts
+/// as an <c>EFFECT POOL</c> line (<see cref="PoolReport"/>).
+/// </para>
+/// </summary>
+public partial class CombatPresenter
+{
+    // Reserves per key, from the most at once in the main menu's busy battle (2026-11-12, ED and UCS, sparks dying out
+    // included): shots and impacts 25-28, rocket bodies 14, shells 7, losses of units and buildings 2-4, flashes up to 5.
+    private const int ShotReserve = 28;
+    private const int ProjectileReserve = 16;
+    private const int KillReserve = 4;
+    private const int FlashReserve = 8;
+    private const int BeamReserve = 4;
+
+    private static readonly HashSet<CombatPresenter> Live = [];
+    private static readonly Dictionary<string, (string Key, Color Color)> Visuals = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<Color, StandardMaterial3D> TracerMaterials = [];
+    private static CapsuleMesh? _tracerMesh;
+
+    private readonly EffectPool _effects;
+    private readonly KeyedPool<bool, Flash> _flashes = new(EffectPool.CapPerKey);
+    private readonly KeyedPool<int, Beam> _plainBeams = new(EffectPool.CapPerKey);
+    private readonly KeyedPool<string, ProjectileVisual> _visuals = new(EffectPool.CapPerKey, StringComparer.OrdinalIgnoreCase);
+    private readonly Action<Flash> _recycleFlash;
+    private readonly Action<Beam> _recycleBeam;
+    // Projectile visuals shown below the ground while the level loads, until a frame with them has been drawn.
+    private readonly List<ProjectileVisual> _warmVisuals = [];
+    private int _warmFrame;
+
+    public CombatPresenter()
+    {
+        _effects = new EffectPool(this);
+        _recycleFlash = ReturnFlash;
+        _recycleBeam = ReturnBeam;
+    }
+
+    public override void _EnterTree() => Live.Add(this);
+
+    public override void _ExitTree() => Live.Remove(this);
+
+    /// <summary>Plays an effect mesh here: from the pool, or built and freed when done with <c>--no-effect-pool</c>.</summary>
+    private EffectInstance? SpawnMesh(string mesh, Vector3 at, float speedScale = 1f, Vector3? target = null)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var effect = EffectPool.Enabled
+            ? _effects.Spawn(mesh, at, speedScale, target)
+            : EffectFactory.Spawn(this, mesh, at, new EffectOptions { SpeedScale = speedScale, Target = target });
+        AddTiming(started);
+        return effect;
+    }
+
+    /// <summary>A stand-in flash here (see <see cref="Flash"/>).</summary>
+    private void SpawnFlash(Vector3 at, Color color, float size, float life, float light, bool additive = true)
+    {
+        var started = Stopwatch.GetTimestamp();
+        if (!EffectPool.Enabled)
+        {
+            Flash.Spawn(this, at, color, size, life, light, additive);
+        }
+        else
+        {
+            if (!_flashes.TryTake(additive, out var flash))
+                flash = BuildFlash(additive);
+            flash.Play(at, color, size, life, light);
+        }
+
+        AddTiming(started);
+    }
+
+    /// <summary>A stand-in beam here (see <see cref="Beam"/>).</summary>
+    private Beam SpawnPlainBeam(Vector3 from, Vector3 to, Color color)
+    {
+        var started = Stopwatch.GetTimestamp();
+        Beam beam;
+        if (!EffectPool.Enabled)
+        {
+            beam = Beam.Spawn(this, from, to, color);
+        }
+        else
+        {
+            if (!_plainBeams.TryTake(0, out var free))
+                free = BuildPlainBeam();
+            beam = free;
+            beam.Play(from, to, color);
+        }
+
+        AddTiming(started);
+        return beam;
+    }
+
+    private Flash BuildFlash(bool additive)
+    {
+        var flash = Flash.Build(additive);
+        flash.Recycle = _recycleFlash;
+        AddChild(flash);
+        _flashes.NoteBuilt();
+        return flash;
+    }
+
+    private Beam BuildPlainBeam()
+    {
+        var beam = Beam.Build();
+        beam.Recycle = _recycleBeam;
+        AddChild(beam);
+        _plainBeams.NoteBuilt();
+        return beam;
+    }
+
+    private void ReturnFlash(Flash flash)
+    {
+        if (!flash.InUse)
+            return;
+        flash.Park();
+        if (!_flashes.Return(flash.Additive, flash))
+            flash.QueueFree();
+    }
+
+    private void ReturnBeam(Beam beam)
+    {
+        if (!beam.InUse)
+            return;
+        beam.Park();
+        if (!_plainBeams.Return(0, beam))
+            beam.QueueFree();
+    }
+
+    /// <summary>The pool key of a weapon's projectile visual (its missile's mesh, or "" for a tracer) and its tracer colour.</summary>
+    private static (string Key, Color Color) VisualOf(string weaponId)
+    {
+        if (!Visuals.TryGetValue(weaponId, out var visual))
+        {
+            var missile = (Rules.Find(weaponId)?.Model as Weapon)?.AmmoId;
+            var mesh = string.IsNullOrEmpty(missile) ? null : Rules.Find(missile)?.Mesh;
+            Visuals[weaponId] = visual = (mesh ?? "", WeaponColor(weaponId));
+        }
+
+        return visual;
+    }
+
+    private static StandardMaterial3D TracerMaterial(Color color)
+    {
+        if (!TracerMaterials.TryGetValue(color, out var material))
+            TracerMaterials[color] = material = Flash.Emissive(color, additive: true);
+        return material;
+    }
+
+    /// <summary>
+    /// A projectile visual of <paramref name="key"/> (<see cref="VisualOf"/>): the missile's original model (rockets; models
+    /// face +X, the holder looks along -Z) or its sprite effect, else a glowing tracer. A missile whose effect is a beam
+    /// (the LC electro cannons' lightning, the hero's laser) is drawn as a bolt from the shot in flight back to the muzzle
+    /// instead of a beam of the effect's default length; the bolt belongs to the visual for its whole life.
+    /// </summary>
+    private ProjectileVisual BuildVisual(string key, Color color)
+    {
+        var holder = new Node3D();
+        Node3D? body = null;
+        EffectInstance? bolt = null, bodyEffect = null;
+        MeshInstance3D? tracer = null;
+        if (key.Length > 0)
+        {
+            if (Core.GameAssets.InstantiateMesh($"meshes\\{key}.msh") is { } model)
+            {
+                model.RotationDegrees = new Vector3(0, 90, 0);
+                body = model;
+            }
+            else if (EffectFactory.Create(key, new EffectOptions { Loop = true, Lights = false, Sparks = false }) is { } effect)
+            {
+                if (DrawsBeam(effect))
+                    bolt = effect;
+                else
+                    body = bodyEffect = effect;
+            }
+        }
+
+        if (bolt != null)
+        {
+            bolt.LoopDelay = 0f; // a steady bolt while the shot flies
+            AddChild(bolt);
+            bolt.Target = Vector3.Zero;
+            body = new Node3D(); // the bolt is the shot; the holder only carries its position
+        }
+
+        if (body == null)
+        {
+            body = tracer = new MeshInstance3D
+            {
+                Mesh = _tracerMesh ??= new CapsuleMesh { Radius = 0.03f, Height = 0.32f, RadialSegments = 6, Rings = 1 },
+                RotationDegrees = new Vector3(90, 0, 0),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                MaterialOverride = TracerMaterial(color),
+            };
+        }
+
+        holder.AddChild(body);
+        AddChild(holder);
+        return new ProjectileVisual(holder) { Key = key, Bolt = bolt, BodyEffect = bodyEffect, Tracer = tracer };
+    }
+
+    /// <summary>A projectile visual for a weapon: a free one of its key, else a new one.</summary>
+    private ProjectileVisual RentVisual(string weaponId)
+    {
+        var (key, color) = VisualOf(weaponId);
+        if (!EffectPool.Enabled)
+            return BuildVisual(key, color);
+        if (!_visuals.TryTake(key, out var visual))
+        {
+            _visuals.NoteBuilt();
+            return BuildVisual(key, color);
+        }
+
+        visual.Node.Visible = true;
+        if (visual.Tracer != null)
+            visual.Tracer.MaterialOverride = TracerMaterial(color);
+        if (visual.BodyEffect is { } body)
+        {
+            body.Rearm(null, 1f, body.Target, loop: true);
+            body.Play();
+        }
+
+        if (visual.Bolt is { } bolt)
+        {
+            bolt.Rearm(null, 1f, Vector3.Zero, loop: true);
+            bolt.LoopDelay = 0f;
+            bolt.Play();
+        }
+
+        return visual;
+    }
+
+    /// <summary>A projectile visual whose shot is gone: back to the pool (or freed with <c>--no-effect-pool</c>).</summary>
+    private void ReleaseVisual(ProjectileVisual visual)
+    {
+        if (EffectPool.Enabled)
+        {
+            visual.Node.Visible = false;
+            visual.BodyEffect?.Park();
+            visual.Bolt?.Park();
+            if (_visuals.Return(visual.Key, visual))
+                return;
+        }
+
+        visual.Node.QueueFree();
+        if (visual.Bolt is { } bolt && IsInstanceValid(bolt))
+            bolt.QueueFree();
+    }
+
+    /// <summary>
+    /// While a level loads (a game, or the menu's background battle): builds the reserves of every effect the factions'
+    /// weapons and losses can show (muzzle flashes, beams, impacts, explosions), of the plain flash and beam, and of each
+    /// missile body, out of sight at <paramref name="hidden"/> (a point below the ground in the middle of the first view).
+    /// One of each is shown until a frame has been drawn, which builds their particles, meshes and materials and compiles
+    /// their shaders; otherwise the first shots of each weapon stall (up to 55 ms in one tick) and the first rocket of each
+    /// type in flight (up to 25 ms). Returns the number of effects.
+    /// </summary>
+    public int WarmUp(IReadOnlyCollection<Formats.Par.ParFaction> factions, Vector3 hidden)
+    {
+        var weapons = Rules.OfKind(Formats.Par.ParEntityKind.Weapon).Where(w => factions.Contains(w.Faction)).Select(w => w.Name).ToList();
+        var types = Rules.Entities.Where(e => factions.Contains(e.Faction) && e.Category is Formats.Par.ParCategory.Unit or Formats.Par.ParCategory.Building)
+            .Select(e => e.Name).ToList();
+        if (!EffectPool.Enabled)
+            return WarmUpUnpooled(this, weapons, types, hidden);
+
+        var reserves = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        void Want(string? entity, int count)
+        {
+            if (EffectMeshOf(entity) is { } mesh)
+                reserves[mesh] = Math.Max(reserves.GetValueOrDefault(mesh), count);
+        }
+
+        var bodies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in weapons)
+        {
+            var weapon = Rules.Find(id)?.Model as Weapon;
+            var missile = Rules.Find(weapon?.AmmoId ?? "")?.Model as Missile;
+            Want(weapon?.BarrelExplosionId, ShotReserve);
+            Want(missile?.ExplosionId, ShotReserve);
+            if (missile == null || missile.Speed <= 0)
+                Want(weapon?.AmmoId, ShotReserve); // instant hit: the missile's effect is the beam (SpawnBeams)
+            else
+                bodies.Add(id);
+        }
+
+        foreach (var type in types)
+            Want((Rules.Find(type)?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId, KillReserve);
+
+        var count = 0;
+        foreach (var (mesh, reserve) in reserves)
+        {
+            if (_effects.Reserve(mesh, reserve, hidden))
+                count++;
+        }
+
+        foreach (var additive in (ReadOnlySpan<bool>)[true, false])
+        {
+            for (var i = _flashes.IdleOf(additive); i < FlashReserve; i++)
+                BuildFlash(additive).Play(hidden, new Color(1f, 0.6f, 0.3f), size: 0.3f, life: 0.3f, light: 0f);
+        }
+
+        for (var i = _plainBeams.IdleOf(0); i < BeamReserve; i++)
+            BuildPlainBeam().Play(hidden, hidden + Vector3.Right, new Color(1f, 0.3f, 0.2f));
+
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in bodies)
+        {
+            var (key, color) = VisualOf(id);
+            if (!keys.Add(key))
+                continue;
+            for (var i = _visuals.IdleOf(key); i < ProjectileReserve; i++)
+            {
+                var visual = BuildVisual(key, color);
+                _visuals.NoteBuilt();
+                visual.Node.GlobalPosition = hidden;
+                if (visual.Bolt is { } bolt)
+                    bolt.GlobalPosition = hidden;
+                if (i == 0)
+                    _warmVisuals.Add(visual); // shown until a frame has been drawn
+                else
+                    ReleaseVisual(visual);
+            }
+        }
+
+        _warmFrame = Engine.GetFramesDrawn();
+        return count;
+    }
+
+    /// <summary>Gives the shown warm-up instances back once a frame with them has been drawn (every frame).</summary>
+    private void ReleaseWarm()
+    {
+        _effects.ReleaseWarm();
+        if (_warmVisuals.Count == 0 || (Engine.GetFramesDrawn() <= _warmFrame && DisplayServer.GetName() != "headless"))
+            return;
+        foreach (var visual in _warmVisuals)
+            ReleaseVisual(visual);
+        _warmVisuals.Clear();
+    }
+
+    /// <summary><see cref="WarmUp"/> with <c>--no-effect-pool</c>: every effect spawned once, freed after a second.</summary>
+    private static int WarmUpUnpooled(Node parent, List<string> weapons, List<string> types, Vector3 hidden)
+    {
+        var root = new Node3D { Name = "EffectWarmup" };
+        parent.AddChild(root);
+        root.GlobalPosition = hidden;
+        Flash.Spawn(root, hidden, new Color(1f, 0.6f, 0.3f), size: 0.3f, life: 0.3f, light: 0f);
+        Flash.Spawn(root, hidden, new Color(0.3f, 0.3f, 0.3f, 0.8f), size: 0.3f, life: 0.3f, light: 0f, additive: false);
+        Beam.Spawn(root, hidden, hidden + Vector3.Right, new Color(1f, 0.3f, 0.2f));
+        var count = 0;
+        foreach (var mesh in EffectMeshes(weapons, types))
+        {
+            if (EffectFactory.Spawn(root, mesh, hidden) != null)
+                count++;
+        }
+
+        // Missile bodies (rockets): the mesh read and its materials, as BuildVisual builds them.
+        var bodies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var weapon in weapons)
+        {
+            var ammo = (Rules.Find(weapon)?.Model as Weapon)?.AmmoId;
+            if (string.IsNullOrEmpty(ammo) || Rules.Find(ammo)?.Mesh is not { Length: > 0 } mesh || !bodies.Add(mesh))
+                continue;
+            Node3D? body = Core.GameAssets.InstantiateMesh($"meshes\\{mesh}.msh");
+            body ??= EffectFactory.Create(mesh, new EffectOptions { Loop = true, Lights = false, Sparks = false });
+            if (body == null)
+                continue;
+            root.AddChild(body);
+            body.Position = Vector3.Zero;
+        }
+
+        // Shown for a moment (shaders compile on the first frame), then gone; one-shot effects free themselves earlier.
+        parent.GetTree().CreateTimer(1.0).Timeout += () =>
+        {
+            if (IsInstanceValid(root))
+                root.QueueFree();
+        };
+        return count;
+    }
+
+    /// <summary>Whether an effect draws a beam (laser, electro, lightning): such a missile is shown as a bolt to the muzzle.</summary>
+    private static bool DrawsBeam(EffectInstance effect) =>
+        effect.Root?.All().Any(r => r.Type is DynamicEffectType.Laser or DynamicEffectType.LaserWall or DynamicEffectType.ElectricalCannon or
+            DynamicEffectType.Lightning) == true;
+
+    // Spawn timing per frame over all presenters (main thread only), for the EFFECT POOL line.
+    private static ulong _timingFrame;
+    private static long _frameTicks;
+    private static double _windowMaxMs;
+    private static int _windowFrames, _windowOver5;
+    private static long _windowSpawns;
+
+    private static void AddTiming(long started)
+    {
+        var now = Stopwatch.GetTimestamp();
+        var frame = Engine.GetProcessFrames();
+        if (frame != _timingFrame)
+        {
+            CloseTimingFrame();
+            _timingFrame = frame;
+        }
+
+        _frameTicks += now - started;
+        _windowSpawns++;
+    }
+
+    private static void CloseTimingFrame()
+    {
+        if (_frameTicks == 0)
+            return;
+        var ms = _frameTicks * 1000.0 / Stopwatch.Frequency;
+        _windowMaxMs = Math.Max(_windowMaxMs, ms);
+        _windowFrames++;
+        if (ms > 5)
+            _windowOver5++;
+        _frameTicks = 0;
+    }
+
+    /// <summary>
+    /// The spawns since the last report (frames with spawns, the worst frame's spawn time, frames over 5 ms) and the pools'
+    /// counts (built, taken again, free); null when nothing was spawned and no presenter lives. For <c>--frame-probe</c>.
+    /// </summary>
+    public static string? PoolReport()
+    {
+        CloseTimingFrame();
+        if (_windowSpawns == 0 && Live.Count == 0)
+            return null;
+        long built = 0, reused = 0;
+        var idle = 0;
+        foreach (var presenter in Live)
+        {
+            built += presenter._effects.Free.Built + presenter._flashes.Built + presenter._plainBeams.Built + presenter._visuals.Built;
+            reused += presenter._effects.Free.Reused + presenter._flashes.Reused + presenter._plainBeams.Reused + presenter._visuals.Reused;
+            idle += presenter._effects.Free.Idle + presenter._flashes.Idle + presenter._plainBeams.Idle + presenter._visuals.Idle;
+        }
+
+        var report = string.Create(CultureInfo.InvariantCulture,
+            $"EFFECT POOL {(EffectPool.Enabled ? "on" : "off")}: spawns {_windowSpawns} in {_windowFrames} frames, worst frame {_windowMaxMs:0.0} ms, over 5 ms {_windowOver5} " +
+            $"| built {built}, taken again {reused}, free {idle}");
+        _windowSpawns = 0;
+        _windowFrames = _windowOver5 = 0;
+        _windowMaxMs = 0;
+        return report;
+    }
+}

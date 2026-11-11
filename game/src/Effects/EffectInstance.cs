@@ -11,8 +11,12 @@ namespace Earth2150.Effects;
 /// period ticks (20 ticks per second at normal game speed, scaled by <see cref="SpeedScale"/>).
 /// </para>
 /// Beams (Laser, LaserWall, ElectricalCannon, Lightning) run from this node's origin to <see cref="Target"/>.
+/// <para>
+/// A pooled instance (<see cref="EffectPool"/>) is not freed when it finishes: once its sparks have died out it goes back
+/// to its pool through <see cref="Recycle"/>, which parks it hidden with processing off until it is rented again.
+/// </para>
 /// </summary>
-public partial class EffectInstance : Node3D
+public partial class EffectInstance : Node3D, IPooledNode
 {
     [Signal]
     public delegate void FinishedEventHandler();
@@ -20,11 +24,14 @@ public partial class EffectInstance : Node3D
     private readonly EffectFrame _frame = new();
     private Node3D _content = null!;
     private EffectRecord? _root;
+    private EffectRecord[] _records = [];
     private GpuParticles3D? _emitter;
     private GpuParticles3D? _sparks;
     private GpuParticles3D? _embers;
     private bool _stopping;
     private float _stopTime;
+    // Finished, sparks still dying out (seconds left); a pooled instance goes back to its pool when it runs out.
+    private float _linger;
 
     /// <summary>Mesh name the effect was built from, e.g. "PYEXP_B1".</summary>
     public string EffectName { get; private set; } = "";
@@ -73,6 +80,21 @@ public partial class EffectInstance : Node3D
 
     public EffectRecord? Root => _root;
 
+    /// <summary>The owner lifetime this instance was built with (seconds), which a pooled rent restores.</summary>
+    public float BaseDuration { get; private set; } = 1f;
+
+    /// <summary>Counts the instance's returns to its pool: a holder whose number differs no longer owns it.</summary>
+    public int Lease { get; private set; }
+
+    /// <summary>Rented from its pool (always true for an instance without a pool).</summary>
+    public bool InUse { get; private set; } = true;
+
+    /// <summary>Gives a finished pooled instance back to its pool instead of freeing it (<see cref="EffectPool"/>).</summary>
+    internal Action<EffectInstance>? Recycle { get; set; }
+
+    /// <summary>The pool key the instance was built for (<see cref="EffectPool"/>).</summary>
+    internal EffectPoolKey PoolKey { get; set; }
+
     /// <summary>Sets <see cref="Target"/> from a global position.</summary>
     public void SetTargetGlobal(Vector3 globalPosition) => Target = IsInsideTree() ? ToLocal(globalPosition) : globalPosition - Position;
 
@@ -86,12 +108,51 @@ public partial class EffectInstance : Node3D
         _emitter = emitter;
         _sparks = sparks;
         _embers = embers;
+        _records = root?.All().ToArray() ?? [];
+        BaseDuration = Duration;
         AddChild(content);
-        foreach (var p in new[] { emitter, sparks, embers })
-        {
-            if (p != null)
-                AddChild(p);
-        }
+        if (emitter != null)
+            AddChild(emitter);
+        if (sparks != null)
+            AddChild(sparks);
+        if (embers != null)
+            AddChild(embers);
+    }
+
+    /// <summary>
+    /// Before a pooled instance plays again: restores what a run or its spawn may have changed, the build's lifetime unless
+    /// <paramref name="duration"/> gives one.
+    /// </summary>
+    internal void Rearm(float? duration, float speedScale, Vector3 target, bool loop)
+    {
+        Transform = Transform3D.Identity;
+        Duration = duration ?? BaseDuration;
+        SpeedScale = speedScale;
+        Target = target;
+        Loop = loop;
+        LoopDelay = 0.3f;
+        AmbientLight = 0.85f;
+        LightEnergy = 1f;
+        InUse = true;
+        Visible = true;
+        ProcessMode = ProcessModeEnum.Inherit;
+    }
+
+    /// <summary>Takes a pooled instance out of play: hidden, not processed, and no longer owned by its holder.</summary>
+    internal void Park()
+    {
+        IsPlaying = false;
+        _stopping = false;
+        _linger = 0f;
+        _content.Visible = false;
+        if (_emitter != null)
+            _emitter.Emitting = false;
+        if (_embers != null)
+            _embers.Emitting = false;
+        InUse = false;
+        Lease++;
+        Visible = false;
+        ProcessMode = ProcessModeEnum.Disabled;
     }
 
     public override void _Ready()
@@ -108,25 +169,32 @@ public partial class EffectInstance : Node3D
         Elapsed = 0f;
         IsPlaying = true;
         _stopping = false;
+        _linger = 0f;
         _content.Visible = true;
-        if (_root != null)
+        foreach (var record in _records)
         {
-            foreach (var record in _root.All())
-                record.Visual?.Reset();
-        }
-
-        foreach (var p in new[] { _emitter, _sparks, _embers })
-        {
-            if (p != null)
-                p.SpeedScale = SpeedScale;
+            record.Visual?.Reset();
+            record.Light?.Reset();
         }
 
         if (_emitter != null)
+        {
+            _emitter.SpeedScale = SpeedScale;
             _emitter.Emitting = true;
-        if (_sparks != null && IsInsideTree())
-            _sparks.Restart();
+        }
+
+        if (_sparks != null)
+        {
+            _sparks.SpeedScale = SpeedScale;
+            if (IsInsideTree())
+                _sparks.Restart();
+        }
+
         if (_embers != null)
+        {
+            _embers.SpeedScale = SpeedScale;
             _embers.Emitting = true;
+        }
         UpdateRecords();
     }
 
@@ -156,7 +224,16 @@ public partial class EffectInstance : Node3D
     public override void _Process(double delta)
     {
         if (!IsPlaying)
+        {
+            if (_linger > 0f)
+            {
+                _linger -= (float)delta;
+                if (_linger <= 0f)
+                    Recycle?.Invoke(this);
+            }
+
             return;
+        }
 
         Elapsed += (float)delta * SpeedScale;
         if (_emitter != null)
@@ -209,13 +286,22 @@ public partial class EffectInstance : Node3D
         if (_embers != null)
             _embers.Emitting = false;
         EmitSignal(SignalName.Finished);
-        if (!AutoFree)
+        if (Recycle == null && !AutoFree)
             return;
 
-        // Let in-flight sparks die out before freeing.
+        // Let in-flight sparks die out before freeing (or before going back to the pool, counted in _Process).
         var linger = _sparks?.Lifetime ?? 0;
         if (_embers != null)
             linger = Math.Max(linger, _embers.Lifetime);
+        if (Recycle != null)
+        {
+            if (linger > 0 && IsInsideTree())
+                _linger = (float)linger;
+            else
+                Recycle(this);
+            return;
+        }
+
         if (linger > 0 && IsInsideTree())
             GetTree().CreateTimer(linger).Timeout += QueueFree;
         else

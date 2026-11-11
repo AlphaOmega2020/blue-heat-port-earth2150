@@ -256,7 +256,7 @@ public partial class Main : Node3D
             return;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var hidden = new Vector3(lookAt.X, GetNode<TerrainRenderer>("Terrain").SampleHeight(lookAt.X, lookAt.Z) - 8f, lookAt.Z);
-        var count = CombatPresenter.WarmUp(combat, factions, hidden);
+        var count = combat.WarmUp(factions, hidden);
         GD.Print($"Effects warmed: {count} for {string.Join(", ", factions.Order())} in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms");
     }
 

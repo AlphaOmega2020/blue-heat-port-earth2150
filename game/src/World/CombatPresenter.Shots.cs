@@ -34,6 +34,8 @@ public partial class CombatPresenter
     private sealed class TrackedBeam
     {
         public required Node3D Node { get; init; }
+        /// <summary>The pooled node's <see cref="IPooledNode.Lease"/> when the beam got it: a different one means it is gone.</summary>
+        public int Lease { get; init; }
         public int ShooterId { get; init; }
         public int WeaponIndex { get; init; }
         public int Barrel { get; init; }
@@ -116,20 +118,16 @@ public partial class CombatPresenter
         {
             var muzzle = ShownMuzzle(fired.UnitId, fired.WeaponIndex, barrel) ?? SimMuzzle(fired.From, fired.Layer, weapon);
             if (!SpawnEffect(weaponRules?.BarrelExplosionId, muzzle))
-                Flash.Spawn(this, muzzle, color, size: 0.18f, life: 0.08f, light: 1.5f);
+                SpawnFlash(muzzle, color, size: 0.18f, life: 0.08f, light: 1.5f);
+            // The endpoint is local to the effect (see ShotGeometry.LocalTarget).
             Node3D? node = EffectMeshOf(weaponRules?.AmmoId) is { } mesh
-                ? EffectFactory.Spawn(this, mesh, muzzle, new EffectOptions
-                {
-                    // The endpoint is local to the effect (see ShotGeometry.LocalTarget).
-                    Target = ShotGeometry.LocalTarget(GlobalBasis, muzzle, end),
-                    SpeedScale = (float)Math.Max(_view.TimeScale, 0.05),
-                })
+                ? SpawnMesh(mesh, muzzle, (float)Math.Max(_view.TimeScale, 0.05), ShotGeometry.LocalTarget(GlobalBasis, muzzle, end))
                 : null;
-            node ??= Beam.Spawn(this, muzzle, end, color);
+            node ??= SpawnPlainBeam(muzzle, end, color);
             _beams.Add(new TrackedBeam
             {
-                Node = node, ShooterId = fired.UnitId, WeaponIndex = fired.WeaponIndex, Barrel = barrel, TargetId = fired.TargetId,
-                To = fired.To, Height = fired.ToHeight, Layer = fired.Layer, Muzzle = muzzle, End = end,
+                Node = node, Lease = (node as IPooledNode)?.Lease ?? 0, ShooterId = fired.UnitId, WeaponIndex = fired.WeaponIndex,
+                Barrel = barrel, TargetId = fired.TargetId, To = fired.To, Height = fired.ToHeight, Layer = fired.Layer, Muzzle = muzzle, End = end,
             });
         }
     }
@@ -144,7 +142,7 @@ public partial class CombatPresenter
             var muzzle = ShownMuzzle(fired.UnitId, fired.WeaponIndex, barrel) ?? SimMuzzle(fired.From, fired.Layer, weapon);
             first ??= muzzle;
             if (!SpawnEffect(weaponRules?.BarrelExplosionId, muzzle))
-                Flash.Spawn(this, muzzle, color, size: 0.18f, life: 0.08f, light: 1.5f);
+                SpawnFlash(muzzle, color, size: 0.18f, life: 0.08f, light: 1.5f);
         }
 
         _shots[fired.ProjectileId] = new ShotStart(fired.Tick, fired.UnitId, fired.WeaponIndex, barrels[0], first!.Value,
@@ -163,7 +161,9 @@ public partial class CombatPresenter
         for (var i = _beams.Count - 1; i >= 0; i--)
         {
             var beam = _beams[i];
-            if (!IsInstanceValid(beam.Node) || beam.Node.IsQueuedForDeletion())
+            // Gone: freed (without the pool), or back in the pool, perhaps already lent to another shot.
+            if (!IsInstanceValid(beam.Node) || beam.Node.IsQueuedForDeletion() ||
+                beam.Node is IPooledNode pooled && (!pooled.InUse || pooled.Lease != beam.Lease))
             {
                 _beams.RemoveAt(i);
                 continue;
@@ -203,9 +203,4 @@ public partial class CombatPresenter
     private Vector3 ImpactPoint(ProjectileImpact impact) =>
         ShownAim(impact.TargetId, impact.At, impact.Height) ??
         (impact.TargetId != 0 ? SimAim(impact.At, impact.Layer, impact.Height) : _view.ToWorld(impact.At, impact.Layer, 0.1f));
-
-    /// <summary>Whether an effect draws a beam (laser, electro, lightning): such a missile is shown as a bolt to the muzzle.</summary>
-    private static bool DrawsBeam(EffectInstance effect) =>
-        effect.Root?.All().Any(r => r.Type is DynamicEffectType.Laser or DynamicEffectType.LaserWall or DynamicEffectType.ElectricalCannon or
-            DynamicEffectType.Lightning) == true;
 }

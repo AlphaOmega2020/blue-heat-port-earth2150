@@ -163,6 +163,14 @@ public sealed class EffectLight
     /// </summary>
     public void Merge(System.Numerics.Vector3 color) => SetColor(System.Numerics.Vector3.Max(_color, color));
 
+    /// <summary>Called when the instance (re)starts: the flicker draws a new value on the first tick.</summary>
+    public void Reset()
+    {
+        _lastTick = -1;
+        _random = 0.5f;
+        _light.LightEnergy = 0f;
+    }
+
     private void SetColor(System.Numerics.Vector3 c)
     {
         _color = c;

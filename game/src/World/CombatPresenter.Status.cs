@@ -150,10 +150,10 @@ public partial class CombatPresenter
     /// <summary>A unit lasers made explode: a white-hot flash and a fire burst on top of its destruction.</summary>
     private void HeatBlast(Vector3 at, string? killExplosion)
     {
-        Flash.Spawn(this, at + Vector3.Up * 0.2f, new Color(1f, 0.92f, 0.7f), size: 2.2f, life: 0.35f, light: 14f);
-        Flash.Spawn(this, at + Vector3.Up * 0.5f, new Color(1f, 0.4f, 0.08f), size: 3.2f, life: 0.8f, light: 6f);
+        SpawnFlash(at + Vector3.Up * 0.2f, new Color(1f, 0.92f, 0.7f), size: 2.2f, life: 0.35f, light: 14f);
+        SpawnFlash(at + Vector3.Up * 0.5f, new Color(1f, 0.4f, 0.08f), size: 3.2f, life: 0.8f, light: 6f);
         if (killExplosion != null)
-            SpawnEffect(killExplosion, at + Vector3.Up * 0.6f, new EffectOptions { SpeedScale = 0.8f });
+            SpawnEffect(killExplosion, at + Vector3.Up * 0.6f, speedScale: 0.8f);
     }
 
     /// <summary>Heat glow and disable sparks of one unit view.</summary>

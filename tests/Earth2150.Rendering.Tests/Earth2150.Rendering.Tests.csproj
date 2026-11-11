@@ -4,7 +4,7 @@
        command lines, downloads and caches, which originals each upscales, cache layout, and the image steps around the
        network (padding, hidden colour, resampling, alpha, plausibility). The unit lights' instance buffer and
        transform products (game/src/Environment/GlowBuffer.cs, game/src/Rendering/TransformMath.cs; Godot's math types
-       only). -->
+       only). Also the combat pools' bookkeeping (game/src/Effects/KeyedPool.cs). -->
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -20,6 +20,7 @@
     <Compile Include="../../game/src/Rendering/UpscaleMethod.cs" Link="Linked/UpscaleMethod.cs" />
     <Compile Include="../../game/src/Environment/GlowBuffer.cs" Link="Linked/GlowBuffer.cs" />
     <Compile Include="../../game/src/Rendering/TransformMath.cs" Link="Linked/TransformMath.cs" />
+    <Compile Include="../../game/src/Effects/KeyedPool.cs" Link="Linked/KeyedPool.cs" />
   </ItemGroup>
 
 </Project>
