@@ -523,15 +523,32 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// Sight radius (cells) of a unit under the weather: in snow one sight level (4 cells) less while it has more than one
-    /// level (0x40EE4D).
+    /// Sight radius (cells) of a unit now (see <see cref="SightNow(Unit, int, bool)"/>), with the clock of this tick.
     /// </summary>
-    public int WeatherSight(Unit unit, int radius)
+    public int SightNow(Unit unit, int radius) => SightNow(unit, radius, IsNight);
+
+    /// <summary>
+    /// Sight radius (cells) of a unit on the surface at night (<see cref="IsNight"/>) and in snow: each takes one sight
+    /// level (4 cells) while the unit keeps at least one (Earth2150.exe 0x40ED90: the level drops by one at night, then
+    /// by one in snow, each only while it is above 1; a unit underground is left alone, 0x414EC0). Levels count as
+    /// radius / 4, so an aircraft's 2 extra cells (World.RulesAdapter) stay and are no level of their own.
+    /// </summary>
+    public int SightNow(Unit unit, int radius, bool night)
     {
-        if (_clouds == null || radius <= Earth2150.Simulation.Vision.VisionGrid.CellsPerSightLevel || unit.Layer != SurfaceLayer)
+        if (unit.Layer != SurfaceLayer)
             return radius;
-        var (x, y) = unit.Position.Cell;
-        return IsSnowingAt(x, y) ? radius - Earth2150.Simulation.Vision.VisionGrid.CellsPerSightLevel : radius;
+        var levels = night ? 1 : 0;
+        if (_clouds != null)
+        {
+            var (x, y) = unit.Position.Cell;
+            if (IsSnowingAt(x, y))
+                levels++;
+        }
+
+        if (levels == 0)
+            return radius;
+        var spare = System.Math.Max(0, radius / Earth2150.Simulation.Vision.VisionGrid.CellsPerSightLevel - 1);
+        return radius - System.Math.Min(levels, spare) * Earth2150.Simulation.Vision.VisionGrid.CellsPerSightLevel;
     }
 
     /// <summary>Power of a solar building under the clouds: 40 % + 60 % × (255 − density) / 255 of its output (0x423020).</summary>

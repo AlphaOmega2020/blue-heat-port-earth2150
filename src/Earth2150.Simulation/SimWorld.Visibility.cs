@@ -150,13 +150,14 @@ public sealed partial class SimWorld
         var underground = HasUnderground ? UndergroundVision : null;
         vision.BeginUpdate();
         underground?.BeginUpdate();
+        var night = IsNight; // one reading of the clock for the whole pass (SimWorld.Rules)
         foreach (var unit in _units)
         {
             if (!unit.IsAlive || !VisionGrid.IsPlayer(unit.Owner))
                 continue;
             var (x, y) = unit.Position.Cell;
-            // Experience: the weapons see a level further; snow: a level less (SimWorld.Weather).
-            (unit.Layer == UndergroundLayer ? underground : vision)?.Stamp(x, y, WeatherSight(unit, unit.SightRadius), _viewersOf[unit.Owner]);
+            // Experience: the weapons see a level further; night and snow: a level less each (SimWorld.Weather).
+            (unit.Layer == UndergroundLayer ? underground : vision)?.Stamp(x, y, SightNow(unit, unit.SightRadius, night), _viewersOf[unit.Owner]);
         }
 
         _reveals.RemoveAll(r => r.Until <= Tick);

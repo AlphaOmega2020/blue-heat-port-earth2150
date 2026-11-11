@@ -130,7 +130,7 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
     /// <c>_Skirmish8;money=20000;local=1;p0=normal/ED/0/0;p1=human/UCS/1/0;p2=hard/ED/2/1;p3=open</c>
     /// (controller human|easy|normal|hard|expert|open / faction / colour / team; <c>fog=0</c> turns fog of war off; <c>seed=N</c>
     /// is the game seed, see <see cref="Seed"/>; <c>unitlimit=1</c> applies the original's unit limit, see <see cref="UnitLimit"/>;
-    /// <c>rules=solar+repair+neutral+pauselimit</c> the play style's rules, see <see cref="Rules"/>;
+    /// <c>rules=solar+repair+neutral+pauselimit+night</c> the play style's rules, see <see cref="Rules"/>;
     /// <c>type=Single/HarvestAndKill</c> is the game type and <c>opts=0,1,1,1,2,1</c> its choices, see <see cref="GameType"/>).
     /// </summary>
     public string Serialize()

@@ -1,0 +1,108 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+using Xunit;
+
+namespace Earth2150.Simulation.Tests;
+
+/// <summary>Night sight (PlayRules.NightSight): one sight level less on the surface at night by the original's clock.</summary>
+public class NightSightTests
+{
+    /// <summary>The first tick of clock step 195, the first night step after the start at 09:00 (step 96).</summary>
+    private const int NightFalls = 195 * 64 - SimWorld.SolarClockStartTick;
+
+    private static SimWorld World(PlayRules rules) => new(new NavGrid(60, 60), seed: 13) { Rules = rules };
+
+    private static UnitStats Scout(int sight, MovementClass movement = MovementClass.Ground) =>
+        new() { MaxHp = 200, SightRadius = sight, Speed = Fix.FromInt(2), Movement = movement };
+
+    /// <summary>Steps until the vision pass of tick <paramref name="tick"/> has run.</summary>
+    private static void RunThrough(SimWorld world, int tick)
+    {
+        while (world.Tick <= tick)
+            world.Step();
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(80, true)]
+    [InlineData(81, false)]
+    [InlineData(96, false)]
+    [InlineData(194, false)]
+    [InlineData(195, true)]
+    [InlineData(255, true)]
+    public void Night_is_up_to_clock_step_80_and_from_195(int step, bool night) =>
+        Assert.Equal(night, SimWorld.IsNightStep(step));
+
+    [Fact]
+    public void Night_starts_on_the_first_tick_of_step_195_and_ends_after_step_80()
+    {
+        Assert.Equal(195, SimWorld.SolarClockStep(NightFalls));
+        Assert.Equal(194, SimWorld.SolarClockStep(NightFalls - 1));
+        var world = World(PlayRules.NightSight);
+        Assert.False(world.IsNight); // 09:00
+        while (world.Tick < NightFalls - 1)
+            world.Step();
+        Assert.False(world.IsNight);
+        world.Step();
+        Assert.True(world.IsNight);
+
+        var dawn = 81 * 64 - SimWorld.SolarClockStartTick + SimWorld.TicksPerDay; // step 81 of the next day
+        while (world.Tick < dawn - 1)
+            world.Step();
+        Assert.True(world.IsNight);
+        world.Step();
+        Assert.False(world.IsNight);
+    }
+
+    [Fact]
+    public void At_night_a_unit_on_the_surface_sees_one_level_less()
+    {
+        var world = World(PlayRules.NightSight);
+        world.SpawnUnit("SCOUT", 1, FixVec2.CellCenter(20, 30), stats: Scout(sight: 12));
+
+        RunThrough(world, NightFalls - SimWorld.VisionInterval); // the last vision pass of the day
+        Assert.True(world.IsCellVisible(1, 32, 30));
+
+        RunThrough(world, NightFalls);
+        Assert.False(world.IsCellVisible(1, 32, 30));
+        Assert.False(world.IsCellVisible(1, 29, 30));
+        Assert.True(world.IsCellVisible(1, 28, 30)); // 12 − 4 cells
+    }
+
+    [Fact]
+    public void Without_the_rule_night_changes_nothing()
+    {
+        var world = World(PlayRules.None);
+        var scout = world.SpawnUnit("SCOUT", 1, FixVec2.CellCenter(20, 30), stats: Scout(sight: 12));
+
+        RunThrough(world, NightFalls);
+        Assert.False(world.IsNight);
+        Assert.True(world.IsCellVisible(1, 32, 30));
+        Assert.Equal(12, world.SightNow(scout, 12));
+    }
+
+    [Fact]
+    public void Night_keeps_one_level_and_an_aircraft_keeps_its_extra_cells()
+    {
+        var world = World(PlayRules.NightSight);
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(20, 30), stats: Scout(sight: 8));
+        var plane = world.SpawnUnit("PLANE", 1, FixVec2.CellCenter(40, 30), stats: Scout(sight: 10, MovementClass.Air));
+
+        Assert.Equal(4, world.SightNow(tank, 8, night: true)); // level 2 → 1
+        Assert.Equal(4, world.SightNow(tank, 4, night: true)); // level 1 stays
+        Assert.Equal(3, world.SightNow(tank, 3, night: true)); // below a level: unchanged
+        Assert.Equal(6, world.SightNow(plane, 10, night: true)); // level 2 + 2 cells → level 1 + 2 cells
+        Assert.Equal(6, world.SightNow(plane, 6, night: true));
+        Assert.Equal(8, world.SightNow(tank, 8, night: false));
+    }
+
+    [Fact]
+    public void A_unit_underground_is_not_affected()
+    {
+        var world = World(PlayRules.NightSight);
+        var digger = world.SpawnUnit("DIGGER", 1, FixVec2.CellCenter(20, 30), 0, Scout(sight: 12), SimWorld.UndergroundLayer);
+
+        Assert.Equal(12, world.SightNow(digger, 12, night: true));
+    }
+}
