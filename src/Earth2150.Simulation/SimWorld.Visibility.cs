@@ -10,7 +10,8 @@ namespace Earth2150.Simulation;
 /// its own entities see plus what every player that regards it as an ally sees; the neutral owner has no vision.
 /// Explored cells are remembered. Combat depends on it: automatic targeting only picks enemies the shooter's side can
 /// see, and an attack order whose target is out of sight heads for the last seen position and is dropped there.
-/// Vision is derived from positions, ownership, diplomacy and script reveals, so it is not part of <see cref="StateHash"/>.
+/// Vision is derived from positions, ownership, diplomacy, script reveals, the weather and the clock (night sight with
+/// <see cref="PlayRules.NightSight"/>), so it is not part of <see cref="StateHash"/>.
 /// Each layer has its own grid: units underground reveal <see cref="UndergroundVision"/>, and a unit is seen through
 /// the grid of the layer it is on.
 /// </summary>
@@ -150,7 +151,7 @@ public sealed partial class SimWorld
         var underground = HasUnderground ? UndergroundVision : null;
         vision.BeginUpdate();
         underground?.BeginUpdate();
-        var night = IsNight; // one reading of the clock for the whole pass (SimWorld.Rules)
+        var night = IsSightNight; // one reading of the clock for the whole pass (SimWorld.Rules)
         foreach (var unit in _units)
         {
             if (!unit.IsAlive || !VisionGrid.IsPlayer(unit.Owner))

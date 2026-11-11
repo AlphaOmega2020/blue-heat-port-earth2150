@@ -525,17 +525,19 @@ public sealed partial class SimWorld
     /// <summary>
     /// Sight radius (cells) of a unit now (see <see cref="SightNow(Unit, int, bool)"/>), with the clock of this tick.
     /// </summary>
-    public int SightNow(Unit unit, int radius) => SightNow(unit, radius, IsNight);
+    public int SightNow(Unit unit, int radius) => SightNow(unit, radius, IsSightNight);
 
     /// <summary>
-    /// Sight radius (cells) of a unit on the surface at night (<see cref="IsNight"/>) and in snow: each takes one sight
-    /// level (4 cells) while the unit keeps at least one (Earth2150.exe 0x40ED90: the level drops by one at night, then
-    /// by one in snow, each only while it is above 1; a unit underground is left alone, 0x414EC0). Levels count as
-    /// radius / 4, so an aircraft's 2 extra cells (World.RulesAdapter) stay and are no level of their own.
+    /// Sight radius (cells) of a unit on the surface at night (<see cref="IsSightNight"/>) and in snow: each takes one
+    /// sight level (4 cells) while it keeps at least one (Earth2150.exe 0x40ED90: the level drops by one at night, then by
+    /// one in snow, each only while it is above 1; a unit underground is left alone, 0x414EC0). The port treats buildings
+    /// alike. Levels count as radius / 4, so an aircraft's 2 extra cells (World.RulesAdapter) stay and are no level of
+    /// their own, and a radius under 8 cells (one level) keeps all of it, also in snow.
     /// </summary>
     public int SightNow(Unit unit, int radius, bool night)
     {
-        if (unit.Layer != SurfaceLayer)
+        var spare = radius / Earth2150.Simulation.Vision.VisionGrid.CellsPerSightLevel - 1; // levels above the first
+        if (spare <= 0 || unit.Layer != SurfaceLayer)
             return radius;
         var levels = night ? 1 : 0;
         if (_clouds != null)
@@ -545,9 +547,6 @@ public sealed partial class SimWorld
                 levels++;
         }
 
-        if (levels == 0)
-            return radius;
-        var spare = System.Math.Max(0, radius / Earth2150.Simulation.Vision.VisionGrid.CellsPerSightLevel - 1);
         return radius - System.Math.Min(levels, spare) * Earth2150.Simulation.Vision.VisionGrid.CellsPerSightLevel;
     }
 

@@ -63,7 +63,8 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
 
     /// <summary>
     /// The rules of "Spielweise" (Original or Blue Heat Port, Simulation.PlayRules: solar clock, repair step, Profi
-    /// default, neutral computer players, their alliance answers, the network pause limit), the host's in network games.
+    /// default, neutral computer players, their alliance answers, the network pause limit, night sight), the host's in
+    /// network games.
     /// Carried with the setup (<c>rules=</c>), so saves, replays and every peer agree; none for older setups.
     /// </summary>
     public PlayRules Rules { get; init; }

@@ -40,19 +40,19 @@ public class NightSightTests
         Assert.Equal(195, SimWorld.SolarClockStep(NightFalls));
         Assert.Equal(194, SimWorld.SolarClockStep(NightFalls - 1));
         var world = World(PlayRules.NightSight);
-        Assert.False(world.IsNight); // 09:00
+        Assert.False(world.IsSightNight); // 09:00
         while (world.Tick < NightFalls - 1)
             world.Step();
-        Assert.False(world.IsNight);
+        Assert.False(world.IsSightNight);
         world.Step();
-        Assert.True(world.IsNight);
+        Assert.True(world.IsSightNight);
 
         var dawn = 81 * 64 - SimWorld.SolarClockStartTick + SimWorld.TicksPerDay; // step 81 of the next day
         while (world.Tick < dawn - 1)
             world.Step();
-        Assert.True(world.IsNight);
+        Assert.True(world.IsSightNight);
         world.Step();
-        Assert.False(world.IsNight);
+        Assert.False(world.IsSightNight);
     }
 
     [Fact]
@@ -71,13 +71,28 @@ public class NightSightTests
     }
 
     [Fact]
+    public void A_building_sees_one_level_less_at_night_too()
+    {
+        var world = World(PlayRules.NightSight);
+        var stats = new UnitStats { MaxHp = 500, Speed = Fix.Zero, SightRadius = 12, Structure = new StructureStats() };
+        world.SpawnStructure("TOWER", 1, (20, 30), 0, stats, [(20, 30)]);
+
+        RunThrough(world, NightFalls - SimWorld.VisionInterval);
+        Assert.True(world.IsCellVisible(1, 32, 30));
+
+        RunThrough(world, NightFalls);
+        Assert.False(world.IsCellVisible(1, 32, 30));
+        Assert.True(world.IsCellVisible(1, 28, 30));
+    }
+
+    [Fact]
     public void Without_the_rule_night_changes_nothing()
     {
         var world = World(PlayRules.None);
         var scout = world.SpawnUnit("SCOUT", 1, FixVec2.CellCenter(20, 30), stats: Scout(sight: 12));
 
         RunThrough(world, NightFalls);
-        Assert.False(world.IsNight);
+        Assert.False(world.IsSightNight);
         Assert.True(world.IsCellVisible(1, 32, 30));
         Assert.Equal(12, world.SightNow(scout, 12));
     }
@@ -95,6 +110,23 @@ public class NightSightTests
         Assert.Equal(6, world.SightNow(plane, 10, night: true)); // level 2 + 2 cells → level 1 + 2 cells
         Assert.Equal(6, world.SightNow(plane, 6, night: true));
         Assert.Equal(8, world.SightNow(tank, 8, night: false));
+    }
+
+    [Fact]
+    public void The_rule_is_part_of_Original_its_text_form_and_the_state_hash()
+    {
+        Assert.True(PlayRuleSet.Original.HasFlag(PlayRules.NightSight));
+        Assert.False(PlayRuleSet.BlueHeatPort.HasFlag(PlayRules.NightSight));
+        Assert.EndsWith("+night", PlayRuleSet.Format(PlayRuleSet.Original));
+        Assert.True(PlayRuleSet.TryParse(PlayRuleSet.Format(PlayRuleSet.Original), out var original));
+        Assert.Equal(PlayRuleSet.Original, original);
+        Assert.True(PlayRuleSet.TryParse("original", out var preset));
+        Assert.True(preset.HasFlag(PlayRules.NightSight));
+        // Setups saved before the rule list it without "night" and keep their rules.
+        Assert.True(PlayRuleSet.TryParse("solar+repair+neutral+pauselimit", out var older));
+        Assert.False(older.HasFlag(PlayRules.NightSight));
+
+        Assert.NotEqual(World(PlayRules.None).StateHash(), World(PlayRules.NightSight).StateHash());
     }
 
     [Fact]

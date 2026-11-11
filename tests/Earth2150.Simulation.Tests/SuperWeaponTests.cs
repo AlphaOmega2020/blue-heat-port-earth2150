@@ -465,6 +465,7 @@ public class SuperWeaponTests
         Assert.True(world.IsSnowingAt(42, 42));
         Assert.Equal(12, world.SightNow(scout, 16)); // one sight level (4 cells) less
         Assert.Equal(4, world.SightNow(scout, 4)); // never below one level
+        Assert.Equal(6, world.SightNow(scout, 6)); // one level and 2 cells: the level stays, so do the cells
         // Night takes a level more (0x40ED90: at night, then in snow, each only while the level is above 1).
         Assert.Equal(8, world.SightNow(scout, 16, night: true));
         Assert.Equal(4, world.SightNow(scout, 12, night: true));
