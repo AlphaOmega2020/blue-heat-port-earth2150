@@ -318,7 +318,7 @@ public partial class ResearchTreeDialog : PanelContainer
             return;
         var world = Hud.World;
         State = Hud.ResearchView;
-        Centres = world.ResearchCentres(Hud.Player);
+        Centres = world.ResearchCentresEverywhere(Hud.Player); // a campaign's home base and mission area research together
         _numbers.Clear();
         var number = 1;
         foreach (var id in State.Queue)
@@ -552,7 +552,7 @@ public partial class ResearchTreeDialog : PanelContainer
             _details.AddChild(bar);
             _detailUpdaters.Add(() =>
             {
-                var fraction = State.ProgressOf(id).ToFloat() / Math.Max(world.ResearchTicks(topic.Def), 1);
+                var fraction = (float)State.DoneOf(id);
                 bar.Value = Mathf.Clamp(fraction, 0, 1);
                 bar.Caption = UiText.F("{0} %", Mathf.RoundToInt(fraction * 100));
             });
@@ -621,8 +621,8 @@ public partial class ResearchTreeDialog : PanelContainer
             case ResearchTopicState.Researching:
             {
                 var text = Menu.MenuText.T("translateResearchStatusResearching", "Status: Forschung");
-                if (!State.IsStarted(id) && world.ResearchCatalog.TryGetValue(id, out var def) && world.Player(Hud.Player).Money < world.ResearchCost(def))
-                    text += " · " + UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(world.ResearchCost(def)));
+                if (State.WaitingForCredits && State.Current == id && State.EntryOf(id) is { } entry)
+                    text += " · " + UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(entry.Price - entry.Paid));
                 else if (Centres == 0)
                     text += " · " + UiText.L("kein Forschungszentrum");
                 return text;
@@ -774,8 +774,8 @@ public partial class ResearchTreeDialog : PanelContainer
             {
                 if (paused)
                     status.Text = UiText.L("Angehalten");
-                else if (State.IsStarted(topicId) && world.ResearchCatalog.TryGetValue(topicId, out var def))
-                    status.Text = UiText.F("{0} %", Mathf.RoundToInt(State.ProgressOf(topicId).ToFloat() / Math.Max(world.ResearchTicks(def), 1) * 100));
+                else if (State.IsStarted(topicId))
+                    status.Text = UiText.F("{0} %", Mathf.RoundToInt((float)State.DoneOf(topicId) * 100));
                 else
                     status.Text = "";
             });
@@ -907,9 +907,7 @@ public partial class ResearchTreeNode : Button
     public void UpdateProgress()
     {
         var state = Dialog.State;
-        var progress = state.IsStarted(Topic.Id) && Dialog.Hud.World.ResearchCatalog.TryGetValue(Topic.Id, out var def)
-            ? Mathf.Clamp(state.ProgressOf(Topic.Id).ToFloat() / Math.Max(Dialog.Hud.World.ResearchTicks(def), 1), 0, 1)
-            : -1;
+        var progress = state.IsStarted(Topic.Id) ? (float)state.DoneOf(Topic.Id) : -1;
         if (Mathf.Abs(progress - _progress) < 0.002f)
             return;
         _progress = progress;

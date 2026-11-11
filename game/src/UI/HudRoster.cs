@@ -511,7 +511,7 @@ public partial class HudRoster : PanelContainer
             else if (HudCatalog.IsResearchCenter(u0) && Hud.ResearchView is { Current: >= 0 } research && Hud.World.ResearchCatalog.TryGetValue(research.Current, out var def))
             {
                 tile.Badge = research.Queue.Count.ToString();
-                tile.Progress = research.Paid ? research.Progress.ToFloat() / Math.Max(Hud.World.ResearchTicks(def), 1) : -1;
+                tile.Progress = research.Started ? (float)research.DoneOf(def.Id) : -1;
             }
             else if (panel == HudPanel.Build && !u0.IsStructure)
             {

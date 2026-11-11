@@ -116,14 +116,15 @@ public class StatisticsTests
         world.SpawnStructure("LAB", 1, (10, 10), 0, Lab, Square(10, 10, 2));
         world.Issue(new ResearchCommand(1, 1));
         Run(world, 5);
-        Assert.Equal(1000, world.StatisticsOf(1).ResearchCost);
+        Assert.Equal(200, world.StatisticsOf(1).ResearchCost); // paid in parts: the first of five (SimWorld.ResearchPayment)
         Assert.Equal(0, world.StatisticsOf(1).Researches);
         Run(world, 110);
         Assert.Equal(1, world.StatisticsOf(1).Researches);
+        Assert.Equal(1000, world.StatisticsOf(1).ResearchCost);
 
         world.Issue(new ResearchCommand(1, 2));
         Run(world, 5);
-        Assert.Equal(3000, world.StatisticsOf(1).ResearchCost);
+        Assert.Equal(1200, world.StatisticsOf(1).ResearchCost); // ADVANCED's first part: 2000 over 200 ticks in 20-tick steps
         world.Issue(new CancelResearchCommand(1));
         Run(world, 1);
         var stats = world.StatisticsOf(1);

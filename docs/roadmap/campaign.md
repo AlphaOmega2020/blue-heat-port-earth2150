@@ -141,7 +141,7 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   world with its base script, continued from where the base was when the mission started. The mission world's `SimulationView` stays the clock: each of its ticks runs PreTick (replay
   feed, checkpoint), the mission step and its hooks (mission script, computer players), then `Stepped`, where the base
   world steps once with its own hooks (base script) and `CampaignWorldLink.Tick` runs (boarding, flights, shipments,
-  research sync). Both worlds always step together, also while a save is fast-forwarded: the mission world's tick is
+  the shared research). Both worlds always step together, also while a save is fast-forwarded: the mission world's tick is
   the link's (`CampaignWorldLink.Ticks`), the base world's goes on counting from where the base was left
   (`BaseTickAtStart` + `Ticks`, see the carried base below). The world not shown
   steps without presentation (only the simulation side of its hooks, `SimulationView.IsSimulationSide`). A base started
@@ -220,9 +220,17 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   base script decides between missions (evacuation paid, deadline, the LC hero) ends at once with its end screen and
   outro. Debug: `--base-autostart=[LEVEL@]SECONDS` starts a mission from the base, `--base-end=CODE@SECONDS` hands the
   campaign a base code, `--base-close=SECONDS` closes the window (the quit path).
-- **The shared player**: research completed in either world is granted in the other; research permissions a mission
-  script decides reach the base too (the base script disables 34-42 topics that missions enable); building permissions
-  and money stay per world [port]. Units the base script keeps as script units (the LC hero) are known to the mission
+- **The shared player** (issue #12): as the original's player object, both worlds hold one research
+  (`SharedResearch`, `src/Earth2150.Simulation/SharedResearch.cs`): one queue, which either world's research window,
+  tray and commands change, paid in parts by both worlds by their research centres (see [the research
+  queue](interface.md#research-window-and-interface-tabs)), with its completion heard in both worlds. Research
+  permissions are the shared player's too: a script in either world changes them for both, as the original's
+  `EnableResearch` does (0x4CF940 → 0x473380, which notifies all four worlds); so the base script's 34-42 disabled
+  topics stay disabled in a mission until the mission enables them. Building permissions stay per world, as the
+  original keeps them (0x4733D0 takes the world), and so does money. `SharedResearch` takes the base's research (it
+  carries the queue between missions, `WorldSnapshot` version 6) and adds the mission's completed topics; it runs in
+  `CampaignWorldLink.Tick`, after both worlds stepped, so neither world's money changes in the middle of the other's
+  step and both scripts hear of a completed topic on the same tick. Between missions it runs for the base alone. Units the base script keeps as script units (the LC hero) are known to the mission
   script as handles of the base world (`MissionHandles.Foreign`), and `CampaignWorldLink.Locate` follows units across
   worlds: `IsLive` is true for a unit alive in the other world or in the air, `IsInWorld(n)` tells where it is, and a
   hero who came over is the same unit for both scripts (his death in a mission ends the campaign through the base

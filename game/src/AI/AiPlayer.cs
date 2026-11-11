@@ -234,7 +234,11 @@ public sealed partial class AiPlayer
 
     private void Snapshot()
     {
-        _money = World.Player(Player).Money - UnpaidDeliveries(); // AiPlayer.Placement.cs
+        // Research is paid in parts while it runs (SimWorld.ResearchPayment): what the topic researched still owes is kept
+        // back, so spending it elsewhere does not hold the research up.
+        var research = World.Player(Player).Research;
+        var owed = research.EntryOf(research.Current) is { } entry ? Math.Max(entry.Price - entry.Paid, 0) : 0;
+        _money = World.Player(Player).Money - UnpaidDeliveries() - owed; // AiPlayer.Placement.cs
         _structures.Clear();
         _factories.Clear();
         _builders.Clear();

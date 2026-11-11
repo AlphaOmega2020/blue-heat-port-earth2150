@@ -43,8 +43,9 @@ public partial class QaDriver
         var stored = await ClickBar(TransporterText.Lan("translateCommandGetMoneyToTransporter", "5000 ein")) && await Until(() => craft.Credits == 5000, 60);
         Check("\"5000 ein\" puts 5000 credits on board the transporter", stored && Math.Abs(baseWorld.Player(player).Money - (money - 5000)) <= 1000, // the base earns meanwhile (LC)
             $"on board {craft.Credits}, money {money} → {baseWorld.Player(player).Money}");
-        await Frames(20); // the bar refreshes four times a second
-        var status = Find<Label>(GetTree().CurrentScene, l => l.Text.Contains(TransporterText.OnBoard(5000)) && l.IsVisibleInTree());
+        // The bar refreshes four times a second: 20 frames are less than that at a high frame rate, so wait for the text.
+        Label? status = null;
+        await Until(() => (status = Find<Label>(GetTree().CurrentScene, l => l.Text.Contains(TransporterText.OnBoard(5000)) && l.IsVisibleInTree())) != null, 60);
         Check("the bar shows the transporter's status", status != null, status?.Text.Replace('\n', ' ') ?? "no label");
 
         // Two armed units of the base board it.

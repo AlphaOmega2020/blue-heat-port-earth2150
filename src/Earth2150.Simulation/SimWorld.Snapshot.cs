@@ -219,14 +219,25 @@ public sealed class PlayerSnapshot
     public int Money { get; set; }
     public List<string> Research { get; set; } = [];
     public List<string> ResearchQueue { get; set; } = [];
-    public long ResearchProgress { get; set; }
-    public bool ResearchPaid { get; set; }
+    /// <summary>Version 5 and before: the current topic's progress in base ticks (raw fixed point) and whether it was paid.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long ResearchProgress { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool ResearchPaid { get; set; }
     /// <summary>
-    /// Every paid queued topic as "NAME:progress" (raw fixed point), written only when one besides the current topic is
-    /// paid or a topic is paused (SimWorld.Research); otherwise <see cref="ResearchProgress"/> and <see cref="ResearchPaid"/>
-    /// hold the current topic's, as before.
+    /// Version 5 and before: every paid queued topic as "NAME:progress" (raw fixed point), when one besides the current
+    /// topic was paid or a topic was paused; otherwise <see cref="ResearchProgress"/> and <see cref="ResearchPaid"/> held
+    /// the current topic's.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ResearchStarted { get; set; }
+    /// <summary>
+    /// Version 6: every queued topic's entry as "NAME:price:time left:whole time:paid by slot 0:1:2:3" (SimWorld.ResearchPayment).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ResearchEntries { get; set; }
+    /// <summary>
+    /// Version 6: the payment as [countdown, part, starved, ascending, centres in slots 0-3, refunds due to slots 0-3] and
+    /// the topic it runs for (null: none).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<int>? ResearchPayment { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ResearchRunning { get; set; }
     /// <summary>Paused queued topics by name (null: none).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ResearchPaused { get; set; }
 
@@ -330,12 +341,13 @@ public sealed class TransporterCargoSnapshot
 /// (issue #36): a version 3 snapshot (the base worlds of campaigns saved before) is restored with everything in progress too,
 /// but its units, which moved freely then, are set on the centres of their cells and plan a way that no longer starts next to
 /// them again. Version 5 adds ED's container cycle (issue #38); a refinery of an older snapshot smelts the container in hand
-/// again, because it paid only when it was done then. Version 1 (without the ground) and 2 (without the orders: units stop
-/// where they stood) still load as before.
+/// again, because it paid only when it was done then. Version 6 adds research paid in parts (issue #12): every queued topic's
+/// price, times and what each world paid, and the payment's state; in an older snapshot a topic begun was paid in full by the
+/// world captured. Version 1 (without the ground) and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
     public const int ExactVersion = 3;
     /// <summary>The first version whose units step from cell to cell (issue #36); older ones are set on their cells when restored.</summary>
@@ -733,11 +745,20 @@ public sealed partial class SimWorld
                 Id = player.Id, Money = player.Money,
                 Research = research.CompletedInternal.Order().Select(NameOfResearch).OfType<string>().ToList(),
                 ResearchQueue = research.QueueInternal.Select(NameOfResearch).OfType<string>().ToList(),
-                ResearchProgress = research.Progress.Raw, ResearchPaid = research.Paid,
-                ResearchStarted = research.PausedInternal.Count > 0 || research.StartedInternal.Keys.Any(id => id != research.Current)
-                    ? research.QueueInternal.Where(research.StartedInternal.ContainsKey)
-                        .Select(id => NameOfResearch(id) is { } name ? $"{name}:{research.StartedInternal[id].Raw}" : null).OfType<string>().ToList()
+                ResearchEntries = research.QueueInternal.Count > 0
+                    ? research.QueueInternal.Select(id => NameOfResearch(id) is { } name && research.EntriesInternal.TryGetValue(id, out var e)
+                        ? string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                            $"{name}:{e.Price}:{e.TimeLeft}:{e.TimeTotal}:{e.PaidBy[0]}:{e.PaidBy[1]}:{e.PaidBy[2]}:{e.PaidBy[3]}")
+                        : null).OfType<string>().ToList()
                     : null,
+                ResearchPayment = research.QueueInternal.Count > 0 || research.CentresTotal > 0 || research.Ascending ||
+                                  System.Array.Exists(research.PendingRefunds, r => r != 0)
+                    ? [
+                        research.PayCountdown, research.PartSize, research.Starved ? 1 : 0, research.Ascending ? 1 : 0,
+                        .. research.CentresBy, .. research.PendingRefunds,
+                    ]
+                    : null,
+                ResearchRunning = research.Running >= 0 ? NameOfResearch(research.Running) : null,
                 ResearchPaused = research.PausedInternal.Count > 0
                     ? research.QueueInternal.Where(research.PausedInternal.Contains).Select(NameOfResearch).OfType<string>().ToList()
                     : null,
@@ -1097,7 +1118,6 @@ public sealed partial class SimWorld
                     research.QueueInternal.Add(id);
             }
 
-            research.StartedInternal.Clear();
             research.PausedInternal.Clear();
             foreach (var name in p.ResearchPaused ?? [])
             {
@@ -1105,23 +1125,7 @@ public sealed partial class SimWorld
                     research.PausedInternal.Add(id);
             }
 
-            if (p.ResearchStarted != null)
-            {
-                // "NAME:progress" for every paid queued topic (SimWorld.Research).
-                foreach (var entry in p.ResearchStarted)
-                {
-                    var colon = entry.LastIndexOf(':');
-                    if (colon > 0 && ResearchIdOf(entry[..colon]) is { } id && research.QueueInternal.Contains(id) &&
-                        long.TryParse(entry[(colon + 1)..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var raw))
-                        research.StartedInternal[id] = Fix.FromRaw(raw);
-                }
-            }
-            else if (research.QueueInternal.Count > 0 && p.ResearchPaid)
-            {
-                // The current topic's progress; before pausing existed the current topic was the first queued one.
-                research.StartedInternal[FindCurrentResearch(research) is var current and >= 0 ? current : research.QueueInternal[0]] = Fix.FromRaw(p.ResearchProgress);
-            }
-
+            RestoreResearchPayment(research, p);
             research.Current = FindCurrentResearch(research);
             if (!exact)
                 continue;

@@ -482,7 +482,7 @@ public partial class HudTray : PanelContainer
                     tile.Expensive = !tile.Locked && !view.IsQueued(topic.Id) && world.Player(Hud.Player).Money < world.ResearchCost(topic.Def);
                     tile.Badge = topicState == ResearchTopicState.Paused ? "‖" : view.IsQueued(topic.Id) ? QueueNumber(view, topic.Id).ToString() : "";
                     tile.Highlight = topic.Id == view.Current;
-                    tile.Progress = view.IsStarted(topic.Id) ? view.ProgressOf(topic.Id).ToFloat() / Math.Max(world.ResearchTicks(topic.Def), 1) : -1;
+                    tile.Progress = view.IsStarted(topic.Id) ? (float)view.DoneOf(topic.Id) : -1;
                 });
         }
     }

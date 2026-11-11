@@ -252,11 +252,22 @@ manual's tips).
     is queued first); the entry keeps its time left and what it paid. The numbers shown (`interface.ShowResearchNumbers`)
     count the entries not paused;
   - research centres (0x46EF20 with the table at 0x7455A4: 1.0, 1.0, 0.85, 0.7): a topic takes its full time with one
-    centre, 85 % with two and 70 % with three or more; when a centre comes or goes, the time left is rescaled, so what is
-    done stays done. The tips: "Bis zu drei Zentren beschleunigen die Forschung" [H];
-  - the price is paid in parts every 20 ticks (0x46F200, 0x46F5C0), split over the worlds by their research centres
-    ("werden die benötigten Credits von Hauptbasis und Einsatzgebiet geteilt", tips [H]); a world without the credits
-    holds the research until it has them.
+    centre, 85 % with two and 70 % with three or more. Queueing a topic sets its time and its time left in ticks at the
+    centres' speed (0x46E880, 0x46F0D0); when a centre comes or goes, every queued topic's times are multiplied by the
+    new factor over the old in floats and truncated, so what is done stays done but a little is lost each time. A
+    topic is done when its time left goes below zero, a tick after it reaches zero. The tips: "Bis zu drei Zentren
+    beschleunigen die Forschung" [H]. A centre counts from when it is connected to a power network (0x41FBB0 through
+    0x41D6A0 and 0x46E2F0) until it is cut off (0x41D460, 0x46E680);
+  - the price is paid in parts (0x46F0F0, 0x46F200, 0x46F5C0): when a topic starts, the first part is due at once and
+    the part is set: the rest of the price at most 20 ticks before the end, otherwise the rest over the time left in
+    20-tick steps, which the original rounds oddly (a part that is not a multiple of the centres becomes the part over
+    the centres plus the centres). After that a part is due every 21st tick (a countdown from 20), and a change in the
+    centres makes one due at once, with a part of the rest over the 20-tick steps plus one. When less than 19 ticks are
+    left after a part, the whole rest is paid with it. Each world with centres pays its share, what is due × its
+    centres / all centres, at least 1 credit ("werden die benötigten Credits von Hauptbasis und Einsatzgebiet geteilt",
+    tips [H]); a world short of credits pays what it has, and what is still due is shared again, up to ten rounds while
+    any world paid its whole share; the order of the worlds flips with every payment. A payment that falls short keeps
+    what it got and holds the research until the next one; a topic whose time is up but not its price waits for it.
 - **The windows [V names, H use].** F2 (`translateShortcutResearch` "Forschungsfenster öffnen", DIK 0x3C in the key
   table at 0x742454) opens the research screen (`translateResearchesDialogTitle` "Forschungszentrum", tabs Chassis,
   Waffen, Munition, Spezialausrüstung) from anywhere; its button top right, or F2 again, shows the tree
@@ -284,14 +295,24 @@ manual's tips).
   dependants, refunded), `PauseResearchCommand(Player, Id, Paused)`. Logs from before replay as before (no chain, the
   last topic). `ResearchState.Current` is the topic researched; every queued topic keeps its progress. Helpers for the
   HUD: `ResearchChain`, `ResearchChainTotals` (prices with the price divider; times with the time divider and the
-  centres' share), `ResearchDependants`, `ResearchCentres`, `ResearchTimePercent` and `PreviewResearch` (the research
-  as commands still waiting for the next tick will leave it). Research centres: one as before, two 85 %, three or more
-  70 % of the time, the progress kept when the count changes (until now n centres were n times as fast). The queue holds
-  up to 100 topics (the original has no limit; the port had 10). The state hash and world snapshots take paused topics
-  and paid topics waiting behind the current one only when there are any (`ResearchStarted`, `ResearchPaused`), so
-  games and snapshots without them hash and save as before. [port] The price is still paid in full when a topic starts
-  (and refunded in full), and each world keeps its own queue and money, so the original's payment in parts split over
-  the worlds' centres is not modelled.
+  centres' share), `ResearchDependants`, `ResearchCentres`, `ResearchCentresEverywhere`, `ResearchTimePercent` and
+  `PreviewResearch` (the research as commands still waiting for the next tick will leave it). The queue holds up to 100
+  topics (the original has no limit; the port had 10).
+- **Payment in parts** (issue #12, `SimWorld.ResearchPayment.cs`, `SharedResearch.cs`): the rules above, with the
+  original's integer arithmetic. Every queued topic has its entry (`ResearchEntry`: price, time left, whole time, what
+  each of the four world slots paid); the player's state holds the payment (countdown, part, held for credits, the
+  worlds' order, the centres per world). The rescaling reproduces the original's float rounding with integers, as the
+  FPU computes it in the single precision Direct3D sets [port: under the Glide renderer, which keeps double precision,
+  the original differs by a tick in rare cases, e.g. 100 ticks at three centres are 70 here and 69 there]; a test checks
+  it against floats for every time up to 200,000 ticks. Cancelling gives each world back what it paid (a world that is
+  gone gets nothing). A centre counts while it is finished, alive and powered [port: the original counts it while it is
+  connected to a power network, whether or not the network has enough power]. Single worlds (skirmish, network games)
+  pay from their own world; a campaign's worlds share one research (see [the shared
+  player](campaign.md)). Computer players keep back what the topic they research still owes. The research window, tray
+  and panel show the progress as time done over the whole time and "Warte auf Credits" with what is still owed while a
+  payment falls short. Snapshots (`WorldSnapshot` version 6) carry every entry and the payment; an older snapshot's
+  topic begun is taken as paid in full by the world captured. [port] The original's message when a world cannot pay its
+  share (0x4CB420, codes 4 and 5) is not given yet.
 - **The research window** (`game/src/UI/ResearchTreeDialog.cs`, `ResearchTreeLayout.cs`, `GameHud.Panels.cs`): the
   faction's topics (with the shared ammunition topics) on the original's four tabs, each tab a left-to-right tree: a
   topic sits right of its first prerequisite in the tab, a line of upgrades along one row, branches below; a dashed stub
@@ -328,6 +349,14 @@ manual's tips).
   snapshot and codec round trips), `ResearchPanelTests` in the controls tests (3: the keys against the original's table
   without clashes, the tree layout, loops). The replay self-test's scripted player now queues chains, pauses, resumes
   and cancels research. Debug: `--hud-demo=research-tree` and `--hud-demo=panels-buildings|panels-units|panels-build`.
+  Payment in parts (issue #12): 9 `ResearchPaymentTests` (the rescaling against single-precision floats for every
+  change of centres and every time up to 200,000 ticks; the parts every 21 ticks; the original's rounding of the part
+  and the rest paid before the end; waiting for credits; a campaign's two worlds paying by their centres, a world short
+  of credits, a cancel refunding each world, shared permissions; a version 5 snapshot).
+- **Checks (2026-11-12, issue #12):** smoke 109 of 109; `--replay-selftest=600` on Summer Bay passes; QA `panels` 32
+  of 32 as player 0 (as player 1 the UCS research centre stays outside every power network, so its research never
+  starts and the check that the first topic is researched fails; research counted only powered centres before too);
+  QA `campaign` as LC: the base's topic goes on next to the mission and back in the base.
 - **Checks (2026-10-22):** QA `panels` (see QA) 32 of 32 on Summer Bay as player 1 (UCS) and as player 0; smoke 109 of
   109; `--replay-selftest=600` with Hard computer players passes (14 chains, 11 pauses or resumes and 2 cancels among
   its 174 inputs; load 60 of 60 checkpoints, replay 63). Screenshots of the window for ED, UCS and LC at 1080p, ED at

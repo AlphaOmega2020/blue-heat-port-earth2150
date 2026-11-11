@@ -219,7 +219,7 @@ public class CarriedWorldTests
         Assert.NotEmpty(live.TerraformJobs);
         var factory = live.Find(Ids(live, "FACTORY")[0])!;
         Assert.True(factory.ProductionQueue.Count > 0 && factory.ProductionProgress > Fix.Zero, $"queue {factory.ProductionQueue.Count}");
-        Assert.True(live.Player(1).Research is { Paid: true, Queue.Count: > 0 } research && research.Progress > Fix.Zero);
+        Assert.True(live.Player(1).Research is { Started: true, Queue.Count: > 0 } research && research.DoneOf(research.Current) > 0);
         Assert.Contains(live.Units, u => u.Stats.Harvest != null && u.Order == UnitOrder.Harvest && u.Harvest != HarvestState.Idle);
         Assert.Contains(live.Units, u => u is { Owner: 1, IsStructure: false, Order: UnitOrder.Move or UnitOrder.Attack, IsMoving: true });
         Assert.NotEmpty(live.Projectiles);
