@@ -240,6 +240,17 @@ public sealed class PlayerSnapshot
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ResearchRunning { get; set; }
     /// <summary>Paused queued topics by name (null: none).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ResearchPaused { get; set; }
+    /// <summary>
+    /// Version 6: the topics a mission script forbids, by name (an empty list when none; null: an older snapshot, which does
+    /// not know them). A continued campaign base takes them along, so what an earlier mission enabled stays enabled.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ResearchDisabled { get; set; }
+    /// <summary>
+    /// Version 6: topics completed by the shared research tick (between steps) whose <see cref="ResearchCompleted"/> event has
+    /// not gone out yet, by name (null: none). The restored world announces them with its first step, so a capture between
+    /// the shared tick and the world's next step loses no completion (statistics, score, notice).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ResearchAnnounced { get; set; }
 
     // ---- version 3
     public int PowerProduced { get; set; }
@@ -342,8 +353,9 @@ public sealed class TransporterCargoSnapshot
 /// but its units, which moved freely then, are set on the centres of their cells and plan a way that no longer starts next to
 /// them again. Version 5 adds ED's container cycle (issue #38); a refinery of an older snapshot smelts the container in hand
 /// again, because it paid only when it was done then. Version 6 adds research paid in parts (issue #12): every queued topic's
-/// price, times and what each world paid, and the payment's state; in an older snapshot a topic begun was paid in full by the
-/// world captured. Version 1 (without the ground) and 2 (without the orders: units stop where they stood) still load as before.
+/// price, times and what each world paid, the payment's state and the topics forbidden (the shared player's research
+/// permissions); in an older snapshot a topic begun was paid in full by the world captured. Version 1 (without the ground)
+/// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
@@ -752,6 +764,7 @@ public sealed partial class SimWorld
                         : null).OfType<string>().ToList()
                     : null,
                 ResearchPayment = research.QueueInternal.Count > 0 || research.CentresTotal > 0 || research.Ascending ||
+                                  research.PayCountdown != 0 || research.PartSize != 0 || research.Starved || research.Running >= 0 ||
                                   System.Array.Exists(research.PendingRefunds, r => r != 0)
                     ? [
                         research.PayCountdown, research.PartSize, research.Starved ? 1 : 0, research.Ascending ? 1 : 0,
@@ -762,6 +775,8 @@ public sealed partial class SimWorld
                 ResearchPaused = research.PausedInternal.Count > 0
                     ? research.QueueInternal.Where(research.PausedInternal.Contains).Select(NameOfResearch).OfType<string>().ToList()
                     : null,
+                ResearchDisabled = research.Disabled.Select(NameOfResearch).OfType<string>().Order(StringComparer.Ordinal).ToList(),
+                ResearchAnnounced = CaptureResearchAnnounced(player.Id),
                 PowerProduced = player.PowerProduced, PowerNeeded = player.PowerNeeded, Defeated = player.Defeated,
                 DeliveryClock = player.DeliveryClock, Deliveries = CaptureDeliveryOrders(player), // SimWorld.LcDelivery
             });
@@ -1126,6 +1141,13 @@ public sealed partial class SimWorld
             }
 
             RestoreResearchPayment(research, p);
+            RestoreResearchDisabled(research, p);
+            foreach (var name in p.ResearchAnnounced ?? [])
+            {
+                if (ResearchIdOf(name) is { } id)
+                    _deferredEvents.Add(new ResearchCompleted(exact ? snapshot.Tick : Tick, p.Id, id)); // goes out with the first step
+            }
+
             research.Current = FindCurrentResearch(research);
             if (!exact)
                 continue;

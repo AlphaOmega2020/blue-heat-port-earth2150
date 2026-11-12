@@ -110,6 +110,7 @@ public class ResearchTests
     {
         var world = World();
         Labs(world, labs);
+        world.Step(); // the centres are counted before the topic is queued (it is queued at their speed)
         world.Issue(new ResearchCommand(1, 1));
         Assert.Equal(ticks, StepsUntil(world, () => world.Player(1).Research.Has(1)));
         Assert.Equal(labs >= 3 ? 70 : labs == 2 ? 85 : 100, SimWorld.ResearchTimePercent(labs));

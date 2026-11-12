@@ -63,7 +63,7 @@ public sealed record AiProfile
     // ---- research
     public int ResearchStartMinutes { get; init; }
     public int MaxResearchCenters { get; init; }
-    /// <summary>Credits needed before a topic is queued (research is paid when it starts).</summary>
+    /// <summary>Credits needed before a topic is queued (research is paid in parts while it runs).</summary>
     public int ResearchMinMoney { get; init; }
     /// <summary>Most credits one research goal (a design and its missing prerequisites) may cost.</summary>
     public int MaxResearchGoalCost { get; init; }

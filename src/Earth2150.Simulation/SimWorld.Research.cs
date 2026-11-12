@@ -107,12 +107,12 @@ public sealed partial class SimWorld
         _sharedResearch.TryGetValue(player, out var shared) ? shared.Centres() : ResearchCentres(player);
 
     /// <summary>
-    /// Total price and time (at full power with the player's research centres now, at least one) of a chain
+    /// Total price and time (at full power with the player's research centres in every world now, at least one) of a chain
     /// (<see cref="ResearchChain"/>): the original research tree's "Gesamtkosten" and "Gesamtzeit".
     /// </summary>
     public (int Cost, int Ticks) ResearchChainTotals(int player, IEnumerable<int> chain)
     {
-        var centres = ResearchCentres(player);
+        var centres = ResearchCentresEverywhere(player);
         long cost = 0, ticks = 0;
         foreach (var id in chain)
         {
@@ -140,6 +140,29 @@ public sealed partial class SimWorld
             disabled.Remove(id);
         else
             disabled.Add(id);
+    }
+
+    /// <summary>
+    /// Sets every player's forbidden topics to exactly those of a snapshot (a snapshot before version 6 has none to give:
+    /// its players are left alone). A continued campaign base calls this after its script's own decisions were restored,
+    /// which would otherwise forbid again what an earlier mission enabled (see <see cref="PlayerSnapshot.ResearchDisabled"/>).
+    /// </summary>
+    public void RestoreResearchPermissions(WorldSnapshot snapshot)
+    {
+        foreach (var p in snapshot.Players)
+            RestoreResearchDisabled(Player(p.Id).Research, p);
+    }
+
+    private void RestoreResearchDisabled(ResearchState research, PlayerSnapshot p)
+    {
+        if (p.ResearchDisabled == null)
+            return;
+        research.Disabled.Clear();
+        foreach (var name in p.ResearchDisabled)
+        {
+            if (ResearchIdOf(name) is { } id)
+                research.Disabled.Add(id);
+        }
     }
 
     private void ApplyResearch(Command command)
@@ -183,7 +206,15 @@ public sealed partial class SimWorld
     /// The world slot of a world whose research is its own (0; a campaign's home base takes its world number, so that what
     /// it paid keeps its slot when the mission area joins it, see <see cref="SharedResearch"/>).
     /// </summary>
-    public int ResearchSlot { get; set; }
+    public int ResearchSlot
+    {
+        get => _researchSlot;
+        set => _researchSlot = value is >= 0 and < ResearchEntry.Worlds
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "a world slot is 0 to " + (ResearchEntry.Worlds - 1));
+    }
+
+    private int _researchSlot;
 
     /// <summary>The campaign players whose research this world shares with another (see <see cref="SharedResearch"/>).</summary>
     private readonly Dictionary<int, SharedResearch> _sharedResearch = new();
@@ -202,6 +233,7 @@ public sealed partial class SimWorld
     private bool ApplyResearchTo(ResearchState state, Command command, out List<ResearchEntry> refunds)
     {
         refunds = [];
+        var before = state.Current;
         switch (command)
         {
             case ResearchCommand { Chain: true } research:
@@ -240,6 +272,8 @@ public sealed partial class SimWorld
                         refunds.Add(entry);
                     state.PausedInternal.Remove(removed);
                     state.QueueInternal.Remove(removed);
+                    if (removed == state.Running)
+                        state.StopPayment(); // queued again, it starts over (a new entry must not inherit the old one's payment)
                 }
 
                 break;
@@ -250,7 +284,9 @@ public sealed partial class SimWorld
                 if (!state.QueueInternal.Contains(pause.ResearchId))
                     return true;
                 if (pause.Paused)
+                {
                     state.PausedInternal.Add(pause.ResearchId);
+                }
                 else
                     state.PausedInternal.Remove(pause.ResearchId);
                 break;
@@ -258,6 +294,12 @@ public sealed partial class SimWorld
         }
 
         state.Current = FindCurrentResearch(state);
+        // Any command that changes the topic researched restarts the payment of whatever is researched next: the original's
+        // pause (0x46EC50), resume and cancel reselect the current topic through 0x46F0F0 each time the topic researched
+        // changes, which zeroes the countdown and recomputes the part. A topic made current and displaced again within one
+        // tick must not keep the old countdown.
+        if (state.Current != before)
+            state.StopPayment();
         return true;
     }
 
@@ -312,12 +354,15 @@ public sealed partial class SimWorld
         return preview;
     }
 
-    /// <summary>The first queued topic that is not paused and whose prerequisites are researched, or -1.</summary>
-    private int FindCurrentResearch(ResearchState state)
+    /// <summary>
+    /// The first queued topic that is not paused, not researched already (a script may grant a queued topic) and whose
+    /// prerequisites are researched, or -1.
+    /// </summary>
+    internal int FindCurrentResearch(ResearchState state)
     {
         foreach (var id in state.QueueInternal)
         {
-            if (!state.PausedInternal.Contains(id) && ResearchCatalog.TryGetValue(id, out var def) && state.HasAll(def.Requires))
+            if (!state.PausedInternal.Contains(id) && !state.CompletedInternal.Contains(id) && ResearchCatalog.TryGetValue(id, out var def) && state.HasAll(def.Requires))
                 return id;
         }
 
@@ -336,18 +381,29 @@ public sealed partial class SimWorld
         }
 
         _researchPlayers.Sort(static (a, b) => a.Id.CompareTo(b.Id));
-        var slot = System.Math.Clamp(ResearchSlot, 0, ResearchEntry.Worlds - 1);
+        if (_researchPlayers.Count == 0)
+            return;
+        // Every player's working centres in one pass over the units.
+        _researchCentresByPlayer.Clear();
+        foreach (var unit in _units)
+        {
+            if (unit is { IsAlive: true, UnderConstruction: false, HasPower: true } && unit.Stats.Structure?.Role == StructureRole.ResearchCenter)
+                _researchCentresByPlayer[unit.Owner] = _researchCentresByPlayer.GetValueOrDefault(unit.Owner) + 1;
+        }
+
+        var slot = ResearchSlot;
         System.Array.Clear(_researchWorlds);
         _researchWorlds[slot] = this;
         foreach (var player in _researchPlayers)
         {
             System.Array.Clear(_researchCentres);
-            _researchCentres[slot] = ResearchCentresPowered(player.Id);
+            _researchCentres[slot] = _researchCentresByPlayer.GetValueOrDefault(player.Id);
             TickResearch(this, player.Id, player.Research, _researchWorlds, _researchCentres, deferred: false);
         }
     }
 
     private readonly List<PlayerState> _researchPlayers = [];
+    private readonly Dictionary<int, int> _researchCentresByPlayer = [];
     private readonly SimWorld?[] _researchWorlds = new SimWorld?[ResearchEntry.Worlds];
     private readonly int[] _researchCentres = new int[ResearchEntry.Worlds];
 
@@ -369,8 +425,11 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The research of every player with a queue or refunds due (see StateHash; a campaign player's shared research counts
-    /// in both worlds). Zero while nobody researches, so such games hash as before.
+    /// The research of every player with a queue, refunds due, a payment order left over (the worlds' order persists after a
+    /// topic completes or is cancelled and decides who pays the next part), research centres counted (the count times the
+    /// next topic queued), completed topics or disabled ones (see
+    /// StateHash; a campaign player's shared research counts in both worlds). Zero while nobody has any, so such games hash
+    /// as before.
     /// </summary>
     private ulong ResearchQueueHash()
     {
@@ -378,7 +437,8 @@ public sealed partial class SimWorld
         foreach (var player in _players.Values.OrderBy(p => p.Id))
         {
             var state = player.Research;
-            if (state.QueueInternal.Count == 0 && System.Array.TrueForAll(state.PendingRefunds, r => r == 0))
+            if (state.QueueInternal.Count == 0 && !state.Ascending && state.CompletedInternal.Count == 0 &&
+                state.Disabled.Count == 0 && state.CentresTotal == 0 && System.Array.TrueForAll(state.PendingRefunds, r => r == 0))
                 continue;
             hash = hash * 1_000_003UL + (ulong)player.Id;
             hash = hash * 1_000_003UL + ResearchHash(state);
@@ -387,11 +447,30 @@ public sealed partial class SimWorld
         return hash;
     }
 
-    /// <summary>A player's research: completed topics, the queue with its entries, pauses and the payment.</summary>
+    /// <summary>A player's research: completed and disabled topics, the queue with its entries, pauses and the payment.</summary>
     private static ulong ResearchHash(ResearchState state)
     {
         ulong hash = (ulong)state.CompletedInternal.Count;
         void Mix(long value) => hash = hash * 1_000_003UL + (ulong)value;
+        // The sets in any order: a sum and an xor of a mixed value per id (no allocation, no sorting).
+        void MixSet(HashSet<int> set)
+        {
+            ulong sum = 0, xor = 0;
+            foreach (var id in set)
+            {
+                var mixed = (ulong)id * 0x9E3779B97F4A7C15UL;
+                mixed = (mixed << 29) | (mixed >> 35);
+                sum += mixed;
+                xor ^= mixed;
+            }
+
+            Mix(set.Count);
+            Mix((long)sum);
+            Mix((long)xor);
+        }
+
+        MixSet(state.CompletedInternal);
+        MixSet(state.Disabled);
         foreach (var id in state.QueueInternal)
         {
             Mix(id);

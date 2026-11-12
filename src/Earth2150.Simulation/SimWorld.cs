@@ -1050,7 +1050,7 @@ public sealed partial class SimWorld
         }
 
         if (ResearchQueueHash() is var researchQueue and not 0)
-            Mix((long)researchQueue); // queues and their payment (SimWorld.Research); only once a topic is queued
+            Mix((long)researchQueue); // research topics, queues and their payment (SimWorld.Research); only for players with any
 
         foreach (var projectile in _projectiles)
         {

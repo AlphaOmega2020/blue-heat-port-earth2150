@@ -30,6 +30,8 @@ public sealed partial class SimWorld
 {
     /// <summary>Ticks between payments: the countdown restarts at this (one payment every 21 ticks).</summary>
     public const int ResearchPaymentTicks = 20;
+    /// <summary>A payment with less time than this left pays the whole rest (0x46F200: the countdown restarts at 20, less one).</summary>
+    public const int ResearchTopUpTicks = ResearchPaymentTicks - 1;
     /// <summary>Rounds in which the worlds share a payment (0x46F5C0).</summary>
     private const int ResearchPaymentRounds = 10;
 
@@ -89,18 +91,76 @@ public sealed partial class SimWorld
     }
 
     /// <summary>The part paid each time when a topic starts (0x46F0F0, its odd rounding included).</summary>
-    private static int StartPart(ResearchEntry entry, int centres)
+    private static int StartPart(ResearchEntry entry, int centres) => StartPart(entry.Price, entry.Paid, entry.TimeLeft, centres);
+
+    /// <summary>
+    /// The first payment of a topic that has not started yet, as <see cref="TickResearch"/> makes it when the topic starts
+    /// (its start part, or the whole rest with less than <see cref="ResearchTopUpTicks"/> ticks left). Given by the topic's
+    /// figures: its price, what is paid, its time left and the research centres in all worlds (at least 1). What
+    /// <see cref="ResearchState.NextPayment"/> and the HUD expect of such a topic.
+    /// </summary>
+    public static int ResearchFirstPayment(int price, int paid, int timeLeft, int centres)
     {
-        var rest = entry.Price - entry.Paid;
-        if (entry.TimeLeft <= ResearchPaymentTicks)
+        var rest = price - paid;
+        if (rest <= 0)
+            return 0;
+        return timeLeft < ResearchTopUpTicks ? rest : System.Math.Min(StartPart(price, paid, timeLeft, System.Math.Max(centres, 1)), rest);
+    }
+
+    private static int StartPart(int price, int paid, int timeLeft, int centres)
+    {
+        var rest = price - paid;
+        if (timeLeft <= ResearchPaymentTicks)
             return rest;
-        var part = rest / (entry.TimeLeft / ResearchPaymentTicks);
+        var part = rest / (timeLeft / ResearchPaymentTicks);
         return part % centres != 0 ? part / centres + centres : part;
     }
 
     /// <summary>The part paid each time after the research centres changed (0x46EF20).</summary>
     private static int ChangedPart(ResearchEntry entry) =>
         entry.TimeLeft <= ResearchPaymentTicks ? entry.Price - entry.Paid : (entry.Price - entry.Paid) / (entry.TimeLeft / ResearchPaymentTicks) + 1;
+
+    /// <summary>
+    /// Takes every queued topic of the player that is researched already (a script or another world granted it while it was
+    /// queued) out of the queue, its entry and its pause, like a cancelled one: what each world slot paid for it goes back to
+    /// the world in that slot (a slot without a world gets nothing, 0x46EA90), so it is not researched, paid and announced
+    /// again and does not hold a queue slot. The payment stops when it ran for one of them or the topic researched changes.
+    /// Walks the queue backwards without allocating.
+    /// </summary>
+    internal static void DropCompletedResearch(SimWorld lead, int player, ResearchState state, SimWorld?[] worlds)
+    {
+        var before = state.Current;
+        var dropped = false;
+        for (var i = state.QueueInternal.Count - 1; i >= 0; i--)
+        {
+            var id = state.QueueInternal[i];
+            if (!state.CompletedInternal.Contains(id))
+                continue;
+            dropped = true;
+            if (state.EntriesInternal.Remove(id, out var entry))
+            {
+                for (var slot = 0; slot < ResearchEntry.Worlds; slot++)
+                {
+                    var refund = entry.PaidByWorld(slot);
+                    if (refund <= 0 || worlds[slot] is not { } world)
+                        continue;
+                    world.Player(player).Money += refund;
+                    world.CountSpending(player, Spending.Research, -refund); // SimWorld.Statistics
+                }
+            }
+
+            state.PausedInternal.Remove(id);
+            state.QueueInternal.RemoveAt(i);
+            if (id == state.Running)
+                state.StopPayment();
+        }
+
+        if (!dropped)
+            return;
+        state.Current = lead.FindCurrentResearch(state);
+        if (state.Current != before)
+            state.StopPayment();
+    }
 
     /// <summary>
     /// A research tick of one player (0x46F200) over the worlds that pay for it, by world slot (null: no such world;
@@ -110,6 +170,7 @@ public sealed partial class SimWorld
     /// </summary>
     internal static void TickResearch(SimWorld lead, int player, ResearchState state, SimWorld?[] worlds, int[] centres, bool deferred)
     {
+        DropCompletedResearch(lead, player, state, worlds);
         var total = 0;
         var changed = false;
         for (var slot = 0; slot < ResearchEntry.Worlds; slot++)
@@ -120,23 +181,31 @@ public sealed partial class SimWorld
 
         if (changed)
         {
-            // A centre came or went (0x46EF20): every queued topic's times at the new speed, the next payment due at once.
-            if (ResearchFactor(total) != ResearchFactor(state.CentresTotal))
+            // A centre came or went (0x46EF20): every queued topic's times at the new speed, the next payment due at once. The
+            // original runs it once per centre registered or lost, truncating at each step, so several in one tick (3 to 0)
+            // are rescaled one centre at a time (a step between equal factors changes nothing).
+            // [port] The centres are compared per world once per research tick, so a centre lost and another gained within one
+            // tick (in either world) is seen only as the net change; the original reacts to each registration and removal
+            // (0x46E2F0, 0x46E680 -> 0x46EF20), rescaling and making a payment due each time.
+            for (var from = state.CentresTotal; from != total;)
             {
+                var next = from < total ? from + 1 : from - 1;
                 foreach (var queuedId in state.QueueInternal)
                 {
                     if (!state.EntriesInternal.TryGetValue(queuedId, out var queued))
                         continue;
-                    queued.TimeLeft = ScaleResearchTime(queued.TimeLeft, state.CentresTotal, total);
-                    queued.TimeTotal = ScaleResearchTime(queued.TimeTotal, state.CentresTotal, total);
+                    queued.TimeLeft = ScaleResearchTime(queued.TimeLeft, from, next);
+                    queued.TimeTotal = ScaleResearchTime(queued.TimeTotal, from, next);
                 }
+
+                from = next;
             }
 
             for (var slot = 0; slot < ResearchEntry.Worlds; slot++)
                 state.CentresBy[slot] = centres[slot];
             state.CentresTotal = total;
             if (total == 0)
-                state.Running = -1;
+                state.StopPayment();
             else if (state.Running >= 0 && state.EntriesInternal.TryGetValue(state.Running, out var running))
             {
                 state.PayCountdown = 0;
@@ -147,7 +216,7 @@ public sealed partial class SimWorld
         state.Current = lead.FindCurrentResearch(state);
         if (total == 0 || state.Current < 0)
         {
-            state.Running = -1;
+            state.StopPayment();
             return;
         }
 
@@ -177,7 +246,7 @@ public sealed partial class SimWorld
                 var part = System.Math.Min(state.PartSize, entry.Price - entry.Paid);
                 var paid = PayResearch(player, state, entry, worlds, centres, total, part);
                 // Less than 19 ticks left: the rest goes with it.
-                if (paid && entry.TimeLeft < state.PayCountdown - 1 && entry.Price - entry.Paid > 0)
+                if (paid && entry.TimeLeft < ResearchTopUpTicks && entry.Price - entry.Paid > 0)
                     paid = PayResearch(player, state, entry, worlds, centres, total, entry.Price - entry.Paid);
                 if (!paid)
                 {
@@ -203,7 +272,7 @@ public sealed partial class SimWorld
         state.QueueInternal.Remove(id);
         state.EntriesInternal.Remove(id);
         state.PausedInternal.Remove(id);
-        state.Running = -1;
+        state.StopPayment();
         state.Current = lead.FindCurrentResearch(state);
         foreach (var world in worlds)
         {
@@ -215,6 +284,22 @@ public sealed partial class SimWorld
             else
                 world._events.Add(done);
         }
+    }
+
+    /// <summary>
+    /// The player's completions waiting in <see cref="_deferredEvents"/> for the next step, by topic name (null: none), for a
+    /// snapshot taken between the shared tick and the step (SimWorld.Snapshot).
+    /// </summary>
+    private List<string>? CaptureResearchAnnounced(int player)
+    {
+        List<string>? names = null;
+        foreach (var e in _deferredEvents)
+        {
+            if (e is ResearchCompleted done && done.Player == player && NameOfResearch(done.ResearchId) is { } name)
+                (names ??= []).Add(name);
+        }
+
+        return names;
     }
 
     /// <summary>
@@ -285,7 +370,7 @@ public sealed partial class SimWorld
         else if (research.QueueInternal.Count > 0 && p.ResearchPaid)
             begun[FindCurrentResearch(research) is var current and >= 0 ? current : research.QueueInternal[0]] = p.ResearchProgress;
 
-        var own = System.Math.Clamp(ResearchSlot, 0, ResearchEntry.Worlds - 1);
+        var own = ResearchSlot;
         foreach (var id in research.QueueInternal)
         {
             if (research.EntriesInternal.ContainsKey(id) || !ResearchCatalog.TryGetValue(id, out var def))
@@ -321,7 +406,7 @@ public sealed partial class SimWorld
                 var portion = System.Math.Max((int)((long)share * centres[slot] / total), 1);
                 var payer = world.Player(player);
                 if (payer.Money < portion)
-                    portion = payer.Money; // all it has (the original then tells the player, 0x4CB420)
+                    portion = System.Math.Max(payer.Money, 0); // all it has (the original then tells the player, 0x4CB420); [port: the original would book the debt as a payment]
                 else
                     someonePaidInFull = true;
                 payer.Money -= portion;

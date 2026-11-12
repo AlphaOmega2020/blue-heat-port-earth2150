@@ -53,6 +53,20 @@ public sealed class ResearchState
     // The payment (the original's player object +0x128 … +0x154, SimWorld.ResearchPayment):
     /// <summary>The topic the payment runs for (-1: none; it starts again when <see cref="Current"/> changes).</summary>
     internal int Running { get; set; } = -1;
+
+    /// <summary>
+    /// The payment stops running (a topic completed or cancelled, no centres, nothing to research). Its countdown, part and
+    /// wait are set afresh when a topic starts (0x46F0F0), so they are cleared with it and a state that pays nothing hashes
+    /// and snapshots as one. <see cref="Ascending"/> stays: it is the worlds' order, which persists.
+    /// </summary>
+    internal void StopPayment()
+    {
+        Running = -1;
+        PayCountdown = 0;
+        PartSize = 0;
+        Starved = false;
+    }
+
     /// <summary>Ticks to the next payment (0: pay on the next research tick).</summary>
     internal int PayCountdown { get; set; }
     /// <summary>The credits paid each time.</summary>
@@ -95,6 +109,27 @@ public sealed class ResearchState
     /// <summary>The topic researched has not been paid enough: it waits for credits (the original's payment fell short).</summary>
     public bool WaitingForCredits => Starved && Running >= 0 && Running == Current;
 
+    /// <summary>
+    /// What the topic researched pays at its next payment, in all worlds: the part, no more than is left of the price; with
+    /// less than <see cref="SimWorld.ResearchTopUpTicks"/> ticks left by then (the time goes on until the payment unless
+    /// the research waits for credits) the payment takes the whole rest. For a topic that has just become current, whose
+    /// payment starts with the next research tick, its first part as that tick sets it (while research centres are counted).
+    /// 0 when nothing is researched, there are no centres to start it or it is paid in full.
+    /// </summary>
+    public int NextPayment
+    {
+        get
+        {
+            if (Current < 0 || !EntriesInternal.TryGetValue(Current, out var entry) || entry.Paid >= entry.Price)
+                return 0;
+            if (Running != Current)
+                return CentresTotal > 0 ? SimWorld.ResearchFirstPayment(entry.Price, entry.Paid, entry.TimeLeft, CentresTotal) : 0;
+            return entry.TimeLeft - (Starved ? 0 : System.Math.Max(PayCountdown, 0)) < SimWorld.ResearchTopUpTicks
+                ? entry.Price - entry.Paid
+                : System.Math.Min(PartSize, entry.Price - entry.Paid);
+        }
+    }
+
     public bool IsPaused(int id) => PausedInternal.Contains(id);
 
     /// <summary>Topics a mission has disabled (skirmish: none).</summary>
@@ -102,7 +137,20 @@ public sealed class ResearchState
 
     public bool Has(int id) => CompletedInternal.Contains(id);
 
+    /// <summary>Whether every topic is researched (allocates: per-tick code uses the list overload).</summary>
     public bool HasAll(IEnumerable<int> ids) => ids.All(CompletedInternal.Contains);
+
+    /// <summary>The allocation-free form for lists (this runs every research tick): no delegate, no boxed enumerator.</summary>
+    public bool HasAll(IReadOnlyList<int> ids)
+    {
+        for (var i = 0; i < ids.Count; i++)
+        {
+            if (!CompletedInternal.Contains(ids[i]))
+                return false;
+        }
+
+        return true;
+    }
 
     public bool IsQueued(int id) => QueueInternal.Contains(id);
 

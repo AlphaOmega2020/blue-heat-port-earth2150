@@ -479,7 +479,9 @@ public partial class ResearchTreeDialog : PanelContainer
             focus = State.Current >= 0 && _byId.ContainsKey(State.Current) ? State.Current : -1;
         IReadOnlyList<int>? chainNow = null;
         var stateNow = focus >= 0 ? StateOf(focus, out chainNow) : ResearchTopicState.Blocked;
-        var key = $"{focus}:{stateNow}:{NumberOf(focus)}:{Centres}:{(chainNow == null ? "" : string.Join(",", chainNow))}:{UiText.Language}";
+        // What the status line shows of a topic waiting for credits (see StatusText): that it waits and the rest it owes.
+        var owed = focus >= 0 && focus == State.Current && State.WaitingForCredits && State.EntryOf(focus) is { } entry ? entry.Price - entry.Paid : -1;
+        var key = $"{focus}:{stateNow}:{NumberOf(focus)}:{Centres}:{owed}:{(chainNow == null ? "" : string.Join(",", chainNow))}:{UiText.Language}";
         if (key != _detailsKey)
         {
             _detailsKey = key;

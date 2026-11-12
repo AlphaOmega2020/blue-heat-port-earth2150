@@ -38,6 +38,13 @@ public sealed class SharedResearch
             State.CompletedInternal.UnionWith(world.Player(player).Research.CompletedInternal);
         }
 
+        // A topic queued in the lead's research that another world has completed is done: it leaves the queue like a
+        // cancelled one with what each world slot paid given back (the same drop the research tick does every tick).
+        var before = State.Current;
+        SimWorld.DropCompletedResearch(_lead, player, State, _worlds);
+        State.Current = _lead.FindCurrentResearch(State);
+        if (State.Current != before)
+            State.StopPayment();
         foreach (var (_, world) in worlds)
             world.ShareResearch(player, State, this);
     }

@@ -229,6 +229,18 @@ public sealed class CampaignWorldLink
         {
             setup.Base.ApplySnapshot(snapshot);
             continued = state.Script == null || baseRuntime.RestoreState(state.Script);
+            if (continued)
+            {
+                // RestoreState replayed the base script's own research decisions, which forbids again what an earlier mission
+                // enabled: the permissions the base was left with win (a snapshot before version 6 has none: the campaign's).
+                setup.Base.RestoreResearchPermissions(snapshot);
+                if (snapshot.Players.FirstOrDefault(p => p.Id == setup.LocalPlayer)?.ResearchDisabled == null &&
+                    setup.CarryOver?.Players.FirstOrDefault(p => p.Number == setup.LocalPlayer) is { } carried)
+                {
+                    foreach (var (topic, enabled) in carried.ResearchPermissions)
+                        setup.Base.ScriptSetResearchEnabled(setup.LocalPlayer, topic, enabled);
+                }
+            }
         }
 
         var link = new CampaignWorldLink(setup, baseRuntime, continued);

@@ -186,10 +186,14 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   before Main draws the level). Units in a transporter at the end of a mission land at the base, and credits in the air
   or on board a transporter go back on board the base's; units left in the mission are lost ("immer VOR Beendigung einer
   Mission"; the LC hero too, whose loss the LC base script answers with `CSKilled` and the end of the campaign, as in the
-  original). Not carried: building and research permissions and script data (the campaign's carry-over and the base
-  script's own state decide them, as before), the computer players' directives (the base has none). Version 1 snapshots
+  original). Research permissions travel with the base (version 6, issue #12: they are the shared player's, see below)
+  and win over the base script's replayed decisions; a base carried before that takes them from the campaign's
+  carry-over. Not carried: building permissions and script data (the campaign's carry-over and the base script's own
+  state decide them, as before), the computer players' directives (the base has none). Version 1 snapshots
   (from before the ground was carried) and version 2 (from before the orders were carried: its units stop where they
-  stood) still load as before, so older saves replay unchanged.
+  stood) still load as before. Saves replay only on the build that wrote them (see saves-and-multiplayer.md): research
+  paid in parts (issue #12) changes the money and the research hash, so a save from before it loads its base but its
+  replay's checkpoints no longer match.
 - **The campaign between missions** (as in the original; `game/src/Campaign/CampaignWorlds.Home.cs`,
   `CampaignSession.EnterBase` / `StartMissionFromBase`): the campaign page's "Kampagne starten" (a new campaign, its video
   first) or "Fortsetzen" loads the faction's home base as the game's world (`CampaignLaunchContext.IsBasePhase`): its
@@ -228,7 +232,8 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   `EnableResearch` does (0x4CF940 → 0x473380, which notifies all four worlds); so the base script's 34-42 disabled
   topics stay disabled in a mission until the mission enables them. Building permissions stay per world, as the
   original keeps them (0x4733D0 takes the world), and so does money. `SharedResearch` takes the base's research (it
-  carries the queue between missions, `WorldSnapshot` version 6) and adds the mission's completed topics; it runs in
+  carries the queue between missions, `WorldSnapshot` version 6) and adds the mission's completed topics (a queued
+  topic now completed leaves the queue and its payments go back, as with a cancel); it runs in
   `CampaignWorldLink.Tick`, after both worlds stepped, so neither world's money changes in the middle of the other's
   step and both scripts hear of a completed topic on the same tick. Between missions it runs for the base alone. Units the base script keeps as script units (the LC hero) are known to the mission
   script as handles of the base world (`MissionHandles.Foreign`), and `CampaignWorldLink.Locate` follows units across
@@ -372,7 +377,8 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   behind), `CarriedWorldTests` (simulation, 2: a busy base carried mid-activity through JSON goes on with the same state
   hash tick by tick for 2,400 ticks, see above; a version 2 snapshot still loads with its units idle),
   `CampaignWorldTests`
-  (mission, 7, with the original base scripts: the ED base alongside twice with the same hash, carried into the next
+  (mission, 10, with the original base scripts; issue #12 added the research permissions a continued base keeps, from a
+  version 6 snapshot and from an older one, and permissions set by either world's script seen in both: the ED base alongside twice with the same hash, carried into the next
   mission after a JSON round trip and restored to the same snapshot; the LC hero flown from `!baseLC` to `!312` and back
   with both scripts following him; credits on the transporter ("5000 ein/aus", a flight with only credits, credits
   flying with a unit, credits in the air at the end coming back to the base) replayed from the JSON log to the same

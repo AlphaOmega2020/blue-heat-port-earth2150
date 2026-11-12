@@ -479,12 +479,32 @@ public partial class HudTray : PanelContainer
                     var view = Hud.ResearchView;
                     var topicState = ResearchTreeDialog.StateOf(world, view, topic.Id, out _);
                     tile.Locked = topicState is ResearchTopicState.Chain or ResearchTopicState.Blocked;
-                    tile.Expensive = !tile.Locked && !view.IsQueued(topic.Id) && world.Player(Hud.Player).Money < world.ResearchCost(topic.Def);
+                    tile.Expensive = !tile.Locked && !view.IsQueued(topic.Id) && world.Player(Hud.Player).Money < FirstResearchPayment(world, topic.Def);
                     tile.Badge = topicState == ResearchTopicState.Paused ? "‖" : view.IsQueued(topic.Id) ? QueueNumber(view, topic.Id).ToString() : "";
                     tile.Highlight = topic.Id == view.Current;
                     tile.Progress = view.IsStarted(topic.Id) ? (float)view.DoneOf(topic.Id) : -1;
                 });
         }
+    }
+
+    private int _researchCentres;
+    private ulong _researchCentresFrame = ulong.MaxValue;
+
+    /// <summary>
+    /// What research on a topic not queued would pay first, with the player's research centres in every world (the price is
+    /// paid in parts, SimWorld.ResearchFirstPayment): what the tile's "too expensive" tint compares the credits with.
+    /// The centres are counted once per frame.
+    /// </summary>
+    private int FirstResearchPayment(SimWorld world, Earth2150.Simulation.Economy.ResearchDef def)
+    {
+        var frame = Engine.GetProcessFrames();
+        if (frame != _researchCentresFrame)
+        {
+            _researchCentres = world.ResearchCentresEverywhere(Hud.Player);
+            _researchCentresFrame = frame;
+        }
+
+        return SimWorld.ResearchFirstPayment(world.ResearchCost(def), 0, world.ResearchTicksWith(def, _researchCentres), _researchCentres);
     }
 
     /// <summary>A queued topic's number among the topics not paused (the original's research numbers).</summary>
