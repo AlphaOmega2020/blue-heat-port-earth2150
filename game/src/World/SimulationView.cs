@@ -611,6 +611,9 @@ public partial class SimulationView : Node3D
     public const float FarModelHeight = 180f;
     private int _presentFrame;
 
+    /// <summary>The number of the frame the views were last presented in (<see cref="UnitView.PresentedIn"/>).</summary>
+    internal int PresentFrame => _presentFrame;
+
     /// <summary>
     /// Camera height above the ground from which unit models are posed (tilt, bob, turrets, mesh animation) only every
     /// second or third frame, staggered per unit; positions and headings still move every frame. Units are a few
@@ -782,6 +785,7 @@ public partial class UnitView : Node3D
             return;
         HeightScale = y;
         Scale = new Vector3(1, y, 1);
+        _modelTransformDirty = true;
     }
     private Vector3 _shownBarPosition = new(float.NaN, float.NaN, float.NaN);
     private bool _selected, _hovered, _hoveredEnemy;
@@ -836,6 +840,7 @@ public partial class UnitView : Node3D
         BuiltType = unit.TypeId;
         BuiltColor = unit.ColorOwner;
         _model = model;
+        _modelLocal = model.Transform;
         // Far model (FarModels): finished units and buildings with their own geometry; walls, bridges, fences and
         // construction sites change their meshes and keep the full model.
         if (!IsConstructionSite && !unit.UnderConstruction && unit.Stats.Works == WorksKind.None)
@@ -959,12 +964,16 @@ public partial class UnitView : Node3D
             {
                 Position = position;
                 _shownPosition = position;
+                _nodePosition = position;
+                _modelTransformDirty = true;
             }
 
             if (yaw != _shownYaw)
             {
                 Rotation = new Vector3(0, yaw, 0);
                 _shownYaw = yaw;
+                _nodeYaw = yaw;
+                _modelTransformDirty = true;
             }
         }
 
@@ -973,7 +982,11 @@ public partial class UnitView : Node3D
             _model!.Transform = modelTransform;
             _shownModel = modelTransform;
             _modelShown = true;
+            _modelLocal = modelTransform;
+            _modelTransformDirty = true;
         }
+
+        _presentedFrame = context.Frame;
 
         for (var i = 0; i < 4; i++)
         {
@@ -1100,11 +1113,53 @@ public partial class UnitView : Node3D
     private Transform3D _shownModel;
     private bool _modelShown;
 
+    // The transforms the view's and the model's nodes hold, mirrored where they are written, so the unit lights can be
+    // drawn where the model is without asking the engine (UnitLights, issue #22). Every writer of Position, Rotation and
+    // Scale of a view, and of its model's Transform, goes through Present, OffsetPosition, SetYaw or SetHeightScale.
+    private Vector3 _nodePosition;
+    private float _nodeYaw;
+    private Transform3D _modelLocal = Transform3D.Identity;
+    private int _presentedFrame = -1;
+    private Transform3D _modelTransform;
+    private bool _modelTransformDirty = true;
+
+    /// <summary>
+    /// The model's transform in the simulation view's space, as its nodes hold it now: the view's position, heading and
+    /// height scale, then the model's pose. Composed again only after one of them was written (standing units and
+    /// buildings keep theirs).
+    /// </summary>
+    internal Transform3D ModelTransform
+    {
+        get
+        {
+            if (_modelTransformDirty)
+            {
+                _modelTransform = TransformMath.Multiply(TransformMath.YawScaled(_nodePosition, _nodeYaw, HeightScale), _modelLocal);
+                _modelTransformDirty = false;
+            }
+
+            return _modelTransform;
+        }
+    }
+
+    /// <summary>The view was presented in frame <paramref name="frame"/> (<see cref="SimulationView.PresentFrame"/>) and is shown.</summary>
+    internal bool PresentedIn(int frame) => _presentedFrame == frame && _shown;
+
     /// <summary>Moves the view by <paramref name="offset"/> after <see cref="Present"/> (e.g. riding a tunnel lift).</summary>
     public void OffsetPosition(Vector3 offset)
     {
         Position += offset;
+        _nodePosition += offset;
+        _modelTransformDirty = true;
         _shownPosition = new Vector3(float.NaN, float.NaN, float.NaN); // written again next frame
+    }
+
+    /// <summary>Turns the view to <paramref name="yaw"/> after <see cref="Present"/> (the campaign transporter).</summary>
+    public void SetYaw(float yaw)
+    {
+        Rotation = new Vector3(0, yaw, 0);
+        _nodeYaw = yaw;
+        _modelTransformDirty = true;
     }
 
     private void Read()

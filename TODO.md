@@ -48,7 +48,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 ## Performance
 
 - [#21](https://github.com/N2Devil/blue-heat-port-earth2150/issues/21) FPS optimization: map generation beyond the edge, the increased camera distance and maybe the cloud generation
-- [#22](https://github.com/N2Devil/blue-heat-port-earth2150/issues/22) Batch unit lights at night and in storms
 - [#23](https://github.com/N2Devil/blue-heat-port-earth2150/issues/23) Reuse effect and projectile objects (pooling)
 - [#24](https://github.com/N2Devil/blue-heat-port-earth2150/issues/24) Remove one-time hitches
 - [#25](https://github.com/N2Devil/blue-heat-port-earth2150/issues/25) Large group orders: shared paths and spread-out re-planning

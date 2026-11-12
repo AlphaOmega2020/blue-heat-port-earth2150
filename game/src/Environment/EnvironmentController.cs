@@ -34,6 +34,8 @@ public partial class EnvironmentController : Node3D
     private DirectionalLight3D _sun = null!, _flash = null!;
     private WeatherSystem _weather = null!;
     private UnitLights _lights = null!;
+    /// <summary>The night lights of units and buildings (PerfBench reads their counts).</summary>
+    internal UnitLights Lights => _lights;
     private SimulationView? _view;
     private Color _appliedSkyTop, _appliedHorizon;
     private double _lastGameSeconds;
