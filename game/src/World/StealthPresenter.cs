@@ -75,6 +75,8 @@ public partial class StealthPresenter : Node3D
 
     private static void SetTransparency(Node node, float value)
     {
+        if (node is UnitView unitView)
+            unitView.CloakTransparency = value; // the unit lights dim with the geometry
         if (node is GeometryInstance3D geometry)
             geometry.Transparency = value;
         foreach (var child in node.GetChildren())

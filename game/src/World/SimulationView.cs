@@ -928,6 +928,7 @@ public partial class UnitView : Node3D
     internal void Present(float alpha, Func<float, float, float> height, Func<float, float, float>? water, in PresentContext context)
     {
         Read();
+        _movedAfterPresent = false;
         // A unit set down elsewhere (a teleporter, a lift, a move out of a crowded cell) appears there; it does not slide across the
         // map. Steps and flight never come near this far in one tick.
         var p = (_current - _previous).LengthSquared() > JumpCells * JumpCells ? _current : _previous.Lerp(_current, alpha);
@@ -1106,6 +1107,14 @@ public partial class UnitView : Node3D
     /// <summary>Whether the view passed the on-screen test this frame.</summary>
     public bool OnScreen => _wasOnScreen;
 
+    private bool _movedAfterPresent;
+
+    /// <summary>
+    /// The view was moved after <see cref="Present"/> this frame (<see cref="OffsetPosition"/>), so <see cref="OnScreen"/>, tested on
+    /// the simulation position, does not tell where it is drawn.
+    /// </summary>
+    internal bool MovedAfterPresent => _movedAfterPresent;
+
     // Last transforms written by Present (NaN: nothing written yet, or changed by someone else since).
     private Vector3 _shownPosition = new(float.NaN, float.NaN, float.NaN);
     private float _shownYaw = float.NaN;
@@ -1142,6 +1151,12 @@ public partial class UnitView : Node3D
         }
     }
 
+    /// <summary>
+    /// The transparency <see cref="StealthPresenter"/> gives the view's geometry (0 = opaque); <see cref="Atmosphere.UnitLights"/>
+    /// dims the view's flares and beams by it.
+    /// </summary>
+    internal float CloakTransparency { get; set; }
+
     /// <summary>The view was presented in frame <paramref name="frame"/> (<see cref="SimulationView.PresentFrame"/>) and is shown.</summary>
     internal bool PresentedIn(int frame) => _presentedFrame == frame && _shown;
 
@@ -1149,6 +1164,7 @@ public partial class UnitView : Node3D
     public void OffsetPosition(Vector3 offset)
     {
         Position += offset;
+        _movedAfterPresent = true;
         _nodePosition += offset;
         _modelTransformDirty = true;
         _shownPosition = new Vector3(float.NaN, float.NaN, float.NaN); // written again next frame
@@ -1160,6 +1176,7 @@ public partial class UnitView : Node3D
         Rotation = new Vector3(0, yaw, 0);
         _nodeYaw = yaw;
         _modelTransformDirty = true;
+        _shownYaw = float.NaN; // written again next frame
     }
 
     private void Read()

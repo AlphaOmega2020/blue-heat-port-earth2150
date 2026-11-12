@@ -306,7 +306,7 @@ public partial class PerfBench : Node
     private SimulationView? _view;
     private RtsCamera? _camera;
     private int _frame, _stageFrame, _stage;
-    private readonly List<double> _frameMs = [], _processMs = [], _gpuMs = [], _cpuRenderMs = [], _drawMs = [];
+    private readonly List<double> _frameMs = [], _processMs = [], _gpuMs = [], _cpuRenderMs = [], _setupMs = [], _drawMs = [];
     private readonly List<double> _drawCalls = [], _objects = [], _primitives = [];
     private long _gcFrameStart, _gc2FrameStart;
     private TimeSpan _pauseStart;
@@ -442,7 +442,7 @@ public partial class PerfBench : Node
                 for (var round = 0; round < 10; round++)
                 {
                     foreach (var view in mobile)
-                        view.Position += new Vector3(0, round % 2 == 0 ? 0.001f : -0.001f, 0);
+                        view.OffsetPosition(new Vector3(0, round % 2 == 0 ? 0.001f : -0.001f, 0));
                 }
 
                 GD.Print($"VISUAL position write: {watch.Elapsed.TotalMilliseconds * 1000 / (10.0 * Math.Max(mobile.Count, 1)):0.0} us per mobile view");
@@ -477,6 +477,10 @@ public partial class PerfBench : Node
                 if (view.Model is { Visible: true } model)
                     model.Visible = false;
             }
+
+            // The flares and beams belong to the models in older runs' numbers, so they go too (once).
+            if (_stageFrame == 30)
+                Atmosphere.EnvironmentController.Instance?.Lights.DiagHideGlows();
         }
 
         // Check: --diag-check-lights compares the transform the unit lights draw from (UnitView.ModelTransform) with the
@@ -486,7 +490,7 @@ public partial class PerfBench : Node
             var root = _view.GlobalTransform;
             foreach (var view in _view.Views)
             {
-                if (view.Model is not { } model || !view.PresentedIn(_view.PresentFrame) || !view.OnScreen)
+                if (view.Model is not { } model || !view.PresentedIn(_view.PresentFrame) || !(view.OnScreen || view.MovedAfterPresent))
                     continue;
                 var mirror = root * view.ModelTransform;
                 var engine = model.GlobalTransform;
@@ -518,6 +522,9 @@ public partial class PerfBench : Node
         _processMs.Add(processMs);
         _gpuMs.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()));
         _cpuRenderMs.Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()));
+        // The frame setup's CPU time is shared by the viewports; it holds the updates of moved instances and lights that the
+        // viewport's measured render CPU time leaves out.
+        _setupMs.Add(RenderingServer.GetFrameSetupTimeCpu());
         _drawCalls.Add(Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame));
         _objects.Add(Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame));
         _primitives.Add(Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame));
@@ -534,7 +541,7 @@ public partial class PerfBench : Node
             $"visible meshes {_view.Views.Where(v => v.Visible).Sum(v => v.FindChildren("*", nameof(MeshInstance3D), true, false).Count(m => ((MeshInstance3D)m).IsVisibleInTree()))}"));
         // Medians resist the bursts of other programs sharing the machine better than the averages.
         GD.Print(string.Create(CultureInfo.InvariantCulture,
-            $"MEDIAN {name}: frame {Median(_frameMs):0.00} process {Median(_processMs):0.00} draw {Median(_drawMs):0.00} gpu {Median(_gpuMs):0.00} render cpu {Median(_cpuRenderMs):0.00}"));
+            $"MEDIAN {name}: frame {Median(_frameMs):0.00} process {Median(_processMs):0.00} draw {Median(_drawMs):0.00} gpu {Median(_gpuMs):0.00} render cpu {Median(_cpuRenderMs):0.00} setup {Median(_setupMs):0.00}"));
         if (Atmosphere.EnvironmentController.Instance is { } environment)
             GD.Print($"LIGHTS {name}: {environment.Lights.DescribeForBench()}; {environment.Lights.TakeFillTimes()}");
         if (_args.ContainsKey("diag-check-lights"))
@@ -584,6 +591,7 @@ public partial class PerfBench : Node
         _drawMs.Clear();
         _gpuMs.Clear();
         _cpuRenderMs.Clear();
+        _setupMs.Clear();
         _drawCalls.Clear();
         _objects.Clear();
         _primitives.Clear();

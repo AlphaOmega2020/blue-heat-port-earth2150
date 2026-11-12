@@ -48,7 +48,6 @@ public sealed class GlowBuffer
         while (capacity < instances)
             capacity *= 2;
         Array.Resize(ref _data, capacity * Stride);
-        Count = Math.Min(Count, capacity);
         return true;
     }
 

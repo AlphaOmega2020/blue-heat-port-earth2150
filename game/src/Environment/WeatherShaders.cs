@@ -139,7 +139,8 @@ public static class WeatherShaders
     /// <summary>
     /// Headlight beam: a cone along -Z of its node, additive, fading along its length and towards the silhouette so
     /// only a soft shaft of light remains (the original also drew visible cones). Drawn as a MultiMesh
-    /// (<see cref="UnitLights"/>): the instance's custom data is its linear colour times its brightness.
+    /// (<see cref="UnitLights"/>): the instance's custom data is its linear colour times its brightness, and the vertex
+    /// function corrects the normal for the instance's uneven scale (see there).
     /// </summary>
     public const string Beam = """
         shader_type spatial;
@@ -151,6 +152,10 @@ public static class WeatherShaders
         void vertex() {
             v_along = clamp(-VERTEX.z, 0.0, 1.0);
             v_color = INSTANCE_CUSTOM.rgb;
+            // A MultiMesh instance's NORMAL is multiplied by the instance's basis, not by its inverse transpose, and the
+            // cone's basis is scaled unevenly. Godot's product m * (inverse(mT * m) * N) is inverse(mT) * N, the proper one.
+            mat3 m = mat3(MODEL_MATRIX);
+            NORMAL = inverse(transpose(m) * m) * NORMAL;
         }
 
         void fragment() {

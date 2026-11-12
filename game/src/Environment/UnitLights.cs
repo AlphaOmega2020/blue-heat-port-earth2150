@@ -65,6 +65,7 @@ public partial class UnitLights : Node3D
                 Multimesh = _multiMesh,
                 MaterialOverride = material,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                SortingOffset = 1000f,
             };
             parent.AddChild(Instance);
         }
@@ -122,6 +123,9 @@ public partial class UnitLights : Node3D
             if (value == _view)
                 return;
             DisableAll();
+            // A hidden campaign world keeps its models: the dropped rigs' light nodes would stay on them.
+            foreach (var rig in _rigs.Values)
+                FreeLights(rig);
             _rigs.Clear();
             _rescan = 0f;
             _view = value;
@@ -147,8 +151,9 @@ public partial class UnitLights : Node3D
             lights += rig.Lights.Count;
         }
 
-        return $"darkness {_darkness:0.00}, rigs {_rigs.Count}, flares {flares} (drawn {_flares.Buffer.Count}), beams {beams} (drawn {_beams.Buffer.Count}), " +
-               $"dropped {_flares.Buffer.Dropped + _beams.Buffer.Dropped}, light nodes {lights}, enabled {_enabled.Count} (cap {EnvironmentSettings.MaxUnitLights})";
+        var dropped = _flares.Buffer.Dropped + _beams.Buffer.Dropped;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"darkness {_darkness:0.00}, rigs {_rigs.Count}, flares {flares} (drawn {_flares.Buffer.Count}), beams {beams} (drawn {_beams.Buffer.Count}), dropped {dropped}, light nodes {lights}, enabled {_enabled.Count} (cap {EnvironmentSettings.MaxUnitLights})");
     }
 
     /// <summary>Diagnosis (PerfBench --diag-hide-glows): the flares and beams are filled but not drawn.</summary>
@@ -160,8 +165,17 @@ public partial class UnitLights : Node3D
 
     public override void _Ready()
     {
-        _flares = new GlowBatch(this, "Flares", new QuadMesh { Size = Vector2.One }, WeatherShaders.Material(WeatherShaders.Flare));
-        _beams = new GlowBatch(this, "Beams", CreateCone(), WeatherShaders.Material(WeatherShaders.Beam));
+        // Each batch is one transparent object, sorted by its bounding box's centre (one MultiMesh cannot be sorted per
+        // instance): against the alpha-blended smoke (blend_mix effects, priority 0) the whole batch would switch between drawn
+        // over and under it as the camera moves. The materials keep priority 0, so every overlay at 1 and above (selection
+        // rings, HUD marks on the ground) still draws over the glows, as does fog of war (98) and the weather pass (99). The
+        // large sorting offset (GlowBatch) draws the batches after the alpha-blended effects at 0, whose offsets are
+        // hundredths, and the rain and snow: a light behind smoke shines through it instead of the batch flipping in front
+        // of and behind it. 1000 is more than any distance on screen (zoom up to 320 cells, maps up to 256 cells across).
+        var flareMaterial = WeatherShaders.Material(WeatherShaders.Flare);
+        var beamMaterial = WeatherShaders.Material(WeatherShaders.Beam);
+        _flares = new GlowBatch(this, "Flares", new QuadMesh { Size = Vector2.One }, flareMaterial);
+        _beams = new GlowBatch(this, "Beams", CreateCone(), beamMaterial);
         // The flares and beams are filled after every other node's process, so the models stand where this frame shows them
         // (the views are presented by SimulationView, the campaign transporter turns its view afterwards).
         ProcessPriority = int.MaxValue;
@@ -191,9 +205,13 @@ public partial class UnitLights : Node3D
             return;
         }
 
+        // Glowing resumes after a day: the Live flags are worked out at once instead of being last night's.
+        var resume = !_glowing;
         _glowing = true;
-        if (rescan)
+        if (rescan || resume)
         {
+            if (resume)
+                _rescan = RescanSeconds;
             SyncRigs();
             ChooseLights();
         }
@@ -218,8 +236,10 @@ public partial class UnitLights : Node3D
             Fill(view.PresentFrame, GlobalTransform.AffineInverse() * view.GlobalTransform);
 
         var filled = Stopwatch.GetTimestamp();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
         _flares.Push();
         _beams.Push();
+        _pushAllocated += GC.GetAllocatedBytesForCurrentThread() - allocated;
         _fillTicks += filled - start;
         _pushTicks += Stopwatch.GetTimestamp() - filled;
         _timedFrames++;
@@ -228,7 +248,7 @@ public partial class UnitLights : Node3D
     /// <summary>
     /// The instances of one frame. The products are worked out on the components (<see cref="TransformMath"/>,
     /// <see cref="GlowBuffer.Add(in Transform3D, in Transform3D, Color, float)"/>): with Godot's operators the same loop
-    /// took about 1 ms per frame for 380 units at whole-map zoom, against 0.14 ms (issue #22).
+    /// took about 1 ms per frame for 380 units at whole-map zoom, against 0.10 ms (issue #22).
     /// </summary>
     private void Fill(int frame, in Transform3D space)
     {
@@ -239,11 +259,15 @@ public partial class UnitLights : Node3D
         var identity = space.IsEqualApprox(Transform3D.Identity);
         foreach (var rig in _rigs.Values)
         {
-            if (!rig.Live || !rig.View.PresentedIn(frame) || !rig.View.OnScreen)
+            // OnScreen is tested on the simulation position; a view moved after Present (the campaign transporter, a tunnel lift)
+            // can be drawn on screen while that position is not, and its glows were children of the model before.
+            if (!rig.Live || !rig.View.PresentedIn(frame) || !(rig.View.OnScreen || rig.View.MovedAfterPresent))
                 continue;
             var model = identity ? rig.View.ModelTransform : TransformMath.Multiply(space, rig.View.ModelTransform);
-            var flareStrength = rig.On ? _on : flare;
-            var beamStrength = rig.On ? onBeam : beam;
+            // A cloaked unit's flares and beams are dimmed with its geometry (StealthPresenter).
+            var visible = 1f - rig.View.CloakTransparency;
+            var flareStrength = (rig.On ? _on : flare) * visible;
+            var beamStrength = (rig.On ? onBeam : beam) * visible;
             foreach (ref readonly var glow in CollectionsMarshal.AsSpan(rig.Flares))
                 flares.Add(model, glow.Local, glow.Color, flareStrength);
             foreach (ref readonly var glow in CollectionsMarshal.AsSpan(rig.Beams))
@@ -253,6 +277,8 @@ public partial class UnitLights : Node3D
 
     // Time spent filling the batches and handing them over (PerfBench's LIGHTS line).
     private long _fillTicks, _pushTicks;
+    /// <summary>Managed bytes the two Push calls allocated since the last <see cref="TakeFillTimes"/> (the native copy into the buffer should add none).</summary>
+    private long _pushAllocated;
     private int _timedFrames;
 
     /// <summary>Average milliseconds per frame for filling and for handing the batches over since the last call (PerfBench).</summary>
@@ -260,12 +286,12 @@ public partial class UnitLights : Node3D
     {
         var frames = Math.Max(_timedFrames, 1);
         var text = string.Create(CultureInfo.InvariantCulture,
-            $"fill {Stopwatch.GetElapsedTime(0, _fillTicks).TotalMilliseconds / frames:0.000} ms, push {Stopwatch.GetElapsedTime(0, _pushTicks).TotalMilliseconds / frames:0.000} ms per frame");
+            $"fill {Stopwatch.GetElapsedTime(0, _fillTicks).TotalMilliseconds / frames:0.000} ms, push {Stopwatch.GetElapsedTime(0, _pushTicks).TotalMilliseconds / frames:0.000} ms per frame, push allocates {(double)_pushAllocated / frames:0} B per frame");
         _fillTicks = _pushTicks = 0;
+        _pushAllocated = 0;
         _timedFrames = 0;
         return text;
     }
-
 
     private static bool AnyLightsOn(Simulation.SimWorld world)
     {
@@ -293,6 +319,16 @@ public partial class UnitLights : Node3D
         _glowing = false;
     }
 
+    /// <summary>Frees the real light nodes of a dropped rig (the models outlive it, e.g. in a hidden campaign world).</summary>
+    private static void FreeLights(Rig rig)
+    {
+        foreach (var (light, _) in rig.Lights)
+        {
+            if (IsInstanceValid(light))
+                light.QueueFree();
+        }
+    }
+
     /// <summary>
     /// Creates rigs for new or rebuilt unit views (a limited number per scan, so nightfall over a big base does not
     /// stall one frame), drops those of removed units and makes room for every flare and beam in the batches.
@@ -305,14 +341,19 @@ public partial class UnitLights : Node3D
         {
             var unit = view.Unit;
             _seen.Add(unit.Id);
-            if (_rigs.TryGetValue(unit.Id, out var rig) && rig.View == view && IsInstanceValid(view) || budget <= 0)
+            _rigs.TryGetValue(unit.Id, out var old);
+            if (old != null && old.View == view && IsInstanceValid(view) || budget <= 0)
                 continue;
             if (unit.UnderConstruction || view.Model == null || view.Model.HasMeta(SimulationView.ConstructionSiteMeta))
             {
+                if (old != null)
+                    FreeLights(old);
                 _rigs.Remove(unit.Id);
                 continue;
             }
 
+            if (old != null)
+                FreeLights(old);
             _rigs[unit.Id] = Build(view, unit, view.Model);
             budget--;
         }
@@ -332,7 +373,11 @@ public partial class UnitLights : Node3D
         }
 
         foreach (var id in _gone)
+        {
+            FreeLights(_rigs[id]);
             _rigs.Remove(id);
+        }
+
         _flares.Reserve(flares);
         _beams.Reserve(beams);
     }
@@ -428,7 +473,7 @@ public partial class UnitLights : Node3D
         {
             if (DiagNoGlows)
                 break;
-            AddFlare(rig, head.Position, Warm(head.Color), 0.65f);
+            AddFlare(rig, head.Position, Warm(head.Color));
             if (!airborne)
                 AddBeam(rig, head);
         }
@@ -484,7 +529,7 @@ public partial class UnitLights : Node3D
         foreach (var lamp in lamps.Take(3))
         {
             if (!DiagNoGlows)
-                AddFlare(rig, lamp.Position, lamp.Color, lamp.Spot ? 1f : 1.2f);
+                AddFlare(rig, lamp.Position, lamp.Color);
             if (DiagNoLightNodes)
                 continue;
             // The lit pool: at the spot's target point (or under the omni), one cell above the ground like the original's kernel.
@@ -510,10 +555,10 @@ public partial class UnitLights : Node3D
 
     /// <summary>
     /// A flare at <paramref name="position"/> in the model's space. Its size is the shader's, from the distance to the
-    /// camera; <paramref name="scale"/> only widens the batch's bounds as it did the flare node's.
+    /// camera; the shader ignores the instance's basis, so it is the identity.
     /// </summary>
-    private static void AddFlare(Rig rig, Vector3 position, Color color, float scale) =>
-        rig.Flares.Add(new Glow(new Transform3D(Basis.FromScale(Vector3.One * scale), position), Linear(color)));
+    private static void AddFlare(Rig rig, Vector3 position, Color color) =>
+        rig.Flares.Add(new Glow(new Transform3D(Basis.Identity, position), Linear(color)));
 
     private static void AddBeam(Rig rig, MeshLight head)
     {
