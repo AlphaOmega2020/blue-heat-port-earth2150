@@ -107,8 +107,8 @@ public partial class CombatPresenter
 
         var variant = ShieldVariant(weaponId);
         var mesh = EffectMeshOf(variant) ?? (EffectFactory.IsEffect(ShieldMesh) ? ShieldMesh : null);
-        var (radius, top) = StatusVisual.SizeOf(view);
-        var centre = new Vector3(0, top * 0.5f, 0);
+        var (radius, top, ground, _) = StatusVisual.SizeOf(view);
+        var centre = new Vector3(ground.X, top * 0.5f, ground.Y);
         if (mesh != null && EffectFactory.Spawn(view, mesh, view.GlobalPosition, new EffectOptions { Sparks = false }) is { } bubble)
         {
             bubble.Position = centre;
@@ -116,7 +116,7 @@ public partial class CombatPresenter
         }
         else
         {
-            Flash.Spawn(view, view.GlobalPosition + centre, new Color(0.35f, 0.6f, 1f, 0.6f), size: radius * 3f, life: 0.3f, light: 1.5f);
+            Flash.Spawn(view, view.GlobalTransform * centre, new Color(0.35f, 0.6f, 1f, 0.6f), size: radius * 3f, life: 0.3f, light: 1.5f);
         }
 
         if (variant != null)
@@ -176,7 +176,7 @@ public partial class CombatPresenter
             """;
 
         private static Shader? _glowShader;
-        private static readonly Dictionary<ulong, (float Radius, float Top)> Sizes = new();
+        private static readonly Dictionary<ulong, (float Radius, float Top, Vector2 Centre, Vector2 Half)> Sizes = new();
 
         private readonly List<GeometryInstance3D> _overlaid = [];
         private ShaderMaterial? _glow;
@@ -185,13 +185,13 @@ public partial class CombatPresenter
 
         public UnitView View { get; } = view;
 
-        /// <summary>Footprint radius and model top of a view (measured once per view).</summary>
-        public static (float Radius, float Top) SizeOf(UnitView view)
+        /// <summary>Footprint radius, model top, ground centre and half sides of a view (measured once per view).</summary>
+        public static (float Radius, float Top, Vector2 Centre, Vector2 Half) SizeOf(UnitView view)
         {
             var key = view.GetInstanceId();
             if (Sizes.TryGetValue(key, out var size))
                 return size;
-            size = view.Model == null ? (0.5f, 1f) : SelectionRing.Measure(view.Model);
+            size = view.Model == null ? (0.5f, 1f, Vector2.Zero, new Vector2(0.5f, 0.5f)) : SelectionRing.Measure(view.Model, view.Unit.IsStructure);
             if (Sizes.Count > 512)
                 Sizes.Clear();
             Sizes[key] = size;
@@ -232,11 +232,11 @@ public partial class CombatPresenter
 
             if (!EffectFactory.IsEffect(DisableMesh))
                 return;
-            var (radius, top) = SizeOf(View);
+            var (radius, top, ground, _) = SizeOf(View);
             _sparks = EffectFactory.Spawn(View, DisableMesh, View.GlobalPosition, new EffectOptions { Loop = true, Sparks = false });
             if (_sparks == null)
                 return;
-            _sparks.Position = new Vector3(0, top * 0.55f, 0);
+            _sparks.Position = new Vector3(ground.X, top * 0.55f, ground.Y);
             _sparks.Scale = Vector3.One * Mathf.Clamp(radius * 1.4f, 0.6f, 3f);
         }
 

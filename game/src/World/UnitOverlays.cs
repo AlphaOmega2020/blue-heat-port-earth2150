@@ -256,8 +256,9 @@ public partial class HealthBar : MeshInstance3D
 /// <summary>
 /// Selection marker on the ground: a ring around the unit's footprint with an anti-aliased line of constant pixel
 /// width, never smaller than a few pixels on screen. Pulled slightly towards the camera so slopes do not swallow it.
-/// Full strength when selected, faint while hovered (red for enemies). Buildings (<see cref="Structure"/>) stand on
-/// level ground: their ring stays on it with only a small pull and no fill disc, so it never tints the model's walls.
+/// Full strength when selected, faint while hovered (red for enemies). Buildings (<see cref="Structure"/>) get a
+/// rectangle with rounded corners along their own axes (<see cref="Box"/>) and stand on level ground: their frame stays
+/// on it with only a small pull and no fill, so it never tints the model's walls.
 /// </summary>
 public partial class SelectionRing : MeshInstance3D
 {
@@ -266,40 +267,53 @@ public partial class SelectionRing : MeshInstance3D
         render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 
         instance uniform vec4 ring_color : source_color = vec4(0.35, 1.0, 0.45, 1.0);
-        instance uniform float radius = 0.6;
-        // 1 for buildings: ring on the ground (a small pull by the footprint, not the zoom), no fill disc.
+        // Half sides of the outline along the marker's own x and z (world units), and its corner radius as a share of the
+        // shorter one: a circle for units (equal sides, corner 1), a rectangle with rounded corners around a building.
+        instance uniform vec2 half_size = vec2(0.6);
+        instance uniform float corner = 1.0;
+        // 1 for buildings: outline on the ground (a small pull by the footprint, not the zoom), no fill disc.
         instance uniform float structure = 0.0;
         // 1 for the leader of a platoon: a second, thinner ring outside the first.
         instance uniform float leader = 0.0;
         uniform float line_px = 2.0;
         uniform float min_radius_px = 10.0;
         uniform float ui_scale = 1.0;
-        // The quad reaches a little beyond the ring for its soft glow.
+        // The quad reaches beyond the outline by a quarter of its longer half side, for the soft glow.
         const float EXTENT = 1.25;
+
+        // Position in the marker's plane and the outline's half sides and corner radius, all in world units.
+        varying vec2 local;
+        varying vec3 shape;
 
         void vertex() {
             vec3 center = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
             vec3 center_view = (VIEW_MATRIX * vec4(center, 1.0)).xyz;
             float px_per_unit = abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y * 0.5 / max(-center_view.z, 0.01);
-            float r = max(radius, min_radius_px * ui_scale / px_per_unit);
-            vec3 world = center + vec3(VERTEX.x, 0.0, VERTEX.z) * r * EXTENT;
+            vec2 h = max(half_size, vec2(min_radius_px * ui_scale / px_per_unit));
+            float reach = max(h.x, h.y);
+            shape = vec3(h, corner * min(h.x, h.y));
+            local = VERTEX.xz * (h + reach * (EXTENT - 1.0));
+            // Along the marker's own axes: a building's frame turns with the building.
+            vec3 world = center + normalize(MODEL_MATRIX[0].xyz) * local.x + normalize(MODEL_MATRIX[2].xyz) * local.y;
             vec3 view = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
             // A pull of a fraction of the radius keeps slopes from swallowing the ring without lifting its far side and
             // the disc in front of the model's lower hull (which tinted selected units and buildings).
-            VERTEX = view + normalize(-view) * mix(0.1 + r * 0.15, 0.15 + radius * 0.12, structure);
+            VERTEX = view + normalize(-view) * mix(0.1 + reach * 0.15, 0.15 + max(half_size.x, half_size.y) * 0.12, structure);
             NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
         }
 
         void fragment() {
-            float d = length(UV * 2.0 - 1.0) * EXTENT;
+            // Signed distance to the outline (a rounded rectangle; a circle when the corner takes the whole half side).
+            vec2 q = abs(local) - shape.xy + shape.z;
+            float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - shape.z;
             float per_px = max(fwidth(d), 1e-5);
-            float distance_px = abs(d - 1.0) / per_px;
+            float distance_px = abs(d) / per_px;
             float line = 1.0 - smoothstep(line_px * ui_scale * 0.5 - 0.5, line_px * ui_scale * 0.5 + 0.5, distance_px);
-            // Soft glow mostly outside the ring; inside it (under the model) only a faint disc, none for buildings.
-            float glow = exp(-distance_px / (2.5 * ui_scale)) * (d > 1.0 ? 0.35 : 0.2);
-            float disc = step(d, 1.0) * 0.035 * (1.0 - structure);
+            // Soft glow mostly outside the outline; inside it (under the model) only a faint disc, none for buildings.
+            float glow = exp(-distance_px / (2.5 * ui_scale)) * (d > 0.0 ? 0.35 : 0.2);
+            float disc = step(d, 0.0) * 0.035 * (1.0 - structure);
             // The leader's outer ring sits just beyond the glow of the first one.
-            float outer_px = abs(d - 1.17) / per_px;
+            float outer_px = abs(d - 0.17 * min(shape.x, shape.y)) / per_px;
             float outer = (1.0 - smoothstep(line_px * ui_scale * 0.35 - 0.5, line_px * ui_scale * 0.35 + 0.5, outer_px)) * leader;
             ALBEDO = ring_color.rgb;
             ALPHA = clamp(max(max(line, glow), outer) + disc, 0.0, 1.0) * ring_color.a;
@@ -325,10 +339,41 @@ public partial class SelectionRing : MeshInstance3D
         ExtraCullMargin = 4f;
     }
 
-    /// <summary>World radius of the ring (the unit's footprint).</summary>
+    /// <summary>Least gap between a building's bounds and its frame (cells).</summary>
+    private const float BoxMargin = 0.1f;
+
+    /// <summary>Corner radius of a building's frame, as a share of its shorter half side.</summary>
+    private const float BoxCorner = 0.35f;
+
+    /// <summary>
+    /// Gap per cell of the bounds' shorter half side that keeps their corners inside the rounded corners: a corner of
+    /// radius r passes a square corner at r (1 − 1/√2) from the sides, and r = 0.35 (h + gap) gives a gap of at least
+    /// 0.1142 h. With a fixed 0.1 the frame of a 3 × 3 building cut its outer cells' corners by 0.09.
+    /// </summary>
+    private const float BoxMarginShare = 0.115f;
+
+    /// <summary>World radius of a unit's ring (its footprint): a circle.</summary>
     public float Radius
     {
-        set => SetInstanceShaderParameter("radius", value);
+        set
+        {
+            SetInstanceShaderParameter("half_size", new Vector2(value, value));
+            SetInstanceShaderParameter("corner", 1f);
+        }
+    }
+
+    /// <summary>
+    /// Half sides of a building's bounds along the marker's own x and z (the building's axes): a frame with rounded
+    /// corners just outside them, corners included.
+    /// </summary>
+    public Vector2 Box
+    {
+        set
+        {
+            var margin = Mathf.Max(BoxMargin, BoxMarginShare * Mathf.Min(value.X, value.Y));
+            SetInstanceShaderParameter("half_size", value + new Vector2(margin, margin));
+            SetInstanceShaderParameter("corner", BoxCorner);
+        }
     }
 
     public Color Color
@@ -355,27 +400,41 @@ public partial class SelectionRing : MeshInstance3D
     }
 
     /// <summary>
-    /// Footprint radius and top height of a model in its own space, from the bounds of its meshes (at least
-    /// <paramref name="minRadius"/>).
+    /// Footprint radius, top height, ground centre (x, z) and half sides (x, z) of a model in its own space, from the
+    /// bounds of its meshes (a radius of at least <paramref name="minRadius"/>). A unit turns about its origin, which stays
+    /// the centre. A building's origin is the middle of its anchor cell, not of the building (a 2 × 2 one reaches a cell
+    /// beyond it on two sides), so for a <paramref name="structure"/> the centre is the middle of its bounds, the half sides
+    /// are measured from there (its <see cref="Box"/>) and the radius reaches about to their corners. The turrets count:
+    /// on buildings they never pull the middle aside (on towers by 0.04 cells at most), and on some (UCSBSD, LCBSD) they
+    /// are most of the model.
     /// </summary>
-    public static (float Radius, float Top) Measure(Node3D model, float minRadius = 0.45f)
+    public static (float Radius, float Top, Vector2 Centre, Vector2 Half) Measure(Node3D model, bool structure = false, float minRadius = 0.45f)
     {
         var bounds = new Aabb();
         var any = false;
         Collect(model, Transform3D.Identity, ref bounds, ref any);
         if (!any)
-            return (minRadius, 1f);
+            return (minRadius, 1f, Vector2.Zero, new Vector2(minRadius, minRadius));
+        var top = Mathf.Clamp(bounds.End.Y, 0.3f, 6f);
+        if (structure)
+        {
+            var half = new Vector2(bounds.Size.X, bounds.Size.Z) * 0.5f;
+            return (Mathf.Clamp(half.Length() * 0.9f, minRadius, 3f), top, new Vector2(bounds.GetCenter().X, bounds.GetCenter().Z), half);
+        }
+
         // Geometric mean of the half extents: long or spiky models do not get oversized rings.
         float x = Mathf.Max(-bounds.Position.X, bounds.End.X), z = Mathf.Max(-bounds.Position.Z, bounds.End.Z);
         var radius = Mathf.Max(Mathf.Sqrt(x * z) * 0.95f, minRadius);
-        return (Mathf.Min(radius, 3f), Mathf.Clamp(bounds.End.Y, 0.3f, 6f));
+        return (Mathf.Min(radius, 3f), top, Vector2.Zero, new Vector2(x, z));
     }
 
+    // Effects are not the model: a laser fence tower's beams (children of its model) reach to the partner tower and
+    // would stretch its bounds over the whole span.
     private static void Collect(Node node, Transform3D transform, ref Aabb bounds, ref bool any)
     {
         foreach (var child in node.GetChildren())
         {
-            if (child is not Node3D child3D || child3D is HealthBar or SelectionRing)
+            if (child is not Node3D child3D || child3D is HealthBar or SelectionRing or Earth2150.Effects.EffectInstance)
                 continue;
             var local = transform * child3D.Transform;
             if (child is MeshInstance3D { Mesh: not null } instance && instance.Visible)

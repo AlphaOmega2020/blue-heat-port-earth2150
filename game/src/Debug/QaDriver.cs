@@ -232,6 +232,7 @@ public partial class QaDriver : Node
     {
         if (!await RequireGame())
             return;
+        var building = await BuildingCellClicks();
         var spawned = SpawnSquad(4, 2);
         Check("squad spawned", spawned.Count >= 4, $"{spawned.Count} units of {_hud.Faction}");
         await Frames(10);
@@ -308,6 +309,33 @@ public partial class QaDriver : Node
             await FastForward(() => !enemy.IsAlive, 30, scale: 4);
             await Shot("attack");
             Check("attacked enemy destroyed", !enemy.IsAlive, $"hp {enemy.Hp}");
+
+            // An enemy building next to the squad: a right click on any of its cells, not only its anchor cell, attacks it.
+            var site = building == null ? null : FreeCells(first.Position.Cell, 60, 3).Select(c => SpawnFinishedAt(building.TypeId, c, enemyOwner)).FirstOrDefault(b => b != null);
+            if (site != null)
+            {
+                Look(site, 14);
+                await Frames(20);
+                var missed = new List<string>();
+                foreach (var (x, y) in site.Footprint.Where(c => c != site.Position.Cell))
+                {
+                    _orders.Clear();
+                    await Click(CellScreen(x, y), MouseButton.Right);
+                    await Frames(3);
+                    if (!_orders.OfType<AttackCommand>().Any(a => a.TargetUnitId == site.Id))
+                        missed.Add($"({x}, {y}): {OrderNames()}");
+                }
+
+                Check("right click on any cell of an enemy building attacks it", _view.ViewOf(site.Id)?.Visible == true && missed.Count == 0,
+                    $"{site.TypeId}, anchor {site.Position.Cell}, shown {_view.ViewOf(site.Id)?.Visible == true}{(missed.Count > 0 ? ", missed " + string.Join("; ", missed) : "")}");
+                _world.ScriptKillUnit(site.Id);
+                Key(GameHud.StopKey);
+                await Frames(3);
+            }
+            else
+            {
+                Check("enemy building for the attack test", false, building?.TypeId ?? "no own building");
+            }
         }
         else
         {
@@ -356,6 +384,117 @@ public partial class QaDriver : Node
             Check("minimap right click orders a move", _orders.OfType<MoveCommand>().Any(), OrderNames());
             await Shot("minimap");
         }
+    }
+
+    /// <summary>
+    /// A click and hovering on every cell of the largest own building pick it, not only on its anchor cell (where the
+    /// building's position is), and so does a click on the top of its model, also where the ground behind it on screen
+    /// is another building's cell (one is placed there when the site is free). Units near it would win the click, so the
+    /// building is one with none within two cells. Returns the building.
+    /// </summary>
+    private async Task<Unit?> BuildingCellClicks()
+    {
+        var building = _world.Units.Where(u => u is { IsAlive: true, IsStructure: true, UnderConstruction: false } && u.Owner == _player && u.Footprint.Count > 1 &&
+                                               !_world.Units.Any(o => o.IsAlive && !o.IsStructure && u.Footprint.Any(c =>
+                                                   Math.Abs(o.Position.Cell.X - c.X) <= 2 && Math.Abs(o.Position.Cell.Y - c.Y) <= 2)))
+            .OrderByDescending(u => u.Footprint.Count).FirstOrDefault();
+        if (building == null)
+        {
+            Check("a building of several cells", false);
+            return null;
+        }
+
+        Look(building, 14);
+        await Frames(10);
+        var missed = new List<string>();
+        var unhovered = new List<string>();
+        var covered = new List<string>();
+        foreach (var (x, y) in building.Footprint)
+        {
+            var screen = CellScreen(x, y);
+            // A neighbour's model drawn over the cell's middle takes it, as on screen.
+            if (CoveredBy(screen, building) is { } other)
+            {
+                covered.Add($"({x}, {y}) by {other.Unit.TypeId}");
+                continue;
+            }
+
+            if (_selection.HoverAt(screen)?.Unit.Id != building.Id)
+                unhovered.Add($"({x}, {y}): {_selection.HoverAt(screen)?.Unit.Id ?? 0}");
+            await ClickAlone(screen);
+            if (_selection.SelectedIds.Count != 1 || !_selection.SelectedIds.Contains(building.Id))
+                missed.Add($"({x}, {y}): {Ids()}");
+        }
+
+        _selection.Select([building.Id]);
+        await Frames(3);
+        await Shot("building");
+        var detail = $"{building.TypeId}, {building.Footprint.Count} cells, anchor {building.Position.Cell}" +
+                     (covered.Count > 0 ? $", covered on screen {string.Join("; ", covered)}" : "");
+        if (covered.Count == building.Footprint.Count)
+            Check("a building with cells not covered by its neighbours", false, detail);
+        Check("a click on every cell of a building selects it", missed.Count == 0, missed.Count > 0 ? $"{detail}, missed {string.Join("; ", missed)}" : detail);
+        Check("hovering every cell of a building marks it", unhovered.Count == 0, unhovered.Count > 0 ? $"{detail}, missed {string.Join("; ", unhovered)}" : detail);
+
+        // The top of the model: the ground under the cursor lies behind the building on screen.
+        if (_view.ViewOf(building.Id)?.TopPoint() is { } top && !_camera.Camera.IsPositionBehind(top))
+        {
+            var screen = _camera.Camera.UnprojectPosition(top);
+            Unit? behind = null;
+            var placed = false;
+            if (_selection.GroundPicker(screen) is { } ground)
+            {
+                (int X, int Y) cell = (Mathf.FloorToInt(ground.X), Mathf.FloorToInt(ground.Z));
+                behind = _world.Units.FirstOrDefault(u => u is { IsAlive: true, IsStructure: true } && u != building && (u.Position.Cell == cell || u.Footprint.Contains(cell)));
+                if (behind == null && !building.Footprint.Contains(cell))
+                    placed = (behind = SpawnFinishedAt(building.TypeId, cell)) != null;
+                await Frames(10);
+            }
+
+            await ClickAlone(screen);
+            Check("a click on the top of a building selects it, not the building behind it", _selection.SelectedIds.Count == 1 && _selection.SelectedIds.Contains(building.Id),
+                $"{Ids()}, behind {behind?.TypeId ?? "nothing"}{(placed ? " (placed)" : "")}");
+            if (placed)
+                _world.ScriptKillUnit(behind!.Id); // placed is set only with a building
+        }
+
+        _selection.Select([]);
+        await PastDoubleClick(); // the next click (on a unit) must not count as a double click
+        return building;
+    }
+
+    /// <summary>Another building whose drawn model lies in front of the ground at a screen point, or null.</summary>
+    private UnitView? CoveredBy(Vector2 screen, Unit building)
+    {
+        if (_selection.GroundPicker(screen) is not { } ground)
+            return null;
+        var origin = _camera.Camera.ProjectRayOrigin(screen);
+        var ray = _camera.Camera.ProjectRayNormal(screen);
+        var depth = ground.DistanceTo(origin);
+        return _view.Views.FirstOrDefault(v => v.Unit.IsStructure && v.Unit.Id != building.Id && v.Visible && v.ModelHit(origin, ray) is { } hit && hit < depth);
+    }
+
+    /// <summary>A left click apart from the last one, on an empty selection.</summary>
+    private async Task ClickAlone(Vector2 screen)
+    {
+        _selection.Select([]);
+        await PastDoubleClick();
+        await Click(screen);
+        await Frames(3);
+    }
+
+    /// <summary>Waits out the double-click window (0.35 s): it is real time, not frames.</summary>
+    private async Task PastDoubleClick() =>
+        await ToSignal(GetTree().CreateTimer(0.4, processAlways: true, processInPhysics: false, ignoreTimeScale: true), SceneTreeTimer.SignalName.Timeout);
+
+    /// <summary>A finished building of a type for <paramref name="owner"/> (default: the local player) with its anchor on a cell, or null where it does not fit.</summary>
+    private Unit? SpawnFinishedAt(string typeId, (int X, int Y) at, int? owner = null)
+    {
+        var blueprint = RulesAdapter.BuildingBlueprint(typeId.Split('#')[0].Trim(), []);
+        var footprint = LevelLoader.FootprintCells(blueprint, at.X, at.Y, 128);
+        if (!footprint.All(f => _world.Nav.IsPassable(f.X, f.Y) && !_world.Units.Any(u => u.IsAlive && (u.Position.Cell == f || u.Footprint.Contains(f)))))
+            return null;
+        return _world.SpawnStructure(blueprint, owner ?? _player, at, LevelLoader.SimHeading(128), RulesAdapter.ForBlueprint(blueprint), footprint);
     }
 
     /// <summary>Every building type via the HUD (ghost, rotation, invalid site), construction, production incl. a custom design, research, harvesting.</summary>
