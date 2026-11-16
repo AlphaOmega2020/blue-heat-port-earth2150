@@ -457,14 +457,20 @@ public class SuperWeaponTests
         var scout = world.SpawnUnit("T", 1, FixVec2.CellCenter(42, 42), stats: new UnitStats { MaxHp = 100, SightRadius = 16 });
         Run(world, 2);
         Assert.Equal(100, world.Player(1).PowerProduced);
-        Assert.Equal(16, world.WeatherSight(scout, 16));
+        Assert.Equal(16, world.SightNow(scout, 16));
 
         world.ScriptPrecipitation(snow: true, 40, 40, 30, 20, 400, 20, 10);
         Run(world, 40);
         Assert.Equal(255, world.CloudDensity(40, 40));
         Assert.True(world.IsSnowingAt(42, 42));
-        Assert.Equal(12, world.WeatherSight(scout, 16)); // one sight level (4 cells) less
-        Assert.Equal(4, world.WeatherSight(scout, 4)); // never below one level
+        Assert.Equal(12, world.SightNow(scout, 16)); // one sight level (4 cells) less
+        Assert.Equal(4, world.SightNow(scout, 4)); // never below one level
+        Assert.Equal(6, world.SightNow(scout, 6)); // one level and 2 cells: the level stays, so do the cells
+        // Night takes a level more (0x40ED90: at night, then in snow, each only while the level is above 1).
+        Assert.Equal(8, world.SightNow(scout, 16, night: true));
+        Assert.Equal(4, world.SightNow(scout, 12, night: true));
+        Assert.Equal(4, world.SightNow(scout, 8, night: true));
+        Assert.Equal(6, world.SightNow(scout, 10, night: true)); // an aircraft at level 2 keeps its 2 extra cells
         Assert.Equal(40, world.Player(1).PowerProduced); // 40 % + 60 % × (255 − 255) / 255
         Assert.Equal(40, world.PowerOutput(cell));
 

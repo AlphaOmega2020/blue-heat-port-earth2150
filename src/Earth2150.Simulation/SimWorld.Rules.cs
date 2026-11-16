@@ -46,19 +46,27 @@ public enum PlayRules
     /// original's limit, 0x48616C). Outside the simulation (Net.NetGame), carried with the setup like the others. Original.
     /// </summary>
     PauseLimit = 32,
+    /// <summary>
+    /// At night by the original's day clock (<see cref="SimWorld.IsSightNight"/>) units on the surface see one sight
+    /// level less, as long as they keep one (Earth2150.exe 0x40ED90); buildings too (their update 0x424F10 runs the same
+    /// pass through 0x40E800, or 0x40EAF0 without power). Original.
+    /// </summary>
+    NightSight = 64,
 }
 
 /// <summary>The two presets of <see cref="PlayRules"/> and their text form (the skirmish setup's <c>rules=</c>, saves, <c>--rules=</c>).</summary>
 public static class PlayRuleSet
 {
     /// <summary>"Spielweise: Original".</summary>
-    public const PlayRules Original = PlayRules.SolarDayNight | PlayRules.AlternatingRepair | PlayRules.NeutralComputers | PlayRules.PauseLimit;
+    public const PlayRules Original = PlayRules.SolarDayNight | PlayRules.AlternatingRepair | PlayRules.NeutralComputers | PlayRules.PauseLimit
+        | PlayRules.NightSight;
 
     /// <summary>"Spielweise: Blue Heat Port" (the default for new players).</summary>
     public const PlayRules BlueHeatPort = PlayRules.ProfiScripts | PlayRules.ComputerAlliances;
 
     /// <summary>The rules the simulation itself reads every tick (the others act at the start or outside it).</summary>
-    public const PlayRules Simulated = PlayRules.SolarDayNight | PlayRules.AlternatingRepair | PlayRules.ProfiScripts | PlayRules.ComputerAlliances;
+    public const PlayRules Simulated = PlayRules.SolarDayNight | PlayRules.AlternatingRepair | PlayRules.ProfiScripts | PlayRules.ComputerAlliances
+        | PlayRules.NightSight;
 
     /// <summary>Every rule.</summary>
     public const PlayRules All = Original | BlueHeatPort;
@@ -74,9 +82,10 @@ public static class PlayRuleSet
         (PlayRules.NeutralComputers, "neutral"),
         (PlayRules.ComputerAlliances, "alliances"),
         (PlayRules.PauseLimit, "pauselimit"),
+        (PlayRules.NightSight, "night"),
     ];
 
-    /// <summary>"solar+repair+neutral+pauselimit"; "none" for <see cref="PlayRules.None"/>.</summary>
+    /// <summary>"solar+repair+neutral+pauselimit+night"; "none" for <see cref="PlayRules.None"/>.</summary>
     public static string Format(PlayRules rules)
     {
         var parts = Names.Where(n => rules.HasFlag(n.Rule)).Select(n => n.Name).ToList();
@@ -116,9 +125,9 @@ public static class PlayRuleSet
 }
 
 /// <summary>
-/// The launch's <see cref="PlayRules"/> as the simulation applies them: the original's solar clock, the alternating
-/// repair step, the Profi script as the human players' default and the computer players' answer to alliance offers.
-/// Integer arithmetic only; the rules and the human players are part of the state hash when set (games launched
+/// The launch's <see cref="PlayRules"/> as the simulation applies them: the original's solar clock and night sight, the
+/// alternating repair step, the Profi script as the human players' default and the computer players' answer to
+/// alliance offers. Integer arithmetic only; the rules and the human players are part of the state hash when set (games launched
 /// without them keep their hashes).
 /// </summary>
 public sealed partial class SimWorld
@@ -175,6 +184,17 @@ public sealed partial class SimWorld
 
     /// <summary>The original's daylight at a tick (see <see cref="DaylightOf"/>).</summary>
     public static int DaylightPercent(int tick) => DaylightOf(SolarClockStep(tick));
+
+    /// <summary>
+    /// Whether a clock step is night for sight: steps up to 80 or from 195, so night falls at 18:17 and lasts through
+    /// step 80 (07:30 to 07:35), day coming with step 81 at 07:35; the original's sight bounds
+    /// (Earth2150.exe 0x40ED90, the branch to loc_40EE26). The solar table (<see cref="DaylightOf"/>) and the movement's
+    /// night have bounds of their own.
+    /// </summary>
+    public static bool IsNightStep(int t) => t <= 80 || t >= 195;
+
+    /// <summary>Night for sight now: <see cref="PlayRules.NightSight"/> and the clock of the tick at night.</summary>
+    public bool IsSightNight => (Rules & PlayRules.NightSight) != 0 && IsNightStep(SolarClockStep(Tick));
 
     /// <summary>Daylight solar buildings work with now: the clock with <see cref="PlayRules.SolarDayNight"/>, else 100.</summary>
     public int SolarDaylight => (Rules & PlayRules.SolarDayNight) != 0 ? DaylightPercent(Tick) : 100;
