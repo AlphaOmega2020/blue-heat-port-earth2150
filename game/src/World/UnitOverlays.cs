@@ -339,11 +339,18 @@ public partial class SelectionRing : MeshInstance3D
         ExtraCullMargin = 4f;
     }
 
-    /// <summary>Gap between a building's bounds and its frame (cells).</summary>
+    /// <summary>Least gap between a building's bounds and its frame (cells).</summary>
     private const float BoxMargin = 0.1f;
 
     /// <summary>Corner radius of a building's frame, as a share of its shorter half side.</summary>
     private const float BoxCorner = 0.35f;
+
+    /// <summary>
+    /// Gap per cell of the bounds' shorter half side that keeps their corners inside the rounded corners: a corner of
+    /// radius r passes a square corner at r (1 − 1/√2) from the sides, and r = 0.35 (h + gap) gives a gap of at least
+    /// 0.1142 h. With a fixed 0.1 the frame of a 3 × 3 building cut its outer cells' corners by 0.09.
+    /// </summary>
+    private const float BoxMarginShare = 0.115f;
 
     /// <summary>World radius of a unit's ring (its footprint): a circle.</summary>
     public float Radius
@@ -357,13 +364,14 @@ public partial class SelectionRing : MeshInstance3D
 
     /// <summary>
     /// Half sides of a building's bounds along the marker's own x and z (the building's axes): a frame with rounded
-    /// corners just outside them.
+    /// corners just outside them, corners included.
     /// </summary>
     public Vector2 Box
     {
         set
         {
-            SetInstanceShaderParameter("half_size", value + new Vector2(BoxMargin, BoxMargin));
+            var margin = Mathf.Max(BoxMargin, BoxMarginShare * Mathf.Min(value.X, value.Y));
+            SetInstanceShaderParameter("half_size", value + new Vector2(margin, margin));
             SetInstanceShaderParameter("corner", BoxCorner);
         }
     }
@@ -420,11 +428,13 @@ public partial class SelectionRing : MeshInstance3D
         return (Mathf.Min(radius, 3f), top, Vector2.Zero, new Vector2(x, z));
     }
 
+    // Effects are not the model: a laser fence tower's beams (children of its model) reach to the partner tower and
+    // would stretch its bounds over the whole span.
     private static void Collect(Node node, Transform3D transform, ref Aabb bounds, ref bool any)
     {
         foreach (var child in node.GetChildren())
         {
-            if (child is not Node3D child3D || child3D is HealthBar or SelectionRing)
+            if (child is not Node3D child3D || child3D is HealthBar or SelectionRing or Earth2150.Effects.EffectInstance)
                 continue;
             var local = transform * child3D.Transform;
             if (child is MeshInstance3D { Mesh: not null } instance && instance.Visible)
