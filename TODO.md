@@ -39,7 +39,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
 - [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34) Buildings on slopes float or sink into the terrain
 - [#38](https://github.com/N2Devil/blue-heat-port-earth2150/issues/38) ED transporters look empty: containers are never shown
-- [#40](https://github.com/N2Devil/blue-heat-port-earth2150/issues/40) Display: true fullscreen and a resolution choice in every mode
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later

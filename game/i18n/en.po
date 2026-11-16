@@ -1737,12 +1737,16 @@ msgid "Vollbild"
 msgstr "Fullscreen"
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Vollbild (randlos)"
+msgstr "Fullscreen (borderless)"
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Anzeigemodus"
 msgstr "Display mode"
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Fenstergröße im Fenstermodus. Vollbild nutzt die Desktop-Auflösung; die 3D-Auflösung regelt die Renderauflösung."
-msgstr "Window size in window mode. Fullscreen uses the desktop resolution; the render resolution sets the 3D resolution."
+msgid "Vollbild: das Spiel allein auf dem Bildschirm. Vollbild (randlos): ein randloses Fenster über den ganzen Bildschirm, schneller beim Wechsel zu anderen Programmen. Fenster (maximiert): mit Titelleiste und Taskleiste."
+msgstr "Fullscreen: the game alone on the screen. Fullscreen (borderless): a borderless window covering the whole screen, quicker when switching to other programs. Window (maximized): with title bar and taskbar."
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Auflösung"
@@ -1807,6 +1811,14 @@ msgstr "Health bars in the background"
 #: game/src/Menu/OptionsPage.cs
 msgid "Zeigt im Gefecht hinter dem Hauptmenü die Lebensbalken beschädigter Einheiten."
 msgstr "Shows the health bars of damaged units in the battle behind the main menu."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Größe des Fensters."
+msgstr "Size of the window."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "3D-Auflösung, wie die Renderauflösung: unter der vollen Größe skaliert AMD FSR hoch; die Oberfläche bleibt scharf."
+msgstr "3D resolution, like the render resolution: below full size, AMD FSR upscales it; the interface stays sharp."
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Im Hauptmenü spielen Computergegner auf der Hintergrundkarte gegeneinander. Aus: nur der Kameraflug über die Karte (spart Rechenzeit)."

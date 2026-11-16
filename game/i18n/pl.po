@@ -1757,12 +1757,16 @@ msgid "Vollbild"
 msgstr "Pełny ekran"
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Vollbild (randlos)"
+msgstr "Pełny ekran (bez ramki)"
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Anzeigemodus"
 msgstr "Tryb wyświetlania"
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Fenstergröße im Fenstermodus. Vollbild nutzt die Desktop-Auflösung; die 3D-Auflösung regelt die Renderauflösung."
-msgstr "Rozmiar okna w trybie okienkowym. Pełny ekran używa rozdzielczości pulpitu; rozdzielczość 3D ustawia opcja „Rozdzielczość renderowania”."
+msgid "Vollbild: das Spiel allein auf dem Bildschirm. Vollbild (randlos): ein randloses Fenster über den ganzen Bildschirm, schneller beim Wechsel zu anderen Programmen. Fenster (maximiert): mit Titelleiste und Taskleiste."
+msgstr "Pełny ekran: sama gra na ekranie. Pełny ekran (bez ramki): okno bez ramki na cały ekran, szybsze przełączanie do innych programów. Okno (zmaksymalizowane): z paskiem tytułu i paskiem zadań."
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Auflösung"
@@ -1827,6 +1831,14 @@ msgstr "Paski zdrowia w tle"
 #: game/src/Menu/OptionsPage.cs
 msgid "Zeigt im Gefecht hinter dem Hauptmenü die Lebensbalken beschädigter Einheiten."
 msgstr "Pokazuje paski zdrowia uszkodzonych jednostek w bitwie za menu głównym."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Größe des Fensters."
+msgstr "Rozmiar okna."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "3D-Auflösung, wie die Renderauflösung: unter der vollen Größe skaliert AMD FSR hoch; die Oberfläche bleibt scharf."
+msgstr "Rozdzielczość 3D, jak rozdzielczość renderowania: poniżej pełnego rozmiaru obraz jest skalowany w górę przez AMD FSR, interfejs pozostaje ostry."
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Im Hauptmenü spielen Computergegner auf der Hintergrundkarte gegeneinander. Aus: nur der Kameraflug über die Karte (spart Rechenzeit)."
