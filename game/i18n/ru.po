@@ -1836,8 +1836,8 @@ msgid "Größe des Fensters."
 msgstr "Размер окна."
 
 #: game/src/Menu/OptionsPage.cs
-msgid "3D-Auflösung auf diesem Bildschirm, wie die Renderauflösung: darunter wird mit AMD FSR hochskaliert, die Oberfläche bleibt scharf."
-msgstr "3D-разрешение на этом экране, как разрешение рендера: ниже полного размера изображение масштабируется с помощью AMD FSR, интерфейс остаётся чётким."
+msgid "3D-Auflösung, wie die Renderauflösung: unter der vollen Größe skaliert AMD FSR hoch; die Oberfläche bleibt scharf."
+msgstr "3D-разрешение, как разрешение рендера: ниже полного размера изображение масштабируется с помощью AMD FSR, интерфейс остаётся чётким."
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Im Hauptmenü spielen Computergegner auf der Hintergrundkarte gegeneinander. Aus: nur der Kameraflug über die Karte (spart Rechenzeit)."

@@ -2764,7 +2764,7 @@ msgid "Größe des Fensters."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
-msgid "3D-Auflösung auf diesem Bildschirm, wie die Renderauflösung: darunter wird mit AMD FSR hochskaliert, die Oberfläche bleibt scharf."
+msgid "3D-Auflösung, wie die Renderauflösung: unter der vollen Größe skaliert AMD FSR hoch; die Oberfläche bleibt scharf."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
