@@ -963,6 +963,10 @@ public sealed partial class SimWorld
             Mix(unit.QueueInternal.Count);
             Mix(unit.WorkProgress.Raw);
             Mix((int)unit.Harvest);
+            // A harvester waiting to set out again (SimWorld.Economy) decides by its countdown, so it is mixed while it waits. Only
+            // then: the countdowns of chases, builders and supply units are not mixed, and those games hash as they did.
+            if (unit.Harvest == HarvestState.Idle && unit.Order == UnitOrder.Harvest && unit.RepathCountdown != 0)
+                Mix(unit.RepathCountdown);
             // Add-ons, batteries, self-destruction, the production loop and the unit limit (SimWorld.AddOns, SimWorld.UnitLimit):
             // mixed only when set, so hashes of games without them stay as they were.
             if (unit.AddOnOf != 0 || unit.StoredEnergy != 0 || unit.SelfDestructTicks != 0 || unit.ProductionLoop || unit.LimitValue != 0 || unit.LimitReserved != 0)

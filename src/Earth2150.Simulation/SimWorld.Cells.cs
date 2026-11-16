@@ -729,7 +729,8 @@ public sealed partial class SimWorld
     /// order stops short, a difference kept on purpose (issue #42): harvesters and builders go to one cell next to their mine or
     /// site whoever stands there, and work from where they stop when it is within reach (two cells). Waiting there as the original
     /// does, harvesters queued at a mine for minutes (72 AI games: 472 stuck unit-seconds against 39, two games to the weaker
-    /// side). A builder that stopped short out of reach plans its way again a second later at the soonest (UpdateConstruction).
+    /// side). Builders and harvesters that stopped short out of reach set out again a second later at the soonest
+    /// (UpdateConstruction, UpdateHarvester).
     /// </summary>
     private void WaitForCell(Unit unit)
     {

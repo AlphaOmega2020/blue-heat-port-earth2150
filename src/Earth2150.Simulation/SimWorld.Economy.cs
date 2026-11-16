@@ -145,6 +145,22 @@ public sealed partial class SimWorld
         switch (unit.Harvest)
         {
             case HarvestState.Idle:
+                // A trip that ended short of its ore, mine or refinery (it stopped short of units waiting there, SimWorld.Cells) sets
+                // out again a second later at the soonest: in a queue out of reach it planned its way again every other tick. The wait is
+                // the harvester's own, so it keeps its harvest order meanwhile: a countdown left by whatever took that order away (a
+                // chase, a build, a new owner, a new harvest order) does not hold the next trip back. It also ends as soon as what the
+                // trip went for is gone (the mine or refinery destroyed, the ore dug out).
+                if (unit.RepathCountdown > 0)
+                {
+                    if (unit.Order == UnitOrder.Harvest && TripTargetRemains(unit, h))
+                    {
+                        unit.RepathCountdown--;
+                        break;
+                    }
+
+                    unit.RepathCountdown = 0;
+                }
+
                 if (unit.Containers >= h.Capacity || (unit.Containers > 0 && !SourceAvailable(unit, h)))
                     GoToRefinery(unit);
                 else
@@ -160,11 +176,16 @@ public sealed partial class SimWorld
                     var (hx, hy) = unit.Position.Cell;
                     var adjacent = System.Math.Max(System.Math.Abs(hx - unit.HarvestCell.X), System.Math.Abs(hy - unit.HarvestCell.Y)) <= 1;
                     unit.Harvest = adjacent && Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0 ? HarvestState.Loading : HarvestState.Idle;
+                    if (!adjacent && Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0)
+                        unit.RepathCountdown = RepathInterval;
                 }
                 else
                 {
                     var mine = Find(unit.HarvestTargetId);
-                    unit.Harvest = mine is { IsAlive: true } && IsNear(unit, mine) ? HarvestState.Loading : HarvestState.Idle;
+                    var near = mine is { IsAlive: true } && IsNear(unit, mine);
+                    unit.Harvest = near ? HarvestState.Loading : HarvestState.Idle;
+                    if (!near && mine is { IsAlive: true })
+                        unit.RepathCountdown = RepathInterval;
                 }
 
                 unit.WorkProgress = Fix.Zero;
@@ -177,7 +198,10 @@ public sealed partial class SimWorld
             case HarvestState.ToRefinery when unit.Path.Count == 0 || (Find(unit.HarvestTargetId) is { } r && IsNear(unit, r)):
             {
                 var refinery = Find(unit.HarvestTargetId);
-                unit.Harvest = refinery is { IsAlive: true } && IsNear(unit, refinery) ? HarvestState.Unloading : HarvestState.Idle;
+                var near = refinery is { IsAlive: true } && IsNear(unit, refinery);
+                unit.Harvest = near ? HarvestState.Unloading : HarvestState.Idle;
+                if (!near && refinery is { IsAlive: true })
+                    unit.RepathCountdown = RepathInterval;
                 unit.WorkProgress = Fix.Zero;
                 break;
             }
@@ -249,6 +273,15 @@ public sealed partial class SimWorld
     /// <summary>Whether a mine still has ore within its radius (a mined-out mine never fills again).</summary>
     private bool MineCanProduce(Unit mine) => Resources.HasAny(mine.Position.Cell.X, mine.Position.Cell.Y, MineRadius);
 
+    /// <summary>
+    /// Whether what a harvester's last trip went for is still there: the mine or refinery it set out for, or for a digging trip
+    /// (which names no unit, see GoToSource) ore on its cell.
+    /// </summary>
+    private bool TripTargetRemains(Unit unit, HarvestStats h) =>
+        h.Mode == HarvestMode.Dig && unit.HarvestTargetId == 0
+            ? Resources[unit.HarvestCell.X, unit.HarvestCell.Y] > 0
+            : Find(unit.HarvestTargetId) is { IsAlive: true };
+
     private bool SourceAvailable(Unit unit, HarvestStats h)
     {
         if (h.Mode == HarvestMode.Dig)
@@ -287,6 +320,8 @@ public sealed partial class SimWorld
                 unit.Order = UnitOrder.Idle;
                 return;
             }
+
+            unit.HarvestTargetId = 0; // a digging trip goes for a cell, not for the refinery of the last one (TripTargetRemains)
         }
         else
         {
