@@ -48,7 +48,8 @@ public enum PlayRules
     PauseLimit = 32,
     /// <summary>
     /// At night by the original's day clock (<see cref="SimWorld.IsSightNight"/>) units on the surface see one sight
-    /// level less, as long as they keep one (Earth2150.exe 0x40ED90); the port treats buildings alike. Original.
+    /// level less, as long as they keep one (Earth2150.exe 0x40ED90); buildings too (their update 0x424F10 runs the same
+    /// pass through 0x40E800, or 0x40EAF0 without power). Original.
     /// </summary>
     NightSight = 64,
 }
@@ -185,7 +186,8 @@ public sealed partial class SimWorld
     public static int DaylightPercent(int tick) => DaylightOf(SolarClockStep(tick));
 
     /// <summary>
-    /// Whether a clock step is night for sight: up to 80 (07:30) or from 195 (18:17), the original's sight bounds
+    /// Whether a clock step is night for sight: steps up to 80 or from 195, so night falls at 18:17 and lasts through
+    /// step 80 (07:30 to 07:35), day coming with step 81 at 07:35; the original's sight bounds
     /// (Earth2150.exe 0x40ED90, the branch to loc_40EE26). The solar table (<see cref="DaylightOf"/>) and the movement's
     /// night have bounds of their own.
     /// </summary>
