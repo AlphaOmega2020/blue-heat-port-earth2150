@@ -42,9 +42,42 @@ public class EconomyTests
     [Fact]
     public void A_carrier_queueing_at_a_mine_out_of_reach_sets_out_again_a_second_later_at_the_soonest()
     {
-        // A one-cell lane along y = 10 leads to a mine at (10, 10); its only free side is (9, 10). Two carriers wait there for a
-        // container (the mine makes none in time), the third stops short of them three cells from the mine, out of reach. It planned
-        // its trip again every other tick.
+        // The third carrier stops short of the two waiting at the mine, three cells from it, out of reach. It planned its trip again
+        // every other tick; now it sets out about once a second, and does set out again (a wait that never ended would leave the
+        // three first searches).
+        var (world, profiler, _, last) = MineQueue();
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal((7, 10), last.Position.Cell);
+        Assert.InRange(profiler.PathSearches, 20, 45); // 29 in 600 ticks, not one every other tick (292)
+    }
+
+    [Fact]
+    public void A_carrier_waiting_in_a_queue_sets_out_at_once_when_the_mine_is_destroyed()
+    {
+        var (world, _, mine, last) = MineQueue();
+        RunUntilStoppedShort(world, last);
+        world.ScriptKillUnit(mine.Id);
+        world.Step();
+        Assert.Equal(UnitOrder.Idle, last.Order); // it looked for another mine (there is none) instead of waiting out its second
+    }
+
+    [Fact]
+    public void A_carrier_waiting_in_a_queue_sets_out_at_once_on_a_new_harvest_order()
+    {
+        var (world, profiler, _, last) = MineQueue();
+        RunUntilStoppedShort(world, last);
+        var searches = profiler.PathSearches;
+        world.Issue(new HarvestCommand(1, [last.Id]));
+        world.Step();
+        Assert.Equal(searches + 1, profiler.PathSearches);
+    }
+
+    /// <summary>
+    /// A one-cell lane along y = 10 leading to a mine at (10, 10) whose only free side is (9, 10). Two carriers wait there for a
+    /// container (the mine makes none in time); the third, starting at (3, 10), stops short of them three cells from the mine.
+    /// </summary>
+    private static (SimWorld World, Diagnostics.SimProfiler Profiler, Unit Mine, Unit Last) MineQueue()
+    {
         var ore = new int[Size * Size];
         ore[10 * Size + 10] = 100;
         var nav = new NavGrid(Size, Size);
@@ -55,8 +88,9 @@ public class EconomyTests
         }
 
         nav.SetTerrainCost(11, 10, NavGrid.Blocked);
-        var world = new SimWorld(nav, seed: 3, new ResourceField(Size, Size, ore)) { Profiler = new Diagnostics.SimProfiler() };
-        world.SpawnStructure("MINE", 1, (10, 10), 0, Building(StructureRole.Mine, ticksPerContainer: 1_000_000), [(10, 10)]);
+        var profiler = new Diagnostics.SimProfiler();
+        var world = new SimWorld(nav, seed: 3, new ResourceField(Size, Size, ore)) { Profiler = profiler };
+        var mine = world.SpawnStructure("MINE", 1, (10, 10), 0, Building(StructureRole.Mine, ticksPerContainer: 1_000_000), [(10, 10)]);
         var carrier = new UnitStats
         {
             MaxHp = 100, Speed = Fix.FromInt(4),
@@ -65,9 +99,22 @@ public class EconomyTests
         world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(9, 10), stats: carrier);
         world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(8, 10), stats: carrier);
         var last = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(3, 10), stats: carrier);
-        Run(world, 30 * SimWorld.TicksPerSecond);
-        Assert.Equal((7, 10), last.Position.Cell);
-        Assert.InRange(world.Profiler.PathSearches, 1, 45); // about one a second (29 in 600 ticks), not one every other tick (292)
+        return (world, profiler, mine, last);
+    }
+
+    /// <summary>Runs until <paramref name="unit"/>'s trip to its mine ends short (the tick its wait begins).</summary>
+    private static void RunUntilStoppedShort(SimWorld world, Unit unit)
+    {
+        var before = unit.Harvest;
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            if (before == HarvestState.ToSource && unit.Harvest == HarvestState.Idle)
+                return;
+            before = unit.Harvest;
+        }
+
+        Assert.Fail("The carrier never stopped short.");
     }
 
     [Fact]
