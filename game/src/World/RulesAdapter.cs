@@ -314,9 +314,13 @@ public static partial class RulesAdapter
                             next.ToString() == "TunnelEntrance"
                 ? lower.Name
                 : null,
-            Exit = role is StructureRole.Factory or StructureRole.Teleporter ? ExitOf(mesh) : null,
+            Exit = role is StructureRole.Factory or StructureRole.Teleporter or StructureRole.TunnelEntrance ? ExitOf(mesh) : null,
             // A teleporter's pad: the PR slot (the original's entrance point, attachment 0x2E); vehicles come out at MV.
             Entry = role == StructureRole.Teleporter ? EntryOf(mesh) : null,
+            Landing = role == StructureRole.LandingZone ? SlotOf(mesh, MeshInfo.Landing) : null,
+            // Loading points only where containers come in or go out (input or output container, input sluice).
+            Loading1 = TakesContainers(role, b) ? SlotOf(mesh, MeshInfo.Loading1) : null,
+            Loading2 = TakesContainers(role, b) ? SlotOf(mesh, MeshInfo.Loading2) : null,
             ShipmentSize = Math.Max(b.ResourcesPerTransport, 0),
             // Output through a transport sluice: transport bases (EDBTC, UCSBTB) and LC's mining refinery (LCBSR).
             ShipsResources = b.BuildingType.ToString() is "ResourceTransportBase" or "MinningRefinery" &&
@@ -361,12 +365,21 @@ public static partial class RulesAdapter
     /// <summary>
     /// The MV slot as a cell offset in model space (x ahead, y to the right; Godot X/Z, see GameSpace), or null without one.
     /// </summary>
-    private static (int X, int Y)? ExitOf(MeshInfo? mesh) =>
-        mesh?.Attachments.ElementAtOrDefault(MeshInfo.Move) is { } move ? ((int)MathF.Round(move.Position.X), (int)MathF.Round(move.Position.Z)) : null;
+    private static (int X, int Y)? ExitOf(MeshInfo? mesh) => SlotOf(mesh, MeshInfo.Move);
 
     /// <summary>The PR slot as a cell offset in model space like <see cref="ExitOf"/> (a teleporter's pad, UCSBTE (1, 1)).</summary>
-    private static (int X, int Y)? EntryOf(MeshInfo? mesh) =>
-        mesh?.Attachments.ElementAtOrDefault(MeshInfo.Production) is { } pad ? ((int)MathF.Round(pad.Position.X), (int)MathF.Round(pad.Position.Z)) : null;
+    private static (int X, int Y)? EntryOf(MeshInfo? mesh) => SlotOf(mesh, MeshInfo.Production);
+
+    /// <summary>
+    /// An attachment slot as a cell offset in model space like <see cref="ExitOf"/>. No building's MV, PR, LN or TR slot
+    /// lies on a half cell (FootprintTests), so the rounding gives the original's cell at every heading.
+    /// </summary>
+    private static (int X, int Y)? SlotOf(MeshInfo? mesh, int slot) =>
+        mesh?.Attachments.ElementAtOrDefault(slot) is { } a ? ((int)MathF.Round(a.Position.X), (int)MathF.Round(a.Position.Z)) : null;
+
+    /// <summary>A mine, refinery or transport base whose rules let containers in or out (ResourceInputOutput &amp; 0x31).</summary>
+    private static bool TakesContainers(StructureRole role, Building b) =>
+        role is StructureRole.Mine or StructureRole.Refinery or StructureRole.MiningRefinery && ((int)b.ResourceInputOutput & 0x31) != 0;
 
     private const int MinShootDelay = 5;
 

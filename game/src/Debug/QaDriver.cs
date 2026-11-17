@@ -36,6 +36,7 @@ public partial class QaDriver : Node
 
     // Current game scene (set by WaitForGame).
     private SimulationView _view = null!;
+    private bool _loadingShot;
     private SimWorld _world = null!;
     private SelectionController _selection = null!;
     private GameHud _hud = null!;
@@ -530,6 +531,11 @@ public partial class QaDriver : Node
         await Click(CellScreen(bx, by));
         await Frames(3);
         Check("blocked site refused", !_orders.OfType<BuildCommand>().Any() && _hud.Mode == HudMode.Place && !_hud.Ghost.Valid);
+        // The plan says so on the ground: the red symbol on every cell, the cells under the blocker tinted.
+        var blockedPlan = _hud.Ghost.PlanMarks.Take(_hud.Ghost.Footprint.Count).ToList();
+        var blockedProblem = PlanProblem();
+        Check("blocked plan on the ground", blockedProblem == null && blockedPlan.Any(m => (m.Mark & PlacementMarks.BlockingBit) != 0),
+            blockedProblem ?? $"{blockedPlan.Count(m => (m.Mark & PlacementMarks.BlockingBit) != 0)} of {blockedPlan.Count} cells blocking");
         await Shot("ghost_blocked");
         Key(Godot.Key.Escape);
         await Frames(2);
@@ -572,8 +578,21 @@ public partial class QaDriver : Node
             LookCell(site.X, site.Y, 26);
             await Frames(3);
             _hud.Ghost.MoveTo(site.X, site.Y); // the ghost follows the mouse in a real game
+            await Frames(2);
+            // The plan on the ground: the verdict on every cell, a pad on each exit, landing or loading cell, the arrow.
+            var pads = ServiceCellCount(design.Stats, site);
+            var planProblem = PlanProblem();
+            Check($"plan of {design.Type}", planProblem == null && _hud.Ghost.Valid,
+                planProblem ?? $"{_hud.Ghost.PlanMarks.Count} marks, {pads} pads, power {_hud.Ghost.Power}, valid {_hud.Ghost.Valid}");
             if (placed.Count == 0)
                 await Shot("ghost_valid");
+            else if (pads == 2 && !_loadingShot)
+            {
+                // The two loading pads and the arrow next to the ghost.
+                _loadingShot = true;
+                await Frames(2);
+                await Shot("ghost_loading");
+            }
             _orders.Clear();
             var events = _events.Count;
             await Click(CellScreen(site.X, site.Y));
@@ -1436,6 +1455,63 @@ public partial class QaDriver : Node
                     yield return (c.X + dx, c.Y + dy);
             }
         }
+    }
+
+    /// <summary>How many exit, landing and loading cells the ghost's building has where it stands now.</summary>
+    private int ServiceCellCount(UnitStats stats, (int X, int Y) site)
+    {
+        Span<ServiceCell> cells = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        return SimWorld.ServiceCells(stats, site, LevelLoader.SimHeading(_hud.Ghost.MisHeading), _hud.Ghost.Footprint, cells);
+    }
+
+    /// <summary>
+    /// Why the ghost's plan is not what the simulation says for the site it stands on, or null: one verdict on every
+    /// footprint cell (the red one exactly when the site is refused), a pad on every exit, landing or loading cell, the
+    /// arrow on its cell pointing the building's way, nothing else, and all of it on the terrain (the symbols loaded and
+    /// the terrain's map of marks showing each one).
+    /// </summary>
+    private string? PlanProblem()
+    {
+        var ghost = _hud.Ghost;
+        if (ghost.Design?.Stats is not { } stats)
+            return "no building";
+        var plan = ghost.PlanMarks;
+        var footprint = ghost.Footprint;
+        var heading = LevelLoader.SimHeading(ghost.MisHeading);
+        Span<ServiceCell> service = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        var count = SimWorld.ServiceCells(stats, ghost.Anchor, heading, footprint, service);
+        var hasArrow = SimWorld.FacingArrow(footprint, heading, service[..count], out var arrow, out var direction);
+        if (plan.Count != footprint.Count + count + (hasArrow ? 1 : 0) || footprint.Count == 0)
+            return $"{plan.Count} marks for {footprint.Count} cells and {count} pads";
+
+        static int Frame(byte mark) => (mark & ~PlacementMarks.BlockingBit) - 1;
+        var verdict = Frame(plan[0].Mark);
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            if (plan[i].X != footprint[i].X || plan[i].Y != footprint[i].Y || Frame(plan[i].Mark) != verdict)
+                return $"footprint mark {i} at ({plan[i].X},{plan[i].Y}) frame {Frame(plan[i].Mark)}, verdict {verdict}";
+        }
+
+        if (ghost.Valid == (verdict == PlacementMarks.BlockedFrame))
+            return $"verdict frame {verdict} on a {(ghost.Valid ? "valid" : "refused")} site";
+        for (var i = 0; i < count; i++)
+        {
+            var pad = plan[footprint.Count + i];
+            if (pad.X != service[i].X || pad.Y != service[i].Y || Frame(pad.Mark) != PlacementMarks.PadFrame)
+                return $"pad {i} at ({pad.X},{pad.Y}) frame {Frame(pad.Mark)}, the simulation's {service[i].Kind} at ({service[i].X},{service[i].Y})";
+        }
+
+        if (hasArrow && plan[plan.Count - 1] is var mark && ((mark.X, mark.Y) != arrow || Frame(mark.Mark) != PlacementMarks.FirstArrowFrame + direction))
+            return $"arrow at ({mark.X},{mark.Y}) frame {Frame(mark.Mark)}, expected ({arrow.X},{arrow.Y}) frame {PlacementMarks.FirstArrowFrame + direction}";
+        if (_view.Marks is not { OnTerrain: true } marks)
+            return "the plan is not on the terrain";
+        foreach (var (x, y, m) in plan)
+        {
+            if (_world.Nav.InBounds(x, y) && marks.MarkAt(x, y) != m)
+                return $"the terrain shows {marks.MarkAt(x, y)} at ({x},{y}), the plan {m}";
+        }
+
+        return null;
     }
 
     /// <summary>The nearest anchor where the HUD ghost is valid with a free ring around it (builders need to reach it).</summary>

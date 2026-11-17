@@ -241,6 +241,8 @@ public partial class OptionsPage : Control
             UiText.L("Uhrzeit im Spiel oben in der Leiste, dazu die Spielzeit und in der Kampagne die verbleibenden Tage bis zur Evakuierung.")));
         column.AddChild(MenuWidgets.Row(UiText.L("12-Stunden-Uhr (AM/PM)"), Toggle(GameSettings.Clock12Hour, on => GameSettings.Clock12Hour = on),
             UiText.L("Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stunden-Format (z. B. 14:30).")));
+        column.AddChild(MenuWidgets.Row(UiText.L("Werftplätze anzeigen"), Toggle(GameSettings.ShipyardSpots, on => GameSettings.ShipyardSpots = on),
+            UiText.L("Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann.")));
     }
 
     private static readonly float[] DayLengths = [GameSettings.OriginalDayMinutes, 12f, 24f, 36f, 48f];

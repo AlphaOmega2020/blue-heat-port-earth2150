@@ -211,7 +211,7 @@ public sealed partial class AiPlayer
                             continue;
                         var cells = Catalog.Footprint(yard.Blueprint, x, y, heading);
                         if (cells.Any(c => _reserved.Contains(c) || _unitCells.Contains(c) || _keepClear.Contains(c)) ||
-                            World.SiteProblem(yard.Stats, cells, Catalog.SimHeading(heading)) != null)
+                            World.SiteProblem(yard.Stats, cells, Catalog.SimHeading(heading), (x, y)) != null)
                             continue;
                         var ring = Ring(cells, 1);
                         if (ring.Any(c => nav.IsOccupied(c.X, c.Y)) ||

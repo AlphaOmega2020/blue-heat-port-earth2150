@@ -115,6 +115,7 @@ public partial class GameHud : Control
     private Label _hintLabel = null!;
     private Node3D _worldRoot = null!;
     private PlacementGhost _ghost = null!;
+    private ShipyardSpots _shipyardSpots = null!;
     private RallyMarkers _rally = null!;
     private UnitDesigner _designer = null!;
     private readonly DesignerState _designerState = new();
@@ -128,6 +129,8 @@ public partial class GameHud : Control
     /// <summary>Build menu opened with B for a mixed selection (builder-only selections show it automatically).</summary>
     public bool BuildMenuRequested { get; set; }
     public PlacementGhost Ghost => _ghost;
+    /// <summary>The spots in view where the shipyard being placed fits (QA).</summary>
+    public ShipyardSpots ShipyardSpots => _shipyardSpots;
 
     // ------------------------------------------------------------------ setup
 
@@ -157,9 +160,10 @@ public partial class GameHud : Control
         _ghost = new PlacementGhost
         {
             Name = "PlacementGhost", World = World, Terrain = Terrain, Height = View.HeightSampler,
-            KnownOre = (x, y) => View.Ore?.ShownOre(x, y) ?? 0,
+            KnownOre = (x, y) => View.Ore?.ShownOre(x, y) ?? 0, Marks = () => View.Marks,
         };
         _worldRoot.AddChild(_ghost);
+        _shipyardSpots = new ShipyardSpots(World, () => View.Marks);
         _rally = new RallyMarkers { Name = "RallyMarkers", World = World, Height = View.HeightSampler, Color = HudStyle.Accent.Lightened(0.2f) };
         _worldRoot.AddChild(_rally);
         SetupWorks();
@@ -616,6 +620,44 @@ public partial class GameHud : Control
             UpdateLine();
         if (Mode == HudMode.Mines)
             UpdateMinePreview(); // GameHud.Mines.cs
+        UpdateShipyardSpots();
+    }
+
+    /// <summary>The spots where the shipyard being placed fits, while the option is on and the surface is shown.</summary>
+    private void UpdateShipyardSpots()
+    {
+        if (Mode != HudMode.Place || _ghost.Design?.Stats is not { Structure.Shipyard: true } stats || _ghost.AddOnMaster != null ||
+            !Menu.GameSettings.ShipyardSpots || LayerView.IsUnderground)
+        {
+            _shipyardSpots.Stop();
+            return;
+        }
+
+        _shipyardSpots.Update(stats, Player, ViewCells());
+    }
+
+    /// <summary>The map cells in view: the screen's corners on the plane at the camera's focus height.</summary>
+    private Rect2I ViewCells()
+    {
+        var screen = GetViewport().GetVisibleRect().Size;
+        var camera = Camera.Camera;
+        var height = Camera.GlobalPosition.Y;
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        for (var corner = 0; corner < 4; corner++)
+        {
+            var point = new Vector2(corner is 1 or 2 ? screen.X : 0, corner >= 2 ? screen.Y : 0);
+            var origin = camera.ProjectRayOrigin(point);
+            var direction = camera.ProjectRayNormal(point);
+            direction.Y = Mathf.Min(direction.Y, -0.01f); // corners above the horizon: as far as the horizon
+            var ground = origin + direction * ((height - origin.Y) / direction.Y);
+            minX = Mathf.Min(minX, ground.X);
+            maxX = Mathf.Max(maxX, ground.X);
+            minY = Mathf.Min(minY, ground.Z);
+            maxY = Mathf.Max(maxY, ground.Z);
+        }
+
+        var from = new Vector2I(Mathf.FloorToInt(minX) - 2, Mathf.FloorToInt(minY) - 2);
+        return new Rect2I(from, new Vector2I(Mathf.CeilToInt(maxX) + 2, Mathf.CeilToInt(maxY) + 2) - from);
     }
 
     private void UpdateGhostFromMouse()
@@ -927,7 +969,10 @@ public partial class GameHud : Control
         "tunnel not connected" => UiText.L("Der Tunnel muss an einen bestehenden Tunnel anschließen"),
         "tunnel not reachable" => UiText.L("Tunnel nicht erreichbar"),
         "keep the factory exit clear" => UiText.L("Die Ausfahrt der Fabrik muss frei bleiben"),
+        "keep a building's access clear" => UiText.L("Die Zufahrt eines Gebäudes muss frei bleiben"),
         "exit blocked" => UiText.L("Ausfahrt blockiert"),
+        "landing pad blocked" => UiText.L("Landeplatz blockiert"),
+        "loading point blocked" => UiText.L("Ladeplatz blockiert"),
         "would trap units" => UiText.L("Würde Einheiten einschließen"),
         "would block a factory exit" => UiText.L("Würde die Ausfahrt einer Fabrik versperren"),
         "shipyard needs water" or "shipyard needs a shore" => UiText.L("Die Werft muss am Ufer stehen"),

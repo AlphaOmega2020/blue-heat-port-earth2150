@@ -126,6 +126,65 @@ public class FootprintTests(ITestOutputHelper output)
         Assert.True(doors >= 10);
     }
 
+    /// <summary>
+    /// The cells the plan marks next to a building (docs/roadmap/interface.md, "Building placement"): the exit (MV) of
+    /// bases, factories, shipyards, teleporters and tunnel entrances, a landing zone's pad (LN), and the loading points
+    /// (TR1, TR2) of the buildings that take or hand over containers. All of them lie next to the footprint, outside it,
+    /// and none on a half cell, so rounding the model offset (RulesAdapter.SlotOf) gives the original's cell
+    /// ((anchor · 256 + 128 + turned offset) / 256, rounded down) at every heading.
+    /// </summary>
+    [Fact]
+    public void ServiceSlotsLieNextToTheFootprint()
+    {
+        if (!TryGame(out var game))
+            return;
+        var expected = new Dictionary<string, (int X, int Y)[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["EDBFA"] = [(2, 1)], ["EDBBA"] = [(2, 1)], ["UCSBFA"] = [(2, 0)], ["UCSBBA"] = [(2, 1)], ["UCSBTE"] = [(2, 1)],
+            ["LCBBF"] = [(3, 1)], ["EDBWB"] = [(3, 1)], ["UCSBWB"] = [(3, 1)], ["EDBEN1"] = [(1, 0)], ["UCSBEN1"] = [(1, 0)],
+            ["EDBLZ"] = [(1, 0)], ["UCSBLZ"] = [(1, 0)], ["LCBLZ"] = [(1, 0)],
+            ["EDBMI"] = [(2, 1), (2, -1)], ["EDBRE"] = [(2, 1), (2, -1)], ["EDBTC"] = [(2, 1), (2, -1)],
+            ["UCSBRF"] = [(2, 1)], ["UCSBTB"] = [(2, 1)], ["LCBMR"] = [], ["LCBSR"] = [],
+        };
+        var found = new Dictionary<string, (int X, int Y)[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entity in game.Rules.Entities.Where(e => e.Category == ParCategory.Building && e.Mesh != null))
+        {
+            if (entity.Model is not EarthTool.PAR.Models.Building b || Mesh(game.Fs, entity.Mesh!) is not { } mesh)
+                continue;
+            var type = b.BuildingType.ToString();
+            int[] slots = type switch
+            {
+                "Base" or "Factory" or "WaterBase" or "MinningResourceTransportBase" or "Teleport" or "TunnelEntrance" => [47],
+                "TransportCenter" => [48],
+                "Mine" or "Refinery" or "ResourceTransportBase" or "Recycler" or "MinningRefinery" when ((int)b.ResourceInputOutput & 0x31) != 0 => [20, 21],
+                _ => [],
+            };
+            var table = mesh.CommonBaseHeader.AttachmentTable.ToArray();
+            var cells = MeshFootprint.From(mesh.CommonBaseHeader).Offsets(64);
+            var service = new List<(int X, int Y)>();
+            foreach (var slot in slots)
+            {
+                short x = BitConverter.ToInt16(table, slot * 8), y = BitConverter.ToInt16(table, slot * 8 + 2);
+                if (x == short.MinValue)
+                    continue;
+                Assert.True(Math.Abs(x % 256) != 128 && Math.Abs(y % 256) != 128, $"{entity.Name} slot {slot} on a half cell: {x}, {y}");
+                var cell = ((int)MathF.Round(x / 256f), (int)MathF.Round(y / 256f));
+                Assert.DoesNotContain(cell, cells);
+                Assert.Contains(cells, c => Math.Max(Math.Abs(c.X - cell.Item1), Math.Abs(c.Y - cell.Item2)) == 1);
+                service.Add(cell);
+            }
+
+            found[entity.Mesh!] = [.. service];
+        }
+
+        foreach (var (mesh, cells) in expected)
+        {
+            Assert.True(found.TryGetValue(mesh, out var actual), mesh);
+            Assert.Equal(cells, actual);
+            output.WriteLine($"{mesh}: {string.Join(" ", cells)}");
+        }
+    }
+
     [Fact]
     public void PlacedUnitsAndBuildingsKeepOffEachOthersCells()
     {

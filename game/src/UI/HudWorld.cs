@@ -10,7 +10,10 @@ namespace Earth2150.UI;
 
 /// <summary>
 /// Building placement preview: a translucent ghost of the building snapped to the cell under the cursor, tinted green
-/// or red, plus its footprint cells as a ground overlay (blocked cells red). Headings are MIS headings in 90° steps
+/// or red, and its plan on the ground as the original showed it (World.PlacementMarks, docs/roadmap/interface.md
+/// "Building placement"): one verdict symbol on every footprint cell (blocked, no power network in reach, network short
+/// of power, or fine), a pad on the exit, landing or loading cells, and the arrow in front of it that shows which way it
+/// faces. Port: the cells that keep the building off the site are tinted red. Headings are MIS headings in 90° steps
 /// (0 north, 64 east, 128 south, 192 west). Mines and LC mining refineries also show their catchment (port: the
 /// original had none): the 7 × 7 cells they take ore from (World.MineCatchment) outlined in gold, the cells with ore the
 /// player knows of tinted by their amount, and a label with what that ore is worth.
@@ -21,18 +24,33 @@ public partial class PlacementGhost : Node3D
     private static readonly Color BlockedColor = new(1f, 0.3f, 0.25f);
     private static readonly Color OreColor = new(1f, 0.8f, 0.32f);
 
+    /// <summary>How often the power the plan shows is read again while the ghost stands still (ticks).</summary>
+    private const int PowerRecheckTicks = 5;
+
     private Node3D? _model;
     private MeshInstance3D _overlay = null!;
     private Label3D _label = null!;
     private StandardMaterial3D _tint = null!;
     private StandardMaterial3D _overlayMaterial = null!;
     private (int X, int Y, int Heading) _shown = (int.MinValue, 0, 0);
+    private string? _problem;
+    private (int X, int Y, int Heading) _powerAt = (int.MinValue, 0, 0);
+    private int _powerTick;
+    private readonly List<(int X, int Y, byte Mark)> _marks = [], _shownMarks = [];
 
     public SimWorld World { get; init; } = null!;
     public TerrainGrid Terrain { get; init; } = null!;
     public Func<float, float, float> Height { get; init; } = null!;
     /// <summary>Ore the player knows of on a cell (World.OreDeposits.ShownOre); none without it.</summary>
     public Func<int, int, int>? KnownOre { get; init; }
+    /// <summary>Where the plan goes on the ground (World.SimulationView.Marks); none without it.</summary>
+    public Func<PlacementMarks?>? Marks { get; init; }
+    /// <summary>The player placing the building (whose power networks the plan shows).</summary>
+    public int Player { get; private set; }
+    /// <summary>Whether the building would get power there, as the plan's symbol shows it.</summary>
+    public SitePower Power { get; private set; }
+    /// <summary>The plan's marks on the ground: cell and mark (World.PlacementMarks.Mark), footprint first, then pads and the arrow.</summary>
+    public IReadOnlyList<(int X, int Y, byte Mark)> PlanMarks => _shownMarks;
 
     /// <summary>Whether the ghost's building takes ore from around it (a mine or an LC mining refinery).</summary>
     public bool ShowsCatchment => Design != null && MineCatchment.Applies(Design.Stats.Structure);
@@ -96,14 +114,16 @@ public partial class PlacementGhost : Node3D
         Visible = false;
     }
 
-    public void Begin(BuildingDesign design, int colorIndex)
+    /// <summary>Starts placing <paramref name="design"/> for <paramref name="player"/> (also its colour).</summary>
+    public void Begin(BuildingDesign design, int player)
     {
         End();
         Design = design;
+        Player = player;
         _model = UnitComposer.Compose(design.Blueprint);
         if (_model != null)
         {
-            UnitComposer.ApplyPlayer(_model, colorIndex, UnitComposer.FactionOf(design.Blueprint));
+            UnitComposer.ApplyPlayer(_model, player, UnitComposer.FactionOf(design.Blueprint));
             foreach (var node in _model.FindChildren("*", nameof(GeometryInstance3D), recursive: true, owned: false))
             {
                 if (node is not GeometryInstance3D geometry)
@@ -137,6 +157,12 @@ public partial class PlacementGhost : Node3D
         _label.Visible = false;
         CatchmentOre = -1;
         CatchmentCells = 0;
+        _problem = null;
+        _powerAt = (int.MinValue, 0, 0);
+        Power = SitePower.Ok;
+        if (_shownMarks.Count > 0)
+            Marks?.Invoke()?.ClearPlan();
+        _shownMarks.Clear();
     }
 
     /// <summary>Rotates by 90° steps (positive = clockwise seen from above).</summary>
@@ -194,11 +220,12 @@ public partial class PlacementGhost : Node3D
         : AddOnMaster is { } master ? World.AddOnSiteProblem(master, Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor)
         : World.SiteProblem(Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor);
 
-    /// <summary>Validity changes as units/buildings move, so it is re-checked every frame (the catchment's ore too).</summary>
+    /// <summary>Validity changes as units/buildings move, so it is re-checked every frame (the catchment's ore and the plan too).</summary>
     private void UpdateValidity(bool rebuild = false)
     {
         // The simulation's own rule (shipyards stand on the shore line with the dock towards the water, see SimWorld.Naval).
-        var valid = Design != null && Problem(Footprint, MisHeading, Anchor) == null;
+        _problem = Design != null ? Problem(Footprint, MisHeading, Anchor) : "not a building";
+        var valid = _problem == null;
         var ore = UpdateCatchment();
         if (valid != Valid || rebuild || ore)
         {
@@ -206,6 +233,67 @@ public partial class PlacementGhost : Node3D
             _tint.AlbedoColor = (valid ? ValidColor : BlockedColor) with { A = 0.2f };
             RebuildOverlay();
         }
+
+        UpdatePower();
+        UpdateMarks();
+    }
+
+    /// <summary>Reads the power the site would get when the ghost moved or turned, and every few ticks while it stands.</summary>
+    private void UpdatePower()
+    {
+        if (Design == null || (_powerAt == (Anchor.X, Anchor.Y, MisHeading) && World.Tick - _powerTick < PowerRecheckTicks))
+            return;
+        _powerAt = (Anchor.X, Anchor.Y, MisHeading);
+        _powerTick = World.Tick;
+        // An add-on draws its power through its building.
+        Power = AddOnMaster != null ? SitePower.Ok : World.PlacementPower(Player, FixVec2.CellCenter(Anchor.X, Anchor.Y), Design.Stats);
+    }
+
+    /// <summary>
+    /// The plan on the ground: the verdict symbol on every footprint cell, a pad on each service cell (SimWorld.ServiceCells),
+    /// the facing arrow; a cell that keeps the building off the site marked as blocking. Handed to the marks only when it changed.
+    /// </summary>
+    private void UpdateMarks()
+    {
+        if (Marks?.Invoke() is not { } marks || Design == null || !HasPosition)
+            return;
+        var stats = Design.Stats;
+        var heading = LevelLoader.SimHeading(MisHeading);
+        var verdict = PlacementMarks.VerdictFrame(Valid, Power);
+        _marks.Clear();
+        for (var i = 0; i < Footprint.Count; i++)
+        {
+            var (x, y) = Footprint[i];
+            _marks.Add((x, y, PlacementMarks.Mark(verdict, World.SiteCellBlocked(stats, x, y))));
+        }
+
+        Span<ServiceCell> service = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        var count = SimWorld.ServiceCells(stats, Anchor, heading, Footprint, service);
+        for (var i = 0; i < count; i++)
+        {
+            var cell = service[i];
+            // A factory's door also blocks when it opens into a pocket (SimWorld.AccessProblem).
+            var blocking = World.ServiceCellBlocked(stats, cell) || (cell.Kind == ServiceKind.Exit && _problem == "exit blocked");
+            _marks.Add((cell.X, cell.Y, PlacementMarks.Mark(PlacementMarks.PadFrame, blocking)));
+        }
+
+        if (SimWorld.FacingArrow(Footprint, heading, service[..count], out var arrow, out var direction))
+            _marks.Add((arrow.X, arrow.Y, PlacementMarks.Mark(PlacementMarks.FirstArrowFrame + direction)));
+
+        if (_marks.Count == _shownMarks.Count)
+        {
+            var same = true;
+            for (var i = 0; i < _marks.Count && same; i++)
+                same = _marks[i] == _shownMarks[i];
+            if (same)
+                return;
+        }
+
+        marks.ClearPlan();
+        foreach (var (x, y, mark) in _marks)
+            marks.SetPlan(x, y, mark);
+        _shownMarks.Clear();
+        _shownMarks.AddRange(_marks);
     }
 
     /// <summary>The catchment's known ore and its label; returns whether the ore changed (the overlay shows it per cell).</summary>
@@ -232,58 +320,20 @@ public partial class PlacementGhost : Node3D
         return true;
     }
 
+    /// <summary>The catchment overlay of a mine (the footprint's own cells are the plan's, World.PlacementMarks).</summary>
     private void RebuildOverlay()
     {
+        if (!ShowsCatchment || !HasPosition || Footprint.Count == 0)
+        {
+            _overlay.Mesh = null;
+            return;
+        }
+
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        const float inset = 0.05f, lift = 0.06f;
-        if (ShowsCatchment && HasPosition)
-            AddCatchment(st, lift);
-        foreach (var (x, y) in Footprint)
-        {
-            var passable = Design?.Stats.Structure?.Shipyard == true ? World.ShipyardCellFree(x, y) : World.Nav.IsPassable(x, y);
-            var color = (passable ? (Valid ? ValidColor : ValidColor.Lerp(BlockedColor, 0.4f)) : BlockedColor) with { A = passable ? 0.22f : 0.5f };
-            Vector3 V(float cx, float cy) => new(cx, CornerHeight(cx, cy) + lift, cy);
-            var a = V(x + inset, y + inset);
-            var b = V(x + 1 - inset, y + inset);
-            var c = V(x + 1 - inset, y + 1 - inset);
-            var d = V(x + inset, y + 1 - inset);
-            foreach (var v in new[] { a, b, c, a, c, d })
-            {
-                st.SetColor(color);
-                st.AddVertex(v);
-            }
-        }
-
-        // Bright outline along the footprint's outer edges.
-        var cells = Footprint.ToHashSet();
-        var edge = (Valid ? ValidColor : BlockedColor) with { A = 0.95f };
-        const float w = 0.07f;
-        void Quad(Vector2 a, Vector2 b, Vector2 inward)
-        {
-            Vector3 V(Vector2 p) => new(p.X, CornerHeight(p.X, p.Y) + lift + 0.01f, p.Y);
-            var q = new[] { V(a), V(b), V(b + inward * w), V(a), V(b + inward * w), V(a + inward * w) };
-            foreach (var v in q)
-            {
-                st.SetColor(edge);
-                st.AddVertex(v);
-            }
-        }
-
-        foreach (var (x, y) in Footprint)
-        {
-            if (!cells.Contains((x, y - 1)))
-                Quad(new Vector2(x, y), new Vector2(x + 1, y), Vector2.Down);
-            if (!cells.Contains((x, y + 1)))
-                Quad(new Vector2(x, y + 1), new Vector2(x + 1, y + 1), Vector2.Up);
-            if (!cells.Contains((x - 1, y)))
-                Quad(new Vector2(x, y), new Vector2(x, y + 1), Vector2.Right);
-            if (!cells.Contains((x + 1, y)))
-                Quad(new Vector2(x + 1, y), new Vector2(x + 1, y + 1), Vector2.Left);
-        }
-
+        AddCatchment(st, 0.06f);
         st.SetMaterial(_overlayMaterial);
-        _overlay.Mesh = Footprint.Count > 0 ? st.Commit() : null;
+        _overlay.Mesh = st.Commit();
     }
 
     /// <summary>

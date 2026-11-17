@@ -1595,6 +1595,14 @@ msgid "Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stund
 msgstr "The time of day in the 12-hour format with AM and PM, like the original. Off: 24-hour format (e.g. 14:30)."
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Werftplätze anzeigen"
+msgstr "Show shipyard sites"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
+msgstr "As in the original: while you place a shipyard, every spot in view where it can stand is marked on the ground."
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Welt & Wetter"
 msgstr "World & Weather"
 
@@ -3238,8 +3246,20 @@ msgid "Die Ausfahrt der Fabrik muss frei bleiben"
 msgstr "The factory exit must stay clear"
 
 #: game/src/UI/GameHud.cs
+msgid "Die Zufahrt eines Gebäudes muss frei bleiben"
+msgstr "A building’s access must stay clear"
+
+#: game/src/UI/GameHud.cs
 msgid "Ausfahrt blockiert"
 msgstr "Exit blocked"
+
+#: game/src/UI/GameHud.cs
+msgid "Landeplatz blockiert"
+msgstr "Landing pad blocked"
+
+#: game/src/UI/GameHud.cs
+msgid "Ladeplatz blockiert"
+msgstr "Loading point blocked"
 
 #: game/src/UI/GameHud.cs
 msgid "Würde Einheiten einschließen"

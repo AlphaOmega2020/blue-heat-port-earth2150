@@ -1614,6 +1614,14 @@ msgid "Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stund
 msgstr "Godzina jak w oryginale w formacie 12-godzinnym z AM i PM. Wyłączone: format 24-godzinny (np. 14:30)."
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Werftplätze anzeigen"
+msgstr "Pokaż miejsca na stocznię"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
+msgstr "Jak w oryginale: podczas stawiania stoczni wszystkie widoczne miejsca, w których może stanąć, są zaznaczone na ziemi."
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Welt & Wetter"
 msgstr "Świat i pogoda"
 
@@ -3270,8 +3278,20 @@ msgid "Die Ausfahrt der Fabrik muss frei bleiben"
 msgstr "Wyjazd z fabryki musi pozostać wolny"
 
 #: game/src/UI/GameHud.cs
+msgid "Die Zufahrt eines Gebäudes muss frei bleiben"
+msgstr "Dojazd do budynku musi pozostać wolny"
+
+#: game/src/UI/GameHud.cs
 msgid "Ausfahrt blockiert"
 msgstr "Wyjazd zablokowany"
+
+#: game/src/UI/GameHud.cs
+msgid "Landeplatz blockiert"
+msgstr "Miejsce lądowania zablokowane"
+
+#: game/src/UI/GameHud.cs
+msgid "Ladeplatz blockiert"
+msgstr "Miejsce załadunku zablokowane"
 
 #: game/src/UI/GameHud.cs
 msgid "Würde Einheiten einschließen"

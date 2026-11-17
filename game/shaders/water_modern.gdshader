@@ -48,6 +48,9 @@ global uniform float env_daylight;
 #define MAP_BOUNDARY_HAS_DAYLIGHT
 #include "res://shaders/map_boundary.gdshaderinc"
 global uniform vec3 env_sky_color;
+// The plan of a building being placed on the surface (World/PlacementMarks.cs, which sets map_cells; off without a plan).
+uniform vec2 map_cells = vec2(0.0);
+#include "res://shaders/placement_marks.gdshaderinc"
 
 // Fog of war (game/src/World/FogOfWar.cs): one texel per cell, R = visible, G = explored; white when unused. The
 // full-screen fog pass darkens whatever lies behind the water; here sun glints fade out of sight (they are too bright
@@ -282,6 +285,19 @@ void fragment() {
 		ALBEDO *= hidden;
 		EMISSION *= hidden;
 	}
+
+	// The plan of a building being placed, on the surface: under the water its marks would fade with the depth. The
+	// glints carry 1 / ALPHA too, and the mark dulls them.
+	vec3 plan_albedo = ALBEDO;
+	float plan_alpha = ALPHA;
+	vec3 plan_glow = EMISSION;
+	float plan_hidden = plan_over_surface(p, dFdx(p), dFdy(p), plan_albedo, plan_alpha, plan_glow);
+	ALBEDO = plan_albedo;
+	ALPHA = plan_alpha;
+	EMISSION = plan_glow;
+	SPECULAR *= 1.0 - plan_hidden;
+	glint_f0 *= 1.0 - plan_hidden;
+	glint_gain = min(1.0 / max(ALPHA, 1e-3), 12.0);
 
 	// Map barrier (World/MapBoundary.cs): the line on the surface (the ground's fades out below the water) as light added
 	// on top, so the blend does not dim it, and the sea beyond the edge a little greyer and darker. ALBEDO and EMISSION

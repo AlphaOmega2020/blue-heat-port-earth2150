@@ -80,6 +80,13 @@ public partial class QaDriver
         await Frames(2);
         Check("ghost valid on the shore", _hud.Ghost.Valid && _hud.Ghost.MisHeading == site.Heading,
             $"({site.X},{site.Y}) heading {_hud.Ghost.MisHeading}, {_hud.Ghost.Footprint.Count(c => _world.Nav.IsWater(c.X, c.Y))} of {_hud.Ghost.Footprint.Count} cells over water");
+        // The plan on the ground: the verdict on every cell, the dock's exit pad and the facing arrow; the coast's spots around it.
+        var plan = _hud.Ghost.PlanMarks;
+        var planProblem = PlanProblem();
+        Check("shipyard plan on the ground", planProblem == null && plan.Count == _hud.Ghost.Footprint.Count + 2,
+            planProblem ?? $"{plan.Count} marks for {_hud.Ghost.Footprint.Count} cells, power {_hud.Ghost.Power}");
+        var spotted = await Until(() => _hud.ShipyardSpots.Marked >= 3, 120);
+        Check("shipyard spots on the coast", spotted, $"{_hud.ShipyardSpots.Marked} spots");
         await Shot("shipyard_ghost");
         _orders.Clear();
         var events = _events.Count;
@@ -248,7 +255,7 @@ public partial class QaDriver
                     if (!_world.Nav.IsPassable(x + 2 * dx, y + 2 * dy, MovementClass.Naval) || !_world.Nav.IsPassable(x - 2 * dx, y - 2 * dy))
                         continue;
                     var cells = LevelLoader.FootprintCells(yard.Blueprint, x, y, heading);
-                    if (_world.SiteProblem(yard.Stats, cells, LevelLoader.SimHeading(heading)) != null)
+                    if (_world.SiteProblem(yard.Stats, cells, LevelLoader.SimHeading(heading), (x, y)) != null)
                         continue;
                     var back = (x - 3 * dx, y - 3 * dy);
                     var path = finder.FindPath(origin, back, MovementClass.Ground);

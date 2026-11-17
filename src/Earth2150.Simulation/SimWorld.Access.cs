@@ -158,14 +158,19 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Cells next to a footprint (8-neighbourhood), row-major.</summary>
-    private static List<(int X, int Y)> RingCells(IReadOnlyList<(int X, int Y)> footprint, bool diagonals = true)
+    private static List<(int X, int Y)> RingCells(IReadOnlyList<(int X, int Y)> footprint, bool diagonals = true) =>
+        RingCells(footprint, diagonals, []);
+
+    /// <summary>Cells next to a footprint like <see cref="RingCells(IReadOnlyList{ValueTuple{int, int}}, bool)"/>, written to <paramref name="ring"/> (cleared first).</summary>
+    private static List<(int X, int Y)> RingCells(IReadOnlyList<(int X, int Y)> footprint, bool diagonals, List<(int X, int Y)> ring)
     {
-        var ring = new List<(int X, int Y)>();
+        ring.Clear();
         if (footprint.Count == 0)
             return ring;
         int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
-        foreach (var (x, y) in footprint)
+        for (var i = 0; i < footprint.Count; i++)
         {
+            var (x, y) = footprint[i];
             minX = System.Math.Min(minX, x);
             maxX = System.Math.Max(maxX, x);
             minY = System.Math.Min(minY, y);
@@ -341,6 +346,10 @@ public sealed partial class SimWorld
     // Exit lanes (door cell and the one beyond) of the surface production buildings, rebuilt by every check (the HUD
     // checks between ticks, so nothing may be cached that the next commands would see).
     private readonly List<(int X, int Y)> _exitLanes = [];
+    // The cells around the site being checked and a pocket found next to it (a placement check runs often while the HUD
+    // shows a plan, and many times a frame while it marks a shipyard's spots).
+    private readonly List<(int X, int Y)> _ringCells = [];
+    private readonly List<int> _pocketCells = [];
 
     /// <summary>Prepares the flood arrays for one placement check (stamps never wrap during a check).</summary>
     private void BeginFloods()
@@ -429,8 +438,9 @@ public sealed partial class SimWorld
 
         BeginFloods();
         var wall = NextFloodStamp();
-        foreach (var (x, y) in footprint)
+        for (var i = 0; i < footprint.Count; i++)
         {
+            var (x, y) = footprint[i];
             if (Nav.InBounds(x, y))
                 _floodWall[y * Nav.Width + x] = wall;
         }
@@ -445,7 +455,7 @@ public sealed partial class SimWorld
 
         // Areas next to the site that it would cut off: a pocket may not hold a ground unit or a production exit.
         var done = wall;
-        foreach (var cell in RingCells(footprint, diagonals: false))
+        foreach (var cell in RingCells(footprint, diagonals: false, _ringCells))
         {
             if (!Nav.IsPassable(cell.X, cell.Y) || _floodDone[cell.Y * Nav.Width + cell.X] == done)
                 continue;
@@ -454,10 +464,11 @@ public sealed partial class SimWorld
                 _floodDone[i] = done;
             if (size >= OpenAreaCells)
                 continue;
-            var pocket = _floodCells.ToList();
+            _pocketCells.Clear();
+            _pocketCells.AddRange(_floodCells);
             if (Flood(cell, 0, OpenAreaCells) < OpenAreaCells)
                 continue; // a pocket already: the building does not make it one
-            if (PocketProblem(pocket, lanes) is { } problem)
+            if (PocketProblem(_pocketCells, lanes) is { } problem)
                 return problem;
         }
 

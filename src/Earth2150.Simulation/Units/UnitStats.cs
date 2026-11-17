@@ -184,9 +184,10 @@ public sealed class StructureStats
     /// <summary>Surface tunnel entrances: blueprint of the lift's underground end (EDBEN1 → EDBEN2), placed when finished.</summary>
     public string? LowerEntrance { get; init; }
     /// <summary>
-    /// Production buildings: the cell in front of the door in model space (x along the building's heading, y to its
-    /// right, relative to the anchor cell), from the mesh's MV slot (where the original drives a new unit from the PR
-    /// production point inside). Units leave along the heading. Null: one cell ahead of the anchor (see SimWorld.ExitCellOf).
+    /// Production buildings (also teleporters and tunnel entrances): the cell in front of the door in model space (x along
+    /// the building's heading, y to its right, relative to the anchor cell), from the mesh's MV slot (where the original
+    /// drives a new unit from the PR production point inside). Units leave along the heading. Null: one cell ahead of the
+    /// anchor (see SimWorld.ExitCellOf).
     /// </summary>
     public (int X, int Y)? Exit { get; init; }
     /// <summary>
@@ -195,6 +196,16 @@ public sealed class StructureStats
     /// come out of at the other end is <see cref="Exit"/> (MV, attachment 0x2F).
     /// </summary>
     public (int X, int Y)? Entry { get; init; }
+    /// <summary>Landing zones: the pad the transporter lands on, in model space like <see cref="Exit"/>, from the mesh's LN slot.</summary>
+    public (int X, int Y)? Landing { get; init; }
+    /// <summary>
+    /// Mines, refineries and transport bases that take or hand over containers: the points where vehicles load and unload,
+    /// in model space like <see cref="Exit"/>, from the mesh's TR1 and TR2 slots (ED's buildings have both, UCS's the first
+    /// only). Null: none. Placement keeps them free (<see cref="SimWorld.ServiceCells"/>).
+    /// </summary>
+    public (int X, int Y)? Loading1 { get; init; }
+    /// <inheritdoc cref="Loading1"/>
+    public (int X, int Y)? Loading2 { get; init; }
     /// <summary>
     /// Credits per transport (the rules' ResourcesPerTransport): a transport base's resource transporter load (2000), a
     /// space port's shuttle (10,000). 0: not given.

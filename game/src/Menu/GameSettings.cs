@@ -102,6 +102,11 @@ public static class GameSettings
     public static int GameSpeed { get; set; } = World.GameSpeed.DefaultRate;
     /// <summary>The speed keys show a message ("Spielgeschwindigkeit erhöht"; the original's interface.ShowSetSpeedTextInSingle, on).</summary>
     public static bool ShowSpeedMessages { get; set; } = true;
+    /// <summary>
+    /// While a shipyard is being placed, every spot in view where one fits is marked on the ground (UI.ShipyardSpots; the
+    /// original's interface.DrawWaterBasePlaces, on). Applies live.
+    /// </summary>
+    public static bool ShipyardSpots { get; set; } = true;
     /// <summary>The game pauses while the unit designer is open (the original's "Pause im Konstruktionsfenster").</summary>
     public static bool PauseInDesigner { get; set; }
     /// <summary>The game pauses while a research centre's topics are shown (the original's "Pause im Forschungsfenster").</summary>
@@ -259,6 +264,7 @@ public static class GameSettings
         GameDirectory = Get(config, "game", "dir", GameDirectory);
         GameSpeed = Get(config, "game", "speed", GameSpeed);
         ShowSpeedMessages = Get(config, "interface", "speed_messages", ShowSpeedMessages);
+        ShipyardSpots = Get(config, "interface", "shipyard_spots", ShipyardSpots);
         PauseInDesigner = Get(config, "game", "pause_in_designer", PauseInDesigner);
         PauseInResearch = Get(config, "game", "pause_in_research", PauseInResearch);
         AutosaveMinutes = Get(config, "game", "autosave_minutes", AutosaveMinutes);
@@ -365,6 +371,7 @@ public static class GameSettings
         config.SetValue("game", "pause_in_research", PauseInResearch);
         config.SetValue("game", "autosave_minutes", AutosaveMinutes);
         config.SetValue("interface", "speed_messages", ShowSpeedMessages);
+        config.SetValue("interface", "shipyard_spots", ShipyardSpots);
         config.SetValue("world", "day_night", DayNightCycle);
         config.SetValue("world", "day_length", DayLengthMinutes);
         config.SetValue("world", "random_weather", RandomWeather);
@@ -429,6 +436,7 @@ public static class GameSettings
         WeatherSounds = true;
         GameSpeed = World.GameSpeed.DefaultRate;
         ShowSpeedMessages = true;
+        ShipyardSpots = true;
         PauseInDesigner = false;
         PauseInResearch = false;
         AutosaveMinutes = DefaultAutosaveMinutes;
