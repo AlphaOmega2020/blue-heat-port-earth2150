@@ -79,7 +79,52 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   ED refineries show „Container übrig: %d“, UCS refineries (fed through a sluice) „Verbleibende Rohstoffe: %d“. Power
   plants show their output with their add-ons and „Solarzellen: %d/%d“ or „Reaktoren: %d/%d“; add-ons „Strom: %d“ (or
   that they have no plant).
-- **Tests:** 12 in `AddOnTests` (cells only on their plant, the touching rule and the room, reactors, batteries,
+- **Containers [V; issue #38].** ED's cycle (`SimWorld.Containers.cs`, on screen `ContainerAnimator`), read from the
+  carrier script `units\Carrier.eco` (the AI's `units\Ai\Carrier.eco` runs the same trip) and from Earth2150.exe
+  (0x459C50, 0x45A720, 0x423670-0x423850, 0x4260A0, 0x426580, 0x42E850; details in
+  [PAR.md](../formats/PAR.md#containers-read-2026-11-04)):
+  - **Mine.** It holds one container (the port had six). `TickPerContainer` (160), then the crane runs the container out
+    (class B of the mesh, 32 frames, one a tick); a transporter can take it only when the crane has stopped, and the next
+    one starts only when this one is taken. One mine gives a container in 218 ticks at the most (160 + 32 + 26 of the
+    grabber up to the hand-over) instead of 160.
+  - **Transporter.** It carries one container (the port had two, the script only asks whether it has one). At the mine or
+    refinery it drives to a loading point: TR1 and TR2 in turn, the other when that one is blocked, TR3 for aircraft. It
+    turns its back to the container (the slot's heading, at its chassis' turn rate) and waits for its turn: a building
+    serves one transporter at a time, and a transporter that is lost there frees it after 400 ticks. The grabber runs down
+    (`AnimContainerDown`, EDSCA1 24 frames after the first, one a tick: 0x45BFC0, 0x45C030), reports the run done a tick
+    after its last frame, and on the next tick the container changes hands and the building is free for the next
+    transporter (states 0x1C-0x1D of 0x459C50); then it runs up (23 frames) and is done a tick after the last. It unloads
+    with the same ranges backwards (states 0x23-0x26). Loading takes 50 ticks with EDSCA1. An order frees the building
+    at once.
+  - **Refinery.** It takes a container in (32 frames) before it counts it as waiting, then smelts it: from the next tick it
+    pays 500 / `ContainerSmeltingTicks` credits a tick for that many ticks and what is left over a tick later (0x426580;
+    ED's 50 ticks pay 10 each and nothing at the end). `CreditsEarned` comes every tick with what came in, so money, statistics and missions agree
+    when a refinery is lost halfway, and carries the whole load's `Total` on the last tick for the HUD. UCS's refineries
+    are fed through a sluice: no transporter unloads there (`StructureStats.Sluice`). Snapshots before version 5 smelt
+    the container in hand again, because they had paid nothing for it yet.
+  - **On screen.** The container stands with its base on the MI1 mark of the moving part; SS1 gives its heading. Measured
+    in the QA run the crane and the grabber meet at the hand-over within 0.01 cells on the ground and 0.12 in height.
+  - **Not the original's [port].** The transporter picks mine and refinery anew on every trip, because the player cannot
+    set them yet (#6); the original keeps them. It leaves a mined-out mine, where the original's would wait for good. It
+    starts by itself, where the original's waits for an order. Loose containers on the ground (`FindSingleContainer`) are
+    not implemented: no level or script places any.
+    With both loading points of a building blocked the transporter takes another building or waits; only a building
+    without points (a mod) is served from any side.
+  - **Open.** The original's `building.moneyPerContainer` defaults to 250 CR, the port's container pays 500, for all
+    factions (`CreditsPerContainer`). An air transporter (Thor) loads at TR3 from its cruising height: the original's
+    goes down for it (states 0x19 and 0x21 of 0x459C50), which waits for aircraft landing (#6), so its container jumps
+    between crane and aircraft. A transporter lost with a container loses it; whether the original drops it is not known.
+  - **Balance (72 AI games, 2026-11-05: Summer Bay and No way out, seeds 1 and 2, three pairs of difficulties, 25 minutes,
+    against the same set before the change, with the computer players tuned as in [ai.md](ai.md)).** ED's income falls
+    8.0 % over all games (48,800 → 44,900 CR; 14.6 % without the tuning), UCS's and LC's stay (+1.3 %, +2.1 %). The stronger
+    side wins 62 of 72 instead of 64: Expert with ED 5 of 8 instead of 8 of 8 (few games), Hard and Normal with ED as
+    before (6 of 8, 8 of 8). At 10:00 Expert with ED has 37,500-41,000 CR on Summer Bay (52,500-57,500 before) and
+    26,700-27,000 on No way out (36,500-37,000 before). On No way out it had one mine at 10:00 in all eight games, at that
+    mine's ceiling. In the one game traced the search found no site for a second one near the home field (of 529 sites
+    229 blocked, 74 kept clear for the base, others taken by units or the base's power reach); that is this base's layout
+    at that moment, other layouts were not tried. Stuck units fell from 342 to 2 unit-seconds: the queues at the mines
+    are gone.
+- **Tests:** 44 in `ContainerTests`; 12 in `AddOnTests` (cells only on their plant, the touching rule and the room, reactors, batteries,
   self-destruction and the refund, the loop, no limit without the option, the credit budget and its reservation, the
   new state through a world snapshot and in the state hash), 4 in `EconomyRulesTests` (the original data: masters,
   powers, the battery, the add-ons kept out of the build menus, the levels' links) and `MissionUnitLimitTests` (the 25

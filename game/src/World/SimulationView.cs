@@ -794,6 +794,9 @@ public partial class UnitView : Node3D
     private readonly UnitMotion? _motion;
     private readonly UnitAnimator? _animator;
 
+    /// <summary>ED's containers on this model (mines, refineries, transporters), else null.</summary>
+    public ContainerAnimator? Containers { get; }
+
     public Unit Unit { get; }
 
     /// <summary>The model is a construction site or placeholder (<see cref="SimulationView.ConstructionSiteMeta"/>, set at creation).</summary>
@@ -844,6 +847,7 @@ public partial class UnitView : Node3D
 
         _motion = new UnitMotion(unit, model);
         _animator = new UnitAnimator(unit, model);
+        Containers = ContainerAnimator.For(unit, model); // after the far model's meshes: the container is not one of them
     }
 
     /// <summary>A weapon of this unit fired this tick (plays its recoil animation).</summary>
@@ -944,6 +948,8 @@ public partial class UnitView : Node3D
         // Entering the screen (or the first frame) always poses the model at once.
         ShowsDetail = onScreen && (context.DetailStep <= 1 || entering || !_posed || (context.Frame + Unit.Id) % context.DetailStep == 0);
         _posed |= ShowsDetail;
+        if (ShowsDetail)
+            Containers?.Update(context.Tick);
 
         // Transforms are only written when they change (every write re-propagates the transform through the model's
         // node tree, and most entities stand still) and, off screen, only to move a node that is still on screen away.

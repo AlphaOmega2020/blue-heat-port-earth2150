@@ -330,6 +330,44 @@ public sealed partial class AiPlayer
         return true;
     }
 
+    /// <summary>A site score at or below this refuses the site (<see cref="FindSite"/>).</summary>
+    private const double NoSite = double.MinValue / 4;
+
+    private readonly (int X, int Y)[] _loadingCells = new (int X, int Y)[SimWorld.MaxLoadingCells];
+
+    /// <summary>
+    /// A mine or refinery must leave a transporter somewhere to stand: a loading point that is free, not planned for another
+    /// site and on the ground the player's vehicles can reach, as the transporter itself asks (SimWorld.Containers). Other
+    /// buildings have no such points.
+    /// </summary>
+    private bool TransporterCanWorkAt(AiBuildingOption option, int x, int y)
+    {
+        var count = SimWorld.LoadingCells(option.Stats, (x, y), Catalog.SimHeading(BuildingHeading), _loadingCells);
+        for (var i = 0; i < count; i++)
+        {
+            var (cx, cy) = _loadingCells[i];
+            if (World.Nav.IsPassable(cx, cy, MovementClass.Ground) && !_reserved.Contains((cx, cy)) &&
+                (_homeRegion == 0 || _map.Region(MovementClass.Ground, cx, cy) == _homeRegion))
+                return true;
+        }
+
+        return count == 0;
+    }
+
+    /// <summary>The ground a building's transporters stand on: the region of its first open loading point, 0 for none.</summary>
+    private int LoadingRegion(Unit building)
+    {
+        var count = SimWorld.LoadingCells(building.Stats, building.Position.Cell, building.Heading, _loadingCells);
+        for (var i = 0; i < count; i++)
+        {
+            var (cx, cy) = _loadingCells[i];
+            if (World.Nav.IsPassable(cx, cy, MovementClass.Ground))
+                return _map.Region(MovementClass.Ground, cx, cy);
+        }
+
+        return 0;
+    }
+
     private (int X, int Y, IReadOnlyList<(int X, int Y)> Cells)? FindSite(AiBuildingOption option, (int X, int Y) anchor, int maxRadius,
         Func<int, int, double>? score, Func<int, int, bool>? cellFilter)
     {
@@ -357,9 +395,13 @@ public sealed partial class AiPlayer
                     // The simulation's rule too: factory doors open onto open ground, exits and units are not sealed in.
                     if (World.SiteProblem(option.Stats, cells, Catalog.SimHeading(BuildingHeading), (x, y)) != null)
                         continue;
+                    if (!TransporterCanWorkAt(option, x, y))
+                        continue;
                     if (score == null)
                         return (x, y, cells);
                     var s = score(x, y) - r * 0.01;
+                    if (s <= NoSite)
+                        continue; // the score refuses this site: better none than a mine with no ore around it
                     if (s > bestScore)
                     {
                         bestScore = s;

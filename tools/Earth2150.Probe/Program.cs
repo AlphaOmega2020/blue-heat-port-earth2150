@@ -109,6 +109,7 @@ switch (command)
 
         void Dump(StaticSourceObject node, int depth)
         {
+            Console.WriteLine($"{new string(' ', depth * 2)}[source object: {node.StaticRenderObjects.Count} render objects, {node.Children.Count} children]");
             foreach (var o in node.StaticRenderObjects)
             {
                 var tex = System.Text.Encoding.ASCII.GetString(o.TexturePathBytes.ToArray());
@@ -159,6 +160,7 @@ switch (command)
             {
                 EarthTool.PAR.Models.Building b => $"type={b.BuildingType} tab={b.BuildingTabType} power={b.PowerLevel} needPower={b.NeedPower} io={b.ResourceInputOutput} tickPerContainer={b.TickPerContainer} container={b.ContainerId} smelt={b.ContainerSmeltingTicks} perTransport={b.ResourcesPerTransport} transporter={b.TransporterId} cannons={b.InitCannonId1},{b.InitCannonId2} tunnel={b.BuildingTunnelNumber}",
                 EarthTool.PAR.Models.Harvester h => $"containers={h.ContainerCount} ticksPerContainer={h.TicksPerContainer}",
+                EarthTool.PAR.Models.ContainerTransporter c => $"down={c.AnimContainerDownStart}..{c.AnimContainerDownEnd} up={c.AnimContainerUpStart}..{c.AnimContainerUpEnd}",
                 EarthTool.PAR.Models.Builder bu => $"wall={bu.WallId} bridge={bu.BridgeId} road={bu.RoadBuildTime} flat={bu.FlatBuildTime} trench={bu.TrenchBuildTime} tunnel={bu.TunnelNumber} tunnelTime={bu.TunnelBuildTime}",
                 _ => "",
             };

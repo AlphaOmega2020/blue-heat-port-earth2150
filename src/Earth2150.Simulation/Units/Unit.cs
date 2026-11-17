@@ -258,6 +258,20 @@ public sealed class Unit
     public bool AutoHarvest { get; internal set; } = true;
     internal int HarvestTargetId { get; set; }
     internal (int X, int Y) HarvestCell { get; set; }
+    /// <summary>The heading a transporter takes at its loading point, or -1 for none (SimWorld.Containers).</summary>
+    internal int HarvestFacing { get; set; } = -1;
+    /// <summary>Where a transporter's grabber stands in loading or unloading (SimWorld.Containers).</summary>
+    public GrabPhase Grab { get; internal set; }
+    /// <summary>Ticks left of <see cref="Grab"/>.</summary>
+    public int GrabTicks { get; internal set; }
+    /// <summary>Mines, refineries: ticks left of the crane's run (<see cref="StructureStats.CraneTicks"/>).</summary>
+    public int CraneTicks { get; internal set; }
+    /// <summary>Mines, refineries: the transporter that has the building to itself; 0: nobody (SimWorld.Containers).</summary>
+    internal int ContainerLockHolder { get; set; }
+    /// <summary>Mines, refineries: the tick <see cref="ContainerLockHolder"/> took it.</summary>
+    internal int ContainerLockTick { get; set; }
+    /// <summary>Mines, refineries: the loading point the next transporter gets, the first or the second.</summary>
+    internal bool NextLoadingPoint { get; set; }
 
     // ---- repair and supply (see SimWorld.Support)
     /// <summary>Repair units: what they repair (0 = nothing).</summary>
@@ -377,4 +391,17 @@ public enum HarvestState
     Loading,
     ToRefinery,
     Unloading,
+}
+
+/// <summary>A transporter's grabber at a mine or refinery; the container changes hands between the two runs.</summary>
+public enum GrabPhase
+{
+    /// <summary>At rest: on its way, turning, or waiting for its turn.</summary>
+    None,
+    /// <summary>The run up to the hand-over: the first frame on the tick it starts, then one a tick to the last.</summary>
+    ToHandOver,
+    /// <summary>The run back after the hand-over, the same way.</summary>
+    FromHandOver,
+    /// <summary>The run has ended on its last frame; the container changes hands on the next tick.</summary>
+    AtHandOver,
 }

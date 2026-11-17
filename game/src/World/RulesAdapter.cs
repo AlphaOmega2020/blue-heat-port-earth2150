@@ -54,8 +54,8 @@ public static partial class RulesAdapter
                 // Radars, detectors, screamers, shadow generators (LookRoundTypeMask 2, 4, 8; SimWorld.Stealth).
                 if (part?.Model is OmnidirectionalEquipment look && !Legacy)
                     sensor = SensorStats.Combine(sensor, SensorStats.Of((int)look.LookRoundTypeMask, look.LookRoundRange));
-                if (part?.Model is ContainerTransporter)
-                    harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = CarrierCapacity, TicksPerContainer = CarrierLoadTicks };
+                if (part?.Model is ContainerTransporter grabber)
+                    harvest = CarrierOf(grabber);
                 if (part?.Model is Repairer repairer && !Legacy)
                     repair = RepairOf(name, repairer);
                 // LC regenerator (LCSREG1-3): RegenerationHPMultiple within LookRoundRange sight levels.
@@ -215,9 +215,17 @@ public static partial class RulesAdapter
         return movement == MovementClass.Air ? cells + AirSightBonus : cells;
     }
 
-    /// <summary>Container transporter capacity and per-container loading time (not in the parameters; assumed).</summary>
-    private const int CarrierCapacity = 2;
-    private const int CarrierLoadTicks = 20;
+    /// <summary>
+    /// A container transporter carries one container (the carrier script's HaveContainer) and takes as long to load as its
+    /// grabber's two runs, one frame a tick, plus three ticks: the tick each run reports itself done and the hand-over's
+    /// (SimWorld.Containers).
+    /// </summary>
+    private static HarvestStats CarrierOf(ContainerTransporter grabber)
+    {
+        var down = Math.Max(grabber.AnimContainerDownEnd - grabber.AnimContainerDownStart, 0);
+        var up = Math.Max(grabber.AnimContainerUpEnd - grabber.AnimContainerUpStart, 0);
+        return new HarvestStats { Mode = HarvestMode.Carry, Capacity = 1, TicksPerContainer = down + up + 3, GrabDownTicks = down, GrabUpTicks = up };
+    }
 
     /// <summary>
     /// Blueprint of a building as placed by a level: explicit add-ons (banners, turrets) if given, otherwise its
@@ -307,6 +315,9 @@ public static partial class RulesAdapter
             Shipyard = b.BuildingType.ToString() == "WaterBase",
             TicksPerContainer = Math.Max(b.TickPerContainer, 0),
             SmeltTicks = Math.Max(b.ContainerSmeltingTicks, 1),
+            // The crane that runs a container out of a mine or into a refinery: class B of the mesh, one frame a tick.
+            CraneTicks = HandlesContainers(b) ? mesh?.AnimationLengths[1] ?? 0 : 0,
+            Sluice = role == StructureRole.Refinery && !HandlesContainers(b),
             PowerProduced = PowerOf(b),
             PowerNeeded = Math.Max(b.NeedPower, 0),
             TunnelId = role == StructureRole.TunnelEntrance ? b.BuildingTunnelNumber : -1,
@@ -322,6 +333,10 @@ public static partial class RulesAdapter
             // Loading points only where containers come in or go out (input or output container, input sluice).
             Loading1 = TakesContainers(role, b) ? SlotOf(mesh, MeshInfo.Loading1) : null,
             Loading2 = TakesContainers(role, b) ? SlotOf(mesh, MeshInfo.Loading2) : null,
+            LoadingAir = TakesContainers(role, b) ? SlotOf(mesh, MeshInfo.LoadingAir) : null,
+            Loading1Heading = HeadingOf(mesh, MeshInfo.Loading1),
+            Loading2Heading = HeadingOf(mesh, MeshInfo.Loading2),
+            LoadingAirHeading = HeadingOf(mesh, MeshInfo.LoadingAir),
             ShipmentSize = Math.Max(b.ResourcesPerTransport, 0),
             // Output through a transport sluice: transport bases (EDBTC, UCSBTB) and LC's mining refinery (LCBSR).
             ShipsResources = b.BuildingType.ToString() is "ResourceTransportBase" or "MinningRefinery" &&
@@ -387,6 +402,12 @@ public static partial class RulesAdapter
     /// <summary>A mine, refinery or transport base whose rules let containers in or out (ResourceInputOutput &amp; 0x31).</summary>
     private static bool TakesContainers(StructureRole role, Building b) =>
         role is StructureRole.Mine or StructureRole.Refinery or StructureRole.MiningRefinery && ((int)b.ResourceInputOutput & 0x31) != 0;
+
+    /// <summary>An attachment slot's heading in the simulation's units (65,536 per turn; the mesh has 256).</summary>
+    private static int HeadingOf(MeshInfo? mesh, int slot) => (mesh?.Attachments.ElementAtOrDefault(slot)?.Heading ?? 0) << 8;
+
+    /// <summary>A building with a container input or output (ResourceInputOutput &amp; 0x11; the original's own test, 0x423850): ED's.</summary>
+    private static bool HandlesContainers(Building b) => ((int)b.ResourceInputOutput & 0x11) != 0;
 
     private const int MinShootDelay = 5;
 

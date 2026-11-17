@@ -1,5 +1,6 @@
 using Earth2150.Simulation;
 using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
 
 namespace Earth2150.AI;
 
@@ -41,8 +42,10 @@ public sealed partial class AiPlayer
         var harvesterTarget = HarvesterTarget();
         var builder = Catalog.Builder is { } b && Meets(Catalog.Stats(b)) ? b : null;
         var harvester = Catalog.Harvesters.FirstOrDefault(h => Meets(Catalog.Stats(h)));
-        // Economy first: with fewer than half the harvesters wanted (raided, say), no new army until one is affordable.
-        if (harvester != null && CanBuildHarvesters && _harvesters.Count + queuedHarvesters < Math.Max(1, harvesterTarget / 2))
+        // Economy first: with fewer than half the harvesters wanted (raided, say), no new army until one is affordable. ED: nor
+        // while a mine has no transporter of its own: it stands there earning nothing.
+        var neededHarvesters = Math.Max(Math.Max(1, harvesterTarget / 2), Math.Min(harvesterTarget, WorkingMines().Count()));
+        if (harvester != null && CanBuildHarvesters && _harvesters.Count + queuedHarvesters < neededHarvesters)
         {
             var cost = Catalog.Stats(harvester).Cost;
             _reserve = Math.Max(_reserve, cost);
@@ -101,6 +104,11 @@ public sealed partial class AiPlayer
         }
     }
 
+    /// <summary>ED's finished mines that still have ore around them.</summary>
+    private IEnumerable<Unit> WorkingMines() =>
+        _structures.Where(s => KindOf(s) == AiBuildingKind.Mine && !s.UnderConstruction &&
+                               _map.OreAround(s.Position.Cell.X, s.Position.Cell.Y, SimWorld.MineRadius) >= MinSiteOre);
+
     /// <summary>ED: transporters per working mine; UCS: harvesters per refinery (plus one) while ore is reachable.</summary>
     private int HarvesterTarget()
     {
@@ -109,9 +117,7 @@ public sealed partial class AiPlayer
         int target;
         if (Catalog.OfKind(AiBuildingKind.Mine).Any())
         {
-            var mines = _structures.Count(s => KindOf(s) == AiBuildingKind.Mine && !s.UnderConstruction &&
-                                               _map.OreAround(s.Position.Cell.X, s.Position.Cell.Y, SimWorld.MineRadius) >= MinSiteOre);
-            target = mines * Profile.HarvestersPerSource;
+            target = WorkingMines().Sum(TransportersFor);
         }
         else
         {

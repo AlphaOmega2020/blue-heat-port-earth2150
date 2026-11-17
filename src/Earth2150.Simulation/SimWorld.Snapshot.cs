@@ -176,6 +176,14 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int Harvest { get; set; }
     [JsonIgnore(Condition = Skip)] public int HarvestTarget { get; set; }
     [JsonIgnore(Condition = Skip)] public string? HarvestCell { get; set; }
+    /// <summary>The heading at a transporter's loading point plus one (0: none; SimWorld.Containers).</summary>
+    [JsonIgnore(Condition = Skip)] public int HarvestFacing { get; set; }
+    [JsonIgnore(Condition = Skip)] public int Grab { get; set; }
+    [JsonIgnore(Condition = Skip)] public int GrabTicks { get; set; }
+    [JsonIgnore(Condition = Skip)] public int CraneTicks { get; set; }
+    [JsonIgnore(Condition = Skip)] public int LockHolder { get; set; }
+    [JsonIgnore(Condition = Skip)] public int LockTick { get; set; }
+    [JsonIgnore(Condition = Skip)] public bool NextLoadingPoint { get; set; }
     [JsonIgnore(Condition = Skip)] public int RepairTarget { get; set; }
     [JsonIgnore(Condition = Skip)] public int RepairTicks { get; set; }
     /// <summary>What a repair unit does to its target (Units.RepairOperation: 0 repair, 1 take-over, 2 repaint, 3 upgrade).</summary>
@@ -321,15 +329,19 @@ public sealed class TransporterCargoSnapshot
 /// world steps on like the one captured (the same state hash tick by tick). Version 4 adds the units' steps from cell to cell
 /// (issue #36): a version 3 snapshot (the base worlds of campaigns saved before) is restored with everything in progress too,
 /// but its units, which moved freely then, are set on the centres of their cells and plan a way that no longer starts next to
-/// them again. Version 1 (without the ground) and 2 (without the orders: units stop where they stood) still load as before.
+/// them again. Version 5 adds ED's container cycle (issue #38); a refinery of an older snapshot smelts the container in hand
+/// again, because it paid only when it was done then. Version 1 (without the ground) and 2 (without the orders: units stop
+/// where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
     public const int ExactVersion = 3;
     /// <summary>The first version whose units step from cell to cell (issue #36); older ones are set on their cells when restored.</summary>
     public const int CellsVersion = 4;
+    /// <summary>The first version whose refineries pay while they smelt (issue #38); older ones smelt the container in hand again, unpaid.</summary>
+    public const int SmeltPayVersion = 5;
 
     public int Version { get; set; } = CurrentVersion;
     public List<EntitySnapshot> Entities { get; set; } = [];
@@ -524,7 +536,9 @@ public sealed partial class SimWorld
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
-        HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), RepairTarget = unit.RepairTargetId,
+        HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), HarvestFacing = unit.HarvestFacing + 1,
+        Grab = (int)unit.Grab, GrabTicks = unit.GrabTicks, CraneTicks = unit.CraneTicks, LockHolder = unit.ContainerLockHolder,
+        LockTick = unit.ContainerLockTick, NextLoadingPoint = unit.NextLoadingPoint, RepairTarget = unit.RepairTargetId,
         RepairTicks = unit.RepairTicks, RepairOperation = (int)unit.RepairOperation,
         RepairedTick = unit.LastRepairedTick == NeverTick ? null : unit.LastRepairedTick,
         SupplyPhase = (int)unit.SupplyPhase, SupplyTarget = unit.SupplyTargetId, SupplyCenter = unit.SupplyCenterId, SupplyTicks = unit.SupplyTicks,
@@ -578,6 +592,13 @@ public sealed partial class SimWorld
         unit.Harvest = (HarvestState)a.Harvest;
         unit.HarvestTargetId = a.HarvestTarget;
         unit.HarvestCell = ParseCell(a.HarvestCell);
+        unit.HarvestFacing = a.HarvestFacing - 1;
+        unit.Grab = (GrabPhase)a.Grab;
+        unit.GrabTicks = a.GrabTicks;
+        unit.CraneTicks = a.CraneTicks;
+        unit.ContainerLockHolder = a.LockHolder;
+        unit.ContainerLockTick = a.LockTick;
+        unit.NextLoadingPoint = a.NextLoadingPoint;
         unit.RepairTargetId = a.RepairTarget;
         unit.RepairTicks = a.RepairTicks;
         unit.RepairOperation = (RepairOperation)a.RepairOperation;
@@ -1159,6 +1180,16 @@ public sealed partial class SimWorld
         RestoreStatistics(snapshot); // SimWorld.Statistics
         RestoreMines(snapshot); // SimWorld.Mines
         RestoreDiplomacy(snapshot, exact); // SimWorld.Diplomacy
+        if (snapshot.Version < WorldSnapshot.SmeltPayVersion)
+        {
+            // A refinery paid at the end of the smelting then: nothing of the container in hand has been paid yet (SimWorld.Containers).
+            foreach (var unit in restored)
+            {
+                if (unit.Stats.Structure?.Role == StructureRole.Refinery)
+                    unit.WorkProgress = Fix.Zero;
+            }
+        }
+
         var beforeCells = snapshot.Version < WorldSnapshot.CellsVersion;
         if (beforeCells)
         {
