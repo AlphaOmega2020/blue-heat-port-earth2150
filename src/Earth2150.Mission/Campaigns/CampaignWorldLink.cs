@@ -99,8 +99,8 @@ public sealed class CampaignFlight
 /// credits on board;</item>
 /// <item>credits the mission's transport bases shipped fly to the base's space port store; the base world's space port
 /// launches them to orbit (<see cref="MoneySentToOrbit"/>, the evacuation);</item>
-/// <item>the shared player: research completed in either world counts in both, and research permissions a mission script
-/// decides reach the base world too.</item>
+/// <item>the shared player: one research for both worlds (<see cref="Research"/>): one queue, paid by both worlds by
+/// their research centres, with research permissions that either world's scripts change for both.</item>
 /// </list>
 /// Everything is deterministic; <see cref="Hash"/> is mixed into the mission world's <see cref="SimWorld.StateHash"/>
 /// (<see cref="SimWorld.LinkedHash"/>), so checkpoints, saves and replays cover both worlds. At the end of the mission
@@ -124,7 +124,6 @@ public sealed class CampaignWorldLink
     private readonly long _orbitBefore;
     private readonly List<CampaignFlight> _flights = [];
     private readonly Dictionary<(int World, int Id), Traveller> _travellers = [];
-    private int _syncedMissionResearch = -1, _syncedBaseResearch = -1, _syncedPermissions = -1;
     private int _nextFlight = 1;
 
     /// <summary>A traveller's world when it was on board a transporter that was shot down (dead for the scripts).</summary>
@@ -186,6 +185,9 @@ public sealed class CampaignWorldLink
     /// <summary>The original model's transporter between the worlds (null with <see cref="TransportMode.Auto"/>).</summary>
     public TransporterRoutes? Routes { get; private set; }
 
+    /// <summary>The campaign player's research, shared by both worlds (set by <see cref="Create"/>).</summary>
+    public SharedResearch Research { get; private set; } = null!; // set in Create before the link is handed out
+
     private CampaignWorldLink(CampaignWorldSetup setup, MissionRuntime baseRuntime, bool continued)
     {
         Mission = setup.Mission;
@@ -218,6 +220,8 @@ public sealed class CampaignWorldLink
             LocalPlayer = setup.LocalPlayer, Difficulty = setup.Difficulty, CarryOver = setup.CarryOver, HomeBaseDelivery = false,
             WorldNumber = setup.BaseWorldNumber,
         };
+        // What the base paid for research keeps its world slot (an older snapshot's paid topics go to it).
+        setup.Base.ResearchSlot = setup.BaseWorldNumber;
         var baseRuntime = MissionRuntime.Create(setup.Base, setup.Files, setup.BaseMission, setup.BaseLevel, context);
         var continued = false;
         var state = setup.State is { } s && string.Equals(s.Level, setup.BaseLevel, StringComparison.OrdinalIgnoreCase) ? s : null;
@@ -225,6 +229,18 @@ public sealed class CampaignWorldLink
         {
             setup.Base.ApplySnapshot(snapshot);
             continued = state.Script == null || baseRuntime.RestoreState(state.Script);
+            if (continued)
+            {
+                // RestoreState replayed the base script's own research decisions, which forbids again what an earlier mission
+                // enabled: the permissions the base was left with win (a snapshot before version 6 has none: the campaign's).
+                setup.Base.RestoreResearchPermissions(snapshot);
+                if (snapshot.Players.FirstOrDefault(p => p.Id == setup.LocalPlayer)?.ResearchDisabled == null &&
+                    setup.CarryOver?.Players.FirstOrDefault(p => p.Number == setup.LocalPlayer) is { } carried)
+                {
+                    foreach (var (topic, enabled) in carried.ResearchPermissions)
+                        setup.Base.ScriptSetResearchEnabled(setup.LocalPlayer, topic, enabled);
+                }
+            }
         }
 
         var link = new CampaignWorldLink(setup, baseRuntime, continued);
@@ -255,6 +271,12 @@ public sealed class CampaignWorldLink
         }
 
         link.SetUpTransporter(state, setup.Log);
+
+        // The shared player (the original's player object): one research for both worlds, the base's carrying its queue,
+        // with the mission's completed topics added. From here on either world's scripts change its permissions for both.
+        link.Research = new SharedResearch(setup.LocalPlayer, setup.Mission is { } mission
+            ? [(setup.BaseWorldNumber, setup.Base), (MissionWorldNumber, mission)]
+            : [(setup.BaseWorldNumber, setup.Base)]);
 
         // A campaign starts in its main base: a base started now runs its script's set-up (goals, money, research
         // permissions, the LC hero as script unit 0) before the mission's first tick, as the original did before the
@@ -481,10 +503,8 @@ public sealed class CampaignWorldLink
             TrackCargo(Base, BaseWorldNumber);
         }
 
-        if (Mission == null)
-            return;
-        SyncResearch(Mission);
-        SyncPermissions();
+        // The campaign player's research, one queue paid by both worlds (and by the base alone between missions).
+        Research.Tick();
     }
 
     /// <summary>Units that boarded in a world this tick fly off, at most <see cref="TransporterCapacity"/> per transporter.</summary>
@@ -583,39 +603,6 @@ public sealed class CampaignWorldLink
         }
 
         UnitsTransported += landed.Count;
-    }
-
-    /// <summary>Research completed in either world counts in both (the campaign's player object is shared).</summary>
-    private void SyncResearch(SimWorld missionWorld)
-    {
-        var mission = missionWorld.Player(LocalPlayer).Research.Completed;
-        var base_ = Base.Player(LocalPlayer).Research.Completed;
-        if (mission.Count == _syncedMissionResearch && base_.Count == _syncedBaseResearch)
-            return;
-        foreach (var id in mission.Where(id => !base_.Contains(id)).Order().ToList())
-        {
-            if (missionWorld.ResearchCatalog.TryGetValue(id, out var def))
-                Base.ScriptGrantResearch(LocalPlayer, def.Name);
-        }
-
-        foreach (var id in base_.Where(id => !mission.Contains(id)).Order().ToList())
-        {
-            if (Base.ResearchCatalog.TryGetValue(id, out var def))
-                missionWorld.ScriptGrantResearch(LocalPlayer, def.Name);
-        }
-
-        _syncedMissionResearch = missionWorld.Player(LocalPlayer).Research.Completed.Count;
-        _syncedBaseResearch = Base.Player(LocalPlayer).Research.Completed.Count;
-    }
-
-    /// <summary>Research permissions the mission script decides for the local player apply in the base world too.</summary>
-    private void SyncPermissions()
-    {
-        if (MissionRuntime == null || MissionRuntime.ResearchPermissionsVersion == _syncedPermissions)
-            return;
-        _syncedPermissions = MissionRuntime.ResearchPermissionsVersion;
-        foreach (var (topic, enabled) in MissionRuntime.ResearchPermissionsOf(LocalPlayer))
-            Base.ScriptSetResearchEnabled(LocalPlayer, topic, enabled);
     }
 
     /// <summary>The base world's state hash and the link's own state (see <see cref="SimWorld.LinkedHash"/>).</summary>

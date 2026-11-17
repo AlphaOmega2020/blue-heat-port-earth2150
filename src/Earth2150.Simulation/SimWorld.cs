@@ -1044,13 +1044,13 @@ public sealed partial class SimWorld
         {
             Mix(player.Id);
             Mix(player.Money);
-            Mix(player.Research.Progress.Raw);
+            Mix(0L); // the current topic's progress until research was paid in parts: now in the research hash below
             Mix(player.Research.Completed.Count);
             Mix(player.Research.Queue.Count);
         }
 
         if (ResearchQueueHash() is var researchQueue and not 0)
-            Mix((long)researchQueue); // paused topics and paid ones waiting behind (SimWorld.Research); only once there are any
+            Mix((long)researchQueue); // research topics, queues and their payment (SimWorld.Research); only for players with any
 
         foreach (var projectile in _projectiles)
         {

@@ -342,6 +342,162 @@ public class CampaignWorldTests(ITestOutputHelper output)
         Assert.Equal(state.Script.MissionTime + 1, second.Link.BaseRuntime.MissionTime);
     }
 
+    /// <summary>
+    /// A topic the base script's set-up forbids and an earlier mission enabled stays enabled when the base is continued: in
+    /// the base and in the next mission (the base script's own recorded decisions are replayed on a continued base, which
+    /// would forbid it again).
+    /// </summary>
+    [Fact]
+    public void A_continued_base_keeps_the_research_an_earlier_mission_enabled()
+    {
+        if (!TryGame(out var game))
+            return;
+        const int player = 2;
+        var first = Start(game, CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine), 0);
+        var forbidden = first.Link.BaseRuntime.ResearchPermissionsOf(player).Where(p => !p.Value).Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        Assert.True(forbidden.Count >= 2, "the base script's set-up forbids topics");
+        var enabled = forbidden[0];
+        var stillForbidden = forbidden[1];
+        Assert.True(first.Base.IsResearchDisabled(player, first.Base.ResearchIdOf(enabled)!.Value));
+
+        // An earlier mission enabled it: shared by both worlds, and carried by the campaign.
+        first.Mission.ScriptSetResearchEnabled(player, enabled, true);
+        first.Step();
+        first.MissionRuntime.ForceEnd(won: true);
+        first.Campaign.CompleteMission(CampaignMissionOutcome.From(first.MissionRuntime, null));
+        first.Campaign.State.Player(player).ResearchPermissions[enabled] = true;
+        var resumed = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(first.Campaign.State.ToJson()), output.WriteLine);
+        var second = Start(game, resumed, resumed.State.AvailableMissions.First().Number);
+
+        Assert.True(second.Link.Continued);
+        foreach (var world in new[] { second.Base, second.Mission })
+        {
+            Assert.False(world.IsResearchDisabled(player, world.ResearchIdOf(enabled)!.Value), $"{enabled} stays enabled");
+            Assert.True(world.IsResearchDisabled(player, world.ResearchIdOf(stillForbidden)!.Value), $"{stillForbidden} stays forbidden");
+        }
+
+        second.Step();
+        Assert.False(second.Base.IsResearchDisabled(player, second.Base.ResearchIdOf(enabled)!.Value));
+    }
+
+    /// <summary>
+    /// Runs "GetPlayer(player).EnableResearch(topic, enabled)" through the real script host of a runtime (the natives'
+    /// handler, MissionRuntime.EnableResearch), as a script of that world would on a tick: a hand-assembled one-state script
+    /// on the runtime's own host.
+    /// </summary>
+    private static void ScriptEnableResearch(MissionRuntime runtime, int player, string topic, bool enabled)
+    {
+        var asm = new EcoAssembler { DataSize = 16, Commands = new (int, int)[10], Events = new int[22] };
+        asm.States.Add(asm.Position);
+        asm.Prologue()
+            .MovEax(player).PushEax().PushEbx().CallNative(894).MovMemberEax(8)                          // m_08 = GetPlayer(player)
+            .MovEax(enabled ? 1 : 0).PushEax().MovEaxString(topic).PushEax().MovEaxMember(8).PushEax().CallNative(429) // EnableResearch(topic, enabled)
+            .MovEax(1).MovMemberEax(0).MovEax(20).Epilogue();
+        asm.States.Add(asm.Position);
+        asm.Prologue().MovEax(1).MovMemberEax(0).MovEax(20).Epilogue();
+        var script = Earth2150.Scripting.ScriptInstance.Create(asm.Parse("enable-research.eco", 14), runtime.Instance!.Host, MissionHandles.Mission);
+        script.Tick();
+        Assert.Empty(runtime.Faults);
+    }
+
+    /// <summary>
+    /// The shared research permissions through the real step order (mission step and script, base step and script, link):
+    /// what a mission script sets on its first tick is there in the base world after that tick, and a later EnableResearch
+    /// through either world's script runtime is seen in the other world.
+    /// </summary>
+    [Fact]
+    public void Research_permissions_set_by_either_worlds_script_are_seen_in_both()
+    {
+        if (!TryGame(out var game))
+            return;
+        const int player = 2;
+        var first = Start(game, CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine), 0);
+        var forbidden = first.Link.BaseRuntime.ResearchPermissionsOf(player).Where(p => !p.Value).Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        Assert.True(forbidden.Count >= 3, "the base script's set-up forbids topics");
+        Assert.Empty(first.MissionRuntime.ResearchPermissionsOf(player));
+
+        // The mission script's first tick (the same tick the base script's set-up already ran in the link) decides some.
+        first.Step();
+        var decided = first.MissionRuntime.ResearchPermissionsOf(player);
+        output.WriteLine($"mission script's first tick: {decided.Count} research permissions for player {player}");
+        // CampaignED's first mission enables RES_ED_UST2 on that tick, which the base script's set-up forbade: a decision
+        // that differs from what the base world had, so the propagation (and not a reset to the base's set-up) is tested.
+        Assert.NotEmpty(decided);
+        var differing = 0;
+        foreach (var (topic, enabled) in decided)
+        {
+            if (forbidden.Contains(topic) == enabled)
+                differing++;
+            Assert.Equal(!enabled, first.Mission.IsResearchDisabled(player, first.Mission.ResearchIdOf(topic)!.Value));
+            Assert.Equal(!enabled, first.Base.IsResearchDisabled(player, first.Base.ResearchIdOf(topic)!.Value));
+        }
+        Assert.True(differing > 0, "the mission script's first tick decides something the base's set-up had the other way");
+
+        for (var t = 0; t < 40; t++)
+            first.Step();
+
+        // Later, from the base script's world and then from the mission's.
+        var fromBase = forbidden[0];
+        var fromMission = forbidden[1];
+        var forbiddenAgain = forbidden[2];
+        Assert.True(first.Mission.IsResearchDisabled(player, first.Mission.ResearchIdOf(fromBase)!.Value));
+        ScriptEnableResearch(first.Link.BaseRuntime, player, fromBase, true);
+        Assert.False(first.Mission.IsResearchDisabled(player, first.Mission.ResearchIdOf(fromBase)!.Value));
+        Assert.False(first.Base.IsResearchDisabled(player, first.Base.ResearchIdOf(fromBase)!.Value));
+        first.Step();
+        Assert.False(first.Mission.IsResearchDisabled(player, first.Mission.ResearchIdOf(fromBase)!.Value));
+
+        Assert.True(first.Base.IsResearchDisabled(player, first.Base.ResearchIdOf(fromMission)!.Value));
+        ScriptEnableResearch(first.MissionRuntime, player, fromMission, true);
+        Assert.False(first.Base.IsResearchDisabled(player, first.Base.ResearchIdOf(fromMission)!.Value));
+        Assert.False(first.Mission.IsResearchDisabled(player, first.Mission.ResearchIdOf(fromMission)!.Value));
+        first.Step();
+        Assert.False(first.Base.IsResearchDisabled(player, first.Base.ResearchIdOf(fromMission)!.Value));
+
+        // And back: a later forbid from the mission is seen in the base.
+        ScriptEnableResearch(first.MissionRuntime, player, fromBase, false);
+        first.Step();
+        Assert.True(first.Base.IsResearchDisabled(player, first.Base.ResearchIdOf(fromBase)!.Value));
+        Assert.True(first.Base.IsResearchDisabled(player, first.Base.ResearchIdOf(forbiddenAgain)!.Value)); // the others untouched
+    }
+
+    /// <summary>
+    /// A base snapshot from before version 6 has no list of forbidden topics: the permissions the carry-over holds for the
+    /// local player are applied after the base script's replay (which forbids the topic again) instead.
+    /// </summary>
+    [Fact]
+    public void A_continued_base_from_an_older_snapshot_takes_the_research_permissions_of_the_carry_over()
+    {
+        if (!TryGame(out var game))
+            return;
+        const int player = 2;
+        var first = Start(game, CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine), 0);
+        var forbidden = first.Link.BaseRuntime.ResearchPermissionsOf(player).Where(p => !p.Value).Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        Assert.True(forbidden.Count >= 2, "the base script's set-up forbids topics");
+        var enabled = forbidden[0];
+        var stillForbidden = forbidden[1];
+
+        first.Mission.ScriptSetResearchEnabled(player, enabled, true);
+        first.Step();
+        first.MissionRuntime.ForceEnd(won: true);
+        first.Campaign.CompleteMission(CampaignMissionOutcome.From(first.MissionRuntime, null));
+        first.Campaign.State.Player(player).ResearchPermissions[enabled] = true;
+        // As an older snapshot has it: no list of forbidden topics for the player.
+        var baseSnapshot = first.Campaign.State.BaseWorld!.World!;
+        var local = baseSnapshot.Players.First(p => p.Id == player);
+        Assert.NotNull(local.ResearchDisabled);
+        local.ResearchDisabled = null;
+        var resumed = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(first.Campaign.State.ToJson()), output.WriteLine);
+        var second = Start(game, resumed, resumed.State.AvailableMissions.First().Number);
+
+        Assert.True(second.Link.Continued);
+        foreach (var world in new[] { second.Base, second.Mission })
+        {
+            Assert.False(world.IsResearchDisabled(player, world.ResearchIdOf(enabled)!.Value), $"{enabled} stays enabled");
+            Assert.True(world.IsResearchDisabled(player, world.ResearchIdOf(stillForbidden)!.Value), $"{stillForbidden} stays forbidden");
+        }
+    }
+
     [Fact]
     public void Lc_hero_flies_from_the_base_to_the_mission_and_back_and_the_scripts_follow_him()
     {

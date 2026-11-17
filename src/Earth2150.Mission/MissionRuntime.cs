@@ -65,8 +65,6 @@ public sealed partial class MissionRuntime
     /// world. Set by <see cref="Campaigns.CampaignWorldLink"/>.
     /// </summary>
     public Campaigns.CampaignWorldLink? Link { get; internal set; }
-    /// <summary>Increases whenever the script changes a research permission (the world link copies them to the other world).</summary>
-    public int ResearchPermissionsVersion { get; private set; }
     /// <summary>Ticks since the mission started (GetMissionTime).</summary>
     public int MissionTime { get; private set; }
     public bool HasScript => _script != null;
@@ -684,7 +682,6 @@ public sealed partial class MissionRuntime
         if (!_researchPermissions.TryGetValue(player, out var permissions))
             _researchPermissions[player] = permissions = new SortedDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         permissions[name] = enabled;
-        ResearchPermissionsVersion++;
 
         // Directly started mission: what the campaign would have researched to offer this topic.
         if (enabled && MissionTime == 0 && Entry != null && Context.Research == ResearchBootstrap.PrerequisitesOfEnabled)

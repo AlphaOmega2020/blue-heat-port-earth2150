@@ -108,8 +108,9 @@ public partial class QaDriver
         await Until(() => research.Queue.Count >= chain.Count, 120);
         Check("a left click queues the whole chain, prerequisites first", research.Queue.SequenceEqual(chain),
             $"queue {string.Join(",", research.Queue)}, chain {string.Join(",", chain)}");
-        await Until(() => research.Paid, 60);
-        Check("the chain's first topic is researched (and paid)", research.Current == chain[0] && research.Paid, $"current {research.Current}");
+        await Until(() => research.Started, 60);
+        Check("the chain's first topic is researched (and paid for in parts)", research.Current == chain[0] && research.Started && research.EntryOf(chain[0])?.Paid > 0,
+            $"current {research.Current}, paid {research.EntryOf(research.Current)?.Paid}");
         await Frames(4);
         await Shot("chain");
 
@@ -131,11 +132,11 @@ public partial class QaDriver
         {
             await ClickControl(first);
             await Until(() => research.IsPaused(chain[0]), 120);
-            var kept = research.ProgressOf(chain[0]);
-            Check("a left click pauses the topic researched", research.IsPaused(chain[0]) && research.Current != chain[0], $"progress {kept.ToFloat():0.0}");
+            var kept = research.DoneOf(chain[0]);
+            Check("a left click pauses the topic researched", research.IsPaused(chain[0]) && research.Current != chain[0], $"done {kept:0.000}");
             await ClickControl(first);
             await Until(() => !research.IsPaused(chain[0]), 120);
-            Check("another resumes it where it stopped", research.Current == chain[0] && research.ProgressOf(chain[0]) >= kept);
+            Check("another resumes it where it stopped", research.Current == chain[0] && research.DoneOf(chain[0]) >= kept);
         }
 
         // "Pause im Forschungsfenster": the game holds while the window is open, also a click shows at once then.

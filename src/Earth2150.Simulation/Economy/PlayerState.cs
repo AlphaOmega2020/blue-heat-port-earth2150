@@ -19,7 +19,8 @@ public sealed class PlayerState(int id)
     /// not counting those switched off (SimWorld.Power). Their demand is part of <see cref="PowerNeeded"/>.
     /// </summary>
     public int Unpowered { get; internal set; }
-    public ResearchState Research { get; } = new();
+    /// <summary>The player's research; in a campaign one state shared by both worlds (SharedResearch).</summary>
+    public ResearchState Research { get; internal set; } = new();
     /// <summary>No units or buildings left.</summary>
     public bool Defeated { get; internal set; }
     /// <summary>LC buildings ordered and not on their way yet, oldest first (SimWorld.LcDelivery).</summary>

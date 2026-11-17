@@ -479,12 +479,46 @@ public partial class HudTray : PanelContainer
                     var view = Hud.ResearchView;
                     var topicState = ResearchTreeDialog.StateOf(world, view, topic.Id, out _);
                     tile.Locked = topicState is ResearchTopicState.Chain or ResearchTopicState.Blocked;
-                    tile.Expensive = !tile.Locked && !view.IsQueued(topic.Id) && world.Player(Hud.Player).Money < world.ResearchCost(topic.Def);
+                    tile.Expensive = !tile.Locked && !view.IsQueued(topic.Id) && ResearchCredits(world) < FirstResearchPayment(world, topic.Def);
                     tile.Badge = topicState == ResearchTopicState.Paused ? "‖" : view.IsQueued(topic.Id) ? QueueNumber(view, topic.Id).ToString() : "";
                     tile.Highlight = topic.Id == view.Current;
-                    tile.Progress = view.IsStarted(topic.Id) ? view.ProgressOf(topic.Id).ToFloat() / Math.Max(world.ResearchTicks(topic.Def), 1) : -1;
+                    tile.Progress = view.IsStarted(topic.Id) ? (float)view.DoneOf(topic.Id) : -1;
                 });
         }
+    }
+
+    private int _researchCentres, _researchCredits;
+    private ulong _researchMeansFrame = ulong.MaxValue;
+
+    /// <summary>
+    /// What research on a topic not queued would pay first, with the player's research centres in every world (the price is
+    /// paid in parts, SimWorld.ResearchFirstPayment): what the tile's "too expensive" tint compares the credits with.
+    /// </summary>
+    private int FirstResearchPayment(SimWorld world, Earth2150.Simulation.Economy.ResearchDef def)
+    {
+        CountResearchMeans(world);
+        return SimWorld.ResearchFirstPayment(world.ResearchCost(def), 0, world.ResearchTicksWith(def, _researchCentres), _researchCentres);
+    }
+
+    /// <summary>
+    /// The credits research is paid from: in a campaign both worlds share each payment, so the tint compares it with the
+    /// credits of both (a hint: a world without research centres pays no share, SimWorld.ResearchCreditsEverywhere).
+    /// </summary>
+    private int ResearchCredits(SimWorld world)
+    {
+        CountResearchMeans(world);
+        return _researchCredits;
+    }
+
+    /// <summary>The player's research centres and credits in every world, counted once per frame.</summary>
+    private void CountResearchMeans(SimWorld world)
+    {
+        var frame = Engine.GetProcessFrames();
+        if (frame == _researchMeansFrame)
+            return;
+        _researchCentres = world.ResearchCentresEverywhere(Hud.Player);
+        _researchCredits = world.ResearchCreditsEverywhere(Hud.Player);
+        _researchMeansFrame = frame;
     }
 
     /// <summary>A queued topic's number among the topics not paused (the original's research numbers).</summary>

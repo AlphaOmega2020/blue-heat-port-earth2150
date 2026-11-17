@@ -31,8 +31,6 @@ public partial class GameHud
     private HudPlatoonStrip _platoonStrip = null!;
     private bool _researchTreeWanted;
     private bool _rosterSelecting;
-    private readonly List<Command> _researchPending = [];
-    private (SimWorld? World, int Tick) _researchPendingAt;
     private ResearchState? _researchPreview;
 
     /// <summary>The tab of the panel shown in the selection panel's place.</summary>
@@ -207,28 +205,98 @@ public partial class GameHud
     {
         get
         {
-            PrunePendingResearch();
-            if (_researchPending.Count == 0)
-                return World.Player(Player).Research;
-            return _researchPreview ??= World.PreviewResearch(Player, _researchPending);
+            var research = World.Player(Player).Research;
+            var pending = PendingResearchOf(research);
+            pending.Prune();
+            if (pending.Commands.Count == 0)
+                return research;
+            // The preview is this HUD's: it is rebuilt when the pending list changed (also by the other world's HUD, in a
+            // campaign) or this world stepped.
+            var key = (pending, World, World.Tick, pending.Version);
+            if (_researchPreview == null || _researchPreviewKey != key)
+            {
+                _researchPreview = World.PreviewResearch(Player, pending.InStepOrder());
+                _researchPreviewKey = key;
+            }
+
+            return _researchPreview;
         }
     }
 
-    private void PrunePendingResearch()
+    private (PendingResearch? Pending, SimWorld? World, int Tick, int Version) _researchPreviewKey;
+
+    /// <summary>
+    /// The research commands issued and not yet applied, kept with the <see cref="ResearchState"/> they are for, not with a
+    /// HUD: in a campaign the home base's HUD and the mission area's show one shared state, so a topic queued, paused or
+    /// cancelled in one shows at once in the other too, also while the game is paused.
+    /// </summary>
+    private sealed class PendingResearch
     {
-        if (_researchPendingAt.World == World && _researchPendingAt.Tick == World.Tick)
-            return;
-        _researchPending.Clear();
-        _researchPreview = null;
-        _researchPendingAt = (World, World.Tick);
+        private readonly List<SimWorld> _worlds = [];
+        private readonly List<int> _ticks = [];
+
+        /// <summary>The commands in the order they were issued (any world's).</summary>
+        public List<Command> Commands { get; } = [];
+
+        private readonly List<Command> _ordered = [];
+
+        /// <summary>
+        /// The commands in the order the simulation applies them: a campaign steps the mission area (world slot 0) before the
+        /// home base (its world number), so the mission world's commands come first, each world's in issue order. The list is
+        /// reused; call it only when the preview is rebuilt.
+        /// </summary>
+        public List<Command> InStepOrder()
+        {
+            _ordered.Clear();
+            for (var slot = 0; slot < ResearchEntry.Worlds; slot++)
+            {
+                for (var i = 0; i < Commands.Count; i++)
+                {
+                    if (_worlds[i].ResearchSlot == slot)
+                        _ordered.Add(Commands[i]);
+                }
+            }
+
+            return _ordered;
+        }
+
+        /// <summary>Counts every change to <see cref="Commands"/>.</summary>
+        public int Version { get; private set; }
+
+        public void Add(Command command, SimWorld world)
+        {
+            Commands.Add(command);
+            _worlds.Add(world);
+            _ticks.Add(world.Tick);
+            Version++;
+        }
+
+        /// <summary>Drops the commands whose world has stepped since they were issued: that step applied them.</summary>
+        public void Prune()
+        {
+            for (var i = Commands.Count - 1; i >= 0; i--)
+            {
+                if (_worlds[i].Tick == _ticks[i])
+                    continue;
+                Commands.RemoveAt(i);
+                _worlds.RemoveAt(i);
+                _ticks.RemoveAt(i);
+                Version++;
+            }
+        }
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ResearchState, PendingResearch> PendingResearchByState = new();
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ResearchState, PendingResearch>.CreateValueCallback NewPendingResearch =
+        static _ => new PendingResearch();
+
+    private static PendingResearch PendingResearchOf(ResearchState research) => PendingResearchByState.GetValue(research, NewPendingResearch);
 
     private void IssueResearch(Command command)
     {
-        PrunePendingResearch();
         World.Issue(command);
-        _researchPending.Add(command);
-        _researchPreview = null;
+        PendingResearchOf(World.Player(Player).Research).Add(command, World);
     }
 
     public void OpenResearchTree(ResearchGroup? group = null)

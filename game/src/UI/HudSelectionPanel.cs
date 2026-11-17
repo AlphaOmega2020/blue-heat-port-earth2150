@@ -292,8 +292,8 @@ public partial class HudSelectionPanel : PanelContainer
 
         var topics = HudCatalog.ResearchTopics(Hud.World, Hud.Faction).ToDictionary(t => t.Id);
         var head = Hud.World.ResearchCatalog.GetValueOrDefault(state.Current);
-        var box = WithProgressBar(row, () => head != null && Hud.ResearchView.Paid ? Hud.ResearchView.Progress.ToFloat() / Math.Max(Hud.World.ResearchTicks(head), 1) : 0,
-            () => head != null && !Hud.ResearchView.Paid && Hud.World.Player(Hud.Player).Money < Hud.World.ResearchCost(head));
+        var box = WithProgressBar(row, () => head != null && Hud.ResearchView.Started ? (float)Hud.ResearchView.DoneOf(head.Id) : 0,
+            () => head != null && Hud.ResearchView.WaitingForCredits);
         // The topic researched now first, then the rest in queue order.
         var shown = queue.OrderBy(id => id == state.Current ? 0 : 1).ToList();
         var number = 0;
@@ -321,7 +321,7 @@ public partial class HudSelectionPanel : PanelContainer
             };
             tile.Cancelled += () => Hud.CancelResearchTopic(id);
             if (current && topic != null)
-                _updaters.Add(() => tile.Progress = Hud.ResearchView.Paid ? Hud.ResearchView.Progress.ToFloat() / Math.Max(Hud.World.ResearchTicks(topic.Def), 1) : 0);
+                _updaters.Add(() => tile.Progress = Hud.ResearchView.Started ? (float)Hud.ResearchView.DoneOf(id) : 0);
             row.AddChild(tile);
         }
 
@@ -389,12 +389,12 @@ public partial class HudSelectionPanel : PanelContainer
                         return (UiText.F("Bereit{0}", powerNote), lowPower ? HudStyle.Warn : HudStyle.TextDim);
                     if (!Hud.World.ResearchCatalog.TryGetValue(research.Current, out var def))
                         return (Menu.MenuText.T("translateResearchStatusPaused", "Status: Pause"), HudStyle.Warn); // everything queued is on hold
-                    var cost = Hud.World.ResearchCost(def);
-                    if (!research.Paid && player.Money < cost)
-                        return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(cost)), HudStyle.Bad);
-                    // Up to three centres speed research up: 85 % of the time with two, 70 % with three (SimWorld.Research).
-                    var share = SimWorld.ResearchTimePercent(Hud.World.ResearchCentres(Hud.Player)) / 100f;
-                    var remaining = (Hud.World.ResearchTicks(def) - research.Progress.ToFloat()) * share / Math.Max(powered, 0.05f);
+                    // The price is paid in parts; a payment that fell short holds the research (SimWorld.ResearchPayment).
+                    if (research.WaitingForCredits && research.EntryOf(def.Id) is { } waiting)
+                        return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(waiting.Price - waiting.Paid)), HudStyle.Bad);
+                    // The time left is counted at the research centres' speed already (up to three speed research up).
+                    var remaining = (research.EntryOf(def.Id)?.TimeLeft ?? Hud.World.ResearchTicksWith(def, Hud.World.ResearchCentresEverywhere(Hud.Player)))
+                                    / Math.Max(powered, 0.05f);
                     return (UiText.F("Forscht: {0}   ·   {1}{2}", HudCatalog.ResearchName(def.Name), HudStyle.Duration(remaining), powerNote), color);
                 }
                 // Resources left around mines, what refineries still hold (the original's texts, HudSelectionPanel.Economy.cs).

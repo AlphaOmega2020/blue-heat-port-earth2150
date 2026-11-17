@@ -97,16 +97,20 @@ public class ResearchTests
         Assert.Equal(2000, world.Player(1).Money);
     }
 
-    /// <summary>The original's factor table (Earth2150.exe 0x7455A4): 1 centre 100 % of the time, 2 85 %, 3 and more 70 %.</summary>
+    /// <summary>
+    /// The original's factor table (Earth2150.exe 0x7455A4): 1 centre 100 % of the time, 2 85 %, 3 and more 70 %; a topic
+    /// is done when its time left goes below zero, a tick after it reaches it (0x46F200).
+    /// </summary>
     [Theory]
-    [InlineData(1, 100)]
-    [InlineData(2, 85)]
-    [InlineData(3, 70)]
-    [InlineData(4, 70)]
+    [InlineData(1, 101)]
+    [InlineData(2, 86)]
+    [InlineData(3, 71)]
+    [InlineData(4, 71)]
     public void More_research_centres_research_faster_up_to_three(int labs, int ticks)
     {
         var world = World();
         Labs(world, labs);
+        world.Step(); // the centres are counted before the topic is queued (it is queued at their speed)
         world.Issue(new ResearchCommand(1, 1));
         Assert.Equal(ticks, StepsUntil(world, () => world.Player(1).Research.Has(1)));
         Assert.Equal(labs >= 3 ? 70 : labs == 2 ? 85 : 100, SimWorld.ResearchTimePercent(labs));
@@ -120,7 +124,7 @@ public class ResearchTests
         world.Issue(new ResearchCommand(1, 1));
         Run(world, 50); // half of the 100 ticks
         world.SpawnStructure("LAB", 1, (20, 10), 0, Lab, Square(20, 10));
-        // The other half at 85 %: 42.5 ticks, so 43 more steps.
+        // The other half at 85 %: 42.5 ticks truncated to 42, so 43 more steps (to below zero).
         Assert.Equal(43, StepsUntil(world, () => world.Player(1).Research.Has(1)));
     }
 
@@ -190,7 +194,7 @@ public class ResearchTests
         var research = world.Player(1).Research;
         Assert.Equal([1, 2, 4], research.Queue);
         Assert.Equal(1, research.Current);
-        Assert.True(research.Paid);
+        Assert.True(research.Started);
 
         Run(world, 620);
         Assert.True(research.Has(1) && research.Has(2) && research.Has(4));
@@ -215,21 +219,21 @@ public class ResearchTests
         Run(world, 10);
         var research = world.Player(1).Research;
         Assert.Equal([1, 2, 4, 8], research.Queue);
-        Assert.Equal(9000, world.Player(1).Money); // BASIC paid
+        Assert.Equal(9800, world.Player(1).Money); // BASIC's first part: 1000 over 100 ticks in 20-tick steps
 
         // Cancelling ADVANCED takes SUPERIOR with it; BASIC and ALONE stay.
         world.Issue(new CancelResearchCommand(1, 2));
         world.Step();
         Assert.Equal([1, 8], research.Queue);
-        Assert.Equal(9000, world.Player(1).Money);
+        Assert.Equal(9800, world.Player(1).Money);
 
-        // Cancelling BASIC (being researched) refunds it.
+        // Cancelling BASIC (being researched) refunds what it paid.
         world.Issue(new CancelResearchCommand(1, 1));
         world.Step();
         Assert.Equal([8], research.Queue);
         Assert.Equal(8, research.Current);
-        Assert.Equal(10000 - 700, world.Player(1).Money); // ALONE paid in that step
-        Assert.Equal(700, world.StatisticsOf(1).ResearchCost);
+        Assert.Equal(10000 - 233, world.Player(1).Money); // ALONE's first part in that step: 700 / (70 / 20)
+        Assert.Equal(233, world.StatisticsOf(1).ResearchCost);
 
         // Without a topic: the last one (the first research tray's right click).
         world.Issue(new CancelResearchCommand(1));
@@ -250,26 +254,29 @@ public class ResearchTests
         Run(world, 40);
         var research = world.Player(1).Research;
         Assert.Equal(1, research.Current);
-        Assert.Equal(Fix.FromInt(40), research.Progress);
+        Assert.Equal(60, research.EntryOf(1)!.TimeLeft);
+        Assert.Equal(10000 - 2 * 200, world.Player(1).Money); // parts on the 1st and the 22nd tick
 
         world.Issue(new PauseResearchCommand(1, 1, true));
         Run(world, 20);
         Assert.True(research.IsPaused(1));
         Assert.Equal(8, research.Current); // ALONE goes first
-        Assert.Equal(Fix.FromInt(40), research.ProgressOf(1));
-        Assert.Equal(Fix.FromInt(20), research.ProgressOf(8));
-        Assert.Equal(10000 - 1000 - 700, world.Player(1).Money);
+        Assert.Equal(60, research.EntryOf(1)!.TimeLeft);
+        Assert.Equal(50, research.EntryOf(8)!.TimeLeft);
+        Assert.Equal(10000 - 400 - 233, world.Player(1).Money);
 
-        // Paused topics and their dependants wait; resuming puts BASIC first again, where it stopped.
+        // Paused topics and their dependants wait; resuming puts BASIC first again, where it stopped, and its payment
+        // starts over: the rest (600) over the time left (60) in 20-tick steps, at once.
         world.Issue(new ResearchCommand(1, 2, Chain: true));
         world.Issue(new PauseResearchCommand(1, 1, false));
         world.Step();
         Assert.Equal(1, research.Current);
-        Assert.Equal(Fix.FromInt(41), research.Progress);
-        Assert.Equal(59, StepsUntil(world, () => research.Has(1)));
+        Assert.Equal(59, research.EntryOf(1)!.TimeLeft);
+        Assert.Equal(10000 - 600 - 233, world.Player(1).Money);
+        Assert.Equal(60, StepsUntil(world, () => research.Has(1)));
         Assert.Equal(8, research.Current); // ALONE before ADVANCED: it is queued first
         Assert.True(research.IsStarted(8));
-        Assert.Equal(10000 - 1000 - 700, world.Player(1).Money); // ALONE is not paid twice
+        Assert.Equal(10000 - 1000 - 233, world.Player(1).Money); // BASIC in full; ALONE keeps its first part
     }
 
     [Fact]
@@ -299,7 +306,8 @@ public class ResearchTests
         var b = restored.Player(1).Research;
         Assert.Equal(a.Queue, b.Queue);
         Assert.Equal(a.Current, b.Current);
-        Assert.Equal(a.ProgressOf(1), b.ProgressOf(1));
+        Assert.Equal(a.EntryOf(1)!.TimeLeft, b.EntryOf(1)!.TimeLeft);
+        Assert.Equal(a.EntryOf(1)!.Paid, b.EntryOf(1)!.Paid);
         Assert.True(b.IsPaused(1));
         for (var i = 0; i < 200; i++)
         {
@@ -308,12 +316,14 @@ public class ResearchTests
             Assert.Equal(live.StateHash(), restored.StateHash());
         }
 
-        // Without a pause the snapshot keeps its earlier form (only the current topic's progress).
+        // Without a pause there is no list of paused topics; the version 5 fields are no longer written.
         var plain = Make();
         plain.Issue(new ResearchCommand(1, 1));
         Run(plain, 10);
         var plainJson = JsonSerializer.Serialize(plain.CaptureSnapshot());
+        Assert.Contains("ResearchEntries", plainJson);
         Assert.DoesNotContain("ResearchStarted", plainJson);
+        Assert.DoesNotContain("ResearchProgress", plainJson);
         Assert.DoesNotContain("ResearchPaused", plainJson);
     }
 

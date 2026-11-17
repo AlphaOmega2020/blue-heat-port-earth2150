@@ -17,7 +17,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ The campaign lives in its running home base; missions start next to it from the globe.
 - ✅ Switching between home base and mission area; the transporter flies units and credits between them (the original's single transporter).
 - ✅ Evacuation money, space port, deadline countdown, debriefings, the original's end-mission and restart questions.
-- ⬜ [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area.
+- ✅ [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area.
 
 ## Units and combat
 - ✅ Armour, shields, laser heat, ion and electro paralysis, area damage: values and formulas from the original's code.

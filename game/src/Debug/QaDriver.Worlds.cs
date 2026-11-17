@@ -504,7 +504,8 @@ public partial class QaDriver
         public readonly List<int> Pieces = [];
         public int Finished;
         public int Topic = -1;
-        public Simulation.Math.Fix Progress;
+        /// <summary>How much of the topic is done (its time done over its whole time, SimWorld.ResearchPayment).</summary>
+        public double Progress;
         public int Seconds = -1;
         public float? Hour;
     }
@@ -567,7 +568,7 @@ public partial class QaDriver
             world.Units.Any(u => u is { IsAlive: true, UnderConstruction: false, Stats.Structure.Role: StructureRole.ResearchCenter } && u.Owner == player))
         {
             world.Issue(new ResearchCommand(player, topic.Id));
-            var researching = await FastForward(() => world.Player(player).Research is { Paid: true } r && r.Queue.Contains(topic.Id) && r.Progress > Simulation.Math.Fix.Zero, 30, scale: 4);
+            var researching = await FastForward(() => world.Player(player).Research is { Started: true } r && r.Queue.Contains(topic.Id) && r.DoneOf(topic.Id) > 0, 30, scale: 4);
             Check("the base researches a topic", researching, $"topic {topic.Id}");
             activity.Topic = topic.Id;
         }
@@ -581,7 +582,7 @@ public partial class QaDriver
         activity.Seconds = Find<HudClock>(GetTree().CurrentScene)?.ShownSeconds ?? -1;
         activity.Hour = Atmosphere.EnvironmentController.Instance?.Hour;
         if (activity.Topic >= 0)
-            activity.Progress = world.Player(player).Research.Progress;
+            activity.Progress = world.Player(player).Research.DoneOf(activity.Topic);
         return activity;
     }
 
@@ -607,9 +608,11 @@ public partial class QaDriver
         if (activity.Topic >= 0)
         {
             var research = world.Player(player).Research;
-            var goesOn = research.Completed.Contains(activity.Topic) || (research.Queue.Contains(activity.Topic) && research.Paid && research.Progress >= activity.Progress);
-            Check($"the research goes on ({when})", goesOn, $"topic {activity.Topic}: progress {activity.Progress} → {research.Progress}, done {research.Completed.Contains(activity.Topic)}");
-            activity.Progress = research.Progress;
+            // A change in the research centres truncates the times a little (SimWorld.ResearchPayment): a hair of slack.
+            var done = research.DoneOf(activity.Topic);
+            var goesOn = research.Completed.Contains(activity.Topic) || (research.IsStarted(activity.Topic) && done >= activity.Progress - 0.01);
+            Check($"the research goes on ({when})", goesOn, $"topic {activity.Topic}: done {activity.Progress:0.000} → {done:0.000}, completed {research.Completed.Contains(activity.Topic)}");
+            activity.Progress = done;
         }
 
         await Frames(10);
