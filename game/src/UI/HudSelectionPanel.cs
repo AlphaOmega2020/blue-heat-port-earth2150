@@ -393,7 +393,8 @@ public partial class HudSelectionPanel : PanelContainer
                     if (research.WaitingForCredits && research.EntryOf(def.Id) is { } waiting)
                         return (UiText.F("Warte auf Credits ({0} CR)", HudStyle.Number(waiting.Price - waiting.Paid)), HudStyle.Bad);
                     // The time left is counted at the research centres' speed already (up to three speed research up).
-                    var remaining = (research.EntryOf(def.Id)?.TimeLeft ?? Hud.World.ResearchTicks(def)) / Math.Max(powered, 0.05f);
+                    var remaining = (research.EntryOf(def.Id)?.TimeLeft ?? Hud.World.ResearchTicksWith(def, Hud.World.ResearchCentresEverywhere(Hud.Player)))
+                                    / Math.Max(powered, 0.05f);
                     return (UiText.F("Forscht: {0}   ·   {1}{2}", HudCatalog.ResearchName(def.Name), HudStyle.Duration(remaining), powerNote), color);
                 }
                 // Resources left around mines, what refineries still hold (the original's texts, HudSelectionPanel.Economy.cs).

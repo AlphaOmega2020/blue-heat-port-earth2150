@@ -165,6 +165,9 @@ public partial class CampaignWorlds : Node
             GD.PushError($"Campaign worlds: the home base {home.Level} could not be started ({e.GetType().Name}: {e.Message}); the mission runs alone.");
             worlds._baseRoot?.QueueFree();
             level.World.LinkedHash = null;
+            // CampaignWorldLink.Create may have shared the player's research with the base already: the mission runs its own
+            // again, or it would wait forever for a shared tick that only the link runs.
+            level.World.UnshareResearch(localPlayer);
             if (worlds._missionBridge != null)
                 worlds._missionBridge.IsPresented = null;
             return null;

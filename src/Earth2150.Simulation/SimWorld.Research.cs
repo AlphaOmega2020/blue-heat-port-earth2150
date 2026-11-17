@@ -107,6 +107,13 @@ public sealed partial class SimWorld
         _sharedResearch.TryGetValue(player, out var shared) ? shared.Centres() : ResearchCentres(player);
 
     /// <summary>
+    /// The player's credits in every world that pays for its research (this world's alone outside a campaign): what a payment
+    /// can come from at most, for the HUD (a world without research centres pays no share, SimWorld.ResearchPayment).
+    /// </summary>
+    public int ResearchCreditsEverywhere(int player) =>
+        _sharedResearch.TryGetValue(player, out var shared) ? shared.Credits() : Player(player).Money;
+
+    /// <summary>
     /// Total price and time (at full power with the player's research centres in every world now, at least one) of a chain
     /// (<see cref="ResearchChain"/>): the original research tree's "Gesamtkosten" and "Gesamtzeit".
     /// </summary>
@@ -222,9 +229,27 @@ public sealed partial class SimWorld
     /// <summary>Makes <paramref name="state"/> the player's research here, paid for and run by <paramref name="shared"/>.</summary>
     internal void ShareResearch(int player, ResearchState state, SharedResearch shared)
     {
+        if (!_sharedResearch.ContainsKey(player))
+            _researchBeforeSharing[player] = Player(player).Research;
         Player(player).Research = state;
         _sharedResearch[player] = shared;
     }
+
+    /// <summary>
+    /// Gives a player back the research it had before <see cref="SharedResearch"/> shared it, run by this world again: for a
+    /// mission that goes on alone when its campaign's home base could not be started after the research was shared
+    /// (game/src/Campaign/CampaignWorlds.Attach). Nothing happens when the player's research is not shared here.
+    /// </summary>
+    public void UnshareResearch(int player)
+    {
+        if (!_sharedResearch.Remove(player))
+            return;
+        if (_researchBeforeSharing.Remove(player, out var own))
+            Player(player).Research = own;
+    }
+
+    /// <summary>Each shared player's own research from before it was shared (see <see cref="UnshareResearch"/>).</summary>
+    private readonly Dictionary<int, ResearchState> _researchBeforeSharing = new();
 
     /// <summary>
     /// What a research command does to the queue of <paramref name="state"/>: false when it is refused;

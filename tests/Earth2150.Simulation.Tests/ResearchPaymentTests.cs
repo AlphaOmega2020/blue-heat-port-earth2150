@@ -20,7 +20,10 @@ public class ResearchPaymentTests
         Structure = new StructureStats { Role = StructureRole.ResearchCenter, PowerNeeded = 0 },
     };
 
-    /// <summary>1 BASIC 1000 CR, 100 ticks; 2 ODD 1000 CR, 120 ticks; 3 HUGE 1,000,000 CR, 25 ticks; 4 CHAIN 600 CR, 60 ticks after BASIC.</summary>
+    /// <summary>
+    /// 1 BASIC 1000 CR, 100 ticks; 2 ODD 1000 CR, 120 ticks; 3 HUGE 1,000,000 CR, 25 ticks; 4 CHAIN 600 CR, 60 ticks after
+    /// BASIC; 5 TINY 4 CR, 10 ticks.
+    /// </summary>
     private static SimWorld World(int money = 10000)
     {
         var world = new SimWorld(new NavGrid(32, 32), seed: 9)
@@ -31,6 +34,7 @@ public class ResearchPaymentTests
                 [2] = new(2, "ODD", 1000, 120, []),
                 [3] = new(3, "HUGE", 1_000_000, 25, []),
                 [4] = new(4, "CHAIN", 600, 60, [1]),
+                [5] = new(5, "TINY", 4, 10, []),
             },
             StatsResolver = bp => bp == "LAB" ? Lab : new UnitStats { MaxHp = 100 },
         };
@@ -199,6 +203,8 @@ public class ResearchPaymentTests
     {
         var game = Campaign();
         Assert.Same(game.Mission.Player(1).Research, game.Base.Player(1).Research);
+        Assert.Equal(20000, game.Mission.ResearchCreditsEverywhere(1)); // what the HUD compares a payment with
+        Assert.Equal(10000, World().ResearchCreditsEverywhere(1));
         game.Mission.Issue(new ResearchCommand(1, 1));
         Step(game);
         Assert.Equal(10000 - 111, game.Mission.Player(1).Money);
@@ -480,6 +486,110 @@ public class ResearchPaymentTests
         Assert.False(research.Has(1));
         Assert.Equal(70, research.EntryOf(1)!.TimeLeft); // the paused one stands
         Assert.Equal(money, restored.Player(1).Money); // nothing paid twice
+    }
+
+    /// <summary>
+    /// A version 5 snapshot whose current topic, BASIC with 30 ticks done and paid, was granted by a script while queued: the
+    /// port then kept it queued and current. Its payment and progress stay with BASIC, not with ODD behind it; on the next
+    /// tick BASIC leaves the queue with its 1000 credits given back and ODD starts with nothing paid.
+    /// </summary>
+    [Fact]
+    public void A_version_5_snapshot_keeps_the_payment_with_a_granted_current_topic()
+    {
+        var live = World();
+        Labs(live, 1);
+        live.Issue(new ResearchCommand(1, 1));
+        live.Issue(new ResearchCommand(1, 2));
+        Run(live, 2);
+        var snapshot = live.CaptureSnapshot();
+        snapshot.Version = 5;
+        var player = snapshot.Players.Single(p => p.Id == 1);
+        Assert.Equal(["BASIC", "ODD"], player.ResearchQueue);
+        player.Research = [.. player.Research, "BASIC"];
+        player.ResearchEntries = null;
+        player.ResearchPayment = null;
+        player.ResearchRunning = null;
+        player.ResearchStarted = null;
+        player.ResearchPaid = true;
+        player.ResearchProgress = Fix.FromInt(30).Raw;
+
+        var restored = World();
+        restored.ApplySnapshot(RoundTrip(snapshot));
+        var research = restored.Player(1).Research;
+        Assert.Equal((1000, 70), (research.EntryOf(1)!.Paid, research.EntryOf(1)!.TimeLeft));
+        Assert.Equal((0, 120), (research.EntryOf(2)!.Paid, research.EntryOf(2)!.TimeLeft));
+
+        var money = restored.Player(1).Money;
+        restored.Step();
+        Assert.False(research.IsQueued(1));
+        Assert.Equal(2, research.Current);
+        var odd = research.EntryOf(2)!;
+        Assert.True(odd.Paid > 0);
+        Assert.Equal(money + 1000 - odd.Paid, restored.Player(1).Money);
+    }
+
+    /// <summary>
+    /// A mission whose campaign base could not be started after the research was shared runs its own research again:
+    /// <see cref="SimWorld.UnshareResearch"/> gives back the state it had (its completed topics) and its own steps pay and
+    /// finish what it queues. A world whose research is not shared is left alone.
+    /// </summary>
+    [Fact]
+    public void An_unshared_mission_runs_its_own_research_again()
+    {
+        var mission = World();
+        var home = World();
+        Labs(mission, 1);
+        Labs(home, 1);
+        var own = mission.Player(1).Research;
+        mission.GrantResearch(1, 2);
+        _ = new SharedResearch(1, [(2, home), (0, mission)]);
+        Assert.Same(home.Player(1).Research, mission.Player(1).Research);
+
+        mission.UnshareResearch(1);
+        mission.UnshareResearch(1); // a second time: nothing to undo
+        home.UnshareResearch(3); // a player never shared
+        Assert.Same(own, mission.Player(1).Research);
+        Assert.True(own.Has(2));
+
+        mission.Step();
+        mission.Issue(new ResearchCommand(1, 1));
+        Run(mission, 102);
+        Assert.True(own.Has(1));
+        Assert.Equal(9000, mission.Player(1).Money);
+        Assert.Equal(10000, home.Player(1).Money);
+    }
+
+    /// <summary>
+    /// Three worlds by their centres 1 : 1 : 6 pay TINY's 4 credits at once (less than 19 ticks: the whole price), the small
+    /// worlds first: 1 and 1 (each share rounded up to a credit), and the big one only the 2 still due, not its 3 (4 × 6 / 8).
+    /// The topic is paid exactly and goes on without waiting for credits.
+    /// </summary>
+    [Fact]
+    public void Shares_of_three_worlds_never_add_up_to_more_than_is_due()
+    {
+        var first = World();
+        var second = World();
+        var third = World();
+        Labs(first, 1);
+        Labs(second, 1);
+        Labs(third, 6);
+        var shared = new SharedResearch(1, [(2, third), (0, first), (1, second)]);
+        void Step()
+        {
+            first.Step();
+            second.Step();
+            third.Step();
+            shared.Tick();
+        }
+
+        Step();
+        first.Issue(new ResearchCommand(1, 5));
+        Step();
+        Assert.Equal(9999, first.Player(1).Money);
+        Assert.Equal(9999, second.Player(1).Money);
+        Assert.Equal(9998, third.Player(1).Money);
+        Assert.Equal(4, shared.State.EntryOf(5)!.Paid);
+        Assert.False(shared.State.WaitingForCredits);
     }
 
     private static WorldSnapshot RoundTrip(WorldSnapshot snapshot) =>

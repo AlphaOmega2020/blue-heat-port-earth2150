@@ -368,7 +368,7 @@ public sealed partial class SimWorld
             }
         }
         else if (research.QueueInternal.Count > 0 && p.ResearchPaid)
-            begun[FindCurrentResearch(research) is var current and >= 0 ? current : research.QueueInternal[0]] = p.ResearchProgress;
+            begun[LegacyCurrentResearch(research) is var current and >= 0 ? current : research.QueueInternal[0]] = p.ResearchProgress;
 
         var own = ResearchSlot;
         foreach (var id in research.QueueInternal)
@@ -388,6 +388,24 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
+    /// The topic whose progress and payment a snapshot before version 6 kept in <see cref="PlayerSnapshot.ResearchProgress"/>
+    /// and <see cref="PlayerSnapshot.ResearchPaid"/>: the current topic as the port chose it then, the first queued one not
+    /// paused with its prerequisites researched. A topic granted while queued stayed in the queue then and could be that
+    /// topic; <see cref="FindCurrentResearch"/> skips it now, which would give its payment and progress to the next one. It
+    /// leaves the queue on the next research tick with what it paid given back (<see cref="DropCompletedResearch"/>).
+    /// </summary>
+    private int LegacyCurrentResearch(ResearchState state)
+    {
+        foreach (var id in state.QueueInternal)
+        {
+            if (!state.PausedInternal.Contains(id) && ResearchCatalog.TryGetValue(id, out var def) && state.HasAll(def.Requires))
+                return id;
+        }
+
+        return -1;
+    }
+
+    /// <summary>
     /// Pays <paramref name="amount"/> for a topic from the worlds with research centres by their share (0x46F5C0); true
     /// when all of it was paid. What a world pays is booked in its statistics.
     /// </summary>
@@ -403,7 +421,9 @@ public sealed partial class SimWorld
                 var slot = state.Ascending ? i : ResearchEntry.Worlds - 1 - i;
                 if (centres[slot] <= 0 || worlds[slot] is not { } world)
                     continue;
-                var portion = System.Math.Max((int)((long)share * centres[slot] / total), 1);
+                // [port] No more than is still due: with three or more paying worlds the shares rounded up to 1 credit could
+                // add up to more than the payment (1 + 1 + 3 of 4 at centres 1:1:8). With two worlds they never do.
+                var portion = System.Math.Min(System.Math.Max((int)((long)share * centres[slot] / total), 1), due);
                 var payer = world.Player(player);
                 if (payer.Money < portion)
                     portion = System.Math.Max(payer.Money, 0); // all it has (the original then tells the player, 0x4CB420); [port: the original would book the debt as a payment]

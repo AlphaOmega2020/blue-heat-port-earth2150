@@ -66,6 +66,19 @@ public sealed class SharedResearch
         return count;
     }
 
+    /// <summary>The player's credits in every world, a world in debt counting none (it pays nothing, SimWorld.ResearchPayment).</summary>
+    public int Credits()
+    {
+        long credits = 0;
+        foreach (var world in _worlds)
+        {
+            if (world != null)
+                credits += System.Math.Max(world.Player(Player).Money, 0);
+        }
+
+        return (int)System.Math.Min(credits, int.MaxValue);
+    }
+
     /// <summary>The research's part of a clock tick, after every world stepped.</summary>
     public void Tick()
     {

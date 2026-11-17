@@ -310,7 +310,9 @@ manual's tips).
   connected to a power network, whether or not the network has enough power]. [port] The centres are compared once per
   research tick, so a centre lost and another gained within the same tick (in either world) count only as the net
   change; the original rescales and makes a payment due at each registration and removal. [port] A world in debt (a
-  script can set negative credits) pays nothing; the original would book the debt as a payment. [port] A queued topic a
+  script can set negative credits) pays nothing; the original would book the debt as a payment. [port] A world pays no
+  more than is still due (with three or more paying worlds the shares rounded up to a credit could add up to more than
+  the payment; a campaign has two, where they never do). [port] A queued topic a
   script grants (or the other world completed) leaves the queue at the next research tick and its payments go back, as
   with a cancel; the search for the topic researched skips topics already researched. Single worlds (skirmish, network games)
   pay from their own world; a campaign's worlds share one research (see [the shared
@@ -363,7 +365,8 @@ manual's tips).
   original's rounding of the part and the rest paid before the end; waiting for credits, debts, the ten rounds; centres
   lost and back; cancels, also re-queued and after the mission ended; a campaign's two worlds paying by their centres,
   a world short of credits or without centres, shared permissions; two worlds deterministic, also from a restored
-  base; version 5 and 6 snapshots, the state hash) and three `CampaignWorldTests` (a continued base keeps the research
+  base; version 5 and 6 snapshots, also one whose current topic a script had granted; three worlds' shares; a
+  mission that runs its own research again when its base could not be started; the state hash) and three `CampaignWorldTests` (a continued base keeps the research
   permissions an earlier mission gave, also from an older snapshot; permissions set by either world's script, on the
   mission script's first tick and later, are seen in both).
 - **Checks (2026-11-12, issue #12):** smoke 109 of 109; `--replay-selftest=600` on Summer Bay passes, and in the LC
