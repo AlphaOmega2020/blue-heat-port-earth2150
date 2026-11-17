@@ -217,13 +217,14 @@ public static partial class RulesAdapter
 
     /// <summary>
     /// A container transporter carries one container (the carrier script's HaveContainer) and takes as long to load as its
-    /// grabber's two runs (one frame a tick, SimWorld.Containers).
+    /// grabber's two runs, one frame a tick, plus three ticks: the tick each run reports itself done and the hand-over's
+    /// (SimWorld.Containers).
     /// </summary>
     private static HarvestStats CarrierOf(ContainerTransporter grabber)
     {
         var down = Math.Max(grabber.AnimContainerDownEnd - grabber.AnimContainerDownStart, 0);
         var up = Math.Max(grabber.AnimContainerUpEnd - grabber.AnimContainerUpStart, 0);
-        return new HarvestStats { Mode = HarvestMode.Carry, Capacity = 1, TicksPerContainer = Math.Max(down + up, 1), GrabDownTicks = down, GrabUpTicks = up };
+        return new HarvestStats { Mode = HarvestMode.Carry, Capacity = 1, TicksPerContainer = down + up + 3, GrabDownTicks = down, GrabUpTicks = up };
     }
 
     /// <summary>

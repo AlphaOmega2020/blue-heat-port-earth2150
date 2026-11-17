@@ -46,7 +46,7 @@ public class ContainerTests
     {
         MaxHp = 100,
         Speed = Fix.FromInt(4),
-        TurnRate = 4096,
+        TurnRate = 0x40000, // four turns a second: a quarter turn takes two ticks
         Harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = 1, TicksPerContainer = GrabDown + GrabUp, GrabDownTicks = GrabDown, GrabUpTicks = GrabUp },
     };
 
@@ -120,22 +120,64 @@ public class ContainerTests
     }
 
     [Fact]
+    public void A_transporter_turns_at_its_chassis_turn_rate()
+    {
+        // TurnRate is binary-angle units a second: half a turn a second takes ten ticks for the quarter turn at Point1.
+        var world = World();
+        Mine(world);
+        Refinery(world);
+        var stats = new UnitStats { MaxHp = 100, Speed = Fix.FromInt(4), TurnRate = 0x8000, Harvest = Carrier.Harvest };
+        var transporter = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(Point1.X, Point1.Y), stats: stats);
+        Assert.Equal(0, transporter.Heading);
+        var ticks = Until(world, () => transporter.Heading == 0x4000);
+        Assert.InRange(ticks, 11, 15); // ten turning ticks and the eleventh's remainder, after setting out and arriving
+    }
+
+    [Fact]
     public void The_grabber_runs_down_takes_the_container_and_runs_up()
     {
+        // As 0x45BFC0/0x45C030 and states 0x1B-0x1E of 0x459C50: the run starts on its first frame with the whole count, steps a
+        // frame a tick to the last, reports itself done a tick later, and the container changes hands on the tick after that.
         var world = World();
         var mine = Mine(world);
         Refinery(world);
         var transporter = Transporter(world, Point1);
         Until(world, () => transporter.Grab == GrabPhase.ToHandOver);
+        Assert.Equal(GrabDown, transporter.GrabTicks);
 
-        var down = Until(world, () => transporter.Containers == 1);
-        Assert.Equal(GrabDown - 1, down);
+        var down = Until(world, () => transporter.Grab == GrabPhase.AtHandOver);
+        Assert.Equal(GrabDown + 1, down);
+        Assert.Equal(1, mine.Containers);
+
+        Assert.Equal(1, Until(world, () => transporter.Containers == 1));
         Assert.Equal(0, mine.Containers);
         Assert.Equal(GrabPhase.FromHandOver, transporter.Grab);
+        Assert.Equal(GrabUp, transporter.GrabTicks);
 
         var up = Until(world, () => transporter.Grab == GrabPhase.None);
-        Assert.Equal(GrabUp - 1, up + 0);
+        Assert.Equal(GrabUp + 1, up);
         Assert.Equal(1, transporter.Containers);
+    }
+
+    [Fact]
+    public void The_mine_is_free_for_the_next_transporter_at_the_hand_over()
+    {
+        // State 0x1D frees the building as the container changes hands, before the grabber runs back. A grabber slower than the
+        // mine shows it: the second transporter starts on the next container while the first is still on its way up.
+        var slowUp = new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromInt(4), TurnRate = 0x40000,
+            Harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = 1, TicksPerContainer = 300, GrabDownTicks = GrabDown, GrabUpTicks = 290 },
+        };
+        var world = World();
+        Mine(world);
+        Refinery(world);
+        var first = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(Point1.X, Point1.Y), stats: slowUp);
+        var second = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(Point2.X, Point2.Y), stats: slowUp);
+        Until(world, () => first.Containers == 1 || second.Containers == 1);
+        var (loaded, next) = first.Containers == 1 ? (first, second) : (second, first);
+        Until(world, () => next.Grab == GrabPhase.ToHandOver);
+        Assert.Equal(GrabPhase.FromHandOver, loaded.Grab);
     }
 
     [Fact]
@@ -273,7 +315,7 @@ public class ContainerTests
         var seen = new HashSet<int>();
         var earned = world.Events.OfType<CreditsEarned>().Sum(e => e.Amount);
         var shown = world.Events.OfType<CreditsEarned>().Sum(e => e.Total);
-        for (var i = 0; i < SmeltTicks && refinery.Containers > 0; i++)
+        for (var i = 0; i <= SmeltTicks && refinery.Containers > 0; i++) // SmeltTicks shares, then the rest a tick later
         {
             seen.Add(world.Player(1).Money);
             world.Step();
@@ -286,6 +328,38 @@ public class ContainerTests
         Assert.Equal(SimWorld.CreditsPerContainer, shown); // the HUD shows the whole load once
         Assert.True(seen.Count > SmeltTicks / 2, "the credits came in at once");
         Assert.Equal(0, refinery.Containers);
+    }
+
+    [Fact]
+    public void A_refinery_pays_equal_shares_and_the_rest_at_the_end()
+    {
+        // 0x426580: 500 / 30 = 16 credits on each of the 30 ticks, then the 20 left over on the 31st; the first share comes the
+        // tick after the crane has taken the container in.
+        var world = World();
+        var stats = Building(StructureRole.Refinery);
+        stats = new UnitStats { MaxHp = stats.MaxHp, Speed = stats.Speed, Structure = new StructureStats
+        {
+            Role = StructureRole.Refinery, SmeltTicks = 30, CraneTicks = Crane, Loading1 = (3, -1), Loading1Heading = 0x4000, Loading2 = (3, 1), Loading2Heading = 0xC000,
+        } };
+        var refinery = world.SpawnStructure("REFINERY", 1, (30, 10), 0, stats, Square(30, 10));
+        var mine = Mine(world);
+        var transporter = Transporter(world, Point1);
+        Until(world, () => transporter.Containers == 1);
+        world.ScriptKillUnit(mine.Id);
+        Until(world, () => refinery.Containers == 1);
+        Assert.Equal(0, world.Player(1).Money);
+
+        var amounts = new List<int>();
+        for (var i = 0; i < 40 && refinery.Containers > 0; i++)
+        {
+            world.Step();
+            amounts.AddRange(world.Events.OfType<CreditsEarned>().Select(e => e.Amount));
+        }
+
+        Assert.Equal(31, amounts.Count);
+        Assert.All(amounts.Take(30), a => Assert.Equal(16, a));
+        Assert.Equal(20, amounts[30]);
+        Assert.Equal(SimWorld.CreditsPerContainer, world.Player(1).Money);
     }
 
     [Fact]
@@ -417,11 +491,11 @@ public class ContainerTests
     }
 
     [Theory]
-    [InlineData(8, 2, 47, 216, 3, 2)]  // 160 + 94 = 254 ticks: a second transporter pays
-    [InlineData(4, 2, 47, 216, 3, 1)]  // 80 + 94 = 174: one is back in time
-    [InlineData(18, 2, 47, 216, 3, 3)] // 360 + 94 = 454
-    [InlineData(40, 2, 47, 216, 3, 3)] // never more than the profile's limit
-    [InlineData(40, 2, 47, 216, 1, 1)]
+    [InlineData(8, 2, 50, 218, 3, 2)]  // 160 + 100 = 260 ticks: a second transporter pays
+    [InlineData(4, 2, 50, 218, 3, 1)]  // 80 + 100 = 180: one is back in time
+    [InlineData(18, 2, 50, 218, 3, 3)] // 360 + 100 = 460
+    [InlineData(40, 2, 50, 218, 3, 3)] // never more than the profile's limit
+    [InlineData(40, 2, 50, 218, 1, 1)]
     [InlineData(61, 4, 0, 610, 3, 1)]  // a trip of exactly one container's time: one will do
     public void Transporters_follow_the_round_trip(int haul, int speed, int load, int containerTicks, int most, int expected) =>
         Assert.Equal(expected, MinePlanning.Transporters(haul, Fix.FromInt(speed), load, containerTicks, most));
@@ -429,14 +503,14 @@ public class ContainerTests
     [Fact]
     public void The_round_trip_keeps_a_speed_between_whole_cells()
     {
-        // 20/7 cells a second are 7 ticks a cell: 8 cells there and back 112 ticks + 94 = 206, one transporter. Rounded down to
-        // 2 cells a second it would be 254 ticks and two.
-        Assert.Equal(1, MinePlanning.Transporters(8, Fix.FromInt(20) / 7, 47, 216, 3));
+        // 20/7 cells a second are 7 ticks a cell: 8 cells there and back 112 ticks + 100 = 212, one transporter. Rounded down to
+        // 2 cells a second it would be 260 ticks and two.
+        Assert.Equal(1, MinePlanning.Transporters(8, Fix.FromInt(20) / 7, 50, 218, 3));
     }
 
     [Fact]
     public void A_mine_without_speed_or_pace_data_keeps_the_limit() =>
-        Assert.Equal(3, MinePlanning.Transporters(8, Fix.Zero, 47, 216, 3));
+        Assert.Equal(3, MinePlanning.Transporters(8, Fix.Zero, 50, 218, 3));
 
     [Fact]
     public void A_transporter_in_a_tunnel_does_not_load_through_the_ceiling()

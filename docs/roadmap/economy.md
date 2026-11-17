@@ -85,16 +85,20 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   [PAR.md](../formats/PAR.md#containers-read-2026-11-04)):
   - **Mine.** It holds one container (the port had six). `TickPerContainer` (160), then the crane runs the container out
     (class B of the mesh, 32 frames, one a tick); a transporter can take it only when the crane has stopped, and the next
-    one starts only when this one is taken. One mine gives a container in 216 ticks at the most (160 + 32 + 24 of the
-    grabber) instead of 160.
+    one starts only when this one is taken. One mine gives a container in 218 ticks at the most (160 + 32 + 26 of the
+    grabber up to the hand-over) instead of 160.
   - **Transporter.** It carries one container (the port had two, the script only asks whether it has one). At the mine or
     refinery it drives to a loading point: TR1 and TR2 in turn, the other when that one is blocked, TR3 for aircraft. It
-    turns its back to the container (the slot's heading) and waits for its turn: a building serves one transporter at a
-    time, and a transporter that is lost there frees it after 400 ticks. The grabber runs down (`AnimContainerDown`, EDSCA1
-    24 ticks), the container changes hands, it runs up (23 ticks); it unloads with the same ranges backwards. An order
-    frees the building at once.
-  - **Refinery.** It takes a container in (32 frames) before it counts it as waiting, then smelts 50 ticks per container
-    and pays while it smelts: `CreditsEarned` comes every tick with what came in, so money, statistics and missions agree
+    turns its back to the container (the slot's heading, at its chassis' turn rate) and waits for its turn: a building
+    serves one transporter at a time, and a transporter that is lost there frees it after 400 ticks. The grabber runs down
+    (`AnimContainerDown`, EDSCA1 24 frames after the first, one a tick: 0x45BFC0, 0x45C030), reports the run done a tick
+    after its last frame, and on the next tick the container changes hands and the building is free for the next
+    transporter (states 0x1C-0x1D of 0x459C50); then it runs up (23 frames) and is done a tick after the last. It unloads
+    with the same ranges backwards (states 0x23-0x26). Loading takes 50 ticks with EDSCA1. An order frees the building
+    at once.
+  - **Refinery.** It takes a container in (32 frames) before it counts it as waiting, then smelts it: from the next tick it
+    pays 500 / `ContainerSmeltingTicks` credits a tick for that many ticks and what is left over a tick later (0x426580;
+    ED's 50 ticks pay 10 each and nothing at the end). `CreditsEarned` comes every tick with what came in, so money, statistics and missions agree
     when a refinery is lost halfway, and carries the whole load's `Total` on the last tick for the HUD. UCS's refineries
     are fed through a sluice: no transporter unloads there (`StructureStats.Sluice`). Snapshots before version 5 smelt
     the container in hand again, because they had paid nothing for it yet.

@@ -85,7 +85,7 @@ public partial class QaDriver
         LookAtCrane(mine);
         await FastForward(() => loader.Grab == GrabPhase.ToHandOver && loader.GrabTicks <= 3, 3, 1);
         await Shot("grab");
-        await FastForward(() => loader.Containers == 1 || (loader.Grab == GrabPhase.ToHandOver && loader.GrabTicks <= 1), 2, 0.25);
+        await FastForward(() => loader.Containers == 1 || loader.Grab == GrabPhase.AtHandOver, 2, 0.25); // the grabber on its last frame
         var onCrane = mineView?.ContainerPosition;
         var onGrabber = loaderView?.ContainerPosition;
         Check("crane and grabber meet at the hand-over", onCrane is { } a && onGrabber is { } b && a.DistanceTo(b) < 0.15f, $"{onCrane} and {onGrabber}");

@@ -147,10 +147,14 @@ public sealed class ContainerAnimator
         {
             case (HarvestState.Loading, GrabPhase.ToHandOver):
                 return g.AnimContainerDownEnd - left;
+            case (HarvestState.Loading, GrabPhase.AtHandOver):
+                return g.AnimContainerDownEnd;
             case (HarvestState.Loading, GrabPhase.FromHandOver):
                 return g.AnimContainerUpEnd - left;
             case (HarvestState.Unloading, GrabPhase.ToHandOver):
                 return g.AnimContainerUpStart + left;
+            case (HarvestState.Unloading, GrabPhase.AtHandOver):
+                return g.AnimContainerUpStart;
             case (HarvestState.Unloading, GrabPhase.FromHandOver):
                 return g.AnimContainerDownStart + left;
         }

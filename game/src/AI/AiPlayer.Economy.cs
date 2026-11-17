@@ -210,7 +210,7 @@ public sealed partial class AiPlayer
             CanBuildResearchCentres && CanResearch)
             wants.Add(() => BuildNearHome(AiBuildingKind.ResearchCenter));
 
-        // A mine gives one container in 216 ticks at the most, so ED's income grows with mines alone: it opens them twice as fast.
+        // A mine gives one container in 218 ticks at the most, so ED's income grows with mines alone: it opens them twice as fast.
         var desiredSites = Math.Min(Profile.MaxOreSites, 1 + (hasMines ? 2 : 1) * minutes / Math.Max(Profile.ExpandMinutes, 1));
         if (activeOreSites > 0 && activeOreSites < desiredSites && economy)
         {
@@ -589,7 +589,8 @@ public sealed partial class AiPlayer
                 haul = Math.Min(haul, AiMap.Distance(refinery.Position.Cell, mine.Position.Cell));
         }
 
-        return MinePlanning.Transporters(haul, stats.Speed, h.TicksPerContainer, s.TicksPerContainer + s.CraneTicks + h.GrabDownTicks, Profile.HarvestersPerSource);
+        // A mine's next container starts at the hand-over: the grabber's run down and two ticks (it reports done, then takes it).
+        return MinePlanning.Transporters(haul, stats.Speed, h.TicksPerContainer, s.TicksPerContainer + s.CraneTicks + h.GrabDownTicks + 2, Profile.HarvestersPerSource);
     }
 
     /// <summary>

@@ -398,8 +398,10 @@ public enum GrabPhase
 {
     /// <summary>At rest: on its way, turning, or waiting for its turn.</summary>
     None,
-    /// <summary>The run up to the hand-over.</summary>
+    /// <summary>The run up to the hand-over: the first frame on the tick it starts, then one a tick to the last.</summary>
     ToHandOver,
-    /// <summary>The run back after the hand-over.</summary>
+    /// <summary>The run back after the hand-over, the same way.</summary>
     FromHandOver,
+    /// <summary>The run has ended on its last frame; the container changes hands on the next tick.</summary>
+    AtHandOver,
 }

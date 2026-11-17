@@ -4,7 +4,7 @@ namespace Earth2150.Simulation.Economy;
 
 /// <summary>
 /// What a computer player weighs about ED's mines (SimWorld.Containers), as plain arithmetic: integers and fixed point, the
-/// same on every peer. A mine gives one container in 216 ticks at best, whatever ore lies around it, so income grows with
+/// same on every peer. A mine gives one container in 218 ticks at best, whatever ore lies around it, so income grows with
 /// mines, not with transporters or new ground.
 /// </summary>
 public static class MinePlanning

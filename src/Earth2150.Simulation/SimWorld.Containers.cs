@@ -50,29 +50,34 @@ public sealed partial class SimWorld
     {
         if (!refinery.HasPower)
             return;
-        if (refinery.CraneTicks > 0 && --refinery.CraneTicks == 0)
-            refinery.Containers++;
+        // Smelting before the crane, as 0x426580 pays before it runs the crane: a container the crane brings in pays from the next tick.
         if (refinery.Containers > 0)
             Smelt(refinery, s);
+        if (refinery.CraneTicks > 0 && --refinery.CraneTicks == 0)
+            refinery.Containers++;
     }
 
-    /// <summary>One tick of smelting: the credits come in while it smelts and add up to a whole container (0x4262C0, 0x426580).</summary>
+    /// <summary>
+    /// One tick of smelting (0x426580): a container pays CreditsPerContainer / SmeltTicks on each of its SmeltTicks ticks, then,
+    /// one tick later, what that left of the whole (nothing when SmeltTicks divides it) and is done. <see cref="Unit.WorkProgress"/>
+    /// counts the ticks paid.
+    /// </summary>
     private void Smelt(Unit refinery, StructureStats s)
     {
         var ticks = System.Math.Max(s.SmeltTicks, 1);
-        var done = refinery.WorkProgress.FloorToInt() + 1;
-        var credits = CreditsPerContainer * done / ticks - CreditsPerContainer * (done - 1) / ticks;
-        if (done < ticks)
+        var share = CreditsPerContainer / ticks;
+        var paid = refinery.WorkProgress.FloorToInt();
+        if (paid < ticks)
         {
-            refinery.WorkProgress = Fix.FromInt(done);
-            if (credits != 0)
-                Earn(refinery, credits, 0);
+            refinery.WorkProgress = Fix.FromInt(paid + 1);
+            if (share != 0)
+                Earn(refinery, share, 0);
             return;
         }
 
         refinery.WorkProgress = Fix.Zero;
         refinery.Containers--;
-        Earn(refinery, credits, CreditsPerContainer);
+        Earn(refinery, CreditsPerContainer - share * ticks, CreditsPerContainer);
     }
 
     /// <summary>Whether a mine or refinery is free for a transporter: nobody has it, or the one who took it has had it too long.</summary>
@@ -320,12 +325,15 @@ public sealed partial class SimWorld
             unit.RepathCountdown = RepathInterval;
     }
 
-    /// <summary>Turns to the loading point's heading; true when it stands that way (or the point has none).</summary>
+    /// <summary>
+    /// Turns to the loading point's heading at the chassis' turn rate (binary-angle units a second, as builders and gunships
+    /// turn on the spot); true when it stands that way (or the point has none).
+    /// </summary>
     private static bool FaceLoadingPoint(Unit unit)
     {
         if (unit.HarvestFacing < 0 || unit.Heading == unit.HarvestFacing)
             return true;
-        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, unit.HarvestFacing, System.Math.Max(unit.TurnRate, 1));
+        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, unit.HarvestFacing, System.Math.Max(unit.TurnRate / TicksPerSecond, 1));
         return unit.Heading == unit.HarvestFacing;
     }
 
@@ -353,11 +361,14 @@ public sealed partial class SimWorld
                 }
 
                 StartGrab(unit, mine!, h.GrabDownTicks);
-                goto case GrabPhase.ToHandOver;
+                return;
 
             case GrabPhase.ToHandOver:
-                if (unit.GrabTicks > 0 && --unit.GrabTicks > 0)
-                    return;
+                RunGrabber(unit);
+                return;
+
+            case GrabPhase.AtHandOver:
+                ReleaseBuilding(unit); // the next transporter may start while this one's grabber runs back (state 0x1D)
                 if (mine!.Containers > 0)
                 {
                     mine.Containers--;
@@ -366,15 +377,33 @@ public sealed partial class SimWorld
 
                 unit.Grab = GrabPhase.FromHandOver;
                 unit.GrabTicks = h.GrabUpTicks;
-                goto case GrabPhase.FromHandOver;
+                return;
 
             case GrabPhase.FromHandOver:
-                if (unit.GrabTicks > 0 && --unit.GrabTicks > 0)
+                if (RunGrabber(unit))
                     return;
                 EndGrab(unit);
                 unit.Harvest = HarvestState.Idle;
                 return;
         }
+    }
+
+    /// <summary>
+    /// One tick of a grabber's run (0x45C030): the next frame while frames are left, true; on its last frame it reports the run
+    /// done, false, one tick after that frame. A run to the hand-over then waits there: the container changes hands on the next
+    /// tick (states 0x1C-0x1D and 0x24-0x25 of 0x459C50).
+    /// </summary>
+    private static bool RunGrabber(Unit unit)
+    {
+        if (unit.GrabTicks > 0)
+        {
+            unit.GrabTicks--;
+            return true;
+        }
+
+        if (unit.Grab == GrabPhase.ToHandOver)
+            unit.Grab = GrabPhase.AtHandOver;
+        return false;
     }
 
     private void UnloadContainer(Unit unit, HarvestStats h)
@@ -393,13 +422,16 @@ public sealed partial class SimWorld
                 if (!FaceLoadingPoint(unit) || !RefineryFree(refinery!))
                     return;
                 StartGrab(unit, refinery!, h.GrabUpTicks);
-                goto case GrabPhase.ToHandOver;
+                return;
 
             case GrabPhase.ToHandOver:
-                if (unit.GrabTicks > 0 && --unit.GrabTicks > 0)
-                    return;
+                RunGrabber(unit);
+                return;
+
+            case GrabPhase.AtHandOver:
                 if (refinery!.CraneTicks > 0)
                     return; // the crane is busy with another's container (a claim that ran out): the container waits on the grabber
+                ReleaseBuilding(unit); // as at a mine (state 0x25)
                 unit.Containers--;
                 var crane = refinery.Stats.Structure?.CraneTicks ?? 0;
                 refinery.CraneTicks = crane;
@@ -407,10 +439,10 @@ public sealed partial class SimWorld
                     refinery.Containers++;
                 unit.Grab = GrabPhase.FromHandOver;
                 unit.GrabTicks = h.GrabDownTicks;
-                goto case GrabPhase.FromHandOver;
+                return;
 
             case GrabPhase.FromHandOver:
-                if (unit.GrabTicks > 0 && --unit.GrabTicks > 0)
+                if (RunGrabber(unit))
                     return;
                 EndGrab(unit);
                 unit.Harvest = HarvestState.Idle;
@@ -418,6 +450,7 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>Takes the building and starts the grabber's first run on its first frame (0x45BFC0, 0x45C070).</summary>
     private void StartGrab(Unit unit, Unit building, int ticks)
     {
         building.ContainerLockHolder = unit.Id;
@@ -429,13 +462,18 @@ public sealed partial class SimWorld
     /// <summary>The grabber is done, or the transporter was ordered away: its mine or refinery is free again, if it still has it.</summary>
     private void EndGrab(Unit unit)
     {
+        ReleaseBuilding(unit);
+        unit.Grab = GrabPhase.None;
+        unit.GrabTicks = 0;
+    }
+
+    /// <summary>Frees the transporter's mine or refinery, if it still has it (0x423840).</summary>
+    private void ReleaseBuilding(Unit unit)
+    {
         if (Find(unit.HarvestTargetId) is { } building && building.ContainerLockHolder == unit.Id)
         {
             building.ContainerLockHolder = 0;
             building.ContainerLockTick = 0;
         }
-
-        unit.Grab = GrabPhase.None;
-        unit.GrabTicks = 0;
     }
 }
