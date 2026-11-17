@@ -685,12 +685,24 @@ public partial class MainMenu : Node3D
             Title = UiText.L("Earth-2150-Ordner wählen"), FileMode = FileDialog.FileModeEnum.OpenDir, Access = FileDialog.AccessEnum.Filesystem,
             UseNativeDialog = true, CurrentDir = GameSettings.GameDirectory.Length > 0 ? GameSettings.GameDirectory : @"C:\",
         };
+        // The OS dialog is a window of its own; in exclusive fullscreen opening it would make the screen switch modes
+        // (and may leave it behind the game). While it is open the game shows as a borderless window over the screen.
+        var exclusive = !RunFlags.Capture && DisplayServer.WindowGetMode() == DisplayServer.WindowMode.ExclusiveFullscreen;
+        if (exclusive)
+            DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
         dialog.DirSelected += dir =>
         {
             dialog.QueueFree();
+            if (exclusive)
+                GameSettings.ApplyDisplay();
             ApplyGameDirectory(dir);
         };
-        dialog.Canceled += dialog.QueueFree;
+        dialog.Canceled += () =>
+        {
+            dialog.QueueFree();
+            if (exclusive)
+                GameSettings.ApplyDisplay();
+        };
         AddChild(dialog);
         dialog.PopupCenteredRatio(0.6f);
     }

@@ -92,7 +92,12 @@ public static class MenuWidgets
     }
 
     /// <summary>Slider with a value read-out (formatted by <paramref name="format"/>).</summary>
-    public static HBoxContainer Slider(double min, double max, double step, double value, Func<double, string> format, Action<double> changed)
+    public static HBoxContainer Slider(double min, double max, double step, double value, Func<double, string> format, Action<double> changed) =>
+        Slider(min, max, step, value, format, changed, out _, out _);
+
+    /// <summary>Slider with a value read-out; hands out both for pages that set them from elsewhere.</summary>
+    public static HBoxContainer Slider(double min, double max, double step, double value, Func<double, string> format, Action<double> changed,
+        out HSlider sliderControl, out Label readoutLabel)
     {
         var box = new HBoxContainer();
         box.AddThemeConstantOverride("separation", MenuStyle.Px(14));
@@ -111,6 +116,8 @@ public static class MenuWidgets
         };
         box.AddChild(slider);
         box.AddChild(readout);
+        sliderControl = slider;
+        readoutLabel = readout;
         return box;
     }
 

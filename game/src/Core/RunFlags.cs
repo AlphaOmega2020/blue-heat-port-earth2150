@@ -54,7 +54,10 @@ public partial class RunFlags : Node
         }
         else if (!DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase))
         {
-            DisplayServer.WindowSetMode(DisplayServer.WindowMode.Maximized);
+            // Straight into the saved display mode (exclusive fullscreen by default), so a start switches the window
+            // once and not first to maximized and then again when the scene applies the settings.
+            Menu.GameSettings.EnsureLoaded();
+            Menu.GameSettings.ApplyDisplay();
         }
 
         if (Qa)

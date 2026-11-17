@@ -34,6 +34,9 @@ public partial class OptionsPage : Control
 
     private static readonly float[] UiScales = [0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f];
 
+    /// <summary>Render sizes offered outside windowed mode, as parts of the screen (within "Renderauflösung"'s 50-100 %).</summary>
+    private static readonly float[] RenderScales = [1f, 0.9f, 0.8f, 0.75f, 2f / 3f, 0.6f, 0.5f];
+
     private readonly Color _accent = MenuStyle.Neutral;
     private ProgressBar _progress = null!;
     private Label _mediaStatus = null!;
@@ -41,6 +44,13 @@ public partial class OptionsPage : Control
     private Button _convert = null!;
     private Button _cancel = null!;
     private OptionButton? _resolution;
+    /// <summary>
+    /// The choices behind <see cref="_resolution"/>'s items: window sizes in windowed mode (Scale unused), else 3D render
+    /// sizes with the render scale each one sets.
+    /// </summary>
+    private readonly List<(Vector2I Size, float Scale)> _resolutionChoices = [];
+    private HSlider? _renderScale;
+    private Label? _renderScaleReadout;
     private bool _subscribed;
 
     public override void _Ready()
@@ -289,30 +299,38 @@ public partial class OptionsPage : Control
     private void BuildGraphics(VBoxContainer column)
     {
         column.AddChild(MenuWidgets.Section(MenuText.T("translateSettingsTabGraphics", "Grafik"), _accent));
-        var modes = new[] { UiText.L("Fenster (maximiert)"), UiText.L("Fenster"), MenuText.T("translateDialogFullScreen", "Vollbild") };
+        // Items in DisplayMode order.
+        var modes = new[]
+        {
+            // Both fullscreen items from the port's texts, like the tooltip below, so they name the modes alike.
+            UiText.L("Fenster (maximiert)"), UiText.L("Fenster"), UiText.L("Vollbild"), UiText.L("Vollbild (randlos)"),
+        };
         column.AddChild(MenuWidgets.Row(UiText.L("Anzeigemodus"), MenuWidgets.Options(modes, (int)GameSettings.DisplayMode, i =>
         {
             GameSettings.DisplayMode = (DisplayMode)i;
             GameSettings.Apply();
-            if (_resolution != null)
-                _resolution.Disabled = GameSettings.DisplayMode != DisplayMode.Windowed;
-        })));
+            // The window takes a moment to change its mode and size; OnWindowSizeChanged lists the sizes again then.
+            RefreshResolutions();
+        }), UiText.L("Vollbild: das Spiel allein auf dem Bildschirm. Vollbild (randlos): ein randloses Fenster über den ganzen Bildschirm, schneller beim Wechsel zu anderen Programmen. Fenster (maximiert): mit Titelleiste und Taskleiste.")));
 
-        var resolutions = AvailableResolutions();
-        var current = resolutions.FindIndex(r => r == GameSettings.Resolution);
-        if (current < 0)
+        _resolution = MenuWidgets.Options([], 0, i =>
         {
-            resolutions.Add(GameSettings.Resolution);
-            current = resolutions.Count - 1;
-        }
-
-        _resolution = MenuWidgets.Options(resolutions.Select(r => $"{r.X} × {r.Y}"), current, i =>
-        {
-            GameSettings.Resolution = resolutions[i];
-            GameSettings.Apply();
+            if (i < 0 || i >= _resolutionChoices.Count)
+                return;
+            var choice = _resolutionChoices[i];
+            if (GameSettings.DisplayMode == DisplayMode.Windowed)
+            {
+                GameSettings.Resolution = choice.Size;
+                GameSettings.Apply();
+            }
+            else
+            {
+                // The scale the item was listed with, not one derived from the window now: its label may be from before a resize.
+                GameSettings.RenderScale = choice.Scale;
+                GameSettings.ApplyRendering();
+                ShowRenderScale();
+            }
         });
-        _resolution.Disabled = GameSettings.DisplayMode != DisplayMode.Windowed;
-        _resolution.TooltipText = UiText.L("Fenstergröße im Fenstermodus. Vollbild nutzt die Desktop-Auflösung; die 3D-Auflösung regelt die Renderauflösung.");
         column.AddChild(MenuWidgets.Row(UiText.L("Auflösung"), _resolution));
 
         column.AddChild(MenuWidgets.Row("VSync", Toggle(GameSettings.VSync, on => { GameSettings.VSync = on; GameSettings.Apply(); })));
@@ -327,11 +345,18 @@ public partial class OptionsPage : Control
             GameSettings.Apply(display: false);
         })));
         column.AddChild(MenuWidgets.Row(UiText.L("Umgebungsverdeckung (SSAO)"), Toggle(GameSettings.Ssao, on => { GameSettings.Ssao = on; GameSettings.Apply(display: false); })));
-        column.AddChild(MenuWidgets.Row(UiText.L("Renderauflösung"), MenuWidgets.Slider(0.5, 1, 0.05, GameSettings.RenderScale, MenuWidgets.Percent, v =>
+        // Steps of 5 % for keyboard and gamepad; a size from "Auflösung" between them (e.g. 2/3) keeps its exact scale and read-out.
+        var renderScale = MenuWidgets.Slider(0.5, 1, 0.05, GameSettings.RenderScale, MenuWidgets.Percent, v =>
         {
             GameSettings.RenderScale = (float)v;
             GameSettings.ApplyRendering();
-        }), UiText.L("3D-Auflösung relativ zum Fenster; unter 100 % wird mit AMD FSR hochskaliert.")));
+            if (GameSettings.DisplayMode != DisplayMode.Windowed)
+                RefreshResolutions();
+        }, out var renderScaleSlider, out var renderScaleReadout);
+        _renderScale = renderScaleSlider;
+        _renderScaleReadout = renderScaleReadout;
+        column.AddChild(MenuWidgets.Row(UiText.L("Renderauflösung"), renderScale, UiText.L("3D-Auflösung relativ zum Fenster; unter 100 % wird mit AMD FSR hochskaliert.")));
+        RefreshResolutions();
         column.AddChild(GammaRow()); // OptionsPage.Game.cs
         var antiAliasing = new[] { UiText.L("Aus"), "FXAA", "SMAA", "MSAA 4×", "MSAA 4× + SMAA", "MSAA 8× + SMAA", "TAA (FSR 2)" };
         column.AddChild(MenuWidgets.Row(UiText.L("Kantenglättung"), MenuWidgets.Options(antiAliasing, (int)GameSettings.AntiAliasing, i =>
@@ -354,6 +379,93 @@ public partial class OptionsPage : Control
         column.AddChild(MenuWidgets.Row(UiText.L("Lebensbalken im Hintergrund"), Toggle(GameSettings.MenuBattleHealthBars, on => GameSettings.MenuBattleHealthBars = on),
             UiText.L("Zeigt im Gefecht hinter dem Hauptmenü die Lebensbalken beschädigter Einheiten.")));
         BuildUpscale(column); // OptionsPage.Upscale.cs
+    }
+
+    /// <summary>
+    /// Fills "Auflösung" for the display mode: in windowed mode the window sizes that fit the screen
+    /// (<see cref="GameSettings.Resolution"/>); in the modes that fill the screen or the maximized window, the 3D render
+    /// sizes from half to full size (<see cref="GameSettings.RenderScale"/>, the same setting as "Renderauflösung").
+    /// The interface always draws at the full size.
+    /// </summary>
+    private void RefreshResolutions()
+    {
+        if (_resolution == null || !IsInstanceValid(_resolution))
+            return;
+        _resolutionChoices.Clear();
+        int selected;
+        if (GameSettings.DisplayMode == DisplayMode.Windowed)
+        {
+            foreach (var size in AvailableResolutions())
+                _resolutionChoices.Add((size, 1f));
+            selected = _resolutionChoices.FindIndex(c => c.Size == GameSettings.Resolution);
+            if (selected < 0)
+            {
+                _resolutionChoices.Add((GameSettings.Resolution, 1f));
+                selected = _resolutionChoices.Count - 1;
+            }
+
+            _resolution.TooltipText = UiText.L("Größe des Fensters.");
+        }
+        else
+        {
+            var output = OutputSize();
+            var current = GameSettings.RenderScale;
+            selected = -1;
+            foreach (var scale in RenderScales)
+            {
+                if (selected < 0 && Math.Abs(scale - current) < 0.001f)
+                    selected = _resolutionChoices.Count;
+                _resolutionChoices.Add((RenderSize(output, scale), scale));
+            }
+
+            if (selected < 0)
+            {
+                // A render scale set on the slider between the steps: listed in its place among them.
+                selected = _resolutionChoices.FindIndex(c => c.Scale < current);
+                if (selected < 0)
+                    selected = _resolutionChoices.Count;
+                _resolutionChoices.Insert(selected, (RenderSize(output, current), current));
+            }
+
+            _resolution.TooltipText = UiText.L("3D-Auflösung, wie die Renderauflösung: unter der vollen Größe skaliert AMD FSR hoch; die Oberfläche bleibt scharf.");
+        }
+
+        _resolution.Clear();
+        foreach (var c in _resolutionChoices)
+            _resolution.AddItem($"{c.Size.X} × {c.Size.Y}");
+        _resolution.Selected = Math.Max(selected, 0);
+    }
+
+    /// <summary>
+    /// Lists the render sizes again when the window changed its size, e.g. a moment after a switch to
+    /// "Fenster (maximiert)": they are parts of the window's or the screen's size.
+    /// </summary>
+    private void OnWindowSizeChanged()
+    {
+        if (IsInstanceValid(this) && IsInsideTree() && GameSettings.DisplayMode != DisplayMode.Windowed)
+            RefreshResolutions();
+    }
+
+    /// <summary>The size the 3D view fills outside windowed mode: the screen, or the inside of the maximized window.</summary>
+    private static Vector2I OutputSize()
+    {
+        if (DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase))
+            return new Vector2I(3840, 2160);
+        return GameSettings.DisplayMode == DisplayMode.Maximized
+            ? DisplayServer.WindowGetSize()
+            : DisplayServer.ScreenGetSize(DisplayServer.WindowGetCurrentScreen());
+    }
+
+    private static Vector2I RenderSize(Vector2I output, float scale) => new(Mathf.RoundToInt(output.X * scale), Mathf.RoundToInt(output.Y * scale));
+
+    /// <summary>"Renderauflösung" after "Auflösung" changed the render scale.</summary>
+    private void ShowRenderScale()
+    {
+        if (_renderScale == null || !IsInstanceValid(_renderScale))
+            return;
+        _renderScale.SetValueNoSignal(GameSettings.RenderScale);
+        if (_renderScaleReadout != null)
+            _renderScaleReadout.Text = MenuWidgets.Percent(GameSettings.RenderScale);
     }
 
     private static List<Vector2I> AvailableResolutions()
@@ -452,12 +564,14 @@ public partial class OptionsPage : Control
 
     public override void _EnterTree()
     {
+        GetWindow().SizeChanged += OnWindowSizeChanged;
         if (Converter != null && IsInstanceValid(Converter) && Converter.IsRunning)
             Subscribe(Converter);
     }
 
     public override void _ExitTree()
     {
+        GetWindow().SizeChanged -= OnWindowSizeChanged;
         if (_subscribed && Converter != null && IsInstanceValid(Converter))
         {
             Converter.ProgressChanged -= OnProgress;

@@ -17,7 +17,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 - [#3](https://github.com/N2Devil/blue-heat-port-earth2150/issues/3) Finish: stealth, detection and the teleporter
 - [#4](https://github.com/N2Devil/blue-heat-port-earth2150/issues/4) Finish: building shields, building upgrade dialog, power network, HQ automation
-- [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) Finish: Original / Blue Heat Port play-style switch, original key layout, Shift queue
+- [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) Finish: Original / Blue Heat Port play-style switch (it must also hand its rules to the simulation, which no game sets yet: solar day and night, repair step, Profi default, computer alliances, night sight), original key layout, Shift queue
 - [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Finish: aircraft landing and rearming, harvest and supply routes
 - [#7](https://github.com/N2Devil/blue-heat-port-earth2150/issues/7) Finish: mods and custom maps, cutscene archive
 
@@ -27,10 +27,10 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - Ship platoons for the computer players (the navy is still ordered ship by ship; issue to open)
 - [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor
 - [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area
-- [#13](https://github.com/N2Devil/blue-heat-port-earth2150/issues/13) Night lowers sight by one level
 - [#14](https://github.com/N2Devil/blue-heat-port-earth2150/issues/14) LC buildings flown in by the LC builder transporter
 - [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, night and lights-off slowing, a limit on route planning per tick, workers waiting instead of stopping short
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
+- [#54](https://github.com/N2Devil/blue-heat-port-earth2150/issues/54) Night, the rest: the sky on the game's clock, scripted time changes, units with their lights off seen at half range
 
 ### Known bugs
 
@@ -40,7 +40,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
 - [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34) Buildings on slopes float or sink into the terrain
 - [#38](https://github.com/N2Devil/blue-heat-port-earth2150/issues/38) ED transporters look empty: containers are never shown
-- [#40](https://github.com/N2Devil/blue-heat-port-earth2150/issues/40) Display: true fullscreen and a resolution choice in every mode
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later

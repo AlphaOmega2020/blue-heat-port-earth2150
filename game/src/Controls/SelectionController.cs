@@ -112,7 +112,7 @@ public partial class SelectionController : Control
 
         var mouse = GetViewport().GetMousePosition();
         var overHud = GetViewport().GuiGetHoveredControl() != null;
-        var hit = overHud || _dragging ? null : UnitAt(mouse) ?? UnitAt(mouse, enemies: true);
+        var hit = overHud || _dragging ? null : HoverAt(mouse);
         if (hit == _hovered)
             return;
         if (_hovered != null && IsInstanceValid(_hovered))
@@ -540,35 +540,100 @@ public partial class SelectionController : Control
 
     private bool OnScreen(UnitView view, Rect2 rect)
     {
-        var position = view.GlobalPosition + Vector3.Up * 0.4f;
+        var position = view.PickPoint;
         return !Camera.Camera.IsPositionBehind(position) && rect.HasPoint(Camera.Camera.UnprojectPosition(position));
     }
 
+    /// <summary>What hovering marks at a screen position: own and enemy ones in one pass, so a unit goes before a building of either side.</summary>
+    internal UnitView? HoverAt(Vector2 screen) => PickAt(screen, own: true, enemies: true);
+
+    /// <summary>Own (or enemy) unit or building under a screen position (see <see cref="PickAt"/>).</summary>
+    private UnitView? UnitAt(Vector2 screen, bool enemies = false) => PickAt(screen, own: !enemies, enemies: enemies);
+
     /// <summary>
-    /// Own (or enemy) unit closest to the cursor within a radius that scales with apparent unit size. Enemies hidden by
-    /// the fog of war cannot be picked; remembered buildings can (an attack order heads for them).
+    /// Unit or building under a screen position, among own and/or enemy ones. A unit is picked within a radius of its
+    /// position on screen that scales with its apparent size, an own one before an enemy one. Only then a building: the
+    /// nearest along the view ray of those whose model (<see cref="UnitView.ModelHit"/>, the bounds of its meshes) or
+    /// one of whose cells (the ground under the cursor, also on a slope) the ray meets, so a building in front goes
+    /// before one whose cell lies behind it on screen; a small disc keeps a building pickable at far zoom. Enemies
+    /// hidden by the fog of war cannot be picked; remembered buildings can (an attack order heads for them).
     /// </summary>
-    private UnitView? UnitAt(Vector2 screen, bool enemies = false)
+    private UnitView? PickAt(Vector2 screen, bool own, bool enemies)
     {
-        UnitView? best = null;
-        var bestDistance = float.MaxValue;
-        foreach (var view in View.Views.Where(v => (v.Unit.Owner == Player) != enemies && v.Visible && !v.Ghost))
+        UnitView? ownUnit = null, enemyUnit = null, building = null;
+        float ownDistance = float.MaxValue, enemyDistance = float.MaxValue, buildingDepth = float.MaxValue;
+        var camera = Camera.Camera;
+        var origin = camera.ProjectRayOrigin(screen);
+        var ray = camera.ProjectRayNormal(screen);
+        (int X, int Y) cell = default;
+        var groundDepth = float.NaN; // NaN: not looked up yet; infinity: no ground under the cursor
+        foreach (var view in View.Views)
         {
-            var center = view.GlobalPosition + Vector3.Up * 0.4f;
-            if (Camera.Camera.IsPositionBehind(center))
+            var isOwn = view.Unit.Owner == Player;
+            if (!(isOwn ? own : enemies) || !view.Visible || view.Ghost)
                 continue;
-            var p = Camera.Camera.UnprojectPosition(center);
-            var edge = Camera.Camera.UnprojectPosition(center + Camera.Camera.GlobalBasis.X * 0.7f);
+            var center = view.PickPoint;
+            if (camera.IsPositionBehind(center))
+                continue;
+            var p = camera.UnprojectPosition(center);
+            var edge = camera.UnprojectPosition(center + camera.GlobalBasis.X * 0.7f);
             var radius = Mathf.Max(p.DistanceTo(edge), 10f);
             var distance = p.DistanceTo(screen);
-            if (distance < radius && distance < bestDistance)
+            if (view.Unit.IsStructure)
             {
-                best = view;
-                bestDistance = distance;
+                // The disc keeps a small building pickable when it is only a few pixels wide at far zoom.
+                var depth = view.ModelHit(origin, ray) ?? (distance < radius ? center.DistanceTo(origin) : float.MaxValue);
+                if (float.IsNaN(groundDepth))
+                {
+                    groundDepth = float.PositiveInfinity; // looked up once, at the first building
+                    if (GroundPicker(screen) is { } ground)
+                    {
+                        cell = (Mathf.FloorToInt(ground.X), Mathf.FloorToInt(ground.Z));
+                        groundDepth = ground.DistanceTo(origin);
+                    }
+                }
+
+                if (groundDepth < depth && Covers(view.Unit, cell))
+                    depth = groundDepth;
+                if (depth < buildingDepth)
+                {
+                    building = view;
+                    buildingDepth = depth;
+                }
+
+                continue;
+            }
+
+            if (distance >= radius)
+                continue;
+            if (isOwn && distance < ownDistance)
+            {
+                ownUnit = view;
+                ownDistance = distance;
+            }
+            else if (!isOwn && distance < enemyDistance)
+            {
+                enemyUnit = view;
+                enemyDistance = distance;
             }
         }
 
-        return best;
+        return ownUnit ?? enemyUnit ?? building;
+    }
+
+    /// <summary>Whether a building stands on a cell (its anchor cell or one of its footprint).</summary>
+    private static bool Covers(Unit unit, (int X, int Y) cell)
+    {
+        if (unit.Position.Cell == cell)
+            return true;
+        var footprint = unit.Footprint;
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            if (footprint[i] == cell)
+                return true;
+        }
+
+        return false;
     }
 }
 

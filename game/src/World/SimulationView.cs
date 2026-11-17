@@ -715,7 +715,7 @@ public partial class UnitView : Node3D
     }
     private Vector3 _shownBarPosition = new(float.NaN, float.NaN, float.NaN);
     private bool _selected, _hovered, _hoveredEnemy;
-    private (float Radius, float Top)? _size;
+    private (float Radius, float Top, Vector2 Centre, Vector2 Half)? _size;
     // Movement presentation (altitude, hover, tilt, bob) and MSH animation classes; see UnitMotion / UnitAnimator.
     private readonly Node3D? _model;
 
@@ -1086,7 +1086,8 @@ public partial class UnitView : Node3D
 
         // Above the model's top, following its altitude and tilt (aircraft, hover units).
         var model = _modelShown ? _shownModel : _model?.Transform ?? Transform3D.Identity; // the pose this view wrote last
-        var barPosition = model * new Vector3(0, Size().Top, 0);
+        var (_, top, centre, _) = Size();
+        var barPosition = model * new Vector3(centre.X, top, centre.Y);
         if (barPosition != _shownBarPosition)
         {
             _healthBar.Position = barPosition;
@@ -1099,18 +1100,243 @@ public partial class UnitView : Node3D
     private static readonly Color SelectedColor = new(0.25f, 0.95f, 0.35f);
     private static readonly Color HoverEnemyColor = new(1f, 0.32f, 0.26f, 0.6f);
 
-    /// <summary>Footprint radius and top of the model (measured once, for the ring and the health bar).</summary>
-    private (float Radius, float Top) Size() => _size ??= _model == null ? (0.5f, 1f) : SelectionRing.Measure(_model);
+    /// <summary>
+    /// Footprint radius, top, ground centre and half sides of the model (measured once, for the ring, the health bar and
+    /// the pick point). A building's centre and half sides take in all its cells as well, so its frame covers the whole
+    /// building, also where the model is narrower than its cells.
+    /// </summary>
+    private (float Radius, float Top, Vector2 Centre, Vector2 Half) Size()
+    {
+        if (_size is { } known)
+            return known;
+        (float Radius, float Top, Vector2 Centre, Vector2 Half) size =
+            _model == null ? (0.5f, 1f, Vector2.Zero, new Vector2(0.5f, 0.5f)) : SelectionRing.Measure(_model, Unit.IsStructure);
+        if (Unit.IsStructure && CellBounds() is { } cells)
+        {
+            var frame = new Rect2(size.Centre - size.Half, size.Half * 2f).Merge(cells);
+            size.Centre = frame.GetCenter();
+            size.Half = frame.Size * 0.5f;
+        }
 
-    /// <summary>Ground ring: full when selected, faint while hovered (red over enemies).</summary>
+        _size = size;
+        return size;
+    }
+
+    /// <summary>A building's cells in the view's own space (x, z); the origin is the middle of the anchor cell.</summary>
+    private Rect2? CellBounds()
+    {
+        var cells = Unit.Footprint;
+        // The inverse of the view's yaw (Read): buildings stand in quarter turns, so the cells stay squares along the axes.
+        var turn = new Basis(Vector3.Up, BinaryAngle.ToRadians(Unit.Heading));
+        float originX = Unit.Position.X.ToFloat(), originY = Unit.Position.Y.ToFloat();
+        Rect2? bounds = null;
+        for (var i = 0; i < cells.Count; i++)
+        {
+            var middle = turn * new Vector3(cells[i].X + 0.5f - originX, 0f, cells[i].Y + 0.5f - originY);
+            var cell = new Rect2(middle.X - 0.5f, middle.Z - 0.5f, 1f, 1f);
+            bounds = bounds is { } b ? b.Merge(cell) : cell;
+        }
+
+        return bounds;
+    }
+
+    /// <summary>Where the view is aimed at on screen (box selection, the pick disc): above the middle of a building's frame.</summary>
+    internal Vector3 PickPoint
+    {
+        get
+        {
+            if (!Unit.IsStructure)
+                return GlobalPosition + Vector3.Up * 0.4f;
+            var centre = Size().Centre;
+            return ToGlobal(new Vector3(centre.X, 0f, centre.Y)) + Vector3.Up * 0.4f;
+        }
+    }
+
+    // The model's meshes for picking (not effects, overlays or the far model), collected once; shown or not is checked
+    // when picking (far mode hides them, a construction site shows its parts as it is built).
+    private MeshInstance3D[]? _pickMeshes;
+
+    // Triangles of each mesh in its own space (Mesh.GetFaces), shared by the views of a type.
+    private static readonly Dictionary<ulong, Vector3[]> Faces = new();
+
+    private MeshInstance3D[] PickMeshes(Node3D model)
+    {
+        if (_pickMeshes != null)
+            return _pickMeshes;
+        var meshes = new List<MeshInstance3D>();
+        CollectPickMeshes(model, meshes);
+        return _pickMeshes = meshes.ToArray();
+    }
+
+    private void CollectPickMeshes(Node node, List<MeshInstance3D> into)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child == _far || child is HealthBar or SelectionRing or Earth2150.Effects.EffectInstance)
+                continue;
+            if (child is MeshInstance3D { Mesh: not null } mesh)
+                into.Add(mesh);
+            CollectPickMeshes(child, into);
+        }
+    }
+
+    private static Vector3[] FacesOf(Mesh mesh)
+    {
+        var key = mesh.GetInstanceId();
+        if (Faces.TryGetValue(key, out var faces))
+            return faces;
+        if (Faces.Count > 1024)
+            Faces.Clear();
+        return Faces[key] = mesh.GetFaces();
+    }
+
+    /// <summary>
+    /// How far along a world ray (<paramref name="origin"/>, <paramref name="direction"/> of length 1) it first meets a
+    /// building's model: the triangles of its shown meshes (the merged far model while that is shown), so the building
+    /// is picked where it is drawn and a neighbour's model reaches over its cells only where it covers them on screen.
+    /// Without a model, the frame's box: the cells and the model's bounds up to the model's top. Null when the ray
+    /// misses. The distance is in world units also on a scaled view (a rising placeholder): the ray keeps its parameter
+    /// through the inverse transforms.
+    /// </summary>
+    internal float? ModelHit(Vector3 origin, Vector3 direction)
+    {
+        var (_, top, centre, half) = Size();
+        var inverse = GlobalTransform.AffineInverse();
+        var from = inverse * origin;
+        var along = inverse.Basis * direction;
+        if (_model == null)
+            return RayEnter(new Aabb(new Vector3(centre.X - half.X, -0.2f, centre.Y - half.Y), new Vector3(half.X * 2f, top + 0.2f, half.Y * 2f)), from, along);
+        // A column over the frame first, open upwards (turrets and masts may stand higher than the measured top):
+        // most buildings are missed there.
+        if (RayEnter(new Aabb(new Vector3(centre.X - half.X - 0.5f, -2f, centre.Y - half.Y - 0.5f), new Vector3(half.X * 2f + 1f, 64f, half.Y * 2f + 1f)), from, along) == null)
+            return null;
+        float? nearest = null;
+        if (_farShown && _far != null)
+        {
+            MeshHit(_far, origin, direction, ref nearest);
+            return nearest;
+        }
+
+        foreach (var mesh in PickMeshes(_model))
+        {
+            if (IsInstanceValid(mesh) && mesh.IsVisibleInTree())
+                MeshHit(mesh, origin, direction, ref nearest);
+        }
+
+        return nearest;
+    }
+
+    /// <summary>Lowers <paramref name="nearest"/> to where a world ray meets a mesh's triangles, if it does sooner.</summary>
+    private static void MeshHit(MeshInstance3D instance, Vector3 origin, Vector3 direction, ref float? nearest)
+    {
+        if (instance.Mesh is not { } mesh)
+            return;
+        var inverse = instance.GlobalTransform.AffineInverse();
+        var from = inverse * origin;
+        var along = inverse.Basis * direction;
+        if (RayEnter(instance.GetAabb(), from, along) is not { } enter || nearest is { } n && enter >= n)
+            return;
+        var faces = FacesOf(mesh);
+        for (var i = 0; i + 2 < faces.Length; i += 3)
+        {
+            if (RayTriangle(from, along, faces[i], faces[i + 1], faces[i + 2]) is { } t && (nearest is not { } m || t < m))
+                nearest = t;
+        }
+    }
+
+    /// <summary>The ray's parameter where it meets a triangle from either side (Möller–Trumbore), or null.</summary>
+    private static float? RayTriangle(Vector3 from, Vector3 along, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 e1 = b - a, e2 = c - a;
+        var p = along.Cross(e2);
+        var det = e1.Dot(p);
+        if (Mathf.Abs(det) < 1e-12f)
+            return null;
+        var inverse = 1f / det;
+        var s = from - a;
+        var u = s.Dot(p) * inverse;
+        if (u < 0f || u > 1f)
+            return null;
+        var q = s.Cross(e1);
+        var v = along.Dot(q) * inverse;
+        if (v < 0f || u + v > 1f)
+            return null;
+        var t = e2.Dot(q) * inverse;
+        return t >= 0f ? t : null;
+    }
+
+    /// <summary>
+    /// The middle of the highest roughly level triangle of a building's shown meshes, in world space (QA: a click there
+    /// picks the building, whatever lies behind it on the ground). Null without one.
+    /// </summary>
+    internal Vector3? TopPoint()
+    {
+        if (_model == null)
+            return null;
+        Vector3? best = null;
+        foreach (var mesh in PickMeshes(_model))
+        {
+            if (!IsInstanceValid(mesh) || !mesh.IsVisibleInTree() || mesh.Mesh is not { } resource)
+                continue;
+            var faces = FacesOf(resource);
+            var transform = mesh.GlobalTransform;
+            for (var i = 0; i + 2 < faces.Length; i += 3)
+            {
+                Vector3 a = transform * faces[i], b = transform * faces[i + 1], c = transform * faces[i + 2];
+                var normal = (b - a).Cross(c - a);
+                if (normal.LengthSquared() < 1e-6f || Mathf.Abs(normal.Normalized().Y) < 0.5f)
+                    continue; // tiny or steep: seen nearly edge-on from above
+                var middle = (a + b + c) / 3f;
+                if (best is not { } top || middle.Y > top.Y)
+                    best = middle;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// The ray's parameter where it enters a box (0 when it starts inside), or null when it misses. A slab test: the ray
+    /// is inside the box between the latest entry and the earliest exit over the three axes.
+    /// </summary>
+    private static float? RayEnter(in Aabb box, Vector3 from, Vector3 along)
+    {
+        Vector3 min = box.Position, max = box.End;
+        float enter = 0f, leave = float.MaxValue;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (Mathf.Abs(along[axis]) < 1e-6f)
+            {
+                if (from[axis] < min[axis] || from[axis] > max[axis])
+                    return null;
+                continue;
+            }
+
+            float near = (min[axis] - from[axis]) / along[axis], far = (max[axis] - from[axis]) / along[axis];
+            if (near > far)
+                (near, far) = (far, near);
+            enter = Mathf.Max(enter, near);
+            leave = Mathf.Min(leave, far);
+            if (enter > leave)
+                return null;
+        }
+
+        return enter;
+    }
+
+    /// <summary>Ground ring (a frame with rounded corners around a building): full when selected, faint while hovered (red over enemies).</summary>
     private void UpdateRing()
     {
         var show = _selected || _hovered;
         if (show && _selectionRing == null)
         {
-            _selectionRing = new SelectionRing { Name = "SelectionRing", Position = new Vector3(0, 0.03f, 0) };
+            var (radius, _, centre, half) = Size();
+            _selectionRing = new SelectionRing { Name = "SelectionRing", Position = new Vector3(centre.X, 0.03f, centre.Y) };
             AddChild(_selectionRing);
-            _selectionRing.Radius = Size().Radius;
+            if (Unit.IsStructure)
+                _selectionRing.Box = half;
+            else
+                _selectionRing.Radius = radius;
             _selectionRing.Structure = Unit.IsStructure;
         }
 

@@ -214,11 +214,22 @@ public partial class TerrainRenderer : Node3D
         float fx = x - ix, fz = z - iz;
         // The last rows as drawn with the outskirts (see SetSeam), so units and the camera stay on the ground there.
         var band = OutskirtField.BorderRows;
-        Func<int, int, float> h = _seam != null && (ix < band || iz < band || ix + 1 > _grid.CellsX - band || iz + 1 > _grid.CellsY - band)
+        // No delegate for the grid's method (it would be a new one per call; picking marches a ray through this).
+        var seam = _seam != null && (ix < band || iz < band || ix + 1 > _grid.CellsX - band || iz + 1 > _grid.CellsY - band)
             ? _seam.Height
-            : _grid.HeightAt;
-        var top = Mathf.Lerp(h(ix, iz), h(ix + 1, iz), fx);
-        var bottom = Mathf.Lerp(h(ix, iz + 1), h(ix + 1, iz + 1), fx);
+            : null;
+        float h00, h10, h01, h11;
+        if (seam != null)
+        {
+            (h00, h10, h01, h11) = (seam(ix, iz), seam(ix + 1, iz), seam(ix, iz + 1), seam(ix + 1, iz + 1));
+        }
+        else
+        {
+            (h00, h10, h01, h11) = (_grid.HeightAt(ix, iz), _grid.HeightAt(ix + 1, iz), _grid.HeightAt(ix, iz + 1), _grid.HeightAt(ix + 1, iz + 1));
+        }
+
+        var top = Mathf.Lerp(h00, h10, fx);
+        var bottom = Mathf.Lerp(h01, h11, fx);
         var height = Mathf.Lerp(top, bottom, fz);
         return _decks.Count > 0 && _decks.TryGetValue((ix, iz), out var deck) ? Mathf.Max(height, deck) : height;
     }

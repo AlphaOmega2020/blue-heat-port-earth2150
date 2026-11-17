@@ -40,6 +40,139 @@ public class EconomyTests
     }
 
     [Fact]
+    public void A_carrier_queueing_at_a_mine_out_of_reach_sets_out_again_a_second_later_at_the_soonest()
+    {
+        // The third carrier stops short of the two waiting at the mine, three cells from it, out of reach. It planned its trip again
+        // every other tick; now it sets out about once a second, and does set out again (a wait that never ended would leave the
+        // three first searches).
+        var (world, profiler, _, last) = MineQueue();
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal((7, 10), last.Position.Cell);
+        Assert.InRange(profiler.PathSearches, 20, 45); // 29 in 600 ticks, not one every other tick (292)
+    }
+
+    [Fact]
+    public void A_carrier_waiting_in_a_queue_sets_out_at_once_when_the_mine_is_destroyed()
+    {
+        var (world, _, mine, last) = MineQueue();
+        RunUntilStoppedShort(world, last);
+        world.ScriptKillUnit(mine.Id);
+        world.Step();
+        Assert.Equal(UnitOrder.Idle, last.Order); // it looked for another mine (there is none) instead of waiting out its second
+    }
+
+    [Fact]
+    public void A_carrier_waiting_in_a_queue_sets_out_at_once_on_a_new_harvest_order()
+    {
+        var (world, profiler, _, last) = MineQueue();
+        RunUntilStoppedShort(world, last);
+        var searches = profiler.PathSearches;
+        world.Issue(new HarvestCommand(1, [last.Id]));
+        world.Step();
+        Assert.Equal(searches + 1, profiler.PathSearches);
+    }
+
+    /// <summary>
+    /// A one-cell lane along y = 10 leading to a mine at (10, 10) whose only free side is (9, 10). Two carriers wait there for a
+    /// container (the mine makes none in time); the third, starting at (3, 10), stops short of them three cells from the mine.
+    /// </summary>
+    private static (SimWorld World, Diagnostics.SimProfiler Profiler, Unit Mine, Unit Last) MineQueue()
+    {
+        var (world, profiler) = Lane();
+        var mine = world.SpawnStructure("MINE", 1, (10, 10), 0, Building(StructureRole.Mine, ticksPerContainer: 1_000_000), [(10, 10)]);
+        var carrier = new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromInt(4),
+            Harvest = new HarvestStats { Mode = HarvestMode.Carry, Capacity = 2, TicksPerContainer = 10 },
+        };
+        world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(9, 10), stats: carrier);
+        world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(8, 10), stats: carrier);
+        var last = world.SpawnUnit("CARRIER", 1, FixVec2.CellCenter(3, 10), stats: carrier);
+        return (world, profiler, mine, last);
+    }
+
+    [Fact]
+    public void A_digger_waiting_in_a_queue_sets_out_at_once_for_its_new_owner()
+    {
+        // The countdown of a wait belongs to the harvest order it was waiting under: given away, the digger sets out for its new
+        // owner in the step that hands it over, not when the old countdown has run out.
+        var (world, profiler, last) = DigQueue();
+        world.SetMoney(2, 0);
+        world.Issue(new RequestAllianceCommand(1, 2));
+        world.Step();
+        world.Issue(new AnswerAllianceCommand(2, 1, Accept: true));
+        world.Step();
+        Assert.True(world.AreAllied(1, 2));
+        RunUntilStoppedShort(world, last);
+        Assert.Equal((8, 10), last.Position.Cell);
+        var searches = profiler.PathSearches;
+        world.Issue(new GiveUnitsCommand(1, 2, [last.Id]));
+        world.Step();
+        Assert.Equal(2, last.Owner);
+        Assert.Equal(searches + 1, profiler.PathSearches);
+    }
+
+    [Fact]
+    public void A_digger_waiting_in_a_queue_sets_out_at_once_when_its_ore_is_gone()
+    {
+        var (world, _, last) = DigQueue();
+        RunUntilStoppedShort(world, last);
+        world.ScriptRemoveResources();
+        world.Step();
+        Assert.Equal(UnitOrder.Idle, last.Order); // it looked for other ore (there is none) instead of waiting out its second
+    }
+
+    /// <summary>
+    /// The same lane with its one ore cell at (10, 10) and diggers: one digs on the cell, one next to it at (9, 10) (neither
+    /// finishes a container in time); the third, starting at (3, 10), stops short of them two cells from the ore, out of reach.
+    /// </summary>
+    private static (SimWorld World, Diagnostics.SimProfiler Profiler, Unit Last) DigQueue()
+    {
+        var (world, profiler) = Lane();
+        var digger = new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromInt(4),
+            Harvest = new HarvestStats { Mode = HarvestMode.Dig, Capacity = 2, TicksPerContainer = 1_000_000 },
+        };
+        world.SpawnUnit("DIGGER", 1, FixVec2.CellCenter(10, 10), stats: digger);
+        world.SpawnUnit("DIGGER", 1, FixVec2.CellCenter(9, 10), stats: digger);
+        var last = world.SpawnUnit("DIGGER", 1, FixVec2.CellCenter(3, 10), stats: digger);
+        return (world, profiler, last);
+    }
+
+    /// <summary>A one-cell lane along y = 10 from the map's edge, closed at (11, 10), with 100 ore on (10, 10) only.</summary>
+    private static (SimWorld World, Diagnostics.SimProfiler Profiler) Lane()
+    {
+        var ore = new int[Size * Size];
+        ore[10 * Size + 10] = 100;
+        var nav = new NavGrid(Size, Size);
+        for (var x = 0; x <= 12; x++)
+        {
+            nav.SetTerrainCost(x, 9, NavGrid.Blocked);
+            nav.SetTerrainCost(x, 11, NavGrid.Blocked);
+        }
+
+        nav.SetTerrainCost(11, 10, NavGrid.Blocked);
+        var profiler = new Diagnostics.SimProfiler();
+        return (new SimWorld(nav, seed: 3, new ResourceField(Size, Size, ore)) { Profiler = profiler }, profiler);
+    }
+
+    /// <summary>Runs until <paramref name="unit"/>'s trip to its source ends short (the tick its wait begins).</summary>
+    private static void RunUntilStoppedShort(SimWorld world, Unit unit)
+    {
+        var before = unit.Harvest;
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            if (before == HarvestState.ToSource && unit.Harvest == HarvestState.Idle)
+                return;
+            before = unit.Harvest;
+        }
+
+        Assert.Fail("The harvester never stopped short.");
+    }
+
+    [Fact]
     public void Mine_transporter_and_refinery_turn_ore_into_credits()
     {
         var world = World();
