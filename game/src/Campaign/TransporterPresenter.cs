@@ -280,7 +280,7 @@ public partial class TransporterPresenter : Node3D
         if (Place(c, now, out var position, out var forward) != Placement.Shown)
             return;
         view.OffsetPosition(position - view.Position);
-        view.Rotation = new Vector3(0, Mathf.Atan2(-forward.Z, forward.X), 0);
+        view.SetYaw(Mathf.Atan2(-forward.Z, forward.X));
         Animate(c, now);
     }
 

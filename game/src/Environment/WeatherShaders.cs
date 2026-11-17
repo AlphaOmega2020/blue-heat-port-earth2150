@@ -105,17 +105,18 @@ public static class WeatherShaders
 
     /// <summary>
     /// Light flare: a camera-facing additive glow on a lamp or headlight, pushed slightly towards the camera so it is
-    /// not swallowed by the model. Colour per instance, brightness shared (<c>strength</c> = how dark it is).
+    /// not swallowed by the model. Drawn as a MultiMesh (<see cref="UnitLights"/>): the instance's custom data is its
+    /// linear colour times its brightness (how dark it is).
     /// </summary>
     public const string Flare = """
         shader_type spatial;
         render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform, fog_disabled;
 
-        uniform float strength = 0.0;
         uniform float size = 0.22;
-        instance uniform vec4 flare_color : source_color = vec4(1.0, 0.95, 0.85, 1.0);
+        varying vec3 v_color;
 
         void vertex() {
+            v_color = INSTANCE_CUSTOM.rgb;
             vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
             vec3 to_camera = normalize(CAMERA_POSITION_WORLD - origin);
             float distance = length(CAMERA_POSITION_WORLD - origin);
@@ -130,31 +131,37 @@ public static class WeatherShaders
             float d = length(UV - 0.5) * 2.0;
             float glow = pow(max(1.0 - d, 0.0), 2.2);
             float core = smoothstep(0.35, 0.0, d);
-            ALBEDO = flare_color.rgb * (glow * 1.6 + core * 3.0) * strength;
+            ALBEDO = v_color * (glow * 1.6 + core * 3.0);
             ALPHA = 1.0;
         }
         """;
 
     /// <summary>
     /// Headlight beam: a cone along -Z of its node, additive, fading along its length and towards the silhouette so
-    /// only a soft shaft of light remains (the original also drew visible cones).
+    /// only a soft shaft of light remains (the original also drew visible cones). Drawn as a MultiMesh
+    /// (<see cref="UnitLights"/>): the instance's custom data is its linear colour times its brightness, and the vertex
+    /// function corrects the normal for the instance's uneven scale (see there).
     /// </summary>
     public const string Beam = """
         shader_type spatial;
         render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 
-        uniform float strength = 0.0;
-        instance uniform vec4 beam_color : source_color = vec4(1.0, 0.95, 0.85, 1.0);
         varying float v_along;
+        varying vec3 v_color;
 
         void vertex() {
             v_along = clamp(-VERTEX.z, 0.0, 1.0);
+            v_color = INSTANCE_CUSTOM.rgb;
+            // A MultiMesh instance's NORMAL is multiplied by the instance's basis, not by its inverse transpose, and the
+            // cone's basis is scaled unevenly. Godot's product m * (inverse(mT * m) * N) is inverse(mT) * N, the proper one.
+            mat3 m = mat3(MODEL_MATRIX);
+            NORMAL = inverse(transpose(m) * m) * NORMAL;
         }
 
         void fragment() {
             float facing = abs(dot(NORMAL, VIEW));
             float fade = (1.0 - v_along) * (1.0 - v_along) * smoothstep(0.0, 0.08, v_along);
-            ALBEDO = beam_color.rgb * 0.16 * fade * facing * facing * strength;
+            ALBEDO = v_color * 0.16 * fade * facing * facing;
             ALPHA = 1.0;
         }
         """;

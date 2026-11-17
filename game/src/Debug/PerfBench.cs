@@ -26,6 +26,9 @@ namespace Earth2150.Debug;
 ///     "--skirmish=SPEC" (or --level=ID --ai=hard) --warp=1200 [--frames=300] [--shots=DIR] [--fog=off]
 ///     [--node-types (node classes in the unit views, the cost of a position write, the trees of the most common unit
 ///     types and the visible geometry in the views)] [--diag-no-shadows] [--diag-hide-models] [--diag-hide-glows]
+///     [--diag-no-glows] [--diag-no-light-nodes] [--diag-max-lights=N] [--diag-unit-lights=off] (the unit lights' cost)
+///     [--diag-check-lights] (the transform the flares and beams are drawn from against the engine's model transform;
+///     the check adds to the process time, so its runs are not timed)
 ///     [--no-far-models] [--no-mesh-batching] [--no-animation-driver] (the render optimisations off, for A/B runs)
 ///     [--frame-probe=SECONDS] (Debug/FrameProbe: per-class frame split and spikes; its windows follow the stages)
 ///   It measures frame time (process, GPU), draw calls and objects at whole-map zoom and close to the busiest fight, plus
@@ -251,6 +254,8 @@ public partial class PerfBench : Node
         return (values.Average(), sorted[(int)(0.95 * (sorted.Count - 1))], sorted[(int)(0.99 * (sorted.Count - 1))], sorted[^1]);
     }
 
+    private static double Median(List<double> values) => values.Count == 0 ? 0 : values.Order().ElementAt(values.Count / 2);
+
     private static string Format((double Avg, double P95, double P99, double Max) s) =>
         string.Create(CultureInfo.InvariantCulture, $"avg {s.Avg:0.00} p95 {s.P95:0.00} p99 {s.P99:0.00} max {s.Max:0.0}");
 
@@ -302,13 +307,17 @@ public partial class PerfBench : Node
     private SimulationView? _view;
     private RtsCamera? _camera;
     private int _frame, _stageFrame, _stage;
-    private readonly List<double> _frameMs = [], _processMs = [], _gpuMs = [], _cpuRenderMs = [];
+    private readonly List<double> _frameMs = [], _processMs = [], _gpuMs = [], _cpuRenderMs = [], _setupMs = [], _drawMs = [];
     private readonly List<double> _drawCalls = [], _objects = [], _primitives = [];
     private long _gcFrameStart, _gc2FrameStart;
     private TimeSpan _pauseStart;
 
     private void StartVisual()
     {
+        // Diagnosis of the unit lights' cost (issue #22): rigs without flares and beams, or without real light nodes.
+        Atmosphere.UnitLights.DiagNoGlows = _args.ContainsKey("diag-no-glows");
+        Atmosphere.UnitLights.DiagNoLightNodes = _args.ContainsKey("diag-no-light-nodes");
+        Atmosphere.UnitLights.TimeFill = true; // the LIGHTS line
         // Main reads the same command line (--level, --ai, --fog, --capture ...).
         _main = GD.Load<PackedScene>("res://scenes/Main.tscn").Instantiate();
         AddChild(_main);
@@ -319,16 +328,28 @@ public partial class PerfBench : Node
         // monitor is the slowest frame of the last second, not the frame's own.)
         ProcessPriority = int.MinValue + 1;
         RenderingServer.FramePreDraw += OnPreDraw;
+        RenderingServer.FramePostDraw += OnPostDraw;
     }
 
-    private long _processStart, _processEnd;
+    private long _processStart, _processEnd, _drawEnd;
+    private int _lightCheckViews;
+    private float _lightCheckWorst;
+    private Simulation.Units.Unit? _lightCheckWorstUnit;
 
     private void OnPreDraw() => _processEnd = Stopwatch.GetTimestamp();
 
+    /// <summary>
+    /// The end of the frame's drawing: the time from the start of drawing includes the renderer's own updates of moved
+    /// instances and lights, which the viewport's measured CPU time leaves out (issue #22).
+    /// </summary>
+    private void OnPostDraw() => _drawEnd = Stopwatch.GetTimestamp();
+
     public override void _ExitTree()
     {
-        if (_args.ContainsKey("visual"))
-            RenderingServer.FramePreDraw -= OnPreDraw;
+        if (!_args.ContainsKey("visual"))
+            return;
+        RenderingServer.FramePreDraw -= OnPreDraw;
+        RenderingServer.FramePostDraw -= OnPostDraw;
     }
 
     private static bool IsSimulationSide(Delegate handler)
@@ -346,6 +367,7 @@ public partial class PerfBench : Node
     {
         // The previous frame's process time (this node runs first in every frame).
         var processMs = _processEnd > _processStart ? Stopwatch.GetElapsedTime(_processStart, _processEnd).TotalMilliseconds : 0;
+        var drawMs = _drawEnd > _processEnd ? Stopwatch.GetElapsedTime(_processEnd, _drawEnd).TotalMilliseconds : 0;
         _processStart = Stopwatch.GetTimestamp();
         _frame++;
         if (_frame == 2)
@@ -368,6 +390,13 @@ public partial class PerfBench : Node
                 _main.AddChild(host);
                 host.Attach(_view);
             }
+
+            // Diagnosis of the unit lights' cost (issue #22): --diag-max-lights=N caps the real lights (0: built, never on),
+            // --diag-unit-lights=off is the options menu's switch (the settings file is read before this frame).
+            if (_args.GetValueOrDefault("diag-max-lights") is { Length: > 0 } maxLights)
+                Atmosphere.EnvironmentSettings.MaxUnitLights = int.Parse(maxLights, CultureInfo.InvariantCulture);
+            if (_args.GetValueOrDefault("diag-unit-lights") is { } unitLights && unitLights.Equals("off", StringComparison.OrdinalIgnoreCase))
+                Atmosphere.EnvironmentSettings.UnitLights = false;
 
             var warpTicks = _warpTicks = int.Parse(_args.GetValueOrDefault("warp", "1200")) * SimWorld.TicksPerSecond;
             var warp = Stopwatch.StartNew();
@@ -415,7 +444,7 @@ public partial class PerfBench : Node
                 for (var round = 0; round < 10; round++)
                 {
                     foreach (var view in mobile)
-                        view.Position += new Vector3(0, round % 2 == 0 ? 0.001f : -0.001f, 0);
+                        view.OffsetPosition(new Vector3(0, round % 2 == 0 ? 0.001f : -0.001f, 0));
                 }
 
                 GD.Print($"VISUAL position write: {watch.Elapsed.TotalMilliseconds * 1000 / (10.0 * Math.Max(mobile.Count, 1)):0.0} us per mobile view");
@@ -450,30 +479,59 @@ public partial class PerfBench : Node
                 if (view.Model is { Visible: true } model)
                     model.Visible = false;
             }
+
+            // The flares and beams belong to the models in older runs' numbers, so they go too (once).
+            if (_stageFrame == 30)
+                Atmosphere.EnvironmentController.Instance?.Lights.DiagHideGlows();
         }
 
-        // Diagnosis: --diag-hide-glows hides the headlight flares and beams (UnitLights) of every view.
-        if (_args.ContainsKey("diag-hide-glows") && _stageFrame == 30)
+        // Check: --diag-check-lights compares the transform the unit lights draw from (UnitView.ModelTransform) with the
+        // engine's model transform for every view presented last frame (this node runs first, before the views move), in
+        // the measured frames only (after the warm-up).
+        if (_args.ContainsKey("diag-check-lights") && _stageFrame >= 60)
         {
-            foreach (var glow in _view.Views.SelectMany(v => v.FindChildren("*", nameof(GeometryInstance3D), true, false)).OfType<GeometryInstance3D>())
+            var root = _view.GlobalTransform;
+            foreach (var view in _view.Views)
             {
-                if (glow.Name == "Flare" || glow.Name == "Beam")
-                    glow.SetLayerMaskValue(1, false);
+                if (view.Model is not { } model || !view.PresentedIn(_view.PresentFrame) || !(view.OnScreen || view.MovedAfterPresent))
+                    continue;
+                var mirror = root * view.ModelTransform;
+                var engine = model.GlobalTransform;
+                var error = Math.Max((mirror.Origin - engine.Origin).Length(),
+                    Math.Max((mirror.Basis.X - engine.Basis.X).Length(), Math.Max((mirror.Basis.Y - engine.Basis.Y).Length(), (mirror.Basis.Z - engine.Basis.Z).Length())));
+                _lightCheckViews++;
+                if (error > _lightCheckWorst)
+                {
+                    _lightCheckWorst = error;
+                    _lightCheckWorstUnit = view.Unit;
+                }
             }
         }
+
+        // Diagnosis: --diag-hide-glows hides the headlight flares and beams (UnitLights; still filled every frame).
+        if (_args.ContainsKey("diag-hide-glows") && _stageFrame == 30)
+            Atmosphere.EnvironmentController.Instance?.Lights.DiagHideGlows();
 
         _stageFrame++;
         if (_stageFrame <= 60)
         {
+            // The measured frames record the previous frame's process time, so the lights' fill and hand-over times of the
+            // frames before this one are dropped (the LIGHTS line covers the same frames as the MEDIAN line).
+            if (_stageFrame == 60)
+                Atmosphere.EnvironmentController.Instance?.Lights.TakeFillTimes();
             _view.PresentTime = TimeSpan.Zero;
             Rendering.MeshAnimation.ProcessTime = TimeSpan.Zero;
             Rendering.MeshAnimation.PosesApplied = 0;
             return; // warm-up: new models, shaders, effects
         }
         _frameMs.Add(delta * 1000);
+        _drawMs.Add(drawMs);
         _processMs.Add(processMs);
         _gpuMs.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()));
         _cpuRenderMs.Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()));
+        // The frame setup's CPU time is shared by the viewports; it holds the updates of moved instances and lights that the
+        // viewport's measured render CPU time leaves out.
+        _setupMs.Add(RenderingServer.GetFrameSetupTimeCpu());
         _drawCalls.Add(Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame));
         _objects.Add(Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame));
         _primitives.Add(Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame));
@@ -488,6 +546,19 @@ public partial class PerfBench : Node
             $"primitives {_primitives.Average() / 1000:0}k | GC gen0 {GC.CollectionCount(0) - _gcFrameStart} gen2 {GC.CollectionCount(2) - _gc2FrameStart} pause {(GC.GetTotalPauseDuration() - _pauseStart).TotalMilliseconds:0} ms | " +
             $"sim {SimProfiler.Milliseconds(_profiler!.PhaseTicks.Sum()) / Math.Max(1, _world.Tick - _stageTick):0.00} ms/tick | present {_view!.PresentTime.TotalMilliseconds / Math.Max(1, _frameMs.Count):0.00} ms/frame, animations {Rendering.MeshAnimation.ProcessTime.TotalMilliseconds / Math.Max(1, _frameMs.Count):0.00} ms/frame ({Rendering.MeshAnimation.PosesApplied / Math.Max(1, _frameMs.Count)} poses) | views on screen {_view!.ViewsOnScreen}, detail step {_view.DetailStep}, far models {_view.Views.Count(v => v.ShowsFarModel)} ({FarModels.Count} meshes built in {FarModels.BuildTime.TotalMilliseconds:0} ms), " +
             $"visible meshes {_view.Views.Where(v => v.Visible).Sum(v => v.FindChildren("*", nameof(MeshInstance3D), true, false).Count(m => ((MeshInstance3D)m).IsVisibleInTree()))}"));
+        // Medians resist the bursts of other programs sharing the machine better than the averages.
+        GD.Print(string.Create(CultureInfo.InvariantCulture,
+            $"MEDIAN {name}: frame {Median(_frameMs):0.00} process {Median(_processMs):0.00} draw {Median(_drawMs):0.00} gpu {Median(_gpuMs):0.00} render cpu {Median(_cpuRenderMs):0.00} setup {Median(_setupMs):0.00}"));
+        if (Atmosphere.EnvironmentController.Instance is { } environment)
+            GD.Print($"LIGHTS {name}: {environment.Lights.DescribeForBench()}; {environment.Lights.TakeFillTimes()}");
+        if (_args.ContainsKey("diag-check-lights"))
+        {
+            GD.Print(string.Create(CultureInfo.InvariantCulture,
+                $"LIGHTS CHECK {name}: {_lightCheckViews} view frames, worst difference {_lightCheckWorst:0.000000} ({(_lightCheckWorstUnit is { } worst ? $"{worst.TypeId} #{worst.Id}" : "-")})"));
+            _lightCheckViews = 0;
+            _lightCheckWorst = 0;
+            _lightCheckWorstUnit = null;
+        }
         if (_args.ContainsKey("node-types"))
         {
             // Visible geometry in the unit views by node name (what is drawn besides the models).
@@ -524,8 +595,10 @@ public partial class PerfBench : Node
         _stageFrame = 0;
         _frameMs.Clear();
         _processMs.Clear();
+        _drawMs.Clear();
         _gpuMs.Clear();
         _cpuRenderMs.Clear();
+        _setupMs.Clear();
         _drawCalls.Clear();
         _objects.Clear();
         _primitives.Clear();

@@ -2,12 +2,15 @@
 
   <!-- Texture upscaling (game/src/Rendering, Godot-free parts): the methods (Real-ESRGAN, waifu2x, RealSR) and their
        command lines, downloads and caches, which originals each upscales, cache layout, and the image steps around the
-       network (padding, hidden colour, resampling, alpha, plausibility). -->
+       network (padding, hidden colour, resampling, alpha, plausibility). The unit lights' instance buffer and
+       transform products (game/src/Environment/GlowBuffer.cs, game/src/Rendering/TransformMath.cs; Godot's math types
+       only). -->
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="GodotSharp" />
   </ItemGroup>
 
   <ItemGroup>
@@ -15,6 +18,8 @@
     <Compile Include="../../game/src/Rendering/UpscaleImaging.cs" Link="Linked/UpscaleImaging.cs" />
     <Compile Include="../../game/src/Rendering/UpscaleCatalog.cs" Link="Linked/UpscaleCatalog.cs" />
     <Compile Include="../../game/src/Rendering/UpscaleMethod.cs" Link="Linked/UpscaleMethod.cs" />
+    <Compile Include="../../game/src/Environment/GlowBuffer.cs" Link="Linked/GlowBuffer.cs" />
+    <Compile Include="../../game/src/Rendering/TransformMath.cs" Link="Linked/TransformMath.cs" />
   </ItemGroup>
 
 </Project>
