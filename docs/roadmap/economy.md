@@ -5,7 +5,7 @@ Part of the [roadmap](../ROADMAP.md).
 ## Status
 
 - Economy in the sim: ore field from LND, mines, container transporters (ED), digging harvesters (UCS), refineries, LC mining refineries, power balance (shortages slow production), starting credits.
-- Production and construction in the sim: factory queues paid at start with cancel/refund and rally points. Building placement is validated against footprints; builders construct (LC sites self-assemble); unfinished buildings stay inert.
+- Production and construction in the sim: factory queues paid at start with cancel/refund and rally points. Building placement is validated against footprints; builders construct (LC buildings come down under their building transporter, `SimWorld.LcDelivery`, issue #14); unfinished buildings stay inert.
 - Building footprints are the original ones: the rotated 4×4 occupancy masks in the MSH header ([MSH.md](../formats/MSH.md)), turned with the building (`LevelLoader.ShapeOf` gives a building's four shapes to its rules, `StructureStats.Footprint`; the simulation computes the cells from it, `SimWorld.FootprintOf`, and `LevelLoader.FootprintCells` does the same for level loading, the ghost, the AI and the starting kits). They are read from the original mesh even when a mod replaces the model, and fall back to the model's bounds only for meshes without a mask. They were checked on all 88 building meshes and on the 109 levels: no placed unit stands on a footprint, no two buildings overlap, and all 13 door slots open next to the footprint (`Earth2150.Probe footprints`, 3 `FootprintTests`). The headless mission tests use the masks too.
 - Research in the sim: the original tree (225 topics; skirmish or campaign costs and times), a queue with the original's chains, pauses and cancelling, powered research centres (up to three speed it up), and requirements enforced on production and construction. Game-mode gates are never researchable. Missions can grant or disable topics. The research window and the interface tabs: see [Research window and interface tabs](interface.md#research-window-and-interface-tabs).
 
@@ -33,7 +33,7 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   power each; the plant gives none of its own), the UCS nuclear plant 4 reactors („Atomreaktor“, 500 CR, 200 power each
   on top of its 400). Their power counts only while they are attached to their finished master of the same owner.
   `AddOnCommand` (generic: ED silos and UCS plasma cannons use the same mechanism once their buildings work), paid when
-  placed, self-assembling; the HUD's command card offers „Solarzelle“ / „Atomreaktor“ on slot 2 for a selected plant with
+  placed, self-assembling (LC solar cells come down under the building transporter, `SimWorld.LcDelivery`); the HUD's command card offers „Solarzelle“ / „Atomreaktor“ on slot 2 for a selected plant with
   room, placed like a building (the ghost checks the touching rule). Levels attach their solar cells and reactors by
   the MIS link (540 of 611 cells, 200 of 203 reactors; the others stay without power, as in the original). Before
   (until 2026-10-22) every `LCBPP` counted a full field of 1,000 for free and the level's cells counted again, and UCS

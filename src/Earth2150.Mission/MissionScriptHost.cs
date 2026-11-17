@@ -333,9 +333,11 @@ public sealed class MissionScriptHost : IScriptHost
             case "GetNumberOfUnits":
             {
                 var flags = c.ArgumentCount == 1 ? c.Arg(0) : 0;
-                // The campaign's transporter (the original model) is not one of the player's units for the scripts [port].
-                result = c.ArgumentCount == 1 ? World.Units.Count(u => u.IsAlive && u.Owner == p && !u.IsStructure && !World.IsTransporterUnit(u.Id) && MatchesUnitFlags(u, flags))
-                    : World.Units.Count(u => u.IsAlive && u.Owner == p && !u.IsStructure && !World.IsTransporterUnit(u.Id));
+                // The campaign's transporter (the original model) and the LC building transporters are not among the player's
+                // units for the scripts [port].
+                result = c.ArgumentCount == 1
+                    ? World.Units.Count(u => u.IsAlive && u.Owner == p && !u.IsStructure && !World.IsTransporterUnit(u.Id) && u.DeliveryRole == DeliveryRole.None && MatchesUnitFlags(u, flags))
+                    : World.Units.Count(u => u.IsAlive && u.Owner == p && !u.IsStructure && !World.IsTransporterUnit(u.Id) && u.DeliveryRole == DeliveryRole.None);
                 return true;
             }
             case "GetNumberOfBuildings":

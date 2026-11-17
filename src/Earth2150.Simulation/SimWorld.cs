@@ -191,6 +191,8 @@ public sealed partial class SimWorld
         UpdateWorks();
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Works, t);
         UpdateProduction();
+        UpdateDeliveryQueues(); // LC buildings ordered, paid and sent off (SimWorld.LcDelivery)
+        UpdateDeliveryFlights(); // and lowered by their transporters; a building shot down this tick falls
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Production, t);
         UpdateResearch();
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Research, t);
@@ -288,7 +290,7 @@ public sealed partial class SimWorld
                 break;
 
             case ProduceCommand or CancelProductionCommand or SetRallyPointCommand or BuildCommand or AssistBuildCommand or SellCommand
-                or SetProductionLoopCommand:
+                or SetProductionLoopCommand or CancelDeliveryCommand:
                 ApplyProduction(command);
                 break;
 
@@ -384,7 +386,8 @@ public sealed partial class SimWorld
     }
 
     private List<Unit> OwnedUnits(int player, IReadOnlyList<int>? ids) =>
-        (ids ?? []).Select(Find).Where(u => u is { IsAlive: true, IsJammed: false } && u.Owner == player && (_transporters.Count == 0 || !IsTransporterUnit(u.Id))) // the campaign's transporter takes only its own commands
+        (ids ?? []).Select(Find).Where(u => u is { IsAlive: true, IsJammed: false, DeliveryRole: DeliveryRole.None } && u.Owner == player && // LC building transporters take none
+                                            (_transporters.Count == 0 || !IsTransporterUnit(u.Id))) // the campaign's transporter takes only its own commands
             .Cast<Unit>().OrderBy(u => u.Id).ToList();
 
     /// <summary>Plans a path to <paramref name="goal"/> on <paramref name="layer"/> (default: the unit's own layer).</summary>
@@ -457,8 +460,8 @@ public sealed partial class SimWorld
 
     private void UpdateMovement(Unit unit)
     {
-        if (unit.IsStructure)
-            return;
+        if (unit.IsStructure || unit.DeliveryRole != DeliveryRole.None)
+            return; // LC building transporters only go up and down (SimWorld.LcDelivery)
         // A step under way is finished first, whatever the unit is ordered meanwhile (it cannot stop between two cells).
         if (unit.StepActive && !unit.IsDisabled && AdvanceStep(unit))
             return;
@@ -1020,6 +1023,8 @@ public sealed partial class SimWorld
             Mix(power); // power networks, switched-off buildings, headquarters automation (SimWorld.Power)
         if (PlatoonHash() is var platoons and not 0)
             Mix(platoons); // likewise only games that made a platoon
+        if (DeliveryHash() is var deliveries and not 0)
+            Mix(deliveries); // LC building queues and deliveries (SimWorld.LcDelivery); only once an LC building was ordered
         foreach (var player in _players.Values.OrderBy(p => p.Id))
         {
             Mix(player.Id);

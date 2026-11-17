@@ -3736,6 +3736,14 @@ msgstr "Нет исследований — выберите тему в мен�
 
 
 #: game/src/UI/HudSelectionPanel.cs
+msgid "Wird geliefert – {0:0} %"
+msgstr "Доставляется — {0:0} %"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Stürzt ab"
+msgstr "Падает"
+
+#: game/src/UI/HudSelectionPanel.cs
 msgid "Im Bau – {0:0} %"
 msgstr "Строится — {0:0} %"
 
@@ -3982,8 +3990,16 @@ msgid "Benötigt Forschung: {0}"
 msgstr "Требуется исследование: {0}"
 
 #: game/src/UI/HudTray.cs
-msgid "Lieferung durch die Basis"
-msgstr "Доставка с базы"
+msgid "Lieferung per Transporter"
+msgstr "Доставка транспортом"
+
+#: game/src/UI/HudTray.cs
+msgid "Bestellt"
+msgstr "Заказано"
+
+#: game/src/UI/HudTray.cs
+msgid "Linksklick: platzieren · Rechtsklick: Bestellung zurücknehmen"
+msgstr "ЛКМ: разместить · ПКМ: отозвать заказ"
 
 #: game/src/UI/HudTray.cs
 msgid "{0} Baufahrzeug"
@@ -6595,6 +6611,10 @@ msgstr "Все ваши единицы по типу и задаче. ЛКМ в�
 #: game/src/Controls/KeyActions.cs game/src/UI/HudRoster.cs
 msgid "Die ausgewählten Einheiten und Gebäude."
 msgstr "Выбранные единицы и здания."
+
+#: game/src/UI/HudRoster.cs
+msgid "Wird geliefert"
+msgstr "Доставляется"
 
 #: game/src/UI/HudRoster.cs
 msgid "Im Bau"

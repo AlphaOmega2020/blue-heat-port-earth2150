@@ -22,6 +22,11 @@ public sealed class PlayerState(int id)
     public ResearchState Research { get; } = new();
     /// <summary>No units or buildings left.</summary>
     public bool Defeated { get; internal set; }
+    /// <summary>LC buildings ordered and not on their way yet, oldest first (SimWorld.LcDelivery).</summary>
+    public IReadOnlyList<DeliveryOrder> Deliveries => DeliveryOrders;
+    internal List<DeliveryOrder> DeliveryOrders { get; } = [];
+    /// <summary>Ticks until the delivery queue is looked through again (0: this tick, then 20 again).</summary>
+    internal int DeliveryClock { get; set; }
 
     /// <summary>
     /// Fraction of the demand covered by production, over all the player's power networks (a summary for displays: each

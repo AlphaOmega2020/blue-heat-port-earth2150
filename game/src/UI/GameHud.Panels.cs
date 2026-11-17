@@ -145,8 +145,8 @@ public partial class GameHud
     {
         if (toggle && panel == ActivePanel)
             panel = HudPanel.Selected;
-        // "Bau-Register" with builders selected: their build menu in the tray.
-        if (panel == HudPanel.Build && Current.Constructors.Count > 0)
+        // "Bau-Register" with builders selected (or for LC, always): the build menu in the tray.
+        if (panel == HudPanel.Build && (Current.Constructors.Count > 0 || LcBuildPanel))
             BuildMenuRequested = true;
         if (panel == ActivePanel)
             return;
@@ -350,6 +350,10 @@ public partial class GameHud
                 if (World.Units.FirstOrDefault(u => u.Owner == Player && HudCatalog.CanConstruct(u) && !u.IsStructure) is { } builder)
                 {
                     SelectFromRoster([builder.Id], additive: false);
+                    BuildMenuRequested = true;
+                }
+                else if (LcBuildPanel)
+                {
                     BuildMenuRequested = true;
                 }
 

@@ -41,7 +41,15 @@ public sealed partial class AiPlayer
                 continue;
             }
 
-            if (World.Tick > site.Tick + 3)
+            // An LC building waits in the delivery queue until it starts (Simulation.SimWorld.LcDelivery): pending meanwhile.
+            // Gone from the queue without a building, it was refused at the start: UpdateDeliveries decides on it.
+            if (World.Tick > site.Tick + 3 && !InDeliveryQueue(site) && Catalog.Stats(site.Blueprint).Structure?.DeliveredBy != null)
+            {
+                _pending.RemoveAt(i--);
+                continue;
+            }
+
+            if (World.Tick > site.Tick + 3 && !InDeliveryQueue(site))
             {
                 // Rejected (blocked site, missing research, credits spent elsewhere): avoid this spot for a while.
                 _blacklist[site.Anchor] = World.Tick + 60 * SimWorld.TicksPerSecond;
@@ -56,6 +64,151 @@ public sealed partial class AiPlayer
                 AddExpanded(_keepClear, site.Cells, 2);
             }
         }
+    }
+
+    /// <summary>Whether a build order waits in our delivery queue (an LC building not started yet).</summary>
+    private bool InDeliveryQueue(PendingSite site) => InDeliveryQueue(site.Blueprint, site.Anchor);
+
+    /// <summary>Two blueprints of the same building type (an add-on's type may come with or without its weapon part).</summary>
+    private static bool SameType(string a, string b) =>
+        string.Equals(a.Split('#')[0].Trim(), b.Split('#')[0].Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private bool InDeliveryQueue(string blueprint, (int X, int Y) anchor)
+    {
+        foreach (var order in World.Player(Player).Deliveries)
+        {
+            if (order.X == anchor.X && order.Y == anchor.Y && SameType(order.Blueprint, blueprint))
+                return true;
+        }
+
+        return false;
+    }
+
+    // ------------------------------------------------------------------ LC deliveries
+
+    /// <summary>
+    /// An LC order of ours not down yet (Simulation.SimWorld.LcDelivery): waiting in the queue, then coming down as
+    /// <see cref="BuildingId"/>. <see cref="Site"/> for a building, <see cref="Master"/> for an add-on.
+    /// </summary>
+    private sealed class DeliveryWatch(string blueprint, (int X, int Y) anchor, PendingSite? site, int master, int tick)
+    {
+        public string Blueprint { get; } = blueprint;
+        public (int X, int Y) Anchor { get; } = anchor;
+        public PendingSite? Site { get; } = site;
+        public int Master { get; } = master;
+        public int Tick { get; set; } = tick;
+        public int BuildingId { get; set; }
+    }
+
+    private readonly List<DeliveryWatch> _deliveries = [];
+
+    /// <summary>Follows an LC building or add-on just ordered until it is down (see <see cref="UpdateDeliveries"/>).</summary>
+    private void WatchDelivery(string blueprint, (int X, int Y) anchor, PendingSite? site, int master)
+    {
+        if (Catalog.Stats(blueprint).Structure?.DeliveredBy == null || Watching(blueprint, anchor, null))
+            return; // one watch per cell and type: a second would order it again twice
+        _deliveries.Add(new DeliveryWatch(blueprint, anchor, site, master, World.Tick));
+    }
+
+    private bool Watching(string blueprint, (int X, int Y) anchor, DeliveryWatch? except)
+    {
+        foreach (var watch in _deliveries)
+        {
+            if (watch != except && watch.Anchor == anchor && SameType(watch.Blueprint, blueprint))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Our LC orders on their way. One refused at the start (gone from the queue without a building) or broken off on the
+    /// way down (the building lost or falling) is ordered again on the same cell with a chance of 13 in 17, as the
+    /// original's computer player does (Earth2150.exe 0x555B30 / 0x555100 → 0x4CC8E0 → 0x585140: a random number below 17,
+    /// up to 12 orders again, an add-on from its master); otherwise the site is forgotten (0x5856A0). The original never
+    /// does it for fence posts, which the computer players here do not build.
+    /// </summary>
+    private void UpdateDeliveries()
+    {
+        for (var i = 0; i < _deliveries.Count; i++)
+        {
+            var watch = _deliveries[i];
+            bool lost;
+            if (watch.BuildingId == 0)
+            {
+                if (InDeliveryQueue(watch.Blueprint, watch.Anchor))
+                    continue;
+                // Started: its building hangs over the cell or is down already (one falling from an earlier try is not it).
+                if (_structures.FirstOrDefault(s => s.Position.Cell == watch.Anchor && SameType(s.TypeId, watch.Blueprint) &&
+                                                    !(s.InDelivery && World.DeliveryOf(s.Id) is { Falling: true })) is { } started)
+                    watch.BuildingId = started.Id;
+                else if (World.Tick <= watch.Tick + 3)
+                    continue; // the order is not applied yet
+            }
+
+            if (watch.BuildingId != 0)
+            {
+                var building = World.Find(watch.BuildingId);
+                if (building is { IsAlive: true, InDelivery: false })
+                {
+                    _deliveries.RemoveAt(i--); // down
+                    continue;
+                }
+
+                lost = building is not { IsAlive: true } || World.DeliveryOf(building.Id) is { Falling: true };
+                if (!lost)
+                    continue;
+            }
+
+            if (Watching(watch.Blueprint, watch.Anchor, watch) || !OrderAgain(watch))
+            {
+                Counters.PlacementFailures++;
+                Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s gives up {watch.Blueprint} at {watch.Anchor}");
+                _deliveries.RemoveAt(i--);
+            }
+        }
+    }
+
+    private bool OrderAgain(DeliveryWatch watch)
+    {
+        if (_random.Next(17) > 12)
+            return false;
+        var heading = Catalog.SimHeading(BuildingHeading);
+        if (watch.Master != 0)
+        {
+            if (World.Find(watch.Master) is not { IsAlive: true } || !Order(new AddOnCommand(Player, watch.Master, watch.Anchor.X, watch.Anchor.Y, heading)))
+                return false;
+        }
+        else if (!Order(new BuildCommand(Player, [], watch.Blueprint, watch.Anchor.X, watch.Anchor.Y, heading)))
+        {
+            return false;
+        }
+
+        if (watch.Site != null)
+        {
+            _pending.Add(watch.Site with { Tick = World.Tick });
+            foreach (var c in watch.Site.Cells)
+                _reserved.Add(c);
+            AddExpanded(_keepClear, watch.Site.Cells, 2);
+        }
+
+        watch.Tick = World.Tick;
+        watch.BuildingId = 0;
+        _money -= Catalog.Stats(watch.Blueprint).Cost;
+        Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s orders {watch.Blueprint} at {watch.Anchor} again");
+        return true;
+    }
+
+    /// <summary>
+    /// Credits our delivery queue still has to pay (LC orders are paid when the queue gets to them, not when placed): kept
+    /// back from what we spend.
+    /// </summary>
+    private int UnpaidDeliveries()
+    {
+        var sum = 0;
+        foreach (var order in World.Player(Player).Deliveries)
+            sum += order.Paid ? 0 : order.Price;
+        return sum;
     }
 
     private void UpdateStalledSites()
@@ -163,7 +316,9 @@ public sealed partial class AiPlayer
         }
 
         Order(new BuildCommand(Player, builderIds, option.Blueprint, site.X, site.Y, Catalog.SimHeading(BuildingHeading)));
-        _pending.Add(new PendingSite(option.Blueprint, (site.X, site.Y), option.Kind, World.Tick, site.Cells));
+        var pending = new PendingSite(option.Blueprint, (site.X, site.Y), option.Kind, World.Tick, site.Cells);
+        _pending.Add(pending);
+        WatchDelivery(option.Blueprint, (site.X, site.Y), pending, 0);
         foreach (var c in site.Cells)
             _reserved.Add(c);
         AddExpanded(_keepClear, site.Cells, 2);

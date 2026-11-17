@@ -44,7 +44,9 @@ public sealed class LaserLink
 /// Builder works: wall lines (ED/UCS segments, LC laser fences) and bridges. Pieces are ordinary construction sites
 /// worked through in order by the ordering builders (or self-assembling without builders). Walls only block their cell
 /// once built; a finished bridge piece makes its water cell passable for ground units until it is destroyed; a laser
-/// beam blocks the cells between two finished linked towers. Updated right after construction each tick.
+/// beam blocks the cells between two finished linked towers. Updated right after construction each tick. LC's fences are
+/// planned here as the original lays them out (<see cref="PlanDeliveredFence"/>) and brought post by post by the building
+/// transporter (SimWorld.LcDelivery).
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -118,7 +120,12 @@ public sealed partial class SimWorld
     {
         var stats = Resolve(blueprint);
         if (stats.Works == WorksKind.LaserWall)
-            return PlanLaserFence(player, from, to, blueprint, stats);
+        {
+            return stats.Structure?.DeliveredBy != null
+                ? PlanDeliveredFence(player, from, to, blueprint, stats)
+                : PlanLaserFence(player, from, to, blueprint, stats);
+        }
+
         if (stats.Works != WorksKind.Wall)
             return new WorksPlan(WorksKind.Wall, [], 0, "not a wall");
 
@@ -160,6 +167,109 @@ public sealed partial class SimWorld
         var problem = pieces.Any(p => !p.Valid) ? "site blocked" : RequirementProblem(player, blueprint, stats);
         return new WorksPlan(WorksKind.LaserWall, pieces, cost, problem);
     }
+
+    /// <summary>Distance between laser fence posts in a delivered fence's line (cells, the longer axis plus half the shorter).</summary>
+    public const int DeliveredFenceSpacing = 4;
+
+    /// <summary>
+    /// The posts of an LC laser fence brought by the building transporter, as the original lays them out (command 0x125,
+    /// 0x471870 → 0x43FBE0, 0x43FAE0): along <see cref="FenceLine"/>, the first open cell at least
+    /// <see cref="DeliveredFenceSpacing"/> from cell (0, 0) (where the original starts counting), then every open cell
+    /// at least that far from the post before (the longer axis plus half the shorter, in whole cells), and the line's
+    /// last cell when it is open. Cells that can't take a post are skipped, not refused (0x43FC90, see
+    /// <see cref="FenceCellOpen(int, int)"/>); posts too far apart for a beam simply stay unlinked (see
+    /// LinkDeliveredPost). The line is cut to <see cref="MaxWorksLength"/> cells [port].
+    /// </summary>
+    private WorksPlan PlanDeliveredFence(int player, (int X, int Y) from, (int X, int Y) to, string blueprint, UnitStats stats)
+    {
+        int dx = to.X - from.X, dy = to.Y - from.Y, longest = System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy));
+        if (longest > MaxWorksLength - 1)
+            to = (from.X + dx * (MaxWorksLength - 1) / longest, from.Y + dy * (MaxWorksLength - 1) / longest);
+
+        var line = FenceLine(from, to);
+        var open = OpenBuildingCells(SurfaceLayer, _openCells);
+        var taken = TakenServiceCells(SurfaceLayer, System.Math.Min(from.X, to.X), System.Math.Min(from.Y, to.Y), System.Math.Max(from.X, to.X),
+            System.Math.Max(from.Y, to.Y), _takenCells);
+        var pieces = new List<WorksPiece>();
+        var previous = (X: 0, Y: 0);
+        for (var i = 0; i < line.Count; i++)
+        {
+            var (x, y) = line[i];
+            if (!FenceCellOpen(x, y, open, taken))
+                continue;
+            int ax = System.Math.Abs(x - previous.X), ay = System.Math.Abs(y - previous.Y);
+            if (i < line.Count - 1 && System.Math.Max(ax, ay) + System.Math.Min(ax, ay) / 2 < DeliveredFenceSpacing)
+                continue;
+            pieces.Add(new WorksPiece(blueprint, x, y, 0, true));
+            previous = (x, y);
+        }
+
+        var problem = pieces.Count == 0 ? "site blocked" : RequirementProblem(player, blueprint, stats);
+        return new WorksPlan(WorksKind.LaserWall, pieces, pieces.Count * stats.Cost, problem);
+    }
+
+    /// <summary>
+    /// The original's line for laser fences (0x411EA0 in its first mode): from cell centre to cell centre in 8.8 units,
+    /// in steps of half a cell of the length (the longer axis plus half the shorter), each step's cell taken once; where
+    /// x and y change together, the cell round the corner comes first (along y when the line is at least as steep as
+    /// 45°), so the cells always touch by a side.
+    /// </summary>
+    public static List<(int X, int Y)> FenceLine((int X, int Y) from, (int X, int Y) to)
+    {
+        int fx = (from.X << 8) + 128, fy = (from.Y << 8) + 128, ex = (to.X << 8) + 128, ey = (to.Y << 8) + 128;
+        int ax = System.Math.Abs(ex - fx), ay = System.Math.Abs(ey - fy);
+        var length = System.Math.Max(ax, ay) + System.Math.Min(ax, ay) / 2;
+        int stepX = 0, stepY = 0;
+        if (length > 0)
+        {
+            stepX = ((ex - fx) << 7) / length;
+            stepY = ((ey - fy) << 7) / length;
+        }
+
+        var cells = new List<(int X, int Y)>();
+        int cx = from.X, cy = from.Y;
+        var first = true;
+        for (var left = length / 128 + (length % 128 != 0 ? 1 : 0); ; left--)
+        {
+            if (left == 0 && !first && cx == to.X && cy == to.Y)
+                break;
+            int x = fx >> 8, y = fy >> 8;
+            if (first || x != cx || y != cy)
+            {
+                if (x != cx && y != cy)
+                {
+                    if (System.Math.Abs(stepX) <= System.Math.Abs(stepY))
+                        cy += stepY <= 0 ? -1 : 1;
+                    else
+                        cx += stepX <= 0 ? -1 : 1;
+                    cells.Add((cx, cy));
+                }
+
+                cells.Add((x, y));
+                (cx, cy) = (x, y);
+                first = false;
+            }
+
+            if (left == 0)
+                break;
+            fx += stepX;
+            fy += stepY;
+        }
+
+        return cells;
+    }
+
+    /// <summary>
+    /// A cell that can take a laser fence post (0x43FC90 as the player's fence command calls it, mode 2): dry passable
+    /// ground with nothing on it, neither a unit nor a building the grid lets units onto (a finished tunnel entrance, a
+    /// teleporter's pad), and not the exit, landing pad or loading point of a building nearby (0x42A240, see
+    /// <see cref="TakenServiceCells(int, int, int, int, int, List{ValueTuple{int, int}})"/>).
+    /// </summary>
+    private bool FenceCellOpen(int x, int y) =>
+        FenceCellOpen(x, y, OpenBuildingCells(SurfaceLayer, _openCells), TakenServiceCells(SurfaceLayer, x, y, x, y, _takenCells));
+
+    private bool FenceCellOpen(int x, int y, List<(int X, int Y)> open, List<(int X, int Y)> taken) =>
+        IsOpenGround(x, y) && UnitAt(SurfaceLayer, x, y) == 0 && !Covers(open, (x, y)) && !Covers(taken, (x, y));
 
     /// <summary>
     /// A bridge from shore cell <paramref name="from"/> to shore cell <paramref name="to"/> along x or y. Both ends must be
@@ -271,6 +381,8 @@ public sealed partial class SimWorld
                 var blueprint = wall.Blueprint ?? builders.Select(b => b.Stats.Builder?.Wall).FirstOrDefault(w => w != null);
                 if (blueprint == null)
                     Reject(wall.Player, "not a wall");
+                else if (Resolve(blueprint) is { Works: WorksKind.LaserWall, Structure.DeliveredBy: { } carrier } fence)
+                    OrderFence(wall.Player, PlanWall(wall.Player, wall.From, wall.To, blueprint), fence, carrier); // SimWorld.LcDelivery
                 else
                     StartWorks(wall.Player, PlanWall(wall.Player, wall.From, wall.To, blueprint), builders, wall.Queue);
                 break;
@@ -338,7 +450,7 @@ public sealed partial class SimWorld
                 site.UnderConstruction = true;
                 site.BuildProgress = Fix.Zero;
                 site.Hp = System.Math.Max(1, stats.MaxHp * ConstructionStartHpPercent / 100);
-                // LC fences (and works ordered without builders, e.g. by scripts) assemble themselves.
+                // Works ordered without builders (scripts, LC fences under the legacy rules) assemble themselves.
                 site.SelfBuild = builders.Count == 0;
                 job.SitesInternal.Add(site.Id);
                 _worksJobBySite[site.Id] = job;
@@ -450,6 +562,45 @@ public sealed partial class SimWorld
             return;
         var (first, second) = a.Id < b.Id ? (a, b) : (b, a);
         _laserLinks.Add(new LaserLink { TowerA = first.Id, TowerB = second.Id, Cells = BeamCells(first.Position.Cell, second.Position.Cell) });
+    }
+
+    /// <summary>
+    /// A delivered laser fence post that touched down links up with the post standing on one of its neighbours' cells
+    /// (0x42D920 → 0x42D6A0): a post of its own side or an ally's that is down itself, while each has fewer than two beams,
+    /// they are at most 5 cells apart (twice the longer axis plus the shorter at most 10: the original's 1280 in 8.8 units)
+    /// and none of the cells between is the exit, landing pad or loading point of a building nearby (0x42DAB0 asks
+    /// 0x42A240 for each cell of the line 0x4123E0 but its ends). Units on those cells do not keep the beam off: it pushes
+    /// them aside when it comes on (UpdateLaserBeams). A post that comes down later links up with the earlier one; a link
+    /// refused now is not tried again.
+    /// </summary>
+    private void LinkDeliveredPost(Unit post, (int X, int Y) neighbour)
+    {
+        if (neighbour == NoFencePost || !Nav.InBounds(neighbour.X, neighbour.Y) ||
+            FindStructureAt(neighbour.X, neighbour.Y) is not { Stats.Works: WorksKind.LaserWall, InDelivery: false } other || other.Id == post.Id ||
+            (other.Owner != post.Owner && !AreAllied(post.Owner, other.Owner)))
+            return;
+        int links = 0, otherLinks = 0;
+        foreach (var link in _laserLinks)
+        {
+            if ((link.TowerA == post.Id && link.TowerB == other.Id) || (link.TowerA == other.Id && link.TowerB == post.Id))
+                return;
+            links += link.TowerA == post.Id || link.TowerB == post.Id ? 1 : 0;
+            otherLinks += link.TowerA == other.Id || link.TowerB == other.Id ? 1 : 0;
+        }
+
+        var (a, b) = (post.Position.Cell, other.Position.Cell);
+        int ax = System.Math.Abs(a.X - b.X), ay = System.Math.Abs(a.Y - b.Y);
+        if (links >= 2 || otherLinks >= 2 || 2 * System.Math.Max(ax, ay) + System.Math.Min(ax, ay) > 10)
+            return;
+        var taken = TakenServiceCells(SurfaceLayer, System.Math.Min(a.X, b.X), System.Math.Min(a.Y, b.Y), System.Math.Max(a.X, b.X),
+            System.Math.Max(a.Y, b.Y), _takenCells);
+        foreach (var cell in BeamCells(a, b))
+        {
+            if (Covers(taken, cell))
+                return;
+        }
+
+        LinkLaserTowers(post.Id, other.Id);
     }
 
     /// <summary>Cells strictly between two cells on a Bresenham line.</summary>

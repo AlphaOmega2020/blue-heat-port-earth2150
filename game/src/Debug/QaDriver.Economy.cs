@@ -70,15 +70,15 @@ public partial class QaDriver
                 var events = _events.Count;
                 await Click(CellScreen(s.X, s.Y));
                 await Frames(3);
-                var started = await Until(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 30);
+                // LC's solar cell starts on the delivery queue's next look (21 ticks) and joins the plant when it touches down.
+                var started = await Until(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 90);
                 var addOn = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
-                Check("add-on placed and attached", _orders.OfType<AddOnCommand>().Any() && started && addOn?.AddOnOf == plant.Id,
-                    $"{OrderNames()}, add-on {addOn?.TypeId} of {addOn?.AddOnOf}");
+                Check("add-on placed", _orders.OfType<AddOnCommand>().Any() && started && addOn != null, $"{OrderNames()}, add-on {addOn?.TypeId}");
                 if (addOn != null)
                 {
                     await FastForward(() => !addOn.UnderConstruction || !addOn.IsAlive, 120);
-                    Check("the plant gives more power", _world.PlantOutput(plant) > before && _world.AddOnsOf(plant).Count() == attached + 1,
-                        $"{before} → {_world.PlantOutput(plant)}, add-ons {attached} → {_world.AddOnsOf(plant).Count()}");
+                    Check("attached, the plant gives more power", addOn.AddOnOf == plant.Id && _world.PlantOutput(plant) > before && _world.AddOnsOf(plant).Count() == attached + 1,
+                        $"of {addOn.AddOnOf} (plant {plant.Id}, alive {addOn.IsAlive}), {before} → {_world.PlantOutput(plant)}, add-ons {attached} → {_world.AddOnsOf(plant).Count()}");
                     Look(plant, 22);
                     await Frames(5);
                     await Shot("addon_built");
@@ -135,10 +135,25 @@ public partial class QaDriver
             Check("destroyed after 10 seconds", _world.Find(victim.Id) == null || !victim.IsAlive);
         }
 
-        // ---- a construction site cancelled: the unbuilt part comes back
+        // ---- a construction site cancelled: the unbuilt part comes back (LC has no sites: an order taken back from the queue)
         var power = HudCatalog.Buildings(_hud.Faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.PowerPlant);
         var origin = Home().Cell;
-        if (power != null && BuildingSite(power, origin) is { } spot)
+        if (power is { Stats.Structure.DeliveredBy: not null } && BuildingSite(power, origin) is { } order)
+        {
+            // Without the money it waits in the queue, unpaid, for as long as it takes.
+            var money = _world.Player(_player).Money;
+            _world.SetMoney(_player, 0);
+            var events = _events.Count;
+            _world.Issue(new BuildCommand(_player, [], power.Blueprint, order.X, order.Y, World.LevelLoader.SimHeading(128)));
+            await Until(() => _hud.WaitingDeliveries(power.Type) > 0, 30);
+            Check("an order in the queue", _hud.WaitingDeliveries(power.Type) == 1, $"{_hud.WaitingDeliveries(power.Type)} waiting");
+            _hud.CancelDelivery(power); // the tile's right-click
+            await Frames(60);
+            Check("taken back before it starts", _hud.WaitingDeliveries(power.Type) == 0 && !_events.Skip(events).OfType<ConstructionStarted>().Any() &&
+                                                 _world.Player(_player).Money == 0, $"money {_world.Player(_player).Money}");
+            _world.SetMoney(_player, money);
+        }
+        else if (power != null && BuildingSite(power, origin) is { } spot)
         {
             var money = _world.Player(_player).Money;
             var events = _events.Count;

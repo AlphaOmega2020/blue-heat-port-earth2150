@@ -89,7 +89,8 @@ public sealed partial class SimWorld
                         Stats(unit.Owner).UnitsBuilt++;
                     break;
                 // Sites are paid when placed (buildings and every new piece of a wall, bridge or fence).
-                case ConstructionStarted started when Find(started.StructureId) is { } site:
+                // LC buildings were counted when their delivery queue paid them (SimWorld.LcDelivery).
+                case ConstructionStarted started when Find(started.StructureId) is { InDelivery: false } site:
                     CountSpending(site.Owner, Spending.Buildings, site.Stats.Cost);
                     break;
                 // The original counts some building classes apart from the others (Earth2150.exe 0x419D99: player+0x178

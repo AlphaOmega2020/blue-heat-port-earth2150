@@ -361,9 +361,9 @@ and 0.69).
 fence.
 
 The remake (`SimWorld.Works.cs`) builds wall lines segment by segment, bridges piece by piece from the start shore (a
-finished piece makes its water cell passable; a destroyed one sinks ground units on it), and laser fences as
-self-assembling posts at most 5 straight or 3 diagonal cells apart whose beams block ground units while both posts
-stand finished. Flatten and trench orders (`SimWorld.Terraform.cs`) take `FlatBuildTime` / `TrenchBuildTime` ticks per
+finished piece makes its water cell passable; a destroyed one sinks ground units on it), and laser fences (brought
+post by post by the LC building transporter, `SimWorld.LcDelivery`; self-assembling posts under the legacy rules) whose
+beams block ground units while both posts stand finished. Flatten and trench orders (`SimWorld.Terraform.cs`) take `FlatBuildTime` / `TrenchBuildTime` ticks per
 cell; levelling sets the area's corners to their mean height, a trench lowers its cells by 1.25 cells (an assumption:
 the depth is not in the rules).
 
@@ -803,7 +803,7 @@ read from the code, **H** consistent evidence, **M** inferred, **L** low/assumed
 | Placement | ED/UCS: the add-on is created at the chosen cell, linked to its master (add-on+0x154) and built through a copula, one at a time per master; the cell must be orthogonally next to the master's footprint or an attached add-on (0x41E210). LC: the order goes to LC's building transporter, which brings the cell (0x41DF29: a pending count +0x138 and a cell list +0x13C). ReadMe: "placing the solar cell near the plant … each plant can have a maximum of 10 solar cells" | V (ED/UCS), H (LC adjacency) |
 | Power | the master's power = its own `PowerLevel` + the add-ons' (0x41ED8F adds a Generator's or SolarBattery's power when it is attached, 0x41EF02 takes it off when it is removed). `UCSBPP` 400 + 4 × 200, `LCBPP` 0 + 10 × 100; an add-on without a master gives nothing to any network | V |
 | Levels | MIS records link `LCBSB`, `UCSBPR`, `EDBSI`, `UCSBPC` to their master (MIS.md §3.1): 540 of 611 solar cells and 200 of 203 reactors; the rest have no link | V (data) |
-| Port | `AddOnCommand`: one rule for every faction (touching the master or an attached add-on, room counted with sites still building), paid when placed, self-assembling; several sites may build at once (the computer players add one at a time per plant). Silos and plasma cannons take the same command once their buildings work | port |
+| Port | `AddOnCommand`: one rule for every faction (touching the master or an attached add-on, room counted with sites still building), paid when placed, self-assembling (LC solar cells: into the delivery queue under their master, `SimWorld.LcDelivery`); several sites may build at once (the computer players add one at a time per plant). Silos and plasma cannons take the same command once their buildings work | port |
 
 ### Solar output and batteries
 

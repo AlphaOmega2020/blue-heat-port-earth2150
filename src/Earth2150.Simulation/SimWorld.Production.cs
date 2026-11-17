@@ -67,7 +67,12 @@ public sealed partial class SimWorld
                 PlaceBuilding(build);
                 break;
 
-            case SellCommand sell when Find(sell.StructureId) is { IsAlive: true, IsStructure: true } building && building.Owner == sell.Player:
+            case CancelDeliveryCommand cancel:
+                CancelDelivery(cancel); // SimWorld.LcDelivery
+                break;
+
+            // A building on its way down from its transporter cannot be sold.
+            case SellCommand sell when Find(sell.StructureId) is { IsAlive: true, IsStructure: true, InDelivery: false } building && building.Owner == sell.Player:
             {
                 // Half the price, scaled by remaining health; unfinished sites refund their full health share too.
                 var refund = (int)((long)building.Stats.Cost / 2 * building.Hp / System.Math.Max(building.Stats.MaxHp, 1));
@@ -78,7 +83,7 @@ public sealed partial class SimWorld
                 break;
             }
 
-            case AssistBuildCommand assist when Find(assist.SiteId) is { IsAlive: true, UnderConstruction: true } site && site.Owner == assist.Player:
+            case AssistBuildCommand assist when Find(assist.SiteId) is { IsAlive: true, UnderConstruction: true, InDelivery: false } site && site.Owner == assist.Player:
                 foreach (var builder in OwnedUnits(assist.Player, assist.BuilderIds).Where(u => u.Stats.CanBuild))
                 {
                     builder.BuildTargetId = site.Id;
@@ -107,8 +112,10 @@ public sealed partial class SimWorld
         var heading = FootprintShape.Quarter(build.Heading);
         var footprint = FootprintOf(stats, (build.X, build.Y), heading);
 
-        // Free, passable ground (shipyards: on the shore line, see SimWorld.Naval).
-        if (SiteProblem(stats, footprint, heading, (build.X, build.Y)) is { } problem)
+        // Free, passable ground (shipyards: on the shore line, see SimWorld.Naval). An LC building's site is checked when
+        // its transporter sets out (SimWorld.LcDelivery).
+        var carrier = stats.Structure.DeliveredBy;
+        if (carrier == null && SiteProblem(stats, footprint, heading, (build.X, build.Y)) is { } problem)
         {
             Reject(build.Player, problem);
             return;
@@ -124,6 +131,13 @@ public sealed partial class SimWorld
         if (_scripting != null && !_scripting.Player(build.Player).IsBuildingEnabled(build.Blueprint.Split('#')[0].Trim()))
         {
             Reject(build.Player, "building not allowed");
+            return;
+        }
+
+        if (carrier != null)
+        {
+            // Into the player's delivery queue, paid when there is money (SimWorld.LcDelivery).
+            OrderDelivery(build.Player, build.Blueprint, stats, carrier, (build.X, build.Y), heading, footprint.Count);
             return;
         }
 

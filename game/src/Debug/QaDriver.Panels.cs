@@ -29,8 +29,10 @@ public partial class QaDriver
         _world.SetMoney(_player, 250000);
         var home = Constructor()?.Position.Cell ?? Home().Cell;
         var centre = _world.Units.FirstOrDefault(u => u.Owner == _player && HudCatalog.IsResearchCenter(u)) ?? SpawnFinishedOf(StructureRole.ResearchCenter, home);
+        // LC has no building of the "Factory" type: its main base (MinningResourceTransportBase) produces.
         var factory = _world.Units.FirstOrDefault(u => u.Owner == _player && HudCatalog.IsFactory(u) && HudCatalog.BuildingType(u.TypeId) == "Factory")
-                      ?? SpawnFinishedOf(StructureRole.Factory, home);
+                      ?? SpawnFinishedOf(StructureRole.Factory, home)
+                      ?? _world.Units.FirstOrDefault(u => u.Owner == _player && HudCatalog.IsFactory(u) && HudCatalog.BuildingType(u.TypeId) != "WaterBase");
         Check("a research centre and a factory", centre != null && factory != null, $"centre {centre?.TypeId}, factory {factory?.TypeId}");
         SpawnSquad(3, 2);
         await Frames(6);

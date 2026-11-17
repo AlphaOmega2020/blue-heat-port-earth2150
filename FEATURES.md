@@ -42,7 +42,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ Walls, bridges, trenches, flattening, the tunnel layer with entrances and digging.
 - 🚧 [#4](https://github.com/N2Devil/blue-heat-port-earth2150/issues/4) Building shields, building upgrade dialog, power network with transmitter range, HQ automation.
 - 🚧 [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Player-set harvest points, mines, refineries and supply routes.
-- ⬜ [#14](https://github.com/N2Devil/blue-heat-port-earth2150/issues/14) LC buildings flown in by the LC builder transporter.
+- ✅ LC buildings ordered into the side's queue and lowered onto their site by the building transporter, as in the original: paid when the queue gets to them, at most six transporters in flight, cancelling before the start, losses and the fall on the way down; laser fences post by post, solar cells under their plant; the computer players order them too.
 
 ## Research
 - ✅ The research tree window: chain queueing, pause, cancel with dependants, chain totals.

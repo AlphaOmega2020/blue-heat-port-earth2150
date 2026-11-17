@@ -1025,8 +1025,8 @@ replays repeat them.
   no mobile unit gets the home base level's starting units next to the zone, as placed on `!baseUCS`, `!baseED` and
   `!baseLC`: UCS `UCSUBU1`, `UCSUOH1` and 3 × `UCSUSL1 # UCSWTCH1`; ED `EDUBU1`, 2 × `EDUOH1 # EDSCA1` and 3 ×
   `EDUST1 # EDWCA1`; LC 5 × `LCULU1 # LCWSR1`. A mission with units but no builder gets a UCS or ED builder. LC has
-  no builder vehicles, so an LC landing zone also orders buildings (`HudCatalog.IsLcConstructionBase`), standing in for
-  what the base would have shipped. The HUD log says "Transporter von der Basis gelandet: N Einheiten".
+  no builder vehicles: it orders its buildings from the side's own panel whatever is selected (`GameHud.LcBuildPanel`,
+  issue #14), so a mission with nothing but a landing zone can still build. The HUD log says "Transporter von der Basis gelandet: N Einheiten".
 * **The LC hero.** An LC mission whose script reads script units gets `LCUHERO # LCWHERO` at the landing zone as script
   unit 0 (on `!baseLC` he stands on marker 0, which the base script stores as script unit 0). While a
   `translateGoalHeroBackToBase` goal is open, the hero is flown home once he stands still within 2 cells of an own
@@ -1100,7 +1100,7 @@ its goals headless with scripted orders; "reachable" = the goal conditions were 
 | LC 333 | stop and destroy the prototype; the hero back | hero, `ShowVideo CS312` | fixed |
 | LC 334 | 50,000 CR; the hero back | hero | fixed |
 | LC 341 | escort Neo; destroy the UCS buildings; the hero back | hero, one-sided `SetAlly` | fixed |
-| LC 342, 344 | 50,000 CR / destroy the ED buildings | landing zone only | stand-in (units; the landing zone orders buildings) |
+| LC 342, 344 | 50,000 CR / destroy the ED buildings | landing zone only | stand-in (units); buildings from the side's panel |
 | LC 343, 351 | ED units / ED and Neo's bases | | OK |
 | LC 352 | kill Neo; the hero back | hero | fixed |
 | LC 353 | escort Neo; destroy the UCS base; the hero back | hero, landing zone only | fixed |

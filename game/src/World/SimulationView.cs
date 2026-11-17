@@ -354,6 +354,71 @@ public partial class SimulationView : Node3D
         }
     }
 
+    // ---- LC deliveries (Simulation.SimWorld.LcDelivery) ----
+    private readonly List<MeshInstance3D> _deliveryBeams = [];
+    private int _deliveryBeamsUsed;
+    private CylinderMesh? _deliveryBeamMesh;
+    private StandardMaterial3D? _deliveryBeamMaterial;
+    /// <summary>How far the three transporters of a delivery stand from the point they hold the building by (cells: 384 in 8.8 units).</summary>
+    private const float DeliverySpread = 1.5f;
+    /// <summary>Where the construction beams meet the building: this far above its base (cells), a stand-in for its slot 45.</summary>
+    private const float DeliveryBeamTop = 2f;
+
+    /// <summary>
+    /// A building on its way down hangs whole at its delivery height, and falls from there when the delivery broke off; the
+    /// building transporters fly at theirs, three of them a third of a turn apart around the point they hold (the original
+    /// puts them 384 from it, Earth2150.exe 0x555B30; the simulation keeps them over the building), each with a construction
+    /// beam down to the building while it is lowered (the original's LCUBULINE; a plain beam here). Heights are the
+    /// simulation's, in 8.8 units of the terrain (256 to a cell).
+    /// </summary>
+    private void PresentDelivery(UnitView view)
+    {
+        var unit = view.Unit;
+        if (unit.InDelivery)
+            view.SetHeightScale(1f);
+        if (World.DeliveryOf(unit.Id) is not { } flight)
+            return;
+        var position = view.Position;
+        if (unit.Id == flight.BuildingId)
+        {
+            view.OffsetPosition(new Vector3(0, flight.BuildingHeight / 256f - position.Y, 0));
+            return;
+        }
+
+        var slot = unit.Id == flight.LeaderId ? 0 : unit.Id == flight.EscortA ? 1 : 2;
+        var spread = flight.EscortA != 0 || flight.EscortB != 0 || (World.Find(flight.BuildingId) is { } hull && hull.Footprint.Count > 1);
+        var offset = Vector2.Zero;
+        if (spread)
+        {
+            var angle = unit.Heading / 65536f * Mathf.Tau + slot * Mathf.Tau / 3;
+            offset = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * DeliverySpread;
+        }
+
+        view.OffsetPosition(new Vector3(offset.X, flight.Height / 256f - position.Y, offset.Y));
+        if (flight.Phase != DeliveryPhase.Descent || flight.Falling || ViewOf(flight.BuildingId) is not { } building || !building.Visible)
+            return;
+        var beam = NextDeliveryBeam();
+        Beam.Stretch(beam, view.GlobalPosition, building.GlobalPosition + Vector3.Up * DeliveryBeamTop);
+        beam.Visible = true;
+    }
+
+    private MeshInstance3D NextDeliveryBeam()
+    {
+        if (_deliveryBeamsUsed < _deliveryBeams.Count)
+            return _deliveryBeams[_deliveryBeamsUsed++];
+        _deliveryBeamMesh ??= new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.04f, Height = 1f, RadialSegments = 6, Rings = 1 };
+        _deliveryBeamMaterial ??= Flash.Emissive(new Color(0.55f, 0.85f, 1f, 0.75f), additive: true);
+        var beam = new MeshInstance3D
+        {
+            Name = $"DeliveryBeam{_deliveryBeams.Count}", Mesh = _deliveryBeamMesh, MaterialOverride = _deliveryBeamMaterial,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(beam);
+        _deliveryBeams.Add(beam);
+        _deliveryBeamsUsed++;
+        return beam;
+    }
+
     public IEnumerable<UnitView> Views => _views.Values;
 
     public void Initialize(SimWorld world)
@@ -512,10 +577,15 @@ public partial class SimulationView : Node3D
                 onScreen++;
             if (view.Unit.LiftTicks > 0)
                 view.OffsetPosition(Vector3.Up * LayerView.LiftOffset(view.Unit, Alpha));
-            if (view.Unit.UnderConstruction)
+            if (view.Unit.InDelivery || view.Unit.DeliveryRole != DeliveryRole.None)
+                PresentDelivery(view);
+            else if (view.Unit.UnderConstruction)
                 PresentConstruction(view);
         }
 
+        for (var i = _deliveryBeamsUsed; i < _deliveryBeams.Count; i++)
+            _deliveryBeams[i].Visible = false;
+        _deliveryBeamsUsed = 0;
         ViewsOnScreen = onScreen;
         PresentTime += System.Diagnostics.Stopwatch.GetElapsedTime(presentStart);
     }

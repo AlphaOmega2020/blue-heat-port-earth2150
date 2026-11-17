@@ -234,7 +234,7 @@ public sealed partial class AiPlayer
 
     private void Snapshot()
     {
-        _money = World.Player(Player).Money;
+        _money = World.Player(Player).Money - UnpaidDeliveries(); // AiPlayer.Placement.cs
         _structures.Clear();
         _factories.Clear();
         _builders.Clear();
@@ -326,6 +326,7 @@ public sealed partial class AiPlayer
         UpdateMemory();
         UpdateEntrances();
         UpdatePendingSites();
+        UpdateDeliveries(); // LC orders refused or lost on their way: ordered again or forgotten (AiPlayer.Placement.cs)
         UpdateStalledSites();
         UpdateDangerZones();
     }
