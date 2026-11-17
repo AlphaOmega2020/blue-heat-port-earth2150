@@ -231,7 +231,10 @@ public sealed class PlayerSnapshot
 
     /// <summary>Ticks until the delivery queue is looked through again (0 is not written).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DeliveryClock { get; set; }
-    /// <summary>LC buildings waiting in the delivery queue, oldest first, as "blueprint|x|y|heading|price|time|paid|transporters" (null: none).</summary>
+    /// <summary>
+    /// LC buildings waiting in the delivery queue, oldest first, as "blueprint|x|y|heading|price|time|paid|transporters|
+    /// parent|previous x|previous y|next x|next y" (null: none).
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Deliveries { get; set; }
 }
 
@@ -442,7 +445,8 @@ public sealed class WorldSnapshot
     public int NextPlatoonId { get; set; }
     /// <summary>
     /// LC building deliveries under way (SimWorld.LcDelivery), as [owner, building, leader, escort, escort, phase, height,
-    /// target, speed, foundation, falling, fall height, fall step] with entity ids; null: none.
+    /// target, speed, foundation, falling, fall height, fall step, parent, previous x, previous y, next x, next y] with
+    /// entity ids; null: none.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<int[]>? Deliveries { get; set; }

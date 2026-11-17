@@ -176,9 +176,9 @@ public sealed partial class SimWorld
     /// 0x471870 → 0x43FBE0, 0x43FAE0): along <see cref="FenceLine"/>, the first open cell at least
     /// <see cref="DeliveredFenceSpacing"/> from cell (0, 0) (where the original starts counting), then every open cell
     /// at least that far from the post before (the longer axis plus half the shorter, in whole cells), and the line's
-    /// last cell when it is open. Cells that can't take a post are skipped, not refused (0x43FC90: dry passable ground
-    /// without buildings or units); posts too far apart for a beam simply stay unlinked (see LinkDeliveredPost). The
-    /// line is cut to <see cref="MaxWorksLength"/> cells [port].
+    /// last cell when it is open. Cells that can't take a post are skipped, not refused (0x43FC90, see
+    /// <see cref="FenceCellOpen(int, int)"/>); posts too far apart for a beam simply stay unlinked (see
+    /// LinkDeliveredPost). The line is cut to <see cref="MaxWorksLength"/> cells [port].
     /// </summary>
     private WorksPlan PlanDeliveredFence(int player, (int X, int Y) from, (int X, int Y) to, string blueprint, UnitStats stats)
     {
@@ -187,12 +187,15 @@ public sealed partial class SimWorld
             to = (from.X + dx * (MaxWorksLength - 1) / longest, from.Y + dy * (MaxWorksLength - 1) / longest);
 
         var line = FenceLine(from, to);
+        var open = OpenBuildingCells(SurfaceLayer, _openCells);
+        var taken = TakenServiceCells(SurfaceLayer, System.Math.Min(from.X, to.X), System.Math.Min(from.Y, to.Y), System.Math.Max(from.X, to.X),
+            System.Math.Max(from.Y, to.Y), _takenCells);
         var pieces = new List<WorksPiece>();
         var previous = (X: 0, Y: 0);
         for (var i = 0; i < line.Count; i++)
         {
             var (x, y) = line[i];
-            if (!FenceCellOpen(x, y))
+            if (!FenceCellOpen(x, y, open, taken))
                 continue;
             int ax = System.Math.Abs(x - previous.X), ay = System.Math.Abs(y - previous.Y);
             if (i < line.Count - 1 && System.Math.Max(ax, ay) + System.Math.Min(ax, ay) / 2 < DeliveredFenceSpacing)
@@ -256,8 +259,17 @@ public sealed partial class SimWorld
         return cells;
     }
 
-    /// <summary>A cell that can take a laser fence post: open ground without a unit on it (0x43FC90 for fences).</summary>
-    private bool FenceCellOpen(int x, int y) => IsOpenGround(x, y) && UnitAt(SurfaceLayer, x, y) == 0;
+    /// <summary>
+    /// A cell that can take a laser fence post (0x43FC90 as the player's fence command calls it, mode 2): dry passable
+    /// ground with nothing on it, neither a unit nor a building the grid lets units onto (a finished tunnel entrance, a
+    /// teleporter's pad), and not the exit, landing pad or loading point of a building nearby (0x42A240, see
+    /// <see cref="TakenServiceCells(int, int, int, int, int, List{ValueTuple{int, int}})"/>).
+    /// </summary>
+    private bool FenceCellOpen(int x, int y) =>
+        FenceCellOpen(x, y, OpenBuildingCells(SurfaceLayer, _openCells), TakenServiceCells(SurfaceLayer, x, y, x, y, _takenCells));
+
+    private bool FenceCellOpen(int x, int y, List<(int X, int Y)> open, List<(int X, int Y)> taken) =>
+        IsOpenGround(x, y) && UnitAt(SurfaceLayer, x, y) == 0 && !Covers(open, (x, y)) && !Covers(taken, (x, y));
 
     /// <summary>
     /// A bridge from shore cell <paramref name="from"/> to shore cell <paramref name="to"/> along x or y. Both ends must be
@@ -556,8 +568,10 @@ public sealed partial class SimWorld
     /// A delivered laser fence post that touched down links up with the post standing on one of its neighbours' cells
     /// (0x42D920 → 0x42D6A0): a post of its own side or an ally's that is down itself, while each has fewer than two beams,
     /// they are at most 5 cells apart (twice the longer axis plus the shorter at most 10: the original's 1280 in 8.8 units)
-    /// and no unit stands on the cells between (0x42DAB0). A post that comes down later links up with the earlier one; a
-    /// link refused now is not tried again.
+    /// and none of the cells between is the exit, landing pad or loading point of a building nearby (0x42DAB0 asks
+    /// 0x42A240 for each cell of the line 0x4123E0 but its ends). Units on those cells do not keep the beam off: it pushes
+    /// them aside when it comes on (UpdateLaserBeams). A post that comes down later links up with the earlier one; a link
+    /// refused now is not tried again.
     /// </summary>
     private void LinkDeliveredPost(Unit post, (int X, int Y) neighbour)
     {
@@ -578,9 +592,11 @@ public sealed partial class SimWorld
         int ax = System.Math.Abs(a.X - b.X), ay = System.Math.Abs(a.Y - b.Y);
         if (links >= 2 || otherLinks >= 2 || 2 * System.Math.Max(ax, ay) + System.Math.Min(ax, ay) > 10)
             return;
-        foreach (var (x, y) in BeamCells(a, b))
+        var taken = TakenServiceCells(SurfaceLayer, System.Math.Min(a.X, b.X), System.Math.Min(a.Y, b.Y), System.Math.Max(a.X, b.X),
+            System.Math.Max(a.Y, b.Y), _takenCells);
+        foreach (var cell in BeamCells(a, b))
         {
-            if (UnitAt(SurfaceLayer, x, y) != 0)
+            if (Covers(taken, cell))
                 return;
         }
 

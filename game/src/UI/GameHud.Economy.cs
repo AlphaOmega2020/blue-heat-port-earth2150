@@ -14,9 +14,12 @@ namespace Earth2150.UI;
 /// </summary>
 public partial class GameHud
 {
-    /// <summary>Own buildings in the selection that can destroy themselves (not walls or bridge pieces).</summary>
+    /// <summary>
+    /// Own buildings in the selection that can destroy themselves (not walls or bridge pieces, nor an LC building still on
+    /// its way down, Simulation.SimWorld.LcDelivery).
+    /// </summary>
     public static IEnumerable<Unit> SelfDestructible(HudSelection s) =>
-        s.Units.Where(u => u is { IsStructure: true, IsAlive: true } && u.Stats.Works is WorksKind.None or WorksKind.LaserWall);
+        s.Units.Where(u => u is { IsStructure: true, IsAlive: true, InDelivery: false } && u.Stats.Works is WorksKind.None or WorksKind.LaserWall);
 
     /// <summary>
     /// Starts the self-destruction countdown of the selected buildings, or stops it when they all count down already

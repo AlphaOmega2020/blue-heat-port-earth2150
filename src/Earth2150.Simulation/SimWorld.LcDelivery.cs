@@ -40,7 +40,7 @@ public sealed class DeliveryOrder
     /// <summary>Building transporters it takes: one for a building on a single cell, three otherwise.</summary>
     public int Transporters { get; internal init; }
     /// <summary>An add-on's master building (0 = none; 0x472170).</summary>
-    public int Parent { get; internal init; }
+    public int Parent { get; internal set; }
     /// <summary>A laser fence post's neighbours in its line (<see cref="SimWorld.NoFencePost"/> = none; command 0x125).</summary>
     public (int X, int Y) Previous { get; internal init; } = SimWorld.NoFencePost;
     public (int X, int Y) Next { get; internal init; } = SimWorld.NoFencePost;
@@ -70,7 +70,7 @@ public sealed class DeliveryFlight
     internal int FallHeight { get; set; }
     internal int FallStep { get; set; }
     /// <summary>An add-on's master building (0 = none): it gets the add-on on touchdown, and losing it breaks the delivery off.</summary>
-    public int Parent { get; internal init; }
+    public int Parent { get; internal set; }
     /// <summary>A laser fence post's neighbours, linked up with on touchdown (0x42D920).</summary>
     public (int X, int Y) Previous { get; internal init; } = SimWorld.NoFencePost;
     public (int X, int Y) Next { get; internal init; } = SimWorld.NoFencePost;
@@ -98,8 +98,10 @@ public sealed class DeliveryFlight
 /// ground (0x554300); on the next tick the building is finished as it is (0x41AD80: hit points scaled from the hull's
 /// 50), and the transporters climb 4096 at twice the speed and vanish (0x5543B0, 0x5543F0). A transporter or the
 /// building lost on the way down breaks the delivery off (0x555100, 0x554D60): the building drops 7 more each tick and is
-/// destroyed on the ground, the transporters left climb away; a building shot down more than 30 above the ground falls
-/// instead of dying on the spot (0x422480, 0x428430). Nothing is refunded once the building is on its way.
+/// destroyed on the ground, the transporters left climb away; a hanging building shot down more than 30 above the ground
+/// falls instead of dying on the spot, and one hit again while it falls dies then (0x422480, 0x428430). Nothing is
+/// refunded once the building is on its way. A unit of a delivery given to another player keeps its part in it under its
+/// new id (<see cref="MoveDelivery"/>).
 /// </para>
 /// <para>
 /// A laser fence is ordered as one order per post (command 0x125, 0x471870; SimWorld.Works PlanDeliveredFence), each
@@ -264,6 +266,38 @@ public sealed partial class SimWorld
     }
 
     private static string ChassisOf(string blueprint) => blueprint.Split('#')[0].Trim();
+
+    /// <summary>
+    /// A unit given to another player is re-created under a new id (<see cref="ScriptTransferUnit"/>): the hanging
+    /// building or a transporter keeps its part in its delivery, and add-ons on order or on their way keep their master
+    /// (the original keeps the object). The delivery stays its first owner's: its transporters count towards that
+    /// player's limit until they vanish [port].
+    /// </summary>
+    private void MoveDelivery(int oldId, int newId)
+    {
+        foreach (var flight in _deliveryFlights)
+        {
+            if (flight.BuildingId == oldId)
+                flight.BuildingId = newId;
+            if (flight.LeaderId == oldId)
+                flight.LeaderId = newId;
+            if (flight.EscortA == oldId)
+                flight.EscortA = newId;
+            if (flight.EscortB == oldId)
+                flight.EscortB = newId;
+            if (flight.Parent == oldId)
+                flight.Parent = newId;
+        }
+
+        foreach (var player in _players.Values)
+        {
+            foreach (var order in player.DeliveryOrders)
+            {
+                if (order.Parent == oldId)
+                    order.Parent = newId;
+            }
+        }
+    }
 
     private void RefundDelivery(PlayerState player, DeliveryOrder order)
     {
@@ -440,12 +474,13 @@ public sealed partial class SimWorld
             flight.BuildingId = 0;
         else if (!building.IsAlive && building.InDelivery)
         {
-            // Shot down well above the ground it falls (and may be hit again on the way); low down it dies on the spot.
-            if (flight.BuildingHeight > flight.Foundation + DeliverySafeDrop)
+            // Shot down while it hangs well above the ground, it falls; low down, or hit again while it falls, it dies on
+            // the spot (0x422480: only the hanging hull, kind 35, is turned into a falling one). So a fall gives its
+            // shooters one kill, not one for every hit on the way down.
+            if (!flight.Falling && flight.BuildingHeight > flight.Foundation + DeliverySafeDrop)
             {
                 building.Hp = 1;
-                if (!flight.Falling)
-                    StartFall(flight);
+                StartFall(flight);
             }
             else
             {
@@ -569,15 +604,23 @@ public sealed partial class SimWorld
         flight.Falling = true;
     }
 
-    /// <summary>A step of the fall: 7 more each tick; on the ground the building is destroyed (0x428430).</summary>
+    /// <summary>
+    /// A step of the fall: 7 more each tick; on the ground the building is destroyed (0x428430). The sweep is handed the
+    /// next step's drop, as the original's (it counts the step up before it calls Footprint_Kill); on the ground the
+    /// building is below the bands and sweeps nothing.
+    /// </summary>
     private void Fall(DeliveryFlight flight)
     {
-        var drop = DeliveryFallAcceleration * flight.FallStep++;
-        flight.FallHeight -= drop;
-        if (Find(flight.BuildingId) is { } falling)
-            SweepAircraft(flight, falling, drop, lowered: false);
-        if (flight.FallHeight > flight.Foundation)
+        var drop = DeliveryFallAcceleration * flight.FallStep;
+        if (flight.FallHeight - drop > flight.Foundation)
+        {
+            flight.FallHeight -= drop;
+            flight.FallStep++;
+            if (Find(flight.BuildingId) is { } falling)
+                SweepAircraft(flight, falling, DeliveryFallAcceleration * flight.FallStep, lowered: false);
             return;
+        }
+
         flight.FallHeight = flight.Foundation;
         flight.Falling = false;
         if (Find(flight.BuildingId) is { } building)
@@ -791,7 +834,8 @@ public sealed partial class SimWorld
                 Height = height, Target = target, Speed = speed, Foundation = foundation, Falling = falling != 0, FallHeight = fallHeight,
                 FallStep = fallStep, Parent = parent, Previous = (previousX, previousY), Next = (nextX, nextY),
             };
-            if (Find(building) is { } hull && (flight.Phase == DeliveryPhase.Descent || flight.Falling))
+            // The hull stays in delivery until it is finished, on the tick after it touched down (FinishDelivery).
+            if (Find(building) is { } hull && (flight.Phase is DeliveryPhase.Descent or DeliveryPhase.Touchdown || flight.Falling))
                 hull.InDelivery = true;
             Mark(leader, DeliveryRole.Leader);
             Mark(escortA, DeliveryRole.Escort);

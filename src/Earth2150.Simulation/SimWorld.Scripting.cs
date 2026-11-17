@@ -124,6 +124,10 @@ public sealed partial class SimWorld
         }
 
         MoveSuperState(old.Id, unit.Id);
+        // A hanging LC building or a building transporter goes on with its delivery (SimWorld.LcDelivery).
+        unit.InDelivery = old.InDelivery;
+        unit.DeliveryRole = old.DeliveryRole;
+        MoveDelivery(old.Id, unit.Id);
         // A teleporter keeps its destination, and teleporters sending to it follow the new id (SimWorld.Teleport).
         unit.TeleportDestinationId = old.TeleportDestinationId;
         foreach (var other in _units)

@@ -298,6 +298,72 @@ public class LcDeliveryTests
     }
 
     [Fact]
+    public void A_falling_building_hit_again_dies_in_the_air()
+    {
+        // 0x422480 turns only the hanging hull into a falling one: a second death is final, so its shooters get one kill
+        // for each time it is destroyed, not one for every hit on the way down.
+        var world = World();
+        Order(world, "LCPOST", 10, 10);
+        Run(world, 50);
+        var flight = Assert.Single(world.DeliveryFlights);
+        var post = world.Units.Single(u => u.TypeId == "LCPOST");
+        world.ScriptKillUnit(post.Id);
+        Run(world, 1);
+        Assert.True(flight.Falling);
+        Assert.True(post.IsAlive);
+
+        world.ScriptKillUnit(post.Id);
+        Run(world, 1);
+        Assert.Contains(world.Events, e => e is UnitDestroyed d && d.UnitId == post.Id);
+        Assert.False(flight.Falling);
+        Assert.Equal(0, flight.BuildingId);
+    }
+
+    [Fact]
+    public void A_snapshot_on_touchdown_keeps_the_building_in_delivery()
+    {
+        var live = World();
+        Order(live, "LCPOST", 10, 10);
+        var tick = 0;
+        while (live.DeliveryFlights is not [{ Phase: DeliveryPhase.Touchdown }] && tick++ < 1000)
+            live.Step();
+        var post = live.Units.Single(u => u.TypeId == "LCPOST");
+        Assert.True(post.InDelivery);
+
+        var restored = World();
+        restored.ApplySnapshot(JsonSerializer.Deserialize<WorldSnapshot>(JsonSerializer.Serialize(live.CaptureSnapshot()))!);
+        Assert.True(restored.Find(post.Id)!.InDelivery); // the hull is still on its way until it is finished
+        live.Issue(new SellCommand(1, post.Id));
+        restored.Issue(new SellCommand(1, post.Id));
+        live.Step();
+        restored.Step();
+        Assert.Equal(live.StateHash(), restored.StateHash());
+        Assert.Equal(live.Player(1).Money, restored.Player(1).Money);
+        Assert.True(restored.Find(post.Id) is { IsAlive: true, InDelivery: false, UnderConstruction: false });
+    }
+
+    [Fact]
+    public void A_building_or_transporter_given_away_goes_on_with_its_delivery()
+    {
+        var world = World();
+        Order(world, "LCBHQ", 10, 10);
+        Run(world, 100);
+        var flight = Assert.Single(world.DeliveryFlights);
+        var hull = world.ScriptTransferUnit(flight.BuildingId, 2)!;
+        var leader = world.ScriptTransferUnit(flight.LeaderId, 3)!;
+        Assert.True(hull.InDelivery);
+        Assert.Equal(DeliveryRole.Leader, leader.DeliveryRole);
+        Assert.Equal((hull.Id, leader.Id), (flight.BuildingId, flight.LeaderId));
+
+        Run(world, DescentTicks);
+        Assert.False(flight.Falling);
+        Assert.True(world.Find(hull.Id) is { IsAlive: true, InDelivery: false, UnderConstruction: false, Owner: 2 });
+        Run(world, 1000);
+        Assert.Empty(world.DeliveryFlights);
+        Assert.DoesNotContain(world.Units, u => u is { IsAlive: true, TypeId: "LCUBU" }); // no free transporter is left over
+    }
+
+    [Fact]
     public void A_hanging_building_cannot_be_sold_or_destroyed_by_its_owner_and_its_transporter_takes_no_orders()
     {
         var world = World();
@@ -387,27 +453,60 @@ public class LcDeliveryTests
         Assert.True(world.Nav.IsPassable(16, 11));
     }
 
+    /// <summary>A factory on four cells with its door two cells along and one across (an ED factory's shape).</summary>
+    private static readonly UnitStats Factory = new()
+    {
+        MaxHp = 1000, Cost = 100, BuildTicks = 20, Speed = Fix.Zero,
+        Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.FromNative([(0, 0), (1, 0), (0, 1), (1, 1)]), Exit = (2, 1) },
+    };
+
+    private const int South = 16384;
+
+    /// <summary>A factory of player 2 facing south whose door is <paramref name="door"/>, its cells above that row.</summary>
+    private static void FactoryWithDoorAt(SimWorld world, (int X, int Y) door)
+    {
+        var anchor = (door.X + 1, door.Y - 2);
+        var footprint = SimWorld.FootprintOf(Factory, anchor, South);
+        Span<ServiceCell> cells = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        Assert.Equal(1, SimWorld.ServiceCells(Factory, anchor, South, footprint, cells));
+        Assert.Equal(door, (cells[0].X, cells[0].Y));
+        Assert.DoesNotContain(footprint, c => c.Y == door.Y);
+        world.SpawnStructure("FACTORY", 2, anchor, South, Factory, footprint);
+    }
+
     [Fact]
-    public void A_post_links_up_with_a_neighbour_already_down_unless_a_unit_stands_in_between()
+    public void No_post_stands_on_a_building_door_as_in_the_original()
+    {
+        // 0x43FC90 asks 0x42A240: the exit of a building nearby takes no post, which moves on to the next open cell.
+        var world = World();
+        FactoryWithDoorAt(world, (14, 10));
+        Assert.Equal([(10, 10), (15, 10), (19, 10), (22, 10)], Posts(world, (10, 10), (22, 10)));
+    }
+
+    [Fact]
+    public void A_post_links_up_with_a_neighbour_already_down_past_units_but_not_across_a_building_door()
     {
         var world = World();
         world.SetMoney(1, 100); // the first post now, the others later
+        FactoryWithDoorAt(world, (16, 10)); // on the beam between 14 and 18
         Fence(world, (10, 10), (18, 10)); // posts 10, 14, 18
         Run(world, 1 + DescentTicks + 1);
         var first = PostAt(world, 10, 10);
         Assert.False(first.UnderConstruction);
         Assert.Empty(world.LaserLinks); // its neighbour is not there yet
 
-        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 10), stats: Tank); // on the beam between 14 and 18
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(12, 10), stats: Tank); // on the beam between 10 and 14
         world.SetMoney(1, 200);
         Run(world, SimWorld.DeliveryScanTicks + 1 + DescentTicks + 2);
         var second = PostAt(world, 14, 10);
         var third = PostAt(world, 18, 10);
         Assert.False(third.UnderConstruction);
-        Assert.True(Linked(world, first, second)); // the later post links up with the earlier one
-        Assert.False(Linked(world, second, third)); // a unit on the beam's cells: refused, and not tried again
-        world.ScriptKillUnit(tank.Id);
-        Run(world, 100);
+        // The later post links up with the earlier one; a unit on the beam's cells does not keep it off (0x42DAB0 asks
+        // only 0x42A240), the beam pushes it aside.
+        Assert.True(Linked(world, first, second));
+        Assert.True(tank.IsAlive);
+        Assert.NotEqual((12, 10), tank.Position.Cell);
+        Assert.False(Linked(world, second, third)); // a building's door between: refused, and not tried again
         Assert.Single(world.LaserLinks);
     }
 

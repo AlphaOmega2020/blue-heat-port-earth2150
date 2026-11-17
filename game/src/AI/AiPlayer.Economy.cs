@@ -258,8 +258,9 @@ public sealed partial class AiPlayer
             needed += structure.PowerNeeded;
         }
 
-        foreach (var (_, power, _) in _pendingAddOns)
-            produced += power;
+        // An LC add-on just ordered shows in the delivery queue or on its way down at once (counted below and above).
+        foreach (var (master, power, _) in _pendingAddOns)
+            produced += World.PendingAddOns(master) > 0 ? 0 : power;
         foreach (var order in World.Player(Player).Deliveries)
         {
             if (order.Parent != 0) // LC add-ons waiting in the queue
