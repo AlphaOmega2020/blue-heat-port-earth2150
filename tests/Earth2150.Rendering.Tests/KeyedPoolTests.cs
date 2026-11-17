@@ -63,6 +63,27 @@ public class KeyedPoolTests
     }
 
     [Fact]
+    public void After_a_key_s_first_return_filling_it_to_the_cap_and_emptying_it_allocate_nothing()
+    {
+        var pool = new KeyedPool<string, Item>(64);
+        var items = new Item[64];
+        for (var i = 0; i < items.Length; i++)
+            items[i] = new Item(i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        pool.Return("shot", items[0]); // makes the key's stack
+        Assert.True(pool.TryTake("shot", out _));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var item in items)
+            pool.Return("shot", item);
+        while (pool.TryTake("shot", out _))
+        {
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, pool.Idle);
+    }
+
+    [Fact]
     public void Built_counts_only_what_the_caller_notes()
     {
         var pool = new KeyedPool<string, Item>(4);

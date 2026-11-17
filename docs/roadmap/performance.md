@@ -241,9 +241,9 @@ Before, the combat presenter built every effect, stand-in flash and beam and pro
 Now they come from pools (`Effects/EffectPool.cs`, `Effects/KeyedPool.cs`, `World/CombatPresenter.Pools.cs`):
 
 - An effect is pooled by its mesh and whether it has lights and sparks; a flash by its blending; a projectile visual by its missile's mesh (a tracer's material follows the weapon's colour, one shared material per colour). A free one stays a hidden child of the presenter with processing off. A finished effect goes back by itself once its sparks have died out; its holder (a tracked beam) keeps the number of returns it got it with and lets go when that changes.
-- While a level loads, the warm-up builds a reserve per key, sized from the most at once in the menu's battle: shots and impacts 28, missile bodies 16, kill explosions 4, flashes 8, plain beams 4. One effect of each key and one missile body of each kind are shown below the ground until a frame has been drawn, so their shaders compile; the reserved flashes (8 per blending) and plain beams (4) are all played there and return when they fade. In the menu everything the warm-up shows stays until the battle is shown, because the presenter is disabled until then.
+- While a level loads, the warm-up builds a reserve per key, sized from the most at once in the menu's battle: shots and impacts 28, missile bodies 16, kill explosions 4, flashes 8, plain beams 4. Every presenter has its own pools, so in a campaign mission the home base's presenter (`CampaignWorlds`) builds its reserve too, for the factions in the base. One effect of each key and one missile body of each kind are shown below the ground until a frame has been drawn, so their shaders compile; the reserved flashes (8 per blending) and plain beams (4) are all played there too. Then all of them go to the free ones, before the next tick's shots at the latest. In the menu that happens when the battle is shown, because the presenter is disabled until then; in the home base, hidden until switched to, its first tick (the mission's warm-up has compiled the shaders).
 - Not pooled: effects on a unit's view (the shield bubble, the disabled sparks), effects of the other presenters (super weapons, stealth, works, HUD), particle emitters.
-- `--no-effect-pool` builds and frees per spawn (A/B in one build); the flash sphere, beam cylinder, tracer capsule and one tracer material per colour are shared in both modes. `--frame-probe` prints an `EFFECT POOL` line per window: the spawns, the worst frame's spawn time, frames over 5 ms, and the pools' counts.
+- `--no-effect-pool` builds and frees per spawn (A/B in one build); the flash sphere, beam cylinder, tracer capsule and one tracer material per colour are shared in both modes. A flash built per spawn (the other presenters, the HUD, or this switch) gets a light only when it is lit, as before; a pooled one has its light from the start, hidden when unlit. `--frame-probe` prints an `EFFECT POOL` line per window: the spawns, the worst frame's spawn time, frames over 5 ms, and the pools' counts.
 
 The menu's battle (`_Skirmish4`, ED×3 and UCS, seed 2150), three interleaved pairs of 120 s, 12 windows each:
 
@@ -255,9 +255,9 @@ The menu's battle (`_Skirmish4`, ED×3 and UCS, seed 2150), three interleaved pa
 | effect warm-up while loading | 269-383 ms | 553-652 ms |
 | nodes | 1,750-2,600 | 6,600-7,100 |
 
-Process time per frame stayed the same (2.2-3.9 ms in quiet windows with or without pools). The GPU time moved between about 7.5 and 17 ms with the director's shots in both modes; the hidden instances showed no cost there.
+The spawn time is the time a frame spends taking or building effects, flashes, beams and projectile visuals (`AddTiming`), which is what issue #23 is about ("busy ticks still spend 10-16 ms creating effects"). Updating the effects that play is not in it: it is listed under "Remaining hotspots". Process time per frame stayed the same (2.2-3.9 ms in quiet windows with or without pools). The GPU time moved between about 7.5 and 17 ms with the director's shots in both modes; the hidden instances showed no cost there.
 
-Checks: all tests (but the two that need a German installation, issue #20), smoke 109 of 109, `--replay-selftest=600` on `_Skirmish8` passed, QA `menu` and `units` pass.
+Checks: all tests (but the two that need a German installation, issue #20), smoke 109 of 109, `--replay-selftest=600` on `_Skirmish8` passed, QA `menu` and `units` pass. After the review fixes (2026-11-17: the home base warmed, the warm-up's flashes and beams given back after the first frame, stacks sized to the cap): all tests, QA `campaign` for ED 73 of 73 (the base's presenter warmed: 19 effects in 62-71 ms) and QA `menu` 14 of 14.
 
 ## Remaining hotspots
 

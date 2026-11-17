@@ -248,16 +248,8 @@ public partial class Main : Node3D
     /// </summary>
     private void WarmEffects(SimWorld world, Vector3 lookAt)
     {
-        if (GetNodeOrNull<CombatPresenter>("Combat") is not { } combat || DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase))
-            return;
-        var factions = world.Units.Where(u => u.Owner != SimWorld.NeutralOwner).Select(u => UnitComposer.FactionOf(u.TypeId))
-            .Where(f => f != Formats.Par.ParFaction.Neutral).ToHashSet();
-        if (factions.Count == 0)
-            return;
-        var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var hidden = new Vector3(lookAt.X, GetNode<TerrainRenderer>("Terrain").SampleHeight(lookAt.X, lookAt.Z) - 8f, lookAt.Z);
-        var count = combat.WarmUp(factions, hidden);
-        GD.Print($"Effects warmed: {count} for {string.Join(", ", factions.Order())} in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms");
+        if (GetNodeOrNull<CombatPresenter>("Combat") is { } combat)
+            combat.WarmUpWorld(world, lookAt, GetNode<TerrainRenderer>("Terrain").SampleHeight);
     }
 
     /// <summary>

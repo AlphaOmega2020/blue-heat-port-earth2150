@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Earth2150.Effects;
+using Earth2150.Simulation;
 using EarthTool.MSH.Assets;
 using EarthTool.PAR.Models;
 using Godot;
@@ -39,8 +40,11 @@ public partial class CombatPresenter
     private readonly KeyedPool<string, ProjectileVisual> _visuals = new(EffectPool.CapPerKey, StringComparer.OrdinalIgnoreCase);
     private readonly Action<Flash> _recycleFlash;
     private readonly Action<Beam> _recycleBeam;
-    // Projectile visuals shown below the ground while the level loads, until a frame with them has been drawn.
+    // Projectile visuals, flashes and plain beams shown below the ground while the level loads, until a frame with them has
+    // been drawn (the flashes and beams with the lease they were shown under).
     private readonly List<ProjectileVisual> _warmVisuals = [];
+    private readonly List<(Flash Flash, int Lease)> _warmFlashes = [];
+    private readonly List<(Beam Beam, int Lease)> _warmBeams = [];
     private int _warmFrame;
 
     public CombatPresenter()
@@ -224,6 +228,7 @@ public partial class CombatPresenter
             return BuildVisual(key, color);
         }
 
+        visual.InUse = true;
         visual.Node.Basis = Basis.Identity; // the previous shot's heading
         visual.Node.Visible = true;
         if (visual.Tracer != null)
@@ -247,6 +252,10 @@ public partial class CombatPresenter
     /// <summary>A projectile visual whose shot is gone: back to the pool (or freed with <c>--no-effect-pool</c>).</summary>
     private void ReleaseVisual(ProjectileVisual visual)
     {
+        // Once only: a visual in the pool twice would be lent to two shots at once.
+        if (!visual.InUse)
+            return;
+        visual.InUse = false;
         if (EffectPool.Enabled)
         {
             visual.Node.Visible = false;
@@ -266,8 +275,9 @@ public partial class CombatPresenter
     /// weapons and losses can show (muzzle flashes, beams, impacts, explosions), of the plain flash and beam, and of each
     /// missile body, out of sight at <paramref name="hidden"/> (a point below the ground in the middle of the first view).
     /// One of each effect and missile body is shown until a frame has been drawn, which builds their particles, meshes and
-    /// materials and compiles their shaders (the flashes and beams are played and return as they fade); otherwise the first
-    /// shots of each weapon stall (up to 55 ms in one tick) and the first rocket of each type in flight (up to 25 ms).
+    /// materials and compiles their shaders (all the reserved flashes and beams are played there and given back with them,
+    /// see <see cref="ReleaseWarm"/>); otherwise the first shots of each weapon stall (up to 55 ms in one tick) and the
+    /// first rocket of each type in flight (up to 25 ms).
     /// Returns the number of effects.
     /// </summary>
     public int WarmUp(IReadOnlyCollection<Formats.Par.ParFaction> factions, Vector3 hidden)
@@ -311,11 +321,19 @@ public partial class CombatPresenter
         foreach (var additive in (ReadOnlySpan<bool>)[true, false])
         {
             for (var i = _flashes.IdleOf(additive); i < FlashReserve; i++)
-                BuildFlash(additive).Play(hidden, new Color(1f, 0.6f, 0.3f), size: 0.3f, life: 0.3f, light: 0f);
+            {
+                var flash = BuildFlash(additive);
+                flash.Play(hidden, new Color(1f, 0.6f, 0.3f), size: 0.3f, life: 0.3f, light: 0f);
+                _warmFlashes.Add((flash, flash.Lease));
+            }
         }
 
         for (var i = _plainBeams.IdleOf(0); i < BeamReserve; i++)
-            BuildPlainBeam().Play(hidden, hidden + Vector3.Right, new Color(1f, 0.3f, 0.2f));
+        {
+            var beam = BuildPlainBeam();
+            beam.Play(hidden, hidden + Vector3.Right, new Color(1f, 0.3f, 0.2f));
+            _warmBeams.Add((beam, beam.Lease));
+        }
 
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in bodies)
@@ -341,15 +359,52 @@ public partial class CombatPresenter
         return count;
     }
 
-    /// <summary>Gives the shown warm-up instances back once a frame with them has been drawn (every frame).</summary>
+    /// <summary>
+    /// <see cref="WarmUp"/> for the factions of the players on <paramref name="world"/>, out of sight 8 m below the ground
+    /// at <paramref name="lookAt"/> (the first view); <paramref name="sampleHeight"/> is the world's terrain height. Each
+    /// presenter has its own pools, so the campaign's home base warms its presenter too. Skipped headless: no frame is drawn.
+    /// </summary>
+    public void WarmUpWorld(SimWorld world, Vector3 lookAt, Func<float, float, float> sampleHeight)
+    {
+        if (EffectPool.Headless)
+            return;
+        var factions = world.Units.Where(u => u.Owner != SimWorld.NeutralOwner).Select(u => Rendering.UnitComposer.FactionOf(u.TypeId))
+            .Where(f => f != Formats.Par.ParFaction.Neutral).ToHashSet();
+        if (factions.Count == 0)
+            return;
+        var started = Stopwatch.GetTimestamp();
+        var hidden = new Vector3(lookAt.X, sampleHeight(lookAt.X, lookAt.Z) - 8f, lookAt.Z);
+        var count = WarmUp(factions, hidden);
+        GD.Print($"Effects warmed: {count} for {string.Join(", ", factions.Order())} in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms ({GetParent()?.Name})");
+    }
+
+    /// <summary>
+    /// Gives the shown warm-up instances back once a frame with them has been drawn: every frame, and before a tick's
+    /// shots (in the menu the presenter is disabled until its battle is shown, and the first ticks may come first then).
+    /// </summary>
     private void ReleaseWarm()
     {
         _effects.ReleaseWarm();
-        if (_warmVisuals.Count == 0 || (Engine.GetFramesDrawn() <= _warmFrame && !EffectPool.Headless))
+        if (_warmVisuals.Count + _warmFlashes.Count + _warmBeams.Count == 0 || (Engine.GetFramesDrawn() <= _warmFrame && !EffectPool.Headless))
             return;
         foreach (var visual in _warmVisuals)
             ReleaseVisual(visual);
         _warmVisuals.Clear();
+        // Flashes and beams still fading from the warm-up (or already back and lent again, then not theirs to return).
+        foreach (var (flash, lease) in _warmFlashes)
+        {
+            if (IsInstanceValid(flash) && flash.Lease == lease)
+                ReturnFlash(flash);
+        }
+
+        _warmFlashes.Clear();
+        foreach (var (beam, lease) in _warmBeams)
+        {
+            if (IsInstanceValid(beam) && beam.Lease == lease)
+                ReturnBeam(beam);
+        }
+
+        _warmBeams.Clear();
     }
 
     /// <summary><see cref="WarmUp"/> with <c>--no-effect-pool</c>: every effect spawned once, freed after a second.</summary>

@@ -97,6 +97,7 @@ public partial class CombatPresenter : Node3D
 
     private void OnTickEvents(IReadOnlyList<SimEvent> events)
     {
+        ReleaseWarm(); // the reserve shown by the warm-up, before the first shots take from it
         foreach (var e in events)
         {
             switch (e)
@@ -327,6 +328,8 @@ public partial class CombatPresenter : Node3D
         public EffectInstance? BodyEffect { get; init; }
         /// <summary>The glowing tracer as the body, or null (its material follows the weapon's colour).</summary>
         public MeshInstance3D? Tracer { get; init; }
+        /// <summary>Shown for a shot (or the warm-up); false once given back (<see cref="ReleaseVisual"/>).</summary>
+        public bool InUse { get; set; } = true;
         public Vector3 Previous { get; set; }
         public Vector3 Current { get; set; }
         /// <summary>The muzzle it left (a bolt's far end follows the shooter's muzzle).</summary>
@@ -347,7 +350,7 @@ public partial class Flash : MeshInstance3D, IPooledNode
 {
     private static SphereMesh? _sphere;
     private float _life, _age, _size, _lightEnergy;
-    private OmniLight3D _light = null!; // made in Build
+    private OmniLight3D? _light;
     private StandardMaterial3D _material = null!;
     private Color _color;
 
@@ -365,13 +368,16 @@ public partial class Flash : MeshInstance3D, IPooledNode
 
     public static void Spawn(Node parent, Vector3 position, Color color, float size, float life, float light, bool additive = true)
     {
-        var flash = Build(additive);
+        var flash = Build(additive, withLight: false); // Play adds the light only if this flash is lit
         parent.AddChild(flash);
         flash.Play(position, color, size, life, light);
     }
 
-    /// <summary>A flash not yet in the tree; <see cref="Play"/> shows it.</summary>
-    internal static Flash Build(bool additive)
+    /// <summary>
+    /// A flash not yet in the tree; <see cref="Play"/> shows it. A pooled flash gets its light here, hidden
+    /// (<paramref name="withLight"/>), so that a lit use does not add one during a spawn.
+    /// </summary>
+    internal static Flash Build(bool additive, bool withLight = true)
     {
         var flash = new Flash
         {
@@ -382,10 +388,16 @@ public partial class Flash : MeshInstance3D, IPooledNode
         };
         flash._material = Emissive(Colors.White, additive);
         flash.MaterialOverride = flash._material;
-        // Made here, hidden, so that a lit use of a pooled flash does not add a light during a spawn.
-        flash._light = new OmniLight3D { ShadowEnabled = false, Visible = false };
-        flash.AddChild(flash._light);
+        if (withLight)
+            flash.AddLight();
         return flash;
+    }
+
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_light))]
+    private void AddLight()
+    {
+        _light = new OmniLight3D { ShadowEnabled = false, Visible = false };
+        AddChild(_light);
     }
 
     /// <summary>(Re)starts the flash at <paramref name="position"/> (it must be in the tree).</summary>
@@ -401,12 +413,14 @@ public partial class Flash : MeshInstance3D, IPooledNode
         Scale = Vector3.One * size * 0.3f;
         if (light > 0)
         {
+            if (_light == null)
+                AddLight();
             _light.LightColor = color;
             _light.LightEnergy = light;
             _light.OmniRange = size * 4 + 1.5f;
             _light.Visible = true;
         }
-        else
+        else if (_light != null)
         {
             _light.Visible = false;
         }
@@ -441,7 +455,8 @@ public partial class Flash : MeshInstance3D, IPooledNode
         var t = Mathf.Clamp(_age / _life, 0f, 1f);
         Scale = Vector3.One * _size * Mathf.Lerp(0.3f, 1f, Mathf.Sqrt(t));
         _material.AlbedoColor = new Color(_color.R, _color.G, _color.B, _color.A * (1 - t) * (1 - t));
-        _light.LightEnergy = _lightEnergy * (1 - t);
+        if (_light != null)
+            _light.LightEnergy = _lightEnergy * (1 - t);
         if (_age < _life)
             return;
         if (Recycle != null)

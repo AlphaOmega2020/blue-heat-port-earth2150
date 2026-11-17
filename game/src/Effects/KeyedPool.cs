@@ -6,7 +6,9 @@ namespace Earth2150.Effects;
 /// <summary>
 /// Free objects by key, for the combat pools (<see cref="EffectPool"/>, and the flashes, beams and projectile visuals of
 /// the combat presenter): a stack per key, most recently returned first, with a cap on free objects per key, and counts
-/// for diagnostics. Taking and returning allocate nothing once a key has its stack. Godot-free (the tests link it).
+/// for diagnostics. A key's stack is made at its first return with room for the cap, so taking and returning allocate
+/// nothing after that (a stack that grew while frames run would allocate at 5, 9, 17 and 33 free objects). Godot-free
+/// (the tests link it).
 /// </summary>
 public sealed class KeyedPool<TKey, T>
     where TKey : notnull
@@ -51,7 +53,7 @@ public sealed class KeyedPool<TKey, T>
     public bool Return(TKey key, T item)
     {
         if (!_free.TryGetValue(key, out var stack))
-            _free[key] = stack = new Stack<T>();
+            _free[key] = stack = new Stack<T>(CapPerKey);
         if (stack.Count >= CapPerKey)
             return false;
         stack.Push(item);
