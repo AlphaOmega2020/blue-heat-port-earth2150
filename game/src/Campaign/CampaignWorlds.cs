@@ -245,6 +245,8 @@ public partial class CampaignWorlds : Node
         var combat = new CombatPresenter { Name = "Combat" };
         _baseRoot.AddChild(combat);
         combat.Attach(_baseView);
+        // Its own pools: without a reserve the first fight in the base would build its effects while the shots fly.
+        combat.WarmUpWorld(level.World, level.CameraStart, _baseTerrain.SampleHeight);
         var super = new SuperWeaponPresenter { Name = "SuperWeapons", LocalPlayer = localPlayer };
         _baseRoot.AddChild(super);
         super.Attach(_baseView); // super weapons and the weather's strikes in the home base (SimWorld.SuperWeapons)

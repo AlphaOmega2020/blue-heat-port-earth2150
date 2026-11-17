@@ -441,6 +441,9 @@ public partial class FrameProbe : Node
                 $"| gc {_gc0}/{_gc1}/{_gc2} pause {_gcPause.TotalMilliseconds:0} ms, alloc {_allocated / 1048576.0 / seconds:0.0} MB/s ({_allocated / 1024.0 / _frames:0} KB/frame) " +
                 $"| ticks {_ticksWindow} ({_ticksWindow / seconds:0.0}/s) step {_stepMsWindow / Math.Max(1, _ticksWindow):0.00} ms/tick, present {_presentMsWindow / _frames:0.00} ms/frame " +
                 $"| nodes {_lastNodes:0} | classes avg/max ms: {string.Join(", ", regions)} | hooks avg/max ms per frame: {string.Join(", ", hooks)} | main-thread KB/frame by class: {string.Join(", ", allocs)}{post}"));
+            // Combat effects and projectiles: spawn time per frame and the pools (issue #23).
+            if (CombatPresenter.PoolReport() is { } pools)
+                GD.Print($"PROBE {pools}");
         }
 
         _windowIndex++;

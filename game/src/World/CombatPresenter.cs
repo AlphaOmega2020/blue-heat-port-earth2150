@@ -36,6 +36,7 @@ public partial class CombatPresenter : Node3D
 
     public override void _Process(double delta)
     {
+        ReleaseWarm();
         if (_view?.World == null)
             return;
         if (_status.Count > 0)
@@ -83,9 +84,7 @@ public partial class CombatPresenter : Node3D
 
         foreach (var id in _gone)
         {
-            _projectiles[id].Node.QueueFree();
-            if (_projectiles[id].Bolt is { } bolt && IsInstanceValid(bolt))
-                bolt.QueueFree();
+            ReleaseVisual(_projectiles[id]);
             _projectiles.Remove(id);
         }
     }
@@ -98,6 +97,7 @@ public partial class CombatPresenter : Node3D
 
     private void OnTickEvents(IReadOnlyList<SimEvent> events)
     {
+        ReleaseWarm(); // the reserve shown by the warm-up, before the first shots take from it
         foreach (var e in events)
         {
             switch (e)
@@ -130,7 +130,7 @@ public partial class CombatPresenter : Node3D
                     var ammo = (Rules.Find(impact.WeaponId)?.Model as Weapon)?.AmmoId;
                     var explosion = (Rules.Find(ammo ?? "")?.Model as Missile)?.ExplosionId;
                     if (!SpawnEffect(explosion, at))
-                        Flash.Spawn(this, at, new Color(1f, 0.65f, 0.3f), size: 0.35f, life: 0.25f, light: 2.5f);
+                        SpawnFlash(at, new Color(1f, 0.65f, 0.3f), size: 0.35f, life: 0.25f, light: 2.5f);
                     PlaySound(SoundOf(ammo, e2 => (e2 as Missile)?.ExplosionId), at);
                     break;
                 }
@@ -148,7 +148,7 @@ public partial class CombatPresenter : Node3D
                     var at = _view.ToWorld(cell, mine.Layer, 0.2f);
                     PlaySound(SoundOf(mine.Type, e2 => e2.KillExplosionId), at);
                     if (!SpawnEffect((Rules.Find(mine.Type)?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId, at))
-                        Flash.Spawn(this, at, new Color(1f, 0.6f, 0.2f), size: 1.1f, life: 0.7f, light: 6f);
+                        SpawnFlash(at, new Color(1f, 0.6f, 0.2f), size: 1.1f, life: 0.7f, light: 6f);
                     break;
                 }
 
@@ -165,8 +165,8 @@ public partial class CombatPresenter : Node3D
                     var kill = (Rules.Find(type)?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId;
                     if (!SpawnEffect(kill, at))
                     {
-                        Flash.Spawn(this, at, new Color(1f, 0.55f, 0.2f), size: 1.4f, life: 0.9f, light: 8f);
-                        Flash.Spawn(this, at + Vector3.Up * 0.4f, new Color(0.25f, 0.22f, 0.2f, 0.8f), size: 1.8f, life: 2.5f, light: 0f, additive: false);
+                        SpawnFlash(at, new Color(1f, 0.55f, 0.2f), size: 1.4f, life: 0.9f, light: 8f);
+                        SpawnFlash(at + Vector3.Up * 0.4f, new Color(0.25f, 0.22f, 0.2f, 0.8f), size: 1.8f, life: 2.5f, light: 0f, additive: false);
                     }
 
                     if (heatKill)
@@ -185,10 +185,10 @@ public partial class CombatPresenter : Node3D
     /// Spawns the original effect of an explosion/missile entity (its Mesh is a dynamic effect mesh). Multi-explosions
     /// without a mesh of their own fall back to their first sub-explosion. Returns false if there is no usable effect.
     /// </summary>
-    private bool SpawnEffect(string? entityName, Vector3 at, EffectOptions? options = null)
+    private bool SpawnEffect(string? entityName, Vector3 at, float speedScale = 1f)
     {
         var mesh = EffectMeshOf(entityName);
-        return mesh != null && EffectFactory.Spawn(this, mesh, at, options) != null;
+        return mesh != null && SpawnMesh(mesh, at, speedScale) != null;
     }
 
     /// <summary>
@@ -216,56 +216,6 @@ public partial class CombatPresenter : Node3D
         foreach (var type in types)
             Add((Rules.Find(type.Split('#')[0].Trim())?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId);
         return meshes;
-    }
-
-    /// <summary>
-    /// While a level loads (a game, or the menu's background battle): spawns under <paramref name="parent"/> every effect
-    /// the factions' weapons and losses can show (muzzle flashes, beams, impacts, explosions), the plain flash and beam,
-    /// and one of each missile body, once, out of sight at <paramref name="hidden"/> (a point below the ground in the
-    /// middle of the first view). The first frame builds their particles, meshes and materials and compiles their shaders,
-    /// which would otherwise stall the first shots of each weapon (up to 55 ms in one tick) and the first rocket of each
-    /// type in flight (up to 25 ms). Returns the number of effects.
-    /// </summary>
-    public static int WarmUp(Node parent, IReadOnlyCollection<Formats.Par.ParFaction> factions, Vector3 hidden)
-    {
-        var weapons = Rules.OfKind(Formats.Par.ParEntityKind.Weapon).Where(w => factions.Contains(w.Faction)).Select(w => w.Name).ToList();
-        var types = Rules.Entities.Where(e => factions.Contains(e.Faction) && e.Category is Formats.Par.ParCategory.Unit or Formats.Par.ParCategory.Building)
-            .Select(e => e.Name).ToList();
-        var root = new Node3D { Name = "EffectWarmup" };
-        parent.AddChild(root);
-        root.GlobalPosition = hidden;
-        Flash.Spawn(root, hidden, new Color(1f, 0.6f, 0.3f), size: 0.3f, life: 0.3f, light: 0f);
-        Flash.Spawn(root, hidden, new Color(0.3f, 0.3f, 0.3f, 0.8f), size: 0.3f, life: 0.3f, light: 0f, additive: false);
-        Beam.Spawn(root, hidden, hidden + Vector3.Right, new Color(1f, 0.3f, 0.2f));
-        var count = 0;
-        foreach (var mesh in EffectMeshes(weapons, types))
-        {
-            if (EffectFactory.Spawn(root, mesh, hidden) != null)
-                count++;
-        }
-
-        // Missile bodies (rockets): the mesh read and its materials, as CreateProjectile builds them.
-        var bodies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var weapon in weapons)
-        {
-            var ammo = (Rules.Find(weapon)?.Model as Weapon)?.AmmoId;
-            if (string.IsNullOrEmpty(ammo) || Rules.Find(ammo)?.Mesh is not { Length: > 0 } mesh || !bodies.Add(mesh))
-                continue;
-            Node3D? body = Core.GameAssets.InstantiateMesh($"meshes\\{mesh}.msh");
-            body ??= EffectFactory.Create(mesh, new EffectOptions { Loop = true, Lights = false, Sparks = false });
-            if (body == null)
-                continue;
-            root.AddChild(body);
-            body.Position = Vector3.Zero;
-        }
-
-        // Shown for a moment (shaders compile on the first frame), then gone; one-shot effects free themselves earlier.
-        parent.GetTree().CreateTimer(1.0).Timeout += () =>
-        {
-            if (IsInstanceValid(root))
-                root.QueueFree();
-        };
-        return count;
     }
 
     /// <summary>Effect mesh of an explosion/missile entity (see <see cref="SpawnEffect"/>), or null.</summary>
@@ -328,62 +278,31 @@ public partial class CombatPresenter : Node3D
     }
 
     /// <summary>
-    /// Projectile body: the missile's original model (rockets; models face +X, the holder looks along -Z) or its
-    /// sprite effect, else a glowing tracer. A missile whose effect is a beam (the LC electro cannons' lightning, the hero's
-    /// laser) is drawn as a bolt from the shot in flight back to the muzzle instead of a beam of the effect's default
-    /// length. It starts at the muzzle its WeaponFired event gave (see CombatPresenter.Shots).
+    /// A projectile's visual (<see cref="BuildVisual"/>, from the pool when it has one), at the muzzle its WeaponFired event
+    /// gave (see CombatPresenter.Shots).
     /// </summary>
     private ProjectileVisual CreateProjectile(Projectile projectile)
     {
-        var holder = new Node3D();
-        var missile = (Rules.Find(projectile.Weapon.Id)?.Model as Weapon)?.AmmoId;
-        var mesh = string.IsNullOrEmpty(missile) ? null : Rules.Find(missile)?.Mesh;
-        Node3D? body = null;
-        EffectInstance? bolt = null;
-        if (!string.IsNullOrEmpty(mesh))
-        {
-            if (Core.GameAssets.InstantiateMesh($"meshes\\{mesh}.msh") is { } model)
-            {
-                model.RotationDegrees = new Vector3(0, 90, 0);
-                body = model;
-            }
-            else if (EffectFactory.Create(mesh, new EffectOptions { Loop = true, Lights = false, Sparks = false }) is { } effect)
-            {
-                if (DrawsBeam(effect))
-                    bolt = effect;
-                else
-                    body = effect;
-            }
-        }
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var visual = RentVisual(projectile.Weapon.Id);
 
         // Where it was fired (a projectile is created after its first step); without its event (a loaded save), where it is.
         var known = _shots.Remove(projectile.Id, out var shot);
         var start = known ? shot.Muzzle : _view.ToWorld(projectile.Position, projectile.Layer, 0.3f);
-        var start2D = known ? shot.From : new Vector2(projectile.Position.X.ToFloat(), projectile.Position.Y.ToFloat());
-        if (bolt != null)
+        visual.Start2D = known ? shot.From : new Vector2(projectile.Position.X.ToFloat(), projectile.Position.Y.ToFloat());
+        if (visual.Bolt is { } bolt)
         {
-            bolt.LoopDelay = 0f; // a steady bolt while the shot flies
-            AddChild(bolt);
             bolt.GlobalPosition = start;
             bolt.Target = Vector3.Zero;
-            body = new Node3D(); // the bolt is the shot; the holder only carries its position
         }
 
-        body ??= new MeshInstance3D
-        {
-            Mesh = new CapsuleMesh { Radius = 0.03f, Height = 0.32f, RadialSegments = 6, Rings = 1 },
-            RotationDegrees = new Vector3(90, 0, 0),
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = Flash.Emissive(WeaponColor(projectile.Weapon.Id), additive: true),
-        };
-        holder.AddChild(body);
-        AddChild(holder);
-        holder.GlobalPosition = start;
-        return new ProjectileVisual(holder)
-        {
-            Previous = start, Current = start, Muzzle = start, Bolt = bolt, ShooterId = projectile.ShooterId, WeaponIndex = shot.WeaponIndex,
-            Barrel = shot.Barrel, Start2D = start2D,
-        };
+        visual.Node.GlobalPosition = start;
+        visual.Previous = visual.Current = visual.Muzzle = start;
+        visual.ShooterId = projectile.ShooterId;
+        visual.WeaponIndex = shot.WeaponIndex;
+        visual.Barrel = shot.Barrel;
+        AddTiming(started);
+        return visual;
     }
 
     /// <summary>Colour by weapon family from the original naming (L = laser, S/H S = sonic, C = cannon/chain, R = rockets, P = plasma).</summary>
@@ -397,52 +316,127 @@ public partial class CombatPresenter : Node3D
         return new Color(1f, 0.9f, 0.6f);
     }
 
+    /// <summary>A projectile's holder and body; pooled by <see cref="Key"/>, so the shot's fields change with every rent.</summary>
     private sealed class ProjectileVisual(Node3D node)
     {
         public Node3D Node { get; } = node;
+        /// <summary>The pool key (<see cref="VisualOf"/>).</summary>
+        public required string Key { get; init; }
+        /// <summary>A beam effect drawn from the shot back to the muzzle (electro bolts), or null; it belongs to this visual.</summary>
+        public EffectInstance? Bolt { get; init; }
+        /// <summary>The missile's sprite effect as the body, or null.</summary>
+        public EffectInstance? BodyEffect { get; init; }
+        /// <summary>The glowing tracer as the body, or null (its material follows the weapon's colour).</summary>
+        public MeshInstance3D? Tracer { get; init; }
+        /// <summary>Shown for a shot (or the warm-up); false once given back (<see cref="ReleaseVisual"/>).</summary>
+        public bool InUse { get; set; } = true;
         public Vector3 Previous { get; set; }
         public Vector3 Current { get; set; }
         /// <summary>The muzzle it left (a bolt's far end follows the shooter's muzzle).</summary>
         public Vector3 Muzzle { get; set; }
         /// <summary>Where the simulated shot started on the ground (the shooter's position).</summary>
-        public Vector2 Start2D { get; init; }
-        /// <summary>A beam effect drawn from the shot back to the muzzle (electro bolts), or null.</summary>
-        public EffectInstance? Bolt { get; init; }
-        public int ShooterId { get; init; }
-        public int WeaponIndex { get; init; }
-        public int Barrel { get; init; }
+        public Vector2 Start2D { get; set; }
+        public int ShooterId { get; set; }
+        public int WeaponIndex { get; set; }
+        public int Barrel { get; set; }
     }
 }
 
-/// <summary>Short-lived glowing sphere (muzzle flash, impact, explosion, smoke) with an optional light pulse.</summary>
-public partial class Flash : MeshInstance3D
+/// <summary>
+/// Short-lived glowing sphere (muzzle flash, impact, explosion, smoke) with an optional light pulse. The combat presenter
+/// pools them (<see cref="Recycle"/>); other callers build one per <see cref="Spawn"/> and it frees itself.
+/// </summary>
+public partial class Flash : MeshInstance3D, IPooledNode
 {
+    private static SphereMesh? _sphere;
     private float _life, _age, _size, _lightEnergy;
     private OmniLight3D? _light;
     private StandardMaterial3D _material = null!;
     private Color _color;
 
+    /// <summary>Counts the flash's returns to its pool.</summary>
+    public int Lease { get; private set; }
+
+    /// <summary>Rented from its pool (always true for a flash without a pool).</summary>
+    public bool InUse { get; private set; } = true;
+
+    /// <summary>Gives a pooled flash back to its pool when it has faded instead of freeing it.</summary>
+    internal Action<Flash>? Recycle { get; set; }
+
+    /// <summary>Blends additively (the pool key).</summary>
+    public bool Additive { get; private set; }
+
     public static void Spawn(Node parent, Vector3 position, Color color, float size, float life, float light, bool additive = true)
+    {
+        var flash = Build(additive, withLight: false); // Play adds the light only if this flash is lit
+        parent.AddChild(flash);
+        flash.Play(position, color, size, life, light);
+    }
+
+    /// <summary>
+    /// A flash not yet in the tree; <see cref="Play"/> shows it. A pooled flash gets its light here, hidden
+    /// (<paramref name="withLight"/>), so that a lit use does not add one during a spawn.
+    /// </summary>
+    internal static Flash Build(bool additive, bool withLight = true)
     {
         var flash = new Flash
         {
-            Mesh = new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 12, Rings = 6 },
+            // One sphere for all flashes; each keeps its own material, whose colour fades.
+            Mesh = _sphere ??= new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 12, Rings = 6 },
             CastShadow = ShadowCastingSetting.Off,
-            _life = life,
-            _size = size,
-            _color = color,
-            _lightEnergy = light,
+            Additive = additive,
         };
-        flash._material = Emissive(color, additive);
+        flash._material = Emissive(Colors.White, additive);
         flash.MaterialOverride = flash._material;
-        parent.AddChild(flash);
-        flash.GlobalPosition = position;
-        flash.Scale = Vector3.One * size * 0.3f;
+        if (withLight)
+            flash.AddLight();
+        return flash;
+    }
+
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(_light))]
+    private void AddLight()
+    {
+        _light = new OmniLight3D { ShadowEnabled = false, Visible = false };
+        AddChild(_light);
+    }
+
+    /// <summary>(Re)starts the flash at <paramref name="position"/> (it must be in the tree).</summary>
+    internal void Play(Vector3 position, Color color, float size, float life, float light)
+    {
+        _life = life;
+        _size = size;
+        _color = color;
+        _lightEnergy = light;
+        _age = 0f;
+        _material.AlbedoColor = color;
+        GlobalPosition = position;
+        Scale = Vector3.One * size * 0.3f;
         if (light > 0)
         {
-            flash._light = new OmniLight3D { LightColor = color, LightEnergy = light, OmniRange = size * 4 + 1.5f, ShadowEnabled = false };
-            flash.AddChild(flash._light);
+            if (_light == null)
+                AddLight();
+            _light.LightColor = color;
+            _light.LightEnergy = light;
+            _light.OmniRange = size * 4 + 1.5f;
+            _light.Visible = true;
         }
+        else if (_light != null)
+        {
+            _light.Visible = false;
+        }
+
+        InUse = true;
+        Visible = true;
+        ProcessMode = ProcessModeEnum.Inherit;
+    }
+
+    /// <summary>Takes a pooled flash out of play: hidden and not processed.</summary>
+    internal void Park()
+    {
+        InUse = false;
+        Lease++;
+        Visible = false;
+        ProcessMode = ProcessModeEnum.Disabled;
     }
 
     public static StandardMaterial3D Emissive(Color color, bool additive) => new()
@@ -463,32 +457,76 @@ public partial class Flash : MeshInstance3D
         _material.AlbedoColor = new Color(_color.R, _color.G, _color.B, _color.A * (1 - t) * (1 - t));
         if (_light != null)
             _light.LightEnergy = _lightEnergy * (1 - t);
-        if (_age >= _life)
+        if (_age < _life)
+            return;
+        if (Recycle != null)
+            Recycle(this);
+        else
             QueueFree();
     }
 }
 
-/// <summary>Stand-in instant-hit beam (weapons without a beam effect, e.g. sonic) that fades out quickly.</summary>
-public partial class Beam : MeshInstance3D
+/// <summary>
+/// Stand-in instant-hit beam (weapons without a beam effect, e.g. sonic) that fades out quickly. The combat presenter
+/// pools them (<see cref="Recycle"/>); other callers build one per <see cref="Spawn"/> and it frees itself.
+/// </summary>
+public partial class Beam : MeshInstance3D, IPooledNode
 {
+    private static CylinderMesh? _cylinder;
     private float _age;
     private StandardMaterial3D _material = null!;
     private Color _color;
 
+    /// <summary>Counts the beam's returns to its pool.</summary>
+    public int Lease { get; private set; }
+
+    /// <summary>Rented from its pool (always true for a beam without a pool).</summary>
+    public bool InUse { get; private set; } = true;
+
+    /// <summary>Gives a pooled beam back to its pool when it has faded instead of freeing it.</summary>
+    internal Action<Beam>? Recycle { get; set; }
+
     public static Beam Spawn(Node parent, Vector3 from, Vector3 to, Color color)
+    {
+        var beam = Build();
+        parent.AddChild(beam);
+        beam.Play(from, to, color);
+        return beam;
+    }
+
+    /// <summary>A beam not yet in the tree; <see cref="Play"/> shows it.</summary>
+    internal static Beam Build()
     {
         var beam = new Beam
         {
-            // A unit cylinder along +Y, stretched to the beam's length (SetEnds).
-            Mesh = new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.025f, Height = 1f, RadialSegments = 6, Rings = 1 },
+            // A unit cylinder along +Y, stretched to the beam's length (SetEnds); one for all beams.
+            Mesh = _cylinder ??= new CylinderMesh { TopRadius = 0.025f, BottomRadius = 0.025f, Height = 1f, RadialSegments = 6, Rings = 1 },
             CastShadow = ShadowCastingSetting.Off,
-            _color = color,
         };
-        beam._material = Flash.Emissive(color, additive: true);
+        beam._material = Flash.Emissive(Colors.White, additive: true);
         beam.MaterialOverride = beam._material;
-        parent.AddChild(beam);
-        beam.SetEnds(from, to);
         return beam;
+    }
+
+    /// <summary>(Re)starts the beam from <paramref name="from"/> to <paramref name="to"/> (it must be in the tree).</summary>
+    internal void Play(Vector3 from, Vector3 to, Color color)
+    {
+        _color = color;
+        _age = 0f;
+        _material.AlbedoColor = color;
+        SetEnds(from, to);
+        InUse = true;
+        Visible = true;
+        ProcessMode = ProcessModeEnum.Inherit;
+    }
+
+    /// <summary>Takes a pooled beam out of play: hidden and not processed.</summary>
+    internal void Park()
+    {
+        InUse = false;
+        Lease++;
+        Visible = false;
+        ProcessMode = ProcessModeEnum.Disabled;
     }
 
     /// <summary>Runs the beam from <paramref name="from"/> to <paramref name="to"/> (world space; both ends may move).</summary>
@@ -510,7 +548,11 @@ public partial class Beam : MeshInstance3D
         _age += (float)delta;
         var t = Mathf.Clamp(_age / 0.15f, 0f, 1f);
         _material.AlbedoColor = new Color(_color.R, _color.G, _color.B, 1 - t);
-        if (t >= 1)
+        if (t < 1)
+            return;
+        if (Recycle != null)
+            Recycle(this);
+        else
             QueueFree();
     }
 }

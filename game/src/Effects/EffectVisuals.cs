@@ -96,6 +96,8 @@ public sealed class DecalVisual : EffectVisual
         record.Content.AddChild(_decal);
     }
 
+    public override void Reset() => _frame = int.MinValue;
+
     public override void Update(EffectRecord record, FrameSample sample, EffectFrame frame)
     {
         var x = record.X;
@@ -248,7 +250,11 @@ public sealed class BeamVisual : EffectVisual
         record.Content.AddChild(instance);
     }
 
-    public override void Reset() => _lastSlot = -1;
+    public override void Reset()
+    {
+        _lastSlot = -1;
+        _lastTarget = new Vector3(float.NaN, 0, 0);
+    }
 
     public override void Update(EffectRecord record, FrameSample sample, EffectFrame frame)
     {

@@ -69,6 +69,8 @@ public partial class MenuBackground : Node3D
     private Queue<Simulation.Units.Unit>? _modelsToWarm;
     private int _effectsWarmed;
     private double _effectWarmMs;
+    // The battle's combat presenter: made for the effect warm-up (its pools), attached and processing once shown.
+    private CombatPresenter? _combat;
     private Vector3 _lookTarget;
     private double _warmMs, _warmWorstMs;
     private int _warmCount;
@@ -191,9 +193,30 @@ public partial class MenuBackground : Node3D
             GD.PushWarning($"Menu battle on {LevelId}: {e.Message}; plain fly-over.");
             _battle?.Dispose();
             _battle = null;
+            DropCombat();
             _view!.Hold = false;
             _view.ProcessMode = ProcessModeEnum.Inherit;
         }
+    }
+
+    /// <summary>The combat presenter made for the warm-up, before its battle is shown (see <see cref="WarmEffects"/>).</summary>
+    private CombatPresenter EnsureCombat()
+    {
+        if (_combat == null)
+        {
+            // Not attached and not processed until the battle is shown: until then the world belongs to the warm-up thread.
+            _combat = new CombatPresenter { Name = "Combat", Sounds = false, ProcessMode = ProcessModeEnum.Disabled };
+            AddChild(_combat);
+        }
+
+        return _combat;
+    }
+
+    /// <summary>Frees the combat presenter of a battle that will not be shown.</summary>
+    private void DropCombat()
+    {
+        _combat?.QueueFree();
+        _combat = null;
     }
 
     /// <summary>Main thread, once the warm-up is done: the battle runs in the view, effects on, the director takes the camera.</summary>
@@ -203,8 +226,8 @@ public partial class MenuBackground : Node3D
             return;
         var started = Time.GetTicksUsec();
         _battle.Attach(_view);
-        var combat = new CombatPresenter { Name = "Combat", Sounds = false };
-        AddChild(combat);
+        var combat = EnsureCombat();
+        combat.ProcessMode = ProcessModeEnum.Inherit;
         combat.Attach(_view);
         _view.Hold = false;
         _view.ProcessMode = ProcessModeEnum.Inherit;
@@ -243,15 +266,16 @@ public partial class MenuBackground : Node3D
     }
 
     /// <summary>
-    /// While the menu loads (behind its black fade-in): spawns every effect the factions' weapons and losses can show,
-    /// the plain flash and beam, and each missile body once, out of sight below the ground in front of the camera
-    /// (<see cref="CombatPresenter.WarmUp"/>). The first frame then builds their particles and compiles their shaders
-    /// (up to 100 ms per effect kind), which would otherwise stall the menu at the first shots of the battle.
+    /// While the menu loads (behind its black fade-in): builds the battle's combat presenter and its reserves of every
+    /// effect the factions' weapons and losses can show, the plain flash and beam, and the missile bodies, one of each
+    /// shown out of sight below the ground in front of the camera (<see cref="CombatPresenter.WarmUp"/>). The first frame
+    /// then builds their particles and compiles their shaders (up to 100 ms per effect kind), which would otherwise stall
+    /// the menu at the first shots of the battle.
     /// </summary>
     private void WarmEffects()
     {
         var started = Time.GetTicksUsec();
-        _effectsWarmed = CombatPresenter.WarmUp(this, _battle!.Setup.ComputerSlots.Select(s => s.Faction).ToHashSet(), HiddenSpot());
+        _effectsWarmed = EnsureCombat().WarmUp(_battle!.Setup.ComputerSlots.Select(s => s.Faction).ToHashSet(), HiddenSpot());
         _effectWarmMs = (Time.GetTicksUsec() - started) / 1000.0;
     }
 
@@ -317,6 +341,7 @@ public partial class MenuBackground : Node3D
                     GD.PushWarning($"Menu battle failed in the warm-up: {_battle.Error}");
                     _battle.Dispose();
                     _battle = null;
+                    DropCombat();
                     break;
             }
         }
