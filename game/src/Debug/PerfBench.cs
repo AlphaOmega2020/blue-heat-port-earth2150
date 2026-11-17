@@ -27,7 +27,8 @@ namespace Earth2150.Debug;
 ///     [--node-types (node classes in the unit views, the cost of a position write, the trees of the most common unit
 ///     types and the visible geometry in the views)] [--diag-no-shadows] [--diag-hide-models] [--diag-hide-glows]
 ///     [--diag-no-glows] [--diag-no-light-nodes] [--diag-max-lights=N] [--diag-unit-lights=off] (the unit lights' cost)
-///     [--diag-check-lights] (the transform the flares and beams are drawn from against the engine's model transform)
+///     [--diag-check-lights] (the transform the flares and beams are drawn from against the engine's model transform;
+///     the check adds to the process time, so its runs are not timed)
 ///     [--no-far-models] [--no-mesh-batching] [--no-animation-driver] (the render optimisations off, for A/B runs)
 ///     [--frame-probe=SECONDS] (Debug/FrameProbe: per-class frame split and spikes; its windows follow the stages)
 ///   It measures frame time (process, GPU), draw calls and objects at whole-map zoom and close to the busiest fight, plus
@@ -316,6 +317,7 @@ public partial class PerfBench : Node
         // Diagnosis of the unit lights' cost (issue #22): rigs without flares and beams, or without real light nodes.
         Atmosphere.UnitLights.DiagNoGlows = _args.ContainsKey("diag-no-glows");
         Atmosphere.UnitLights.DiagNoLightNodes = _args.ContainsKey("diag-no-light-nodes");
+        Atmosphere.UnitLights.TimeFill = true; // the LIGHTS line
         // Main reads the same command line (--level, --ai, --fog, --capture ...).
         _main = GD.Load<PackedScene>("res://scenes/Main.tscn").Instantiate();
         AddChild(_main);
@@ -332,7 +334,7 @@ public partial class PerfBench : Node
     private long _processStart, _processEnd, _drawEnd;
     private int _lightCheckViews;
     private float _lightCheckWorst;
-    private string _lightCheckWorstUnit = "-";
+    private Simulation.Units.Unit? _lightCheckWorstUnit;
 
     private void OnPreDraw() => _processEnd = Stopwatch.GetTimestamp();
 
@@ -484,8 +486,9 @@ public partial class PerfBench : Node
         }
 
         // Check: --diag-check-lights compares the transform the unit lights draw from (UnitView.ModelTransform) with the
-        // engine's model transform for every view presented last frame (this node runs first, before the views move).
-        if (_args.ContainsKey("diag-check-lights"))
+        // engine's model transform for every view presented last frame (this node runs first, before the views move), in
+        // the measured frames only (after the warm-up).
+        if (_args.ContainsKey("diag-check-lights") && _stageFrame >= 60)
         {
             var root = _view.GlobalTransform;
             foreach (var view in _view.Views)
@@ -500,7 +503,7 @@ public partial class PerfBench : Node
                 if (error > _lightCheckWorst)
                 {
                     _lightCheckWorst = error;
-                    _lightCheckWorstUnit = $"{view.Unit.TypeId} #{view.Unit.Id}";
+                    _lightCheckWorstUnit = view.Unit;
                 }
             }
         }
@@ -512,6 +515,10 @@ public partial class PerfBench : Node
         _stageFrame++;
         if (_stageFrame <= 60)
         {
+            // The measured frames record the previous frame's process time, so the lights' fill and hand-over times of the
+            // frames before this one are dropped (the LIGHTS line covers the same frames as the MEDIAN line).
+            if (_stageFrame == 60)
+                Atmosphere.EnvironmentController.Instance?.Lights.TakeFillTimes();
             _view.PresentTime = TimeSpan.Zero;
             Rendering.MeshAnimation.ProcessTime = TimeSpan.Zero;
             Rendering.MeshAnimation.PosesApplied = 0;
@@ -547,10 +554,10 @@ public partial class PerfBench : Node
         if (_args.ContainsKey("diag-check-lights"))
         {
             GD.Print(string.Create(CultureInfo.InvariantCulture,
-                $"LIGHTS CHECK {name}: {_lightCheckViews} view frames, worst difference {_lightCheckWorst:0.000000} ({_lightCheckWorstUnit})"));
+                $"LIGHTS CHECK {name}: {_lightCheckViews} view frames, worst difference {_lightCheckWorst:0.000000} ({(_lightCheckWorstUnit is { } worst ? $"{worst.TypeId} #{worst.Id}" : "-")})"));
             _lightCheckViews = 0;
             _lightCheckWorst = 0;
-            _lightCheckWorstUnit = "-";
+            _lightCheckWorstUnit = null;
         }
         if (_args.ContainsKey("node-types"))
         {

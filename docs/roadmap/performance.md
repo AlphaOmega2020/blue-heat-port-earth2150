@@ -20,11 +20,13 @@ Benchmark: `res://scenes/debug/PerfBench.tscn` (`game/src/Debug/PerfBench.cs`) p
 # --diag-no-shadows, --diag-hide-models (every unit model hidden), --diag-hide-glows (headlight flares and beams hidden),
 # --diag-no-glows and --diag-no-light-nodes (unit lights built without flares and beams or without real light nodes),
 # --diag-max-lights=N (at most N real lights on; 0: built, never on), --diag-unit-lights=off (the options menu's switch),
-# --diag-check-lights (the transform the flares and beams are drawn from against the engine's model transform).
+# --diag-check-lights (the transform the flares and beams are drawn from against the engine's model transform, in the
+# measured frames; the check adds to the process time, so such runs are not timed).
 # A MEDIAN line per stage gives the medians of frame, process, drawing (start to end, the GPU wait included), GPU and
 # render CPU time and the renderer's frame setup CPU time (setup: the updates of moved instances and lights, which the
 # viewport's render CPU time leaves out), and a LIGHTS line the darkness, the lights' counts, the time the batches take to
-# fill and hand over and the managed bytes that handing over allocates.
+# fill and hand over and the managed bytes that handing over allocates, averaged over the same frames as the MEDIAN line
+# (only the bench times them; the game does not).
 # FRAME lines: "process" is the frame's own process time (from the bench node, which runs first, to the start of rendering);
 # before 2026-10-22 it was Godot's TIME_PROCESS monitor, which is the slowest frame of the last second.
 # Frame drops in any scene (menu, skirmish, campaign, the bench above): --frame-probe[=SECONDS] (game/src/Debug/FrameProbe.cs)
@@ -198,7 +200,7 @@ Checks: all tests, smoke 109 of 109, `--replay-selftest=600` on Summer Bay (60 +
 
 ## Unit lights: where the cost goes (issue #22, 2026-11-12)
 
-Deadly Heat 3v3 (6 Hard, 100k, fog off) at 20:00, held at night (`--time=22 --daynight=off`), the player's settings (1080p, MSAA 4× + SMAA, SSAO, high shadows), on a laptop with an RTX 4060 Laptop GPU. 378 rigs: 790 flares and beams, 365 real lights, 40 of them on. Every variant ran five times, interleaved, 1,500 frames per stage; the figures are the medians over the runs of each run's median (`MEDIAN` line). Every run printed the same state hash.
+Deadly Heat 3v3 (6 Hard, 100k, fog off) at 20:00, held at night (`--time=22 --daynight=off`), in clear weather (`--weather=clear`), the player's settings (1080p, MSAA 4× + SMAA, SSAO, high shadows), on a laptop with an RTX 4060 Laptop GPU: the visual benchmark above with `--skirmish=_Skirmish21;money=100000;fog=0;p0=hard/LC/0/1;…` (the six slots as in the headless run), `--warp=1200 --frames=1500` and the variant's flags. 378 rigs: 790 flares and beams, 365 real lights, 40 of them on. Every variant ran five times, interleaved, 1,500 frames per stage; the times are the medians over the runs of each run's median (`MEDIAN` line), the draw calls the medians over the runs of each run's average (`FRAME` line; the `MEDIAN` line has none). The storm at night is the same run with `--weather=storm` instead of `--weather=clear` (lights on and option off), in the same rounds. Every run printed the same state hash.
 
 On this machine the frame time cannot show a difference of a millisecond: the picture goes to the screen through the integrated graphics, so frame times settle on whole periods of the display (6.9, 8.3, 16.7 ms) whatever the work. The figures below are the parts of the frame that do not wait for the screen: the frame's process time, the viewport's render CPU time and the GPU time. The time from the start to the end of drawing is not among them: it holds both the renderer's own work (updates of moved instances and lights) and the wait for the GPU and the display, and the timer alone cannot split them (the renderer's setup time, measured after the batching, is under "The renderer's own setup" below). With the lights batched its median rose by 0.19 ms close up (3.27 to 3.46) and fell by 0.31 ms at whole-map zoom (5.71 to 5.40), probably because it fills the frame up to the display's period; the whole frame, which contains everything, rose on average by 0.31 ms close up (6.15 to 6.46) and 0.15 ms at whole-map zoom (9.64 to 9.79). Before the batching no drawing medians were taken across the series; a single run gave lights on 3.32 against option off 2.99 close up, 5.15 against 5.32 at whole-map zoom.
 
@@ -224,7 +226,7 @@ These are about a quarter of the 4-6 ms measured on 2026-10-22, which were taken
 |---|---|---|---|---|
 | close: process / render CPU / GPU | 2.50 / 1.38 / 5.45 | 2.28 / 1.31 / 5.17 | 0.22 / 0.07 / 0.28 | 0.44 / 0.16 / 0.3 |
 | whole map: process / render CPU / GPU | 3.64 / 1.59 / 8.86 | 3.33 / 1.57 / 8.82 | 0.31 / 0.02 / 0.04 | 0.58 / 0.56 / about 0 |
-| whole map: draw calls | 835 | 835 | 0 | about 470 |
+| whole map: draw calls | 835 | 835 | 0 (two batches; the averages round them away) | about 470 |
 
 - **In all**: about 0.6 ms per frame close up and 0.4 ms at whole-map zoom; these sums cover process, render CPU and GPU only (with the renderer's setup, measured in the next series, about 0.6 and 0.5 ms, below). A storm at night, close up: process +0.02, render CPU -0.01, GPU +0.25; whole map: process +0.34, render CPU +0.01, GPU -0.01 (the GPU within the spread). Filling the batches takes 0.10 ms per frame at whole-map zoom (790 flares and beams of 380 units) and 0.03 ms close up; handing them to the renderer 0.03 ms.
 - **The renderer's own setup** (`RenderingServer.GetFrameSetupTimeCpu`, the `setup` field of the MEDIAN line: its CPU work before the viewports are drawn, with the updates of moved instances and lights that the viewport's render CPU leaves out), measured in a second series of five rounds after the review fixes: 0.41 ms with the lights against 0.16 ms without close up, 0.55 against 0.41 at whole-map zoom (a storm at night: 0.43 against 0.18 and 0.58 against 0.46). With it, every part the frame spends on the lights in that series: close up process +0.11, render CPU +0.03, setup +0.25, GPU +0.19, about 0.6 ms; whole map +0.34, +0.05, +0.14, +0.01, about 0.5 ms; a storm at night about 0.6 and 0.4 ms. The rest of the drawing interval is mostly the wait for the GPU and the display, plus renderer work the lights do not change. Handing the batches over allocates nothing on the managed heap (0 bytes per frame in every run, LIGHTS line).

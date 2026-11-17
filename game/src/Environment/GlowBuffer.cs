@@ -5,9 +5,9 @@ namespace Earth2150.Atmosphere;
 /// <summary>
 /// The instance data of one MultiMesh of unit lights (flares or beams, <see cref="UnitLights"/>): per instance its
 /// transform and a colour in the MultiMesh buffer layout (12 floats of the 3D transform, row by row with the origin last
-/// in each row, then 4 floats of custom data), filled anew every frame. The buffer grows only in
-/// <see cref="EnsureCapacity"/>, outside the per-frame filling, so <see cref="Add"/> never allocates; instances beyond
-/// the capacity are dropped. Godot-free apart from its math types, so it is tested on its own.
+/// in each row, then 4 floats of custom data), filled anew every frame. The buffer is resized only in
+/// <see cref="Fit"/>, outside the per-frame filling, so <see cref="Add"/> never allocates; instances beyond the capacity
+/// are dropped. Godot-free apart from its math types, so it is tested on its own.
 /// </summary>
 public sealed class GlowBuffer
 {
@@ -39,15 +39,29 @@ public sealed class GlowBuffer
             : new Aabb(new Vector3(_minX - margin, _minY - margin, _minZ - margin),
                 new Vector3(_maxX - _minX + 2 * margin, _maxY - _minY + 2 * margin, _maxZ - _minZ + 2 * margin));
 
-    /// <summary>Grows the buffer to hold at least <paramref name="instances"/> (doubling); returns whether it grew.</summary>
-    public bool EnsureCapacity(int instances)
+    /// <summary>The smallest capacity the buffer is given.</summary>
+    public const int MinCapacity = 64;
+
+    /// <summary>
+    /// Fits the buffer to <paramref name="instances"/>: it grows to the next power of two times <see cref="MinCapacity"/>
+    /// that holds them, and shrinks to twice that once it is four times as large (the MultiMesh takes the whole buffer
+    /// every frame, so a big battle's capacity would otherwise be copied on for the rest of the game). Returns whether
+    /// the capacity changed.
+    /// </summary>
+    public bool Fit(int instances)
     {
-        if (instances <= Capacity)
+        var needed = MinCapacity;
+        while (needed < instances)
+            needed *= 2;
+        int capacity;
+        if (needed > Capacity)
+            capacity = needed;
+        else if (Capacity >= needed * 4)
+            capacity = needed * 2;
+        else
             return false;
-        var capacity = Math.Max(Capacity, 64);
-        while (capacity < instances)
-            capacity *= 2;
         Array.Resize(ref _data, capacity * Stride);
+        Count = Math.Min(Count, capacity);
         return true;
     }
 

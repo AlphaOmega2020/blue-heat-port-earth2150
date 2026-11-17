@@ -73,10 +73,10 @@ public partial class UnitLights : Node3D
         public MultiMeshInstance3D Instance { get; }
         public GlowBuffer Buffer { get; } = new();
 
-        /// <summary>Raises the capacity to <paramref name="instances"/> (allocates only when it grows; not per frame).</summary>
+        /// <summary>Fits the capacity to <paramref name="instances"/> (allocates only when it changes; not per frame).</summary>
         public void Reserve(int instances)
         {
-            if (!Buffer.EnsureCapacity(instances))
+            if (!Buffer.Fit(instances))
                 return;
             _multiMesh.InstanceCount = Buffer.Capacity;
             _shownCount = -1;
@@ -107,6 +107,7 @@ public partial class UnitLights : Node3D
     private readonly List<(float Distance, Light3D Light, float Energy, bool On)> _candidates = [];
     private readonly HashSet<Light3D> _enabled = [];
     private readonly HashSet<Light3D> _keep = [];
+    // Created in _Ready, which runs before the first Update (EnvironmentController's _Process) and _Process.
     private GlowBatch _flares = null!, _beams = null!;
     private float _rescan, _darkness, _on;
     private bool _glowing;
@@ -229,11 +230,19 @@ public partial class UnitLights : Node3D
     /// </summary>
     public override void _Process(double delta)
     {
-        var start = Stopwatch.GetTimestamp();
+        var timed = TimeFill;
+        var start = timed ? Stopwatch.GetTimestamp() : 0;
         _flares.Buffer.Clear();
         _beams.Buffer.Clear();
         if (_glowing && _view is { } view && view.IsVisibleInTree())
             Fill(view.PresentFrame, GlobalTransform.AffineInverse() * view.GlobalTransform);
+
+        if (!timed)
+        {
+            _flares.Push();
+            _beams.Push();
+            return;
+        }
 
         var filled = Stopwatch.GetTimestamp();
         var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -261,7 +270,8 @@ public partial class UnitLights : Node3D
         {
             // OnScreen is tested on the simulation position; a view moved after Present (the campaign transporter, a tunnel lift)
             // can be drawn on screen while that position is not, and its glows were children of the model before.
-            if (!rig.Live || !rig.View.PresentedIn(frame) || !(rig.View.OnScreen || rig.View.MovedAfterPresent))
+            if (!rig.Live || rig.Flares.Count + rig.Beams.Count == 0 || !rig.View.PresentedIn(frame) ||
+                !(rig.View.OnScreen || rig.View.MovedAfterPresent))
                 continue;
             var model = identity ? rig.View.ModelTransform : TransformMath.Multiply(space, rig.View.ModelTransform);
             // A cloaked unit's flares and beams are dimmed with its geometry (StealthPresenter).
@@ -274,6 +284,9 @@ public partial class UnitLights : Node3D
                 beams.Add(model, glow.Local, glow.Color, beamStrength);
         }
     }
+
+    /// <summary>Times the filling and handing over of the batches (PerfBench's LIGHTS line); off in the game.</summary>
+    internal static bool TimeFill { get; set; }
 
     // Time spent filling the batches and handing them over (PerfBench's LIGHTS line).
     private long _fillTicks, _pushTicks;
