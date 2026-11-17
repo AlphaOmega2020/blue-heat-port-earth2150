@@ -275,6 +275,88 @@ public class PlacementTests
     }
 
     [Fact]
+    public void A_tunnel_entrances_own_cells_are_checked_underground_too()
+    {
+        // The entrance at (20, 20) facing east stands on (20, 20) and (20, 21); the lift goes down through both.
+        var footprint = SimWorld.FootprintOf(SurfaceEntrance, (20, 20), East);
+        Assert.Equal(new[] { (20, 20), (20, 21) }, footprint);
+
+        static SimWorld Below(byte under)
+        {
+            var underground = new NavGrid(48, 48, NavGrid.Blocked);
+            var plane = new byte[48 * 48];
+            Array.Fill(plane, (byte)0x40);
+            plane[21 * 48 + 20] = under;
+            if (under < 0x40)
+                underground.SetTerrainCost(20, 21, 1);
+            var world = World(new NavGrid(48, 48));
+            world.SetUnderground(underground, plane);
+            return world;
+        }
+
+        // Rock under a cell: fine (the lift digs its room); hard rock without a tunnel: refused (Earth2150.exe 0x428630, type 25).
+        Assert.Null(Below(0x40).SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+        var hard = Below(0x41);
+        Assert.Equal("site blocked", hard.SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+        Assert.Equal("site blocked", hard.SiteProblem(SurfaceEntrance, footprint)); // also without the anchor: the site's own cells
+        Assert.True(hard.SiteCellBlocked(SurfaceEntrance, 20, 21));
+        Assert.False(hard.SiteCellBlocked(SurfaceEntrance, 20, 20));
+        Assert.False(hard.SiteCellBlocked(Wall, 20, 21)); // other buildings do not reach below
+        Assert.Null(hard.SiteProblem(Wall, [(20, 21)]));
+
+        // A tunnel below: fine, unless a unit or a building stands there below.
+        Assert.Null(Below(8).SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+        var unit = Below(8);
+        unit.SpawnUnit("TANK", 1, FixVec2.CellCenter(20, 21), stats: Tank, layer: SimWorld.UndergroundLayer);
+        unit.Step(); // units take their cells in the tick
+        Assert.NotEqual(0, unit.UnitAt(SimWorld.UndergroundLayer, 20, 21));
+        Assert.Equal("site blocked", unit.SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+        var building = Below(8);
+        building.SpawnStructure("ENTRANCE", 1, (20, 21), East, Entrance, [], SimWorld.UndergroundLayer);
+        Assert.Equal("site blocked", building.SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+
+        // Or when the cell is the exit of a building below (0x42A240 on level 1): a lower end at (19, 21) whose exit is (20, 21).
+        var exit = Below(8);
+        exit.SpawnStructure("ENTRANCE", 1, (19, 21), East, SurfaceEntrance, [], SimWorld.UndergroundLayer);
+        Assert.Equal("site blocked", exit.SiteProblem(SurfaceEntrance, footprint, East, (20, 20)));
+    }
+
+    [Fact]
+    public void No_building_may_stand_on_another_buildings_exit_landing_pad_or_loading_point()
+    {
+        // Earth2150.exe 0x428630 asks 0x42A240 for every footprint cell: a building's MV, LN, TR1 or TR2 cell refuses it.
+        var world = World(new NavGrid(48, 48));
+        world.SpawnStructure("MINE", 1, (20, 20), East, EdMine, SimWorld.FootprintOf(EdMine, (20, 20), East)); // loading (22, 21), (22, 19)
+        world.SpawnStructure("ZONE", 1, (10, 10), South, Zone, [(10, 10)]); // pad (10, 11)
+        world.SpawnStructure("TELEPORTER", 1, (30, 30), East, Teleporter, SimWorld.FootprintOf(Teleporter, (30, 30), East)); // exit (32, 31)
+        foreach (var cell in new[] { (22, 21), (22, 19), (10, 11), (32, 31) })
+        {
+            Assert.Equal("keep a building's access clear", world.SiteProblem(Wall, [cell]));
+            Assert.True(world.SiteCellBlocked(Wall, cell.Item1, cell.Item2));
+        }
+
+        // The cells next to them are free, and so are those of a building out of reach.
+        Assert.Null(world.SiteProblem(Wall, [(23, 21)]));
+        Assert.Null(world.SiteProblem(Wall, [(10, 12)]));
+        Assert.False(world.SiteCellBlocked(Wall, 23, 19));
+
+        // A bigger footprint over one of them, with its heading and anchor: refused as well.
+        Assert.Equal("keep a building's access clear", world.SiteProblem(EdMine, SimWorld.FootprintOf(EdMine, (22, 18), East), East, (22, 18)));
+
+        // A factory's door keeps its own message (its exit lane, SimWorld.Access).
+        world.SpawnStructure("FACTORY", 1, (40, 10), East, EdFactory, SimWorld.FootprintOf(EdFactory, (40, 10), East)); // door (42, 11)
+        Assert.Equal("keep the factory exit clear", world.SiteProblem(Wall, [(42, 11)]));
+
+        // A shipyard over a landing zone's pad: the zone at (17, 11) facing east lands on (18, 11), a cell of the shipyard.
+        var coast = Coast();
+        var footprint = SimWorld.FootprintOf(Shipyard, (18, 10), East);
+        Assert.Null(coast.SiteProblem(Shipyard, footprint, East, (18, 10)));
+        coast.SpawnStructure("ZONE", 1, (17, 11), East, Zone, [(17, 11)]);
+        Assert.Equal("keep a building's access clear", coast.SiteProblem(Shipyard, footprint, East, (18, 10)));
+        Assert.True(coast.SiteCellBlocked(Shipyard, 18, 11));
+    }
+
+    [Fact]
     public void No_building_may_stand_on_a_finished_tunnel_entrance_or_a_teleporters_pad()
     {
         // The grid lets units onto both, so only the buildings themselves tell (Earth2150.exe 0x428630 refuses a building's cell).

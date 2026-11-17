@@ -34,3 +34,31 @@ vec4 plan_mark_at(vec2 p, vec2 dpdx, vec2 dpdy, out float blocked) {
 	vec4 symbol = textureGrad(plan_symbols, vec3(uv, float(frame)), dpdx * span, dpdy * span);
 	return vec4(symbol.rgb, symbol.a * plan_strength);
 }
+
+// The mark at map position p laid on top of a see-through surface (the water: a shipyard's exit pad, its arrow and the
+// spots on the coast lie over the sea, where the bed's own mark fades with depth). `albedo` and `glow` are the surface's
+// colour and emission divided by its opacity `alpha`, as the water shaders keep them; the mark and the blocking tint are
+// blended over them ("over" with premultiplied colours) and all three are rewritten the same way. Returns how much of the
+// surface the mark now hides (0 to 1), for the caller's reflections.
+float plan_over_surface(vec2 p, vec2 dpdx, vec2 dpdy, inout vec3 albedo, inout float alpha, inout vec3 glow) {
+	float blocked;
+	vec4 mark = plan_mark_at(p, dpdx, dpdy, blocked);
+	float tint = plan_blocked_tint.a * blocked;
+	if (mark.a <= 0.0 && tint <= 0.0) {
+		return 0.0;
+	}
+	vec3 color = albedo * alpha;
+	vec3 light = glow * alpha;
+	float cover = alpha;
+	color = mark.rgb * mark.a + color * (1.0 - mark.a);
+	light *= 1.0 - mark.a;
+	cover = mark.a + cover * (1.0 - mark.a);
+	color = plan_blocked_tint.rgb * tint + color * (1.0 - tint);
+	light = plan_blocked_tint.rgb * (0.2 * blocked) + light * (1.0 - tint);
+	cover = tint + cover * (1.0 - tint);
+	float inv = 1.0 / max(cover, 1e-3);
+	albedo = color * inv;
+	glow = light * inv;
+	alpha = cover;
+	return 1.0 - (1.0 - mark.a) * (1.0 - tint);
+}

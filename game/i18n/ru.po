@@ -3265,6 +3265,10 @@ msgid "Die Ausfahrt der Fabrik muss frei bleiben"
 msgstr "Выезд из завода должен оставаться свободным"
 
 #: game/src/UI/GameHud.cs
+msgid "Die Zufahrt eines Gebäudes muss frei bleiben"
+msgstr "Подъезд к зданию должен оставаться свободным"
+
+#: game/src/UI/GameHud.cs
 msgid "Ausfahrt blockiert"
 msgstr "Выезд перекрыт"
 

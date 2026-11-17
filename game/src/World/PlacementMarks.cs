@@ -9,7 +9,8 @@ namespace Earth2150.World;
 /// The plan of a building being placed, on the ground as the original drew it (docs/roadmap/interface.md, "Building
 /// placement"): one symbol of <c>Textures\Symbolic.tex</c> (read from the install) on each marked cell, drawn by the
 /// terrain shader itself like the ore glints (<c>shaders/placement_marks.gdshaderinc</c>), so it follows the ground and is
-/// lit like it. Two layers: the plan of the building under the cursor (UI.PlacementGhost) over the spots where a shipyard
+/// lit like it; over the water the water shaders draw it on the surface, where it would otherwise fade with the depth
+/// (port: the original's water was not deep enough to hide it). Two layers: the plan of the building under the cursor (UI.PlacementGhost) over the spots where a shipyard
 /// fits (UI.ShipyardSpots). This node keeps the shader's map of marks (one byte per cell) and uploads it only when a
 /// mark changed. Surface only. Presentation only.
 /// </summary>
@@ -27,7 +28,7 @@ public partial class PlacementMarks : Node
     /// <summary>A mark's bit for a cell that keeps the building off the site (tinted red, port).</summary>
     public const byte BlockingBit = 0x80;
 
-    private static readonly StringName PlanMap = "plan_map", PlanSymbols = "plan_symbols", PlanStrength = "plan_strength";
+    private static readonly StringName PlanMap = "plan_map", PlanSymbols = "plan_symbols", PlanStrength = "plan_strength", MapCells = "map_cells";
 
     /// <summary>The mark of a symbol frame, with the blocking bit.</summary>
     public static byte Mark(int frame, bool blocking = false) => (byte)((frame + 1) | (blocking ? BlockingBit : 0));
@@ -46,7 +47,7 @@ public partial class PlacementMarks : Node
     private EffectTexture? _symbols;
     private bool _symbolsLoaded;
     private TerrainRenderer? _terrain;
-    private ShaderMaterial? _material;
+    private ShaderMaterial? _material, _liquid;
     private float _appliedStrength = -1f;
 
     /// <summary>The mark shown on a cell (0: none): the plan's, else the shipyard spot's (QA).</summary>
@@ -161,7 +162,11 @@ public partial class PlacementMarks : Node
         ApplyMaterial();
     }
 
-    /// <summary>Gives the terrain's material the map and the symbols (again after the terrain was rebuilt), on while anything is marked.</summary>
+    /// <summary>
+    /// Gives the terrain's and the water's materials the map and the symbols (again after the terrain was rebuilt or the
+    /// water style changed), on while anything is marked. On the water the marks lie on the surface: below it they would
+    /// fade with the depth (a shipyard's exit pad, its arrow, the spots on the coast).
+    /// </summary>
     private void ApplyMaterial()
     {
         var strength = _planCells.Count + _spotCells.Count > 0 ? 1f : 0f;
@@ -172,6 +177,7 @@ public partial class PlacementMarks : Node
         var material = _terrain?.TerrainMaterial;
         if (material == null)
             return;
+        var liquid = _terrain!.LiquidMaterial; // TerrainMaterial is set: the terrain is there
         if (!_symbolsLoaded && strength > 0f)
         {
             _symbolsLoaded = true;
@@ -183,13 +189,25 @@ public partial class PlacementMarks : Node
             }
 
             _material = null;
+            _liquid = null;
         }
 
         if (material != _material)
         {
             _material = material;
-            material.SetShaderParameter(PlanMap, _texture!); // made in _Ready
-            material.SetShaderParameter(PlanSymbols, _symbols != null ? _symbols.Array : default(Variant));
+            Bind(material);
+            _appliedStrength = -1f;
+        }
+
+        if (liquid != _liquid)
+        {
+            // Lava's shader has no plan; the parameters it does not know are kept unused.
+            _liquid = liquid;
+            if (liquid != null)
+            {
+                Bind(liquid);
+                liquid.SetShaderParameter(MapCells, new Vector2(_width, _height)); // the terrain's own is set with it
+            }
             _appliedStrength = -1f;
         }
 
@@ -198,6 +216,14 @@ public partial class PlacementMarks : Node
             return;
         _appliedStrength = strength;
         material.SetShaderParameter(PlanStrength, strength);
+        _liquid?.SetShaderParameter(PlanStrength, strength);
+    }
+
+    /// <summary>The plan's map and symbols on a material.</summary>
+    private void Bind(ShaderMaterial material)
+    {
+        material.SetShaderParameter(PlanMap, _texture!); // made in _Ready
+        material.SetShaderParameter(PlanSymbols, _symbols != null ? _symbols.Array : default(Variant));
     }
 
     /// <summary>The terrain next to this node's parent, looked for without allocating (asked every frame until it is there).</summary>

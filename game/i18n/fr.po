@@ -3234,6 +3234,10 @@ msgid "Die Ausfahrt der Fabrik muss frei bleiben"
 msgstr "La sortie de l’usine doit rester dégagée"
 
 #: game/src/UI/GameHud.cs
+msgid "Die Zufahrt eines Gebäudes muss frei bleiben"
+msgstr "L’accès d’un bâtiment doit rester dégagé"
+
+#: game/src/UI/GameHud.cs
 msgid "Ausfahrt blockiert"
 msgstr "Sortie bloquée"
 

@@ -379,7 +379,12 @@ What the player sees while placing a building in the original, and how the port 
   the loading points must lie on ground that vehicles can drive on, with no building on it; otherwise the whole plan
   turns red. A unit standing there does not count. The shipyard's exit lies on the water: there only a building
   refuses the site. A tunnel entrance's exit is checked underground as well: with a tunnel below it, no building may
-  stand there underground; without one, it may not lie over hard rock.
+  stand there underground; without one, it may not lie over hard rock. These cells stay free afterwards too: no other
+  building may be placed on the exit, landing pad or loading point of a building that stands or is being built there
+  (on the surface, and below for a tunnel entrance).
+- **A tunnel entrance's own cells.** Its lift goes down through every cell of its footprint, so each of them is checked
+  underground as well: none may lie over hard rock without a tunnel, have a unit or a building below, or be the exit of
+  a building below.
 - **Shipyards.** While a shipyard is being placed, every cell on the screen where one would fit at the current heading
   is marked as well, with the placeable symbols (green, lightning or battery): the player sees the stretches of coast
   where it can stand. An interface setting turns this off; it is on by default.
@@ -387,12 +392,16 @@ What the player sees while placing a building in the original, and how the port 
   only.
 - **In the port** (2026-10-29, [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44)):
   - the plan is drawn by the terrain shader with the symbols from the player's installation (`World/PlacementMarks.cs`,
-    `shaders/placement_marks.gdshaderinc`), so it follows the ground and is lit like it; `UI/HudWorld.cs`
+    `shaders/placement_marks.gdshaderinc`), so it follows the ground and is lit like it; over the water the water
+    shaders draw it on the surface, as the port's water is deep enough to hide the bed's marks (a shipyard's exit pad,
+    its arrow, the spots on the coast); `UI/HudWorld.cs`
     (`PlacementGhost`) builds it. The translucent model of the building stays, tinted by the verdict (whether the
     original showed it is not confirmed, see above), and so does the mine's catchment (a port addition). Port: a cell
     that keeps the building off the site is tinted red as well (a
     footprint cell on ground it cannot take, with works, a unit or a building on it, a finished tunnel entrance or a
-    teleporter's pad included; an exit, landing or loading cell that fails);
+    teleporter's pad included, another building's exit, landing pad or loading point, for a tunnel entrance what lies
+    below; an exit, landing or loading cell that fails). A site refused for another reason (a factory's exit lane, a
+    pocket it would close, a shipyard's shore) turns the plan red without a tinted cell;
   - the cells come from the models (`RulesAdapter`: the exit of bases, factories, shipyards, the teleport and tunnel
     entrances, the landing zones' pad, the loading points of the buildings that take or hand over containers);
     `SimWorld.ServiceCells`, `FacingArrow` and `PlacementPower` (`SimWorld.Placement.cs`) give the pads, the arrow and
@@ -400,7 +409,9 @@ What the player sees while placing a building in the original, and how the port 
   - the rule on those cells, the shipyard's exit and the tunnel entrance's exit underground included, is part of
     `SimWorld.SiteProblem` (`ServiceCellBlocked`), so computer players keep to it too; a factory's door must in
     addition open onto open ground, not into a pocket (the port's rule, see [simulation](simulation.md)). Without a
-    site's anchor (the HUD's `FindFreeSite` scan) the cells are not checked;
+    site's anchor (the HUD's `FindFreeSite` scan) the cells are not checked. The other buildings' cells
+    (`TakenServiceCells`) and a tunnel entrance's own cells below (`EntranceBelowProblem`) are part of it as well, with or
+    without the anchor;
   - the shipyard's spots (`UI/ShipyardSpots.cs`, option „Werftplätze anzeigen“ in Steuerung & Oberfläche, on): a spot
     is marked where a shipyard fits at any heading, since the port turns it towards the water by itself. Every cell in
     view near the shore is checked, a few per frame, and again every two seconds and when the view moves; spots that

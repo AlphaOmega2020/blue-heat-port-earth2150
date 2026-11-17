@@ -76,6 +76,15 @@ public sealed partial class SimWorld
     // Cells of buildings the navigation grid lets units onto, on the surface and below, collected once per check like the
     // exit lanes (SimWorld.Access): a site's cells then cost one pass over the units, not one each.
     private readonly List<(int X, int Y)> _openCells = [], _openCellsBelow = [];
+    // The service cells of the buildings near a site, on the surface and below, collected once per check the same way.
+    private readonly List<(int X, int Y)> _takenCells = [], _takenCellsBelow = [];
+
+    /// <summary>
+    /// How far from its anchor a building's service cell can lie: footprints span at most four cells, and the model's
+    /// exit, landing and loading slots lie next to them (FootprintTests), so a few cells; the margin keeps the fallback
+    /// exit (<see cref="ExitCellOf"/>, walked out of the footprint) inside.
+    /// </summary>
+    private const int ServiceReach = 6;
 
     /// <summary>
     /// Whether a service cell is unusable: ground vehicles cannot drive on it, works are planned there, or a building
@@ -167,14 +176,108 @@ public sealed partial class SimWorld
     /// <summary>
     /// Whether a footprint cell keeps a building with <paramref name="stats"/> off a site (the cells the plan marks in
     /// red): ground vehicles cannot drive there (a shipyard: neither free ground nor open water), works are planned there,
-    /// a unit stands there, or a building the grid lets units onto (a finished tunnel entrance, a teleporter's pad).
+    /// a unit stands there, a building the grid lets units onto (a finished tunnel entrance, a teleporter's pad), or
+    /// another building's exit, landing pad or loading point (<see cref="TakenServiceCells"/>); for a tunnel entrance also
+    /// what lies below the cell (<see cref="EntranceCellBlockedBelow"/>).
     /// </summary>
-    public bool SiteCellBlocked(UnitStats stats, int x, int y) => SiteCellBlocked(stats, x, y, OpenBuildingCells(SurfaceLayer, _openCells));
+    public bool SiteCellBlocked(UnitStats stats, int x, int y)
+    {
+        var open = OpenBuildingCells(SurfaceLayer, _openCells);
+        var taken = TakenServiceCells(SurfaceLayer, x, y, x, y, _takenCells);
+        if (stats.Structure is { Shipyard: true } ? !ShipyardCellFree(x, y, open) : SiteCellBlocked(x, y, open))
+            return true;
+        if (Covers(taken, (x, y)))
+            return true;
+        return stats.Structure is { Role: StructureRole.TunnelEntrance } && HasUnderground &&
+            EntranceCellBlockedBelow(x, y, OpenBuildingCells(UndergroundLayer, _openCellsBelow), TakenServiceCells(UndergroundLayer, x, y, x, y, _takenCellsBelow));
+    }
 
-    private bool SiteCellBlocked(UnitStats stats, int x, int y, List<(int X, int Y)> open) =>
-        stats.Structure is { Shipyard: true }
-            ? !ShipyardCellFree(x, y, open)
-            : !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || UnitAt(SurfaceLayer, x, y) != 0 || Covers(open, (x, y));
+    private bool SiteCellBlocked(int x, int y, List<(int X, int Y)> open) =>
+        !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || UnitAt(SurfaceLayer, x, y) != 0 || Covers(open, (x, y));
+
+    /// <summary>
+    /// The service cells (<see cref="ServiceCells"/>) of the buildings on <paramref name="layer"/>, construction sites
+    /// included, that may lie in the cells from (<paramref name="minX"/>, <paramref name="minY"/>) to
+    /// (<paramref name="maxX"/>, <paramref name="maxY"/>), written to <paramref name="cells"/> (cleared first). No other
+    /// building may stand on them: Earth2150.exe 0x428630 asks 0x42A240 for every footprint cell, and it refuses a cell
+    /// that is the exit (MV), the landing pad (LN) or a loading point (TR1, TR2) of a building or a construction site
+    /// standing nearby on that level (0x42A640, 0x42A790).
+    /// </summary>
+    private List<(int X, int Y)> TakenServiceCells(int layer, int minX, int minY, int maxX, int maxY, List<(int X, int Y)> cells)
+    {
+        cells.Clear();
+        Span<ServiceCell> service = stackalloc ServiceCell[MaxServiceCells];
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || unit.Layer != layer || unit.Stats.Structure == null)
+                continue;
+            var (ax, ay) = unit.Position.Cell;
+            if (ax < minX - ServiceReach || ax > maxX + ServiceReach || ay < minY - ServiceReach || ay > maxY + ServiceReach)
+                continue;
+            var count = ServiceCells(unit.Stats, (ax, ay), unit.Heading, unit.Footprint, service);
+            for (var i = 0; i < count; i++)
+                cells.Add((service[i].X, service[i].Y));
+        }
+
+        return cells;
+    }
+
+    /// <summary><see cref="TakenServiceCells(int, int, int, int, int, List{ValueTuple{int, int}})"/> near a footprint.</summary>
+    private List<(int X, int Y)> TakenServiceCells(int layer, IReadOnlyList<(int X, int Y)> footprint, List<(int X, int Y)> cells)
+    {
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            var (x, y) = footprint[i];
+            minX = System.Math.Min(minX, x);
+            maxX = System.Math.Max(maxX, x);
+            minY = System.Math.Min(minY, y);
+            maxY = System.Math.Max(maxY, y);
+        }
+
+        return TakenServiceCells(layer, minX, minY, maxX, maxY, cells);
+    }
+
+    /// <summary>
+    /// Whether a footprint covers another building's exit, landing pad or loading point (<see cref="TakenServiceCells"/>),
+    /// as a problem, or null. <paramref name="taken"/>: the surface's taken cells near the footprint.
+    /// </summary>
+    private static string? TakenProblem(IReadOnlyList<(int X, int Y)> footprint, List<(int X, int Y)> taken)
+    {
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            if (Covers(taken, footprint[i]))
+                return "keep a building's access clear";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Why a tunnel entrance cannot stand on <paramref name="footprint"/> for what lies below it, or null: the lift goes
+    /// down through every cell, so Earth2150.exe 0x428630 (building type 25) refuses a cell over hard rock without a tunnel
+    /// (tile flag 0x80000, tunnel plane 0x41), with a unit or a building below (flags 0x38000), or that is the exit,
+    /// landing pad or loading point of a building below (0x42A240 on level 1). Without an underground, none.
+    /// </summary>
+    private string? EntranceBelowProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint)
+    {
+        if (stats.Structure is not { Role: StructureRole.TunnelEntrance } || !HasUnderground)
+            return null;
+        var open = OpenBuildingCells(UndergroundLayer, _openCellsBelow);
+        var taken = TakenServiceCells(UndergroundLayer, footprint, _takenCellsBelow);
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            if (EntranceCellBlockedBelow(footprint[i].X, footprint[i].Y, open, taken))
+                return "site blocked";
+        }
+
+        return null;
+    }
+
+    /// <summary>A tunnel entrance's footprint cell, below (see <see cref="EntranceBelowProblem"/>).</summary>
+    private bool EntranceCellBlockedBelow(int x, int y, List<(int X, int Y)> open, List<(int X, int Y)> taken) =>
+        (!IsTunnelCell(x, y) && TunnelValueAt(x, y) == HardRock) || Underground.IsOccupied(x, y) ||
+        UnitAt(UndergroundLayer, x, y) != 0 || Covers(open, (x, y)) || Covers(taken, (x, y));
 
     /// <summary>
     /// The arrow in front of a building that shows which way it faces: in front of the footprint's front row (its cells

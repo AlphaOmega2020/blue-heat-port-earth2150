@@ -969,6 +969,7 @@ public partial class GameHud : Control
         "tunnel not connected" => UiText.L("Der Tunnel muss an einen bestehenden Tunnel anschließen"),
         "tunnel not reachable" => UiText.L("Tunnel nicht erreichbar"),
         "keep the factory exit clear" => UiText.L("Die Ausfahrt der Fabrik muss frei bleiben"),
+        "keep a building's access clear" => UiText.L("Die Zufahrt eines Gebäudes muss frei bleiben"),
         "exit blocked" => UiText.L("Ausfahrt blockiert"),
         "landing pad blocked" => UiText.L("Landeplatz blockiert"),
         "loading point blocked" => UiText.L("Ladeplatz blockiert"),

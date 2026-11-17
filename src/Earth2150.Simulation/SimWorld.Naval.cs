@@ -27,7 +27,9 @@ public sealed partial class SimWorld
     /// cells its units use (the exit of production buildings, shipyards, teleporters and tunnel entrances, a landing pad,
     /// loading points) must be free of buildings and, on land, drivable (<see cref="ServiceCells"/>; the original's
     /// 0x428630, for shipyards 0x4292D0). No footprint cell may hold a building, also not one the grid lets units onto (a
-    /// finished tunnel entrance, a teleporter's pad: 0x428630 refuses a building's cell).
+    /// finished tunnel entrance, a teleporter's pad: 0x428630 refuses a building's cell), nor another building's exit,
+    /// landing pad or loading point (<see cref="TakenServiceCells"/>, checked with or without the anchor). A tunnel
+    /// entrance's cells are checked below as well (<see cref="EntranceBelowProblem"/>).
     /// </summary>
     public string? SiteProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading = null, (int X, int Y)? anchor = null)
     {
@@ -35,15 +37,21 @@ public sealed partial class SimWorld
             return "not a building";
         var open = OpenBuildingCells(SurfaceLayer, _openCells);
         if (stats.Structure.Shipyard)
-            return ShipyardSiteProblem(footprint, heading, open) ?? ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor);
+        {
+            return ShipyardSiteProblem(footprint, heading, open) ?? ServiceProblem(stats, footprint, heading, anchor, open) ??
+                AccessProblem(stats, footprint, heading, anchor) ?? TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
+        }
+
         for (var i = 0; i < footprint.Count; i++)
         {
             var c = footprint[i];
-            if (!Nav.IsPassable(c.X, c.Y) || _worksCells.ContainsKey(c) || UnitAt(SurfaceLayer, c.X, c.Y) != 0 || Covers(open, c))
+            if (SiteCellBlocked(c.X, c.Y, open))
                 return "site blocked"; // a unit on a cell stops the site: the original's builders give up, 0x428630
         }
 
-        return ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor);
+        // Another building's exit lane reports first (AccessProblem), as it did before the other service cells were kept.
+        return EntranceBelowProblem(stats, footprint) ?? ServiceProblem(stats, footprint, heading, anchor, open) ??
+            AccessProblem(stats, footprint, heading, anchor) ?? TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
     }
 
     /// <summary>
