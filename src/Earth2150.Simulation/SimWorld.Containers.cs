@@ -99,11 +99,18 @@ public sealed partial class SimWorld
         {
             case HarvestState.Idle:
                 // A trip that ended short (it stopped short of units waiting there, SimWorld.Cells) sets out again a second later
-                // at the soonest: in a queue out of reach it planned its way again every other tick.
+                // at the soonest: in a queue out of reach it planned its way again every other tick. That wait ends as soon as the mine
+                // or refinery the trip went for is lost. Without a harvest order the countdown is the stand-by's (StandBy: nothing to
+                // drive to), which a transporter waits out; a new harvest order clears it (ApplyCommand).
                 if (unit.RepathCountdown > 0)
                 {
-                    unit.RepathCountdown--;
-                    break;
+                    if (unit.Order != UnitOrder.Harvest || !Lost(Find(unit.HarvestTargetId), unit))
+                    {
+                        unit.RepathCountdown--;
+                        break;
+                    }
+
+                    unit.RepathCountdown = 0;
                 }
 
                 if (unit.Containers > 0)
