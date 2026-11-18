@@ -126,6 +126,12 @@ public partial class GameHud : Control
     public HudSelection Current { get; private set; } = new();
     public HudMode Mode { get; private set; }
     public ParFaction Faction { get; private set; } = ParFaction.ED;
+    /// <summary>
+    /// The side a player chose in the skirmish setup, when there is one (null otherwise). It wins over the units: a game
+    /// type that clears the map ("Nur ein Baufahrzeug") gives the player its first unit (CreateDefaultUnit) only after the
+    /// HUD is built, and LC's first unit is its probe, which builds nothing.
+    /// </summary>
+    public Func<int, ParFaction?>? ChosenFaction { get; init; }
     /// <summary>Build menu opened with B for a mixed selection (builder-only selections show it automatically).</summary>
     public bool BuildMenuRequested { get; set; }
     /// <summary>
@@ -277,6 +283,8 @@ public partial class GameHud : Control
 
     private ParFaction DetectFaction()
     {
+        if (ChosenFaction?.Invoke(Player) is { } chosen and (ParFaction.ED or ParFaction.UCS or ParFaction.LC))
+            return chosen;
         var factions = World.Units.Where(u => u.Owner == Player).Select(u => HudCatalog.FactionOf(u.TypeId)).ToList();
         return factions.Count == 0 ? ParFaction.ED : factions.GroupBy(f => f).OrderByDescending(g => g.Count()).First().Key;
     }
