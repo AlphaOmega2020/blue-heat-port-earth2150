@@ -89,7 +89,7 @@ public sealed partial class SimWorld
                     builder.BuildTargetId = site.Id;
                     builder.AttackOrderTargetId = 0;
                     builder.Order = UnitOrder.Build;
-                    PlanPath(builder, ApproachCell(builder.Position, site));
+                    PlanPath(builder, WorkCell(builder, site));
                 }
 
                 break;
@@ -158,7 +158,7 @@ public sealed partial class SimWorld
             builder.BuildTargetId = site.Id;
             builder.AttackOrderTargetId = 0;
             builder.Order = UnitOrder.Build;
-            PlanPath(builder, ApproachCell(builder.Position, site));
+            PlanPath(builder, WorkCell(builder, site));
         }
     }
 
@@ -213,8 +213,10 @@ public sealed partial class SimWorld
                     continue;
                 }
 
-                // Work as soon as the site is in reach (even mid-path), so neighbouring builders can't stall each other.
-                if (IsNear(unit, site))
+                // Work on a cell beside the site along a side (SimWorld.WorkCells), as soon as the builder stands on one, even
+                // short of the cell it was sent to: the original's check asks only where the builder stands, so builders
+                // that stall each other on the way still get to work.
+                if (OnWorkCell(unit, site))
                 {
                     unit.Path.Clear();
                     Advance(site);
@@ -230,8 +232,9 @@ public sealed partial class SimWorld
                 else if (unit.Path.Count == 0 && --unit.RepathCountdown <= 0)
                 {
                     // A way given up (units in it that do not move) or ended short (the site out of reach) is planned again a second
-                    // later at the soonest: a builder ringed by units that stay searched for its way every tick.
-                    PlanPath(unit, ApproachCell(unit.Position, site));
+                    // later at the soonest: a builder ringed by units that stay searched for its way every tick. The cell is
+                    // chosen again, as the original's builder script asks for the location again when it stopped elsewhere.
+                    PlanPath(unit, WorkCell(unit, site));
                     unit.RepathCountdown = RepathInterval;
                 }
             }
