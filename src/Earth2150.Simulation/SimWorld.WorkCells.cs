@@ -39,6 +39,34 @@ public sealed partial class SimWorld
         return beside;
     }
 
+    /// <summary>
+    /// The heading a builder works on <paramref name="site"/> with, as the original turns it before it starts (0x43AFB0 state 63):
+    /// the direction to the site's cell beside the builder along a side, so straight along an axis (0x54B2E0; the first such cell
+    /// in the shape's row order; a works piece: its own cell), less the rules' BuildObjectAnimationAngle, rounded down to an
+    /// eighth of a turn (<c>&amp; 0xE0</c> on the original's byte angle, 0 = north, clockwise). No allocations: called every tick.
+    /// </summary>
+    private static int WorkFacing(Unit builder, Unit site)
+    {
+        var cell = builder.Position.Cell;
+        var target = site.Position.Cell;
+        var footprint = site.Footprint;
+        var found = false;
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            var c = footprint[i];
+            if (BesideAlongSide(cell, c) && (!found || c.Y < target.Y || (c.Y == target.Y && c.X < target.X)))
+            {
+                target = c;
+                found = true;
+            }
+        }
+
+        // The port's binary angle has 0 = east (+x) and turns the same way; the original's byte angle has 0 = north.
+        var direction = (BinaryAngle.Atan2(Fix.FromInt(target.Y - cell.Y), Fix.FromInt(target.X - cell.X)) >> 8) + 64;
+        var original = (direction - (builder.Stats.BuildFacing >> 8)) & 0xE0;
+        return ((original - 64) & 0xFF) << 8;
+    }
+
     private static bool BesideAlongSide((int X, int Y) a, (int X, int Y) b) => System.Math.Abs(a.X - b.X) + System.Math.Abs(a.Y - b.Y) == 1;
 
     /// <summary>

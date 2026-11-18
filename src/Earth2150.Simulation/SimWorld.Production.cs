@@ -219,15 +219,18 @@ public sealed partial class SimWorld
                 if (OnWorkCell(unit, site))
                 {
                     unit.Path.Clear();
+                    // First turn to the working angle (straight at the site's cell beside it, the crane at the back reaching
+                    // over it); the original's builder starts work only once it has turned (states 63-64 of 0x43AFB0).
+                    var facing = WorkFacing(unit, site);
+                    if (unit.Heading != facing)
+                    {
+                        var step = unit.TurnRate / TicksPerSecond;
+                        unit.Heading = step > 0 ? BinaryAngle.TurnTowards(unit.Heading, facing, step) : facing;
+                        continue;
+                    }
+
                     Advance(site);
                     MarkWorked(unit, UnitOrder.Build);
-                    // Turn to the rules' working angle towards the site (the crane at the back reaches over it).
-                    var toSite = site.Position - unit.Position;
-                    if (toSite != FixVec2.Zero)
-                    {
-                        var facing = (BinaryAngle.Atan2(toSite.Y, toSite.X) + unit.Stats.BuildFacing) & 0xFFFF;
-                        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, facing, unit.TurnRate / TicksPerSecond);
-                    }
                 }
                 else if (unit.Path.Count == 0 && --unit.RepathCountdown <= 0)
                 {

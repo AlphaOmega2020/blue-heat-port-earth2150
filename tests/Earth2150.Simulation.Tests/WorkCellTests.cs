@@ -191,6 +191,52 @@ public class WorkCellTests
         Assert.NotEmpty(worked);
     }
 
+    [Theory]
+    [InlineData(17, 21, 0, 0)]                // west of the site: faces east, straight at the cell beside it
+    [InlineData(21, 25, 0, 49152)]            // south: faces north
+    [InlineData(25, 20, 0, 32768)]            // east, off the centre row: faces west, not at the centre
+    [InlineData(20, 17, 128 * 256, 49152)]    // north, the crane at the back (half a turn): faces north, away from the site
+    public void A_builder_works_facing_straight_along_an_axis(int x, int y, int buildFacing, int heading)
+    {
+        var builderStats = new UnitStats
+        {
+            MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3), Builder = new BuilderStats { Wall = "WALL" }, BuildFacing = buildFacing,
+        };
+        var world = new SimWorld(new NavGrid(48, 48), seed: 5)
+        {
+            StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : builderStats,
+        };
+        world.SetMoney(1, 100_000);
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(x, y), stats: builderStats);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.NotEmpty(worked);
+        Assert.Equal(heading, builder.Heading);
+        Assert.Single(worked.Distinct());
+    }
+
+    [Fact]
+    public void A_builder_starts_work_only_once_it_has_turned()
+    {
+        var world = World();
+        // Facing east, it arrives on the cell north of the site and must turn to face south first.
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 19), heading: 0, stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        world.Step();
+        var site = world.Units.Single(u => u.Stats == Depot);
+        var turning = 0;
+        for (var i = 0; i < 4 * SimWorld.TicksPerSecond && site.BuildProgress == Fix.Zero; i++)
+        {
+            world.Step();
+            if (site.BuildProgress == Fix.Zero)
+                turning++;
+        }
+
+        Assert.True(site.BuildProgress > Fix.Zero);
+        Assert.Equal(16384, builder.Heading);
+        Assert.True(turning > 0, "worked before turning");
+    }
+
     [Fact]
     public void Choosing_work_cells_is_deterministic()
     {
