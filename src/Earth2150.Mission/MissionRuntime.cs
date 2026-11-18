@@ -663,7 +663,8 @@ public sealed partial class MissionRuntime
     {
         2 => "EDUBU1",
         3 => "LCUOB1 # LCSOB1",
-        _ => "UCSUBU1",
+        1 => "UCSUBU1",
+        _ => "UCSUBU1", // [port: the original spawns nothing for another race; the port gives the UCS builder]
     };
 
     internal int Spawn(string blueprint, int owner, int x, int y, int layer = 0)

@@ -359,7 +359,7 @@ public partial class Main : Node3D
         var hud = new GameHud
         {
             Name = "GameHud", World = world, View = view, Selection = selection, Camera = _camera, Player = localPlayer,
-            Terrain = grid, PickGround = PickGround, ChosenFaction = player => skirmish?.Slot(player)?.Faction,
+            Terrain = grid, PickGround = PickGround, ChosenFaction = player => skirmish?.Slot(player) is { IsActive: true } chosenSlot ? chosenSlot.Faction : null,
         };
         _hudLayer.AddChild(hud);
         // Unit voice responses and advisor messages for the local player.
@@ -373,7 +373,8 @@ public partial class Main : Node3D
 
         // The HUD's side: the setup's choice, else the player's units (a map's units may be gone until a game type's script runs).
         // In-game music by the original's rule: day or night by the clock, war when the player is hit (Audio.MusicDirector).
-        AddChild(new MusicDirector { Name = "MusicDirector", View = view, Player = localPlayer, Faction = hud.Faction.ToString() });
+        // The HUD's player (--hud-player may change it), so that the side and the hits that turn the music to war are one player's.
+        AddChild(new MusicDirector { Name = "MusicDirector", View = view, Player = hud.Player, Faction = hud.FactionKnown ? hud.Faction.ToString() : null });
         AddInstruments(hud.Faction);
     }
 
