@@ -62,7 +62,10 @@ Part of the [roadmap](../ROADMAP.md).
   - Victory/Defeat count per player for every player (`SimWorld.DeclareOutcome`: PlayerWon/PlayerDefeated, the skirmish
     banner for the local player); the script keeps running for everyone, also in network games. GetPlayer answers only
     for the game's players, IsAlive is the original's alive flag, GetRace/CreateDefaultUnit follow the chosen race,
-    GetNumberOfBuildings leaves out walls and bridges (passive objects in the original);
+    GetNumberOfBuildings leaves out walls and bridges (passive objects in the original). The interface (build panel,
+    style, cursor, compass, music, advisor voices) takes the player's side from the setup's choice, not from the units, since
+    an "only a builder" start leaves the player without units until the first tick; what still guesses the side from
+    units is [#59](https://github.com/N2Devil/blue-heat-port-earth2150/issues/59);
   - the unit-limit choices set the original's credit budget, which binds only with "Einheitenlimit wie im Original"
     (default off);
   - computer players run their `AIPlayers` scripts as in a plain skirmish;

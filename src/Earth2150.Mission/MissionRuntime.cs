@@ -657,11 +657,14 @@ public sealed partial class MissionRuntime
         return Entry?.Players.FirstOrDefault(p => p.Number == player)?.Race ?? 0;
     }
 
+    // CreateDefaultUnit as Earth2150.exe 0x5895B0 decides by race: the UCS and ED builders, and for LC (which has no
+    // builder; it orders buildings from the side's panel) the probe with a detector. Another race spawns nothing there.
     internal string DefaultUnitOf(int player) => RaceOf(player) switch
     {
         2 => "EDUBU1",
         3 => "LCUOB1 # LCSOB1",
-        _ => "UCSUBU1",
+        1 => "UCSUBU1",
+        _ => "UCSUBU1", // [port: the original spawns nothing for another race; the port gives the UCS builder]
     };
 
     internal int Spawn(string blueprint, int owner, int x, int y, int layer = 0)

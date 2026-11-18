@@ -178,7 +178,7 @@ public partial class Main : Node3D
         // --player=N plays as another slot (testing, hot-seat).
         var localPlayer = _args.TryGetValue("player", out var p) && int.TryParse(p, out var forced) ? forced : launch?.LocalPlayer ?? level.LocalPlayer;
         _levelId = id;
-        SetupGameplay(animator, terrain, level.Terrain, level.World, localPlayer);
+        SetupGameplay(animator, terrain, level.Terrain, level.World, localPlayer, launch?.Skirmish);
         // The underground layer: tunnels and the surface/underground view switch (U, minimap button, --underground).
         if (level.Tunnels is { } tunnels)
             LayerView.Attach(this, tunnels, terrain, statics, undergroundStatics, GetNode<SimulationView>("Simulation"), _camera, _minimap,
@@ -305,7 +305,7 @@ public partial class Main : Node3D
     }
 
     /// <summary>Simulation view, combat presentation, camera limits, selection/orders and minimap.</summary>
-    private void SetupGameplay(PartAnimator animator, TerrainRenderer terrain, TerrainGrid grid, SimWorld world, int localPlayer)
+    private void SetupGameplay(PartAnimator animator, TerrainRenderer terrain, TerrainGrid grid, SimWorld world, int localPlayer, SkirmishSettings? skirmish = null)
     {
         var view = new SimulationView { Name = "Simulation", Animator = animator, HeightSampler = terrain.SampleHeight, WaterSampler = terrain.SampleWater, LocalPlayer = localPlayer };
         AddChild(view);
@@ -359,7 +359,7 @@ public partial class Main : Node3D
         var hud = new GameHud
         {
             Name = "GameHud", World = world, View = view, Selection = selection, Camera = _camera, Player = localPlayer,
-            Terrain = grid, PickGround = PickGround,
+            Terrain = grid, PickGround = PickGround, ChosenFaction = player => skirmish?.Slot(player) is { IsActive: true } chosenSlot ? chosenSlot.Faction : null,
         };
         _hudLayer.AddChild(hud);
         // Unit voice responses and advisor messages for the local player.
@@ -371,10 +371,11 @@ public partial class Main : Node3D
         // The alliance window (the original's "Verbündete", F5 / F6 there): statuses, offers, gifts to allies.
         AddChild(new DiplomacyPanel { Name = "Diplomacy", View = view, Selection = selection, Hud = hud, Player = localPlayer });
 
-        var faction = world.Units.FirstOrDefault(u => u.Owner == localPlayer) is { } any ? UnitComposer.FactionOf(any.TypeId).ToString() : null;
+        // The HUD's side: the setup's choice, else the player's units (a map's units may be gone until a game type's script runs).
         // In-game music by the original's rule: day or night by the clock, war when the player is hit (Audio.MusicDirector).
-        AddChild(new MusicDirector { Name = "MusicDirector", View = view, Player = localPlayer, Faction = faction });
-        AddInstruments(Enum.TryParse<Formats.Par.ParFaction>(faction, out var playerFaction) ? playerFaction : Formats.Par.ParFaction.ED);
+        // The HUD's player (--hud-player may change it), so that the side and the hits that turn the music to war are one player's.
+        AddChild(new MusicDirector { Name = "MusicDirector", View = view, Player = hud.Player, Faction = hud.FactionKnown ? hud.Faction.ToString() : null });
+        AddInstruments(hud.Faction);
     }
 
     /// <summary>Level being played (null in the sandbox): the globe shows where it lies.</summary>
