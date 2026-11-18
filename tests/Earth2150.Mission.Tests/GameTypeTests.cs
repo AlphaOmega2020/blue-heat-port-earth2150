@@ -70,8 +70,12 @@ public class GameTypeTests(ITestOutputHelper output)
         public List<Unit> Of(int player) => World.Units.Where(u => u.IsAlive && u.Owner == player).OrderBy(u => u.Id).ToList();
     }
 
-    /// <summary>A game type on a skirmish map for its first two start positions (ED against UCS).</summary>
-    private Session Start(Install game, string type, int[]? options = null, string level = "_Skirmish27")
+    /// <summary>
+    /// A game type on a skirmish map for its first two start positions (ED against UCS unless <paramref name="races"/>
+    /// says otherwise), after its first tick unless <paramref name="firstTick"/> is false.
+    /// </summary>
+    private Session Start(Install game, string type, int[]? options = null, string level = "_Skirmish27", (int A, int B)? races = null,
+        bool firstTick = true)
     {
         var (world, mission) = HeadlessLevel.Load(game.Fs, game.Rules, level);
         var players = mission.Players.Where(p => p.Active).Select(p => p.Index).Take(2).ToList();
@@ -84,11 +88,13 @@ public class GameTypeTests(ITestOutputHelper output)
         var runtime = MissionRuntime.Create(world, game.Fs, mission, level, new MissionContext
         {
             Rules = game.Rules, Language = game.Language, LocalPlayer = players[0], GameType = type, GameTypeOptions = options,
-            Players = players, PlayerRaces = new Dictionary<int, int> { [players[0]] = 2, [players[1]] = 1 }, Log = output.WriteLine,
+            Players = players, PlayerRaces = new Dictionary<int, int> { [players[0]] = races?.A ?? 2, [players[1]] = races?.B ?? 1 },
+            Log = output.WriteLine,
         });
         Assert.True(runtime.IsGameType, $"{type} not found");
         var session = new Session(world, mission, runtime, players[0], players[1]);
-        session.Step();
+        if (firstTick)
+            session.Step();
         return session;
     }
 
@@ -190,6 +196,21 @@ public class GameTypeTests(ITestOutputHelper output)
         Assert.True(s.Lost(s.B));
         Assert.Equal([s.A], s.World.Winners);
         Assert.False(s.Runtime.Ended); // the script goes on (network games: for everyone)
+    }
+
+    [Fact]
+    public void Builder_only_start_gives_an_LC_player_its_probe_on_the_first_tick()
+    {
+        if (!TryGame(out var game))
+            return;
+        // LC against ED. While the game is set up (and the interface is built) the players own nothing; the game type's
+        // script gives each its default unit on the first tick, LC its probe with a detector (Earth2150.exe 0x5895B0).
+        var s = Start(game, "Single\\HarvestAndKill", races: (3, 2), firstTick: false);
+        Assert.Empty(s.Of(s.A));
+        Assert.Empty(s.Of(s.B));
+        s.Step();
+        Assert.Equal("LCUOB1 # LCSOB1", Assert.Single(s.Of(s.A)).TypeId);
+        Assert.Equal("EDUBU1", Assert.Single(s.Of(s.B)).TypeId);
     }
 
     [Fact]

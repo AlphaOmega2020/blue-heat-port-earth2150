@@ -1401,6 +1401,9 @@ as some labels. `DieHard412` and `HarvestAndKillDemo` exist as SDK sources only.
   `Victory` (`0x5883C0`) keeps it; both act only while it is set, show the end screen when the player is the local one
   and report the result to EarthNet when bit 31 of `+0x1C8` is set (the scripts clear it with
   `EnableAIFeatures2(ai2BNSendResult, false)` for allied victories). The game goes on for the others.
+* **Default unit:** `CreateDefaultUnit` (`0x5895B0`) spawns by the player's race: race 1 the UCS builder (`UCSUBU1`),
+  race 2 the ED builder (`EDUBU1`), race 3 LC's probe with a detector (`LCUOB1 # LCSOB1`; LC has no builder vehicle).
+  For any other race it spawns nothing.
 
 ### In the remake
 
@@ -1414,11 +1417,10 @@ as some labels. `DieHard412` and `HarvestAndKillDemo` exist as SDK sources only.
   `MissionRuntime.StartGameType` runs Initialize, the combos and both events on the game's instance and applies them
   again (idempotent, for headless use).
 * `MissionContext.Players`, `PlayerRaces` and `PlayerNames` come from the setup: GetPlayer answers null for other
-  slots, GetRace and CreateDefaultUnit follow the chosen race. CreateDefaultUnit spawns per race as the executable does
-  (0x5895B0): the UCS builder (`UCSUBU1`), the ED builder (`EDUBU1`) and, for LC, its probe with a detector
-  (`LCUOB1 # LCSOB1`; LC has no builder vehicle). For any other race the original spawns nothing; the port gives the
-  UCS builder [port]. For game types `IsAlive` is the alive flag (a player whose units are all gone stays in: Arena
-  brings new ones); missions keep their unit check.
+  slots, GetRace and CreateDefaultUnit follow the chosen race. CreateDefaultUnit spawns the original's unit per race
+  (Default unit under [The setup and the start](#the-setup-and-the-start-v-unless-marked)); for any other race the
+  port gives the UCS builder [port]. For game types `IsAlive` is the alive flag (a player whose units are all gone
+  stays in: Arena brings new ones); missions keep their unit check.
 * `Victory`/`Defeat` call `SimWorld.DeclareOutcome` for every player: the first decision per player counts and becomes
   a `PlayerWon`/`PlayerDefeated` event of the next step; `SimWorld.ScriptedOutcome` stops the simulation's own
   victory rule. The runtime is never "ended" by a game type, so every machine of a network game runs the same script
