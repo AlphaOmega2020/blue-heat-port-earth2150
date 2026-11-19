@@ -815,9 +815,9 @@ public sealed partial class SimWorld
     /// square rings around the target), everything else ground cells.
     /// The original spreads nothing when it hands the order out: a click gives the same single cell to all selected units of the
     /// player (Earth2150.exe 0x4889F0 → 0x491770 → 0x4C86B0, the same order object through vtable +1392), with no look at terrain
-    /// or movement class. What the unit's handler behind +1392 and its script do with the cell was not read. Aircraft seem to sort
-    /// it out on arrival, by free height bands above the cell (0x4B1B70) and a neighbouring cell with room that the planner
-    /// (0x4AE810 → 0x4B4C30) picks when the cell is crowded; this part is read only in pieces. The port gives every unit its own
+    /// or movement class. What the unit's handler behind +1392 and its script do with the cell was not read, nor how aircraft share
+    /// a crowded cell on arrival: the landing's descent to a free band (0x4B1B70) and a neighbouring cell with room that the
+    /// planner (0x4AE810 → 0x4B4C30) may pick are candidates, read only in pieces. The port gives every unit its own
     /// cell up front instead; for aircraft that cell ignores what lies under it, as aircraft fly over everything (SimWorld.Air).
     /// </summary>
     private List<(int X, int Y)> FormationCells(int tx, int ty, IReadOnlyList<Unit> units, int layer)
