@@ -104,11 +104,18 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     the container in hand again, because they had paid nothing for it yet.
   - **On screen.** The container stands with its base on the MI1 mark of the moving part; SS1 gives its heading. Measured
     in the QA run the crane and the grabber meet at the hand-over within 0.01 cells on the ground and 0.12 in height.
-  - **Not the original's [port].** The transporter picks mine and refinery anew on every trip, because the player cannot
-    set them yet (#6); the original keeps them: after an order its script stores the nearest mine or refinery it finds
-    for the missing half and uses it on every later trip ([PAR.md](../formats/PAR.md#containers-read-2026-11-04),
-    "Trips", read 2026-11-19 [V]). It leaves a mined-out mine, where the original's would wait for good [H]. It
-    starts by itself, where the original's waits for an order [V]. Loose containers on the ground (`FindSingleContainer`) are
+  - **Routes (issue #6, stage 4; `SimWorld.Routes`).** A right click with transporters on a mine makes it their mine
+    (`SetContainerSourceCommand`), on a refinery or transport base their refinery (`SetContainerDestinationCommand`), as the
+    original's script takes these orders; the missions' `CommandSetContainerSource` and `…Destination` do the same. From
+    such an order on a transporter keeps its route: the missing half is the nearest the original's search finds (own
+    buildings, switched-on ones first, 0x412F80), kept for every later trip ([PAR.md](../formats/PAR.md#containers-read-2026-11-04),
+    "Trips" [V]); a mined-out mine on the route is waited at for good; a building destroyed or no longer allied is dropped
+    and the nearest taken again; with both loading points blocked it waits for its building. Saved and hashed
+    (`EntityActivity.Route`).
+  - **Not the original's [port].** A transporter without a route order still picks mine and refinery anew on every trip,
+    leaves a mined-out mine, and starts by itself, where the original's waits for an order [V]: the computer players'
+    transporters work that way, so their economy is unchanged by #6. A captured building is dropped from a route; the
+    original's transporter would go on using it [H]. Loose containers on the ground (`FindSingleContainer`) are
     not implemented: no level or script places any.
     With both loading points of a building blocked the transporter takes another building or waits; only a building
     without points (a mod) is served from any side.
@@ -130,6 +137,12 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     order) sets it. After unloading it goes back to its point. It starts idle and waits for an order; the point is
     cleared only when the script ends (`InvalidateCurrentHarvestPoint`). Where the engine's `FindResource` searches
     from was not read.
+  - **Harvest points in the port (issue #6, stage 4; `SimWorld.Routes`).** A right click with digging harvesters on ore
+    sets their point (`SetHarvestPointCommand`, the missions' `CommandSetHarvestPoint`); a right click on a refinery sets
+    their refinery. With a point the harvester digs there while ore is left on it, then takes the nearest ore (searched
+    from where it stands [port]) only within 12 cells of its point or 10 of its refinery, else it unloads what it has and
+    stands until it is given an order. Its refinery is kept like a transporter's. Harvesters without a point work as
+    before.
   - **Balance (72 AI games, 2026-11-05: Summer Bay and No way out, seeds 1 and 2, three pairs of difficulties, 25 minutes,
     against the same set before the change, with the computer players tuned as in [ai.md](ai.md)).** ED's income falls
     8.0 % over all games (48,800 → 44,900 CR; 14.6 % without the tuning), UCS's and LC's stay (+1.3 %, +2.1 %). The stronger

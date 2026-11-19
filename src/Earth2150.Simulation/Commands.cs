@@ -23,6 +23,17 @@ public sealed record AttackCommand(int Player, IReadOnlyList<int> UnitIds, int T
 /// <summary>Resumes automatic resource gathering for harvesters / container transporters.</summary>
 public sealed record HarvestCommand(int Player, IReadOnlyList<int> UnitIds, OrderQueue Queue = OrderQueue.Now) : Command(Player);
 
+/// <summary>Container transporters fetch their containers from this mine from now on (units\Carrier.eco SetContainerSource; SimWorld.Routes).</summary>
+public sealed record SetContainerSourceCommand(int Player, IReadOnlyList<int> UnitIds, int BuildingId) : Command(Player);
+
+/// <summary>
+/// Transporters and harvesters unload at this refinery or transport base from now on (SetContainerDestination; SimWorld.Routes).
+/// </summary>
+public sealed record SetContainerDestinationCommand(int Player, IReadOnlyList<int> UnitIds, int BuildingId) : Command(Player);
+
+/// <summary>Digging harvesters work from this cell (units\Harvester.eco SetHarvestPoint; SimWorld.Routes).</summary>
+public sealed record SetHarvestPointCommand(int Player, IReadOnlyList<int> UnitIds, int X, int Y, int Layer = 0) : Command(Player);
+
 /// <summary>
 /// Queues a research topic for the player. Without <paramref name="Chain"/> its prerequisites must be researched or
 /// queued; with it, every missing prerequisite is queued first, as the original's research window does (SimWorld.Research).

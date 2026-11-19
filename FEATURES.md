@@ -42,7 +42,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ The original's unit limit (a credit budget) as an option, off by default.
 - ✅ Walls, bridges, trenches, flattening, the tunnel layer with entrances and digging.
 - 🚧 [#4](https://github.com/N2Devil/blue-heat-port-earth2150/issues/4) Building shields, building upgrade dialog, power network with transmitter range, HQ automation.
-- 🚧 [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Player-set harvest points, mines, refineries and supply routes.
+- 🚧 [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Player-set harvest points, mines, refineries and supply routes. Done: a right click sets a container transporter's mine and refinery, which it then keeps (a mined-out mine is waited at), and a harvester's point, where it digs and near which it stays. Not done: supply transporters called in by their supply centre, and its response setting.
 - ✅ LC buildings ordered into the side's queue and lowered onto their site by the building transporter, as in the original: paid when the queue gets to them, at most six transporters in flight, cancelling before the start, losses and the fall on the way down; laser fences post by post, solar cells under their plant; the computer players order them too.
 
 ## Research

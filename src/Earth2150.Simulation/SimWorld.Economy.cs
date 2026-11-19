@@ -249,13 +249,21 @@ public sealed partial class SimWorld
 
     private void GoToSource(Unit unit)
     {
-        // Nearest ore this unit can actually reach (cells found unreachable are remembered per movement class).
+        // Nearest ore this unit can actually reach (cells found unreachable are remembered per movement class). A harvester with a
+        // point digs on at its point while ore is left there, and takes other ore only within 12 cells of it or 10 of its refinery;
+        // otherwise it stands until it gets an order (units\Harvester.eco func_003d; SimWorld.Routes).
         var (ux, uy) = unit.Position.Cell;
         var movement = unit.Stats.Movement;
+        var point = unit.HarvestCell;
         var found = false;
         for (var attempt = 0; attempt < 6 && !found; attempt++)
         {
-            if (NearestReachableOre(ux, uy, movement) is not { } cell)
+            (int X, int Y)? next = unit.HarvestPointSet && attempt == 0 && Resources[point.X, point.Y] > 0 && !IsUnreachableOre(movement, point.X, point.Y)
+                ? point
+                : NearestReachableOre(ux, uy, movement);
+            if (next is not { } cell)
+                break;
+            if (unit.HarvestPointSet && !InHarvestReach(unit, point, cell))
                 break;
             PlanPath(unit, cell);
             var end = unit.Path.Count > 0 ? unit.Path[^1] : (ux, uy);
@@ -275,7 +283,15 @@ public sealed partial class SimWorld
         if (!found)
         {
             unit.Path.Clear();
+            if (unit.HarvestPointSet && unit.Containers > 0)
+            {
+                GoToRefinery(unit); // what it has goes to the refinery first (Harvester.eco S7)
+                return;
+            }
+
             unit.Order = UnitOrder.Idle;
+            if (unit.HarvestPointSet)
+                unit.AutoHarvest = false; // nothing in reach of its point: it stands until it is given an order (S1)
             return;
         }
 
@@ -285,7 +301,28 @@ public sealed partial class SimWorld
 
     private void GoToRefinery(Unit unit)
     {
-        var refinery = Nearest(unit, _units.Where(u => u.IsAlive && u.Owner == unit.Owner && u.Stats.Structure?.Role == StructureRole.Refinery));
+        // A route keeps its refinery, or the nearest found once (SimWorld.Routes); otherwise the nearest, anew each trip.
+        Unit? refinery = null;
+        if (unit.RouteSet)
+        {
+            refinery = RouteBuilding(unit, source: false);
+        }
+        else
+        {
+            var bestDistance = Fix.MaxValue;
+            foreach (var candidate in _units)
+            {
+                if (!candidate.IsAlive || candidate.Owner != unit.Owner || candidate.Stats.Structure?.Role != StructureRole.Refinery)
+                    continue;
+                var distance = (candidate.Position - unit.Position).LengthSquared;
+                if (distance < bestDistance)
+                {
+                    refinery = candidate;
+                    bestDistance = distance;
+                }
+            }
+        }
+
         if (refinery == null)
         {
             unit.Order = UnitOrder.Idle;
@@ -296,23 +333,6 @@ public sealed partial class SimWorld
         PlanPath(unit, ApproachCell(unit.Position, refinery));
         unit.Harvest = HarvestState.ToRefinery;
         unit.Order = UnitOrder.Harvest;
-    }
-
-    private static Unit? Nearest(Unit from, IEnumerable<Unit> candidates)
-    {
-        Unit? best = null;
-        var bestDistance = Fix.MaxValue;
-        foreach (var c in candidates)
-        {
-            var d = (c.Position - from.Position).LengthSquared;
-            if (d < bestDistance)
-            {
-                best = c;
-                bestDistance = d;
-            }
-        }
-
-        return best;
     }
 
     /// <summary>

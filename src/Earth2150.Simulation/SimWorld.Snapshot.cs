@@ -182,6 +182,8 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public string? HarvestCell { get; set; }
     /// <summary>The heading at a transporter's loading point plus one (0: none; SimWorld.Containers).</summary>
     [JsonIgnore(Condition = Skip)] public int HarvestFacing { get; set; }
+    /// <summary>A transporter's or harvester's route as "set,source,destination,point" (SimWorld.Routes; null: none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Route { get; set; }
     [JsonIgnore(Condition = Skip)] public int Grab { get; set; }
     [JsonIgnore(Condition = Skip)] public int GrabTicks { get; set; }
     [JsonIgnore(Condition = Skip)] public int CraneTicks { get; set; }
@@ -568,6 +570,9 @@ public sealed partial class SimWorld
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
         HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), HarvestFacing = unit.HarvestFacing + 1,
+        Route = unit.RouteSet || unit.RouteSource != 0 || unit.RouteDestination != 0 || unit.HarvestPointSet
+            ? string.Create(CultureInfo.InvariantCulture, $"{(unit.RouteSet ? 1 : 0)},{unit.RouteSource},{unit.RouteDestination},{(unit.HarvestPointSet ? 1 : 0)}")
+            : null,
         Grab = (int)unit.Grab, GrabTicks = unit.GrabTicks, CraneTicks = unit.CraneTicks, LockHolder = unit.ContainerLockHolder,
         LockTick = unit.ContainerLockTick, NextLoadingPoint = unit.NextLoadingPoint, RepairTarget = unit.RepairTargetId,
         RepairTicks = unit.RepairTicks, RepairOperation = (int)unit.RepairOperation,
@@ -625,6 +630,13 @@ public sealed partial class SimWorld
         unit.Harvest = (HarvestState)a.Harvest;
         unit.HarvestTargetId = a.HarvestTarget;
         unit.HarvestCell = ParseCell(a.HarvestCell);
+        if (a.Route?.Split(',') is [var set, var routeSource, var routeDestination, var point]) // SimWorld.Routes
+        {
+            unit.RouteSet = set == "1";
+            unit.RouteSource = int.Parse(routeSource, CultureInfo.InvariantCulture);
+            unit.RouteDestination = int.Parse(routeDestination, CultureInfo.InvariantCulture);
+            unit.HarvestPointSet = point == "1";
+        }
         unit.HarvestFacing = a.HarvestFacing - 1;
         unit.Grab = (GrabPhase)a.Grab;
         unit.GrabTicks = a.GrabTicks;

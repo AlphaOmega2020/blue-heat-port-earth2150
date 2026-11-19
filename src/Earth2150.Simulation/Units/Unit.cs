@@ -264,6 +264,17 @@ public sealed class Unit
     public HarvestState Harvest { get; internal set; }
     /// <summary>Whether a harvester gathers on its own; player move/stop orders switch it off.</summary>
     public bool AutoHarvest { get; internal set; } = true;
+    /// <summary>
+    /// The player gave a route order (mine, refinery or harvest point; SimWorld.Routes): the unit then keeps the mine and refinery
+    /// it is given or finds, as the original's scripts do; without one the port picks them anew on every trip.
+    /// </summary>
+    public bool RouteSet { get; internal set; }
+    /// <summary>Transporters: the mine they fetch containers from (0 = none yet; units\Carrier.eco Get/SetSourceBuilding).</summary>
+    public int RouteSource { get; internal set; }
+    /// <summary>Transporters and harvesters: the refinery or transport base they unload at (0 = none yet; Get/SetDestinationBuilding).</summary>
+    public int RouteDestination { get; internal set; }
+    /// <summary>Digging harvesters: a harvest point was set; it is the cell they work (<see cref="HarvestCell"/>; units\Harvester.eco m_20).</summary>
+    public bool HarvestPointSet { get; internal set; }
     internal int HarvestTargetId { get; set; }
     internal (int X, int Y) HarvestCell { get; set; }
     /// <summary>The heading a transporter takes at its loading point, or -1 for none (SimWorld.Containers).</summary>

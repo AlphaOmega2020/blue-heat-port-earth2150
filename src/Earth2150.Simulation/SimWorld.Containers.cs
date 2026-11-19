@@ -217,6 +217,16 @@ public sealed partial class SimWorld
 
     private void GoToMine(Unit unit)
     {
+        if (unit.RouteSet)
+        {
+            // A route: its own mine, or the nearest the script finds, kept from now on (SimWorld.Routes).
+            if (RouteBuilding(unit, source: true) is { } own)
+                SetOutOrWait(unit, own, HarvestState.ToSource);
+            else
+                StandBy(unit);
+            return;
+        }
+
         if (PickMine(unit) is { } mine)
             SetOut(unit, mine, HarvestState.ToSource);
         else
@@ -225,6 +235,15 @@ public sealed partial class SimWorld
 
     private void GoToContainerRefinery(Unit unit)
     {
+        if (unit.RouteSet)
+        {
+            if (RouteBuilding(unit, source: false) is { } own)
+                SetOutOrWait(unit, own, HarvestState.ToRefinery);
+            else
+                StandBy(unit);
+            return;
+        }
+
         Unit? best = null;
         var bestDistance = Fix.MaxValue;
         foreach (var building in _units)
@@ -375,8 +394,9 @@ public sealed partial class SimWorld
                     return;
                 if (!ContainerReady(mine!))
                 {
-                    // Its ore is gone and nothing is left on the crane: look for a mine that still produces.
-                    if (mine!.Containers == 0 && !MineCanProduce(mine))
+                    // Its ore is gone and nothing is left on the crane: look for a mine that still produces. One the route keeps is
+                    // waited at for good, as the original's transporter does (SimWorld.Routes).
+                    if (mine!.Containers == 0 && !MineCanProduce(mine) && !(unit.RouteSet && unit.RouteSource == mine.Id))
                         unit.Harvest = HarvestState.Idle;
                     return;
                 }

@@ -306,6 +306,10 @@ public sealed partial class SimWorld
                 BeginFormingOrdered(); // a platoon stopped as a whole steps into shape around its leader
                 break;
 
+            case SetContainerSourceCommand or SetContainerDestinationCommand or SetHarvestPointCommand:
+                ApplyRoutes(command); // SimWorld.Routes
+                break;
+
             case LandCommand land:
                 foreach (var unit in OwnedUnits(land.Player, land.UnitIds))
                 {
@@ -997,6 +1001,13 @@ public sealed partial class SimWorld
             {
                 Mix((int)unit.AirPhase); // landing, on the ground or taking off (SimWorld.Landing)
                 Mix(unit.AirTimer);
+            }
+
+            if (unit.RouteSet || unit.RouteSource != 0 || unit.RouteDestination != 0 || unit.HarvestPointSet)
+            {
+                Mix((unit.RouteSet ? 1 : 0) | (unit.HarvestPointSet ? 2 : 0)); // the unit's route (SimWorld.Routes)
+                Mix(unit.RouteSource);
+                Mix(unit.RouteDestination);
             }
             Mix(unit.TargetId);
             Mix(unit.Containers);

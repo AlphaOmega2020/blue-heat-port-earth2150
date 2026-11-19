@@ -628,8 +628,19 @@ public sealed class MissionScriptHost : IScriptHost
                 return true;
             case "RegenerateShield" or "RegenerateElectronics" or "RegenerateTemperature":
                 return true;
-            case "CommandMove" or "CommandSetHarvestPoint": // x, y, z (layer)
+            case "CommandSetHarvestPoint" when u.Stats.Harvest is { Mode: Simulation.Units.HarvestMode.Dig }: // x, y, z (SimWorld.Routes)
+                World.Issue(new SetHarvestPointCommand(u.Owner, [u.Id], c.Arg(0), c.Arg(1), c.ArgumentCount > 2 ? Layer(c.Arg(2)) : u.Layer));
+                return true;
+            case "CommandMove" or "CommandSetHarvestPoint": // x, y, z (layer); other units than harvesters move there
                 World.Issue(new MoveCommand(u.Owner, [u.Id], c.Arg(0), c.Arg(1), c.ArgumentCount > 2 ? Layer(c.Arg(2)) : u.Layer));
+                return true;
+            case "CommandSetContainerSource":
+                if (Resolve(c.Arg(0)) is { } mine)
+                    World.Issue(new SetContainerSourceCommand(u.Owner, [u.Id], mine.Id));
+                return true;
+            case "CommandSetContainerDestination":
+                if (Resolve(c.Arg(0)) is { } refinery)
+                    World.Issue(new SetContainerDestinationCommand(u.Owner, [u.Id], refinery.Id));
                 return true;
             // The unit scripts' own orders (Simulation.SimWorld.Behaviour): patrol between where the unit stands and the
             // point, fire at a ground point, hold the position, escort a unit.
@@ -740,7 +751,7 @@ public sealed class MissionScriptHost : IScriptHost
             "CopyResearches", "CreateUnit", "CreateUnitEx", "CreateDefaultUnit",
             "IsLive", "GetHP", "GetMaxHP", "RegenerateHP", "GetLocationX", "GetLocationY", "GetLocationZ", "DistanceTo",
             "IsInWorld", "ChangePlayer", "IsAlliance", "IsMoving", "IsBuilding", "IsVisible", "ShowArea", "HideArea", "GetAttacker",
-            "CommandMove", "CommandPatrol", "CommandAttackOnPoint", "CommandSetHarvestPoint", "CommandStop",
+            "CommandMove", "CommandPatrol", "CommandAttackOnPoint", "CommandSetHarvestPoint", "CommandSetContainerSource", "CommandSetContainerDestination", "CommandStop",
             "CommandHoldPosition", "CommandLand", "CommandAttack", "CommandEscort", "CommandEnter", "LoadScript");
         Set(NativeSupport.Presentation,
             "AddBriefing", "SetConsoleText", "SetConsoleTextCol", "MessageBox", "CallCamera", "LookAt", "DelayedLookAt",
