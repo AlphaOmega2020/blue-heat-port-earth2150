@@ -89,7 +89,7 @@ public sealed partial class SimWorld
                     builder.BuildTargetId = site.Id;
                     builder.AttackOrderTargetId = 0;
                     builder.Order = UnitOrder.Build;
-                    PlanPath(builder, WorkCell(builder, site));
+                    PlanPath(builder, WorkCell(builder, site), site.Layer);
                 }
 
                 break;
@@ -158,7 +158,7 @@ public sealed partial class SimWorld
             builder.BuildTargetId = site.Id;
             builder.AttackOrderTargetId = 0;
             builder.Order = UnitOrder.Build;
-            PlanPath(builder, WorkCell(builder, site));
+            PlanPath(builder, WorkCell(builder, site), site.Layer);
         }
     }
 
@@ -206,19 +206,27 @@ public sealed partial class SimWorld
             if (unit.Order == UnitOrder.Build)
             {
                 var site = Find(unit.BuildTargetId);
-                if (site is not { IsAlive: true, UnderConstruction: true })
+                // A site whose owner changed in place is no longer the builder's to work on. Defensive: the game's own capture
+                // and gifts refuse sites under construction (SimWorld.Refit CanCapture, SimWorld.Diplomacy IsGiftable), so only a
+                // direct SimWorld.Capture call can get here.
+                if (site is not { IsAlive: true, UnderConstruction: true } || site.Owner != unit.Owner)
                 {
                     unit.Order = UnitOrder.Idle;
                     unit.Path.Clear();
                     continue;
                 }
 
-                // Work on a cell beside the site along a side (SimWorld.WorkCells), as soon as the builder stands on one, even
-                // short of the cell it was sent to: the original's check asks only where the builder stands, so builders
-                // that stall each other on the way still get to work.
-                if (OnWorkCell(unit, site))
+                // A builder whose electronics are knocked out, or that rides a tunnel lift (its layer changes on the way), does nothing
+                // and keeps its order: it neither turns nor works, and goes on afterwards (as movement and repair stop for it too).
+                if (unit.IsDisabled || unit.LiftTicks > 0)
+                    continue;
+
+                // Work on a cell beside the site along a side (SimWorld.WorkCells). The check is made only once the move is over
+                // (arrived, or the way given up and cleared), as the original's script checks only once the builder has
+                // stopped; then any such cell counts, even short of the one it was sent to, so builders that stall each other
+                // on the way still get to work. One that stands on a side cell at the order still drives to the chosen one.
+                if (unit.Path.Count == 0 && OnWorkCell(unit, site))
                 {
-                    unit.Path.Clear();
                     // First turn to the working angle (straight at the site's cell beside it, the crane at the back reaching
                     // over it); the original's builder starts work only once it has turned (states 63-64 of 0x43AFB0).
                     var facing = WorkFacing(unit, site);
@@ -237,7 +245,7 @@ public sealed partial class SimWorld
                     // A way given up (units in it that do not move) or ended short (the site out of reach) is planned again a second
                     // later at the soonest: a builder ringed by units that stay searched for its way every tick. The cell is
                     // chosen again, as the original's builder script asks for the location again when it stopped elsewhere.
-                    PlanPath(unit, WorkCell(unit, site));
+                    PlanPath(unit, WorkCell(unit, site), site.Layer);
                     unit.RepathCountdown = RepathInterval;
                 }
             }

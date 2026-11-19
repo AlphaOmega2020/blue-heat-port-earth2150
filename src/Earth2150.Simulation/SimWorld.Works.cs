@@ -500,7 +500,9 @@ public sealed partial class SimWorld
             var job = _worksJobs.FirstOrDefault(j => j.Id == jobs[0]);
             foreach (var id in job?.SitesInternal ?? [])
             {
-                if (Find(id) is not { IsAlive: true, UnderConstruction: true } site)
+                // A piece whose owner changed in place (only a direct SimWorld.Capture can do it) is no longer the builder's to
+                // work on (UpdateConstruction sends the builder away from it): the job goes on with the next piece.
+                if (Find(id) is not { IsAlive: true, UnderConstruction: true } site || site.Owner != builder.Owner)
                     continue;
                 builder.BuildTargetId = site.Id;
                 builder.Order = UnitOrder.Build;
@@ -664,7 +666,10 @@ public sealed partial class SimWorld
             var target = Find(unit.BuildTargetId);
             if (onJob && unit.Order == UnitOrder.Build && target is { IsAlive: true, UnderConstruction: true })
                 continue; // working
-            if (!unit.IsAlive || !onJob || unit.Order is not (UnitOrder.Idle or UnitOrder.Build) || target is { IsAlive: true, UnderConstruction: true })
+            // A piece whose owner changed in place (UpdateConstruction sent the builder away from it) is not stopped mid-piece: the
+            // job goes on with the next piece (AssignNextSite skips pieces that are not the builder's).
+            if (!unit.IsAlive || !onJob || unit.Order is not (UnitOrder.Idle or UnitOrder.Build) ||
+                target is { IsAlive: true, UnderConstruction: true } && target.Owner == unit.Owner)
             {
                 _builderJobs.Remove(unit.Id); // another order (or stopped mid-piece)
                 continue;

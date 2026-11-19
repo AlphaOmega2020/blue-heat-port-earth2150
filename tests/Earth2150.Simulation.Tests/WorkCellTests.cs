@@ -35,6 +35,18 @@ public class WorkCellTests
         MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3), Builder = new BuilderStats { Wall = "WALL" },
     };
 
+    private static readonly BridgePieces Pieces = new("BR1", "BR2", "BR4", "BR6", "BR7");
+
+    private static readonly UnitStats BridgeBuilder = new()
+    {
+        MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(4), Builder = new BuilderStats { Wall = "WALL", Bridge = Pieces },
+    };
+
+    private static readonly UnitStats BridgePiece = new()
+    {
+        MaxHp = 100, Cost = 50, BuildTicks = 20, Speed = Fix.Zero, Structure = new StructureStats(), Works = WorksKind.Bridge,
+    };
+
     /// <summary>Heading of a building whose door faces +Y (south).</summary>
     private const int South = 16384;
 
@@ -52,6 +64,28 @@ public class WorkCellTests
             },
         };
         world.SetMoney(1, 100_000);
+        return world;
+    }
+
+    /// <summary>A world whose nav grid follows <paramref name="height"/> (raw 8.8 units per vertex) like a loaded level.</summary>
+    private static SimWorld TerrainWorld(Func<int, int, int> height)
+    {
+        var world = World();
+        const int vertices = 49;
+        var heights = new int[vertices * vertices];
+        for (var y = 0; y < vertices; y++)
+        {
+            for (var x = 0; x < vertices; x++)
+                heights[y * vertices + x] = height(x, y);
+        }
+
+        world.Heights = new TerrainHeights(vertices, vertices, heights);
+        for (var y = 0; y < 48; y++)
+        {
+            for (var x = 0; x < 48; x++)
+                world.Nav.SetTerrainCost(x, y, world.Heights.CellRule(x, y).Cost);
+        }
+
         return world;
     }
 
@@ -166,6 +200,253 @@ public class WorkCellTests
     }
 
     [Fact]
+    public void A_builder_standing_on_the_exit_when_ordered_drives_to_its_cell_before_it_works()
+    {
+        var world = World();
+        // Facing east on the exit of the site it is ordered to put up: the first step to the chosen cell needs a turn.
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 23), heading: 0, stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 21, 21, South));
+        world.Step();
+        var site = world.Units.Single(u => u.Stats == Factory);
+        var exit = world.ExitCell(site);
+        Assert.Equal((21, 23), exit);
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(site.UnderConstruction);
+        Assert.NotEmpty(worked);
+        Assert.DoesNotContain(exit, worked);
+    }
+
+    [Fact]
+    public void A_builder_underground_goes_up_the_lift_and_builds_on_the_surface()
+    {
+        // Open ground down there too, so a path planned on the wrong layer would end under the site, never on the surface.
+        var underground = new NavGrid(48, 48);
+        var world = new SimWorld(new NavGrid(48, 48), seed: 5)
+        {
+            StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : Builder,
+        };
+        world.SetUnderground(underground);
+        world.SetMoney(1, 100_000);
+        var entrance = new UnitStats { MaxHp = 750, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
+        world.SpawnStructure("EDBEN1", 1, (6, 20), 0, entrance, []);
+        world.SpawnStructure("EDBEN2", 1, (6, 20), 0, entrance, [], SimWorld.UndergroundLayer);
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(12, 20), stats: Builder, layer: SimWorld.UndergroundLayer);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 10, 30, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 60);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal(SimWorld.SurfaceLayer, builder.Layer);
+        Assert.NotEmpty(worked);
+    }
+
+    [Fact]
+    public void A_builder_underground_does_not_choose_a_surface_pocket_it_cannot_get_to()
+    {
+        var surface = new NavGrid(48, 48);
+        // The side cell (12, 30) east of the depot's cells 9..11 x 29..31 is a pocket: the cells round it are cliffs.
+        Block(surface, (12, 29), (12, 31), (13, 29), (13, 30), (13, 31));
+        var underground = new NavGrid(48, 48);
+        var world = new SimWorld(surface, seed: 5)
+        {
+            StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : Builder,
+        };
+        world.SetUnderground(underground);
+        world.SetMoney(1, 100_000);
+        var entrance = new UnitStats { MaxHp = 750, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
+        world.SpawnStructure("EDBEN1", 1, (6, 30), 0, entrance, []);
+        world.SpawnStructure("EDBEN2", 1, (6, 30), 0, entrance, [], SimWorld.UndergroundLayer);
+        // Right under the pocket: the nearest side cell, but the lift leads to the open surface only.
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(12, 30), stats: Builder, layer: SimWorld.UndergroundLayer);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 10, 30, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 60);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal(SimWorld.SurfaceLayer, builder.Layer);
+        Assert.NotEmpty(worked);
+        Assert.DoesNotContain((12, 30), worked);
+    }
+
+    [Fact]
+    public void A_builder_works_from_the_exit_when_the_only_other_side_cell_is_a_pocket_it_cannot_get_to()
+    {
+        var world = World();
+        // The factory's cells are 20..22 x 20..22, heading south: the exit is (21, 23). Every other cell beside its sides is a
+        // cliff but (21, 19), a pocket closed off by cliffs (and by the site itself) from the rest of the map.
+        for (var i = 20; i <= 22; i++)
+            Block(world.Nav, (19, i), (23, i), (i, 19), (i, 23));
+        Block(world.Nav, (20, 18), (21, 18), (22, 18));
+        world.Nav.SetTerrainCost(21, 19, NavGrid.Normal);
+        world.Nav.SetTerrainCost(21, 23, NavGrid.Normal);
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 28), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 21, 21, South));
+        world.Step();
+        var site = world.Units.Single(u => u.Stats == Factory);
+        Assert.Equal((21, 23), world.ExitCell(site));
+        // The pocket cannot be reached, so WorkCell falls back to the site's own service cell it can reach, the exit, and the
+        // check accepts it as a cell beside the site.
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(site.UnderConstruction);
+        Assert.Equal([(21, 23)], worked.Distinct());
+    }
+
+    [Fact]
+    public void A_builder_underground_right_below_the_site_goes_up_to_the_exit_when_the_only_other_side_cell_is_a_pocket()
+    {
+        // The factory's cells are 20..22 x 20..22, heading south: the exit is (21, 23). Every other cell beside its sides is a
+        // cliff but (21, 19), a pocket closed off from the rest of the surface.
+        var surface = new NavGrid(48, 48);
+        for (var i = 20; i <= 22; i++)
+            Block(surface, (19, i), (23, i), (i, 19), (i, 23));
+        Block(surface, (20, 18), (21, 18), (22, 18));
+        surface.SetTerrainCost(21, 19, NavGrid.Normal);
+        surface.SetTerrainCost(21, 23, NavGrid.Normal);
+        var world = new SimWorld(surface, seed: 5)
+        {
+            StatsResolver = blueprint => blueprint == "FACTORY" ? Factory : Builder,
+        };
+        world.SetUnderground(new NavGrid(48, 48));
+        world.SetMoney(1, 100_000);
+        // The lift leads to the open surface round the exit.
+        var entrance = new UnitStats { MaxHp = 750, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
+        world.SpawnStructure("EDBEN1", 1, (21, 27), 0, entrance, []);
+        world.SpawnStructure("EDBEN2", 1, (21, 27), 0, entrance, [], SimWorld.UndergroundLayer);
+        // Right under the factory's anchor: the nearest cell to the site it can get to underground is the one it stands on.
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 21), stats: Builder, layer: SimWorld.UndergroundLayer);
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 21, 21, South));
+        world.Step();
+        var site = world.Units.Single(u => u.Stats == Factory);
+        Assert.Equal((21, 23), world.ExitCell(site));
+        var worked = RunAndCheckWorkCells(world, [builder], 60);
+        Assert.False(site.UnderConstruction);
+        Assert.Equal(SimWorld.SurfaceLayer, builder.Layer);
+        Assert.Equal([(21, 23)], worked.Distinct());
+    }
+
+    [Fact]
+    public void A_builder_underground_chooses_a_surface_cell_a_chain_of_lifts_leads_to_over_a_nearer_pocket()
+    {
+        // The depot's cells are 9..11 x 29..31. Its only open side cells: (12, 30), a pocket nearer to the builder, and
+        // (10, 32), in the open part of the surface. The builder gets to the open surface only through three lifts: up at
+        // (6, 20) into a fenced yard of the surface, down at (8, 20) into a corridor underground, along it and up at (20, 20).
+        // The reachability follows any number of lifts, so the cell at the end of the chain is chosen, not the pocket.
+        var surface = new NavGrid(48, 48);
+        for (var i = 9; i <= 11; i++)
+            Block(surface, (i, 28), (i, 32));
+        Block(surface, (8, 29), (8, 30), (8, 31), (12, 29), (12, 31), (13, 29), (13, 30), (13, 31));
+        surface.SetTerrainCost(10, 32, NavGrid.Normal);
+        // The yard on the surface, (5..9, 19..21), closed by cliffs round it.
+        for (var x = 4; x <= 10; x++)
+            Block(surface, (x, 18), (x, 22));
+        for (var y = 19; y <= 21; y++)
+            Block(surface, (4, y), (10, y));
+        // The corridor underground, (8..20, 20), walled in. Under the depot is solid rock, so that the nearest cell to the site
+        // the builder can get to underground is farther from it than the open side cell on the surface.
+        var underground = new NavGrid(48, 48);
+        for (var x = 7; x <= 21; x++)
+            Block(underground, (x, 19), (x, 21));
+        Block(underground, (7, 20), (21, 20));
+        for (var y = 28; y <= 32; y++)
+        {
+            for (var x = 8; x <= 12; x++)
+                Block(underground, (x, y));
+        }
+        var world = new SimWorld(surface, seed: 5)
+        {
+            StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : Builder,
+        };
+        world.SetUnderground(underground);
+        world.SetMoney(1, 100_000);
+        var entrance = new UnitStats { MaxHp = 750, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
+        foreach (var cell in new[] { (6, 20), (8, 20), (20, 20) })
+        {
+            world.SpawnStructure("EDBEN1", 1, cell, 0, entrance, []);
+            world.SpawnStructure("EDBEN2", 1, cell, 0, entrance, [], SimWorld.UndergroundLayer);
+        }
+
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 30), stats: Builder, layer: SimWorld.UndergroundLayer);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 10, 30, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 120);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal([(10, 32)], worked.Distinct());
+    }
+
+    [Fact]
+    public void A_surface_builder_works_on_a_plateau_it_reaches_down_one_lift_and_up_another()
+    {
+        // A fenced yard on the surface, (6..14, 26..34) inside cliffs, holds the depot's cells 9..11 x 29..31. Its only way in
+        // is the lift at (7, 27); the builder stands outside and gets to the lift at (7, 10) in the open. Underground all is
+        // open, so the cells under the site are open too: a way that ends as near to the site as it can would end there.
+        var surface = new NavGrid(48, 48);
+        for (var i = 5; i <= 15; i++)
+            Block(surface, (i, 25), (i, 35), (5, i + 20), (15, i + 20));
+        var world = new SimWorld(surface, seed: 5)
+        {
+            StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : Builder,
+        };
+        world.SetUnderground(new NavGrid(48, 48));
+        world.SetMoney(1, 100_000);
+        var entrance = new UnitStats { MaxHp = 750, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
+        foreach (var cell in new[] { (7, 10), (7, 27) })
+        {
+            world.SpawnStructure("EDBEN1", 1, cell, 0, entrance, []);
+            world.SpawnStructure("EDBEN2", 1, cell, 0, entrance, [], SimWorld.UndergroundLayer);
+        }
+
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(12, 10), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 10, 30, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 120);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal(SimWorld.SurfaceLayer, builder.Layer);
+        Assert.NotEmpty(worked);
+    }
+
+    [Fact]
+    public void A_surface_builder_works_on_a_plateau_only_a_chain_of_lifts_leads_to()
+    {
+        // Two fenced yards on the surface: the plateau (6..14, 26..34) with the depot's cells 9..11 x 29..31, and a yard
+        // (1..3, 26..34) west of it. The builder stands in the open east. Its way: down at (20, 30) into the corridor along
+        // y = 30, which runs right under the site and ends at (2, 30); up at (2, 27) into the yard; down at (2, 33) into
+        // the corridor along y = 33; up at (7, 33) onto the plateau. All the rest underground is rock. The cell nearest to
+        // the site the builder can get to is the corridor cell under it, on the first corridor, whose one lift leads to the
+        // yard only: a builder that ends there sends itself there again and waits for ever.
+        var surface = new NavGrid(48, 48);
+        for (var i = 0; i <= 15; i++)
+            Block(surface, (i, 25), (i, 35));
+        for (var y = 26; y <= 34; y++)
+            Block(surface, (0, y), (4, y), (5, y), (15, y));
+        var underground = new NavGrid(48, 48);
+        for (var y = 0; y < 48; y++)
+        {
+            for (var x = 0; x < 48; x++)
+                Block(underground, (x, y));
+        }
+
+        for (var x = 2; x <= 20; x++)
+            underground.SetTerrainCost(x, 30, NavGrid.Normal);
+        for (var y = 27; y <= 30; y++)
+            underground.SetTerrainCost(2, y, NavGrid.Normal);
+        for (var x = 2; x <= 7; x++)
+            underground.SetTerrainCost(x, 33, NavGrid.Normal);
+        var world = new SimWorld(surface, seed: 5)
+        {
+            StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : Builder,
+        };
+        world.SetUnderground(underground);
+        world.SetMoney(1, 100_000);
+        var entrance = new UnitStats { MaxHp = 750, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
+        foreach (var cell in new[] { (20, 30), (2, 27), (2, 33), (7, 33) })
+        {
+            world.SpawnStructure("EDBEN1", 1, cell, 0, entrance, []);
+            world.SpawnStructure("EDBEN2", 1, cell, 0, entrance, [], SimWorld.UndergroundLayer);
+        }
+
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(24, 20), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 10, 30, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 240);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal(SimWorld.SurfaceLayer, builder.Layer);
+        Assert.NotEmpty(worked);
+    }
+
+    [Fact]
     public void Two_builders_take_different_cells()
     {
         var world = World();
@@ -191,11 +472,64 @@ public class WorkCellTests
         Assert.NotEmpty(worked);
     }
 
+    [Fact]
+    public void A_wall_piece_whose_only_side_cell_is_the_next_piece_is_built_from_that_cell()
+    {
+        var world = World();
+        // The first segment (10, 10) is closed on its north, south and west sides: its only side cell is the next segment,
+        // a cell of another wall being built, which the choice leaves out unless nothing else is left.
+        Block(world.Nav, (10, 9), (10, 11), (9, 10));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(13, 10), stats: Builder);
+        world.Issue(new BuildWallCommand(1, [builder.Id], (10, 10), (12, 10)));
+        var worked = RunAndCheckWorkCells(world, [builder], 60);
+        Assert.Equal(3, world.Units.Count(u => u.Stats == Wall));
+        Assert.DoesNotContain(world.Units, u => u.Stats == Wall && u.UnderConstruction);
+        Assert.Contains((11, 10), worked);
+    }
+
+    [Fact]
+    public void Bridge_pieces_are_built_from_a_cell_beside_them_along_a_side_also_from_the_finished_deck()
+    {
+        // A river 6 cells wide runs north-south at x 20..25; the bridge across it has two lanes (y 20 and 21).
+        var nav = new NavGrid(48, 48);
+        for (var y = 0; y < 48; y++)
+        {
+            for (var x = 20; x <= 25; x++)
+            {
+                nav.SetWater(x, y, true);
+                nav.SetTerrainCost(x, y, NavGrid.Blocked);
+            }
+        }
+
+        var world = new SimWorld(nav, seed: 5)
+        {
+            StatsResolver = blueprint => blueprint switch
+            {
+                "BUILDER" => BridgeBuilder,
+                _ when blueprint.StartsWith("BR") => BridgePiece,
+                _ => Tank,
+            },
+        };
+        world.SetMoney(1, 100_000);
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(15, 20), stats: BridgeBuilder);
+        world.Issue(new BuildBridgeCommand(1, [builder.Id], (19, 20), (26, 20)));
+        var worked = RunAndCheckWorkCells(world, [builder], 120);
+        var pieces = world.Units.Where(u => u.Stats.Works == WorksKind.Bridge).ToList();
+        Assert.Equal(16, pieces.Count);
+        Assert.All(pieces, p => Assert.False(p.UnderConstruction));
+        Assert.All(Enumerable.Range(20, 6), x => Assert.True(world.Nav.IsPassable(x, 20) && world.Nav.IsPassable(x, 21)));
+        Assert.NotEmpty(worked);
+        // Over the water the builder stands on the deck it has finished.
+        Assert.Contains(worked, c => c.X is >= 20 and <= 25);
+    }
+
     [Theory]
     [InlineData(17, 21, 0, 0)]                // west of the site: faces east, straight at the cell beside it
     [InlineData(21, 25, 0, 49152)]            // south: faces north
     [InlineData(25, 20, 0, 32768)]            // east, off the centre row: faces west, not at the centre
     [InlineData(20, 17, 128 * 256, 49152)]    // north, the crane at the back (half a turn): faces north, away from the site
+    [InlineData(17, 21, 64 * 256, 49152)]     // west, a quarter turn subtracted: east less 90° is north
+    [InlineData(17, 21, 0x50 * 256, 40960)]   // west, 0x50 subtracted: east less 112.5° rounded down to an eighth, north-west
     public void A_builder_works_facing_straight_along_an_axis(int x, int y, int buildFacing, int heading)
     {
         var builderStats = new UnitStats
@@ -235,6 +569,250 @@ public class WorkCellTests
         Assert.True(site.BuildProgress > Fix.Zero);
         Assert.Equal(16384, builder.Heading);
         Assert.True(turning > 0, "worked before turning");
+    }
+
+    [Fact]
+    public void A_builder_stops_working_on_a_site_that_changes_owner()
+    {
+        var world = World();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 19), heading: 0, stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        world.Step();
+        var site = world.Units.Single(u => u.Stats == Depot);
+        for (var i = 0; i < 4 * SimWorld.TicksPerSecond && site.BuildProgress == Fix.Zero; i++)
+            world.Step();
+        Assert.True(site.BuildProgress > Fix.Zero);
+
+        // An owner change in place through the public API (the game's capture refuses sites under construction) keeps the id
+        // and the progress; the old owner's builder has no business on the site any more.
+        world.Capture(site, 2);
+        Assert.True(site.UnderConstruction);
+        var progress = site.BuildProgress;
+        for (var i = 0; i < 2 * SimWorld.TicksPerSecond; i++)
+            world.Step();
+        Assert.Equal(UnitOrder.Idle, builder.Order);
+        Assert.Equal(progress, site.BuildProgress);
+    }
+
+    [Fact]
+    public void A_builder_moves_on_from_a_wall_piece_that_changes_owner_instead_of_planning_to_it_again()
+    {
+        var world = World();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(10, 8), heading: 0, stats: Builder);
+        world.Issue(new BuildWallCommand(1, [builder.Id], (10, 10), (16, 10)));
+        Unit? piece = null;
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && piece == null; i++)
+        {
+            world.Step();
+            piece = world.Units.FirstOrDefault(u => u.Stats == Wall && u.UnderConstruction && u.BuildProgress > Fix.Zero);
+        }
+
+        Assert.NotNull(piece);
+        // The piece changes owner in place (only a direct SimWorld.Capture call can do it): it is no longer the builder's.
+        world.Capture(piece, 2);
+        var progress = piece.BuildProgress;
+        var planned = 0;
+        for (var i = 0; i < 2 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            if (builder.Order == UnitOrder.Build && builder.BuildSiteId == piece.Id)
+                planned++;
+        }
+
+        Assert.Equal(progress, piece.BuildProgress);
+        Assert.Equal(0, planned);
+
+        // The job goes on: the builder builds the other pieces of the order, and the piece that changed owner stays as it was.
+        for (var i = 0; i < 60 * SimWorld.TicksPerSecond && world.Units.Any(u => u.Stats == Wall && u.UnderConstruction && u.Owner == 1); i++)
+            world.Step();
+        Assert.Equal([piece], world.Units.Where(u => u.Stats == Wall && u.UnderConstruction));
+        Assert.Equal(progress, piece.BuildProgress);
+        Assert.Equal(7, world.Units.Count(u => u.Stats == Wall));
+    }
+
+    [Fact]
+    public void A_builder_skips_a_wall_piece_that_changed_owner_and_builds_the_others()
+    {
+        var world = World();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(10, 8), heading: 0, stats: Builder);
+        world.Issue(new BuildWallCommand(1, [builder.Id], (10, 10), (16, 10)));
+        Unit? first = null;
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && first == null; i++)
+        {
+            world.Step();
+            first = world.Units.FirstOrDefault(u => u.Stats == Wall && u.UnderConstruction && u.BuildProgress > Fix.Zero);
+        }
+
+        Assert.NotNull(first);
+        // A piece further on changes owner in place (only a direct SimWorld.Capture call can do it) before the builder gets to it.
+        var taken = world.Units.Single(u => u.Stats == Wall && u.Position.Cell == (13, 10));
+        Assert.NotSame(first, taken);
+        world.Capture(taken, 2);
+        for (var i = 0; i < 60 * SimWorld.TicksPerSecond && world.Units.Count(u => u.Stats == Wall && u.UnderConstruction) > 1; i++)
+            world.Step();
+        Assert.Equal([taken], world.Units.Where(u => u.Stats == Wall && u.UnderConstruction));
+        Assert.Equal(Fix.Zero, taken.BuildProgress);
+    }
+
+    [Fact]
+    public void A_cell_held_by_a_unit_that_cannot_be_pushed_is_not_chosen_while_one_held_by_a_pushable_unit_is()
+    {
+        var world = World();
+        // Only the cells west and east of the site's cells 20..22 are open beside its sides.
+        for (var i = 20; i <= 22; i++)
+            Block(world.Nav, (i, 19), (i, 23));
+        Block(world.Nav, (19, 20), (19, 22));
+        // West, the side nearest the builder: a unit that cannot move. East: an idle tank, which steps aside (the other two
+        // cells there are held by units that cannot move, so it is the cell between them that is chosen).
+        var immobile = new UnitStats { MaxHp = 200, Speed = Fix.Zero };
+        var stuck = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(19, 21), stats: immobile);
+        world.SpawnUnit("TANK", 1, FixVec2.CellCenter(23, 20), stats: immobile);
+        world.SpawnUnit("TANK", 1, FixVec2.CellCenter(23, 22), stats: immobile);
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(23, 21), stats: Tank);
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 21), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal((19, 21), stuck.Position.Cell);
+        Assert.NotEmpty(worked);
+        Assert.DoesNotContain((19, 21), worked);
+    }
+
+    /// <summary>
+    /// The builder works from the flattest cell beside the site (0x54AD70): a spread of the corner heights from 32 up counts,
+    /// under it the cell is as flat as any and the nearest wins.
+    /// </summary>
+    [Theory]
+    [InlineData(64, 0, 23)]    // the nearest side cell (west) is steep: the builder goes round to the flat one (east)
+    [InlineData(32, 0, 23)]    // a spread of exactly 32 already counts: the flat cell wins over the nearer one
+    [InlineData(31, 0, 19)]    // a spread under 32 counts as flat: the nearest cell stays the choice
+    [InlineData(64, 64, 23)]   // the east cell's two vertices on the site's rectangle stand higher, but they take the site's height: it stays flat
+    public void A_builder_works_from_the_flattest_cell_beside_the_site(int raise, int eastRaise, int expectedX)
+    {
+        // The vertex at the outer corner of the west cell (19, 21), away from the site, stands higher; the cell stays passable.
+        // The vertices (23, 21) and (23, 22) lie on the site's rectangle, so they count at the site's height whatever the ground is.
+        var world = TerrainWorld((x, y) => x == 19 && y == 21 ? 1000 + raise : x == 23 && y is 21 or 22 ? 1000 + eastRaise : 1000);
+        for (var i = 20; i <= 22; i++)
+            Block(world.Nav, (i, 19), (i, 23));
+        Block(world.Nav, (23, 20), (23, 22), (19, 20), (19, 22));
+        Assert.True(world.Nav.IsPassable(19, 21));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 21), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal([(expectedX, 21)], worked.Distinct());
+    }
+
+    [Fact]
+    public void Open_water_is_the_worst_work_cell_for_a_builder_that_can_enter_it()
+    {
+        var hoverBuilder = new UnitStats
+        {
+            MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3), Builder = new BuilderStats { Wall = "WALL" },
+            Movement = MovementClass.Hover,
+        };
+        // The vertex at the outer corner of the east cell (23, 21), away from the site, stands higher: steep, but dry.
+        var world = TerrainWorld((x, y) => x == 24 && y == 21 ? 1064 : 1000);
+        world.StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : hoverBuilder;
+        for (var i = 20; i <= 22; i++)
+            Block(world.Nav, (i, 19), (i, 23));
+        Block(world.Nav, (23, 20), (23, 22), (19, 20), (19, 22));
+        // The west cell, the nearest to the builder and flat, is water: a hover unit may stand on it, still it comes last.
+        world.Nav.SetWater(19, 21, true);
+        Assert.True(world.Nav.IsPassable(19, 21, MovementClass.Hover));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 21), stats: hoverBuilder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal([(23, 21)], worked.Distinct());
+    }
+
+    [Fact]
+    public void Open_water_is_the_worst_work_cell_also_on_a_world_without_heights()
+    {
+        var hoverBuilder = new UnitStats
+        {
+            MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3), Builder = new BuilderStats { Wall = "WALL" },
+            Movement = MovementClass.Hover,
+        };
+        var world = World();
+        world.StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : hoverBuilder;
+        for (var i = 20; i <= 22; i++)
+            Block(world.Nav, (i, 19), (i, 23));
+        Block(world.Nav, (23, 20), (23, 22), (19, 20), (19, 22));
+        // The west cell, the nearest to the builder, is water: the dry east cell comes first although there are no heights.
+        world.Nav.SetWater(19, 21, true);
+        Assert.True(world.Nav.IsPassable(19, 21, MovementClass.Hover));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 21), stats: hoverBuilder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal([(23, 21)], worked.Distinct());
+    }
+
+    [Fact]
+    public void A_bridge_deck_is_not_open_water_for_the_choice_of_a_work_cell()
+    {
+        var hoverBuilder = new UnitStats
+        {
+            MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3), Builder = new BuilderStats { Wall = "WALL" },
+            Movement = MovementClass.Hover,
+        };
+        // As above, but the flat west cell carries a finished bridge deck: it keeps the water flag and still is not water.
+        var world = TerrainWorld((x, y) => x == 24 && y == 21 ? 1064 : 1000);
+        world.StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : hoverBuilder;
+        for (var i = 20; i <= 22; i++)
+            Block(world.Nav, (i, 19), (i, 23));
+        Block(world.Nav, (23, 20), (23, 22), (19, 20), (19, 22));
+        world.Nav.SetWater(19, 21, true);
+        world.Nav.SetDeck(19, 21, true);
+        Assert.True(world.Nav.IsPassable(19, 21, MovementClass.Hover));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 21), stats: hoverBuilder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
+        Assert.Equal([(19, 21)], worked.Distinct());
+    }
+
+    [Fact]
+    public void A_builder_with_knocked_out_electronics_neither_turns_nor_works_until_it_recovers()
+    {
+        // A single ion hit of 30 (300 electronics) on a builder with a resistance of 200: disabled for about 100 ticks.
+        var resistant = new UnitStats
+        {
+            MaxHp = 300, CanBuild = true, Speed = Fix.FromInt(3), Builder = new BuilderStats { Wall = "WALL" }, DisableResist = 200,
+        };
+        var world = new SimWorld(new NavGrid(48, 48), seed: 5)
+        {
+            StatsResolver = blueprint => blueprint == "DEPOT" ? Depot : resistant,
+        };
+        world.SetMoney(2, 100_000);
+        // On the cell north of the site, facing east: it has to turn to face south before it works.
+        var builder = world.SpawnUnit("BUILDER", 2, FixVec2.CellCenter(21, 19), heading: 0, stats: resistant);
+        var ion = new WeaponStats { Id = "ION", Range = Fix.FromInt(6), Damage = 30, ShootDelay = 100000, Energy = true, Effect = WeaponEffect.Disable };
+        var shooter = world.SpawnUnit("IONGUN", 1, FixVec2.CellCenter(21, 16), heading: South, stats: new UnitStats { MaxHp = 100000, Weapons = [ion] });
+        world.Issue(new BuildCommand(2, [builder.Id], "DEPOT", 21, 21, 0));
+        for (var i = 0; i < 3; i++)
+            world.Step();
+        world.ScriptKillUnit(shooter.Id);
+        Assert.True(builder.IsDisabled);
+        var site = world.Units.Single(u => u.Stats == Depot);
+        var heading = builder.Heading;
+        var progress = site.BuildProgress;
+        Assert.Equal(Fix.Zero, progress);
+        for (var i = 0; i < 60; i++)
+        {
+            world.Step();
+            Assert.Equal(heading, builder.Heading);
+            Assert.Equal(progress, site.BuildProgress);
+        }
+
+        Assert.True(builder.IsDisabled);
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && site.UnderConstruction; i++)
+            world.Step();
+        Assert.False(builder.IsDisabled);
+        Assert.False(site.UnderConstruction);
+        Assert.Equal(16384, builder.Heading);
     }
 
     [Fact]

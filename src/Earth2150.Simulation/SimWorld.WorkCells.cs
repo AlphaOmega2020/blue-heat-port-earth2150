@@ -7,18 +7,19 @@ namespace Earth2150.Simulation;
 /// Where builders stand to work on a building site or a works piece (wall segment, bridge piece), as in the original: the
 /// builder's unit script (units\Builder.eco) drives to <c>GetCurrentBuildLocation</c> and works only once it stands still
 /// where <c>IsInGoodPointForCurrentBuild</c> says yes, otherwise it asks for the location again. Both allow only the cells
-/// that touch the site along a side, never those at its corners (docs/roadmap/simulation.md, "Building sites", issue #56).
+/// that touch the site along a side, never those at its corners (docs/roadmap/simulation.md, "Where builders stand", issue #56).
 /// </summary>
 public sealed partial class SimWorld
 {
     /// <summary>Spread of a cell's corner heights (8.8 units) the builder's choice still counts as flat (Earth2150.exe 0x54AD70).</summary>
     private const int FlatWorkSlope = 32;
+
     /// <summary>
     /// Whether a builder stands where it may work on <paramref name="site"/>: at rest on a cell beside one of the site's cells
     /// along a side, not on the site, on the site's layer. The original's check for buildings (0x54A420) takes the site's 4×4
     /// shape, widens every cell of it by a "+" (the masks at 0x748F60: the cell and its four side neighbours) and drops the
     /// shape; for wall, bridge and tunnel pieces (0x43F570) the builder must stand beside the piece along a side. Called every
-    /// tick for every builder: no allocations.
+    /// tick for every builder at rest on a build order: no allocations.
     /// </summary>
     private static bool OnWorkCell(Unit builder, Unit site)
     {
@@ -72,13 +73,20 @@ public sealed partial class SimWorld
     /// <summary>
     /// The cell a builder drives to for work on <paramref name="site"/>, chosen as the original does (0x54AD70): among the
     /// cells beside the site's sides that the builder's chassis can drive on, less the site's own exit, landing pad and
-    /// loading points (0x429E00) and cells where a working unit stands (it is locked there), a free cell (or the builder's
-    /// own) comes before one a unit stands on; then the flattest (the spread of its corner heights, under
-    /// <see cref="FlatWorkSlope"/> counted as none, the corners on the site at the site's height, open water worst); then the
-    /// nearest (the larger axis distance plus half the smaller). Cells are tried row by row and the first of equals wins.
-    /// The port puts the cells the builder can reach first, so a pocket on the far side of a cliff is never chosen, and leaves
-    /// out the cells of other walls being built (a builder parked there would be pushed aside when that wall is finished).
-    /// Without any cell the builder heads for the site itself and waits there, as the original does.
+    /// loading points (0x429E00) and cells held by a unit that stands and cannot be pushed (a working or locked one, one that
+    /// cannot move, a disabled one: <see cref="RouteKind"/> 3), a free cell (or the builder's own) comes before one a unit
+    /// stands on; then the flattest (the spread of its corner heights, under <see cref="FlatWorkSlope"/> counted as none, the
+    /// corners on the site at the site's height, open water, not a bridge deck, worst); then the nearest (the larger axis
+    /// distance plus half the smaller). Cells are tried row by row and the first of equals wins.
+    /// The port puts the cells the builder can reach first (on foot and through any number of tunnel lifts, see
+    /// <see cref="CollectReachableAreas"/>), and leaves out the cells of other walls being built (a builder parked there would
+    /// be pushed aside when that wall is finished) unless no other side cell is left. When the reachability is known and no
+    /// other side cell is left, or none of them can be reached (a pocket on the far side of a cliff), the port takes the best
+    /// reachable cell among the site's own service cells (same keys; the original's choice never offers one, its check accepts
+    /// one); failing that, the best cell it left out as another wall's (a wall piece whose only side cell is the next piece of
+    /// the line). Without any cell, or when none of those can be reached either, the builder heads for the site itself, as the
+    /// original does without a cell; its way ends on the nearest cell it can get to, and it works if that is a cell beside the
+    /// site along a side (the exit too: the check accepts any such cell), otherwise it waits.
     /// </summary>
     private (int X, int Y) WorkCell(Unit builder, Unit site)
     {
@@ -89,7 +97,10 @@ public sealed partial class SimWorld
         var anchor = site.Position.Cell;
         Span<ServiceCell> service = stackalloc ServiceCell[MaxServiceCells];
         var serviceCount = ServiceCells(site.Stats, anchor, site.Heading, footprint, service);
-        var area = ReachableArea(builder.Position.Cell, movement, layer);
+        // The walkable areas the builder gets to on foot and through any number of lifts. When its own area is unknown (an
+        // aircraft, a builder boxed in on a blocked cell, see ReachableArea) the reachability is not known (known = false):
+        // it counts for none of the cells and the choice goes on by the other keys.
+        var known = CollectReachableAreas(builder, movement);
 
         int minX = anchor.X, minY = anchor.Y, maxX = anchor.X, maxY = anchor.Y;
         for (var i = 0; i < footprint.Count; i++)
@@ -109,25 +120,73 @@ public sealed partial class SimWorld
         var found = false;
         bool bestReachable = false, bestFree = false;
         long bestSlope = 0, bestDistance = 0;
+        // The best reachable cell among those left out only as the site's own service cells (the fallback below).
+        (int X, int Y) serviceBest = anchor;
+        var foundService = false;
+        var serviceFree = false;
+        long serviceSlope = 0, serviceDistance = 0;
+        // The best cell among those left out only as the cell of another wall being built (the last fallback below).
+        (int X, int Y) wallBest = anchor;
+        var foundWall = false;
+        bool wallReachable = false, wallFree = false;
+        long wallSlope = 0, wallDistance = 0;
         for (var y = minY - 1; y <= maxY + 1; y++)
         {
             for (var x = minX - 1; x <= maxX + 1; x++)
             {
-                if (!IsWorkCellOf(footprint, anchor, x, y) || !nav.InBounds(x, y) || !nav.IsPassable(x, y, movement) ||
-                    IsServiceCell(service[..serviceCount], x, y))
+                if (!IsWorkCellOf(footprint, anchor, x, y) || !nav.InBounds(x, y) || !nav.IsPassable(x, y, movement))
                     continue;
-                if (layer == SurfaceLayer && WorksAt(x, y) is { Stats.Works: WorksKind.Wall } wall && wall.Id != site.Id)
-                    continue;
+                var isService = IsServiceCell(service[..serviceCount], x, y);
+                var otherWall = layer == SurfaceLayer && WorksAt(x, y) is { Stats.Works: WorksKind.Wall } wall && wall.Id != site.Id;
                 var holderId = UnitAt(layer, x, y);
                 var free = holderId == 0 || holderId == builder.Id;
-                if (!free && Find(holderId) is { } holder && IsLocked(holder))
+                if (!free && Find(holderId) is { } holder && RouteKind(holder) == 3)
                     continue;
 
-                var reachable = area != 0 && PathfinderFor(layer).Region(x, y, movement, out _) == area;
-                var slope = WorkSlope(heights, nav, x, y, minX, minY, maxX, maxY, siteHeight);
+                var region = PathfinderFor(layer).Region(x, y, movement, out _);
+                var reachable = known && IsReachableArea(layer, region);
+                var slope = WorkSlope(heights, nav, layer == SurfaceLayer, x, y, minX, minY, maxX, maxY, siteHeight);
                 var centre = FixVec2.CellCenter(x, y);
-                long dx = System.Math.Abs((centre.X - builder.Position.X).Raw), dy = System.Math.Abs((centre.Y - builder.Position.Y).Raw);
+                // In 1/256 cell, the original's unit, so that ties fall to the row order as there.
+                long dx = System.Math.Abs((centre.X - builder.Position.X).Raw) >> (Fix.FractionBits - 8);
+                long dy = System.Math.Abs((centre.Y - builder.Position.Y).Raw) >> (Fix.FractionBits - 8);
                 var distance = System.Math.Max(dx, dy) + System.Math.Min(dx, dy) / 2;
+
+                if (otherWall)
+                {
+                    if (!foundWall ||
+                        (reachable != wallReachable ? reachable :
+                         free != wallFree ? free :
+                         slope != wallSlope ? slope < wallSlope :
+                         distance < wallDistance))
+                    {
+                        foundWall = true;
+                        wallBest = (x, y);
+                        wallReachable = reachable;
+                        wallFree = free;
+                        wallSlope = slope;
+                        wallDistance = distance;
+                    }
+
+                    continue;
+                }
+
+                if (isService)
+                {
+                    if (reachable && (!foundService ||
+                                      (free != serviceFree ? free :
+                                       slope != serviceSlope ? slope < serviceSlope :
+                                       distance < serviceDistance)))
+                    {
+                        foundService = true;
+                        serviceBest = (x, y);
+                        serviceFree = free;
+                        serviceSlope = slope;
+                        serviceDistance = distance;
+                    }
+
+                    continue;
+                }
 
                 var better = !found ||
                              (reachable != bestReachable ? reachable :
@@ -145,7 +204,85 @@ public sealed partial class SimWorld
             }
         }
 
+        // Reachability is known and no other side cell is left, or none of them is reachable (a pocket behind a cliff, or all
+        // held by a unit that cannot be pushed or by another wall). Port addition: a service cell the builder can reach goes
+        // first; the original's choice never offers one, but its check accepts one, and the way to the site itself can end on
+        // a cell that is no side cell at all (a builder underground right below the site is nearest to it where it stands:
+        // its path stays empty). Without such a cell the builder heads for the site itself, as when there is no candidate:
+        // its way ends on the nearest cell it can get to, and it works if that cell is beside the site along a side.
+        // Before that, when no ordinary cell can be had (none, or none reachable) and no service cell applies, the best cell of
+        // another wall being built: a wall piece whose only side cell is the next piece of the line would otherwise send the
+        // builder to its own cell, which it cannot work from, again and again.
+        if (known && foundService && !(found && bestReachable))
+            return serviceBest;
+        if (foundWall && !(found && (!known || bestReachable)) && (!known || wallReachable))
+            return wallBest;
+        if (found && known && !bestReachable)
+            return anchor;
         return best;
+    }
+
+    /// <summary>The (layer, walkable area) pairs the builder of the current <see cref="WorkCell"/> call can get to.</summary>
+    private readonly List<(int Layer, int Area)> _workAreas = new(16);
+
+    /// <summary>
+    /// Fills <see cref="_workAreas"/> with the walkable areas (pathfinder regions) the builder can get to: its own area on its
+    /// layer, and, for a chassis that can ride a lift, every area an entrance joins to one already in the set (the entrance
+    /// is the same cell on both layers, and the layered search crosses it only where the cell is open on both: a side where
+    /// its region is 0 is closed and does not join). Repeated until nothing is added, a closure over any number of rides:
+    /// its result does not depend on the order of the entrances. Returns false when the builder's own area is unknown
+    /// (<see cref="ReachableArea"/> is 0), then the set is empty. No allocations per call (the reused list grows only past 16
+    /// areas; the entrance set is cached per tick).
+    /// </summary>
+    private bool CollectReachableAreas(Unit builder, Navigation.MovementClass movement)
+    {
+        var areas = _workAreas;
+        areas.Clear();
+        var own = ReachableArea(builder.Position.Cell, movement, builder.Layer);
+        if (own == 0)
+            return false;
+        areas.Add((builder.Layer, own));
+        if (!Navigation.LayeredPathfinder.CanTransfer(movement))
+            return true;
+        var entrances = EntranceCells();
+        if (entrances.Count == 0)
+            return true;
+        var width = Nav.Width;
+        var surface = PathfinderFor(SurfaceLayer);
+        var below = PathfinderFor(UndergroundLayer);
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var entrance in entrances)
+            {
+                int x = entrance % width, y = entrance / width;
+                var onSurface = surface.Region(x, y, movement, out _);
+                var underground = below.Region(x, y, movement, out _);
+                if (onSurface == 0 || underground == 0)
+                    continue;
+                var hasSurface = IsReachableArea(SurfaceLayer, onSurface);
+                if (hasSurface == IsReachableArea(UndergroundLayer, underground))
+                    continue;
+                areas.Add(hasSurface ? (UndergroundLayer, underground) : (SurfaceLayer, onSurface));
+                grew = true;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Whether the area is one <see cref="CollectReachableAreas"/> found for the builder.</summary>
+    private bool IsReachableArea(int layer, int area)
+    {
+        if (area == 0)
+            return false;
+        foreach (var (l, a) in _workAreas)
+        {
+            if (l == layer && a == area)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Whether a cell is beside one of the site's cells along a side and not on the site (a site without cells: its anchor).</summary>
@@ -178,14 +315,17 @@ public sealed partial class SimWorld
     /// <summary>
     /// How uneven a work cell is for <see cref="WorkCell"/> (0x54AD70): the highest minus the lowest of its four corner
     /// heights, the corners on the site's rectangle at <paramref name="siteHeight"/>; under <see cref="FlatWorkSlope"/> it
-    /// counts as flat (0), open water on the surface is the worst. Underground and without heights the ground is flat.
+    /// counts as flat (0), open water on the surface (not a bridge deck) is the worst, with or without heights. Underground and without heights
+    /// dry ground is flat.
     /// </summary>
-    private static long WorkSlope(Navigation.TerrainHeights? heights, Navigation.NavGrid nav, int x, int y, int minX, int minY, int maxX, int maxY, int siteHeight)
+    private static long WorkSlope(Navigation.TerrainHeights? heights, Navigation.NavGrid nav, bool surface, int x, int y, int minX, int minY, int maxX, int maxY, int siteHeight)
     {
+        // Water counts on the surface only (the original tests it on layer 0). A finished bridge deck keeps the water flag,
+        // but the original's bridge writes its own class into the cell: not water.
+        if (surface && nav.IsWater(x, y) && !nav.IsDeck(x, y))
+            return long.MaxValue;
         if (heights == null)
             return 0;
-        if (nav.IsWater(x, y))
-            return long.MaxValue;
         int low = int.MaxValue, high = int.MinValue;
         for (var vy = y; vy <= y + 1; vy++)
         {
