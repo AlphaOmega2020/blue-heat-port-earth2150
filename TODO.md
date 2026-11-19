@@ -30,6 +30,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, night and lights-off slowing, a limit on route planning per tick, workers waiting instead of stopping short
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - [#54](https://github.com/N2Devil/blue-heat-port-earth2150/issues/54) Night, the rest: the sky on the game's clock, scripted time changes, units with their lights off seen at half range
+- Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 
 ### Known bugs
 

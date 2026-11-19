@@ -728,10 +728,10 @@ public sealed partial class SimWorld
     /// The original stops short so on the player's orders that move only (0x4AAB10), never on work trips, which wait. Here every
     /// order stops short, a difference kept on purpose (issue #42): harvesters go to one cell next to their mine whoever stands
     /// there, and work from where they stop when it is within reach (two cells); builders work only from a cell beside the site
-    /// along a side, wherever their move ends (SimWorld.WorkCells). Waiting there as the original
-    /// does, harvesters queued at a mine for minutes (72 AI games: 472 stuck unit-seconds against 39, two games to the weaker
-    /// side). Builders and harvesters that stopped short out of reach set out again a second later at the soonest
-    /// (UpdateConstruction, UpdateHarvester).
+    /// along a side, wherever their move ends (SimWorld.WorkCells). Waiting there as the original does, harvesters queued at
+    /// a mine for minutes (72 AI games: 472 stuck unit-seconds against 39, two games to the weaker side). Builders and
+    /// harvesters that stopped short out of reach set out again a second later at the soonest (UpdateConstruction,
+    /// UpdateHarvester).
     /// </summary>
     private void WaitForCell(Unit unit)
     {

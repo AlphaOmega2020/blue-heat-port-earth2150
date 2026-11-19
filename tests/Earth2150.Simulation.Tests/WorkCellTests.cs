@@ -25,6 +25,27 @@ public class WorkCellTests
         Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(3, 3, 1, 1) },
     };
 
+    /// <summary>Three cells of a 2×2 block, the south-east one missing: (0, 0), (1, 0), (0, 1).</summary>
+    private static readonly UnitStats Notched = new()
+    {
+        MaxHp = 1000, Cost = 100, BuildTicks = 40, Speed = Fix.Zero,
+        Structure = new StructureStats { Footprint = FootprintShape.FromNative([(0, 0), (1, 0), (0, 1)]) },
+    };
+
+    /// <summary>A depot with a loading point beside its east side (straight ahead at heading 0).</summary>
+    private static readonly UnitStats LoadingDepot = new()
+    {
+        MaxHp = 1000, Cost = 100, BuildTicks = 40, Speed = Fix.Zero,
+        Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1), Loading1 = (2, 0) },
+    };
+
+    /// <summary>A landing zone whose pad lies beside its east side (straight ahead at heading 0).</summary>
+    private static readonly UnitStats LandingZone = new()
+    {
+        MaxHp = 1000, Cost = 100, BuildTicks = 40, Speed = Fix.Zero,
+        Structure = new StructureStats { Role = StructureRole.LandingZone, Footprint = FootprintShape.Rect(3, 3, 1, 1), Landing = (2, 0) },
+    };
+
     private static readonly UnitStats Wall = new()
     {
         MaxHp = 300, Armor = 50, Cost = 10, BuildTicks = 20, Speed = Fix.Zero, Structure = new StructureStats(), Works = WorksKind.Wall,
@@ -58,6 +79,9 @@ public class WorkCellTests
             {
                 "DEPOT" => Depot,
                 "FACTORY" => Factory,
+                "NOTCHED" => Notched,
+                "LOADING" => LoadingDepot,
+                "LANDING" => LandingZone,
                 "WALL" => Wall,
                 "BUILDER" => Builder,
                 _ => Tank,
@@ -197,6 +221,27 @@ public class WorkCellTests
         var worked = RunAndCheckWorkCells(world, [builder], 30);
         Assert.False(site.UnderConstruction);
         Assert.DoesNotContain(exit, worked);
+    }
+
+    [Theory]
+    [InlineData("LOADING")]   // a loading point
+    [InlineData("LANDING")]   // a landing zone's pad
+    public void A_builder_does_not_build_from_a_service_cell_of_the_site(string blueprint)
+    {
+        var world = World();
+        // The service cell (23, 21) beside the east side is the side cell nearest to the builder.
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(27, 21), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], blueprint, 21, 21, 0));
+        world.Step();
+        var site = world.Units.Single(u => u.UnderConstruction);
+        Span<ServiceCell> cells = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        var count = SimWorld.ServiceCells(site.Stats, site.Position.Cell, site.Heading, site.Footprint, cells);
+        Assert.Equal(1, count);
+        Assert.Equal((23, 21), (cells[0].X, cells[0].Y));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(site.UnderConstruction);
+        Assert.NotEmpty(worked);
+        Assert.DoesNotContain((23, 21), worked);
     }
 
     [Fact]
@@ -476,8 +521,7 @@ public class WorkCellTests
     public void A_wall_piece_whose_only_side_cell_is_the_next_piece_is_built_from_that_cell()
     {
         var world = World();
-        // The first segment (10, 10) is closed on its north, south and west sides: its only side cell is the next segment,
-        // a cell of another wall being built, which the choice leaves out unless nothing else is left.
+        // The first segment (10, 10) is closed on its north, south and west sides: its only side cell is the next segment.
         Block(world.Nav, (10, 9), (10, 11), (9, 10));
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(13, 10), stats: Builder);
         world.Issue(new BuildWallCommand(1, [builder.Id], (10, 10), (12, 10)));
@@ -485,6 +529,54 @@ public class WorkCellTests
         Assert.Equal(3, world.Units.Count(u => u.Stats == Wall));
         Assert.DoesNotContain(world.Units, u => u.Stats == Wall && u.UnderConstruction);
         Assert.Contains((11, 10), worked);
+    }
+
+    [Fact]
+    public void A_wall_along_a_corridor_one_cell_wide_is_built_piece_by_piece_from_the_next_piece()
+    {
+        var world = World();
+        // A corridor along y = 10 between cliffs, the wall (10..14, 10) in it, the builder east of it. A builder sent round
+        // to (9, 10) for the first piece would shut itself off from the rest of the line once that piece stands.
+        for (var x = 6; x <= 20; x++)
+            Block(world.Nav, (x, 9), (x, 11));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(16, 10), stats: Builder);
+        world.Issue(new BuildWallCommand(1, [builder.Id], (10, 10), (14, 10)));
+        var worked = RunAndCheckWorkCells(world, [builder], 120);
+        Assert.Equal(5, world.Units.Count(u => u.Stats == Wall));
+        Assert.DoesNotContain(world.Units, u => u.Stats == Wall && u.UnderConstruction);
+        Assert.DoesNotContain((9, 10), worked);
+    }
+
+    [Fact]
+    public void A_wall_of_another_order_is_not_a_work_cell_while_another_side_cell_is_left()
+    {
+        var world = World();
+        // Two orders: the first wall piece (10, 10), then the second order's piece (11, 10) next to it on the builder's side.
+        var other = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(30, 30), stats: Builder);
+        world.Issue(new BuildWallCommand(1, [other.Id], (11, 10), (11, 10)));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 10), stats: Builder);
+        world.Issue(new BuildWallCommand(1, [builder.Id], (10, 10), (10, 10)));
+        world.Step();
+        var first = world.Units.Single(u => u.Stats == Wall && u.Position.Cell == (10, 10));
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && first.UnderConstruction; i++)
+        {
+            world.Step();
+            if (first.BuildProgress > Fix.Zero)
+                Assert.NotEqual((11, 10), builder.Position.Cell);
+        }
+
+        Assert.False(first.UnderConstruction);
+    }
+
+    [Fact]
+    public void A_builder_works_on_a_wall_piece_facing_straight_at_it()
+    {
+        var world = World();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 10), heading: 16384, stats: Builder);
+        world.Issue(new BuildWallCommand(1, [builder.Id], (10, 10), (10, 10)));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.Equal([(11, 10)], worked.Distinct());
+        Assert.Equal(32768, builder.Heading); // west, at the piece (the builder's BuildFacing is 0)
     }
 
     [Fact]
@@ -686,11 +778,11 @@ public class WorkCellTests
     [InlineData(64, 0, 23)]    // the nearest side cell (west) is steep: the builder goes round to the flat one (east)
     [InlineData(32, 0, 23)]    // a spread of exactly 32 already counts: the flat cell wins over the nearer one
     [InlineData(31, 0, 19)]    // a spread under 32 counts as flat: the nearest cell stays the choice
-    [InlineData(64, 64, 23)]   // the east cell's two vertices on the site's rectangle stand higher, but they take the site's height: it stays flat
+    [InlineData(64, 64, 23)]   // the east cell's two vertices on the site's cells stand higher, but they take the site's height: it stays flat
     public void A_builder_works_from_the_flattest_cell_beside_the_site(int raise, int eastRaise, int expectedX)
     {
         // The vertex at the outer corner of the west cell (19, 21), away from the site, stands higher; the cell stays passable.
-        // The vertices (23, 21) and (23, 22) lie on the site's rectangle, so they count at the site's height whatever the ground is.
+        // The vertices (23, 21) and (23, 22) are corners of the site's cells, so they count at the site's height whatever the ground is.
         var world = TerrainWorld((x, y) => x == 19 && y == 21 ? 1000 + raise : x == 23 && y is 21 or 22 ? 1000 + eastRaise : 1000);
         for (var i = 20; i <= 22; i++)
             Block(world.Nav, (i, 19), (i, 23));
@@ -701,6 +793,24 @@ public class WorkCellTests
         var worked = RunAndCheckWorkCells(world, [builder], 30);
         Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
         Assert.Equal([(expectedX, 21)], worked.Distinct());
+    }
+
+    [Fact]
+    public void A_cell_in_a_notch_of_the_site_keeps_the_ground_height_at_its_outer_corner()
+    {
+        // The site's cells (21, 21), (22, 21) and (21, 22); the notch (22, 22) is the side cell nearest to the builder. Its
+        // outer corner (23, 23) is no corner of the site's cells and stands higher, so the notch is not flat.
+        var world = TerrainWorld((x, y) => x == 23 && y == 23 ? 1064 : 1000);
+        Assert.True(world.Nav.IsPassable(22, 22));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(25, 25), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "NOTCHED", 21, 21, 0));
+        world.Step();
+        var site = world.Units.Single(u => u.Stats == Notched);
+        Assert.Equal([(21, 21), (22, 21), (21, 22)], site.Footprint.OrderBy(c => c.Y).ThenBy(c => c.X));
+        var worked = RunAndCheckWorkCells(world, [builder], 30);
+        Assert.False(site.UnderConstruction);
+        Assert.NotEmpty(worked);
+        Assert.DoesNotContain((22, 22), worked);
     }
 
     [Fact]
