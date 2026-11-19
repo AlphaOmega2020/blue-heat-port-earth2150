@@ -662,12 +662,13 @@ statistics page and the unit-script natives of the executable ([ECO.md](ECO.md):
   (`translateBuildingSupplyCenters*`). Transporters belong to one centre (`SetTransporterSupplyCenter`,
   `translateCommandSetSupplyCntr` "Versorgungszentrum") and look for another when it is destroyed
   (`OnKilledSupplyCenterBuilding`). Their script cycle: `NextObjectForSupply`, fly to `GetCurrentPutSupplyPosition`,
-  `CallPutAmmo` (the AnimSupplyDown frames), back to `GetSupplyCenterLoadPosition`, `CallLoadAmmo` (H for the cycle).
+  `CallPutAmmo` (the AnimSupplyDown frames), back to `GetSupplyCenterLoadPosition`, `CallLoadAmmo` (V since 2026-11-18,
+  see [Supply in the engine](#supply-in-the-engine-read-2026-11-18)).
 * Units ask for supply: `SendSupplyRequest` ("Munition anfordern", `translateCommandSupplyDescription`), and on their
   own from the unit script's `OnCannonLowAmmo` event. "Nachladen" (`translateCommandGetSupply`, "Zur Basis fliegen und
   Munition laden", script `FlyForSupply`) sends aircraft back to the base to reload. "*RZ: Munition" is a retreat mode
-  for units out of ammunition. The settings "Schnelle/Mittlere/Langsame Reaktion auf Munitionsanfrage" tune how eagerly
-  transporters respond (not modelled).
+  for units out of ammunition. The settings "Schnelle/Mittlere/Langsame Reaktion auf Munitionsanfrage" are the supply
+  centre's: they set how long a request waits before a transporter is called (see below; not modelled).
 * **Cost.** Only some missiles have a `Cost`: artillery shells `MIS_HR1-4` 500/1000/2000/5000, bombs `MIS_BOMB1-3`
   20/30/100 and `MIS_PLBOMB*` 20; all others 0. Together with "Kosten für Munition" on the statistics page this reads
   as a price per round resupplied (M).
@@ -675,6 +676,27 @@ statistics page and the unit-script natives of the executable ([ECO.md](ECO.md):
   "Munition: %d" in the designer counts rounds too (M).
 * Towers (`EDC*`, `UCSC*`, `LCC*`) are ammunition weapons as well (`NeedExternal` 1, 100-400 rounds) and are supplied
   the same way (M).
+
+### Supply in the engine (read 2026-11-18)
+
+Read from the shipped unit scripts (`units\Supplier.eco`, `units\Helicopter.eco` and their `Ai\` copies in
+`Update001.wd`, disassembled with `tools/re/eco_disasm.py`) and from `Earth2150.exe`. The natives are registered by
+calls of 0x6D13B0 with an empty name, so native id N is the N-th call (checked on ids 23-26, 58, 60, 253, 1239); the
+supply transporter's class vtable is 0x7377F4.
+
+| What | Original | Conf. |
+| --- | --- | --- |
+| Who calls a transporter in | the supply centre, not the transporter. Its per-tick function (0x425DB0, building type 8, set in 0x4180B0) runs only while the centre is switched on (+0x114, driven by power). Every 40 ticks it drops dead requests, takes its nearest transporter with no deliveries pending (0x432D30), checks that some queued request fits that transporter's capacity and the owner's money (0x432BD0), and calls it in with the script command `MoveToSupplyCenterForLoading` (slot 42) once the oldest request has waited out its delay (0x433130) or the queued demand fills one transporter (0x433270); then it pauses 100 ticks. No free transporter or nothing affordable: it tries again in 80 ticks. A centre without transporters hands its queue to another own centre that has some | V |
+| Stock | a transporter carries no stock of its own between trips: it loads only what the queued requests need | V |
+| Load point | the centre's LN pad (mesh attachment 48, turned with the building, on the cell centre; height = building + LN; facing = building + LN, to 1/8 turn; 0x54DB40 → 0x4310B0). One per centre, shared by its transporters and by aircraft that reload there. The 1.0 script landed there (`CallMoveAndLandToPointForce`), 2.8.7 flies there (`CallMoveToPointForce`) | V |
+| Loading | only on the pad cell with no deliveries pending (0x54D350, call 23). The transporter goes down to band 1 at the pad's height (not the ground landing 0x4B1B70) and turns to the pad heading, then waits 40 ticks, more 40-tick steps while the centre is switched off (states 54-57 of 0x54CE00); no animation. 0x431D10 first refunds undelivered rounds and queues their requests again (0x54DDB0), resets the capacity (params +0xC4, read as `AmmoCapacity`, H), then takes the queued requests in order, each weapon's missing rounds weighed by a missile field (+0x5C, name not resolved), skipping what does not fit and stopping when money runs out; the centre's owner pays at once, each round at the `Cost` of the best researched ammunition of its line (0x4C9110, spending category 12) | V |
+| Waiting | without requests the transporter waits at the centre's rally point (+468..472): by default 4 cells from LN along the building's heading, the nearest suitable free cell (0x433AD0, 0x433CB0); the player moves it with the building command 0xFB, as for factories (`translateCommandSetSuppliersLandingZone`) | V |
+| Requests | sent to the best own centre (0x4CE6F0: working ones and ones with transporters first, distance, queue length; H). Two kinds: from the script native `SendSupplyRequest` (0x4B62E0, ground and hover units; the tank script sends it from `OnCannonLowAmmo`, a weapon at half its rounds or less) and from towers (0x42FBC0); and from the engine when a weapon runs dry after a shot (0x44F560 → 0x4B5870) or a minelayer has no mines left (0x5323B0). Aircraft never ask (both paths skip the air families) | V |
+| Delay before the call | d = distance from the centre to the asking unit (cells, largest + smallest / 2). Script and tower requests: 40 ticks within 10 cells, else 100 + 80 × (d − 10) / 246. Engine requests, by the centre's setting (table 0x741130): Quick 80, else 140 + 80 × (d − 10) / 246; Average 250, else 350 + 200 × (d − 10) / 246; Slow 350, else 450 + 300 × (d − 10) / 246. The table has two more rows per setting, picked by a per-request value that starts at 0; nothing was found that changes it | V (rows 2-3 unused: H) |
+| Reaction setting | a byte of each supply centre (+668): 0 Slow, 1 Average, 2 Quick; Quick by default (constructor 0x4172E0); building command 0xFC with 0xFF cycles it (0x424100); keys `translateCommandSetSuppliersResponse{Quick,Average,Slow}` | V |
+| Aircraft reload | `units\Helicopter.eco`: when a weapon runs dry (`OnCannonNoAmmo`), or it is idle or attacking with none left, it asks for a place (`FindSupplyCenterPlace`, 0x4B76B0 → 0x413240: own centres, working ones first, any within 1.5 × the nearest one's distance, taken in turn by a per-player counter), remembers where it was and what it was attacking, and flies to that centre's LN pad. On the pad cell `CallGetFlyingSupply` (call 12, 0x4A8A40) takes it to band 1 at the pad's height; after 20 ticks (more 20-tick steps while the centre is switched off; 0x4A7EF0) every weapon and a minelayer's mines are filled at once, paid by the centre's owner, as many rounds as the money allows (0x433760). Then it flies back to where it broke off and goes on with its attack on the same unit or point; with none, it takes its next order. While reloading on a working centre (`IsOnWorkingSupplyCenter`, 0x4B79A0: a switched-on supply centre on its cell, any owner) it refuses new orders | V |
+| Ground units at a centre | no reload near a supply centre: units are refilled only by transporters (0x54E490), aircraft on the pad (0x433760) and a centre's own weapons (0x42FBC0) | V |
+| Open | what happens when two aircraft, or an aircraft and a transporter, want one pad (no reservation found); the missile field +0x5C; that params +0xC4 is `AmmoCapacity` | — |
 
 ### Remake rules (`SimWorld.Support`)
 
@@ -684,7 +706,7 @@ statistics page and the unit-script natives of the executable ([ECO.md](ECO.md):
 | Auto repair | on by default; an idle repair unit takes the nearest damaged own or allied ship, ground unit or building within its sight radius (no aircraft): the shipped repairer script calls `BuildTargetsArray(13, 10, 15)` without a distance limit, and that searches the unit's sight range (0x4B7370 → 0x40ED30, in 4-cell blocks, 0x4136B0); the SDK script's "distance < 6" and its return to the post did not ship | V (search) / M (radius in cells) |
 | Requests | a unit asks for supply when a weapon is down to half its rounds or less, or when ordered ("Munition anfordern"); ordered requests are served first | M (threshold L) |
 | Transporters | leave the factory loaded; serve the asking unit nearest to them that no other transporter serves, hand over after the put animation (32 ticks), fly back to their centre when empty or idle and not full, and load for 32 ticks to `AmmoCapacity` | M |
-| Supply centre | finished centres (own or allied) reload units within 3 cells by a fifth of each magazine per second (an assumption standing in for transporters waiting on the pad); idle aircraft out of ammunition fly to the nearest one ("Nachladen") | L |
+| Supply centre | finished centres (own or allied) reload units within 3 cells by a fifth of each magazine per second (an assumption standing in for transporters waiting on the pad; the original has no such reload, see [Supply in the engine](#supply-in-the-engine-read-2026-11-18), issue #6); idle aircraft out of ammunition fly to the nearest one ("Nachladen") | L |
 | Price | each round costs its current ammunition's `Cost` (the best researched member of the missile line), paid by the unit's owner; rounds that cannot be paid for are not handed over | M |
 | No supply | without supply an empty weapon stays empty (as in the original); idle units whose weapons are all empty ammunition weapons do not chase enemies. `CombatTuning.AmmoFallback` brings back the old 30 s refill for experiments | H (rule) / M (no chasing) |
 | Unpaid rounds | transporters skip units whose owner cannot pay for a single missing round (artillery shells) | M |
