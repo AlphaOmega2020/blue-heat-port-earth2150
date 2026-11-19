@@ -11,7 +11,8 @@ namespace Earth2150.Simulation;
 /// ground units step: for each step it takes the band it needs above the next cell, the same or one up or down, preferring the way
 /// back to the cruising band 4; when all are taken it pushes an aircraft hovering there one band up, or waits. Landing and take-off
 /// are in SimWorld.Landing (issue #6). Like the cells of ground units, the grid of bands is derived from the aircraft's own
-/// state every tick (neither saved nor hashed).
+/// state every tick (neither saved nor hashed). Tall buildings take the bands from the ground up to their box tops
+/// (<see cref="ClearanceAt"/>), so aircraft over them fly higher; that grid too is derived from the buildings every tick.
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -26,6 +27,8 @@ public sealed partial class SimWorld
     private readonly List<int> _airBandsUsed = [];
     // The aircraft flying in bands (id order), gathered with the grid, so pushes and band checks look at them instead of every unit.
     private readonly List<Unit> _aircraft = [];
+    private byte[]? _clearances;
+    private readonly List<int> _clearancesUsed = [];
 
     /// <summary>The bands an aircraft in <paramref name="band"/> holds: that one and its neighbours (clipped at the ends).</summary>
     private static ushort BandMask(int band) =>
@@ -39,6 +42,60 @@ public sealed partial class SimWorld
     /// <summary>The bands taken above a cell (bit per band; bit 15: an LC building in the air over it), or 0.</summary>
     public int AirBandsAt(int x, int y) =>
         _airBands != null && Nav.InBounds(x, y) && _airBands.Length == Nav.Width * Nav.Height ? _airBands[y * Nav.Width + x] : 0;
+
+    /// <summary>
+    /// The height bands from the ground up that a building takes above a cell, 0 to 15 (the original's nibble per cell at 0x7E00A0,
+    /// written with the building's cells by 0x419E80 → 0x54BCF0 from its mesh's box tops): aircraft count them as held
+    /// (the planner, 0x4AE810, adds (1 &lt;&lt; clearance) − 1 to the cell's bands).
+    /// </summary>
+    public int ClearanceAt(int x, int y) =>
+        _clearances != null && Nav.InBounds(x, y) && _clearances.Length == Nav.Width * Nav.Height ? _clearances[y * Nav.Width + x] : 0;
+
+    /// <summary>The bands below a cell's clearance, as band bits.</summary>
+    private ushort ClearanceBits((int X, int Y) cell) => (ushort)((1 << ClearanceAt(cell.X, cell.Y)) - 1);
+
+    /// <summary>The bands no aircraft can take above a cell: those aircraft hold and those below the cell's clearance.</summary>
+    private int BandsTakenAt(int x, int y) => AirBandsAt(x, y) | ClearanceBits((x, y));
+
+    /// <summary>
+    /// Writes the clearance of every building's cells (box tops from its <see cref="FootprintShape.Clearances"/>), in id order, the
+    /// later building's value winning on a shared cell as the original's last stamp does. Buildings under construction count with
+    /// the building they become; an LC building in the air does not count until it has touched down.
+    /// </summary>
+    private void StampClearances()
+    {
+        if (_clearances == null || _clearances.Length != Nav.Width * Nav.Height)
+        {
+            _clearances = new byte[Nav.Width * Nav.Height];
+            _clearancesUsed.Clear();
+        }
+
+        foreach (var index in _clearancesUsed)
+            _clearances[index] = 0;
+        _clearancesUsed.Clear();
+        foreach (var unit in _units)
+        {
+            if (!unit.IsAlive || !unit.IsStructure || unit.InDelivery || unit.Layer != SurfaceLayer || unit.Stats.Structure?.Footprint is not { } shape)
+                continue;
+            var bucket = FootprintShape.Bucket(unit.Heading);
+            if (shape.Clearances(bucket) is not { } clearances)
+                continue;
+            var offsets = shape.Offsets(bucket);
+            var anchor = unit.Position.Cell;
+            for (var i = 0; i < offsets.Count; i++)
+            {
+                int x = anchor.X + offsets[i].X, y = anchor.Y + offsets[i].Y;
+                if (!Nav.InBounds(x, y))
+                    continue;
+                var index = y * Nav.Width + x;
+                if (_clearances[index] == clearances[i])
+                    continue;
+                if (_clearances[index] == 0)
+                    _clearancesUsed.Add(index);
+                _clearances[index] = clearances[i];
+            }
+        }
+    }
 
     private ushort[] BandGrid()
     {
@@ -67,6 +124,7 @@ public sealed partial class SimWorld
     /// <summary>Fills the grid from the aircraft (in id order); one found in bands another holds takes the nearest free band.</summary>
     private void RebuildAirBands()
     {
+        StampClearances();
         var grid = BandGrid();
         foreach (var index in _airBandsUsed)
             grid[index] = 0;
@@ -81,14 +139,15 @@ public sealed partial class SimWorld
             var to = unit.StepActive ? unit.StepTo : from;
             if (!unit.StepActive)
                 unit.AirBandFrom = unit.AirBand;
-            if ((AirBandsAt(from.X, from.Y) & BandMask(unit.AirBandFrom)) != 0 && NearestFreeBand(unit.AirBandFrom, from, from) is { } leaving)
+            // In bands another aircraft holds, or below a building's top: the nearest free band (upwards first).
+            if ((BandsTakenAt(from.X, from.Y) & BandMask(unit.AirBandFrom)) != 0 && NearestFreeBand(unit.AirBandFrom, from, from) is { } leaving)
             {
                 unit.AirBandFrom = leaving;
                 if (!unit.StepActive)
                     unit.AirBand = leaving;
             }
 
-            if (unit.StepActive && (AirBandsAt(to.X, to.Y) & BandMask(unit.AirBand)) != 0 && NearestFreeBand(unit.AirBand, to, to) is { } entering)
+            if (unit.StepActive && (BandsTakenAt(to.X, to.Y) & BandMask(unit.AirBand)) != 0 && NearestFreeBand(unit.AirBand, to, to) is { } entering)
                 unit.AirBand = entering;
             MarkBands(unit.AirBandFrom, from.X, from.Y);
             MarkBands(unit.AirBand, to.X, to.Y);
@@ -98,7 +157,7 @@ public sealed partial class SimWorld
     }
 
     private bool BandsFree(int band, (int X, int Y) a, (int X, int Y) b) =>
-        (AirBandsAt(a.X, a.Y) & BandMask(band)) == 0 && (AirBandsAt(b.X, b.Y) & BandMask(band)) == 0;
+        (BandsTakenAt(a.X, a.Y) & BandMask(band)) == 0 && (BandsTakenAt(b.X, b.Y) & BandMask(band)) == 0;
 
     /// <summary>The free band closest to <paramref name="from"/> (upwards first) above both cells, or null.</summary>
     private int? NearestFreeBand(int from, (int X, int Y) a, (int X, int Y) b)
@@ -120,7 +179,7 @@ public sealed partial class SimWorld
     /// </summary>
     private int ChooseBand(Unit unit, int x, int y)
     {
-        var taken = AirBandsAt(x, y);
+        var taken = BandsTakenAt(x, y);
         var band = unit.AirBand;
         var toward = band < CruiseBand ? band + 1 : band > CruiseBand ? band - 1 : band;
         if (Free(toward))
@@ -218,7 +277,7 @@ public sealed partial class SimWorld
             return;
         var toward = unit.AirBand < CruiseBand ? unit.AirBand + 1 : unit.AirBand - 1;
         var cell = unit.Position.Cell;
-        if ((OthersBandsAt(unit, cell) & BandMask(toward)) != 0)
+        if (((OthersBandsAt(unit, cell) | ClearanceBits(cell)) & BandMask(toward)) != 0)
             return;
         unit.AirBand = toward;
         RecomputeBandsAt(cell);
@@ -288,7 +347,7 @@ public sealed partial class SimWorld
             if (band < 0 && unit.WaitTicks >= EvadeAfterTicks)
             {
                 // Nobody to push (both are on their way): climb or sink on the spot to a band free above both cells, then go on.
-                var others = (ushort)(OthersBandsAt(unit, here) | OthersBandsAt(unit, next));
+                var others = (ushort)(OthersBandsAt(unit, here) | OthersBandsAt(unit, next) | ClearanceBits(here) | ClearanceBits(next));
                 for (var d = 1; d < AirBandCount && band < 0; d++)
                     band = Open(unit.AirBand + d) ? unit.AirBand + d : Open(unit.AirBand - d) ? unit.AirBand - d : -1;
                 if (band >= 0)

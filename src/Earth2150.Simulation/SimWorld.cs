@@ -853,25 +853,46 @@ public sealed partial class SimWorld
     // ---------------------------------------------------------------- helpers
 
     /// <summary>
-    /// Goal cells for a group, one per unit in order: ships and hover units get cells they can stand on (water for
-    /// ships), everything else ground cells as before (<see cref="FormationCells(int, int, int, int, MovementClass)"/>).
+    /// Goal cells for a group, one per unit in order, spread separately per movement class
+    /// (<see cref="FormationCells(int, int, int, int, MovementClass)"/>): ships and hover units get cells they can stand on
+    /// (water for ships), aircraft any cell (issue #62: they fly over terrain, water and buildings, so their cells are the plain
+    /// square rings around the target), everything else ground cells.
+    /// The original spreads nothing when it hands the order out: a click gives the same single cell to all selected units of the
+    /// player (Earth2150.exe 0x4889F0 → 0x491770 → 0x4C86B0, the same order object through vtable +1392), with no look at terrain
+    /// or movement class. What the unit's handler behind +1392 and its script do with the cell was not read, nor how aircraft share
+    /// a crowded cell on arrival: the landing's descent to a free band (0x4B1B70) and a neighbouring cell with room that the
+    /// planner (0x4AE810 → 0x4B4C30) may pick are candidates, read only in pieces. The port gives every unit its own
+    /// cell up front instead; for aircraft that cell ignores what lies under it, as aircraft fly over everything (SimWorld.Air).
     /// </summary>
     private List<(int X, int Y)> FormationCells(int tx, int ty, IReadOnlyList<Unit> units, int layer)
     {
-        static MovementClass ClassOf(Unit u) => u.Stats.Movement is MovementClass.Naval or MovementClass.Hover ? u.Stats.Movement : MovementClass.Ground;
+        Span<int> counts = stackalloc int[MovementClassCount];
         var goals = new List<(int X, int Y)>(units.Count);
-        var cells = new Dictionary<MovementClass, (List<(int X, int Y)> Cells, int Next)>();
-        foreach (var unit in units)
+        for (var i = 0; i < units.Count; i++)
         {
-            var movement = ClassOf(unit);
-            if (!cells.TryGetValue(movement, out var entry))
-                entry = (FormationCells(tx, ty, units.Count(u => ClassOf(u) == movement), layer, movement), 0);
-            goals.Add(entry.Cells[entry.Next]);
-            cells[movement] = (entry.Cells, entry.Next + 1);
+            counts[(int)units[i].Stats.Movement]++;
+            goals.Add((tx, ty));
+        }
+
+        // One spread per movement class, its cells handed to the class's units in their order.
+        for (var movement = 0; movement < MovementClassCount; movement++)
+        {
+            if (counts[movement] == 0)
+                continue;
+            var cells = FormationCells(tx, ty, counts[movement], layer, (MovementClass)movement);
+            var next = 0;
+            for (var i = 0; i < units.Count; i++)
+            {
+                if ((int)units[i].Stats.Movement == movement)
+                    goals[i] = cells[next++];
+            }
         }
 
         return goals;
     }
+
+    /// <summary>The number of <see cref="MovementClass"/> values (Ground, Hover, Naval, Air).</summary>
+    private const int MovementClassCount = (int)MovementClass.Air + 1;
 
     /// <summary>How far (cells) group goals spread around a target at most.</summary>
     private const int FormationRadius = 64;

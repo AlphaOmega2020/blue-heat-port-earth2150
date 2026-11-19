@@ -63,7 +63,7 @@ public sealed partial class SimWorld
     public bool IsEntranceCell(int x, int y) => Nav.InBounds(x, y) && EntranceCells().Contains(y * Nav.Width + x);
 
     /// <summary>Cells (y * width + x) where the layers connect, rebuilt once per tick.</summary>
-    private IReadOnlySet<int> EntranceCells()
+    private HashSet<int> EntranceCells()
     {
         if (_entrancesTick == Tick)
             return _entrances;

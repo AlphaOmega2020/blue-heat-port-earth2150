@@ -23,7 +23,7 @@ on `CommonMeshBaseHeader`.
 | Offset | Type | EarthTool property | Meaning | |
 | ---: | --- | --- | --- | --- |
 | `0x00C` | `u32` | `BoxPresenceMask` | Raw 4×4 box mask. Logical bit `i` is physical slot `15 − i` of the native (east-facing) grid. | [V] |
-| `0x178` | `u16[16]` | `BoxTopElevations` | Top of each physical slot above the ground, in 8.8 fixed point (256 = one cell). | [H] |
+| `0x178` | `u16[16]` | `BoxTopElevations` | Top of each physical slot above the ground, in 8.8 fixed point (256 = one cell). The game reads them as the height bands a building takes from aircraft above each of its cells (`Earth2150.exe` 0x419E80, type record +0x17C; docs/roadmap/simulation.md, "Aircraft"; `MeshFootprint.Clearances`). | [H] |
 | `0x198` | `u8[16]` | `BoxCornerPassageFlags` | Per slot: which diagonal moves past its corners stay open. | [M] |
 | `0x1A8` | `u32[4]` | `RotatedOccupancyDescriptors` | **The footprint**: one descriptor per quarter-turn heading bucket. | [V] |
 | `0x1B8` | `u64[4]` | `RotatedCornerPassageMaps` | One map per heading bucket: 16 nibbles, MSB first, one per slot (row-major like the descriptor); in a nibble the bits, MSB first, are the slot's north-west, north-east, south-east and south-west corner, and **a set bit keeps the diagonal step past that corner of the building open** (read from `Footprint_Stamp`, `Earth2150.exe` 0x547570: it closes the diagonal between the two cells beside each corner unless one of them is a building or the bit is set). Plain buildings have all zero for their cells; towers, posts and the LC buildings keep some open (25 of the 88 building meshes). | [V] |

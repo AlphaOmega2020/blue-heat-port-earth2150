@@ -431,9 +431,11 @@ public static class LevelLoader
             var mesh = GameAssets.Rules.Find(type)?.Mesh ?? type;
             var mask = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Footprint is { IsEmpty: false } m ? m : null;
             var offsets = Enumerable.Range(0, 4).Select(q => (IReadOnlyList<(int X, int Y)>)(mask?.Offsets(q * 64) ?? BoundsOffsets(type, q * 64))).ToArray();
-            // The mesh's corner maps (corners past which a diagonal step stays open) come with its mask.
+            // The mesh's corner maps (corners past which a diagonal step stays open) and box tops (the height bands its
+            // cells take from aircraft) come with its mask.
             shape = mask != null
-                ? new Simulation.Units.FootprintShape(offsets, Enumerable.Range(0, 4).Select(q => (IReadOnlyList<byte>)mask.Corners(q * 64)).ToArray())
+                ? new Simulation.Units.FootprintShape(offsets, Enumerable.Range(0, 4).Select(q => (IReadOnlyList<byte>)mask.Corners(q * 64)).ToArray(),
+                    Enumerable.Range(0, 4).Select(q => (IReadOnlyList<byte>)mask.Clearances(q * 64)).ToArray())
                 : new Simulation.Units.FootprintShape(offsets);
             ShapeCache[type] = shape;
         }

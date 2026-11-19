@@ -69,6 +69,44 @@ public class FootprintTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void BoxTopsTurnWithTheirCells()
+    {
+        // EDBMI's descriptors with a different box top on each native slot p (row y, column x: p = 4y + x): 384 + 64 (p + 1),
+        // i.e. a clearance of p + 1 bands. Turned, every cell keeps the box top of the native cell it came from (0x419E80).
+        int[] heights = [.. Enumerable.Range(0, 16).Select(p => 384 + 64 * (p + 1))];
+        var mine = MeshFootprint.FromDescriptors(0xEC00, [0x360008CC, 0x0500EC00, 0xCA003310, 0xFE000037], heights);
+        (int X, int Y)[] east = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1)];
+        var turns = new Func<(int X, int Y), (int, int)>[] { c => (c.Y, -c.X), c => c, c => (-c.Y, c.X), c => (-c.X, -c.Y) };
+        for (var q = 0; q < 4; q++)
+        {
+            var offsets = mine.Offsets(q * 64);
+            var clearances = mine.Clearances(q * 64);
+            Assert.Equal(offsets.Length, clearances.Length);
+            foreach (var native in east)
+                Assert.Equal(4 * native.Y + native.X + 1, clearances[Array.IndexOf(offsets, turns[q](native))]);
+        }
+
+        // No band up to 1.5 cells, then one per 64 started.
+        Assert.Equal([0, 0, 1, 1, 2, 15], new[] { 0, 384, 385, 448, 449, 5000 }.Select(MeshFootprint.Clearance).Select(c => (int)c));
+    }
+
+    [Fact]
+    public void OnlyFourBuildingsReachAboveTheCruisingBand()
+    {
+        if (!TryGame(out var game))
+            return;
+        // Clearance 4 or more takes band 3, the lowest an aircraft cruising in band 4 holds: LC's solar plant and battery, and ED's
+        // large tunnel entrance with its copula. LC's solar plant (two cells facing east): the second one, at any heading.
+        var tall = game.Rules.Entities.Where(e => e.Category == ParCategory.Building && e.Mesh != null && Mesh(game.Fs, e.Mesh) is { } mesh &&
+                                                  MeshFootprint.From(mesh.CommonBaseHeader).Clearances(64).Any(c => c >= 4))
+            .Select(e => e.Mesh!).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(["EDBBEN2", "EDBEN2", "LCBBA", "LCBPP"], tall);
+        var solar = MeshFootprint.From(Mesh(game.Fs, "LCBPP")!.CommonBaseHeader);
+        foreach (var heading in new[] { 0, 64, 128, 192 })
+            Assert.Equal([(byte)0, (byte)4], solar.Clearances(heading).Order());
+    }
+
+    [Fact]
     public void CornerMapsKeepThePassedCornersOfTowersAndLcBuildingsOpenAndTheRestShut()
     {
         if (!TryGame(out var game))
