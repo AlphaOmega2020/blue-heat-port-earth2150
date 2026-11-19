@@ -69,6 +69,10 @@ public enum HudMode
     Weather,
     /// <summary>Teleporter destination: click the teleporter the selected ones send to (GameHud.Teleport.cs).</summary>
     Teleport,
+    /// <summary>Mining place: click a mine (transporters) or ore (digging harvesters) (GameHud.Routes.cs).</summary>
+    RouteSource,
+    /// <summary>Processing place: click a refinery or transport base (GameHud.Routes.cs).</summary>
+    RouteDestination,
 }
 
 /// <summary>
@@ -278,6 +282,8 @@ public partial class GameHud : Control
             HudMode.Mines => _mineHint,
             HudMode.SuperFire or HudMode.Weather => SuperHint(), // GameHud.SuperWeapons.cs
             HudMode.Teleport => UiText.L("Linksklick auf einen eigenen oder verbündeten Teleporter: Ziel festlegen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.RouteSource => UiText.L("Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.RouteDestination => UiText.L("Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"),
             _ => "",
         };
         _hint.Visible = Mode != HudMode.None;
@@ -327,7 +333,7 @@ public partial class GameHud : Control
         {
             _selectionKey = key;
             if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.PlatoonRemove or HudMode.Capture or HudMode.Upgrade or HudMode.Repaint or HudMode.SuperFire
-                    or HudMode.Weather ||
+                    or HudMode.Weather or HudMode.RouteSource or HudMode.RouteDestination ||
                 (Mode == HudMode.PlatoonAdd && !PlatoonSelection.KeepsAddMode(Current.Platoons, _platoonAddTarget)) || // added units join the selection (GameHud.Platoons.cs)
                 (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()) || (Mode == HudMode.Mines && Current.Minelayers.Count == 0))
                 CancelMode();
@@ -338,6 +344,7 @@ public partial class GameHud : Control
         _tray.Refresh(Current);
         RefreshPanels(); // panel tabs, their lists and the research window (GameHud.Panels.cs)
         _rally.Show(Current.Factories.Concat(Current.SupplyCentres).Select(f => f.Id));
+        _rally.ShowRoutes(Current.Harvesters); // GameHud.Routes.cs
         UpdateMode();
         UpdatePowerOverlay(); // the power networks' reach, the building upgrade window (GameHud.Power.cs)
         Layout();
@@ -774,6 +781,10 @@ public partial class GameHud : Control
 
             case HudMode.Teleport:
                 ConfirmTeleport(screen); // GameHud.Teleport.cs
+                break;
+
+            case HudMode.RouteSource or HudMode.RouteDestination:
+                ConfirmRoute(screen); // GameHud.Routes.cs
                 break;
 
             case HudMode.Repair:

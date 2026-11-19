@@ -3556,6 +3556,54 @@ msgstr "Średnia reakcja"
 msgid "Schnelle Reaktion"
 msgstr "Szybka reakcja"
 
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "LPM na kopalnię (transportery) lub na rudę (zbieracze rudy): ustaw miejsce wydobycia   ·   PPM / Esc: anuluj"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "LPM na rafinerię lub bazę transportową: ustaw miejsce rozładunku   ·   PPM / Esc: anuluj"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr "Miejsce wydobycia"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr "Miejsce rozładunku"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr "Pokaż"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgstr "Pokaż punkt zbiórki transporterów zaopatrzenia"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Ustaw miejsce wydobycia: kliknij kopalnię, z której transportery biorą kontenery, albo rudę dla zbieraczy rudy (także: PPM na nią). Potem zachowują swoją kopalnię i rafinerię, a zbieracz rudy wydobywa już tylko blisko swojego punktu lub rafinerii."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
+msgstr "Ustaw miejsce rozładunku: kliknij rafinerię lub bazę transportową, przy której transportery i zbieracze rudy się rozładowują (także: PPM na nią)."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr "Punkt wydobycia: zbieracz rudy pracuje tam i bierze nową rudę tylko do 12 pól od tego punktu lub 10 od swojej rafinerii."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr "Stała trasa: transporter zachowuje swoją kopalnię i rafinerię; przy wyczerpanej kopalni czeka."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr "Punkt wydobycia {0}, {1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
+msgstr "Stała trasa"
+
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
 msgstr "Anuluj bieżący tryb / zamknij menu."

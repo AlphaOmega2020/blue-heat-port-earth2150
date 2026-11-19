@@ -76,6 +76,16 @@ public partial class HudCommandCard : PanelContainer
             new(5, "reload", T("translateCommandGetSupply", "Nachladen"), KeyActions.FetchSupply,
                 UiText.L("Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."),
                 s => s.AmmoUnits.Count > 0, () => Hud.FetchSupply()),
+            new(6, "escort", T("translateCommandShowSuppliersLandingZone", "Zeigen"), NoKey,
+                T("translateCommandShowSuppliersLandingZoneDescription", "Sammelpunkt der Versorgungstransporter zeigen"),
+                s => s.SupplyCentres.Count > 0, () => Hud.ShowSupplyAssembly()),
+            // Routes (GameHud.Routes.cs): the original's mining and processing places; it has no keys for them.
+            new(4, "harvest", T("translateCommandSetMine", "Abbauort"), NoKey,
+                UiText.L("Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."),
+                s => s.Harvesters.Count > 0, () => Hud.BeginRouteSource(), h => h.Mode == HudMode.RouteSource),
+            new(5, "rally", T("translateCommandSetRefinery", "Entladeort"), NoKey,
+                UiText.L("Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."),
+                s => s.Harvesters.Count > 0, () => Hud.BeginRouteDestination(), h => h.Mode == HudMode.RouteDestination),
             new(5, "ammo", UiText.L("Reaktion"), NoKey, // the original shows the setting itself (GameHud.SupplyReactionText)
                 UiText.L("Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."),
                 s => s.SupplyCentres.Count > 0, () => Hud.CycleSupplyReaction()),

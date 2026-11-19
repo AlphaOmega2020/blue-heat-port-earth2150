@@ -106,7 +106,10 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     in the QA run the crane and the grabber meet at the hand-over within 0.01 cells on the ground and 0.12 in height.
   - **Routes (issue #6, stage 4; `SimWorld.Routes`).** A right click with transporters on a mine makes it their mine
     (`SetContainerSourceCommand`), on a refinery or transport base their refinery (`SetContainerDestinationCommand`), as the
-    original's script takes these orders; the missions' `CommandSetContainerSource` and `…Destination` do the same. From
+    original's script takes these orders; so do the original's command card buttons "mining place" and "processing place"
+    (`translateCommandSetMine`, `translateCommandSetRefinery`; slots 4 and 5, a click on the building, for digging
+    harvesters on ore; stage 6). The selected units' routes show as dashed lines (mine or harvest point to refinery) and
+    as "Feste Route" / "Erntepunkt x, y" in the panel; the missions' `CommandSetContainerSource` and `…Destination` do the same. From
     such an order on a transporter keeps its route: the missing half is the nearest the original's search finds (own
     buildings, switched-on ones first, 0x412F80), kept for every later trip ([PAR.md](../formats/PAR.md#containers-read-2026-11-04),
     "Trips" [V]); a mined-out mine on the route is waited at for good; a building destroyed or no longer allied is dropped

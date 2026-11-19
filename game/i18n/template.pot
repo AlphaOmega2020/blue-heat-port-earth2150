@@ -4680,6 +4680,14 @@ msgid "Linksklick auf einen eigenen oder verbündeten Teleporter: Ziel festlegen
 msgstr ""
 
 #: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
 msgid "Warteschlange voll"
 msgstr ""
 
@@ -5091,6 +5099,30 @@ msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs game/src/UI/HudStanceStrip.cs
@@ -6021,6 +6053,22 @@ msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Container {0}/{1}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs

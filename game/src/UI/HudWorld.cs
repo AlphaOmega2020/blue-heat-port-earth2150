@@ -393,10 +393,19 @@ public partial class PlacementGhost : Node3D
     }
 }
 
-/// <summary>Rally flags and dashed ground lines for the selected factories.</summary>
+/// <summary>
+/// Rally flags and dashed ground lines for the selected factories and supply centres, and dashed lines for the selected
+/// harvesters' routes (Simulation SimWorld.Routes; GameHud.Routes.cs).
+/// </summary>
 public partial class RallyMarkers : Node3D
 {
     private readonly List<(MeshInstance3D Line, Node3D Flag, int FactoryId, (int, int) Rally)> _markers = [];
+    // Route lines by their end cells; rebuilt only when the set changes.
+    private readonly List<(MeshInstance3D Line, (int, int, int, int) Ends)> _routes = [];
+    private readonly List<(int, int, int, int)> _wantedRoutes = [];
+
+    /// <summary>Route lines shown (QA).</summary>
+    public int RouteLineCount => _routes.Count;
     private StandardMaterial3D _material = null!;
 
     public SimWorld World { get; init; } = null!;
@@ -440,13 +449,60 @@ public partial class RallyMarkers : Node3D
             if (_markers.Any(m => m.FactoryId == w.Id))
                 continue;
             var to = new Vector2(w.Rally.X + 0.5f, w.Rally.Y + 0.5f);
-            var line = new MeshInstance3D { Mesh = DashedLine(w.From, to), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var line = new MeshInstance3D { Mesh = DashedLine(w.From, to, Color), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(line);
             var flag = CreateFlag();
             flag.Position = new Vector3(to.X, Height(to.X, to.Y), to.Y);
             AddChild(flag);
             _markers.Add((line, flag, w.Id, w.Rally));
         }
+    }
+
+    /// <summary>
+    /// Dashed lines for the routes of these harvesters: a transporter's mine to its refinery, a harvester's point to its refinery;
+    /// with one end only, from the unit's cell. Units without a route order get none.
+    /// </summary>
+    public void ShowRoutes(List<Simulation.Units.Unit> harvesters)
+    {
+        _wantedRoutes.Clear();
+        foreach (var unit in harvesters)
+        {
+            if (!unit.RouteSet)
+                continue;
+            (int X, int Y)? from = unit.HarvestPoint ?? (World.Find(unit.RouteSource) is { IsAlive: true } mine ? mine.Position.Cell : null);
+            (int X, int Y)? to = World.Find(unit.RouteDestination) is { IsAlive: true } refinery ? refinery.Position.Cell : null;
+            if (from is { } f && to is { } t)
+                AddRoute(f, t);
+            else if ((from ?? to) is { } end)
+                AddRoute(unit.Position.Cell, end);
+        }
+
+        var same = _wantedRoutes.Count == _routes.Count;
+        for (var i = 0; same && i < _routes.Count; i++)
+            same = _routes[i].Ends == _wantedRoutes[i];
+        if (same)
+            return;
+        foreach (var route in _routes)
+            route.Line.QueueFree();
+        _routes.Clear();
+        foreach (var ends in _wantedRoutes)
+        {
+            var (fx, fy, tx, ty) = ends;
+            var line = new MeshInstance3D
+            {
+                Mesh = DashedLine(new Vector2(fx + 0.5f, fy + 0.5f), new Vector2(tx + 0.5f, ty + 0.5f), GameHud.RouteColor),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            AddChild(line);
+            _routes.Add((line, ends));
+        }
+    }
+
+    private void AddRoute((int X, int Y) from, (int X, int Y) to)
+    {
+        var ends = (from.X, from.Y, to.X, to.Y);
+        if (from != to && !_wantedRoutes.Contains(ends)) // units sharing a route draw it once
+            _wantedRoutes.Add(ends);
     }
 
     public override void _Process(double delta)
@@ -457,7 +513,7 @@ public partial class RallyMarkers : Node3D
             m.Flag.GetChild<Node3D>(1).Rotation = new Vector3(0, Mathf.Sin(t * 3f) * 0.25f, 0);
     }
 
-    private ArrayMesh DashedLine(Vector2 from, Vector2 to)
+    private ArrayMesh DashedLine(Vector2 from, Vector2 to, Color color)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
@@ -478,7 +534,7 @@ public partial class RallyMarkers : Node3D
             var alpha = 0.35f + 0.55f * (s / Mathf.Max(length, 0.01f));
             foreach (var v in new[] { a, b, c, a, c, d })
             {
-                st.SetColor(Color with { A = alpha });
+                st.SetColor(color with { A = alpha });
                 st.AddVertex(v);
             }
         }

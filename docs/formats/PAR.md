@@ -668,7 +668,7 @@ statistics page and the unit-script natives of the executable ([ECO.md](ECO.md):
   own from the unit script's `OnCannonLowAmmo` event. "Nachladen" (`translateCommandGetSupply`, "Zur Basis fliegen und
   Munition laden", script `FlyForSupply`) sends aircraft back to the base to reload. "*RZ: Munition" is a retreat mode
   for units out of ammunition. The settings "Schnelle/Mittlere/Langsame Reaktion auf Munitionsanfrage" are the supply
-  centre's: they set how long a request waits before a transporter is called (see below; not modelled).
+  centre's: they set how long a request waits before a transporter is called (see below; modelled since issue #6, stage 5).
 * **Cost.** Only some missiles have a `Cost`: artillery shells `MIS_HR1-4` 500/1000/2000/5000, bombs `MIS_BOMB1-3`
   20/30/100 and `MIS_PLBOMB*` 20; all others 0. Together with "Kosten für Munition" on the statistics page this reads
   as a price per round resupplied (M).

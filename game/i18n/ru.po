@@ -3555,6 +3555,54 @@ msgstr "Средняя реакция"
 msgid "Schnelle Reaktion"
 msgstr "Быстрая реакция"
 
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по шахте (транспорты) или по руде (сборщики руды): задать место добычи   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по перерабатывающему заводу или транспортной базе: задать место разгрузки   ·   ПКМ / Esc: отмена"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr "Место добычи"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr "Место разгрузки"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr "Показать"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgstr "Показать точку сбора транспортов снабжения"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Задать место добычи: щёлкнуть шахту, из которой транспорты берут контейнеры, или руду для сборщиков руды (также: ПКМ по ней). После этого они держатся своей шахты и завода, а сборщик добывает только рядом со своей точкой или заводом."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
+msgstr "Задать место разгрузки: щёлкнуть перерабатывающий завод или транспортную базу, где разгружаются транспорты и сборщики руды (также: ПКМ по ним)."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr "Точка добычи: сборщик работает там и берёт новую руду не дальше 12 клеток от этой точки или 10 от своего завода."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr "Постоянный маршрут: транспорт держится своей шахты и завода; у выработанной шахты ждёт."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr "Точка добычи {0}, {1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
+msgstr "Постоянный маршрут"
+
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
 msgstr "Отменить текущий режим / закрыть меню."

@@ -275,6 +275,8 @@ public sealed class Unit
     public int RouteDestination { get; internal set; }
     /// <summary>Digging harvesters: a harvest point was set; it is the cell they work (<see cref="HarvestCell"/>; units\Harvester.eco m_20).</summary>
     public bool HarvestPointSet { get; internal set; }
+    /// <summary>Presentation: the harvest point a player set, or null.</summary>
+    public (int X, int Y)? HarvestPoint => HarvestPointSet ? HarvestCell : null;
     internal int HarvestTargetId { get; set; }
     internal (int X, int Y) HarvestCell { get; set; }
     /// <summary>The heading a transporter takes at its loading point, or -1 for none (SimWorld.Containers).</summary>

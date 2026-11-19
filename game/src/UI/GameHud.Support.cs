@@ -119,6 +119,19 @@ public partial class GameHud
         PlayClick();
     }
 
+    /// <summary>"Zeigen" (translateCommandShowSuppliersLandingZone): the camera to the first selected supply centre's rally point.</summary>
+    public void ShowSupplyAssembly()
+    {
+        if (Current.SupplyCentres.Count == 0)
+            return;
+        var centre = Current.SupplyCentres[0];
+        var (x, y) = World.SupplyAssemblyOf(centre);
+        if (centre.Layer != LayerView.ActiveLayer)
+            LayerView.Active?.RequestLayer(centre.Layer);
+        Camera.LookAtPoint(View.ToWorld(FixVec2.CellCenter(x, y)), instant: false);
+        PlayClick();
+    }
+
     /// <summary>The original's command names of the three settings (building command 0xFC).</summary>
     public static string SupplyReactionText(SupplyReaction reaction) => (reaction switch
     {

@@ -3523,6 +3523,54 @@ msgstr "Average reaction"
 msgid "Schnelle Reaktion"
 msgstr "Quick reaction"
 
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Left-click a mine (transporters) or ore (harvesters): set the mining place   ·   right-click / Esc: cancel"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Left-click a refinery or transport base: set the unloading place   ·   right-click / Esc: cancel"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr "Mining place"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr "Unloading place"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr "Show"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgstr "Show the supply transporters' rally point"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Set the mining place: click a mine the transporters fetch containers from, or ore for the harvesters to mine (or right-click it). They then keep their mine and refinery, and a harvester only harvests near its point or its refinery."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
+msgstr "Set the unloading place: click the refinery or transport base where the transporters and harvesters unload (or right-click it)."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr "Harvest point: the harvester works there and takes new ore only up to 12 cells from this point or 10 from its refinery."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr "Fixed route: the transporter keeps its mine and refinery; at a mined-out mine it waits."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr "Harvest point {0}, {1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
+msgstr "Fixed route"
+
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
 msgstr "Cancel the current mode / close the menu."

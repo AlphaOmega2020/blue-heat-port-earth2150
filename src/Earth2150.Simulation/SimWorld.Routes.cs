@@ -104,7 +104,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>A mine a transporter may fetch from: alive, finished, not an enemy's (SetSourceBuilding, 0x45B280).</summary>
-    private bool IsRouteSource(Unit building, Unit unit) =>
+    public bool IsRouteSource(Unit building, Unit unit) =>
         building is { IsAlive: true, UnderConstruction: false } && building.Stats.Structure?.Role == StructureRole.Mine &&
         building.Owner != NeutralOwner && !AreHostile(unit.Owner, building.Owner);
 
@@ -112,7 +112,7 @@ public sealed partial class SimWorld
     /// A refinery or transport base a unit may unload at: alive, finished, not an enemy's (SetDestinationBuilding, 0x45B450);
     /// transporters not at one fed through a sluice.
     /// </summary>
-    private bool IsRouteDestination(Unit building, Unit unit) =>
+    public bool IsRouteDestination(Unit building, Unit unit) =>
         building is { IsAlive: true, UnderConstruction: false } && building.Stats.Structure is { Role: StructureRole.Refinery } s &&
         (unit.Stats.Harvest?.Mode != HarvestMode.Carry || !s.Sluice) && building.Owner != NeutralOwner && !AreHostile(unit.Owner, building.Owner);
 

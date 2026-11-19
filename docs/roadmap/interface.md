@@ -9,6 +9,10 @@ Part of the [roadmap](../ROADMAP.md).
 - Command HUD (`game/src/UI/Hud*`):
   - selection panel with model portraits, German names, status and queue progress;
   - 3×3 command card with hotkeys (Stop, Angreifen = attack-move, Ernten, Bauen, Zielort);
+  - issue #6: "Landen" (slot 7, Strg+D) for combat aircraft and supply transporters; harvesters' mining and processing
+    place (slots 4 and 5, `translateCommandSetMine`, `…SetRefinery`, click modes; no keys, as in the original) with their
+    routes as dashed lines and a panel chip; a supply centre's rally point (slot 4, `translateCommandSetSuppliersLandingZone`,
+    also a right click on the ground), "Zeigen" (slot 6, the camera to it) and "Reaktion" (slot 5, quick, average, slow);
   - production, construction and research trays with original names, costs, research locks and tooltips;
   - LC's build panel is the side's own, as in the original (0x4EE0F0, issue #14): B, the command card's "Bauen" and the
     "Bau-Register" open it whatever is selected, and it shows while nothing is; the laser fence's line comes from it too.

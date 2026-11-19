@@ -10,8 +10,10 @@ namespace Earth2150.Debug;
 
 /// <summary>
 /// QA scenario "routes" (Simulation SimWorld.Routes, issue #6), played like a player: a right click with a container transporter
-/// on a mine makes it the transporter's mine, and the nearest refinery it then unloads at is kept; a right click with a digging
-/// harvester on ore sets its harvest point, where it digs. Screenshots: routes_mine, routes_point. Best with --ai=off.
+/// on a mine makes it the transporter's mine, and the nearest refinery it then unloads at is kept; its route shows as a line on
+/// the ground; the "Entladeort" button and a click on another refinery change its refinery; a right click with a digging harvester
+/// on ore sets its harvest point, where it digs, and the "Abbauort" button and a click on ore move it. Screenshots: routes_mine,
+/// routes_point. Best with --ai=off.
 /// </summary>
 public partial class QaDriver
 {
@@ -58,6 +60,21 @@ public partial class QaDriver
         var again = await FastForward(() => _world.Player(_player).Money >= money + SimWorld.CreditsPerContainer, 120, 8);
         Check("and keeps it for the next trip", again && carrier.RouteDestination == kept && carrier.RouteSource == mine.Id,
             $"destination {carrier.RouteDestination} vs {kept}, source {carrier.RouteSource}");
+        _selection.Select([carrier.Id]);
+        await Frames(3);
+        Check("the selected transporter's route shows as a line on the ground", _hud.RouteLineCount == 1, $"{_hud.RouteLineCount} lines");
+        if (kept != refinery.Id)
+        {
+            _orders.Clear();
+            _hud.BeginRouteDestination();
+            LookCell(refinery.Position.Cell.X, refinery.Position.Cell.Y, 22);
+            await Frames(4);
+            await Click(ScreenOf(refinery));
+            await Frames(3);
+            Check("the Entladeort button and a click on a refinery set the transporter's refinery",
+                _orders.OfType<SetContainerDestinationCommand>().Any(c => c.BuildingId == refinery.Id) && carrier.RouteDestination == refinery.Id && _hud.Mode == UI.HudMode.None,
+                $"{OrderNames()}, destination {carrier.RouteDestination} vs {refinery.Id}, mode {_hud.Mode}");
+        }
 
         // A digging harvester (UCS) sent to a cell of ore.
         var diggerType = GameAssets.Loadouts.Select(UnitComposer.Blueprint).Distinct()
@@ -85,6 +102,19 @@ public partial class QaDriver
         await Shot("point");
         Check("it digs at its point", digging && Math.Max(Math.Abs(digger.Position.Cell.X - ore.X), Math.Abs(digger.Position.Cell.Y - ore.Y)) <= 2,
             $"{digger.Harvest} at {digger.Position.Cell}, point {ore}");
+        var other = Ring(field, 2).Concat(Ring(field, 5)).FirstOrDefault(c => c != ore && _world.Resources[c.X, c.Y] > 0 && _world.Nav.IsPassable(c.X, c.Y));
+        if (other != default)
+        {
+            _orders.Clear();
+            _hud.BeginRouteSource();
+            LookCell(other.X, other.Y, 18);
+            await Frames(4);
+            await Click(CellScreen(other.X, other.Y));
+            await Frames(3);
+            Check("the Abbauort button and a click on ore move the harvester's point",
+                _orders.OfType<SetHarvestPointCommand>().Any(c => (c.X, c.Y) == other) && digger.HarvestPoint == other,
+                $"{OrderNames()}, point {digger.HarvestPoint} vs {other}");
+        }
         _world.ScriptKillUnit(digger.Id);
         _world.ScriptKillUnit(carrier.Id);
     }

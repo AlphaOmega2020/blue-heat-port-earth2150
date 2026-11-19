@@ -3523,6 +3523,54 @@ msgstr "Réaction moyenne"
 msgid "Schnelle Reaktion"
 msgstr "Réaction rapide"
 
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur une mine (transporteurs) ou sur du minerai (récolteurs) : définir le lieu d’extraction   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur une raffinerie ou une base de transport : définir le lieu de déchargement   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr "Lieu d’extraction"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr "Lieu de déchargement"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr "Montrer"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgstr "Montrer le point de ralliement des ravitailleurs"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Définir le lieu d’extraction : cliquer sur une mine d’où les transporteurs prennent les conteneurs, ou sur le minerai que les récolteurs doivent extraire (ou clic droit dessus). Ensuite ils gardent leur mine et leur raffinerie, et un récolteur ne récolte plus que près de son point ou de sa raffinerie."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
+msgstr "Définir le lieu de déchargement : cliquer sur la raffinerie ou la base de transport où les transporteurs et les récolteurs déchargent (ou clic droit dessus)."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr "Point de récolte : le récolteur y travaille et ne prend du nouveau minerai qu’à 12 cases au plus de ce point ou à 10 de sa raffinerie."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr "Itinéraire fixe : le transporteur garde sa mine et sa raffinerie ; devant une mine épuisée, il attend."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr "Point de récolte {0}, {1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
+msgstr "Itinéraire fixe"
+
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
 msgstr "Annuler le mode en cours / fermer le menu."
