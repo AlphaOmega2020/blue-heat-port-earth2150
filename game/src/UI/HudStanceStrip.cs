@@ -141,8 +141,8 @@ public partial class HudStanceStrip : VBoxContainer
                 var values = Hud.StanceValues(primary, setting.Kind);
                 var applies = setting.Kind switch
                 {
-                    StanceKind.AttackMode => primary.IsAirborne,
-                    StanceKind.Script or StanceKind.Fire or StanceKind.Targeting or StanceKind.Retreat => !primary.IsAirborne,
+                    StanceKind.AttackMode => primary.IsAircraft,
+                    StanceKind.Script or StanceKind.Fire or StanceKind.Targeting or StanceKind.Retreat => !primary.IsAircraft,
                     _ => true,
                 };
                 button.Visible = applies;

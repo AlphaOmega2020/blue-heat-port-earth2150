@@ -642,8 +642,11 @@ public sealed class MissionScriptHost : IScriptHost
             case "CommandHoldPosition":
                 World.Issue(new HoldPositionCommand(u.Owner, [u.Id]));
                 return true;
-            case "CommandStop" or "CommandLand":
+            case "CommandStop":
                 World.Issue(new StopCommand(u.Owner, [u.Id]));
+                return true;
+            case "CommandLand": // units that cannot land stop instead, as before (SimWorld.Landing)
+                World.Issue(SimWorld.CanLand(u) ? new LandCommand(u.Owner, [u.Id]) : new StopCommand(u.Owner, [u.Id]));
                 return true;
             case "CommandAttack":
                 if (Resolve(c.Arg(0)) is { } target)

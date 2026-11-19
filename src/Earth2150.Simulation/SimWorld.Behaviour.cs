@@ -100,7 +100,7 @@ public sealed partial class SimWorld
         var script = ScriptOf(unit);
         if (script == UnitScript.Computer)
             return false;
-        var air = unit.IsAirborne;
+        var air = unit.IsAircraft;
         return kind switch
         {
             StanceKind.Script => !air && value is (int)UnitScript.Normal or (int)UnitScript.Advanced,
@@ -127,7 +127,7 @@ public sealed partial class SimWorld
     };
 
     /// <summary>Whether the unit can be given the "Rückzug" order (the Profi script's UserNoParam0).</summary>
-    public bool OffersRetreatOrder(Unit unit) => HasCombatScript(unit) && !unit.IsAirborne && ScriptOf(unit) == UnitScript.Advanced;
+    public bool OffersRetreatOrder(Unit unit) => HasCombatScript(unit) && !unit.IsAircraft && ScriptOf(unit) == UnitScript.Advanced;
 
     private static MovementMode MovementOf(Unit unit, UnitScript script) =>
         script == UnitScript.Computer ? MovementMode.FollowEnemy : unit.Behaviour.Movement;
@@ -137,7 +137,7 @@ public sealed partial class SimWorld
     /// <summary>How far (cells) an idle unit's chase may lead from where it began, or null for no limit.</summary>
     private static int? LeashOf(Unit unit, UnitScript script)
     {
-        if (unit.IsAirborne)
+        if (unit.IsAircraft)
             return AircraftLeashCells;
         if (script == UnitScript.Advanced)
             return unit.Behaviour.Movement == MovementMode.HoldArea ? HoldAreaLeashCells : null;
@@ -146,7 +146,7 @@ public sealed partial class SimWorld
 
     /// <summary>Whether a unit goes back to where the fight began when no enemy is left (Profi "Feind folgen" stays).</summary>
     private static bool ReturnsToAnchor(Unit unit, UnitScript script) =>
-        unit.IsAirborne || script != UnitScript.Advanced || unit.Behaviour.Movement == MovementMode.HoldArea;
+        unit.IsAircraft || script != UnitScript.Advanced || unit.Behaviour.Movement == MovementMode.HoldArea;
 
     private static bool IsArtillery(Unit unit) => unit.Weapons.Count > 0 && unit.Weapons[0].Stats.AmmoType == ArtilleryAmmoType;
 
@@ -186,6 +186,7 @@ public sealed partial class SimWorld
         EscortCommand c => (c.UnitIds, c.Queue),
         FireAtPointCommand c => (c.UnitIds, c.Queue),
         StopCommand c => (c.UnitIds, OrderQueue.Now),
+        LandCommand c => (c.UnitIds, OrderQueue.Now),
         RetreatCommand c => (c.UnitIds, OrderQueue.Now),
         HarvestCommand c => (c.UnitIds, c.Queue),
         RepairCommand c => (c.UnitIds, c.Queue),
@@ -677,7 +678,7 @@ public sealed partial class SimWorld
         var fire = FireOf(unit, script);
         if (fire == FireMode.HoldFire)
             return;
-        if (script != UnitScript.Computer && IsArtillery(unit) && !unit.IsAirborne)
+        if (script != UnitScript.Computer && IsArtillery(unit) && !unit.IsAircraft)
             return; // units\Tank, AdvancedTank S0: cannon type 7 waits for orders
         var movement = MovementOf(unit, script);
         if (movement == MovementMode.HoldPosition && b.FireTarget != 0 && Find(b.FireTarget) is { IsAlive: true } held && CanEngage(unit, held))

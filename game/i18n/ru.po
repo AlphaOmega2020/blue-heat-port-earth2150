@@ -6799,3 +6799,19 @@ msgstr "Все ваши взводы в порядке клавиш взводо
 #: game/src/UI/HudRoster.Platoons.cs
 msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
 msgstr "ЛКМ: выбрать взвод · двойной щелчок: на вкладку «Выбранное» · Shift: добавить · ПКМ: к командиру"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Landen"
+msgstr "Посадка"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
+msgstr "Самолёты и транспорты снабжения садятся на клетку под собой."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."
+msgstr "Самолёты и транспорты снабжения садятся на клетку под собой (не на воду и не на здания). На земле по ним бьёт наземное оружие; любой приказ движения снова поднимает их в воздух."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort hier landen!"
+msgstr "Немедленно сесть здесь!"

@@ -289,6 +289,15 @@ public sealed partial class SimWorld
                 BeginFormingOrdered(); // a platoon stopped as a whole steps into shape around its leader
                 break;
 
+            case LandCommand land:
+                foreach (var unit in OwnedUnits(land.Player, land.UnitIds))
+                {
+                    if (CanLand(unit))
+                        OrderLanding(unit); // SimWorld.Landing
+                }
+
+                break;
+
             case ProduceCommand or CancelProductionCommand or SetRallyPointCommand or BuildCommand or AssistBuildCommand or SellCommand
                 or SetProductionLoopCommand or CancelDeliveryCommand:
                 ApplyProduction(command);
@@ -474,6 +483,10 @@ public sealed partial class SimWorld
             return; // a platoon member waiting for the one ahead of it (SimWorld.PlatoonMovement)
         if (unit.Order == UnitOrder.Attack)
         {
+            // An aircraft on its way down that attacks gives the landing up and fights from the air, as the shipped helicopter
+            // script attacks from its idle state (units\Helicopter.eco S0); a landed one fires from the ground (SimWorld.Landing).
+            if (unit.AirPhase is AirPhase.Descending or AirPhase.Low)
+                unit.AirPhase = AirPhase.Flying;
             var target = Find(unit.AttackOrderTargetId);
             if (target is not { IsAlive: true })
             {
@@ -527,6 +540,9 @@ public sealed partial class SimWorld
                 }
             }
         }
+
+        if (unit.Stats.Movement == MovementClass.Air && UpdateAirPhase(unit))
+            return; // landing, on the ground or taking off (SimWorld.Landing)
 
         if (unit.Path.Count == 0)
         {
@@ -959,6 +975,11 @@ public sealed partial class SimWorld
                 Mix(unit.AirBand);
             if (unit.StepActive && unit.AirBandFrom != CruiseBand)
                 Mix(unit.AirBandFrom);
+            if (unit.AirPhase != AirPhase.Flying)
+            {
+                Mix((int)unit.AirPhase); // landing, on the ground or taking off (SimWorld.Landing)
+                Mix(unit.AirTimer);
+            }
             Mix(unit.TargetId);
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);

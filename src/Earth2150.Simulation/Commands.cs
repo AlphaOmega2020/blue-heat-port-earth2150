@@ -12,6 +12,12 @@ public sealed record MoveCommand(int Player, IReadOnlyList<int> UnitIds, int Tar
 
 public sealed record StopCommand(int Player, IReadOnlyList<int> UnitIds) : Command(Player);
 
+/// <summary>
+/// "Landen" ("Sofort hier landen!"): combat aircraft and supply transporters stop and land on the cell under them; units that
+/// cannot land ignore it (SimWorld.Landing).
+/// </summary>
+public sealed record LandCommand(int Player, IReadOnlyList<int> UnitIds) : Command(Player);
+
 public sealed record AttackCommand(int Player, IReadOnlyList<int> UnitIds, int TargetUnitId, OrderQueue Queue = OrderQueue.Now) : Command(Player);
 
 /// <summary>Resumes automatic resource gathering for harvesters / container transporters.</summary>

@@ -6750,3 +6750,19 @@ msgstr "Tous vos pelotons dans l’ordre des touches de peloton. Un clic gauche 
 #: game/src/UI/HudRoster.Platoons.cs
 msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
 msgstr "Clic gauche : sélectionner le peloton · double-clic : vers « Sélection » · Shift : ajouter · clic droit : aller au chef"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Landen"
+msgstr "Atterrir"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
+msgstr "Les avions et les ravitailleurs atterrissent sur la case située sous eux."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."
+msgstr "Les avions et les ravitailleurs atterrissent sur la case située sous eux (pas sur l’eau ni sur un bâtiment). Au sol, les armes terrestres peuvent les toucher ; tout ordre de déplacement les fait redécoller."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort hier landen!"
+msgstr "Atterrir ici immédiatement !"

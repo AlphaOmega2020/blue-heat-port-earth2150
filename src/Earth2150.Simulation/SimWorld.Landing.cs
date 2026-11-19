@@ -1,0 +1,219 @@
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Units;
+
+namespace Earth2150.Simulation;
+
+/// <summary>
+/// Aircraft landing on the ground and taking off again (issue #6; rules read from Earth2150.exe, see docs/roadmap/simulation.md
+/// "Landing in detail"). "Landen" makes an aircraft sink band by band over its own cell (0x4B1B70: a step of one band takes 3/4
+/// of its air cell cost, it waits 20 ticks while the band below is taken). Down at band 0 it lands when the cell lets it
+/// (0x4AD420: a cell class below water, no building or wall; a unit there is pushed aside or waited for, every 20 ticks), and
+/// otherwise stays low over the cell: nobody looks for another one. A landed aircraft holds its cell like a ground unit, is a
+/// ground target and cannot be pushed. Any order with a way to go makes it take off: its rotor spins up, then it climbs band by
+/// band over its cell to the cruising band before it flies on (cases 2 and 10 of 0x4A8A40).
+/// </summary>
+public sealed partial class SimWorld
+{
+    /// <summary>Ticks a landing aircraft waits for the band below or for its cell before it tries again (0x4B1B70).</summary>
+    private const int LandingRetryTicks = 20;
+    /// <summary>
+    /// Ticks a landed aircraft's rotor needs to spin up before it climbs: (126 − rotor) / 6 + 1 with the rotor at rest (case 10 of
+    /// 0x4A8A40). The port keeps no rotor speed, so every take-off waits as if the rotor had stopped, jets too [port].
+    /// </summary>
+    private const int RotorSpinUpTicks = (126 - 0) / 6 + 1;
+
+    /// <summary>Whether the unit takes the "Landen" order: combat aircraft and supply transporters (units\Helicopter.eco, units\Supplier.eco).</summary>
+    public static bool CanLand(Unit unit) =>
+        unit.IsAlive && unit.IsAircraft && unit.DeliveryRole == DeliveryRole.None && !unit.IsStructure &&
+        (HasCombatScript(unit) || unit.Stats.Supply != null);
+
+    /// <summary>"Landen": the aircraft stops and sinks to the ground over the cell it is on (a step under way is finished first).</summary>
+    private void OrderLanding(Unit unit)
+    {
+        unit.Order = UnitOrder.Idle;
+        unit.AttackOrderTargetId = 0;
+        unit.AttackMoving = false;
+        unit.Path.Clear();
+        unit.WaitTicks = 0;
+        if (unit.IsGrounded)
+        {
+            unit.AirPhase = AirPhase.Grounded; // an aircraft spinning up stays down
+            unit.AirTimer = 0;
+            return;
+        }
+
+        unit.AirPhase = AirPhase.Descending;
+        unit.AirTimer = 0;
+    }
+
+    /// <summary>
+    /// The aircraft's landing, time on the ground and take-off. Returns true while that takes the tick (it does not fly along a
+    /// path then); a flying aircraft returns false and steps as usual.
+    /// </summary>
+    private bool UpdateAirPhase(Unit unit)
+    {
+        switch (unit.AirPhase)
+        {
+            case AirPhase.Flying:
+                return false;
+
+            case AirPhase.Low:
+                if (unit.Path.Count > 0)
+                    unit.AirPhase = AirPhase.Flying; // a new way: it climbs back on its first steps (ChooseBand)
+                return false;
+
+            case AirPhase.Descending:
+                if (unit.Path.Count > 0)
+                {
+                    unit.AirPhase = AirPhase.Flying; // ordered on before it was down: it flies from the band it reached
+                    unit.AirTimer = 0;
+                    return false;
+                }
+
+                Descend(unit);
+                return true;
+
+            case AirPhase.Grounded:
+                if (unit.AirTimer > 0)
+                    unit.AirTimer--;
+                else if (unit.Path.Count > 0)
+                {
+                    unit.AirPhase = AirPhase.SpinningUp;
+                    unit.AirTimer = RotorSpinUpTicks;
+                }
+
+                return true;
+
+            case AirPhase.SpinningUp:
+                if (unit.Path.Count == 0)
+                {
+                    unit.AirPhase = AirPhase.Grounded; // stopped before it lifted off
+                    unit.AirTimer = 0;
+                }
+                else if (--unit.AirTimer <= 0)
+                {
+                    LiftOff(unit);
+                }
+
+                return true;
+
+            case AirPhase.Climbing:
+                Climb(unit);
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Ticks of a step of one band up or down: 3/4 of the aircraft's air cell cost (0x4B1B70), at least a tick.</summary>
+    private int BandStepTicks(Unit unit) => System.Math.Max((StraightStepTime(unit, unit.Position.Cell) * 3 / 4 + StepUnit - 1) / StepUnit, 1);
+
+    /// <summary>The last step, from band 0 onto the ground: 3/8 of the air cell cost (byte_745DA6), at least a tick.</summary>
+    private int TouchdownTicks(Unit unit) => System.Math.Max((StraightStepTime(unit, unit.Position.Cell) * 3 / 8 + StepUnit - 1) / StepUnit, 1);
+
+    private void Descend(Unit unit)
+    {
+        if (unit.AirTimer > 0)
+        {
+            unit.AirTimer--;
+            return;
+        }
+
+        var cell = unit.Position.Cell;
+        if (unit.AirBand > 0)
+        {
+            if ((OthersBandsAt(unit, cell) & BandMask(unit.AirBand - 1)) != 0)
+            {
+                unit.AirTimer = LandingRetryTicks; // the band below is taken
+                return;
+            }
+
+            unit.AirBand--;
+            RecomputeBandsAt(cell);
+            unit.AirTimer = BandStepTicks(unit);
+            return;
+        }
+
+        if (!LandingCellOpen(unit.Layer, cell.X, cell.Y))
+        {
+            unit.AirPhase = AirPhase.Low; // water, a building, a closed cell: it stays over it
+            return;
+        }
+
+        var holderId = UnitAt(unit.Layer, cell.X, cell.Y);
+        if (holderId != 0 && holderId != unit.Id)
+        {
+            // A unit on its way is waited for; a standing one, enemy or not, is pushed aside (0x4B38F0); one that cannot be pushed
+            // is tried again later, without giving up.
+            var pushed = Find(holderId) is { } holder && !holder.StepActive && holder.Path.Count == 0 && CanBePushed(holder) && PushAside(null, holder, 0);
+            unit.AirTimer = pushed ? 0 : LandingRetryTicks;
+            return;
+        }
+
+        if (!ClaimCell(unit, unit.Layer & 1, cell.X, cell.Y))
+        {
+            unit.AirTimer = LandingRetryTicks;
+            return;
+        }
+
+        unit.AirPhase = AirPhase.Grounded;
+        unit.AirTimer = TouchdownTicks(unit);
+        RecomputeBandsAt(cell); // it leaves the bands
+    }
+
+    /// <summary>
+    /// Whether an aircraft may land on a surface cell: a class below water (soil, sand, road, bridge deck, bank, slope) that ground
+    /// units may enter and no building or wall stands on (0x4AD420; occupancy 4 refuses it). Underground there is no landing.
+    /// </summary>
+    private bool LandingCellOpen(int layer, int x, int y) =>
+        layer == SurfaceLayer && Nav.InBounds(x, y) && Nav.ClassAt(x, y) < NavGrid.ClassWater && Nav.IsPassable(x, y);
+
+    /// <summary>The rotor has spun up: the aircraft leaves its cell for band 0 over it and climbs (case 2 of 0x4A8A40).</summary>
+    private void LiftOff(Unit unit)
+    {
+        var cell = unit.Position.Cell;
+        if ((OthersBandsAt(unit, cell) & BandMask(0)) != 0)
+        {
+            unit.AirTimer = LandingRetryTicks; // an aircraft hangs low over it: it waits on the ground
+            return;
+        }
+
+        ReleaseCell(unit, unit.Layer & 1, cell.X, cell.Y);
+        unit.AirPhase = AirPhase.Climbing;
+        unit.AirBand = 0;
+        unit.AirBandFrom = 0;
+        unit.AirTimer = BandStepTicks(unit);
+        MarkBands(0, cell.X, cell.Y);
+    }
+
+    private void Climb(Unit unit)
+    {
+        if (unit.AirTimer > 0)
+        {
+            unit.AirTimer--;
+            return;
+        }
+
+        if (unit.AirBand >= CruiseBand)
+        {
+            unit.AirPhase = AirPhase.Flying;
+            return;
+        }
+
+        var cell = unit.Position.Cell;
+        if ((OthersBandsAt(unit, cell) & BandMask(unit.AirBand + 1)) != 0)
+        {
+            if (!PushUp(unit, cell))
+            {
+                unit.AirTimer = LandingRetryTicks;
+                return;
+            }
+        }
+
+        unit.AirBand++;
+        unit.AirBandFrom = unit.AirBand;
+        RecomputeBandsAt(cell);
+        unit.AirTimer = BandStepTicks(unit);
+    }
+}

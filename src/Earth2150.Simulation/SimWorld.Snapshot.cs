@@ -156,6 +156,10 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int Repath { get; set; }
     /// <summary>An aircraft's height band when it is not the cruising band (null: cruising).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Band { get; set; }
+    /// <summary>An aircraft's <see cref="Units.AirPhase"/> when it is not simply flying (null: flying; SimWorld.Landing).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Air { get; set; }
+    /// <summary>Ticks to an aircraft's next step down or up, or until its rotor has spun up.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int AirTimer { get; set; }
     /// <summary>A step in progress as "fromX,fromY,toX,toY,duration,remaining" (null: none; SimWorld.Cells).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Step { get; set; }
     /// <summary>Ticks waited for the next cell.</summary>
@@ -555,6 +559,7 @@ public sealed partial class SimWorld
     {
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
         Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Band = unit.AirBand == CruiseBand ? null : unit.AirBand,
+        Air = unit.AirPhase == AirPhase.Flying ? null : (int)unit.AirPhase, AirTimer = unit.AirTimer,
         Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom}" : null, Wait = unit.WaitTicks,
         AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
@@ -590,6 +595,8 @@ public sealed partial class SimWorld
         unit.PathIndex = a.PathIndex;
         unit.RepathCountdown = a.Repath;
         unit.AirBand = System.Math.Clamp(a.Band ?? CruiseBand, 0, AirBandCount - 1);
+        unit.AirPhase = a.Air is { } air && Enum.IsDefined((AirPhase)air) && unit.IsAircraft ? (AirPhase)air : AirPhase.Flying;
+        unit.AirTimer = System.Math.Max(a.AirTimer, 0);
         unit.WaitTicks = a.Wait;
         unit.StepActive = false;
         if (a.Step != null && a.Step.Split(',') is { Length: >= 6 } step)

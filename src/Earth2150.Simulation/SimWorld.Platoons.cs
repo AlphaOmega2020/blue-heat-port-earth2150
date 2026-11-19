@@ -354,6 +354,9 @@ public sealed partial class SimWorld
             case RetreatCommand retreat:
                 (ids, order, detach) = (retreat.UnitIds, PlatoonOrder.None, true);
                 break;
+            case LandCommand land: // not a platoon order (units\Platoon.eco has no Land): the aircraft land on their own
+                (ids, order, detach) = (land.UnitIds, PlatoonOrder.None, true);
+                break;
             default:
                 return;
         }

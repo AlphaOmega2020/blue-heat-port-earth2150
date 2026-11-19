@@ -56,7 +56,7 @@ public sealed partial class SimWorld
     public bool CanCapture(Unit repairer, Unit target)
     {
         if (repairer.Stats.Repair is not { } repair || !target.IsAlive || target.Id == repairer.Id || target.UnderConstruction ||
-            target.Stats.Works != WorksKind.None || target.IsAirborne || target.Stats.TransportCapacity > 0)
+            target.Stats.Works != WorksKind.None || target.IsAircraft || target.Stats.TransportCapacity > 0)
             return false;
         if (target.Owner == NeutralOwner || repairer.Owner == NeutralOwner || target.Owner == repairer.Owner || Allied(repairer.Owner, target.Owner))
             return false;

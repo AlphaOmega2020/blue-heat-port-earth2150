@@ -375,7 +375,7 @@ public sealed partial class SimWorld
             return;
         IReadOnlyList<int>? ids = command switch
         {
-            MoveCommand c => c.UnitIds, StopCommand c => c.UnitIds, AttackCommand c => c.UnitIds, HarvestCommand c => c.UnitIds,
+            MoveCommand c => c.UnitIds, StopCommand c => c.UnitIds, LandCommand c => c.UnitIds, AttackCommand c => c.UnitIds, HarvestCommand c => c.UnitIds,
             AttackMoveCommand c => c.UnitIds, BuildCommand c => c.BuilderIds, AssistBuildCommand c => c.BuilderIds,
             BuildWallCommand c => c.BuilderIds, BuildBridgeCommand c => c.BuilderIds, DigTunnelCommand c => c.BuilderIds,
             FlattenCommand c => c.BuilderIds, DigTrenchCommand c => c.BuilderIds, RepairCommand c => c.UnitIds,

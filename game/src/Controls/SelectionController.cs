@@ -424,8 +424,8 @@ public partial class SelectionController : Control
     {
         VisibleKind.Military => unit.Stats.Weapons.Count > 0,
         VisibleKind.Civil => unit.Stats.Weapons.Count == 0,
-        VisibleKind.Ground => !unit.IsAirborne,
-        VisibleKind.Air => unit.IsAirborne,
+        VisibleKind.Ground => !unit.IsAircraft,
+        VisibleKind.Air => unit.IsAircraft, // landed aircraft too
         _ => true,
     };
 

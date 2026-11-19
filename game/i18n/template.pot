@@ -843,6 +843,14 @@ msgstr ""
 msgid "Skript „Profi“: vom nächsten Feind wegfahren, bis keiner mehr in Sicht ist."
 msgstr ""
 
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Landen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
+msgstr ""
+
 #: game/src/Controls/KeyActions.cs
 msgid "Reaktion wechseln"
 msgstr ""
@@ -5395,6 +5403,14 @@ msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Skript „Profi“: vom nächsten Feind in Sicht wegfahren, bis keiner mehr zu sehen ist."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort hier landen!"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs

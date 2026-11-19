@@ -25,7 +25,7 @@ public partial class GameHud
     private bool _ctrlClick;
 
     /// <summary>Selected armed units on the ground (patrol and escort: the tank scripts; aircraft have neither).</summary>
-    public static IEnumerable<Unit> GroundArmed(HudSelection s) => s.Armed.Where(u => !u.IsAirborne && SimWorld.HasCombatScript(u));
+    public static IEnumerable<Unit> GroundArmed(HudSelection s) => s.Armed.Where(u => !u.IsAircraft && SimWorld.HasCombatScript(u));
 
     /// <summary>Selected units whose script offers "Rückzug" (Profi).</summary>
     public IEnumerable<Unit> RetreatUnits(HudSelection s) => s.Armed.Where(World.OffersRetreatOrder);
@@ -65,6 +65,19 @@ public partial class GameHud
         if (units.Count == 0)
             return;
         Selection.IssueOrder(new RetreatCommand(Player, units));
+        PlayClick();
+    }
+
+    /// <summary>Selected units that take "Landen": combat aircraft and supply transporters (SimWorld.Landing).</summary>
+    public static IEnumerable<Unit> Landers(HudSelection s) => s.Mobile.Where(SimWorld.CanLand);
+
+    /// <summary>"Landen": the selected aircraft land on the cell under them.</summary>
+    public void Land()
+    {
+        var units = Landers(Current).Select(u => u.Id).ToList();
+        if (units.Count == 0)
+            return;
+        Selection.IssueOrder(new LandCommand(Player, units));
         PlayClick();
     }
 
@@ -214,6 +227,8 @@ public partial class GameHud
             BeginEscort();
         else if (InputBindings.Is(KeyActions.Retreat, key) && RetreatUnits(Current).Any())
             Retreat();
+        else if (InputBindings.Is(KeyActions.Land, key) && Landers(Current).Any())
+            Land();
         else if (Current.Armed.Count > 0 && InputBindings.Is(KeyActions.MovementMode, key))
             CycleStance(StanceKind.Movement);
         else if (Current.Armed.Count > 0 && InputBindings.Is(KeyActions.FireMode, key))

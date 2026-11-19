@@ -358,7 +358,7 @@ public sealed partial class SimWorld
                 UpdateTransporter(unit, scan);
             else if (unit.Order == UnitOrder.Supply)
                 UpdateReloadTrip(unit);
-            else if (scan && unit.Order == UnitOrder.Idle && unit.IsAirborne && OutOfAmmo(unit) && NearestSupplyCenter(unit) is { } centre)
+            else if (scan && unit.Order == UnitOrder.Idle && unit.IsAircraft && OutOfAmmo(unit) && NearestSupplyCenter(unit) is { } centre)
                 BeginReloadTrip(unit, centre); // aircraft fly back to reload (original "Nachladen")
         }
 

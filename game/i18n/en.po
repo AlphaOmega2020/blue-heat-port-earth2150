@@ -6750,3 +6750,19 @@ msgstr "All your platoons in the order of the platoon keys. Left-click selects a
 #: game/src/UI/HudRoster.Platoons.cs
 msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
 msgstr "Left-click: select the platoon · double-click: to “Selected” · Shift: add · right-click: jump to the leader"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Landen"
+msgstr "Land"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
+msgstr "Aircraft and supply transporters land on the cell beneath them."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."
+msgstr "Aircraft and supply transporters land on the cell beneath them (not on water or buildings). On the ground, ground weapons can hit them; any move order makes them take off again."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort hier landen!"
+msgstr "Land here immediately!"

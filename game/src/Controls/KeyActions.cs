@@ -47,6 +47,8 @@ public static class KeyActions
     public const string AutoRepair = "cmd_auto_repair";
     public const string SupplyRequest = "cmd_supply_request";
     public const string FetchSupply = "cmd_fetch_supply";
+    // "Landen" (Simulation SimWorld.Landing): no key in the original (0x7422B0 has none, its L is SetLights): Ctrl+D, for down.
+    public const string Land = "cmd_land";
     // Repair units' take-over, upgrade and repaint, buildings' weapons (Simulation SimWorld.Refit): Shift on the F-keys.
     public const string Capture = "cmd_capture";
     public const string AutoCapture = "cmd_auto_capture";
@@ -253,6 +255,8 @@ public static class KeyActions
                 Lan: "translateShortcutEscort"),
             new(Retreat, UiText.N("Rückzug"), cmd, KeyScope.Commands, K(Key.H, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: vom nächsten Feind wegfahren, bis keiner mehr in Sicht ist."),
                 Lan: "translateCommandRetreat"),
+            new(Land, UiText.N("Landen"), cmd, KeyScope.Commands, K(Key.D, KeyMods.Ctrl), Hint: UiText.N("Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."),
+                Lan: "translateCommandLand"),
             // The state buttons had no keys in the original (Skript ändern: Alt+S, but S drives the camera here).
             new(MovementMode, UiText.N("Reaktion wechseln"), cmd, KeyScope.Commands, K(Key.B, KeyMods.Ctrl), Hint: UiText.N("Feind folgen, Gebiet halten (Profi) oder Feste Position.")),
             new(FireMode, UiText.N("Angriffsart wechseln"), cmd, KeyScope.Commands, K(Key.O, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: Feuer frei, Verteidigung oder Feuerpause.")),

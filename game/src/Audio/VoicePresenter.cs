@@ -171,6 +171,7 @@ public partial class VoicePresenter : Node
             AttackCommand attack => (attack.UnitIds, UnitVoiceEvent.Attack),
             AttackMoveCommand attackMove => (attackMove.UnitIds, UnitVoiceEvent.Attack),
             StopCommand stop => (stop.UnitIds, UnitVoiceEvent.Command),
+            LandCommand land => (land.UnitIds, UnitVoiceEvent.Command),
             HarvestCommand harvest => (harvest.UnitIds, UnitVoiceEvent.Command),
             BuildCommand build => (build.BuilderIds, UnitVoiceEvent.Command),
             AssistBuildCommand assist => (assist.BuilderIds, UnitVoiceEvent.Command),

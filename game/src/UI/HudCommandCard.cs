@@ -222,6 +222,10 @@ public partial class HudCommandCard : PanelContainer
                 T("translateCommandRetreatDescription", "Sofort zurück") + ": " +
                 UiText.L("Skript „Profi“: vom nächsten Feind in Sicht wegfahren, bis keiner mehr zu sehen ist."),
                 s => Hud.RetreatUnits(s).Any(), () => Hud.Retreat()),
+            new(7, "land", T("translateCommandLand", "Landen"), KeyActions.Land,
+                T("translateCommandLandDescription", "Sofort hier landen!") + ": " +
+                UiText.L("Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."),
+                s => GameHud.Landers(s).Any(), () => Hud.Land()),
             new(8, "cancel", T("translateDialogButtonCancel", "Abbrechen"), null, UiText.L("Aktuellen Modus abbrechen / Menü schließen."),
                 _ => Hud.Mode != HudMode.None || Hud.BuildMenuRequested, () =>
                 {

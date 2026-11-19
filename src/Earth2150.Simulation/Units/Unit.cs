@@ -62,10 +62,18 @@ public sealed class Unit
     /// <summary>Removed by its owner (sold) rather than destroyed.</summary>
     internal bool Sold { get; set; }
     /// <summary>
-    /// Flying (aircraft, and an LC building hanging under its transporter or falling, see <see cref="InDelivery"/>): only
-    /// anti-air weapons can hit it.
+    /// Flying (aircraft that are not on the ground, and an LC building hanging under its transporter or falling, see
+    /// <see cref="InDelivery"/>): only anti-air weapons can hit it. A landed aircraft is a ground target (SimWorld.Landing).
     /// </summary>
-    public bool IsAirborne => Stats.Movement == Navigation.MovementClass.Air || InDelivery;
+    public bool IsAirborne => (Stats.Movement == Navigation.MovementClass.Air && !IsGrounded) || InDelivery;
+    /// <summary>An aircraft by its chassis, flying or landed (what it is, not where it is: see <see cref="IsAirborne"/>).</summary>
+    public bool IsAircraft => Stats.Movement == Navigation.MovementClass.Air;
+    /// <summary>An aircraft on the ground: landed, or spinning its rotor up to take off (SimWorld.Landing).</summary>
+    public bool IsGrounded => AirPhase is AirPhase.Grounded or AirPhase.SpinningUp;
+    /// <summary>Aircraft: flying, hovering low, landing, on the ground or taking off (SimWorld.Landing).</summary>
+    public AirPhase AirPhase { get; internal set; }
+    /// <summary>Ticks until an aircraft's next step down or up, or until its rotor has spun up (SimWorld.Landing).</summary>
+    internal int AirTimer { get; set; }
     /// <summary>Unit whose shot last damaged this one (0 = none).</summary>
     public int LastAttackerId { get; internal set; }
     public bool IsAlive => Hp > 0;
