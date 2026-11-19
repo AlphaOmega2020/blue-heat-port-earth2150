@@ -966,8 +966,14 @@ public sealed partial class SimWorld
         return true;
     }
 
+    /// <summary>
+    /// The cells a unit's goal may lie on: water for ships, land and water for hover units, any cell for aircraft (they fly over
+    /// terrain, water and buildings, SimWorld.Air), land for everything else.
+    /// </summary>
     private static Navigation.MovementClass MovementClassForGoal(Unit unit) =>
-        unit.Stats.Movement is Navigation.MovementClass.Naval or Navigation.MovementClass.Hover ? unit.Stats.Movement : Navigation.MovementClass.Ground;
+        unit.Stats.Movement is Navigation.MovementClass.Naval or Navigation.MovementClass.Hover or Navigation.MovementClass.Air
+            ? unit.Stats.Movement
+            : Navigation.MovementClass.Ground;
 
     /// <summary>Patrol (S7): fight what it meets, then on between the two points.</summary>
     private void UpdatePatrol(Unit unit, UnitScript script)
@@ -1015,7 +1021,7 @@ public sealed partial class SimWorld
             return;
         }
 
-        if (!nav.IsPassable(goal.Item1, goal.Item2, MovementClassForGoal(unit)) && unit.Stats.Movement != Navigation.MovementClass.Air)
+        if (!nav.IsPassable(goal.Item1, goal.Item2, MovementClassForGoal(unit)))
             goal = FormationCells(goal.Item1, goal.Item2, 1, escorted.Layer, MovementClassForGoal(unit))[0];
         // The goal moves with the escorted unit: a way planned again keeps the wait for a taken cell (SimWorld.Repath).
         if (unit.Path.Count == 0 || unit.Path[^1] != goal)

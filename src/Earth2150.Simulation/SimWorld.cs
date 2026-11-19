@@ -809,19 +809,25 @@ public sealed partial class SimWorld
     // ---------------------------------------------------------------- helpers
 
     /// <summary>
-    /// Goal cells for a group, one per unit in order: ships and hover units get cells they can stand on (water for
-    /// ships), everything else ground cells as before (<see cref="FormationCells(int, int, int, int, MovementClass)"/>).
+    /// Goal cells for a group, one per unit in order, spread separately per movement class
+    /// (<see cref="FormationCells(int, int, int, int, MovementClass)"/>): ships and hover units get cells they can stand on
+    /// (water for ships), aircraft any cell (issue #62: they fly over terrain, water and buildings, so their cells are the plain
+    /// square rings around the target), everything else ground cells.
+    /// The original spreads nothing here: a click hands one order with one cell to every selected unit of the player (Earth2150.exe
+    /// 0x4889F0 → 0x491770 → 0x4C86B0, the same order object through vtable +1392), with no look at terrain or movement class.
+    /// Aircraft sort it out on arrival: they stack in free height bands above the cell (0x4B1B70) and, when it is crowded, the
+    /// planner (0x4AE810) sends one to a neighbouring cell with room (0x4B4C30). The port gives every unit its own cell up front
+    /// instead; for aircraft that cell, like the original's, ignores what lies under it.
     /// </summary>
     private List<(int X, int Y)> FormationCells(int tx, int ty, IReadOnlyList<Unit> units, int layer)
     {
-        static MovementClass ClassOf(Unit u) => u.Stats.Movement is MovementClass.Naval or MovementClass.Hover ? u.Stats.Movement : MovementClass.Ground;
         var goals = new List<(int X, int Y)>(units.Count);
         var cells = new Dictionary<MovementClass, (List<(int X, int Y)> Cells, int Next)>();
         foreach (var unit in units)
         {
-            var movement = ClassOf(unit);
+            var movement = MovementClassForGoal(unit);
             if (!cells.TryGetValue(movement, out var entry))
-                entry = (FormationCells(tx, ty, units.Count(u => ClassOf(u) == movement), layer, movement), 0);
+                entry = (FormationCells(tx, ty, units.Count(u => MovementClassForGoal(u) == movement), layer, movement), 0);
             goals.Add(entry.Cells[entry.Next]);
             cells[movement] = (entry.Cells, entry.Next + 1);
         }

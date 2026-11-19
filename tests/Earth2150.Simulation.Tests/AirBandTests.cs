@@ -200,6 +200,70 @@ public class AirBandTests
         Assert.Equal((8, 5), heli.Position.Cell);
     }
 
+    private static readonly UnitStats Depot = new()
+    {
+        MaxHp = 3000, Speed = Fix.Zero, Structure = new StructureStats { Role = StructureRole.None },
+    };
+
+    /// <summary>Land on x &lt; 30, a sea on x ≥ 30, a 3 × 3 building on (27..29, 19..21) at the shore (issue #62).</summary>
+    private static SimWorld ShoreWorld()
+    {
+        var nav = new NavGrid(64, 64);
+        for (var y = 0; y < 64; y++)
+        {
+            for (var x = 30; x < 64; x++)
+            {
+                nav.SetWater(x, y, true);
+                nav.SetTerrainCost(x, y, NavGrid.Blocked);
+            }
+        }
+
+        var world = new SimWorld(nav, seed: 6) { StatsResolver = _ => Heli };
+        List<(int X, int Y)> footprint = [];
+        for (var y = 19; y <= 21; y++)
+        {
+            for (var x = 27; x <= 29; x++)
+                footprint.Add((x, y));
+        }
+
+        world.SpawnStructure("DEPOT", 1, (28, 20), 0, Depot, footprint);
+        return world;
+    }
+
+    private static void FlyUntilIdle(SimWorld world, IReadOnlyList<Unit> fleet)
+    {
+        world.Step(); // the orders are carried out in the next tick
+        for (var tick = 0; tick < 120 * SimWorld.TicksPerSecond && fleet.Any(u => u.IsMoving); tick++)
+            world.Step();
+    }
+
+    [Fact]
+    public void An_aircraft_ordered_over_water_or_onto_a_building_flies_there()
+    {
+        var world = ShoreWorld();
+        var sea = Spawn(world, 10, 5);
+        var roof = Spawn(world, 10, 40);
+        world.Issue(new MoveCommand(1, [sea.Id], 40, 5));
+        world.Issue(new MoveCommand(1, [roof.Id], 28, 20));
+        FlyUntilIdle(world, [sea, roof]);
+        Assert.Equal((40, 5), sea.Position.Cell); // not the nearest land, (29, 5)
+        Assert.Equal((28, 20), roof.Position.Cell); // not the nearest free ground beside the building
+    }
+
+    [Fact]
+    public void A_group_of_aircraft_takes_one_cell_each_around_the_target_whatever_lies_under_them()
+    {
+        // The target is the first sea cell beside the building: the nine cells around it are land under the building and sea.
+        var world = ShoreWorld();
+        var fleet = Enumerable.Range(0, 9).Select(i => Spawn(world, 5, 2 + 3 * i)).ToList();
+        world.Issue(new MoveCommand(1, fleet.Select(u => u.Id).ToList(), 30, 20));
+        world.Step();
+        var block = (from y in Enumerable.Range(19, 3) from x in Enumerable.Range(29, 3) select (x, y)).ToHashSet();
+        Assert.True(block.SetEquals(fleet.Select(u => u.CurrentPath[^1])), "goals: " + string.Join(" ", fleet.Select(u => u.CurrentPath[^1])));
+        FlyUntilIdle(world, fleet);
+        Assert.True(block.SetEquals(fleet.Select(u => u.Position.Cell)), "at: " + string.Join(" ", fleet.Select(u => u.Position.Cell)));
+    }
+
     [Fact]
     public void The_bands_are_kept_by_a_snapshot()
     {
