@@ -21,14 +21,27 @@ public partial class BuildingFrames : Node
     private const int Texels = 3;
     private const int Floats = Texels * 4;
 
-    /// <summary>
-    /// Pixels beyond a frame's sides that its least size on screen and its glow can reach, before the overlay scale (the
-    /// shader's min_radius_px and GLOW_PX).
-    /// </summary>
-    private const float ReachPixels = 10f + 16f;
+    /// <summary>The least size of a frame on screen in pixels from its centre, before the overlay scale (the shader's min_radius_px).</summary>
+    private const float MinPixels = 10f;
+
+    /// <summary>Pixels beyond a frame's outline where its glow has faded out, before the overlay scale (the shader's GLOW_PX).</summary>
+    private const float GlowPixels = 16f;
 
     /// <summary>Cells per side of the squares the frames are listed by, and frame numbers per row of the list.</summary>
-    private const int BinCells = 8, ListWidth = 256;
+    private const int BinCells = 4, ListWidth = 4096;
+
+    /// <summary>
+    /// Most rows the frame list gets: 4096 × 4096 entries (Godot's largest texture is 16384 texels a side), so every
+    /// square's start in the list, held as a float in the squares' texture, stays exact (2^24). Beyond the capacity the
+    /// squares keep their first frames only (see <see cref="Index"/>).
+    /// </summary>
+    private const int MaxListRows = 4096;
+
+    /// <summary>
+    /// Frames per row of the data texture, which grows by whole rows: one row of every frame would pass the largest texture
+    /// size (16384 texels) at 5461 frames, and a double-click can select far more.
+    /// </summary>
+    private const int FramesPerRow = 256;
 
     private static readonly StringName FrameData = "frame_data", FrameBins = "frame_bins", FrameList = "frame_list", FrameBounds = "frame_bounds", UiScale = "ui_scale";
     private static readonly NodePath OutskirtsPath = "Outskirts";
@@ -39,8 +52,8 @@ public partial class BuildingFrames : Node
     private readonly List<Rect2> _areas = [];
     private readonly List<bool> _covered = [];
     private readonly ShaderMaterial?[] _materials = new ShaderMaterial?[4];
-    private ShaderMaterial _overlay = null!;
-    private float[] _data = [], _uploaded = [], _margins = [], _marginsUsed = [];
+    private ShaderMaterial _overlay = null!; // made in _Ready, which runs before any _Process (the only other user)
+    private float[] _data = [], _uploaded = [];
     private byte[] _bytes = [];
     private int _capacity, _count = -1, _terrainChildren = -1, _outskirtsChildren = -1;
     private Image? _image;
@@ -49,13 +62,26 @@ public partial class BuildingFrames : Node
     private float _scale = -1f;
     // The frames by area of the map (see the shader): per square its start in the list and its count, and the list.
     private int _binsX, _binsY, _listRows;
-    private int[] _binCounts = [], _binCursor = [];
+    private int[] _binCounts = [], _binCursor = [], _binEnds = [];
     private float[] _bins = [], _list = [];
     private byte[] _binBytes = [], _listBytes = [];
     private Image? _binImage, _listImage;
     private ImageTexture? _binTexture, _listTexture;
 
-    public SimWorld World { get; init; } = null!;
+    public SimWorld World { get; init; } = null!; // set by SimulationView.Initialize, the only creator, before AddChild
+
+    /// <summary>Takes the overlay off the surface meshes when this node leaves (they may outlive it).</summary>
+    public override void _ExitTree()
+    {
+        for (var s = 0; s < _surfaces.Count; s++)
+        {
+            if (_covered[s] && IsInstanceValid(_surfaces[s]))
+                _surfaces[s].MaterialOverlay = null;
+            _covered[s] = false;
+        }
+
+        _count = -1;
+    }
 
     /// <summary>Frames shown now (QA).</summary>
     public int Count => _count < 0 ? 0 : _count;
@@ -72,22 +98,40 @@ public partial class BuildingFrames : Node
         }
     }
 
+    /// <summary>Covered meshes that draw the map's liquid or the outskirts' sea (QA).</summary>
+    public int CoveredLiquid
+    {
+        get
+        {
+            var n = 0;
+            for (var s = 0; s < _surfaces.Count; s++)
+            {
+                if (_covered[s] && IsInstanceValid(_surfaces[s]) && _surfaces[s].MaterialOverride is { } material &&
+                    (material == _materials[1] || material == _materials[3]))
+                    n++;
+            }
+
+            return n;
+        }
+    }
+
     public override void _Ready()
     {
         _overlay = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/building_frames.gdshader"), RenderPriority = 1 };
         _overlay.SetShaderParameter("corner_share", SelectionRing.BoxCorner);
         _overlay.SetShaderParameter("bin_cells", (float)BinCells);
-        Grow(8);
+        Grow(1);
         _binsX = Math.Max(1, (World.Nav.Width + BinCells - 1) / BinCells);
         _binsY = Math.Max(1, (World.Nav.Height + BinCells - 1) / BinCells);
         _binCounts = new int[_binsX * _binsY];
         _binCursor = new int[_binsX * _binsY];
+        _binEnds = new int[_binsX * _binsY];
         _bins = new float[_binsX * _binsY * 2];
         _binBytes = new byte[_bins.Length * sizeof(float)];
         _binImage = Image.CreateFromData(_binsX, _binsY, false, Image.Format.Rgf, _binBytes);
         _binTexture = ImageTexture.CreateFromImage(_binImage);
         _overlay.SetShaderParameter(FrameBins, _binTexture);
-        GrowList(4);
+        GrowList(16);
     }
 
     /// <summary>Shows a building's frame in a colour (sRGB, with alpha), or changes its colour.</summary>
@@ -126,11 +170,12 @@ public partial class BuildingFrames : Node
         var count = 0;
         Vector2 low = new(float.MaxValue, float.MaxValue), high = new(float.MinValue, float.MinValue);
         var scale = UnitOverlayScale.Current;
-        // World units per pixel and unit of distance from the camera (twice, for slanted views): with the distance to a
-        // frame, how far its least size and glow reach beyond its sides.
+        // World units per pixel of the 3D render (below full render scale it has fewer lines than the window) and unit of
+        // distance from the camera, across the view's line of sight: with a frame's distance and the slant of the ground
+        // seen there, how far its least size and glow reach beyond its sides.
         var camera = GetViewport().GetCamera3D();
-        var height = GetViewport().GetVisibleRect().Size.Y;
-        var perDistance = camera != null && height > 0f ? 4f * MathF.Tan(Mathf.DegToRad(camera.Fov) * 0.5f) / height : 0f;
+        var height = GetViewport().GetVisibleRect().Size.Y * GetViewport().Scaling3DScale;
+        var perDistance = camera != null && height > 0f ? 2f * MathF.Tan(Mathf.DegToRad(camera.Fov) * 0.5f) / height : 0f;
         for (var i = _views.Count - 1; i >= 0; i--)
         {
             var view = _views[i];
@@ -146,13 +191,32 @@ public partial class BuildingFrames : Node
             if (!view.IsVisibleInTree() || !view.Placed)
                 continue;
             if (count == _capacity)
-                Grow(_capacity * 2);
+                Grow(_capacity / FramesPerRow * 2);
             var (centre, half) = view.FrameBox();
             var transform = view.GlobalTransform;
             var at = transform * new Vector3(centre.X, 0f, centre.Y);
             var axis = new Vector2(transform.Basis.X.X, transform.Basis.X.Z).Normalized();
             var color = _colors[i].SrgbToLinear();
-            var reach = Mathf.Max(half.X, half.Y) * 1.415f;
+            // Only the glow is stretched by the slant: a pixel on the ground seen at a slant covers 1 / sin(elevation) more
+            // of it (a quarter more for the ground's own slopes). The glow of a frame seen at a grazing slant is let fade
+            // towards the listing radius (the shader fades every frame out towards it) rather than listed across the whole
+            // map. The least size reaches about 14 px to the corners at any slant. In steps of powers of two, so that a
+            // zoom does not list the frames again on every frame.
+            var margin = 64f;
+            if (camera != null)
+            {
+                var eye = camera.GlobalPosition;
+                var distance = Mathf.Max(eye.DistanceTo(at), 0.01f);
+                var elevation = Mathf.Max((eye.Y - at.Y) / distance, 0.2f);
+                margin = scale * perDistance * distance * (MinPixels * 1.415f + GlowPixels / elevation) * 1.25f;
+            }
+
+            var step = 0.25f;
+            while (step < margin)
+                step *= 2f;
+            // The listing radius: the corners' reach plus the margin. The squares list the frame by it, the overlay is put
+            // on the meshes it touches, and the shader fades the frame out towards it.
+            var reach = Mathf.Max(half.X, half.Y) * 1.415f + step;
             var o = count * Floats;
             _data[o] = at.X;
             _data[o + 1] = at.Z;
@@ -168,27 +232,18 @@ public partial class BuildingFrames : Node
             _data[o + 11] = _colors[i].A;
             low = new Vector2(Mathf.Min(low.X, at.X - reach), Mathf.Min(low.Y, at.Z - reach));
             high = new Vector2(Mathf.Max(high.X, at.X + reach), Mathf.Max(high.Y, at.Z + reach));
-            // In steps of powers of two, so that a zoom does not list the frames again on every frame.
-            var margin = camera != null ? ReachPixels * scale * perDistance * camera.GlobalPosition.DistanceTo(at) : 64f;
-            var step = 0.25f;
-            while (step < margin)
-                step *= 2f;
-            _margins[count] = step;
             count++;
         }
 
         var rescanned = FindSurfaces();
-        var changed = count != _count || scale != _scale || !_data.AsSpan(0, count * Floats).SequenceEqual(_uploaded.AsSpan(0, count * Floats)) ||
-                      !_margins.AsSpan(0, count).SequenceEqual(_marginsUsed.AsSpan(0, count));
-        if (changed)
-            _margins.AsSpan(0, count).CopyTo(_marginsUsed);
+        var changed = count != _count || scale != _scale || !_data.AsSpan(0, count * Floats).SequenceEqual(_uploaded.AsSpan(0, count * Floats));
         if (changed)
         {
             if (count > 0)
             {
                 _data.AsSpan(0, count * Floats).CopyTo(_uploaded);
                 MemoryMarshal.AsBytes(_data.AsSpan()).CopyTo(_bytes);
-                _image!.SetData(_capacity * Texels, 1, false, Image.Format.Rgbaf, _bytes); // Grow made both in _Ready
+                _image!.SetData(FramesPerRow * Texels, _capacity / FramesPerRow, false, Image.Format.Rgbaf, _bytes); // Grow made both in _Ready
                 _texture!.Update(_image);
                 _overlay.SetShaderParameter(FrameBounds, new Vector4(low.X, low.Y, high.X, high.Y));
             }
@@ -205,8 +260,8 @@ public partial class BuildingFrames : Node
     }
 
     /// <summary>
-    /// Lists the frames by the squares of the map their reach touches (their corners, and the least size on screen and
-    /// the glow at their distance from the camera), so that a pixel tests only the frames near it.
+    /// Lists the frames by the squares of the map their listing radius touches (their corners, and the least size on screen
+    /// and the glow at their distance from the camera), so that a pixel tests only the frames near it.
     /// </summary>
     private void Index(int count)
     {
@@ -217,7 +272,7 @@ public partial class BuildingFrames : Node
             for (var f = 0; f < count; f++)
             {
                 var o = f * Floats;
-                var r = _data[o + 2] + _marginsUsed[f];
+                var r = _data[o + 2];
                 int x0 = Bin(_data[o] - r, _binsX), x1 = Bin(_data[o] + r, _binsX);
                 int y0 = Bin(_data[o + 1] - r, _binsY), y1 = Bin(_data[o + 1] + r, _binsY);
                 for (var y = y0; y <= y1; y++)
@@ -227,10 +282,14 @@ public partial class BuildingFrames : Node
                         var b = y * _binsX + x;
                         if (pass == 0)
                         {
-                            _binCounts[b]++;
-                            total++;
+                            // Past the list's capacity a square gets no more frames; the fill pass visits them in the same order.
+                            if (total < MaxListRows * ListWidth)
+                            {
+                                _binCounts[b]++;
+                                total++;
+                            }
                         }
-                        else
+                        else if (_binCursor[b] < _binEnds[b])
                         {
                             _list[_binCursor[b]++] = f;
                         }
@@ -241,7 +300,7 @@ public partial class BuildingFrames : Node
             if (pass > 0)
                 break;
             if (total > _listRows * ListWidth)
-                GrowList((total + ListWidth - 1) / ListWidth * 2);
+                GrowList(Math.Min(MaxListRows, (total + ListWidth - 1) / ListWidth * 2));
             var start = 0;
             for (var b = 0; b < _binCounts.Length; b++)
             {
@@ -249,6 +308,7 @@ public partial class BuildingFrames : Node
                 _bins[b * 2 + 1] = _binCounts[b];
                 _binCursor[b] = start;
                 start += _binCounts[b];
+                _binEnds[b] = start;
             }
         }
 
@@ -283,7 +343,7 @@ public partial class BuildingFrames : Node
             for (var f = 0; f < count && !reached; f++)
             {
                 var o = f * Floats;
-                reached = area.Grow(_data[o + 2] + _marginsUsed[f]).HasPoint(new Vector2(_data[o], _data[o + 1]));
+                reached = area.Grow(_data[o + 2]).HasPoint(new Vector2(_data[o], _data[o + 1]));
             }
 
             if (reached == _covered[s])
@@ -348,21 +408,21 @@ public partial class BuildingFrames : Node
         }
     }
 
-    /// <summary>Makes room for <paramref name="capacity"/> frames: a new data texture, given to the overlay.</summary>
-    private void Grow(int capacity)
+    /// <summary>
+    /// Makes room for <paramref name="rows"/> rows of <see cref="FramesPerRow"/> frames: a new data texture, given to the
+    /// overlay.
+    /// </summary>
+    private void Grow(int rows)
     {
+        var capacity = rows * FramesPerRow;
         var data = new float[capacity * Floats];
         _data.AsSpan().CopyTo(data);
         _data = data;
         _uploaded = new float[capacity * Floats];
-        var margins = new float[capacity];
-        _margins.AsSpan().CopyTo(margins);
-        _margins = margins;
-        _marginsUsed = new float[capacity];
         _bytes = new byte[capacity * Floats * sizeof(float)];
         _capacity = capacity;
         _count = -1; // upload again
-        _image = Image.CreateFromData(capacity * Texels, 1, false, Image.Format.Rgbaf, _bytes);
+        _image = Image.CreateFromData(FramesPerRow * Texels, rows, false, Image.Format.Rgbaf, _bytes);
         _texture = ImageTexture.CreateFromImage(_image);
         _overlay.SetShaderParameter(FrameData, _texture);
     }

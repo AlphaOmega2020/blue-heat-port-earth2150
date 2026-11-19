@@ -159,6 +159,20 @@ public partial class QaDriver
             await Views(building, name, [(12f, 0f), (12f, 2.4f), (24f, 0.8f), (60f, 0f), (150f, 0f), (320f, 0f)]);
         }
 
+        // The ground changed next to a selected building (as a trench or flattening order rebuilds the terrain): the frame
+        // follows the new ground at once. A trench a cell deep along the west side and the ground raised along the east.
+        if (slope != null && GetTree().CurrentScene?.GetNodeOrNull<TerrainRenderer>("Terrain") is { } terrain)
+        {
+            _selection.Select([slope.Id]);
+            int fx0 = slope.Footprint.Min(c => c.X), fx1 = slope.Footprint.Max(c => c.X) + 1;
+            int fy0 = slope.Footprint.Min(c => c.Y) - 2, fy1 = slope.Footprint.Max(c => c.Y) + 3;
+            terrain.UpdateHeights(fx0 - 2, fy0, fx0, fy1, (x, y) => terrain.SampleHeight(x, y) - 1f);
+            terrain.UpdateHeights(fx1, fy0, fx1 + 2, fy1, (x, y) => terrain.SampleHeight(x, y) + 0.6f);
+            await Frames(4);
+            Check("ground changed: still one frame", frames.Count == 1 && frames.Covered > 0, $"{frames.Count} frames, {frames.Covered} meshes");
+            await Views(slope, "dug", [(12f, 0f), (12f, 2.4f)]);
+        }
+
         // On the water: the line on the surface (and not again on the bed below it), in both water styles.
         if (shore != null)
         {
@@ -169,6 +183,9 @@ public partial class QaDriver
                 GameSettings.NewWater = style;
                 WaterStyle.Refresh();
                 await Frames(6);
+                // The water's own mesh is covered too (again after its material was replaced by the switch).
+                Check($"shore, {(style ? "modern" : "classic")} water: one frame", frames.Count == 1 && frames.CoveredLiquid > 0,
+                    $"{frames.Count} frames, {frames.Covered} meshes, {frames.CoveredLiquid} of the liquid");
                 await Views(shore, style ? "shore_modern" : "shore_classic", [(10f, 0f), (10f, 3.1f), (26f, 1.6f)]);
             }
 
@@ -180,6 +197,7 @@ public partial class QaDriver
         {
             _selection.Select([edge.Id]);
             await Frames(4);
+            Check("edge: one frame", frames.Count == 1 && frames.Covered > 0, $"{frames.Count} frames, {frames.Covered} meshes");
             await Views(edge, "edge", [(12f, 0f), (12f, 3.1f), (30f, 0.8f)]);
         }
 
@@ -314,6 +332,7 @@ public partial class QaDriver
             }
         }
 
+        RenderingServer.ViewportSetMeasureRenderTime(rid, false);
         await Shot("cost_base");
         _selection.Select([]);
     }

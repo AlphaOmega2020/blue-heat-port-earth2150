@@ -308,8 +308,8 @@ public partial class SelectionRing : MeshInstance3D
 
         void fragment() {
             // Signed distance to the outline (a rounded rectangle; a circle when the corner takes the whole half side).
-            vec2 q = abs(local) - shape.xy + shape.z;
-            float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - shape.z;
+            vec2 grad;
+            float d = bf_distance(local, shape.xy, shape.z, grad);
             float per_px = max(fwidth(d), 1e-5);
             // The line and its soft glow as the buildings' frames on the ground draw them; inside the outline (under the
             // model) only a faint disc, none for buildings.

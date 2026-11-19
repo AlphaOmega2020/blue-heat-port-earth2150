@@ -1,7 +1,7 @@
 // The outline of a selection frame (World/UnitOverlays.cs, World/BuildingFrames.cs): a rectangle with rounded corners
 // along the frame's own axes, a line of constant width on screen with a soft glow mostly outside it. Shared by the
-// building frames drawn over the ground and the water (shaders/building_frames.gdshader) and the ring of units and
-// underground buildings (SelectionRing).
+// building frames drawn over the ground and the water (shaders/building_frames.gdshader) and the ring of units,
+// underground buildings and bridge pieces (SelectionRing).
 
 // Signed distance (world units) from p to the outline with half sides h and corner radius r, both in the frame's axes;
 // grad is its gradient in the same axes.
