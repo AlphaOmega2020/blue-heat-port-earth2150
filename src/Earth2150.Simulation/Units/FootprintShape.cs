@@ -10,6 +10,7 @@ public sealed class FootprintShape
 {
     private readonly (int X, int Y)[][] _offsets;
     private readonly byte[][]? _corners;
+    private readonly byte[][]? _clearances;
 
     /// <summary>One cell, the anchor (what a mesh without a mask gets in the original, and what a unit takes).</summary>
     public static FootprintShape Single { get; } = new([[(0, 0)], [(0, 0)], [(0, 0)], [(0, 0)]]);
@@ -36,8 +37,30 @@ public sealed class FootprintShape
         _corners = corners.Select(c => c.ToArray()).ToArray();
     }
 
+    /// <summary>
+    /// A shape with open corners (as above) and, per quarter turn and offset, the height bands its box tops take above each cell
+    /// (<see cref="Clearances"/>).
+    /// </summary>
+    public FootprintShape(IReadOnlyList<IReadOnlyList<(int X, int Y)>> byQuarter, IReadOnlyList<IReadOnlyList<byte>> corners,
+        IReadOnlyList<IReadOnlyList<byte>> clearances) : this(byQuarter, corners)
+    {
+        if (clearances.Count != 4 || Enumerable.Range(0, 4).Any(q => clearances[q].Count != _offsets[q].Length))
+            throw new ArgumentException("Every quarter turn needs one clearance for each of its cells.", nameof(clearances));
+        if (clearances.Any(c => c.Any(b => b > 15)))
+            throw new ArgumentException("A clearance is at most 15 bands.", nameof(clearances));
+        if (clearances.Any(c => c.Any(b => b != 0)))
+            _clearances = clearances.Select(c => c.ToArray()).ToArray();
+    }
+
     /// <summary>The open corners of each cell of <see cref="Offsets"/> for a quarter turn, or null where the building keeps none open.</summary>
     public IReadOnlyList<byte>? Corners(int quarter) => _corners?[quarter & 3];
+
+    /// <summary>
+    /// For each cell of <see cref="Offsets"/> for a quarter turn, the height bands from the ground up that the building takes there
+    /// (0 to 15; aircraft fly above them), or null where no box of the building reaches above 1.5 cells (docs/roadmap/simulation.md,
+    /// "Aircraft").
+    /// </summary>
+    public IReadOnlyList<byte>? Clearances(int quarter) => _clearances?[quarter & 3];
 
     /// <summary>Offsets from the anchor cell for a quarter turn (see <see cref="Bucket"/>).</summary>
     public IReadOnlyList<(int X, int Y)> Offsets(int quarter) => _offsets[quarter & 3];

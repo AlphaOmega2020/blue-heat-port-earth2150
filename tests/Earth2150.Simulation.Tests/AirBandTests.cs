@@ -337,6 +337,86 @@ public class AirBandTests
         Assert.Equal((31, 5), heli.CurrentPath[^1]); // not the nearest land cell at x = 29
     }
 
+    /// <summary>
+    /// A two-cell building at (20, 10) and (21, 10) facing east whose second cell takes <paramref name="clearance"/> bands from the
+    /// ground up and its first none (LC's solar plant: 4).
+    /// </summary>
+    private static UnitStats Tall(int clearance) => new()
+    {
+        MaxHp = 1000, Speed = Fix.Zero,
+        Structure = new StructureStats
+        {
+            Role = StructureRole.None,
+            Footprint = new FootprintShape([[(0, 0), (0, -1)], [(0, 0), (1, 0)], [(0, 0), (0, 1)], [(0, 0), (-1, 0)]],
+                [[0, 0], [0, 0], [0, 0], [0, 0]],
+                [[0, (byte)clearance], [0, (byte)clearance], [0, (byte)clearance], [0, (byte)clearance]]),
+        },
+    };
+
+    [Theory]
+    [InlineData(3, 4)]
+    [InlineData(4, 5)]
+    [InlineData(6, 7)]
+    public void An_aircraft_ordered_onto_a_tall_building_hovers_above_its_top(int clearance, int band)
+    {
+        var world = World();
+        world.SpawnStructure("SOLAR", 1, (20, 10), 0, Tall(clearance));
+        var heli = Spawn(world, 10, 10);
+        world.Issue(new MoveCommand(1, [heli.Id], 21, 10));
+        FlyUntilIdle(world, [heli]);
+        Assert.Equal((21, 10), heli.Position.Cell);
+        Assert.Equal(clearance, world.ClearanceAt(21, 10));
+        Assert.Equal(0, world.ClearanceAt(20, 10));
+        for (var tick = 0; tick < 5 * SimWorld.TicksPerSecond; tick++)
+            world.Step();
+        Assert.Equal(band, heli.AirBand); // the lowest band whose lower neighbour is above the top; it does not sink back into it
+    }
+
+    [Fact]
+    public void An_aircraft_crossing_a_tall_building_flies_above_it_and_sinks_back_to_the_cruising_band()
+    {
+        var world = World();
+        world.SpawnStructure("SOLAR", 1, (20, 10), 0, Tall(4));
+        var heli = Spawn(world, 10, 10);
+        world.Issue(new MoveCommand(1, [heli.Id], 30, 10));
+        world.Step();
+        var over = false;
+        for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond && heli.IsMoving; tick++)
+        {
+            world.Step();
+            foreach (var cell in Cells(heli))
+            {
+                if (cell != (21, 10))
+                    continue;
+                over = true;
+                Assert.True((Mask(heli.AirBandAbove(cell)) & 0b1111) == 0, $"tick {world.Tick}: band {heli.AirBandAbove(cell)} over the building's top");
+            }
+        }
+
+        Assert.True(over);
+        Assert.Equal((30, 10), heli.Position.Cell);
+        for (var tick = 0; tick < 3 * SimWorld.TicksPerSecond; tick++)
+            world.Step();
+        Assert.Equal(SimWorld.CruiseBand, heli.AirBand);
+    }
+
+    [Fact]
+    public void A_building_rising_under_a_hovering_aircraft_lifts_it_and_its_end_lets_it_sink_back()
+    {
+        var world = World();
+        var heli = Spawn(world, 21, 10);
+        world.Step();
+        Assert.Equal(SimWorld.CruiseBand, heli.AirBand);
+        var solar = world.SpawnStructure("SOLAR", 1, (20, 10), 0, Tall(4));
+        world.Step();
+        Assert.Equal(5, heli.AirBand);
+        world.ScriptKillUnit(solar.Id);
+        for (var tick = 0; tick < 3 * SimWorld.TicksPerSecond; tick++)
+            world.Step();
+        Assert.Equal(0, world.ClearanceAt(21, 10));
+        Assert.Equal(SimWorld.CruiseBand, heli.AirBand);
+    }
+
     [Fact]
     public void The_bands_are_kept_by_a_snapshot()
     {
