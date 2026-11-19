@@ -105,15 +105,28 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   - **On screen.** The container stands with its base on the MI1 mark of the moving part; SS1 gives its heading. Measured
     in the QA run the crane and the grabber meet at the hand-over within 0.01 cells on the ground and 0.12 in height.
   - **Not the original's [port].** The transporter picks mine and refinery anew on every trip, because the player cannot
-    set them yet (#6); the original keeps them. It leaves a mined-out mine, where the original's would wait for good. It
-    starts by itself, where the original's waits for an order. Loose containers on the ground (`FindSingleContainer`) are
+    set them yet (#6); the original keeps them: after an order its script stores the nearest mine or refinery it finds
+    for the missing half and uses it on every later trip ([PAR.md](../formats/PAR.md#containers-read-2026-11-04),
+    "Trips", read 2026-11-19 [V]). It leaves a mined-out mine, where the original's would wait for good [H]. It
+    starts by itself, where the original's waits for an order [V]. Loose containers on the ground (`FindSingleContainer`) are
     not implemented: no level or script places any.
     With both loading points of a building blocked the transporter takes another building or waits; only a building
     without points (a mod) is served from any side.
   - **Open.** The original's `building.moneyPerContainer` defaults to 250 CR, the port's container pays 500, for all
     factions (`CreditsPerContainer`). An air transporter (Thor) loads at TR3 from its cruising height: the original's
-    goes down for it (states 0x19 and 0x21 of 0x459C50), which waits for aircraft landing (#6), so its container jumps
-    between crane and aircraft. A transporter lost with a container loses it; whether the original drops it is not known.
+    goes down over TR3 for loading and unloading (states 0x19 and 0x21 of 0x459C50) to the building's + TR3's height,
+    without landing on the ground ([PAR.md](../formats/PAR.md#containers-read-2026-11-04), "Aircraft at TR3"); the port
+    does this with #6, until then its container jumps between crane and aircraft. A transporter lost with a container
+    loses it; whether the original drops it is not known.
+  - **Harvesters in the original (`units\Harvester.eco` 2.8.7, read 2026-11-19 for #6) [V].** One harvest point, which
+    is also the cell it works: an order (`SetHarvestPoint`, "Ernten" on the ground) sets it and sends the harvester
+    there; each cell it moves on to becomes the new point. When the cell runs dry it asks the engine for ore
+    (`FindResource`) and takes the found cell only within 12 cells of its current point or 10 cells of its refinery's
+    unloading point (largest + smallest / 2); otherwise it stands idle. Full, it drives to its refinery; without one it
+    stores the nearest it finds (`SetHarvesterBuilding`), and `SetContainerDestination` (the transporters' "Raffinerie"
+    order) sets it. After unloading it goes back to its point. It starts idle and waits for an order; the point is
+    cleared only when the script ends (`InvalidateCurrentHarvestPoint`). Where the engine's `FindResource` searches
+    from was not read.
   - **Balance (72 AI games, 2026-11-05: Summer Bay and No way out, seeds 1 and 2, three pairs of difficulties, 25 minutes,
     against the same set before the change, with the computer players tuned as in [ai.md](ai.md)).** ED's income falls
     8.0 % over all games (48,800 → 44,900 CR; 14.6 % without the tuning), UCS's and LC's stay (+1.3 %, +2.1 %). The stronger

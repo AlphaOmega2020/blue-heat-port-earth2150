@@ -415,7 +415,8 @@ What the player sees while placing a building in the original, and how the port 
     transport base, one on the UCS refinery and transport base. The LC resource buildings (LCBMR, LCBSR) have none, as
     no vehicle loads there.
 
-  Other buildings get no pad. A tunnel entrance's plan is shown underground as well.
+  Other buildings get no pad. Not marked yet: the supply centres' LN pad (slot 48 on `EDBAB`, `UCSBAB`, `LCBAB`),
+  where the original's supply transporters load and aircraft reload (issue #6). A tunnel entrance's plan is shown underground as well.
 - **The facing arrow.** Every building gets a green triangle pointing north, east, south or west, the way it faces. It
   lies one cell in front of the footprint's front row, the cells furthest in the facing direction: in front of the left
   cell (as seen from the building) when that row has one or two cells, in front of the second cell from the left when
