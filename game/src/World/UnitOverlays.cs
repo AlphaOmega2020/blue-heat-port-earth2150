@@ -256,15 +256,19 @@ public partial class HealthBar : MeshInstance3D
 /// <summary>
 /// Selection marker on the ground: a ring around the unit's footprint with an anti-aliased line of constant pixel
 /// width, never smaller than a few pixels on screen. Pulled slightly towards the camera so slopes do not swallow it.
-/// Full strength when selected, faint while hovered (red for enemies). Buildings (<see cref="Structure"/>) get a
-/// rectangle with rounded corners along their own axes (<see cref="Box"/>) and stand on level ground: their frame stays
-/// on it with only a small pull and no fill, so it never tints the model's walls.
+/// Full strength when selected, faint while hovered (red for enemies). Buildings on the surface have their frame drawn
+/// on the ground instead (<see cref="BuildingFrames"/>); the ones left here (<see cref="Structure"/>: underground on the
+/// flat tunnel floor, bridge pieces on their deck) get a rectangle with rounded corners along their own axes
+/// (<see cref="Box"/>) with only a small pull and no fill, so it never tints the model's walls. The line and glow are
+/// the frames' own (<c>shaders/building_frame.gdshaderinc</c>).
 /// </summary>
 public partial class SelectionRing : MeshInstance3D
 {
     private const string Code = """
         shader_type spatial;
         render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
+
+        #include "res://shaders/building_frame.gdshaderinc"
 
         instance uniform vec4 ring_color : source_color = vec4(0.35, 1.0, 0.45, 1.0);
         // Half sides of the outline along the marker's own x and z (world units), and its corner radius as a share of the
@@ -307,16 +311,15 @@ public partial class SelectionRing : MeshInstance3D
             vec2 q = abs(local) - shape.xy + shape.z;
             float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - shape.z;
             float per_px = max(fwidth(d), 1e-5);
-            float distance_px = abs(d) / per_px;
-            float line = 1.0 - smoothstep(line_px * ui_scale * 0.5 - 0.5, line_px * ui_scale * 0.5 + 0.5, distance_px);
-            // Soft glow mostly outside the outline; inside it (under the model) only a faint disc, none for buildings.
-            float glow = exp(-distance_px / (2.5 * ui_scale)) * (d > 0.0 ? 0.35 : 0.2);
+            // The line and its soft glow as the buildings' frames on the ground draw them; inside the outline (under the
+            // model) only a faint disc, none for buildings.
+            float line_glow = bf_coverage(d, per_px, line_px, ui_scale);
             float disc = step(d, 0.0) * 0.035 * (1.0 - structure);
             // The leader's outer ring sits just beyond the glow of the first one.
             float outer_px = abs(d - 0.17 * min(shape.x, shape.y)) / per_px;
             float outer = (1.0 - smoothstep(line_px * ui_scale * 0.35 - 0.5, line_px * ui_scale * 0.35 + 0.5, outer_px)) * leader;
             ALBEDO = ring_color.rgb;
-            ALPHA = clamp(max(max(line, glow), outer) + disc, 0.0, 1.0) * ring_color.a;
+            ALPHA = clamp(max(line_glow, outer) + disc, 0.0, 1.0) * ring_color.a;
         }
         """;
 
@@ -343,7 +346,7 @@ public partial class SelectionRing : MeshInstance3D
     private const float BoxMargin = 0.1f;
 
     /// <summary>Corner radius of a building's frame, as a share of its shorter half side.</summary>
-    private const float BoxCorner = 0.35f;
+    internal const float BoxCorner = 0.35f;
 
     /// <summary>
     /// Gap per cell of the bounds' shorter half side that keeps their corners inside the rounded corners: a corner of
@@ -370,10 +373,16 @@ public partial class SelectionRing : MeshInstance3D
     {
         set
         {
-            var margin = Mathf.Max(BoxMargin, BoxMarginShare * Mathf.Min(value.X, value.Y));
-            SetInstanceShaderParameter("half_size", value + new Vector2(margin, margin));
+            SetInstanceShaderParameter("half_size", BoxHalf(value));
             SetInstanceShaderParameter("corner", BoxCorner);
         }
+    }
+
+    /// <summary>Half sides of a building's frame around bounds of half sides <paramref name="bounds"/>: just outside them, corners included.</summary>
+    internal static Vector2 BoxHalf(Vector2 bounds)
+    {
+        var margin = Mathf.Max(BoxMargin, BoxMarginShare * Mathf.Min(bounds.X, bounds.Y));
+        return bounds + new Vector2(margin, margin);
     }
 
     public Color Color

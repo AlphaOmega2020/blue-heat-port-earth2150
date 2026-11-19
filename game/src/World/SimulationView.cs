@@ -38,6 +38,9 @@ public partial class SimulationView : Node3D
     /// <summary>The plan of a building being placed, on the ground (the HUD's placement); set by <see cref="Initialize"/>.</summary>
     public PlacementMarks? Marks { get; private set; }
 
+    /// <summary>Selection frames of the buildings on the surface, drawn on the ground and the water (issue #60).</summary>
+    public BuildingFrames? Frames { get; private set; }
+
     /// <summary>Interpolation factor between the previous and current tick for this frame.</summary>
     public float Alpha { get; private set; }
 
@@ -434,6 +437,8 @@ public partial class SimulationView : Node3D
         AddChild(Ore);
         Marks = new PlacementMarks { Name = "PlacementMarks", World = world };
         AddChild(Marks);
+        Frames = new BuildingFrames { Name = "BuildingFrames", World = world };
+        AddChild(Frames);
 
         SyncViews();
         foreach (var view in _views.Values)
@@ -813,6 +818,9 @@ public partial class UnitView : Node3D
     /// <summary>The view that presents this unit (its <see cref="SimulationView.HealthBarsAllowed"/>).</summary>
     internal SimulationView? OwnerView { get; init; }
 
+    /// <summary>Whether the view was presented at its place once (a new view stands at the origin until then).</summary>
+    internal bool Placed { get; private set; }
+
     /// <summary>Fog of war: the local player has seen this unit at least once (buildings then stay shown as last known).</summary>
     public bool Seen { get; internal set; }
 
@@ -964,6 +972,7 @@ public partial class UnitView : Node3D
             if (position != _shownPosition)
             {
                 Position = position;
+                Placed = true;
                 _shownPosition = position;
                 _nodePosition = position;
                 _modelTransformDirty = true;
@@ -1476,6 +1485,18 @@ public partial class UnitView : Node3D
     private void UpdateRing()
     {
         var show = _selected || _hovered;
+        var color = _selected ? SelectedColor : _hoveredEnemy ? HoverEnemyColor : SelectedColor with { A = 0.45f };
+        // Buildings on the surface: the frame lies on the ground as drawn (issue #60). Bridge pieces stand on their deck
+        // above the ground and the water, and underground the tunnel floor is flat: they keep the ring.
+        if (Unit.IsStructure && Unit.Layer == SimWorld.SurfaceLayer && Unit.Stats.Works != WorksKind.Bridge && OwnerView?.Frames is { } frames)
+        {
+            if (show)
+                frames.Show(this, color);
+            else
+                frames.Hide(this);
+            return;
+        }
+
         if (show && _selectionRing == null)
         {
             var (radius, _, centre, half) = Size();
@@ -1492,7 +1513,14 @@ public partial class UnitView : Node3D
             return;
         _selectionRing.Visible = show;
         _selectionRing.Leader = _selected && _leader;
-        _selectionRing.Color = _selected ? SelectedColor : _hoveredEnemy ? HoverEnemyColor : SelectedColor with { A = 0.45f };
+        _selectionRing.Color = color;
+    }
+
+    /// <summary>Middle (the view's own x, z) and half sides of a building's frame, its gap to the bounds included.</summary>
+    internal (Vector2 Centre, Vector2 Half) FrameBox()
+    {
+        var (_, _, centre, half) = Size();
+        return (centre, SelectionRing.BoxHalf(half));
     }
 }
 

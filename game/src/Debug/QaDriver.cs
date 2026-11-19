@@ -104,6 +104,7 @@ public partial class QaDriver : Node
                     "platoons" => PlatoonsScenario(), // forming, laying out, the platoons tab, selecting, dissolving (QaDriver.Platoons.cs)
                     "diplomacy" => DiplomacyScenario(), // offers, a computer player's answers, gifts, neutral, the offer card (QaDriver.Diplomacy.cs)
                     "lcstart" => LcStartScenario(), // LC with only a builder: the side's interface from the setup, a delivery (QaDriver.LcStart.cs)
+                    "frames" => FramesScenario(), // building frames on slopes (QaDriver.Frames.cs)
                     _ => Unknown(scenario),
                 });
             }
