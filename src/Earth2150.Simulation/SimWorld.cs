@@ -822,19 +822,33 @@ public sealed partial class SimWorld
     /// </summary>
     private List<(int X, int Y)> FormationCells(int tx, int ty, IReadOnlyList<Unit> units, int layer)
     {
+        Span<int> counts = stackalloc int[MovementClassCount];
         var goals = new List<(int X, int Y)>(units.Count);
-        var cells = new Dictionary<MovementClass, (List<(int X, int Y)> Cells, int Next)>();
-        foreach (var unit in units)
+        for (var i = 0; i < units.Count; i++)
         {
-            var movement = MovementClassForGoal(unit);
-            if (!cells.TryGetValue(movement, out var entry))
-                entry = (FormationCells(tx, ty, units.Count(u => MovementClassForGoal(u) == movement), layer, movement), 0);
-            goals.Add(entry.Cells[entry.Next]);
-            cells[movement] = (entry.Cells, entry.Next + 1);
+            counts[(int)units[i].Stats.Movement]++;
+            goals.Add((tx, ty));
+        }
+
+        // One spread per movement class, its cells handed to the class's units in their order.
+        for (var movement = 0; movement < MovementClassCount; movement++)
+        {
+            if (counts[movement] == 0)
+                continue;
+            var cells = FormationCells(tx, ty, counts[movement], layer, (MovementClass)movement);
+            var next = 0;
+            for (var i = 0; i < units.Count; i++)
+            {
+                if ((int)units[i].Stats.Movement == movement)
+                    goals[i] = cells[next++];
+            }
         }
 
         return goals;
     }
+
+    /// <summary>The number of <see cref="MovementClass"/> values (Ground, Hover, Naval, Air).</summary>
+    private const int MovementClassCount = (int)MovementClass.Air + 1;
 
     /// <summary>How far (cells) group goals spread around a target at most.</summary>
     private const int FormationRadius = 64;
