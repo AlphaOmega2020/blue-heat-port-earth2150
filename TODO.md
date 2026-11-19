@@ -31,6 +31,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#66](https://github.com/N2Devil/blue-heat-port-earth2150/issues/66) Aircraft over bridges and tall scenery (and walls, UCS building sites): the height bands they take, as buildings' already do
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - [#54](https://github.com/N2Devil/blue-heat-port-earth2150/issues/54) Night, the rest: the sky on the game's clock, scripted time changes, units with their lights off seen at half range
+- Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 
 ### Known bugs
 

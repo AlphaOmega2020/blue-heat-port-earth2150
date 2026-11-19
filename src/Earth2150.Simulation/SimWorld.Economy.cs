@@ -352,6 +352,8 @@ public sealed partial class SimWorld
         return best;
     }
 
+    private static readonly (int X, int Y)[] NeighbourOffsets = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
     /// <summary>
     /// Walkable area (pathfinder region) a unit at <paramref name="cell"/> moves in: its own cell's, or when it stands on a
     /// blocked cell that of its first passable orthogonal neighbour (E, W, S, N). 0 for aircraft (they go anywhere) or none.
@@ -364,9 +366,9 @@ public sealed partial class SimWorld
         var area = pathfinder.Region(cell.X, cell.Y, movement, out _);
         if (area != 0)
             return area;
-        foreach (var (x, y) in new[] { (cell.X + 1, cell.Y), (cell.X - 1, cell.Y), (cell.X, cell.Y + 1), (cell.X, cell.Y - 1) })
+        foreach (var (dx, dy) in NeighbourOffsets)
         {
-            area = pathfinder.Region(x, y, movement, out _);
+            area = pathfinder.Region(cell.X + dx, cell.Y + dy, movement, out _);
             if (area != 0)
                 return area;
         }

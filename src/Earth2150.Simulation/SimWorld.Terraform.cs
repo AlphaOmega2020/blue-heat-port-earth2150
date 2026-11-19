@@ -194,8 +194,8 @@ public sealed partial class SimWorld
 
         var cell = job.Cells[job.Index];
         var (bx, by) = builder.Position.Cell;
-        // Builders reach two cells (as on construction sites). Trench diggers keep off the line, so they never end up in
-        // the trench or on its banks.
+        // Builders reach two cells (the original's reach for trenches; for flattening it is the eight neighbours, not aligned
+        // yet). Trench diggers keep off the line, so they never end up in the trench or on its banks.
         var trench = job.Kind == WorksKind.Trench;
         var near = builder.Layer == SurfaceLayer && !(trench && job.Cells.Contains((bx, by))) &&
                    System.Math.Max(System.Math.Abs(bx - cell.X), System.Math.Abs(by - cell.Y)) <= 2;
