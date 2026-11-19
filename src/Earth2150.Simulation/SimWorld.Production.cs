@@ -59,6 +59,12 @@ public sealed partial class SimWorld
                 factory.RallyPoint = (rally.X, rally.Y);
                 break;
 
+            // A supply centre's rally point, where its transporters wait (building command 0xFB, as for factories; SimWorld.SupplyQueue).
+            case SetRallyPointCommand rally when Find(rally.FactoryId) is { IsAlive: true, UnderConstruction: false } centre && centre.Owner == rally.Player &&
+                                                 centre.Stats.Structure?.Role == StructureRole.SupplyCenter:
+                centre.RallyPoint = (rally.X, rally.Y);
+                break;
+
             case SetProductionLoopCommand loop when OwnedFactory(loop.Player, loop.FactoryId) is { } factory:
                 factory.ProductionLoop = loop.On;
                 break;

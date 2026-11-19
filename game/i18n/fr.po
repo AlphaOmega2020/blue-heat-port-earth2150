@@ -3460,6 +3460,10 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Placer le point de ralliement des nouvelles unités (ou clic droit sur le sol)."
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgstr "Placer le point de ralliement des ravitailleurs, où ils attendent les demandes de munitions (ou clic droit sur le sol)."
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
 msgstr "Construire un mur : cliquer sur le début et la fin (ou faire glisser) ; droit ou en diagonale. LC : barrière laser faite de tours reliées par des rayons laser."
 
@@ -3480,12 +3484,12 @@ msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Re
 msgstr "Réparer : cliquer sur une de vos unités ou un de vos bâtiments endommagés (ou clic droit dessus). Les réparations sont gratuites."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
-msgstr "Recharger : se rendre (en roulant ou en volant) au dépôt de ravitaillement le plus proche et charger des munitions à distribuer."
+msgid "Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."
+msgstr "Recharger : voler jusqu’au dépôt de ravitaillement et charger des munitions pour les demandes en attente ; elles sont payées au chargement."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
-msgstr "Demander des munitions : les ravitailleurs servent d’abord ces unités. Les unités demandent aussi des munitions d’elles-mêmes quand une arme n’est plus qu’à moitié pleine."
+msgid "Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgstr "Demander des munitions : les unités en demandent à leur dépôt de ravitaillement, qui envoie un ravitailleur. Les unités demandent aussi des munitions d’elles-mêmes quand une arme n’est plus qu’à moitié pleine."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Auto-Rep."
@@ -3496,8 +3500,28 @@ msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigt
 msgstr "Réparation automatique (activer/désactiver) : les unités de réparation réparent d’elles-mêmes les unités et bâtiments endommagés à proximité."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
-msgstr "Recharger : se rendre (en roulant ou en volant) au dépôt de ravitaillement le plus proche et charger des munitions. Les avions à court de munitions y retournent d’eux-mêmes."
+msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr "Recharger : les avions volent jusqu’au dépôt de ravitaillement et se réarment au-dessus de sa plateforme ; les autres unités demandent des munitions. Les avions à court de munitions y retournent d’eux-mêmes."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
+msgstr "Réaction aux demandes de munitions : combien de temps le dépôt attend avant d’envoyer un ravitailleur aux unités dont une arme est vide – rapide, moyenne ou lente, plus longtemps pour les unités éloignées. Les demandes que les unités font elles-mêmes ne sont pas concernées ; quand les demandes remplissent un ravitailleur, il part aussitôt."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt"
+msgstr "Point de ralliement"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Langsame Reaktion"
+msgstr "Réaction lente"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Mittlere Reaktion"
+msgstr "Réaction moyenne"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Schnelle Reaktion"
+msgstr "Réaction rapide"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
@@ -3620,14 +3644,6 @@ msgstr "Chargement de munitions   ·   {0}"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Kein Versorgungsdepot   ·   {0}"
 msgstr "Aucun dépôt de ravitaillement   ·   {0}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Lädt Munition nach – {0}/{1}"
-msgstr "Rechargement – {0}/{1}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Fährt zum Nachladen"
-msgstr "En route pour recharger"
 
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Munition erhalten – {0}/{1}"

@@ -11,12 +11,10 @@ namespace Earth2150.Simulation;
 /// <item>Repair units (RepTure equipment) restore <see cref="RepairStats.HpPerStep"/> hit points every
 /// <see cref="RepairStats.TicksPerStep"/> ticks to an own or allied unit or building within reach, and shorten
 /// electronic disabling. Idle ones with automatic repair on look for damaged entities nearby. Repairs are free.</item>
-/// <item>Ammunition weapons (<see cref="WeaponStats.NeedsSupply"/>) use up rounds that only supply refills. A unit
-/// asks for supply when a weapon is down to half its rounds or when told to ("Munition anfordern"). Supply
-/// transporters fly to the asking units (requests first, then the nearest), hand over rounds from their stock
-/// (AmmoCapacity), and fly back to their supply centre to load up when empty or idle. Units standing next to a
-/// supply centre reload there; aircraft whose ammunition is spent fly back to one on their own.</item>
-/// <item>Rounds cost their missile's price (artillery shells, bombs); the target's owner pays.</item>
+/// <item>Ammunition weapons (<see cref="WeaponStats.NeedsSupply"/>) use up rounds that only supply refills. Units ask their
+/// supply centre, which calls a transporter in to load for its requests and hand the rounds over (SimWorld.SupplyQueue);
+/// combat aircraft rearm over a centre's pad (SimWorld.Rearm).</item>
+/// <item>Rounds cost their missile's price (artillery shells, bombs); the owner pays when a transporter loads them.</item>
 /// </list>
 /// Everything iterates in id order and uses integers only (deterministic).
 /// </summary>
@@ -28,19 +26,12 @@ public sealed partial class SimWorld
     /// in 4-cell blocks; the SDK script's "distance &lt; 6" did not ship): see <see cref="FindRepairTarget"/>.
     /// </summary>
     public const int AutoRepairRadius = 8;
-    /// <summary>Cells around a supply centre's footprint in which units reload (assumption).</summary>
-    public const int SupplyCenterRadius = 3;
     /// <summary>A weapon at or below this share of its rounds (percent) asks for supply (the original's OnCannonLowAmmo; assumption).</summary>
     public const int LowAmmoPercent = 50;
-    /// <summary>Ticks between reload steps at a supply centre; each step refills a fifth of a magazine (full in 5 s; assumption).</summary>
-    private const int SupplyCenterStepTicks = 20;
-    private const int SupplyCenterStepsPerMagazine = 5;
     /// <summary>Idle repair units and transporters look for work this often (ticks).</summary>
     private const int SupportScanInterval = 10;
     /// <summary>Extra reach while handing ammunition over to a unit that moves a little (cells).</summary>
     private static readonly Fix UnloadReach = Fix.FromInt(3);
-
-    private readonly HashSet<int> _supplyTargets = [];
 
     // ---------------------------------------------------------------- queries (also for the HUD and the AI)
 
@@ -100,22 +91,6 @@ public sealed partial class SimWorld
         return MissingMines(unit) > 0 && (unit.SupplyRequested || unit.Mines == 0);
     }
 
-    /// <summary>Has ammunition weapons and all of them are empty.</summary>
-    private static bool OutOfAmmo(Unit unit)
-    {
-        var any = false;
-        foreach (var weapon in unit.Weapons)
-        {
-            if (!weapon.Stats.NeedsSupply)
-                continue;
-            if (weapon.Ammo > 0)
-                return false;
-            any = true;
-        }
-
-        return any;
-    }
-
     /// <summary>Every weapon is an ammunition weapon and all of them are empty: idle units do not chase enemies.</summary>
     private static bool OnlyEmptyAmmunition(Unit unit)
     {
@@ -126,19 +101,6 @@ public sealed partial class SimWorld
         }
 
         return unit.Weapons.Count > 0;
-    }
-
-    /// <summary>Whether the owner can pay for at least one missing round (rounds of most weapons are free).</summary>
-    private bool CanPayForAmmo(Unit unit)
-    {
-        var money = unit.Owner == NeutralOwner ? 0 : Player(unit.Owner).Money;
-        foreach (var weapon in unit.Weapons)
-        {
-            if (weapon.Stats.NeedsSupply && weapon.Ammo < weapon.Stats.MagazineSize && money >= RoundCost(unit.Owner, weapon.Stats))
-                return true;
-        }
-
-        return MissingMines(unit) > 0 && money >= unit.Stats.Sapper!.Mine.Cost;
     }
 
     /// <summary>Whether a repair unit may repair a target: alive, finished, own or allied, of a kind its equipment repairs.</summary>
@@ -226,14 +188,16 @@ public sealed partial class SimWorld
                 {
                     if (unit.Stats.Supply != null)
                     {
-                        if (centre != null)
+                        if (centre != null && centre.Owner == unit.Owner)
                         {
+                            // SetTransporterSupplyCenter: its centre from now on; with nothing on board it waits at its rally point.
                             unit.SupplyCenterId = centre.Id;
-                            BeginLoadTrip(unit, centre);
+                            if (unit.SupplyDeliveries.Count == 0)
+                                EndTrip(unit);
                         }
-                        else if (target.Owner != NeutralOwner && !AreHostile(unit.Owner, target.Owner) && NeedsAmmo(target) && unit.SupplyStock > 0)
+                        else if (target.Owner == unit.Owner && NeedsAmmo(target) && !target.IsAircraft)
                         {
-                            BeginDelivery(unit, target);
+                            target.SupplyRequested = true; // [port] a right click on a unit short of rounds asks for it, as "Munition anfordern"
                         }
                     }
                     else if (centre != null && RearmsAtCentres(unit))
@@ -241,9 +205,9 @@ public sealed partial class SimWorld
                         if (NeedsAmmo(unit) && IsOwnSupplyCenter(centre, unit.Owner))
                             BeginRearm(unit, centre); // a right click on an own supply centre: rearm there (SimWorld.Rearm)
                     }
-                    else if (centre != null && !unit.IsStructure && AmmoOf(unit).Max > 0)
+                    else if (centre != null && !unit.IsAircraft && NeedsAmmo(unit))
                     {
-                        BeginReloadTrip(unit, centre);
+                        unit.SupplyRequested = true; // [port] nobody reloads at a centre: a right click on one asks for a transporter
                     }
                 }
 
@@ -254,9 +218,13 @@ public sealed partial class SimWorld
                 foreach (var unit in OwnedUnits(request.Player, request.UnitIds))
                 {
                     if (NeedsAmmo(unit) && !unit.IsAircraft) // the helicopter scripts have no SendSupplyRequest
-                        unit.SupplyRequested = true;
+                        unit.SupplyRequested = true; // asks at the next look (SimWorld.SupplyQueue)
                 }
 
+                break;
+
+            case SetSupplyReactionCommand reaction:
+                ApplySupplyReaction(reaction); // SimWorld.SupplyQueue
                 break;
 
             case FetchSupplyCommand fetch:
@@ -270,19 +238,19 @@ public sealed partial class SimWorld
                         continue;
                     }
 
-                    var centre = unit.Stats.Supply != null && Find(unit.SupplyCenterId) is { } own && IsSupplyCenterFor(own, unit.Owner)
-                        ? own
-                        : NearestSupplyCenter(unit);
-                    if (centre == null)
-                        continue;
                     if (unit.Stats.Supply != null)
                     {
-                        unit.SupplyCenterId = centre.Id;
-                        BeginLoadTrip(unit, centre);
+                        // [port] a transporter loads at its centre for the requests waiting there (the script's MoveToSupplyCenterForLoading).
+                        var centre = Find(unit.SupplyCenterId) is { } own && IsSupplyCenterFor(own, unit.Owner) ? own : NearestSupplyCenter(unit);
+                        if (centre != null)
+                        {
+                            unit.SupplyCenterId = centre.Id;
+                            BeginLoadTrip(unit, centre);
+                        }
                     }
-                    else if (!unit.IsStructure && AmmoOf(unit).Max > 0)
+                    else if (!unit.IsStructure && NeedsAmmo(unit))
                     {
-                        BeginReloadTrip(unit, centre);
+                        unit.SupplyRequested = true; // [port] ground units ask for a transporter (nobody reloads at a centre)
                     }
                 }
 
@@ -319,9 +287,9 @@ public sealed partial class SimWorld
         transporter.SupplyTicks = 0;
         transporter.RepathCountdown = 0;
         transporter.Path.Clear();
-        _supplyTargets.Add(target.Id);
     }
 
+    /// <summary>To the centre's LN pad to load (the script command MoveToSupplyCenterForLoading; SimWorld.SupplyQueue).</summary>
     private void BeginLoadTrip(Unit transporter, Unit centre)
     {
         ClearOrders(transporter);
@@ -329,20 +297,10 @@ public sealed partial class SimWorld
         transporter.SupplyPhase = SupplyPhase.ToCenter;
         transporter.SupplyTargetId = 0;
         transporter.SupplyTicks = 0;
-        transporter.Path.Clear();
-        if (!IsNear(transporter, centre))
-            PlanPath(transporter, ApproachCell(transporter.Position, centre, transporter.Stats.Movement), centre.Layer);
-    }
-
-    /// <summary>A unit drives (flies) to a supply centre and waits there until its ammunition weapons are full.</summary>
-    private void BeginReloadTrip(Unit unit, Unit centre)
-    {
-        ClearOrders(unit);
-        unit.Order = UnitOrder.Supply;
-        unit.SupplyTargetId = centre.Id;
-        unit.Path.Clear();
-        if (!NearSupplyCenter(unit, centre))
-            PlanPath(unit, ApproachCell(unit.Position, centre, unit.Stats.Movement), centre.Layer);
+        transporter.SupplyCenterId = centre.Id;
+        if (transporter.AirPhase is AirPhase.PadDescending or AirPhase.OnPad && transporter.Position.Cell != PadCellOf(centre))
+            transporter.AirPhase = AirPhase.Flying;
+        PlanPath(transporter, PadCellOf(centre), centre.Layer);
     }
 
     // ---------------------------------------------------------------- per tick
@@ -351,15 +309,8 @@ public sealed partial class SimWorld
     {
         var scan = Tick % SupportScanInterval == 0;
         if (scan)
-        {
-            // Units some transporter is already flying to (each request is served by one transporter at a time).
-            _supplyTargets.Clear();
-            foreach (var unit in _units)
-            {
-                if (unit.Stats.Supply != null && unit.IsAlive && unit.SupplyPhase is SupplyPhase.ToTarget or SupplyPhase.Unloading)
-                    _supplyTargets.Add(unit.SupplyTargetId);
-            }
-        }
+            RegisterSupplyRequests(); // SimWorld.SupplyQueue
+        UpdateSupplyCentres();
 
         foreach (var unit in _units)
         {
@@ -372,11 +323,9 @@ public sealed partial class SimWorld
             else if (unit.Order == UnitOrder.Supply && RearmsAtCentres(unit))
                 UpdateRearm(unit); // combat aircraft rearm over a supply centre's pad (SimWorld.Rearm)
             else if (unit.Order == UnitOrder.Supply)
-                UpdateReloadTrip(unit);
+                unit.Order = UnitOrder.Idle; // nothing else drives to a centre to reload (a restored older world)
         }
 
-        if (Tick % SupplyCenterStepTicks == 0)
-            ServeSupplyCenters();
         // Regenerators work on the same beat as the hull regeneration (SimWorld.Combat, every HpRegenTicks ticks).
         if ((Tick + 1) % HpRegenTicks == 0)
             UpdateRegenerators();
@@ -529,9 +478,14 @@ public sealed partial class SimWorld
         return best;
     }
 
+    /// <summary>
+    /// One tick of a supply transporter (units\Supplier.eco; SimWorld.SupplyQueue): called in by its centre it flies to the pad,
+    /// goes down over it, waits and loads; then it hands the rounds over unit by unit; with nothing on board it waits at the centre's
+    /// rally point. A player's order breaks a trip off; what is on board is handed over afterwards.
+    /// </summary>
     private void UpdateTransporter(Unit transporter, bool scan)
     {
-        var supply = transporter.Stats.Supply!;
+        var supply = transporter.Stats.Supply!; // UpdateSupport calls this for supply transporters only
         if (transporter.IsDisabled)
             return;
 
@@ -541,16 +495,17 @@ public sealed partial class SimWorld
 
         if (transporter.Order != UnitOrder.Supply)
         {
-            // A player order (move, stop) ends the current trip; the stock stays on board.
             transporter.SupplyPhase = SupplyPhase.Idle;
             transporter.SupplyTargetId = 0;
             transporter.SupplyTicks = 0;
             if (!scan || transporter.Order != UnitOrder.Idle)
                 return;
-            if (transporter.SupplyStock > 0 && FindSupplyTarget(transporter) is { } target)
+            // Supplier.eco S1: rounds on board go out first; otherwise it waits at its centre's rally point (S4).
+            if (NextDelivery(transporter) is { } target)
                 BeginDelivery(transporter, target);
-            else if (transporter.SupplyStock < supply.Capacity && Find(transporter.SupplyCenterId) is { } centre)
-                BeginLoadTrip(transporter, centre);
+            else if (Find(transporter.SupplyCenterId) is { } centre && transporter.Path.Count == 0 &&
+                     CellDistance(transporter.Position.Cell, SupplyAssemblyOf(centre)) > 1)
+                PlanPath(transporter, SupplyAssemblyOf(centre), centre.Layer);
             return;
         }
 
@@ -560,9 +515,10 @@ public sealed partial class SimWorld
             case SupplyPhase.Unloading:
             {
                 var target = Find(transporter.SupplyTargetId);
-                if (target is not { IsAlive: true } || AreHostile(transporter.Owner, target.Owner) || !NeedsAmmo(target) || transporter.SupplyStock <= 0)
+                if (target is not { IsAlive: true } || AreHostile(transporter.Owner, target.Owner) || !NeedsAmmo(target) ||
+                    !CarriesFor(transporter, target.Id))
                 {
-                    EndTrip(transporter);
+                    EndTrip(transporter); // the next one, or the rally point (NextDelivery drops what is no longer wanted)
                     return;
                 }
 
@@ -593,7 +549,7 @@ public sealed partial class SimWorld
 
                 if (++transporter.SupplyTicks < System.Math.Max(supply.PutTicks, 1))
                     return;
-                transporter.SupplyStock -= Resupply(target, transporter.SupplyStock, transporter.Id, 0);
+                HandOver(transporter, target);
                 EndTrip(transporter);
                 return;
             }
@@ -609,24 +565,37 @@ public sealed partial class SimWorld
 
                 if (transporter.SupplyPhase == SupplyPhase.ToCenter)
                 {
-                    if (centre.Layer == transporter.Layer && IsNear(transporter, centre))
+                    if (transporter.StepActive || transporter.Path.Count > 0)
+                        return;
+                    if (transporter.Position.Cell != PadCellOf(centre))
                     {
-                        transporter.Path.Clear();
-                        transporter.SupplyPhase = SupplyPhase.Loading;
-                        transporter.SupplyTicks = 0;
+                        PlanPath(transporter, PadCellOf(centre), centre.Layer);
+                        return;
                     }
-                    else if (transporter.Path.Count == 0)
+
+                    // On the pad cell: down over it ("land" mode with the pad's height, as aircraft rearming; SimWorld.Landing).
+                    transporter.SupplyPhase = SupplyPhase.Loading;
+                    transporter.SupplyTicks = 0;
+                    if (transporter.IsAircraft)
                     {
-                        PlanPath(transporter, ApproachCell(transporter.Position, centre, transporter.Stats.Movement), centre.Layer);
+                        transporter.AirPhase = AirPhase.PadDescending;
+                        transporter.AirTimer = 0;
                     }
 
                     return;
                 }
 
-                if (++transporter.SupplyTicks < System.Math.Max(supply.LoadTicks, 1))
+                if (transporter.IsAircraft && transporter.AirPhase != AirPhase.OnPad)
                     return;
-                transporter.SupplyStock = supply.Capacity;
-                transporter.LastSuppliedTick = Tick;
+                if (++transporter.SupplyTicks < SupplyLoadTicks)
+                    return;
+                if (!centre.HasPower)
+                {
+                    transporter.SupplyTicks = 0; // switched off: another 40 ticks
+                    return;
+                }
+
+                LoadFromQueue(transporter, centre);
                 EndTrip(transporter);
                 return;
             }
@@ -635,6 +604,18 @@ public sealed partial class SimWorld
                 EndTrip(transporter);
                 return;
         }
+    }
+
+    /// <summary>Whether a transporter carries rounds for the unit.</summary>
+    private static bool CarriesFor(Unit transporter, int unitId)
+    {
+        foreach (var delivery in transporter.SupplyDeliveries)
+        {
+            if (delivery.UnitId == unitId)
+                return true;
+        }
+
+        return false;
     }
 
     private static void EndTrip(Unit transporter)
@@ -647,82 +628,15 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The unit a transporter serves next: own or allied, on the surface, asking for supply and not already served by
-    /// another transporter; explicit requests first, then the nearest (ties: lowest id).
-    /// </summary>
-    private Unit? FindSupplyTarget(Unit transporter)
-    {
-        Unit? best = null;
-        var bestRequested = false;
-        var bestDistance = Fix.MaxValue;
-        foreach (var other in _units)
-        {
-            // Aircraft never ask for supply (Earth2150.exe 0x4B62E0 and 0x4B5870 skip them): they rearm at a centre (SimWorld.Rearm).
-            if (!other.IsAlive || other.UnderConstruction || other.IsAircraft || other.Layer != transporter.Layer || other.Owner == NeutralOwner ||
-                AreHostile(transporter.Owner, other.Owner) || other.Stats.Supply != null || !WantsSupply(other) || _supplyTargets.Contains(other.Id) ||
-                !CanPayForAmmo(other))
-                continue;
-            var requested = other.SupplyRequested;
-            var d = DistanceSquaredTo(transporter, other);
-            if (best == null || (requested && !bestRequested) || (requested == bestRequested && d < bestDistance))
-            {
-                best = other;
-                bestRequested = requested;
-                bestDistance = d;
-            }
-        }
-
-        return best;
-    }
-
-    /// <summary>A unit on a reload trip waits next to its supply centre until its ammunition weapons are full.</summary>
-    private void UpdateReloadTrip(Unit unit)
-    {
-        if (Find(unit.SupplyTargetId) is not { } centre || !IsSupplyCenterFor(centre, unit.Owner) || !NeedsAmmo(unit))
-        {
-            unit.Order = UnitOrder.Idle;
-            unit.SupplyTargetId = 0;
-            unit.Path.Clear();
-            return;
-        }
-
-        if (centre.Layer == unit.Layer && NearSupplyCenter(unit, centre))
-            unit.Path.Clear();
-        else if (unit.Path.Count == 0)
-            PlanPath(unit, ApproachCell(unit.Position, centre, unit.Stats.Movement), centre.Layer);
-    }
-
-    private static bool NearSupplyCenter(Unit unit, Unit centre) =>
-        DistanceSquaredTo(unit, centre) <= Fix.FromInt(SupplyCenterRadius) * Fix.FromInt(SupplyCenterRadius);
-
-    /// <summary>Units next to a supply centre (own or allied) reload a fifth of each magazine per step.</summary>
-    private void ServeSupplyCenters()
-    {
-        foreach (var centre in _units)
-        {
-            if (centre.Stats.Structure?.Role != StructureRole.SupplyCenter || !centre.IsAlive || centre.UnderConstruction)
-                continue;
-            foreach (var unit in _units)
-            {
-                // Aircraft rearm over the pad only (SimWorld.Rearm); the original refills nobody else near a centre either (stage 5 of #6).
-                if (!unit.IsAlive || unit.IsStructure || unit.IsAircraft || unit.Layer != centre.Layer || unit.Stats.Supply != null || unit.Owner == NeutralOwner ||
-                    AreHostile(unit.Owner, centre.Owner) || !NeedsAmmo(unit) || !NearSupplyCenter(unit, centre))
-                    continue;
-                Resupply(unit, int.MaxValue, centre.Id, SupplyCenterStepsPerMagazine);
-            }
-        }
-    }
-
-    /// <summary>
     /// Refills a unit's ammunition weapons in mount order from at most <paramref name="available"/> rounds (with
-    /// <paramref name="steps"/> &gt; 0 at most a 1/steps share of each magazine); its owner pays each round's price.
-    /// Returns the rounds handed over.
+    /// <paramref name="steps"/> &gt; 0 at most a 1/steps share of each magazine); its owner pays each round's price, unless the rounds
+    /// were <paramref name="paid"/> for already (a transporter's load, SimWorld.SupplyQueue). Returns the rounds handed over.
     /// </summary>
-    private int Resupply(Unit unit, int available, int supplierId, int steps)
+    private int Resupply(Unit unit, int available, int supplierId, int steps, bool paid = false)
     {
         var given = 0;
         var cost = 0;
-        var money = unit.Owner == NeutralOwner ? 0 : Player(unit.Owner).Money;
+        var money = paid ? int.MaxValue : unit.Owner == NeutralOwner ? 0 : Player(unit.Owner).Money;
         foreach (var weapon in unit.Weapons)
         {
             var stats = weapon.Stats;
@@ -744,8 +658,8 @@ public sealed partial class SimWorld
         given += ResupplyMines(unit, available - given, steps, money, ref cost); // minelayers' mines (SimWorld.Mines)
         if (given == 0)
             return 0;
-        if (cost > 0)
-            Player(unit.Owner).Money -= cost;
+        if (cost > 0 && !paid)
+            Player(unit.Owner).Money -= cost; // paid rounds were paid at the loading; the event still counts their price for the statistics
         unit.LastSuppliedTick = Tick;
         if (!NeedsAmmo(unit))
             unit.SupplyRequested = false;
@@ -804,6 +718,20 @@ public sealed partial class SimWorld
             hash = hash * 31 + unit.SupplyCenterId;
             hash = hash * 31 + unit.SupplyTicks;
             hash = hash * 31 + (unit.SupplyRequested ? 1 : 0);
+            hash = hash * 31 + unit.SupplyRefund;
+            foreach (var delivery in unit.SupplyDeliveries)
+                hash = (hash * 31 + delivery.UnitId) * 31 + delivery.Rounds * 65536L + delivery.Cost;
+        }
+
+        // The supply centres' queues, settings and clocks (SimWorld.SupplyQueue).
+        foreach (var centre in _units)
+        {
+            if (centre.SupplyQueue.Count == 0 && centre.SupplyClock == 0 && centre.SupplyReaction == SupplyReaction.Quick)
+                continue;
+            hash = hash * 31 + centre.Id;
+            hash = hash * 31 + centre.SupplyClock * 4 + (int)centre.SupplyReaction;
+            foreach (var request in centre.SupplyQueue)
+                hash = (hash * 31 + request.UnitId) * 31 + request.Tick * 2L + (request.Engine ? 1 : 0);
         }
 
         foreach (var player in _players.Values.OrderBy(p => p.Id))

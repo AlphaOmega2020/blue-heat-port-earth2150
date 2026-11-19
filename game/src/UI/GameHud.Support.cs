@@ -12,8 +12,9 @@ namespace Earth2150.UI;
 /// <summary>
 /// Repair and supply commands (Simulation SimWorld.Support): "Reparieren" (pick a damaged own unit or building; right
 /// click does the same, see SelectionController.Support), "Auto-Reparatur" on/off for repair units, "Munition anfordern"
-/// for units with ammunition weapons, and "Nachladen" (supply transporters fly back to their depot and load up; other
-/// units drive to the nearest supply centre). Keys are rebindable (Controls.KeyActions: F2, F3, F4, F6 by default).
+/// for units with ammunition weapons (a request to their supply centre, SimWorld.SupplyQueue), "Nachladen" (supply
+/// transporters fly to their depot and load for its requests; aircraft rearm over its pad; other units request) and a
+/// supply centre's "Reaktion". Keys are rebindable (Controls.KeyActions: F2, F3, F4, F6 by default).
 /// <para>
 /// Debug: "--hud-demo=repair" spawns a repair unit next to a damaged tank and a damaged building of the local player;
 /// "--hud-demo=supply" a supply centre, a transporter and three units with empty magazines. Both select the working unit
@@ -25,7 +26,12 @@ public partial class GameHud
     private void ClassifySupport(HudSelection s, Unit unit)
     {
         if (unit.IsStructure)
+        {
+            if (unit.Stats.Structure?.Role == StructureRole.SupplyCenter && !unit.UnderConstruction)
+                s.SupplyCentres.Add(unit);
             return;
+        }
+
         if (unit.Stats.Repair != null)
             s.Repairers.Add(unit);
         if (unit.Stats.Supply != null)
@@ -89,10 +95,37 @@ public partial class GameHud
         }
 
         Selection.IssueOrder(new RequestSupplyCommand(Player, units));
-        if (!World.Units.Any(u => u.IsAlive && u.Owner == Player && u.Stats.Supply != null))
+        if (!World.Units.Any(u => World.IsSupplyCenterFor(u, Player)))
+            Toast(UiText.L("Kein Versorgungsdepot vorhanden"), HudStyle.Warn); // requests go to a supply centre (SimWorld.SupplyQueue)
+        else if (!World.Units.Any(u => u.IsAlive && u.Owner == Player && u.Stats.Supply != null))
             Toast(UiText.L("Keine Versorgungstransporter vorhanden"), HudStyle.Warn);
         PlayClick();
     }
+
+    /// <summary>"Reaktion auf Munitionsanfrage": quick, average, slow and round again, for every selected supply centre.</summary>
+    public void CycleSupplyReaction()
+    {
+        if (Current.SupplyCentres.Count == 0)
+            return;
+        var next = Current.SupplyCentres[0].SupplyReaction switch
+        {
+            SupplyReaction.Quick => SupplyReaction.Average,
+            SupplyReaction.Average => SupplyReaction.Slow,
+            _ => SupplyReaction.Quick,
+        };
+        foreach (var centre in Current.SupplyCentres)
+            Selection.IssueOrder(new SetSupplyReactionCommand(Player, centre.Id, next));
+        Toast(SupplyReactionText(next), HudStyle.Good);
+        PlayClick();
+    }
+
+    /// <summary>The original's command names of the three settings (building command 0xFC).</summary>
+    public static string SupplyReactionText(SupplyReaction reaction) => (reaction switch
+    {
+        SupplyReaction.Slow => Menu.MenuText.T("translateCommandSetSuppliersResponseSlow", "Langsame Reaktion", raw: true),
+        SupplyReaction.Average => Menu.MenuText.T("translateCommandSetSuppliersResponseAverage", "Mittlere Reaktion", raw: true),
+        _ => Menu.MenuText.T("translateCommandSetSuppliersResponseQuick", "Schnelle Reaktion", raw: true),
+    }).TrimStart('*', '?', ' ');
 
     public void FetchSupply()
     {

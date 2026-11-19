@@ -4558,11 +4558,23 @@ msgid "Munition ist voll"
 msgstr ""
 
 #: game/src/UI/GameHud.Support.cs
+msgid "Kein Versorgungsdepot vorhanden"
+msgstr ""
+
+#: game/src/UI/GameHud.Support.cs
 msgid "Keine Versorgungstransporter vorhanden"
 msgstr ""
 
 #: game/src/UI/GameHud.Support.cs
-msgid "Kein Versorgungsdepot vorhanden"
+msgid "Langsame Reaktion"
+msgstr ""
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Mittlere Reaktion"
+msgstr ""
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Schnelle Reaktion"
 msgstr ""
 
 #: game/src/UI/GameHud.Works.cs
@@ -5038,6 +5050,14 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
 msgstr ""
 
@@ -5054,11 +5074,11 @@ msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Re
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
+msgid "Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgid "Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5070,7 +5090,15 @@ msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigt
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudStanceStrip.cs
+msgid "Reaktion"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5948,14 +5976,6 @@ msgid "Fliegt zum Nachladen"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Lädt Munition nach – {0}/{1}"
-msgstr ""
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Fährt zum Nachladen"
-msgstr ""
-
-#: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Munition erhalten – {0}/{1}"
 msgstr ""
 
@@ -6175,10 +6195,6 @@ msgstr ""
 
 #: game/src/UI/HudStanceStrip.cs
 msgid "Gefechtseinheit (Profi)"
-msgstr ""
-
-#: game/src/UI/HudStanceStrip.cs
-msgid "Reaktion"
 msgstr ""
 
 #: game/src/UI/HudStanceStrip.cs

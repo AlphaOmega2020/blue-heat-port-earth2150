@@ -363,13 +363,14 @@ public partial class SelectionController : Control
     private List<int> MobileSelection() =>
         _selected.Where(id => View.World.Find(id) is { IsStructure: false }).OrderBy(id => id).ToList();
 
-    /// <summary>Sets the rally point of every selected own factory; returns whether there was one.</summary>
+    /// <summary>Sets the rally point of every selected own factory and supply centre (its transporters'); returns whether there was one.</summary>
     private bool SetRallyPoints(int x, int y)
     {
         var any = false;
         foreach (var id in _selected.OrderBy(id => id))
         {
-            if (View.World.Find(id) is not { IsStructure: true, UnderConstruction: false } unit || unit.Stats.Structure?.Role != StructureRole.Factory)
+            if (View.World.Find(id) is not { IsStructure: true, UnderConstruction: false } unit ||
+                unit.Stats.Structure?.Role is not (StructureRole.Factory or StructureRole.SupplyCenter))
                 continue;
             View.World.Issue(new SetRallyPointCommand(Player, id, x, y));
             any = true;

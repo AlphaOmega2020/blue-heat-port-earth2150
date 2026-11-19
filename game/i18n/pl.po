@@ -3493,6 +3493,10 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Ustaw punkt zbiórki nowych jednostek (także: PPM na teren)."
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgstr "Ustaw punkt zbiórki transporterów zaopatrzenia, w którym czekają na zamówienia amunicji (także: PPM na teren)."
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
 msgstr "Budowa muru: kliknij początek i koniec (lub przeciągnij); prosto lub ukośnie. LC: płot laserowy z wież połączonych wiązkami lasera."
 
@@ -3513,12 +3517,12 @@ msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Re
 msgstr "Naprawa: kliknij uszkodzoną własną jednostkę lub budynek (także: PPM na cel). Naprawy są bezpłatne."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
-msgstr "Przeładowanie: jazda (lot) do najbliższego składu zaopatrzenia i załadunek amunicji dla zaopatrywanych jednostek."
+msgid "Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."
+msgstr "Przeładowanie: lot do składu zaopatrzenia i załadunek amunicji dla oczekujących zamówień; płaci się przy załadunku."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
-msgstr "Zamówienie amunicji: transportery zaopatrzenia obsłużą te jednostki w pierwszej kolejności. Jednostki same zamawiają amunicję, gdy broń jest już tylko w połowie pełna."
+msgid "Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgstr "Zamówienie amunicji: jednostki zamawiają amunicję w swoim składzie zaopatrzenia, który wysyła transporter. Jednostki same zamawiają amunicję, gdy broń jest już tylko w połowie pełna."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Auto-Rep."
@@ -3529,8 +3533,28 @@ msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigt
 msgstr "Automatyczna naprawa wł./wył.: jednostki naprawcze same naprawiają uszkodzone jednostki i budynki w pobliżu."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
-msgstr "Przeładowanie: jazda (lot) do najbliższego składu zaopatrzenia i załadunek amunicji. Samoloty bez amunicji wracają same."
+msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr "Przeładowanie: samoloty lecą do składu zaopatrzenia i uzupełniają amunicję nad jego lądowiskiem, inne jednostki zamawiają amunicję. Samoloty bez amunicji wracają same."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
+msgstr "Reakcja na zamówienia amunicji: jak długo skład czeka, zanim wyśle transporter do jednostek z pustą bronią – szybko, średnio lub wolno, dłużej dla dalszych jednostek. Nie dotyczy to zamówień składanych przez same jednostki; gdy zamówienia wypełnią transporter, rusza on od razu."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt"
+msgstr "Punkt zbiórki"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Langsame Reaktion"
+msgstr "Powolna reakcja"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Mittlere Reaktion"
+msgstr "Średnia reakcja"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Schnelle Reaktion"
+msgstr "Szybka reakcja"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
@@ -3654,14 +3678,6 @@ msgstr "Ładuje amunicję   ·   {0}"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Kein Versorgungsdepot   ·   {0}"
 msgstr "Brak składu zaopatrzenia   ·   {0}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Lädt Munition nach – {0}/{1}"
-msgstr "Uzupełnia amunicję – {0}/{1}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Fährt zum Nachladen"
-msgstr "Jedzie po amunicję"
 
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Munition erhalten – {0}/{1}"

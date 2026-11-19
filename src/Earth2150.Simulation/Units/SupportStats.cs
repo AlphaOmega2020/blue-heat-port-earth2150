@@ -60,6 +60,27 @@ public sealed class RegeneratorStats
     public int Radius { get; init; } = 4;
 }
 
+/// <summary>
+/// A unit's request for ammunition in a supply centre's queue (Earth2150.exe 0x4CE360; SimWorld.SupplyQueue): asked by its script
+/// or the player (<paramref name="Engine"/> false: SendSupplyRequest, towers) or by the engine when a weapon ran dry or a minelayer
+/// has no mines left (true); <paramref name="Tick"/> is when it was asked, for the delay before a transporter is called.
+/// </summary>
+public readonly record struct SupplyRequest(int UnitId, bool Engine, int Tick);
+
+/// <summary>Rounds a supply transporter carries for one unit, loaded and paid for at its centre (0x431D10; SimWorld.SupplyQueue).</summary>
+public readonly record struct SupplyDelivery(int UnitId, int Rounds, int Cost);
+
+/// <summary>
+/// A supply centre's "Reaktion auf Munitionsanfrage" (its byte +668; Quick by default): how long a request the engine made waits
+/// before a transporter is called (table 0x741130; SimWorld.SupplyQueue).
+/// </summary>
+public enum SupplyReaction : byte
+{
+    Slow,
+    Average,
+    Quick,
+}
+
 /// <summary>Work cycle of a supply transporter (the original supplier script's states).</summary>
 public enum SupplyPhase
 {

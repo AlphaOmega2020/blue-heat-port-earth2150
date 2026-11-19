@@ -3492,6 +3492,10 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Задать точку сбора для новых единиц (также: ПКМ по земле)."
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgstr "Задать точку сбора транспортов снабжения, где они ждут запросов боеприпасов (также: ПКМ по земле)."
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
 msgstr "Построить стену: щёлкнуть начало и конец (или протянуть); прямо или по диагонали. LC: лазерная ограда из башен с лазерными лучами."
 
@@ -3512,12 +3516,12 @@ msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Re
 msgstr "Ремонт: щёлкнуть по своей повреждённой единице или зданию (также: ПКМ по ним). Ремонт бесплатный."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
-msgstr "Перезарядка: ехать (лететь) к ближайшему складу снабжения и загрузить боеприпасы для снабжения."
+msgid "Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."
+msgstr "Перезарядка: лететь к складу снабжения и загрузить боеприпасы для ожидающих запросов; оплата при загрузке."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
-msgstr "Запрос боеприпасов: транспорты снабжения обслуживают эти единицы в первую очередь. Единицы и сами запрашивают боеприпасы, когда у оружия остаётся лишь половина боезапаса."
+msgid "Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgstr "Запрос боеприпасов: единицы просят боеприпасы у своего склада снабжения, и он посылает транспорт. Единицы и сами запрашивают боеприпасы, когда у оружия остаётся лишь половина боезапаса."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Auto-Rep."
@@ -3528,8 +3532,28 @@ msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigt
 msgstr "Авторемонт вкл./выкл.: ремонтные единицы сами чинят повреждённые единицы и здания поблизости."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
-msgstr "Перезарядка: ехать (лететь) к ближайшему складу снабжения и загрузить боеприпасы. Самолёты без боеприпасов возвращаются сами."
+msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr "Перезарядка: самолёты летят к складу снабжения и перезаряжаются над его площадкой, остальные единицы запрашивают боеприпасы. Самолёты без боеприпасов возвращаются сами."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
+msgstr "Реакция на запросы боеприпасов: сколько склад ждёт, прежде чем послать транспорт к единицам с пустым оружием, — быстро, средне или медленно, для дальних дольше. Запросы, которые единицы делают сами, это не затрагивает; если запросы заполняют транспорт, он вылетает сразу."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sammelpunkt"
+msgstr "Точка сбора"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Langsame Reaktion"
+msgstr "Медленная реакция"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Mittlere Reaktion"
+msgstr "Средняя реакция"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Schnelle Reaktion"
+msgstr "Быстрая реакция"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
@@ -3653,14 +3677,6 @@ msgstr "Загружает боеприпасы   ·   {0}"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Kein Versorgungsdepot   ·   {0}"
 msgstr "Нет склада снабжения   ·   {0}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Lädt Munition nach – {0}/{1}"
-msgstr "Перезарядка — {0}/{1}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Fährt zum Nachladen"
-msgstr "Едет на перезарядку"
 
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Munition erhalten – {0}/{1}"

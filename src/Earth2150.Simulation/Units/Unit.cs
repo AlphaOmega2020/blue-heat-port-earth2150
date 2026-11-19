@@ -329,8 +329,20 @@ public sealed class Unit
     /// <summary>Supply transporters: their supply centre (original SetSupplyCenterBuilding; 0 = none yet).</summary>
     public int SupplyCenterId { get; internal set; }
     internal int SupplyTicks { get; set; }
-    /// <summary>The unit asked for ammunition ("Munition anfordern"); transporters serve it first.</summary>
+    /// <summary>The unit asked for ammunition ("Munition anfordern", the script native SendSupplyRequest; SimWorld.SupplyQueue).</summary>
     public bool SupplyRequested { get; internal set; }
+    /// <summary>Supply centres: the requests waiting for a transporter, oldest first (SimWorld.SupplyQueue).</summary>
+    internal List<SupplyRequest> SupplyQueue { get; } = [];
+    /// <summary>Supply centres: requests waiting for a transporter (presentation: "Munitionsanfragen: %d").</summary>
+    public int SupplyRequestCount => SupplyQueue.Count;
+    /// <summary>Supply centres: "Reaktion auf Munitionsanfrage" (Quick by default, the constructor 0x4172E0).</summary>
+    public SupplyReaction SupplyReaction { get; internal set; } = SupplyReaction.Quick;
+    /// <summary>Supply centres: ticks until the centre looks at its queue again (40, 80 when it cannot send, 100 after a call; 0x425DB0).</summary>
+    internal int SupplyClock { get; set; }
+    /// <summary>Supply transporters: the rounds on board for each unit they serve, in the order they are served (SimWorld.SupplyQueue).</summary>
+    internal List<SupplyDelivery> SupplyDeliveries { get; } = [];
+    /// <summary>Supply transporters: what rounds paid for but not handed over cost; refunded at the next loading (0x54DDB0).</summary>
+    internal int SupplyRefund { get; set; }
     /// <summary>Last tick a regenerator boosted this entity's regeneration (one boost per second, the strongest).</summary>
     internal int RegenBoostTick { get; set; } = int.MinValue / 2;
     /// <summary>Last tick this entity received ammunition (presentation: "Munition wird geladen").</summary>

@@ -62,6 +62,8 @@ public partial class QaDriver
         var depotType = RulesAdapter.BuildingBlueprint("EDBAB", []);
         _world.SpawnStructure(depotType, _player, depotSite, LevelLoader.SimHeading(128), RulesAdapter.ForBlueprint(depotType),
             LevelLoader.FootprintCells(depotType, depotSite.X, depotSite.Y, 128));
+        // The depot works its queue only while it has power (SimWorld.SupplyQueue): a power plant next to it.
+        _ = FreeCells(depotSite, 80, 4).Select(c => SpawnFinishedAt("EDBPP", c)).FirstOrDefault(b => b != null);
         var (sx, sy) = FreeCellNear(depotSite, 4);
         _world.SpawnUnit("EDUAS1", _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint("EDUAS1"));
         var supplied = _events.Count;

@@ -23,6 +23,12 @@ public sealed record AttackCommand(int Player, IReadOnlyList<int> UnitIds, int T
 /// <summary>Resumes automatic resource gathering for harvesters / container transporters.</summary>
 public sealed record HarvestCommand(int Player, IReadOnlyList<int> UnitIds, OrderQueue Queue = OrderQueue.Now) : Command(Player);
 
+/// <summary>
+/// A supply centre's "Reaktion auf Munitionsanfrage" (building command 0xFC): how long a request the engine made waits before a
+/// transporter is called (SimWorld.SupplyQueue).
+/// </summary>
+public sealed record SetSupplyReactionCommand(int Player, int StructureId, Units.SupplyReaction Reaction) : Command(Player);
+
 /// <summary>Container transporters fetch their containers from this mine from now on (units\Carrier.eco SetContainerSource; SimWorld.Routes).</summary>
 public sealed record SetContainerSourceCommand(int Player, IReadOnlyList<int> UnitIds, int BuildingId) : Command(Player);
 

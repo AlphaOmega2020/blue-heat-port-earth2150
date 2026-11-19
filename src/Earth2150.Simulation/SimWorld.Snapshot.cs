@@ -200,6 +200,16 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int SupplyCenter { get; set; }
     [JsonIgnore(Condition = Skip)] public int SupplyTicks { get; set; }
     [JsonIgnore(Condition = Skip)] public bool SupplyRequested { get; set; }
+    /// <summary>A supply centre's requests as "unit:engine:tick", oldest first (SimWorld.SupplyQueue; null: none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? SupplyQueue { get; set; }
+    /// <summary>A supply centre's "Reaktion" when not Quick (null: Quick).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SupplyReaction { get; set; }
+    /// <summary>Ticks until a supply centre looks at its queue again.</summary>
+    [JsonIgnore(Condition = Skip)] public int SupplyClock { get; set; }
+    /// <summary>A supply transporter's load as "unit:rounds:cost", in serving order (null: none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? SupplyDeliveries { get; set; }
+    /// <summary>What a supply transporter's rounds not handed over cost, refunded at its next loading.</summary>
+    [JsonIgnore(Condition = Skip)] public int SupplyRefund { get; set; }
     [JsonIgnore(Condition = Skip)] public int? RegenTick { get; set; }
     [JsonIgnore(Condition = Skip)] public int? SuppliedTick { get; set; }
     /// <summary>Banner marks: bit 0 this window, bit 1 the last one, the levels from bit 2 (SimWorld.Experience).</summary>
@@ -578,7 +588,11 @@ public sealed partial class SimWorld
         RepairTicks = unit.RepairTicks, RepairOperation = (int)unit.RepairOperation,
         RepairedTick = unit.LastRepairedTick == NeverTick ? null : unit.LastRepairedTick,
         SupplyPhase = (int)unit.SupplyPhase, SupplyTarget = unit.SupplyTargetId, SupplyCenter = unit.SupplyCenterId, SupplyTicks = unit.SupplyTicks,
-        SupplyRequested = unit.SupplyRequested, RegenTick = unit.RegenBoostTick == NeverTick ? null : unit.RegenBoostTick,
+        SupplyRequested = unit.SupplyRequested,
+        SupplyQueue = unit.SupplyQueue.Count == 0 ? null : unit.SupplyQueue.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.UnitId}:{(r.Engine ? 1 : 0)}:{r.Tick}")).ToList(),
+        SupplyReaction = unit.SupplyReaction == SupplyReaction.Quick ? null : (int)unit.SupplyReaction, SupplyClock = unit.SupplyClock,
+        SupplyDeliveries = unit.SupplyDeliveries.Count == 0 ? null : unit.SupplyDeliveries.Select(d => string.Create(CultureInfo.InvariantCulture, $"{d.UnitId}:{d.Rounds}:{d.Cost}")).ToList(),
+        SupplyRefund = unit.SupplyRefund, RegenTick = unit.RegenBoostTick == NeverTick ? null : unit.RegenBoostTick,
         SuppliedTick = unit.LastSuppliedTick == NeverTick ? null : unit.LastSuppliedTick,
         Banner = unit.BannerSeen | unit.BannerLevels << 2, Stealth = PackStealth(unit), Jammed = unit.JammedWindows, MineWork = (int)unit.MineWork, MineTicks = unit.MineTicks, MinePlan = unit.MinePlan?.ToString(),
         Script = CaptureScriptActivity(unit),
@@ -653,6 +667,24 @@ public sealed partial class SimWorld
         unit.SupplyCenterId = a.SupplyCenter;
         unit.SupplyTicks = a.SupplyTicks;
         unit.SupplyRequested = a.SupplyRequested;
+        unit.SupplyQueue.Clear(); // SimWorld.SupplyQueue
+        foreach (var entry in a.SupplyQueue ?? [])
+        {
+            if (entry.Split(':') is [var id, var engine, var tick])
+                unit.SupplyQueue.Add(new SupplyRequest(int.Parse(id, CultureInfo.InvariantCulture), engine == "1", int.Parse(tick, CultureInfo.InvariantCulture)));
+        }
+
+        unit.SupplyReaction = a.SupplyReaction is { } reaction && Enum.IsDefined((SupplyReaction)reaction) ? (SupplyReaction)reaction : SupplyReaction.Quick;
+        unit.SupplyClock = a.SupplyClock;
+        unit.SupplyDeliveries.Clear();
+        foreach (var entry in a.SupplyDeliveries ?? [])
+        {
+            if (entry.Split(':') is [var id, var rounds, var cost])
+                unit.SupplyDeliveries.Add(new SupplyDelivery(int.Parse(id, CultureInfo.InvariantCulture), int.Parse(rounds, CultureInfo.InvariantCulture),
+                    int.Parse(cost, CultureInfo.InvariantCulture)));
+        }
+
+        unit.SupplyRefund = a.SupplyRefund;
         unit.RegenBoostTick = a.RegenTick ?? NeverTick;
         unit.LastSuppliedTick = a.SuppliedTick ?? NeverTick;
         unit.BannerSeen = a.Banner & 3; // SimWorld.Experience (the effective level follows in RestoreEntity)

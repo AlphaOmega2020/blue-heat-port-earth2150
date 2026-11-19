@@ -27,6 +27,8 @@ public sealed class HudSelection
     public List<Unit> Repairers { get; } = [];
     public List<Unit> Suppliers { get; } = [];
     public List<Unit> AmmoUnits { get; } = [];
+    /// <summary>Finished supply centres: their transporters' rally point and "Reaktion" (GameHud.Support.cs).</summary>
+    public List<Unit> SupplyCentres { get; } = [];
     /// <summary>The platoons the selection holds (whole ones, see Controls.PlatoonSelection) and the loose units that could join one (GameHud.Platoons.cs).</summary>
     public List<Platoon> Platoons { get; } = [];
     public List<Unit> Joinable { get; } = [];
@@ -335,7 +337,7 @@ public partial class GameHud : Control
         _commandCard.Refresh(Current);
         _tray.Refresh(Current);
         RefreshPanels(); // panel tabs, their lists and the research window (GameHud.Panels.cs)
-        _rally.Show(Current.Factories.Select(f => f.Id));
+        _rally.Show(Current.Factories.Concat(Current.SupplyCentres).Select(f => f.Id));
         UpdateMode();
         UpdatePowerOverlay(); // the power networks' reach, the building upgrade window (GameHud.Power.cs)
         Layout();
@@ -475,7 +477,7 @@ public partial class GameHud : Control
 
     public void BeginRally()
     {
-        if (Current.Factories.Count == 0)
+        if (Current.Factories.Count + Current.SupplyCentres.Count == 0)
             return;
         EnterMode(HudMode.Rally);
     }
@@ -806,10 +808,13 @@ public partial class GameHud : Control
         }
     }
 
+    /// <summary>Factories' rally point for new units, supply centres' for their transporters (SimWorld.SupplyAssemblyOf).</summary>
     public void SetRally(int x, int y)
     {
         foreach (var factory in Current.Factories)
             World.Issue(new SetRallyPointCommand(Player, factory.Id, x, y));
+        foreach (var centre in Current.SupplyCentres)
+            World.Issue(new SetRallyPointCommand(Player, centre.Id, x, y));
     }
 
     /// <summary>Issues the BuildCommand for the ghost's site; false (with a toast) when it can't be placed.</summary>

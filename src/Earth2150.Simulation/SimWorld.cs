@@ -110,8 +110,8 @@ public sealed partial class SimWorld
         unit.Heading = heading & 0xFFFF;
         unit.Hp = unit.Stats.MaxHp;
         unit.Weapons = unit.Stats.Weapons.Select(w => new WeaponState(w)).ToList();
-        unit.SupplyStock = unit.Stats.Supply?.Capacity ?? 0; // supply transporters leave the factory loaded
-        unit.Mines = unit.Stats.Sapper?.MaxMines ?? 0; // and minelayers full (the original's constructor, 0x532084)
+        // Supply transporters carry nothing of their own: they load at their centre for its requests (SimWorld.SupplyQueue).
+        unit.Mines = unit.Stats.Sapper?.MaxMines ?? 0; // minelayers leave the factory full (the original's constructor, 0x532084)
         _units.Add(unit);
         _byId[unit.Id] = unit;
         return unit;
@@ -340,7 +340,7 @@ public sealed partial class SimWorld
                 ApplyWorks(command);
                 break;
 
-            case RepairCommand or SetAutoRepairCommand or SupplyCommand or RequestSupplyCommand or FetchSupplyCommand:
+            case RepairCommand or SetAutoRepairCommand or SupplyCommand or RequestSupplyCommand or FetchSupplyCommand or SetSupplyReactionCommand:
                 ApplySupport(command);
                 break;
 
