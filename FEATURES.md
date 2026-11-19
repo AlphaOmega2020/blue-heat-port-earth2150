@@ -38,6 +38,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ ED's containers as in the original: one at a time on the mine's crane, on the transporter's grabber and into the refinery, two loading points, one transporter at a time ([#38](https://github.com/N2Devil/blue-heat-port-earth2150/issues/38)).
 - ✅ Ore deposits glint on the ground and on the minimap, as in the original; mine placement shows its catchment (port addition).
 - ✅ Power add-ons: LC solar cells and UCS reactors on their power plant; LC batteries.
+- ✅ [#56](https://github.com/N2Devil/blue-heat-port-earth2150/issues/56) UCS and ED builders work on a site, a wall or a bridge only from a cell beside it along a side, never from its corners, as in the original: a free cell first, then the flattest, then the nearest (the port first tries the cells it can reach, also through tunnel lifts); choosing the site's own exit, landing pad or loading points only as a port fallback when no other side cell is left or can be reached.
 - ✅ Self-destruct, cancelling a construction site with refund, production loop, building info (ore left, containers, battery).
 - ✅ The original's unit limit (a credit budget) as an option, off by default.
 - ✅ Walls, bridges, trenches, flattening, the tunnel layer with entrances and digging.

@@ -500,11 +500,13 @@ public sealed partial class SimWorld
             var job = _worksJobs.FirstOrDefault(j => j.Id == jobs[0]);
             foreach (var id in job?.SitesInternal ?? [])
             {
-                if (Find(id) is not { IsAlive: true, UnderConstruction: true } site)
+                // A piece whose owner changed in place (only a direct SimWorld.Capture can do it) is no longer the builder's to
+                // work on (UpdateConstruction sends the builder away from it): the job goes on with the next piece.
+                if (Find(id) is not { IsAlive: true, UnderConstruction: true } site || site.Owner != builder.Owner)
                     continue;
                 builder.BuildTargetId = site.Id;
                 builder.Order = UnitOrder.Build;
-                PlanPath(builder, WorksApproachCell(builder, site), SurfaceLayer);
+                PlanPath(builder, WorkCell(builder, site), SurfaceLayer);
                 return;
             }
 
@@ -514,37 +516,6 @@ public sealed partial class SimWorld
         _builderJobs.Remove(builder.Id);
         builder.Order = UnitOrder.Idle;
         builder.Path.Clear();
-    }
-
-    /// <summary>
-    /// The passable neighbour of a piece closest to the builder, avoiding the cells of other walls and bridge pieces (a
-    /// builder parked on the next wall cell would be pushed aside when it is finished). Bridges are reached over their
-    /// finished part.
-    /// </summary>
-    private (int X, int Y) WorksApproachCell(Unit builder, Unit site)
-    {
-        var (sx, sy) = site.Position.Cell;
-        (int X, int Y)? best = null;
-        var bestDistance = Fix.MaxValue;
-        for (var dy = -1; dy <= 1; dy++)
-        {
-            for (var dx = -1; dx <= 1; dx++)
-            {
-                int x = sx + dx, y = sy + dy;
-                if ((dx == 0 && dy == 0) || !Nav.IsPassable(x, y, builder.Stats.Movement))
-                    continue;
-                if (WorksAt(x, y) is { Stats.Works: WorksKind.Wall })
-                    continue;
-                var distance = (FixVec2.CellCenter(x, y) - builder.Position).LengthSquared;
-                if (distance < bestDistance)
-                {
-                    best = (x, y);
-                    bestDistance = distance;
-                }
-            }
-        }
-
-        return best ?? ApproachCell(builder.Position, site, builder.Stats.Movement);
     }
 
     // ---------------------------------------------------------------- laser fences
@@ -695,7 +666,10 @@ public sealed partial class SimWorld
             var target = Find(unit.BuildTargetId);
             if (onJob && unit.Order == UnitOrder.Build && target is { IsAlive: true, UnderConstruction: true })
                 continue; // working
-            if (!unit.IsAlive || !onJob || unit.Order is not (UnitOrder.Idle or UnitOrder.Build) || target is { IsAlive: true, UnderConstruction: true })
+            // A piece whose owner changed in place (UpdateConstruction sent the builder away from it) is not stopped mid-piece: the
+            // job goes on with the next piece (AssignNextSite skips pieces that are not the builder's).
+            if (!unit.IsAlive || !onJob || unit.Order is not (UnitOrder.Idle or UnitOrder.Build) ||
+                target is { IsAlive: true, UnderConstruction: true } && target.Owner == unit.Owner)
             {
                 _builderJobs.Remove(unit.Id); // another order (or stopped mid-piece)
                 continue;

@@ -336,8 +336,9 @@ public sealed class UnitStats
     /// <summary>Whether this unit can construct buildings.</summary>
     public bool CanBuild { get; init; }
     /// <summary>
-    /// Builders: binary angle the builder turns to, relative to the direction of the site it works on (the rules'
-    /// BuildObjectAnimationAngle: 128 = half a turn, so the crane at the back reaches over the site).
+    /// Builders: binary angle subtracted from the direction of the site it works on to give the heading it works with (the
+    /// rules' BuildObjectAnimationAngle, Earth2150.exe 0x54B2E0: 128 = half a turn, so the crane at the back reaches over the
+    /// site; SimWorld.WorkFacing).
     /// </summary>
     public int BuildFacing { get; init; }
     /// <summary>Which cells the unit may enter (ground, hover, naval, air).</summary>
