@@ -3460,7 +3460,7 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Placer le point de ralliement des nouvelles unités (ou clic droit sur le sol)."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
 msgstr "Placer le point de ralliement des ravitailleurs, où ils attendent les demandes de munitions (ou clic droit sur le sol)."
 
 #: game/src/UI/HudCommandCard.cs
@@ -3507,10 +3507,6 @@ msgstr "Recharger : les avions volent jusqu’au dépôt de ravitaillement et s
 msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
 msgstr "Réaction aux demandes de munitions : combien de temps le dépôt attend avant d’envoyer un ravitailleur aux unités dont une arme est vide – rapide, moyenne ou lente, plus longtemps pour les unités éloignées. Les demandes que les unités font elles-mêmes ne sont pas concernées ; quand les demandes remplissent un ravitailleur, il part aussitôt."
 
-#: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt"
-msgstr "Point de ralliement"
-
 #: game/src/UI/GameHud.Support.cs
 msgid "Langsame Reaktion"
 msgstr "Réaction lente"
@@ -3544,7 +3540,7 @@ msgid "Zeigen"
 msgstr "Montrer"
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgid "Zielort der Versorgungstransporter zeigen"
 msgstr "Montrer le point de ralliement des ravitailleurs"
 
 #: game/src/UI/HudCommandCard.cs
@@ -6824,8 +6820,8 @@ msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
 msgstr "Les avions et les ravitailleurs atterrissent sur la case située sous eux."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."
-msgstr "Les avions et les ravitailleurs atterrissent sur la case située sous eux (pas sur l’eau ni sur un bâtiment). Au sol, les armes terrestres peuvent les toucher ; tout ordre de déplacement les fait redécoller."
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."
+msgstr "Les avions et les ravitailleurs atterrissent sur la case située sous eux (pas sur l’eau ni sur un bâtiment). Au sol, les armes terrestres peuvent les toucher ; tout ordre de déplacement les fait redécoller, et un ravitailleur redécolle aussi à l’appel de son dépôt de ravitaillement."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Sofort hier landen!"

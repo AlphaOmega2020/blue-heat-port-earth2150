@@ -204,13 +204,23 @@ public partial class HudSelectionPanel : PanelContainer
                 : UiText.L("Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."));
             chips.AddChild(route);
             var routeLabel = route.GetChild<Label>(0);
+            var shownPoint = (X: int.MinValue, Y: 0); // the text is formatted only when the point changes (this runs every frame)
             _updaters.Add(() =>
             {
                 route.Visible = unit.RouteSet;
                 if (unit.HarvestPoint is { } point)
-                    routeLabel.Text = UiText.F("Erntepunkt {0}, {1}", point.X, point.Y);
+                {
+                    if (point != shownPoint)
+                    {
+                        shownPoint = point;
+                        routeLabel.Text = UiText.F("Erntepunkt {0}, {1}", point.X, point.Y);
+                    }
+                }
                 else if (unit.RouteSet)
+                {
+                    shownPoint = (int.MinValue, 0);
                     routeLabel.Text = UiText.L("Feste Route");
+                }
             });
         }
 

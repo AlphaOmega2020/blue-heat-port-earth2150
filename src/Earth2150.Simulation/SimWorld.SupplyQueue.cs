@@ -125,7 +125,7 @@ public sealed partial class SimWorld
     {
         foreach (var unit in _units)
         {
-            if (unit.IsAlive && unit.Stats.Supply != null && unit.SupplyCenterId == centre.Id)
+            if (unit.IsAlive && unit.Stats.Supply != null && unit.SupplyCenterId == centre.Id && unit.Owner == centre.Owner)
                 return true;
         }
 
@@ -135,23 +135,25 @@ public sealed partial class SimWorld
     /// <summary>The rounds a unit is short of and what they cost its owner now.</summary>
     private (int Rounds, int Cost) AmmoNeed(Unit unit)
     {
-        int rounds = 0, cost = 0;
+        // The price in long: a round priced at UnresearchedRoundCost times the rounds missing overflows an int; it is clamped, so it stays out of reach.
+        int rounds = 0;
+        long cost = 0;
         foreach (var weapon in unit.Weapons)
         {
             if (!weapon.Stats.NeedsSupply || weapon.Ammo >= weapon.Stats.MagazineSize)
                 continue;
             var missing = weapon.Stats.MagazineSize - weapon.Ammo;
             rounds += missing;
-            cost += missing * RoundCost(unit.Owner, weapon.Stats);
+            cost += (long)missing * RoundCost(unit.Owner, weapon.Stats);
         }
 
-        if (MissingMines(unit) is var mines and > 0)
+        if (unit.Stats.Sapper is { } sapper && MissingMines(unit) is var mines and > 0)
         {
             rounds += mines;
-            cost += mines * unit.Stats.Sapper!.Mine.Cost;
+            cost += (long)mines * sapper.Mine.Cost;
         }
 
-        return (rounds, cost);
+        return (rounds, (int)System.Math.Min(cost, int.MaxValue));
     }
 
     // ---------------------------------------------------------------- the centres
@@ -186,7 +188,7 @@ public sealed partial class SimWorld
                 continue;
             }
 
-            var capacity = transporter.Stats.Supply!.Capacity;
+            var capacity = transporter.Stats.Supply!.Capacity; // FreeTransporter returns supply transporters only
             var money = Player(centre.Owner).Money;
             var fits = false;
             var demand = 0;
@@ -219,7 +221,7 @@ public sealed partial class SimWorld
         var bestDistance = int.MaxValue;
         foreach (var unit in _units)
         {
-            if (!unit.IsAlive || unit.Stats.Supply == null || unit.SupplyCenterId != centre.Id || unit.IsDisabled || unit.SupplyDeliveries.Count > 0 ||
+            if (!unit.IsAlive || unit.Stats.Supply == null || unit.SupplyCenterId != centre.Id || unit.Owner != centre.Owner || unit.IsDisabled || unit.SupplyDeliveries.Count > 0 ||
                 (unit.Order == UnitOrder.Supply && unit.SupplyPhase is SupplyPhase.ToCenter or SupplyPhase.Loading))
                 continue;
             var d = CellDistance(unit.Position.Cell, centre.Position.Cell);
@@ -285,7 +287,7 @@ public sealed partial class SimWorld
         }
 
         transporter.SupplyDeliveries.Clear();
-        var capacity = transporter.Stats.Supply!.Capacity;
+        var capacity = transporter.Stats.Supply!.Capacity; // UpdateTransporter calls this for supply transporters only
         var money = owner.Money;
         var paid = 0;
         var stock = 0;
@@ -352,8 +354,8 @@ public sealed partial class SimWorld
     /// </summary>
     public (int X, int Y) SupplyAssemblyOf(Unit centre)
     {
-        if (centre.RallyPoint is { } rally)
-            return rally;
+        if (centre.RallyPoint is { } rally) // set by SetRallyPointCommand without a bounds check: clamped like the default point
+            return (System.Math.Clamp(rally.X, 0, Nav.Width - 1), System.Math.Clamp(rally.Y, 0, Nav.Height - 1));
         var pad = PadCellOf(centre);
         var (ox, oy) = Turn((SupplyAssemblyCells, 0), centre.Heading);
         return (System.Math.Clamp(pad.X + ox, 0, Nav.Width - 1), System.Math.Clamp(pad.Y + oy, 0, Nav.Height - 1));

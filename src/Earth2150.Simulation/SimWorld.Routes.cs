@@ -9,7 +9,7 @@ namespace Earth2150.Simulation;
 /// <list type="bullet">
 /// <item>A transporter's mine and refinery (or transport base): set by the player, or once a route was given, the nearest the
 /// script finds for the missing half (own buildings, switched-on ones first), kept for every later trip. A mined-out mine
-/// is waited at; a building that is destroyed or no longer allied is dropped and the nearest taken again.</item>
+/// is waited at; a building that is destroyed or no longer usable is dropped and the nearest taken again.</item>
 /// <item>A harvester's point: the cell it works. It digs there, and when that cell is dug out takes new ore only within 12
 /// cells of its point or 10 of its refinery; otherwise it stands. Its refinery is kept like a transporter's.</item>
 /// </list>
@@ -103,18 +103,23 @@ public sealed partial class SimWorld
         unit.WorkProgress = Math.Fix.Zero;
     }
 
-    /// <summary>A mine a transporter may fetch from: alive, finished, not an enemy's (SetSourceBuilding, 0x45B280).</summary>
+    /// <summary>
+    /// A mine a transporter may fetch from: alive, finished, not an enemy's (SetSourceBuilding, 0x45B280). A transporter takes its
+    /// own player's only: its container cycle treats any other building as lost [port].
+    /// </summary>
     public bool IsRouteSource(Unit building, Unit unit) =>
         building is { IsAlive: true, UnderConstruction: false } && building.Stats.Structure?.Role == StructureRole.Mine &&
-        building.Owner != NeutralOwner && !AreHostile(unit.Owner, building.Owner);
+        building.Owner != NeutralOwner && !AreHostile(unit.Owner, building.Owner) &&
+        (unit.Stats.Harvest?.Mode != HarvestMode.Carry || building.Owner == unit.Owner);
 
     /// <summary>
     /// A refinery or transport base a unit may unload at: alive, finished, not an enemy's (SetDestinationBuilding, 0x45B450);
-    /// transporters not at one fed through a sluice.
+    /// transporters not at one fed through a sluice, and at their own player's only (as for the mine).
     /// </summary>
     public bool IsRouteDestination(Unit building, Unit unit) =>
         building is { IsAlive: true, UnderConstruction: false } && building.Stats.Structure is { Role: StructureRole.Refinery } s &&
-        (unit.Stats.Harvest?.Mode != HarvestMode.Carry || !s.Sluice) && building.Owner != NeutralOwner && !AreHostile(unit.Owner, building.Owner);
+        (unit.Stats.Harvest?.Mode != HarvestMode.Carry || (!s.Sluice && building.Owner == unit.Owner)) &&
+        building.Owner != NeutralOwner && !AreHostile(unit.Owner, building.Owner);
 
     /// <summary>
     /// The mine (<paramref name="source"/>) or refinery of a unit with a route: the one it keeps while it is still there,

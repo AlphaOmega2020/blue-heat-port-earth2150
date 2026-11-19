@@ -3492,7 +3492,7 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Задать точку сбора для новых единиц (также: ПКМ по земле)."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
 msgstr "Задать точку сбора транспортов снабжения, где они ждут запросов боеприпасов (также: ПКМ по земле)."
 
 #: game/src/UI/HudCommandCard.cs
@@ -3539,10 +3539,6 @@ msgstr "Перезарядка: самолёты летят к складу сн
 msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
 msgstr "Реакция на запросы боеприпасов: сколько склад ждёт, прежде чем послать транспорт к единицам с пустым оружием, — быстро, средне или медленно, для дальних дольше. Запросы, которые единицы делают сами, это не затрагивает; если запросы заполняют транспорт, он вылетает сразу."
 
-#: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt"
-msgstr "Точка сбора"
-
 #: game/src/UI/GameHud.Support.cs
 msgid "Langsame Reaktion"
 msgstr "Медленная реакция"
@@ -3576,7 +3572,7 @@ msgid "Zeigen"
 msgstr "Показать"
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgid "Zielort der Versorgungstransporter zeigen"
 msgstr "Показать точку сбора транспортов снабжения"
 
 #: game/src/UI/HudCommandCard.cs
@@ -6873,8 +6869,8 @@ msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
 msgstr "Самолёты и транспорты снабжения садятся на клетку под собой."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."
-msgstr "Самолёты и транспорты снабжения садятся на клетку под собой (не на воду и не на здания). На земле по ним бьёт наземное оружие; любой приказ движения снова поднимает их в воздух."
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."
+msgstr "Самолёты и транспорты снабжения садятся на клетку под собой (не на воду и не на здания). На земле по ним бьёт наземное оружие; любой приказ движения снова поднимает их в воздух, а транспорт снабжения взлетает и по вызову своего склада снабжения."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Sofort hier landen!"

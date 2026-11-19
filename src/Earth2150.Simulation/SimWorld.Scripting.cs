@@ -101,6 +101,11 @@ public sealed partial class SimWorld
         unit.Position = old.Position;
         unit.Layer = old.Layer;
         unit.Heading = old.Heading;
+        // A landed aircraft stays landed (SimWorld.Landing). The pad phases belong to an order (Supply or a harvest) that the copy
+        // does not take, so over a pad it flies on from the band it is in and climbs back to the cruising band by itself.
+        unit.AirPhase = old.AirPhase is AirPhase.PadDescending or AirPhase.OnPad ? AirPhase.Flying : old.AirPhase;
+        unit.AirTimer = old.AirPhase is AirPhase.PadDescending or AirPhase.OnPad ? 0 : old.AirTimer;
+        unit.AirBand = old.AirBand;
         unit.Hp = old.Hp;
         unit.Weapons = old.Weapons.Select(w => new WeaponState(w.Stats) { TurretYaw = w.TurretYaw, Cooldown = w.Cooldown, Ammo = w.Ammo }).ToList();
         CopyCombatStatus(old, unit);

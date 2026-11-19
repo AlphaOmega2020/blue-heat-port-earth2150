@@ -47,8 +47,8 @@ public partial class HudCommandCard : PanelContainer
                 s => s.Constructors.Count > 0 || Hud.LcBuildPanel, () => Hud.ToggleBuildMenu(), h => h.BuildMenuRequested || h.Mode == HudMode.Place),
             new(4, "rally", T("translateCommandSetDestination", "Zielort"), KeyActions.Rally, UiText.L("Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."),
                 s => s.Factories.Count > 0, () => Hud.BeginRally(), h => h.Mode == HudMode.Rally),
-            new(4, "rally", T("translateCommandSetSuppliersLandingZone", "Sammelpunkt"), KeyActions.Rally,
-                UiText.L("Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."),
+            new(4, "rally", T("translateCommandSetSuppliersLandingZone", "Zielort"), KeyActions.Rally,
+                UiText.L("Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."),
                 s => s.SupplyCentres.Count > 0, () => Hud.BeginRally(), h => h.Mode == HudMode.Rally),
             new(6, "wall", T("translateCommandWall", "Mauer"), KeyActions.Wall,
                 UiText.L("Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."),
@@ -77,7 +77,7 @@ public partial class HudCommandCard : PanelContainer
                 UiText.L("Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."),
                 s => s.AmmoUnits.Count > 0, () => Hud.FetchSupply()),
             new(6, "escort", T("translateCommandShowSuppliersLandingZone", "Zeigen"), NoKey,
-                T("translateCommandShowSuppliersLandingZoneDescription", "Sammelpunkt der Versorgungstransporter zeigen"),
+                T("translateCommandShowSuppliersLandingZoneDescription", "Zielort der Versorgungstransporter zeigen"),
                 s => s.SupplyCentres.Count > 0, () => Hud.ShowSupplyAssembly()),
             // Routes (GameHud.Routes.cs): the original's mining and processing places; it has no keys for them.
             new(4, "harvest", T("translateCommandSetMine", "Abbauort"), NoKey,
@@ -239,8 +239,8 @@ public partial class HudCommandCard : PanelContainer
                 UiText.L("Skript „Profi“: vom nächsten Feind in Sicht wegfahren, bis keiner mehr zu sehen ist."),
                 s => Hud.RetreatUnits(s).Any(), () => Hud.Retreat()),
             new(7, "land", T("translateCommandLand", "Landen"), KeyActions.Land,
-                T("translateCommandLandDescription", "Sofort hier landen!") + ": " +
-                UiText.L("Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."),
+                T("translateCommandLandDescription", "Sofort hier landen!") + " " + // no colon after the exclamation mark
+                UiText.L("Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."),
                 s => GameHud.Landers(s).Any(), () => Hud.Land()),
             new(8, "cancel", T("translateDialogButtonCancel", "Abbrechen"), null, UiText.L("Aktuellen Modus abbrechen / Menü schließen."),
                 _ => Hud.Mode != HudMode.None || Hud.BuildMenuRequested, () =>

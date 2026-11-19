@@ -420,7 +420,8 @@ public sealed partial class AiPlayer
 
         if (Profile.RetreatHealth <= 0)
             return;
-        var wounded = _army.Where(u => RoleOf(u) is Role.Wave or Role.Defend && u.Hp < u.Stats.MaxHp * Profile.RetreatHealth && Distance(u, _home) > 10)
+        var wounded = _army.Where(u => RoleOf(u) is Role.Wave or Role.Defend && u.Hp < u.Stats.MaxHp * Profile.RetreatHealth && Distance(u, _home) > 10 &&
+                                       !(u.IsAircraft && u.Order == UnitOrder.Supply)) // an aircraft rearming finishes that first (SimWorld.Rearm)
             .ToList();
         if (wounded.Count == 0)
             return;

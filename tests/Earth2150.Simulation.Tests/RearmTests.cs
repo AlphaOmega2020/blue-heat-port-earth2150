@@ -117,6 +117,55 @@ public class RearmTests
     }
 
     [Fact]
+    public void A_whole_platoon_order_does_not_pull_a_member_off_a_working_pad()
+    {
+        var world = World();
+        Centre(world, 1, 8, 8);
+        var rearmed = SpawnHeli(world, 14, 8);
+        var other = SpawnHeli(world, 16, 12);
+        world.Issue(new CreatePlatoonCommand(1, [rearmed.Id, other.Id]));
+        world.Step();
+        Assert.NotEqual(0, rearmed.PlatoonId);
+        world.ScriptSetAmmo(rearmed.Id, 0);
+        RunUntil(world, () => rearmed.AirPhase == AirPhase.OnPad, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal(AirPhase.OnPad, rearmed.AirPhase);
+
+        world.Issue(new MoveCommand(1, [rearmed.Id, other.Id], 40, 40)); // the whole platoon
+        world.Step();
+        Assert.Equal(UnitOrder.Supply, rearmed.Order); // it is not pulled away without its rounds
+        Assert.Equal(AirPhase.OnPad, rearmed.AirPhase);
+        Assert.Equal(UnitOrder.Move, other.Order);
+
+        RunUntil(world, () => rearmed.Weapons[0].Ammo > 0, 5 * SimWorld.TicksPerSecond);
+        Assert.Equal(4, rearmed.Weapons[0].Ammo);
+    }
+
+    [Fact]
+    public void A_defensive_platoons_own_attack_leaves_a_member_on_a_working_pad_and_notes_the_target_for_afterwards()
+    {
+        var world = World();
+        Centre(world, 1, 8, 8);
+        var rearmed = SpawnHeli(world, 14, 8);
+        var other = SpawnHeli(world, 16, 12);
+        world.Issue(new CreatePlatoonCommand(1, [rearmed.Id, other.Id]));
+        world.Step();
+        world.Issue(new SetPlatoonTypeCommand(1, rearmed.PlatoonId, true));
+        world.ScriptSetAmmo(rearmed.Id, 0);
+        RunUntil(world, () => rearmed.AirPhase == AirPhase.OnPad, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal(AirPhase.OnPad, rearmed.AirPhase);
+
+        var intruder = world.SpawnUnit("TANK", 2, FixVec2.CellCenter(12, 8), stats: Dummy()); // 4 cells from the centre
+        RunUntil(world, () => other.Order == UnitOrder.Attack, 3 * SimWorld.TicksPerSecond);
+        Assert.Equal(UnitOrder.Attack, other.Order); // the platoon sent itself against the threat
+        Assert.Equal(UnitOrder.Supply, rearmed.Order); // the one on the pad refused the order
+        Assert.Equal(AirPhase.OnPad, rearmed.AirPhase);
+
+        RunUntil(world, () => rearmed.Order != UnitOrder.Supply, 60 * SimWorld.TicksPerSecond);
+        Assert.Equal(UnitOrder.Attack, rearmed.Order); // the attack it refused is what it goes on with
+        Assert.Equal(intruder.Id, rearmed.AttackOrderTargetId);
+    }
+
+    [Fact]
     public void A_switched_off_centre_keeps_it_waiting_over_the_pad()
     {
         var world = World();

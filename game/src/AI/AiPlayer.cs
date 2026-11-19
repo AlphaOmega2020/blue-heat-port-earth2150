@@ -200,10 +200,14 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>Issues a command if the per-decision budget allows it.</summary>
-    private bool Order(Command command)
+    private bool Order(Command command, bool platoon = false)
     {
-        if (_commandsLeft <= 0 || WithoutRearming(command) is not { } order)
+        if (_commandsLeft <= 0)
             return false;
+        // A whole platoon is not cut down (its members would be set apart), but held back while a member goes to rearm.
+        var order = platoon ? command : WithoutRearming(command);
+        if (order == null || (platoon && HoldsForRearming(command)))
+            return true; // every unit is rearming, or the platoon waits: no command spent (not an exhausted budget)
         _commandsLeft--;
         Counters.Commands++;
         Issue(order);
@@ -211,16 +215,18 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// A move or attack-move without the aircraft on their way to rearm (Simulation SimWorld.Rearm): a move breaks the trip off, and
-    /// the computer players' moves come every few seconds. Null when no unit is left. Attacks stay: an aircraft without rounds answers
-    /// one by going to rearm again, as the shipped Ai\Helicopter script does.
+    /// A loose units' move or attack-move without the aircraft on their way to rearm (Simulation SimWorld.Rearm): a move breaks the
+    /// trip off, and the computer players' moves come every few seconds. Null when no unit is left. Attacks stay: an aircraft without
+    /// rounds answers one by going to rearm again, as the shipped Ai\Helicopter script does. Whole-platoon orders are not cut down:
+    /// naming only some members would set them apart. The simulation skips only members already over a working pad, so a platoon
+    /// move or attack-move is held back (<see cref="HoldsForRearming"/>) while a member is on its way to a pad.
     /// </summary>
     private Command? WithoutRearming(Command command)
     {
         var ids = command switch { MoveCommand m => m.UnitIds, AttackMoveCommand a => a.UnitIds, _ => null };
-        if (ids == null || !ids.Any(Rearming))
+        if (ids == null || !ids.Any(IsRearming))
             return command;
-        var kept = ids.Where(id => !Rearming(id)).ToList();
+        var kept = ids.Where(id => !IsRearming(id)).ToList();
         if (kept.Count == 0)
             return null;
         return command switch
@@ -229,8 +235,27 @@ public sealed partial class AiPlayer
             AttackMoveCommand a => a with { UnitIds = kept },
             _ => command,
         };
+    }
 
-        bool Rearming(int id) => World.Find(id) is { IsAircraft: true, Order: UnitOrder.Supply };
+    private bool IsRearming(int id) => World.Find(id) is { IsAircraft: true, Order: UnitOrder.Supply };
+
+    /// <summary>
+    /// A whole-platoon move or attack-move names a member that is away to rearm: the move would break its trip off (the simulation
+    /// leaves out only members over a working pad), so the order waits and is decided again later. Attacks go on: a dry aircraft
+    /// answers one by going to rearm again.
+    /// </summary>
+    private bool HoldsForRearming(Command command)
+    {
+        var ids = command switch { MoveCommand m => m.UnitIds, AttackMoveCommand a => a.UnitIds, _ => null };
+        if (ids == null)
+            return false;
+        foreach (var id in ids)
+        {
+            if (IsRearming(id))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Hostile per the simulation's diplomacy (scripts can ally players) and, if set, listed in <see cref="Opponents"/>.</summary>

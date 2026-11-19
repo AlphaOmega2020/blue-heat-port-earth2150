@@ -95,7 +95,7 @@ public partial class GameHud
         }
 
         Selection.IssueOrder(new RequestSupplyCommand(Player, units));
-        if (!World.Units.Any(u => World.IsSupplyCenterFor(u, Player)))
+        if (!World.Units.Any(u => u.Owner == Player && World.IsSupplyCenterFor(u, Player))) // requests go to own centres only
             Toast(UiText.L("Kein Versorgungsdepot vorhanden"), HudStyle.Warn); // requests go to a supply centre (SimWorld.SupplyQueue)
         else if (!World.Units.Any(u => u.IsAlive && u.Owner == Player && u.Stats.Supply != null))
             Toast(UiText.L("Keine Versorgungstransporter vorhanden"), HudStyle.Warn);
@@ -145,7 +145,7 @@ public partial class GameHud
         var units = Current.Suppliers.Concat(Current.AmmoUnits.Where(SimWorld.NeedsAmmo)).Select(u => u.Id).Distinct().ToList();
         if (units.Count == 0)
             return;
-        if (!World.Units.Any(u => World.IsSupplyCenterFor(u, Player)))
+        if (!World.Units.Any(u => u.Owner == Player && World.IsSupplyCenterFor(u, Player))) // rearming and loading use own centres only
         {
             Toast(UiText.L("Kein Versorgungsdepot vorhanden"), HudStyle.Warn);
             return;

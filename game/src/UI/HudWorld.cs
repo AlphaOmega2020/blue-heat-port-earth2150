@@ -400,6 +400,7 @@ public partial class PlacementGhost : Node3D
 public partial class RallyMarkers : Node3D
 {
     private readonly List<(MeshInstance3D Line, Node3D Flag, int FactoryId, (int, int) Rally)> _markers = [];
+    private readonly List<(int Id, (int X, int Y) Rally, Vector2 From)> _wantedRallies = [];
     // Route lines by their end cells; rebuilt only when the set changes.
     private readonly List<(MeshInstance3D Line, (int, int, int, int) Ends)> _routes = [];
     private readonly List<(int, int, int, int)> _wantedRoutes = [];
@@ -426,27 +427,29 @@ public partial class RallyMarkers : Node3D
     }
 
     /// <summary>Shows markers for these factory ids (only those with a rally point).</summary>
-    public void Show(IEnumerable<int> factoryIds)
+    public void Show(List<int> factoryIds)
     {
-        var wanted = factoryIds
-            .Select(World.Find)
-            .Where(u => u is { RallyPoint: not null })
-            .Select(u => (Id: u!.Id, Rally: u.RallyPoint!.Value, From: new Vector2(u.Position.X.ToFloat(), u.Position.Y.ToFloat())))
-            .ToList();
+        // Called every frame: a reused list and plain loops, no allocation.
+        _wantedRallies.Clear();
+        foreach (var id in factoryIds)
+        {
+            if (World.Find(id) is { RallyPoint: { } rally } u)
+                _wantedRallies.Add((u.Id, rally, new Vector2(u.Position.X.ToFloat(), u.Position.Y.ToFloat())));
+        }
 
         for (var i = _markers.Count - 1; i >= 0; i--)
         {
             var m = _markers[i];
-            if (wanted.Any(w => w.Id == m.FactoryId && w.Rally == m.Rally))
+            if (WantsRally(m.FactoryId, m.Rally))
                 continue;
             m.Line.QueueFree();
             m.Flag.QueueFree();
             _markers.RemoveAt(i);
         }
 
-        foreach (var w in wanted)
+        foreach (var w in _wantedRallies)
         {
-            if (_markers.Any(m => m.FactoryId == w.Id))
+            if (HasMarker(w.Id))
                 continue;
             var to = new Vector2(w.Rally.X + 0.5f, w.Rally.Y + 0.5f);
             var line = new MeshInstance3D { Mesh = DashedLine(w.From, to, Color), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -456,6 +459,28 @@ public partial class RallyMarkers : Node3D
             AddChild(flag);
             _markers.Add((line, flag, w.Id, w.Rally));
         }
+    }
+
+    private bool WantsRally(int id, (int, int) rally)
+    {
+        foreach (var w in _wantedRallies)
+        {
+            if (w.Id == id && w.Rally == rally)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool HasMarker(int id)
+    {
+        foreach (var m in _markers)
+        {
+            if (m.FactoryId == id)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

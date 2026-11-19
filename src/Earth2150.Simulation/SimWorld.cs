@@ -216,14 +216,15 @@ public sealed partial class SimWorld
     private void Apply(Command command)
     {
         // A unit order: aircraft being rearmed over a pad refuse it (SimWorld.Rearm); OwnedUnits leaves them out meanwhile.
-        _orderInApply = command is LandCommand || UnitOrderOf(command).Ids != null ? command : null;
+        var outer = _orderInApply; // an Apply from inside an Apply (an order list's next order) gives the outer order back
+        _orderInApply = UnitOrderOf(command).Ids != null ? command : null;
         try
         {
             ApplyCore(command);
         }
         finally
         {
-            _orderInApply = null;
+            _orderInApply = outer;
         }
     }
 
@@ -563,8 +564,13 @@ public sealed partial class SimWorld
             }
         }
 
-        if (unit.Stats.Movement == MovementClass.Air && UpdateAirPhase(unit))
-            return; // landing, on the ground or taking off (SimWorld.Landing)
+        if (unit.Stats.Movement == MovementClass.Air)
+        {
+            if (unit.Path.Count == 0 && unit.Order == UnitOrder.Move)
+                unit.Order = UnitOrder.Idle; // a move to its own cell: nothing to fly, also for one on the ground or on the pad
+            if (UpdateAirPhase(unit))
+                return; // landing, on the ground or taking off (SimWorld.Landing)
+        }
 
         if (unit.Path.Count == 0)
         {
@@ -1008,6 +1014,11 @@ public sealed partial class SimWorld
                 Mix((unit.RouteSet ? 1 : 0) | (unit.HarvestPointSet ? 2 : 0)); // the unit's route (SimWorld.Routes)
                 Mix(unit.RouteSource);
                 Mix(unit.RouteDestination);
+                if (unit.HarvestPointSet)
+                {
+                    Mix(unit.HarvestCell.X);
+                    Mix(unit.HarvestCell.Y);
+                }
             }
             Mix(unit.TargetId);
             Mix(unit.Containers);

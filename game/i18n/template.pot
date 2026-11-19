@@ -5058,11 +5058,7 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt"
-msgstr ""
-
-#: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5106,7 +5102,7 @@ msgid "Zeigen"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgid "Zielort der Versorgungstransporter zeigen"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5470,7 +5466,7 @@ msgid "Sofort hier landen!"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs

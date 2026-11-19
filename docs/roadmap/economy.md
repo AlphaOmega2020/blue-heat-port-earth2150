@@ -112,8 +112,9 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     as "Feste Route" / "Erntepunkt x, y" in the panel; the missions' `CommandSetContainerSource` and `…Destination` do the same. From
     such an order on a transporter keeps its route: the missing half is the nearest the original's search finds (own
     buildings, switched-on ones first, 0x412F80), kept for every later trip ([PAR.md](../formats/PAR.md#containers-read-2026-11-04),
-    "Trips" [V]); a mined-out mine on the route is waited at for good; a building destroyed or no longer allied is dropped
-    and the nearest taken again; with both loading points blocked it waits for its building. Saved and hashed
+    "Trips" [V]); a mined-out mine on the route is waited at for good; a building destroyed or no longer usable is dropped
+    and the nearest taken again (a transporter takes its own player's mines and refineries only [port]: its container cycle
+    treats any other building as lost, so an ally's is refused); with both loading points blocked it waits for its building. Saved and hashed
     (`EntityActivity.Route`).
   - **Not the original's [port].** A transporter without a route order still picks mine and refinery anew on every trip,
     leaves a mined-out mine, and starts by itself, where the original's waits for an order [V]: the computer players'

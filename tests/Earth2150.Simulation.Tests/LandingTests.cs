@@ -134,6 +134,22 @@ public class LandingTests
     }
 
     [Fact]
+    public void A_move_to_its_own_cell_leaves_a_landed_aircraft_idle_and_on_the_ground()
+    {
+        var world = World();
+        var heli = SpawnHeli(world, 20, 20);
+        world.Issue(new LandCommand(1, [heli.Id]));
+        Run(world, 3 * SimWorld.TicksPerSecond);
+        Assert.True(heli.IsGrounded);
+
+        world.Issue(new MoveCommand(1, [heli.Id], 20, 20));
+        Run(world, 3);
+        Assert.Equal(UnitOrder.Idle, heli.Order);
+        Assert.Equal(AirPhase.Grounded, heli.AirPhase);
+        Assert.Equal(heli.Id, world.UnitAt(SimWorld.SurfaceLayer, 20, 20));
+    }
+
+    [Fact]
     public void A_landed_aircraft_is_a_ground_target()
     {
         // The aircraft does not see the tank (sight 2), so it does not take off to attack it.

@@ -40,6 +40,9 @@ public partial class QaDriver
         var row = OpenRow(Home().Cell, 16);
         var depot = _world.SpawnStructure(depotDesign.Blueprint, _player, row, LevelLoader.SimHeading(128), depotDesign.Stats,
             LevelLoader.FootprintCells(depotDesign.Blueprint, row.X, row.Y, 128));
+        // A supply centre rearms only while it has power (SimWorld.Rearm): a power plant next to it, so the scenario does not depend on the start base.
+        if (HudCatalog.Buildings(faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.PowerPlant) is { } plantDesign)
+            _ = FreeCells(row, 80, 4).Select(c => SpawnFinishedAt(plantDesign.Blueprint, c)).FirstOrDefault(b => b != null);
         var pad = _world.PadCellOf(depot);
         var heli = _world.SpawnUnit(type, _player, FixVec2.CellCenter(row.X + 12, row.Y + 8), 0, RulesAdapter.ForBlueprint(type));
         var (ex, ey) = FreeCellNear((row.X + 15, row.Y + 8), 3);

@@ -13,17 +13,36 @@ namespace Earth2150.UI;
 /// </summary>
 public partial class HudSelectionPanel
 {
+    // A supply centre's status line and what it was built from (SupportStatus).
+    private (int, int, int, SupplyReaction, bool, string) _centreStatusKey = (-1, 0, 0, default, false, "");
+    private string _centreStatus = "";
+
     private (string Text, Color Color)? SupportStatus(Unit u)
     {
         var world = Hud.World;
         if (u.Stats.Structure?.Role == StructureRole.SupplyCenter)
         {
-            var transporters = world.Units.Count(t => t.IsAlive && t.Stats.Supply != null && t.SupplyCenterId == u.Id);
+            var transporters = 0;
+            var all = world.Units;
+            for (var i = 0; i < all.Count; i++)
+            {
+                if (all[i].IsAlive && all[i].Stats.Supply != null && all[i].SupplyCenterId == u.Id)
+                    transporters++;
+            }
+
+            // The text is rebuilt only when what it shows changes, the language included (this runs every frame).
             var requests = u.SupplyRequestCount;
-            var text = Menu.MenuText.T("translateBuildingSupplyCentersSuppliersLong", "Transporter: %d", raw: true).Replace("%d", transporters.ToString()) + "   ·   " +
-                       Menu.MenuText.T("translateBuildingSupplyCentersRequestsLong", "Munitionsanfragen: %d", raw: true).Replace("%d", requests.ToString()) + "   ·   " +
-                       GameHud.SupplyReactionText(u.SupplyReaction);
-            return (world.IsBeingRepaired(u) ? UiText.F("Wird repariert   ·   {0}", text) : text, requests > 0 ? HudStyle.Warn : HudStyle.Good);
+            var key = (u.Id, transporters, requests, u.SupplyReaction, world.IsBeingRepaired(u), UiText.Language);
+            if (key != _centreStatusKey)
+            {
+                _centreStatusKey = key;
+                var text = Menu.MenuText.T("translateBuildingSupplyCentersSuppliersLong", "Transporter: %d", raw: true).Replace("%d", transporters.ToString()) + "   ·   " +
+                           Menu.MenuText.T("translateBuildingSupplyCentersRequestsLong", "Munitionsanfragen: %d", raw: true).Replace("%d", requests.ToString()) + "   ·   " +
+                           GameHud.SupplyReactionText(u.SupplyReaction);
+                _centreStatus = key.Item5 ? UiText.F("Wird repariert   ·   {0}", text) : text;
+            }
+
+            return (_centreStatus, requests > 0 ? HudStyle.Warn : HudStyle.Good);
         }
 
         // A building's weapon change under an upgrade copula (SimWorld.Refit): the original's state "Upgrading".

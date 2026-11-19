@@ -127,15 +127,14 @@ public sealed partial class AiPlayer
     /// </summary>
     private bool OrderPlatoon(Command command)
     {
-        if (WithoutRearming(command) is not { } order)
+        if (_commandsLeft <= 0 && _platoonOrdersLeft <= 0)
             return false;
-        command = order;
+        if (HoldsForRearming(command))
+            return true; // a member is on its way to rearm (AiPlayer.cs): no command spent, decided again later
         if (_commandsLeft > 0)
             _commandsLeft--;
-        else if (_platoonOrdersLeft > 0)
-            _platoonOrdersLeft--;
         else
-            return false;
+            _platoonOrdersLeft--;
         Counters.Commands++;
         Issue(command);
         return true;
@@ -343,7 +342,7 @@ public sealed partial class AiPlayer
         bool Give(List<int> ids, (int X, int Y) goal, bool platoon)
         {
             Command command = attackMove ? new AttackMoveCommand(Player, ids, goal.X, goal.Y) : new MoveCommand(Player, ids, goal.X, goal.Y);
-            var done = first ? Order(command) : platoon ? OrderPlatoon(command) : Order(command) || OrderPlatoon(command);
+            var done = first ? Order(command, platoon) : platoon ? OrderPlatoon(command) : Order(command) || OrderPlatoon(command);
             if (done && platoon)
                 Counters.PlatoonOrders++;
             first = false;

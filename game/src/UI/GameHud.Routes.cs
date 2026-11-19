@@ -70,8 +70,6 @@ public partial class GameHud
         bool Fits(Unit u) => u.IsStructure && LayerView.Shows(u.Layer) && Current.Harvesters.Any(h => FitsRoute(u, h, source));
         if (Selection.UnitAtScreen(screen)?.Unit is { } own && Fits(own))
             return own;
-        if (Selection.UnitAtScreen(screen, enemies: true)?.Unit is { } other && Fits(other))
-            return other; // an ally's
         if (PickGround(screen) is not { } ground)
             return null;
         var cell = (Mathf.FloorToInt(ground.X), Mathf.FloorToInt(ground.Z));

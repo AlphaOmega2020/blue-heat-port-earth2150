@@ -117,14 +117,14 @@ public sealed partial class SimWorld
         building is { IsAlive: true, UnderConstruction: false } && building.Stats.Structure?.Role == StructureRole.SupplyCenter &&
         building.Owner != NeutralOwner && !AreHostile(player, building.Owner);
 
-    /// <summary>The nearest supply centre a unit may use on its layer, or null.</summary>
+    /// <summary>The nearest supply centre of the unit's own player on its layer, or null (a transporter serves its own centre only: the owner pays for what it loads).</summary>
     public Unit? NearestSupplyCenter(Unit unit)
     {
         Unit? best = null;
         var bestDistance = Fix.MaxValue;
         foreach (var other in _units)
         {
-            if (other.Layer != unit.Layer || !IsSupplyCenterFor(other, unit.Owner))
+            if (other.Owner != unit.Owner || other.Layer != unit.Layer || !IsSupplyCenterFor(other, unit.Owner))
                 continue;
             var d = (other.Position - unit.Position).LengthSquared;
             if (d < bestDistance)
@@ -241,7 +241,7 @@ public sealed partial class SimWorld
                     if (unit.Stats.Supply != null)
                     {
                         // [port] a transporter loads at its centre for the requests waiting there (the script's MoveToSupplyCenterForLoading).
-                        var centre = Find(unit.SupplyCenterId) is { } own && IsSupplyCenterFor(own, unit.Owner) ? own : NearestSupplyCenter(unit);
+                        var centre = Find(unit.SupplyCenterId) is { } own && own.Owner == unit.Owner && IsSupplyCenterFor(own, unit.Owner) ? own : NearestSupplyCenter(unit);
                         if (centre != null)
                         {
                             unit.SupplyCenterId = centre.Id;
@@ -490,7 +490,7 @@ public sealed partial class SimWorld
             return;
 
         // Its supply centre: kept while it stands, otherwise the nearest one (the original's OnKilledSupplyCenterBuilding).
-        if (scan && (Find(transporter.SupplyCenterId) is not { } current || !IsSupplyCenterFor(current, transporter.Owner)))
+        if (scan && (Find(transporter.SupplyCenterId) is not { } current || current.Owner != transporter.Owner || !IsSupplyCenterFor(current, transporter.Owner)))
             transporter.SupplyCenterId = NearestSupplyCenter(transporter)?.Id ?? 0;
 
         if (transporter.Order != UnitOrder.Supply)
@@ -500,6 +500,8 @@ public sealed partial class SimWorld
             transporter.SupplyTicks = 0;
             if (!scan || transporter.Order != UnitOrder.Idle)
                 return;
+            if (transporter.IsGrounded || transporter.AirPhase is AirPhase.Descending or AirPhase.Low)
+                return; // "Landen": it stays down until an order or its centre's call-in lifts it off (no delivery, no way to the rally point)
             // Supplier.eco S1: rounds on board go out first; otherwise it waits at its centre's rally point (S4).
             if (NextDelivery(transporter) is { } target)
                 BeginDelivery(transporter, target);
@@ -557,7 +559,7 @@ public sealed partial class SimWorld
             case SupplyPhase.ToCenter:
             case SupplyPhase.Loading:
             {
-                if (Find(transporter.SupplyCenterId) is not { } centre || !IsSupplyCenterFor(centre, transporter.Owner))
+                if (Find(transporter.SupplyCenterId) is not { } centre || centre.Owner != transporter.Owner || !IsSupplyCenterFor(centre, transporter.Owner))
                 {
                     EndTrip(transporter);
                     return;

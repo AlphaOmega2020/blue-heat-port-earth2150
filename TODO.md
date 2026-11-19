@@ -18,7 +18,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#3](https://github.com/N2Devil/blue-heat-port-earth2150/issues/3) Finish: stealth, detection and the teleporter
 - [#4](https://github.com/N2Devil/blue-heat-port-earth2150/issues/4) Finish: building shields, building upgrade dialog, power network, HQ automation
 - [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) Finish: Original / Blue Heat Port play-style switch (it must also hand its rules to the simulation, which no game sets yet: solar day and night, repair step, Profi default, computer alliances, night sight), original key layout, Shift queue
-- [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Finish: aircraft landing and rearming, harvest and supply routes
 - [#7](https://github.com/N2Devil/blue-heat-port-earth2150/issues/7) Finish: mods and custom maps, cutscene archive
 
 ### From the original, still missing

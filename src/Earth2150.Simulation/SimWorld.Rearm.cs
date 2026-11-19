@@ -133,12 +133,11 @@ public sealed partial class SimWorld
     /// <summary>One tick of a rearming trip (the aircraft's order is Supply).</summary>
     private void UpdateRearm(Unit unit)
     {
-        var centre = Find(unit.SupplyTargetId);
-        var valid = centre != null && IsOwnSupplyCenter(centre, unit.Owner);
+        var centre = Find(unit.SupplyTargetId) is { } found && IsOwnSupplyCenter(found, unit.Owner) ? found : null;
         switch (unit.SupplyPhase)
         {
             case SupplyPhase.ToCenter:
-                if (!valid)
+                if (centre is null)
                 {
                     // The centre is gone: another one, or back.
                     if (RearmPlaceFor(unit) is { } other)
@@ -156,7 +155,7 @@ public sealed partial class SimWorld
 
                 if (unit.StepActive || unit.Path.Count > 0)
                     return;
-                if (unit.Position.Cell == PadCellOf(centre!))
+                if (unit.Position.Cell == PadCellOf(centre))
                 {
                     unit.SupplyPhase = SupplyPhase.Loading;
                     unit.AirPhase = AirPhase.PadDescending;
@@ -164,13 +163,13 @@ public sealed partial class SimWorld
                 }
                 else
                 {
-                    PlanPath(unit, PadCellOf(centre!));
+                    PlanPath(unit, PadCellOf(centre));
                 }
 
                 return;
 
             case SupplyPhase.Loading:
-                if (!valid)
+                if (centre is null)
                 {
                     FlyBack(unit);
                     return;
@@ -178,7 +177,7 @@ public sealed partial class SimWorld
 
                 if (unit.AirPhase != AirPhase.OnPad || unit.AirTimer > 0)
                     return;
-                if (!centre!.HasPower)
+                if (!centre.HasPower)
                 {
                     unit.AirTimer = PadServiceTicks; // switched off: it waits over the pad
                     return;
@@ -236,17 +235,17 @@ public sealed partial class SimWorld
         unit.Order = UnitOrder.Idle;
         unit.SupplyPhase = SupplyPhase.Idle;
         unit.SupplyTargetId = 0;
-        var enemy = target is { IsAlive: true } && AreHostile(unit.Owner, target.Owner);
+        var enemy = target is { IsAlive: true } && AreHostile(unit.Owner, target.Owner) ? target : null;
         switch (resume)
         {
-            case ReloadResume.Attack when enemy:
-                OrderAttack(unit, target!);
+            case ReloadResume.Attack when enemy is { } foe:
+                OrderAttack(unit, foe);
                 break;
             case ReloadResume.AttackMove:
                 // [port] the attack-move: the fight it was in, else on to its goal.
-                if (enemy)
+                if (enemy is { } chased)
                 {
-                    OrderAttack(unit, target!);
+                    OrderAttack(unit, chased);
                 }
                 else
                 {
@@ -262,6 +261,14 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>A combat aircraft waiting over a supply centre's pad to be rearmed (not a supply transporter loading).</summary>
+    private static bool IsRearmingOverPad(Unit unit) =>
+        unit.IsAircraft && unit.Order == UnitOrder.Supply && unit.SupplyPhase == SupplyPhase.Loading && unit.Stats.Supply == null;
+
+    /// <summary>Over the pad of a switched-on centre: it refuses every order but Stop meanwhile, also a platoon's (<see cref="RefusesOrder"/>).</summary>
+    private bool IsRearmingOverWorkingPad(Unit unit) =>
+        IsRearmingOverPad(unit) && Find(unit.SupplyTargetId) is { HasPower: true };
+
     /// <summary>
     /// Whether an aircraft being rearmed over a pad refuses an order (Helicopter.eco: Stop always, every other order while the centre
     /// is switched on, IsOnWorkingSupplyCenter 0x4B79A0). An attack or ground fire it refuses becomes what it goes on with afterwards,
@@ -269,9 +276,9 @@ public sealed partial class SimWorld
     /// </summary>
     private bool RefusesOrder(Unit unit, Command command)
     {
-        if (!unit.IsAircraft || unit.Order != UnitOrder.Supply || unit.SupplyPhase != SupplyPhase.Loading || unit.Stats.Supply != null)
+        if (!IsRearmingOverPad(unit))
             return false;
-        if (command is not StopCommand && Find(unit.SupplyTargetId) is not { HasPower: true })
+        if (command is not StopCommand && !IsRearmingOverWorkingPad(unit))
             return false;
         var b = unit.Behaviour;
         switch (command)

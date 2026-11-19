@@ -183,6 +183,44 @@ public class SupplyQueueTests
     }
 
     [Fact]
+    public void A_transporter_serves_its_own_players_centre_not_a_nearer_allied_one()
+    {
+        var world = World();
+        world.Scripting.SetRelation(1, 2, Scripting.Relation.Ally);
+        world.Scripting.SetRelation(2, 1, Scripting.Relation.Ally);
+        var allied = Centre(world, 2, 4, 4);
+        var own = Centre(world, 1, 40, 40);
+        var foreign = Dry(world, 2, 8, 8, roundCost: 10);
+        world.SetMoney(1, 1000);
+        world.SetMoney(2, 1000);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        Run(world, 900);
+        Assert.Equal(own.Id, transporter.SupplyCenterId); // the allied centre is nearer, but it is not its centre
+        Assert.NotEqual(allied.Id, transporter.SupplyCenterId);
+        Assert.Equal(0, foreign.Weapons[0].Ammo); // the ally's request is not served by a foreign transporter
+        Assert.Equal(1000, world.Player(1).Money);
+        Assert.Equal(1000, world.Player(2).Money);
+    }
+
+    [Fact]
+    public void A_landed_transporter_stays_down_away_from_its_rally_point_until_called_in()
+    {
+        var world = World();
+        var centre = Centre(world, 1, 4, 4);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(30, 30), stats: Transporter());
+        Run(world, 1);
+        world.Issue(new LandCommand(1, [transporter.Id]));
+        Run(world, 200);
+        Assert.True(transporter.IsGrounded, $"phase {transporter.AirPhase}"); // no delivery, no way back to the rally point
+        Assert.Equal((30, 30), transporter.Position.Cell);
+
+        var tank = Dry(world, 1, 12, 8);
+        Run(world, 900);
+        Assert.Equal(10, tank.Weapons[0].Ammo); // its centre's call-in lifts it off
+        Assert.Equal(centre.Id, transporter.SupplyCenterId);
+    }
+
+    [Fact]
     public void What_was_paid_for_and_not_handed_over_is_refunded_at_the_next_loading()
     {
         var world = World();

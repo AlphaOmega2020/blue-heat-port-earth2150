@@ -127,6 +127,7 @@ public partial class GameHud : Control
     private readonly DesignerState _designerState = new();
     private Vector2 _laidOutFor;
     private string _selectionKey = "";
+    private readonly List<int> _rallyIds = [];
 
     public PortraitCache Portraits { get; private set; } = null!;
     public HudSelection Current { get; private set; } = new();
@@ -343,7 +344,12 @@ public partial class GameHud : Control
         _commandCard.Refresh(Current);
         _tray.Refresh(Current);
         RefreshPanels(); // panel tabs, their lists and the research window (GameHud.Panels.cs)
-        _rally.Show(Current.Factories.Concat(Current.SupplyCentres).Select(f => f.Id));
+        _rallyIds.Clear(); // a reused list: no allocation every frame
+        foreach (var factory in Current.Factories)
+            _rallyIds.Add(factory.Id);
+        foreach (var centre in Current.SupplyCentres)
+            _rallyIds.Add(centre.Id);
+        _rally.Show(_rallyIds);
         _rally.ShowRoutes(Current.Harvesters); // GameHud.Routes.cs
         UpdateMode();
         UpdatePowerOverlay(); // the power networks' reach, the building upgrade window (GameHud.Power.cs)

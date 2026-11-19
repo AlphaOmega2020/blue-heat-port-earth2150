@@ -125,6 +125,26 @@ public class RouteTests
     }
 
     [Fact]
+    public void A_transporter_refuses_an_allied_mine_or_refinery_as_its_route()
+    {
+        var world = World(((10, 10), 1000));
+        world.Scripting.SetRelation(1, 2, Scripting.Relation.Ally);
+        world.Scripting.SetRelation(2, 1, Scripting.Relation.Ally);
+        var mine = world.SpawnStructure("MINE", 2, (10, 10), 0, Building(StructureRole.Mine), Square(10, 10));
+        var refinery = world.SpawnStructure("REFINERY", 2, (30, 10), 0, Building(StructureRole.Refinery), Square(30, 10));
+        var carrier = Spawn(world, "CARRIER", (14, 14));
+        Assert.False(world.IsRouteSource(mine, carrier));
+        Assert.False(world.IsRouteDestination(refinery, carrier));
+
+        world.Issue(new SetContainerSourceCommand(1, [carrier.Id], mine.Id));
+        world.Issue(new SetContainerDestinationCommand(1, [carrier.Id], refinery.Id));
+        world.Step();
+        Assert.Equal(0, carrier.RouteSource);
+        Assert.Equal(0, carrier.RouteDestination);
+        Assert.False(carrier.RouteSet);
+    }
+
+    [Fact]
     public void A_mined_out_mine_on_the_route_is_waited_at_for_good()
     {
         var world = World(((10, 10), 1), ((40, 10), 1000)); // the first mine yields one container (25 ore, under one container's 40)

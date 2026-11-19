@@ -292,8 +292,17 @@ public sealed partial class SimWorld
     {
         foreach (var member in platoon.MembersInternal)
         {
-            if (Find(member.UnitId) is { IsAlive: true } unit)
-                OrderAttack(unit, target);
+            if (Find(member.UnitId) is not { IsAlive: true } unit)
+                continue;
+            if (IsRearmingOverWorkingPad(unit))
+            {
+                // Over a working pad it refuses the order (SimWorld.Rearm) and goes on to this attack afterwards.
+                unit.Behaviour.ReloadResume = ReloadResume.Attack;
+                unit.Behaviour.ReloadTarget = target.Id;
+                continue;
+            }
+
+            OrderAttack(unit, target);
         }
 
         platoon.Order = PlatoonOrder.Attack;

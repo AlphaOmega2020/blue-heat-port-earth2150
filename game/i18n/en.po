@@ -3460,7 +3460,7 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Set the rally point for new units (or right-click the ground)."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt der Versorgungstransporter setzen: dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
 msgstr "Set the supply transporters' rally point, where they wait for ammunition requests (or right-click the ground)."
 
 #: game/src/UI/HudCommandCard.cs
@@ -3507,10 +3507,6 @@ msgstr "Reload: aircraft fly to the supply depot and rearm over its landing pad;
 msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
 msgstr "Reaction to ammunition requests: how long the depot waits before it sends a transporter to units with an empty weapon – quick, average or slow, longer for units farther away. Requests the units make themselves are not affected; when the requests fill a transporter, it leaves at once."
 
-#: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt"
-msgstr "Rally point"
-
 #: game/src/UI/GameHud.Support.cs
 msgid "Langsame Reaktion"
 msgstr "Slow reaction"
@@ -3544,7 +3540,7 @@ msgid "Zeigen"
 msgstr "Show"
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Sammelpunkt der Versorgungstransporter zeigen"
+msgid "Zielort der Versorgungstransporter zeigen"
 msgstr "Show the supply transporters' rally point"
 
 #: game/src/UI/HudCommandCard.cs
@@ -6824,8 +6820,8 @@ msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
 msgstr "Aircraft and supply transporters land on the cell beneath them."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten."
-msgstr "Aircraft and supply transporters land on the cell beneath them (not on water or buildings). On the ground, ground weapons can hit them; any move order makes them take off again."
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."
+msgstr "Aircraft and supply transporters land on the cell beneath them (not on water or buildings). On the ground, ground weapons can hit them; any move order makes them take off again, and a supply transporter also takes off when its supply depot calls it."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Sofort hier landen!"
