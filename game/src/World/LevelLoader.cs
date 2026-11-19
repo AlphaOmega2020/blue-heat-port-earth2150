@@ -138,6 +138,9 @@ public static class LevelLoader
                 // Tunnel entrances are lift pads (EN1 on the surface, EN2 below): units drive onto them, nothing is blocked.
                 var footprint = stats.Structure?.Role == Simulation.Units.StructureRole.TunnelEntrance ? [] : FootprintCells(blueprint, obj.X, obj.Y, obj.Heading);
                 var structure = world.SpawnStructure(blueprint, obj.Player, (obj.X, obj.Y), SimHeading(obj.Heading), stats, footprint, layer);
+                // The original puts every building of the level down complete, in file order, and that levels its ground
+                // (0x468060 → 0x55EB20 → 0x479420 → 0x418310 → 0x418D50; SimWorld.SiteGround). A lift pad levels its shape.
+                SyncGround(world, terrain, world.LevelBuildingGround(structure, footprint.Count > 0 ? null : FootprintCells(blueprint, obj.X, obj.Y, obj.Heading)));
                 if (structure.Stats.Works == Simulation.Units.WorksKind.LaserWall)
                     laserPosts[(obj.X, obj.Y)] = structure.Id;
                 buildingsAt[(obj.X, obj.Y, layer)] = structure.Id;
@@ -151,7 +154,10 @@ public static class LevelLoader
                 continue;
             }
 
-            // Scenery, wrecks and neutral buildings are presentation only for now.
+            // Scenery, wrecks and neutral buildings are presentation only for now; a neutral building levels its ground like
+            // any other (above), before its model is set on it.
+            if (layer == SimWorld.SurfaceLayer && (entity?.Category == ParCategory.Building || obj.IsBuilding))
+                SyncGround(world, terrain, world.LevelGroundUnder(FootprintCells(obj.Type, obj.X, obj.Y, obj.Heading), (obj.X, obj.Y))?.Rect);
             if (layer == SimWorld.UndergroundLayer && undergroundRoot == null)
                 continue;
             var model = obj.Addons.Count > 0 ? UnitComposer.Compose($"{obj.Type} # {string.Join(' ', obj.Addons)}") : InstantiateEntity(obj.Type, entity);
@@ -257,6 +263,13 @@ public static class LevelLoader
             }
         }
 
+        // Starting kits levelled their ground too (StartingKit): the terrain is drawn from the grid, so it takes every change.
+        if (world.Heights is { } heights)
+        {
+            foreach (var (index, height) in heights.Changes)
+                SetGridHeight(terrain, index % heights.VerticesX, index / heights.VerticesX, height);
+        }
+
         // Units placed where they could not get away (on a shore cell, ships in shallows or a small pool) drive to
         // open ground when the game starts (SimWorld.Access).
         world.ReleaseStrandedUnits();
@@ -281,6 +294,30 @@ public static class LevelLoader
             Id = id, Land = land, Mission = mission, Terrain = terrain, World = world, LocalPlayer = localPlayer, CameraStart = cameraStart,
             Tunnels = tunnels,
         };
+    }
+
+    /// <summary>
+    /// Copies the heights of a vertex rectangle the simulation levelled under a building (SimWorld.SiteGround) into the
+    /// terrain grid the terrain, the minimap and scenery positions are taken from.
+    /// </summary>
+    private static void SyncGround(SimWorld world, TerrainGrid terrain, (int X0, int Y0, int X1, int Y1)? rect)
+    {
+        if (rect is not { } r || world.Heights is not { } heights)
+            return;
+        for (var y = r.Y0; y <= r.Y1; y++)
+        {
+            for (var x = r.X0; x <= r.X1; x++)
+            {
+                if (heights.InBounds(x, y))
+                    SetGridHeight(terrain, x, y, heights[x, y]);
+            }
+        }
+    }
+
+    private static void SetGridHeight(TerrainGrid terrain, int x, int y, int height)
+    {
+        if (x < terrain.VerticesX && y < terrain.VerticesY)
+            terrain.Heights[y * terrain.VerticesX + x] = height / 256f;
     }
 
     /// <summary>Ore per cell from the LND resources plane (stored per vertex; cell (x, y) takes vertex (x, y)).</summary>

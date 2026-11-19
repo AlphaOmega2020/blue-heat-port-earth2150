@@ -203,12 +203,22 @@ public partial class PlacementGhost : Node3D
         _shown = (x, y, MisHeading);
         Footprint = LevelLoader.FootprintCells(Design.Blueprint, x, y, MisHeading);
         if (_model != null)
-        {
-            _model.Position = new Vector3(x + 0.5f, Height(x + 0.5f, y + 0.5f), y + 0.5f);
             _model.Rotation = new Vector3(0, -BinaryAngle.ToRadians(LevelLoader.SimHeading(MisHeading)), 0);
-        }
 
         UpdateValidity(rebuild: true);
+    }
+
+    /// <summary>
+    /// The model at the level its ground would get (SimWorld.SiteGround), re-checked with the validity: work next to the site
+    /// changes it while the cursor stands still. Without terrain heights on the ground under the anchor's centre.
+    /// </summary>
+    private void PlaceModel()
+    {
+        if (_model == null || Design == null)
+            return;
+        var (x, y) = Anchor;
+        var level = World.SiteGroundLevel(Design.Stats, Footprint, Anchor, LevelLoader.SimHeading(MisHeading));
+        _model.Position = new Vector3(x + 0.5f, level is { } raw ? raw / 256f : Height(x + 0.5f, y + 0.5f), y + 0.5f);
     }
 
     private bool SiteFits(int x, int y, int misHeading) =>
@@ -225,6 +235,7 @@ public partial class PlacementGhost : Node3D
     {
         // The simulation's own rule (shipyards stand on the shore line with the dock towards the water, see SimWorld.Naval).
         _problem = Design != null ? Problem(Footprint, MisHeading, Anchor) : "not a building";
+        PlaceModel();
         var valid = _problem == null;
         var ore = UpdateCatchment();
         if (valid != Valid || rebuild || ore)

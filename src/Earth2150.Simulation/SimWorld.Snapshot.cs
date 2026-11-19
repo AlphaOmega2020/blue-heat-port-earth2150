@@ -35,6 +35,12 @@ public sealed class EntitySnapshot
     public bool UnderConstruction { get; set; }
     public long BuildProgress { get; set; }
     public bool SelfBuild { get; set; }
+    /// <summary>The height a building stands at (SimWorld.SiteGround), or null when never levelled (and in snapshots before version 7).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? GroundLevel { get; set; }
+    /// <summary>A site's levelling step (0 = its ground is final).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int LevelStep { get; set; }
     public int Containers { get; set; }
     public long WorkProgress { get; set; }
     /// <summary>Factory queue (blueprints, current first), its progress and whether the current item was paid.</summary>
@@ -354,12 +360,14 @@ public sealed class TransporterCargoSnapshot
 /// them again. Version 5 adds ED's container cycle (issue #38); a refinery of an older snapshot smelts the container in hand
 /// again, because it paid only when it was done then. Version 6 adds research paid in parts (issue #12): every queued topic's
 /// price, times and what each world paid, the payment's state and the topics forbidden (the shared player's research
-/// permissions); in an older snapshot a topic begun was paid in full by the world captured. Version 1 (without the ground)
+/// permissions); in an older snapshot a topic begun was paid in full by the world captured. Version 7 adds the ground under
+/// buildings (issue #34): each building's level and a site's levelling step; buildings of an older snapshot were never
+/// levelled and stand on the ground under their centre. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
     public const int ExactVersion = 3;
     /// <summary>The first version whose units step from cell to cell (issue #36); older ones are set on their cells when restored.</summary>
@@ -538,7 +546,9 @@ public sealed partial class SimWorld
         Type = unit.TypeId, Owner = unit.Owner, X = unit.Position.X.Raw, Y = unit.Position.Y.Raw, Layer = unit.Layer, Heading = unit.Heading,
         Hp = unit.Hp, Shield = unit.ShieldGenerator?.Id, ShieldPoints = unit.Shield, Ammo = unit.Weapons.Select(w => w.Ammo).ToList(),
         Footprint = unit.Footprint.Select(c => new[] { c.X, c.Y }).ToList(), UnderConstruction = unit.UnderConstruction,
-        BuildProgress = unit.BuildProgress.Raw, SelfBuild = unit.SelfBuild, Containers = unit.Containers, WorkProgress = unit.WorkProgress.Raw,
+        BuildProgress = unit.BuildProgress.Raw, SelfBuild = unit.SelfBuild,
+        GroundLevel = unit.GroundLevel == NoGroundLevel ? null : unit.GroundLevel, LevelStep = unit.LevelStep,
+        Containers = unit.Containers, WorkProgress = unit.WorkProgress.Raw,
         Queue = unit.QueueInternal.ToList(), ProductionProgress = unit.ProductionProgress.Raw, ProductionPaid = unit.ProductionPaid,
         ProductionShield = unit.ProductionShield?.Id, Rally = unit.RallyPoint is { } rally ? [rally.X, rally.Y] : null,
         AutoHarvest = unit.AutoHarvest, AutoRepair = unit.AutoRepair, SupplyStock = unit.SupplyStock,
@@ -690,6 +700,8 @@ public sealed partial class SimWorld
         unit.UnderConstruction = e.UnderConstruction;
         unit.BuildProgress = Fix.FromRaw(e.BuildProgress);
         unit.SelfBuild = e.SelfBuild;
+        unit.GroundLevel = e.GroundLevel ?? NoGroundLevel;
+        unit.LevelStep = e.LevelStep;
         unit.Containers = e.Containers;
         unit.WorkProgress = Fix.FromRaw(e.WorkProgress);
         unit.QueueInternal.AddRange(e.Queue);

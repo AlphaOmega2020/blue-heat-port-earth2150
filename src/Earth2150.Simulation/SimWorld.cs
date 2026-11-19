@@ -799,6 +799,7 @@ public sealed partial class SimWorld
                 LeavePlatoon(unit, died: !unit.Sold, silent: false);
             if (!unit.Sold)
                 _events.Add(new UnitDestroyed(Tick, unit.Id, unit.TypeId, unit.Owner, unit.Position, unit.LastAttackerId, unit.Layer));
+            ReleaseSiteGround(unit); // a site gone half-way leaves its ground as far as it got (SimWorld.SiteGround)
             foreach (var (x, y) in unit.Footprint)
                 NavFor(unit.Layer).Occupy(x, y, false);
             _byId.Remove(unit.Id);
@@ -963,6 +964,12 @@ public sealed partial class SimWorld
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);
             Mix(unit.BuildProgress.Raw);
+            // The ground under buildings (SimWorld.SiteGround): mixed only when levelled, so worlds without terrain hash as before.
+            if (unit.GroundLevel != NoGroundLevel)
+            {
+                Mix(unit.GroundLevel);
+                Mix(unit.LevelStep);
+            }
             Mix(unit.ProductionProgress.Raw);
             Mix(unit.QueueInternal.Count);
             Mix(unit.WorkProgress.Raw);

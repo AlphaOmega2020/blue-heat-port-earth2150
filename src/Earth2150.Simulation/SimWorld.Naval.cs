@@ -38,8 +38,9 @@ public sealed partial class SimWorld
         var open = OpenBuildingCells(SurfaceLayer, _openCells);
         if (stats.Structure.Shipyard)
         {
-            return ShipyardSiteProblem(footprint, heading, open) ?? ServiceProblem(stats, footprint, heading, anchor, open) ??
-                AccessProblem(stats, footprint, heading, anchor) ?? TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
+            return ShipyardSiteProblem(footprint, heading, open) ?? SiteGroundProblem(stats, footprint, heading, anchor) ??
+                ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor) ??
+                TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
         }
 
         for (var i = 0; i < footprint.Count; i++)
@@ -50,8 +51,10 @@ public sealed partial class SimWorld
         }
 
         // Another building's exit lane reports first (AccessProblem), as it did before the other service cells were kept.
-        return EntranceBelowProblem(stats, footprint) ?? ServiceProblem(stats, footprint, heading, anchor, open) ??
-            AccessProblem(stats, footprint, heading, anchor) ?? TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
+        // The ground (SimWorld.SiteGround) after the cells, as 0x428630 checks the level once its cells are clear.
+        return EntranceBelowProblem(stats, footprint) ?? SiteGroundProblem(stats, footprint, heading, anchor) ??
+            ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor) ??
+            TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
     }
 
     /// <summary>

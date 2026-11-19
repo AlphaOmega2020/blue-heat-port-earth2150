@@ -42,6 +42,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 - ✅ Self-destruct, cancelling a construction site with refund, production loop, building info (ore left, containers, battery).
 - ✅ The original's unit limit (a credit budget) as an option, off by default.
 - ✅ Walls, bridges, trenches, flattening, the tunnel layer with entrances and digging.
+- ✅ [#34](https://github.com/N2Devil/blue-heat-port-earth2150/issues/34) Buildings level the ground under them as in the original: a site levels it as it is built, a building put down complete (a level's buildings, an LC building touching down, a starting kit) at once, and a site on ground too uneven around it is refused.
 - 🚧 [#4](https://github.com/N2Devil/blue-heat-port-earth2150/issues/4) Building shields, building upgrade dialog, power network with transmitter range, HQ automation.
 - 🚧 [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Player-set harvest points, mines, refineries and supply routes.
 - ✅ LC buildings ordered into the side's queue and lowered onto their site by the building transporter, as in the original: paid when the queue gets to them, at most six transporters in flight, cancelling before the start, losses and the fall on the way down; laser fences post by post, solar cells under their plant; the computer players order them too.

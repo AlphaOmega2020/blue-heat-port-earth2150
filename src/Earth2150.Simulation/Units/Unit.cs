@@ -245,6 +245,13 @@ public sealed class Unit
     /// <see cref="UnderConstruction"/> until it touches down, finished at once.
     /// </summary>
     public bool InDelivery { get; internal set; }
+    /// <summary>
+    /// The height a building stands at and levels its ground to (raw 8.8 units, SimWorld.SiteGround); for an LC building on
+    /// its way down, its foundation. <see cref="SimWorld.NoGroundLevel"/> when never levelled (no terrain, underground).
+    /// </summary>
+    public int GroundLevel { get; internal set; } = SimWorld.NoGroundLevel;
+    /// <summary>How far one unit of work moves a site's vertices towards <see cref="GroundLevel"/>; 0 when its ground is final.</summary>
+    internal int LevelStep { get; set; }
     /// <summary>An LC building transporter at work (SimWorld.LcDelivery): it takes no orders and holds no air band.</summary>
     public DeliveryRole DeliveryRole { get; internal set; }
 
