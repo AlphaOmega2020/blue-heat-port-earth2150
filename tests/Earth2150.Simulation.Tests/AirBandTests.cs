@@ -200,6 +200,223 @@ public class AirBandTests
         Assert.Equal((8, 5), heli.Position.Cell);
     }
 
+    private static readonly UnitStats Depot = new()
+    {
+        MaxHp = 3000, Speed = Fix.Zero, Structure = new StructureStats { Role = StructureRole.None },
+    };
+
+    /// <summary>Land on x &lt; 30, a sea on x ≥ 30, a 3 × 3 building on (27..29, 19..21) at the shore (issue #62).</summary>
+    private static SimWorld ShoreWorld()
+    {
+        var nav = new NavGrid(64, 64);
+        for (var y = 0; y < 64; y++)
+        {
+            for (var x = 30; x < 64; x++)
+            {
+                nav.SetWater(x, y, true);
+                nav.SetTerrainCost(x, y, NavGrid.Blocked);
+            }
+        }
+
+        var world = new SimWorld(nav, seed: 6) { StatsResolver = _ => Heli };
+        List<(int X, int Y)> footprint = [];
+        for (var y = 19; y <= 21; y++)
+        {
+            for (var x = 27; x <= 29; x++)
+                footprint.Add((x, y));
+        }
+
+        world.SpawnStructure("DEPOT", 1, (28, 20), 0, Depot, footprint);
+        return world;
+    }
+
+    private static void FlyUntilIdle(SimWorld world, IReadOnlyList<Unit> fleet)
+    {
+        world.Step(); // the orders are carried out in the next tick
+        for (var tick = 0; tick < 120 * SimWorld.TicksPerSecond && fleet.Any(u => u.IsMoving); tick++)
+            world.Step();
+    }
+
+    [Fact]
+    public void An_aircraft_ordered_over_water_or_onto_a_building_flies_there()
+    {
+        var world = ShoreWorld();
+        var sea = Spawn(world, 10, 5);
+        var roof = Spawn(world, 10, 40);
+        world.Issue(new MoveCommand(1, [sea.Id], 40, 5));
+        world.Issue(new MoveCommand(1, [roof.Id], 28, 20));
+        FlyUntilIdle(world, [sea, roof]);
+        Assert.Equal((40, 5), sea.Position.Cell); // not a land cell at x = 29
+        Assert.Equal((28, 20), roof.Position.Cell); // not the nearest free ground beside the building
+    }
+
+    [Fact]
+    public void A_group_of_aircraft_takes_one_cell_each_around_the_target_whatever_lies_under_them()
+    {
+        // The target is the first sea cell beside the building: the nine cells around it are land under the building and sea.
+        var world = ShoreWorld();
+        var fleet = Enumerable.Range(0, 9).Select(i => Spawn(world, 5, 2 + 3 * i)).ToList();
+        world.Issue(new MoveCommand(1, fleet.Select(u => u.Id).ToList(), 30, 20));
+        world.Step();
+        var block = (from y in Enumerable.Range(19, 3) from x in Enumerable.Range(29, 3) select (x, y)).ToHashSet();
+        Assert.True(block.SetEquals(fleet.Select(u => u.CurrentPath[^1])), "goals: " + string.Join(" ", fleet.Select(u => u.CurrentPath[^1])));
+        FlyUntilIdle(world, fleet);
+        Assert.True(block.SetEquals(fleet.Select(u => u.Position.Cell)), "at: " + string.Join(" ", fleet.Select(u => u.Position.Cell)));
+    }
+
+    [Fact]
+    public void In_a_mixed_group_the_aircraft_take_the_cells_around_the_target_and_the_tanks_the_cells_they_would_get_alone()
+    {
+        var tank = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 6), MoveDelay = 6, TurnRate = 65536 };
+        List<(int X, int Y)> TankGoals(bool withAircraft)
+        {
+            var world = ShoreWorld();
+            // The aircraft come first (lower ids), so they would take the ground cells first if they still shared them with the tanks.
+            var fleet = withAircraft ? Enumerable.Range(0, 3).Select(i => Spawn(world, 5, 2 + 3 * i)).ToList() : [];
+            var tanks = Enumerable.Range(0, 2).Select(i => world.SpawnUnit("TANK", 1, FixVec2.CellCenter(5, 30 + 3 * i), stats: tank)).ToList();
+            world.Issue(new MoveCommand(1, fleet.Concat(tanks).Select(u => u.Id).ToList(), 30, 20));
+            world.Step();
+            if (withAircraft) // the target and the first cells of its ring, row by row
+                Assert.Equal(new[] { (30, 20), (29, 19), (30, 19) }.ToHashSet(), fleet.Select(u => u.CurrentPath[^1]).ToHashSet());
+            return tanks.Select(t => t.CurrentPath[^1]).ToList();
+        }
+
+        Assert.Equal(TankGoals(withAircraft: false), TankGoals(withAircraft: true));
+    }
+
+    [Fact]
+    public void An_aircraft_patrols_to_a_point_over_the_sea()
+    {
+        var world = ShoreWorld();
+        var heli = Spawn(world, 10, 5);
+        world.Issue(new PatrolCommand(1, [heli.Id], 40, 5));
+        world.Step();
+        Assert.Equal((40, 5), heli.Behaviour.PatrolB); // not a land cell at x = 29
+    }
+
+    [Fact]
+    public void An_aircraft_attack_moves_to_a_point_over_the_sea()
+    {
+        var world = ShoreWorld();
+        var heli = Spawn(world, 10, 5);
+        world.Issue(new AttackMoveCommand(1, [heli.Id], 40, 5));
+        world.Step();
+        Assert.Equal((40, 5), heli.CurrentPath[^1]);
+    }
+
+    [Fact]
+    public void A_queued_order_sends_an_aircraft_on_to_a_point_over_the_sea()
+    {
+        var world = ShoreWorld();
+        var heli = Spawn(world, 10, 5);
+        world.Issue(new MoveCommand(1, [heli.Id], 15, 5));
+        world.Issue(new MoveCommand(1, [heli.Id], 40, 5, Queue: OrderQueue.Append));
+        for (var tick = 0; tick < 120 * SimWorld.TicksPerSecond && heli.Position.Cell != (40, 5); tick++)
+            world.Step();
+        Assert.Equal((40, 5), heli.Position.Cell);
+    }
+
+    [Fact]
+    public void A_computer_players_aircraft_without_ammunition_retreats_to_a_point_over_the_sea()
+    {
+        // A computer player's unit with only empty ammunition weapons flees from the nearest enemy, to the point as far
+        // beyond it as the enemy is before it: (27, 5) away from (23, 5) is (31, 5), the second sea cell.
+        var world = ShoreWorld();
+        world.SetComputerPlayer(2);
+        var gun = new WeaponStats { Id = "GUN", Range = Fix.FromInt(6), Damage = 20, ShootDelay = 10, NeedsSupply = true, MagazineSize = 2, AmmoType = 4 };
+        var heli = world.SpawnUnit("HELI", 2, FixVec2.CellCenter(27, 5), stats: new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromRatio(20, 6), MoveDelay = 6, Movement = MovementClass.Air, TurnRate = 65536, SightRadius = 8, Weapons = [gun],
+        });
+        world.ScriptSetAmmo(heli.Id, 0);
+        var flak = new WeaponStats { Id = "FLAK", Range = Fix.FromInt(6), Damage = 5, ShootDelay = 10, CanTargetAir = true };
+        world.SpawnUnit("TANK", 1, FixVec2.CellCenter(23, 5), stats: new UnitStats { MaxHp = 1000, SightRadius = 8, Weapons = [flak] });
+        for (var tick = 0; tick < 10 * SimWorld.TicksPerSecond && heli.Order != UnitOrder.Retreat; tick++)
+            world.Step();
+        Assert.Equal(UnitOrder.Retreat, heli.Order);
+        Assert.Equal((31, 5), heli.CurrentPath[^1]); // not the nearest land cell at x = 29
+    }
+
+    /// <summary>
+    /// A two-cell building at (20, 10) and (21, 10) facing east whose second cell takes <paramref name="clearance"/> bands from the
+    /// ground up and its first none (LC's solar plant: 4).
+    /// </summary>
+    private static UnitStats Tall(int clearance) => new()
+    {
+        MaxHp = 1000, Speed = Fix.Zero,
+        Structure = new StructureStats
+        {
+            Role = StructureRole.None,
+            Footprint = new FootprintShape([[(0, 0), (0, -1)], [(0, 0), (1, 0)], [(0, 0), (0, 1)], [(0, 0), (-1, 0)]],
+                [[0, 0], [0, 0], [0, 0], [0, 0]],
+                [[0, (byte)clearance], [0, (byte)clearance], [0, (byte)clearance], [0, (byte)clearance]]),
+        },
+    };
+
+    [Theory]
+    [InlineData(3, 4)]
+    [InlineData(4, 5)]
+    [InlineData(6, 7)]
+    public void An_aircraft_ordered_onto_a_tall_building_hovers_above_its_top(int clearance, int band)
+    {
+        var world = World();
+        world.SpawnStructure("SOLAR", 1, (20, 10), 0, Tall(clearance));
+        var heli = Spawn(world, 10, 10);
+        world.Issue(new MoveCommand(1, [heli.Id], 21, 10));
+        FlyUntilIdle(world, [heli]);
+        Assert.Equal((21, 10), heli.Position.Cell);
+        Assert.Equal(clearance, world.ClearanceAt(21, 10));
+        Assert.Equal(0, world.ClearanceAt(20, 10));
+        for (var tick = 0; tick < 5 * SimWorld.TicksPerSecond; tick++)
+            world.Step();
+        Assert.Equal(band, heli.AirBand); // the lowest band whose lower neighbour is above the top; it does not sink back into it
+    }
+
+    [Fact]
+    public void An_aircraft_crossing_a_tall_building_flies_above_it_and_sinks_back_to_the_cruising_band()
+    {
+        var world = World();
+        world.SpawnStructure("SOLAR", 1, (20, 10), 0, Tall(4));
+        var heli = Spawn(world, 10, 10);
+        world.Issue(new MoveCommand(1, [heli.Id], 30, 10));
+        world.Step();
+        var over = false;
+        for (var tick = 0; tick < 60 * SimWorld.TicksPerSecond && heli.IsMoving; tick++)
+        {
+            world.Step();
+            foreach (var cell in Cells(heli))
+            {
+                if (cell != (21, 10))
+                    continue;
+                over = true;
+                Assert.True((Mask(heli.AirBandAbove(cell)) & 0b1111) == 0, $"tick {world.Tick}: band {heli.AirBandAbove(cell)} over the building's top");
+            }
+        }
+
+        Assert.True(over);
+        Assert.Equal((30, 10), heli.Position.Cell);
+        for (var tick = 0; tick < 3 * SimWorld.TicksPerSecond; tick++)
+            world.Step();
+        Assert.Equal(SimWorld.CruiseBand, heli.AirBand);
+    }
+
+    [Fact]
+    public void A_building_rising_under_a_hovering_aircraft_lifts_it_and_its_end_lets_it_sink_back()
+    {
+        var world = World();
+        var heli = Spawn(world, 21, 10);
+        world.Step();
+        Assert.Equal(SimWorld.CruiseBand, heli.AirBand);
+        var solar = world.SpawnStructure("SOLAR", 1, (20, 10), 0, Tall(4));
+        world.Step();
+        Assert.Equal(5, heli.AirBand);
+        world.ScriptKillUnit(solar.Id);
+        for (var tick = 0; tick < 3 * SimWorld.TicksPerSecond; tick++)
+            world.Step();
+        Assert.Equal(0, world.ClearanceAt(21, 10));
+        Assert.Equal(SimWorld.CruiseBand, heli.AirBand);
+    }
+
     [Fact]
     public void The_bands_are_kept_by_a_snapshot()
     {
