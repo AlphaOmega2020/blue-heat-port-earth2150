@@ -45,11 +45,16 @@ public partial class TerrainRenderer : Node3D
             _decks.Remove((x, y));
     }
 
+    /// <summary>Chunks (by their first cell) whose vertices changed in <see cref="SetHeights"/> and are not rebuilt yet.</summary>
+    private readonly HashSet<(int X, int Y)> _staleChunks = [];
+
     /// <summary>
     /// Takes new heights for the vertices <paramref name="x0"/>..<paramref name="x1"/> × <paramref name="y0"/>..<paramref name="y1"/>
-    /// (builders' flatten and trench orders, see SimWorld.Terraform) and rebuilds the terrain chunks they touch.
+    /// (builders' flatten and trench orders and sites levelling their ground, see SimWorld.Terraform and SimWorld.SiteGround) and
+    /// only marks the chunks they touch: the caller rebuilds them once with <see cref="RebuildStaleChunks"/> after the last
+    /// rectangle, so a chunk several rectangles touch is built once.
     /// </summary>
-    public void UpdateHeights(int x0, int y0, int x1, int y1, Func<int, int, float> height)
+    public void SetHeights(int x0, int y0, int x1, int y1, Func<int, int, float> height)
     {
         if (_grid == null)
             return;
@@ -67,11 +72,23 @@ public partial class TerrainRenderer : Node3D
         for (var cy = Math.Max(y0 - 1, 0) / ChunkCells * ChunkCells; cy <= Math.Min(y1, _grid.CellsY - 1); cy += ChunkCells)
         {
             for (var cx = Math.Max(x0 - 1, 0) / ChunkCells * ChunkCells; cx <= Math.Min(x1, _grid.CellsX - 1); cx += ChunkCells)
+                _staleChunks.Add((cx, cy));
+        }
+    }
+
+    /// <summary>Rebuilds the chunks <see cref="SetHeights"/> marked, each once.</summary>
+    public void RebuildStaleChunks()
+    {
+        if (_grid != null)
+        {
+            foreach (var (cx, cy) in _staleChunks)
             {
                 if (GetNodeOrNull<MeshInstance3D>($"Chunk_{cx}_{cy}") is { } chunk)
                     chunk.Mesh = BuildChunk(_grid, cx, cy, Math.Min(ChunkCells, _grid.CellsX - cx), Math.Min(ChunkCells, _grid.CellsY - cy), _seam);
             }
         }
+
+        _staleChunks.Clear();
     }
 
     /// <summary>Terrain height at a grid vertex, ignoring bridge decks (0 outside the map).</summary>

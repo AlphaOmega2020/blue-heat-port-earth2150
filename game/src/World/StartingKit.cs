@@ -90,8 +90,9 @@ public static class StartingKit
                     if (onOre && !world.Resources.HasAny(x, y, SimWorld.MineRadius))
                         continue;
                     var cells = LevelLoader.FootprintCells(blueprint, x, y, misHeading);
-                    // Normal cost: free, dry and not steep; and ground the original would build on (SimWorld.SiteGround).
-                    if (cells.All(c => nav.Cost(c.X, c.Y) == NavGrid.Normal && (onOre || world.Resources[c.X, c.Y] == 0)) &&
+                    // Normal cost: free, dry and not steep, no bridge deck (a level's deck is forced to normal cost; 0x428630 refuses a
+                    // bridge on a site); and ground the original would build on (SimWorld.SiteGround).
+                    if (cells.All(c => nav.Cost(c.X, c.Y) == NavGrid.Normal && !nav.IsDeck(c.X, c.Y) && (onOre || world.Resources[c.X, c.Y] == 0)) &&
                         Ring(cells).All(c => nav.InBounds(c.X, c.Y) && !nav.IsOccupied(c.X, c.Y)) &&
                         world.GroundProblem(RulesAdapter.ForBlueprint(blueprint), cells, LevelLoader.SimHeading(misHeading), (x, y)) == null)
                         return (x, y, cells);

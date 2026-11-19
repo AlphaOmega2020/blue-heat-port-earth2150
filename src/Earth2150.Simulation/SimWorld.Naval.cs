@@ -50,22 +50,23 @@ public sealed partial class SimWorld
                 return "site blocked"; // a unit on a cell stops the site: the original's builders give up, 0x428630
         }
 
-        // Another building's exit lane reports first (AccessProblem), as it did before the other service cells were kept.
-        // The ground (SimWorld.SiteGround) after the cells, as 0x428630 checks the level once its cells are clear.
+        // The ground (SimWorld.SiteGround) reports after the cells, as 0x428630 checks the level once its cells are clear, and
+        // before the service cells; another building's exit lane (AccessProblem) reports after those, as it did before the
+        // other service cells were kept.
         return EntranceBelowProblem(stats, footprint) ?? SiteGroundProblem(stats, footprint, heading, anchor) ??
             ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor) ??
             TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
     }
 
     /// <summary>
-    /// Whether a footprint cell can carry a shipyard: free dry ground or water (shore or open, no bridge), no building on
+    /// Whether a footprint cell can carry a shipyard: free dry ground or water (shore or open, no bridge deck), no building on
     /// it (also not a finished tunnel entrance or a teleporter's pad).
     /// </summary>
     public bool ShipyardCellFree(int x, int y) => ShipyardCellFree(x, y, OpenBuildingCells(SurfaceLayer, _openCells));
 
     private bool ShipyardCellFree(int x, int y, List<(int X, int Y)> open) =>
         !_worksCells.ContainsKey((x, y)) && !Nav.IsOccupied(x, y) && UnitAt(SurfaceLayer, x, y) == 0 && !Covers(open, (x, y)) &&
-        (Nav.IsPassable(x, y) || (Nav.IsWater(x, y) && !Nav.IsDeck(x, y)));
+        !Nav.IsDeck(x, y) && (Nav.IsPassable(x, y) || Nav.IsWater(x, y));
 
     private string? ShipyardSiteProblem(IReadOnlyList<(int X, int Y)> footprint, int? heading, List<(int X, int Y)> open)
     {

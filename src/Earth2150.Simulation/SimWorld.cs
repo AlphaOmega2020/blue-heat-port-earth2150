@@ -799,9 +799,10 @@ public sealed partial class SimWorld
                 LeavePlatoon(unit, died: !unit.Sold, silent: false);
             if (!unit.Sold)
                 _events.Add(new UnitDestroyed(Tick, unit.Id, unit.TypeId, unit.Owner, unit.Position, unit.LastAttackerId, unit.Layer));
-            ReleaseSiteGround(unit); // a site gone half-way leaves its ground as far as it got (SimWorld.SiteGround)
             foreach (var (x, y) in unit.Footprint)
                 NavFor(unit.Layer).Occupy(x, y, false);
+            // A building gone leaves its ground (a site as far as it got) and the costs around it are derived again (SimWorld.SiteGround); after the footprint is free, so units replan through it.
+            ReleaseBuildingGround(unit);
             _byId.Remove(unit.Id);
             _units.RemoveAt(i--);
         }

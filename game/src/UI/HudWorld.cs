@@ -218,7 +218,9 @@ public partial class PlacementGhost : Node3D
             return;
         var (x, y) = Anchor;
         var level = World.SiteGroundLevel(Design.Stats, Footprint, Anchor, LevelLoader.SimHeading(MisHeading));
-        _model.Position = new Vector3(x + 0.5f, level is { } raw ? raw / 256f : Height(x + 0.5f, y + 0.5f), y + 0.5f);
+        var position = new Vector3(x + 0.5f, level is { } raw ? raw / 256f : Height(x + 0.5f, y + 0.5f), y + 0.5f);
+        if (_model.Position != position)
+            _model.Position = position;
     }
 
     private bool SiteFits(int x, int y, int misHeading) =>
@@ -283,8 +285,10 @@ public partial class PlacementGhost : Node3D
         for (var i = 0; i < count; i++)
         {
             var cell = service[i];
-            // A factory's door also blocks when it opens into a pocket (SimWorld.AccessProblem).
-            var blocking = World.ServiceCellBlocked(stats, cell) || (cell.Kind == ServiceKind.Exit && _problem == "exit blocked");
+            // A factory's door also blocks when it opens into a pocket (SimWorld.AccessProblem); a cell whose corners the level
+            // puts out of true (SimWorld.SiteGround) blocks too.
+            var blocking = World.ServiceCellBlocked(stats, cell) || World.ServiceCellGroundBlocked(stats, Footprint, cell) ||
+                           (cell.Kind == ServiceKind.Exit && _problem == "exit blocked");
             _marks.Add((cell.X, cell.Y, PlacementMarks.Mark(PlacementMarks.PadFrame, blocking)));
         }
 

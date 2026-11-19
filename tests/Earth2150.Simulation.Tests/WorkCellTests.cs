@@ -796,6 +796,25 @@ public class WorkCellTests
     }
 
     [Fact]
+    public void The_corners_on_the_site_count_at_the_sites_level_and_not_at_the_height_of_its_anchor_vertex()
+    {
+        // The site's vertices (20 to 23) stand at 1064 but its anchor vertex (21, 21) at 1000: the level, their mean, is 1060 (SiteGround).
+        // The west cell's two outer vertices stand at that level, the east cell's at 1000: at the level the west cell is flat and the
+        // east one 60 uneven (at the anchor vertex's height it would be the other way round). The builder starts east of the site.
+        var world = TerrainWorld((x, y) => x is >= 20 and <= 23 && y is >= 20 and <= 23 ? (x == 21 && y == 21 ? 1000 : 1064) : x == 19 && y is 21 or 22 ? 1060 : 1000);
+        for (var i = 20; i <= 22; i++)
+            Block(world.Nav, (i, 19), (i, 23));
+        Block(world.Nav, (23, 20), (23, 22), (19, 20), (19, 22));
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(30, 21), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        var worked = RunAndCheckWorkCells(world, [builder], 40);
+        var site = world.Units.Single(u => u.Stats == Depot);
+        Assert.False(site.UnderConstruction);
+        Assert.Equal(1060, site.GroundLevel);
+        Assert.Equal([(19, 21)], worked.Distinct());
+    }
+
+    [Fact]
     public void A_cell_in_a_notch_of_the_site_keeps_the_ground_height_at_its_outer_corner()
     {
         // The site's cells (21, 21), (22, 21) and (21, 22); the notch (22, 22) is the side cell nearest to the builder. Its

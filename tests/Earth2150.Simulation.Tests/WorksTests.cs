@@ -331,6 +331,32 @@ public class WorksTests
     }
 
     [Fact]
+    public void A_laser_post_built_through_a_works_order_levels_its_ground_like_any_building()
+    {
+        // A gentle slope of 10 per vertex column: the post at (10, 10) takes the mean of its 2 × 2 vertices (100, 110), the one at
+        // (14, 10) that of (140, 150). No builders: the posts assemble themselves (no DeliveredBy: the legacy and mod rules).
+        var world = TerrainWorld((x, _) => 10 * x);
+        world.Issue(new BuildWallCommand(1, [], (10, 10), (14, 10), "TOWER"));
+        Run(world, 1);
+        var posts = world.Units.Where(u => u.Stats.Works == WorksKind.LaserWall).OrderBy(u => u.Position.X.Raw).ToList();
+        Assert.Equal(2, posts.Count);
+        Assert.Equal(105, posts[0].GroundLevel);
+        Assert.Equal(145, posts[1].GroundLevel);
+        Run(world, 80);
+        Assert.All(posts, p => Assert.False(p.UnderConstruction));
+        var heights = world.Heights ?? throw new InvalidOperationException("TerrainWorld always gives a world heights.");
+        foreach (var (x, level) in new[] { (10, 105), (14, 145) })
+        {
+            Assert.Equal(level, heights[x, 10]);
+            Assert.Equal(level, heights[x + 1, 10]);
+            Assert.Equal(level, heights[x, 11]);
+            Assert.Equal(level, heights[x + 1, 11]);
+        }
+
+        Assert.Equal(120, heights[12, 10]); // the ground between the posts stays as it was
+    }
+
+    [Fact]
     public void Flattening_levels_an_area_and_makes_steep_ground_passable()
     {
         // A ridge: vertex column x = 22 stands 2 cells above the plain, so the cells beside it are too steep to enter.
@@ -354,7 +380,7 @@ public class WorksTests
         for (var y = 19; y <= 23; y++)
         {
             for (var x = 20; x <= 24; x++)
-                Assert.Equal(level, world.Heights![x, y]);
+                Assert.Equal(level, (world.Heights ?? throw new InvalidOperationException("TerrainWorld always gives heights."))[x, y]);
         }
 
         Assert.True(world.Nav.IsPassable(21, 20));
@@ -373,8 +399,8 @@ public class WorksTests
 
         Assert.Equal(UnitOrder.Idle, builder.Order);
         Assert.True(world.Nav.IsPassable(builder.Position.Cell.X, builder.Position.Cell.Y)); // dug from off the banks
-        Assert.All(Enumerable.Range(10, 8), y => Assert.Equal(1000 - SimWorld.TrenchDepth, world.Heights![12, y]));
-        Assert.All(Enumerable.Range(10, 8), y => Assert.Equal(1000 - SimWorld.TrenchDepth, world.Heights![13, y]));
+        Assert.All(Enumerable.Range(10, 8), y => Assert.Equal(1000 - SimWorld.TrenchDepth, (world.Heights ?? throw new InvalidOperationException("TerrainWorld always gives heights."))[12, y]));
+        Assert.All(Enumerable.Range(10, 8), y => Assert.Equal(1000 - SimWorld.TrenchDepth, (world.Heights ?? throw new InvalidOperationException("TerrainWorld always gives heights."))[13, y]));
         Assert.All(Enumerable.Range(10, 7), y => Assert.False(world.Nav.IsPassable(11, y) || world.Nav.IsPassable(13, y)));
         Assert.True(world.Nav.IsPassable(12, 13)); // the bottom itself is flat
         Assert.Equal("site blocked", world.PlanTrench(1, (12, 10), (12, 16)).Problem); // dug already
@@ -386,5 +412,73 @@ public class WorksTests
         Assert.Contains(truck.CurrentPath, c => c.Y is < 9 or > 17);
         Run(world, 400);
         Assert.Equal((18, 13), truck.Position.Cell);
+    }
+
+    /// <summary>Gives the dry cells the soil or slope class their slope gives, like a loaded level (LevelLoader.CellClass).</summary>
+    private static void SetSlopeClasses(SimWorld world)
+    {
+        var heights = world.Heights ?? throw new InvalidOperationException("TerrainWorld always gives a world heights.");
+        for (var y = 0; y < 48; y++)
+        {
+            for (var x = 0; x < 48; x++)
+                world.Nav.SetClass(x, y, heights.Slope(x, y) >= TerrainHeights.SlopeClassLimit ? NavGrid.ClassSlope : NavGrid.ClassSoil);
+        }
+    }
+
+    [Fact]
+    public void A_snapshot_skips_flatten_targets_outside_the_heights_range()
+    {
+        var live = TerrainWorld((x, _) => 1000 + 10 * x);
+        var builder = live.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(16, 20), stats: Builder);
+        live.Issue(new FlattenCommand(1, [builder.Id], (20, 19), (23, 22)));
+        Run(live, 30);
+        var snapshot = live.CaptureSnapshot();
+        var job = Assert.Single(snapshot.TerraformJobs);
+        // A damaged save: every target of the order out of the heights' range (u16).
+        job.Targets = string.Join(';', job.Targets.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select((t, i) => string.Join(',', t.Split(',').Take(2).Append(i % 2 == 0 ? "-1" : "65536"))));
+        var restored = TerrainWorld((x, _) => 1000 + 10 * x);
+        restored.ApplySnapshot(snapshot);
+        Run(restored, 2000);
+        Assert.Empty(restored.TerraformJobs); // the order was worked to its end, so every cell's targets were applied or skipped
+        var heights = restored.Heights ?? throw new InvalidOperationException("TerrainWorld always gives heights.");
+        for (var y = 18; y <= 24; y++)
+        {
+            for (var x = 19; x <= 25; x++)
+                Assert.InRange(heights[x, y], 0, 0xFFFF);
+        }
+    }
+
+    [Fact]
+    public void Flatten_and_trench_orders_derive_the_soil_and_slope_class_of_the_cells_around_again()
+    {
+        // Flatten (issue #34): the ridge's cells are of the slope class until the area is level, then soil; outside it they stay.
+        var ridge = TerrainWorld((x, _) => x == 22 ? 1000 + 512 : 1000);
+        SetSlopeClasses(ridge);
+        Assert.Equal(NavGrid.ClassSlope, ridge.Nav.ClassAt(21, 20));
+        // A level's bridge deck on the ridge just below the area (its cost forced, as LevelLoader does) shares the area's last
+        // vertex row; it keeps its cost, though its slope alone would block it.
+        ridge.Nav.SetTerrainCost(22, 23, NavGrid.Normal);
+        ridge.Nav.SetDeck(22, 23, true);
+        var builder = ridge.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(16, 20), stats: Builder);
+        ridge.Issue(new FlattenCommand(1, [builder.Id], (20, 19), (23, 22)));
+        Run(ridge, 2000);
+        Assert.Equal(UnitOrder.Idle, builder.Order);
+        Assert.Equal(NavGrid.ClassSoil, ridge.Nav.ClassAt(21, 20));
+        Assert.Equal(NavGrid.ClassSoil, ridge.Nav.ClassAt(22, 21));
+        Assert.Equal(NavGrid.ClassSlope, ridge.Nav.ClassAt(21, 25));
+        Assert.Equal(NavGrid.Normal, ridge.Nav.TerrainCost(22, 23));
+
+        // Trench: the banks beside the lowered line turn from soil to the slope class, its flat bottom stays soil.
+        var plain = TerrainWorld((_, _) => 1000);
+        SetSlopeClasses(plain);
+        Assert.Equal(NavGrid.ClassSoil, plain.Nav.ClassAt(11, 13));
+        var digger = plain.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 8), stats: Builder);
+        plain.Issue(new DigTrenchCommand(1, [digger.Id], (12, 10), (12, 16)));
+        Run(plain, 1500);
+        Assert.Equal(UnitOrder.Idle, digger.Order);
+        Assert.Equal(NavGrid.ClassSlope, plain.Nav.ClassAt(11, 13));
+        Assert.Equal(NavGrid.ClassSoil, plain.Nav.ClassAt(12, 13));
+        Assert.Equal(NavGrid.ClassSoil, plain.Nav.ClassAt(9, 13)); // not beside the trench
     }
 }

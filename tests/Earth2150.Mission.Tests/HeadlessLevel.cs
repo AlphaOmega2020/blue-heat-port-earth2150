@@ -66,9 +66,28 @@ internal static class HeadlessLevel
             if (entity?.Category == ParCategory.Unit)
                 world.SpawnUnit(blueprint, obj.Player, FixVec2.CellCenter(obj.X, obj.Y), 0, Stats(rules, blueprint, fs), layer);
             else if (entity?.Category == ParCategory.Building && entity.Faction != ParFaction.Neutral)
-                world.SpawnStructure(blueprint, obj.Player, (obj.X, obj.Y), ((obj.Heading - 64) * 256) & 0xFFFF, Stats(rules, blueprint, fs),
-                    FootprintCells(fs, entity, obj), layer);
+            {
+                var heading = ((obj.Heading - 64) * 256) & 0xFFFF;
+                var footprint = FootprintCells(fs, entity, obj);
+                var structure = world.SpawnStructure(blueprint, obj.Player, (obj.X, obj.Y), heading, Stats(rules, blueprint, fs), footprint, layer);
+                // The level loader puts every building down complete in file order and that levels its ground (SimWorld.SiteGround); a
+                // lift pad levels its shape. Surface buildings only; without terrain rules there are no heights and nothing happens.
+                if (layer == SimWorld.SurfaceLayer)
+                {
+                    world.LevelBuildingGround(structure, footprint.Count > 0 ? null
+                        : SimWorld.FootprintOf(new UnitStats { MaxHp = 1, Structure = new StructureStats { Footprint = ShapeOf(fs, entity) } }, (obj.X, obj.Y), heading));
+                }
+            }
+            else if (entity != null && layer == SimWorld.SurfaceLayer && (entity.Category == ParCategory.Building || obj.IsBuilding))
+            {
+                // A neutral building levels its ground like any other (LevelLoader does it in file order too). Objects without a
+                // rules entry are skipped here: their shape comes from the mesh the rules name, which LevelLoader reads by type.
+                world.LevelGroundUnder(FootprintCells(fs, entity, obj), (obj.X, obj.Y));
+            }
         }
+
+        if (terrainRules)
+            MarkBridges(nav, mission);
 
         // Teleporters: each names the partner its pad sends vehicles to (MIS links; LevelLoader does the same).
         foreach (var obj in mission.Objects)
@@ -88,7 +107,7 @@ internal static class HeadlessLevel
     /// The game's navigation grid of a level (LevelLoader.BuildNavGrid with the integer rules of
     /// <see cref="TerrainHeights.CellRule"/>): one cell per vertex quad, wet or too steep cells blocked for ground units,
     /// steep ones slow, water cells for hover units, shallow shore cells (a corner under 0.25 cells of water) not for
-    /// ships, and the level's bridge decks passable for ground units.
+    /// ships. The level's bridge decks are marked by Load, after the level's buildings levelled their ground.
     /// </summary>
     public static NavGrid TerrainNav(LndFile land, MisFile mission)
     {
@@ -101,6 +120,13 @@ internal static class HeadlessLevel
             {
                 var (cost, wet) = heights.CellRule(x, y);
                 nav.SetWater(x, y, wet);
+                // A cell with all four corners under water is of a water class (LevelLoader.CellClass): a shipyard's levelling reads it.
+                if (heights.IsWet(x, y) && heights.IsWet(x + 1, y) && heights.IsWet(x, y + 1) && heights.IsWet(x + 1, y + 1))
+                    nav.SetClass(x, y, Math.Min(Math.Min(Depth(x, y), Depth(x + 1, y)), Math.Min(Depth(x, y + 1), Depth(x + 1, y + 1))) < 256 ? NavGrid.ClassWater : NavGrid.ClassDeepWater);
+                else if (wet)
+                    nav.SetClass(x, y, NavGrid.ClassBank); // some corners under water
+                else if (heights.Slope(x, y) >= TerrainHeights.SlopeClassLimit)
+                    nav.SetClass(x, y, NavGrid.ClassSlope); // the sand class needs the vertex materials, which the headless grid doesn't read
                 if (wet && Math.Min(Math.Min(Depth(x, y), Depth(x + 1, y)), Math.Min(Depth(x, y + 1), Depth(x + 1, y + 1))) < 64)
                     nav.SetShallow(x, y, true);
                 if (cost != NavGrid.Normal)
@@ -108,6 +134,15 @@ internal static class HeadlessLevel
             }
         }
 
+        return nav;
+    }
+
+    /// <summary>
+    /// The level's bridges: their cells drivable decks. Marked after the level's buildings levelled their ground, as
+    /// LevelLoader does (its bridges come after the objects), so the levelling derives the cells under them like the game.
+    /// </summary>
+    private static void MarkBridges(NavGrid nav, MisFile mission)
+    {
         foreach (var bridge in mission.Bridges)
         {
             if (!nav.InBounds(bridge.X, bridge.Y))
@@ -115,8 +150,6 @@ internal static class HeadlessLevel
             nav.SetTerrainCost(bridge.X, bridge.Y, NavGrid.Normal);
             nav.SetDeck(bridge.X, bridge.Y, true);
         }
-
-        return nav;
     }
 
     private static readonly Dictionary<string, UnitStats> Cache = new(StringComparer.OrdinalIgnoreCase);
@@ -191,6 +224,8 @@ internal static class HeadlessLevel
                             "TunnelEntrance" => StructureRole.TunnelEntrance,
                             _ => StructureRole.None,
                         },
+                        // A shipyard leaves its water vertices alone when the ground is levelled (SimWorld.SiteGround), as in RulesAdapter.
+                        Shipyard = b.BuildingType.ToString() == "WaterBase",
                         // A teleporter's pad (PR slot) and door (MV slot), a tunnel entrance's exit and a landing zone's pad (LN
                         // slot), as RulesAdapter takes them from the mesh.
                         Entry = b.BuildingType.ToString() == "Teleport" ? Slot(fs, chassis!, 46) : null,

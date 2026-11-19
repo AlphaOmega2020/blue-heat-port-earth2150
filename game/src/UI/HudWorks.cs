@@ -229,8 +229,8 @@ public partial class TerraformPresenter : Node3D
     public override void _ExitTree() => View.TickEvents -= OnTickEvents;
 
     // Ground changed since the terrain was last redrawn: a site levelling its ground (SimWorld.SiteGround) reports its
-    // rectangle every tick, and a redraw rebuilds whole chunks, so the rectangles are collected (each once) and redrawn
-    // a few times a second.
+    // rectangle at most every 5 ticks, and a redraw rebuilds whole chunks, so the rectangles are collected (each once) and
+    // redrawn a few times a second.
     private readonly List<(int X0, int Y0, int X1, int Y1)> _dirty = [];
     private double _redraw;
     private const double RedrawInterval = 0.25;
@@ -259,21 +259,22 @@ public partial class TerraformPresenter : Node3D
         foreach (var (x0, y0, x1, y1) in _dirty)
         {
             if (terrain != null)
-                terrain.UpdateHeights(x0, y0, x1, y1, _height);
+                terrain.SetHeights(x0, y0, x1, y1, _height);
             else
-                UpdateGrid(new TerrainChanged(0, x0, y0, x1, y1), heights);
+                UpdateGrid(x0, y0, x1, y1, heights);
         }
 
+        terrain?.RebuildStaleChunks(); // every chunk the rectangles touch once, however many rectangles touch it
         _dirty.Clear();
         _shown = ""; // the markers follow the new ground
     }
 
     /// <summary>Without a terrain node (tests, odd scenes) only the shared grid is updated.</summary>
-    private void UpdateGrid(TerrainChanged changed, Simulation.Navigation.TerrainHeights heights)
+    private void UpdateGrid(int x0, int y0, int x1, int y1, Simulation.Navigation.TerrainHeights heights)
     {
-        for (var y = Math.Max(changed.Y0, 0); y <= Math.Min(changed.Y1, Terrain.VerticesY - 1); y++)
+        for (var y = Math.Max(y0, 0); y <= Math.Min(y1, Terrain.VerticesY - 1); y++)
         {
-            for (var x = Math.Max(changed.X0, 0); x <= Math.Min(changed.X1, Terrain.VerticesX - 1); x++)
+            for (var x = Math.Max(x0, 0); x <= Math.Min(x1, Terrain.VerticesX - 1); x++)
                 Terrain.Heights[y * Terrain.VerticesX + x] = heights[x, y] / 256f;
         }
     }

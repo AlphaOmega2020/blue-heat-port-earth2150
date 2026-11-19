@@ -252,6 +252,8 @@ public sealed class Unit
     public int GroundLevel { get; internal set; } = SimWorld.NoGroundLevel;
     /// <summary>How far one unit of work moves a site's vertices towards <see cref="GroundLevel"/>; 0 when its ground is final.</summary>
     internal int LevelStep { get; set; }
+    /// <summary>Last tick a step of the site's levelling raised <see cref="TerrainChanged"/>: at most one event a site every <c>LevelEventInterval</c> ticks, however many builders work on it. Presentation only (not hashed, not in snapshots).</summary>
+    internal int LevelEventTick { get; set; } = int.MinValue;
     /// <summary>An LC building transporter at work (SimWorld.LcDelivery): it takes no orders and holds no air band.</summary>
     public DeliveryRole DeliveryRole { get; internal set; }
 

@@ -266,11 +266,15 @@ public sealed partial class SimWorld
         {
             for (var x = cell.X - 1; x <= cell.X + 1; x++)
             {
-                if (!Nav.InBounds(x, y) || (_worksCells.TryGetValue((x, y), out var piece) && _bridgeDecks.ContainsKey(piece)))
+                if (!Nav.InBounds(x, y) || Nav.IsDeck(x, y)) // a deck (a level's or a built bridge's) keeps its forced cost
                     continue;
                 var (cost, wet) = Heights.CellRule(x, y);
                 if (wet)
                     continue; // water (and bridges over it) never change here: only dry vertices move
+                // The original bakes the cells again after levelling and trenching (0x6ABD00 gives the classes from the terrain: a
+                // slope of 94 or more turns soil into class 7; docs/roadmap/simulation.md "Levelling paints material 3 ... re-baked
+                // like any terrain change"); the port derives only the soil and slope class again, which the movement delays read.
+                RederiveClass(Heights, x, y);
                 if (cost == NavGrid.Blocked && Nav.TerrainCost(x, y) != NavGrid.Blocked)
                     blocked.Add((x, y));
                 Nav.SetTerrainCost(x, y, cost);
