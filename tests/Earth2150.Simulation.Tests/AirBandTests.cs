@@ -246,7 +246,7 @@ public class AirBandTests
         world.Issue(new MoveCommand(1, [sea.Id], 40, 5));
         world.Issue(new MoveCommand(1, [roof.Id], 28, 20));
         FlyUntilIdle(world, [sea, roof]);
-        Assert.Equal((40, 5), sea.Position.Cell); // not the nearest land, (29, 5)
+        Assert.Equal((40, 5), sea.Position.Cell); // not a land cell at x = 29
         Assert.Equal((28, 20), roof.Position.Cell); // not the nearest free ground beside the building
     }
 
@@ -262,6 +262,58 @@ public class AirBandTests
         Assert.True(block.SetEquals(fleet.Select(u => u.CurrentPath[^1])), "goals: " + string.Join(" ", fleet.Select(u => u.CurrentPath[^1])));
         FlyUntilIdle(world, fleet);
         Assert.True(block.SetEquals(fleet.Select(u => u.Position.Cell)), "at: " + string.Join(" ", fleet.Select(u => u.Position.Cell)));
+    }
+
+    [Fact]
+    public void In_a_mixed_group_the_aircraft_take_the_cells_around_the_target_and_the_tanks_the_cells_they_would_get_alone()
+    {
+        var tank = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 6), MoveDelay = 6, TurnRate = 65536 };
+        List<(int X, int Y)> TankGoals(bool withAircraft)
+        {
+            var world = ShoreWorld();
+            // The aircraft come first (lower ids), so they would take the ground cells first if they still shared them with the tanks.
+            var fleet = withAircraft ? Enumerable.Range(0, 3).Select(i => Spawn(world, 5, 2 + 3 * i)).ToList() : [];
+            var tanks = Enumerable.Range(0, 2).Select(i => world.SpawnUnit("TANK", 1, FixVec2.CellCenter(5, 30 + 3 * i), stats: tank)).ToList();
+            world.Issue(new MoveCommand(1, fleet.Concat(tanks).Select(u => u.Id).ToList(), 30, 20));
+            world.Step();
+            if (withAircraft) // the target and the first cells of its ring, row by row
+                Assert.Equal(new[] { (30, 20), (29, 19), (30, 19) }.ToHashSet(), fleet.Select(u => u.CurrentPath[^1]).ToHashSet());
+            return tanks.Select(t => t.CurrentPath[^1]).ToList();
+        }
+
+        Assert.Equal(TankGoals(withAircraft: false), TankGoals(withAircraft: true));
+    }
+
+    [Fact]
+    public void An_aircraft_patrols_to_a_point_over_the_sea()
+    {
+        var world = ShoreWorld();
+        var heli = Spawn(world, 10, 5);
+        world.Issue(new PatrolCommand(1, [heli.Id], 40, 5));
+        world.Step();
+        Assert.Equal((40, 5), heli.Behaviour.PatrolB); // not a land cell at x = 29
+    }
+
+    [Fact]
+    public void An_aircraft_attack_moves_to_a_point_over_the_sea()
+    {
+        var world = ShoreWorld();
+        var heli = Spawn(world, 10, 5);
+        world.Issue(new AttackMoveCommand(1, [heli.Id], 40, 5));
+        world.Step();
+        Assert.Equal((40, 5), heli.CurrentPath[^1]);
+    }
+
+    [Fact]
+    public void A_queued_order_sends_an_aircraft_on_to_a_point_over_the_sea()
+    {
+        var world = ShoreWorld();
+        var heli = Spawn(world, 10, 5);
+        world.Issue(new MoveCommand(1, [heli.Id], 15, 5));
+        world.Issue(new MoveCommand(1, [heli.Id], 40, 5, Queue: OrderQueue.Append));
+        for (var tick = 0; tick < 120 * SimWorld.TicksPerSecond && heli.Position.Cell != (40, 5); tick++)
+            world.Step();
+        Assert.Equal((40, 5), heli.Position.Cell);
     }
 
     [Fact]

@@ -813,11 +813,12 @@ public sealed partial class SimWorld
     /// (<see cref="FormationCells(int, int, int, int, MovementClass)"/>): ships and hover units get cells they can stand on
     /// (water for ships), aircraft any cell (issue #62: they fly over terrain, water and buildings, so their cells are the plain
     /// square rings around the target), everything else ground cells.
-    /// The original spreads nothing here: a click hands one order with one cell to every selected unit of the player (Earth2150.exe
-    /// 0x4889F0 → 0x491770 → 0x4C86B0, the same order object through vtable +1392), with no look at terrain or movement class.
-    /// Aircraft sort it out on arrival: they stack in free height bands above the cell (0x4B1B70) and, when it is crowded, the
-    /// planner (0x4AE810) sends one to a neighbouring cell with room (0x4B4C30). The port gives every unit its own cell up front
-    /// instead; for aircraft that cell, like the original's, ignores what lies under it.
+    /// The original spreads nothing when it hands the order out: a click gives the same single cell to all selected units of the
+    /// player (Earth2150.exe 0x4889F0 → 0x491770 → 0x4C86B0, the same order object through vtable +1392), with no look at terrain
+    /// or movement class. What the unit's handler behind +1392 and its script do with the cell was not read. Aircraft seem to sort
+    /// it out on arrival, by free height bands above the cell (0x4B1B70) and a neighbouring cell with room that the planner
+    /// (0x4AE810 → 0x4B4C30) picks when the cell is crowded; this part is read only in pieces. The port gives every unit its own
+    /// cell up front instead; for aircraft that cell ignores what lies under it, as aircraft fly over everything (SimWorld.Air).
     /// </summary>
     private List<(int X, int Y)> FormationCells(int tx, int ty, IReadOnlyList<Unit> units, int layer)
     {
