@@ -19,10 +19,11 @@ public enum AirPhase : byte
     /// <summary>Climbing band by band over its cell to the cruising band after a take-off.</summary>
     Climbing,
     /// <summary>
-    /// Sinking band by band over a supply centre's pad to the lowest free band, to be rearmed there (the "land" mode with the pad's
-    /// height, 0x4A8FC0); it takes no ground cell (SimWorld.Rearm).
+    /// Sinking band by band over a supply centre's pad to the lowest free band, to be rearmed there (SimWorld.Rearm), or over a mine's
+    /// or refinery's TR3 to load or unload a container (SimWorld.Containers): the "land" mode with the point's height, 0x4A8FC0; it
+    /// takes no ground cell.
     /// </summary>
     PadDescending,
-    /// <summary>Hanging low over a supply centre's pad while it is rearmed (SimWorld.Rearm).</summary>
+    /// <summary>Hanging low over a supply centre's pad while it is rearmed, or over TR3 while its grabber works.</summary>
     OnPad,
 }

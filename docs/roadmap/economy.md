@@ -113,11 +113,14 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     With both loading points of a building blocked the transporter takes another building or waits; only a building
     without points (a mod) is served from any side.
   - **Open.** The original's `building.moneyPerContainer` defaults to 250 CR, the port's container pays 500, for all
-    factions (`CreditsPerContainer`). An air transporter (Thor) loads at TR3 from its cruising height: the original's
-    goes down over TR3 for loading and unloading (states 0x19 and 0x21 of 0x459C50) to the building's + TR3's height,
-    without landing on the ground ([PAR.md](../formats/PAR.md#containers-read-2026-11-04), "Aircraft at TR3"); the port
-    does this with #6, until then its container jumps between crane and aircraft. A transporter lost with a container
-    loses it; whether the original drops it is not known.
+    factions (`CreditsPerContainer`). A transporter lost with a container loses it; whether the original drops it is not
+    known.
+  - **Air transporters (issue #6, stage 3) [V].** A Thor loads and unloads only on the TR3 cell and goes down over it
+    first, as the original does (states 0x19 and 0x21 of 0x459C50): band by band to the lowest free band over TR3, without
+    a ground cell (`SimWorld.Containers.DownOverLoadingPoint`, `AirPhase.PadDescending`/`OnPad`); then it turns and its
+    grabber runs, and its next trip lifts it off ([PAR.md](../formats/PAR.md#containers-read-2026-11-04), "Aircraft at
+    TR3"). The port holds band 0 over the point, not the original's building + TR3 height; a second Thor waits a band
+    higher until the building is free.
   - **Harvesters in the original (`units\Harvester.eco` 2.8.7, read 2026-11-19 for #6) [V].** One harvest point, which
     is also the cell it works: an order (`SetHarvestPoint`, "Ernten" on the ground) sets it and sends the harvester
     there; each cell it moves on to becomes the new point. When the cell runs dry it asks the engine for ore

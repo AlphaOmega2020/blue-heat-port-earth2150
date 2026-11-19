@@ -421,6 +421,37 @@ public class ContainerTests
         Assert.Equal((13, 10), aircraft.Position.Cell);
         Assert.Equal(0x8000, aircraft.Heading);
         Assert.Equal(1, mine.Containers);
+        // It went down over TR3 before its grabber ran (states 0x19 and 0x21 of 0x459C50), without a ground cell (issue #6).
+        Assert.Equal(AirPhase.OnPad, aircraft.AirPhase);
+        Assert.True(aircraft.AirBand < SimWorld.CruiseBand, $"band {aircraft.AirBand}");
+        Assert.Equal(0, world.UnitAt(SimWorld.SurfaceLayer, 13, 10));
+    }
+
+    [Fact]
+    public void An_aircraft_goes_down_over_tr3_at_the_refinery_too_and_lifts_off_for_its_next_trip()
+    {
+        var world = World();
+        var tr3 = new StructureStats
+        {
+            Role = StructureRole.Mine, TicksPerContainer = MineTicks, CraneTicks = Crane, LoadingAir = (3, 0), LoadingAirHeading = 0x8000,
+        };
+        world.SpawnStructure("MINE", 1, (10, 10), 0, new UnitStats { MaxHp = 1000, Speed = Fix.Zero, Structure = tr3 }, Square(10, 10));
+        world.SpawnStructure("REFINERY", 1, (30, 10), 0, new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero,
+            Structure = new StructureStats { Role = StructureRole.Refinery, CraneTicks = Crane, LoadingAir = (3, 0), LoadingAirHeading = 0x8000 },
+        }, Square(30, 10));
+        var aircraft = world.SpawnUnit("THOR", 1, FixVec2.CellCenter(20, 20), stats: new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromInt(4), TurnRate = 4096, Movement = MovementClass.Air, Harvest = Carrier.Harvest,
+        });
+        Until(world, () => aircraft.Containers > 0);
+        Until(world, () => aircraft.Harvest == HarvestState.ToRefinery && aircraft.AirPhase == AirPhase.Flying);
+        Assert.Equal(AirPhase.Flying, aircraft.AirPhase); // the next trip lifted it off
+        Until(world, () => aircraft.Harvest == HarvestState.Unloading && aircraft.Grab != GrabPhase.None);
+        Assert.Equal((33, 10), aircraft.Position.Cell);
+        Assert.Equal(AirPhase.OnPad, aircraft.AirPhase);
+        Assert.True(aircraft.AirBand < SimWorld.CruiseBand, $"band {aircraft.AirBand}");
     }
 
     [Fact]

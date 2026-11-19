@@ -35,7 +35,7 @@ Status: pre-alpha, build 0.1.0. Features dated 2026-10-21 and later are in the c
 
 ## Economy and buildings
 - ✅ Mines, harvesters, container transporters, refineries, LC mining refineries, transport bases.
-- ✅ ED's containers as in the original: one at a time on the mine's crane, on the transporter's grabber and into the refinery, two loading points, one transporter at a time ([#38](https://github.com/N2Devil/blue-heat-port-earth2150/issues/38)).
+- ✅ ED's containers as in the original: one at a time on the mine's crane, on the transporter's grabber and into the refinery, two loading points, one transporter at a time ([#38](https://github.com/N2Devil/blue-heat-port-earth2150/issues/38)); the air transporter goes down over its own loading point to load and unload ([#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6)).
 - ✅ Ore deposits glint on the ground and on the minimap, as in the original; mine placement shows its catchment (port addition).
 - ✅ Power add-ons: LC solar cells and UCS reactors on their power plant; LC batteries.
 - ✅ Self-destruct, cancelling a construction site with refund, production loop, building info (ore left, containers, battery).

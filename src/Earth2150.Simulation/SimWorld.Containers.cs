@@ -326,11 +326,32 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
+    /// An air transporter (Thor) goes down over TR3 before it turns and its grabber runs, for loading and unloading alike (states 0x19
+    /// and 0x21 of 0x459C50): the "land" mode with the building's + TR3's height (0x4A8FC0) takes it band by band to the lowest free
+    /// band over the point, without a ground cell (SimWorld.Landing, <see cref="AirPhase.PadDescending"/>). True when it is down, and
+    /// always for vehicles. Its next trip lifts it off (SimWorld.Landing).
+    /// </summary>
+    private static bool DownOverLoadingPoint(Unit unit)
+    {
+        if (unit.Stats.Movement != MovementClass.Air || unit.AirPhase == AirPhase.OnPad)
+            return true;
+        if (unit.AirPhase != AirPhase.PadDescending)
+        {
+            unit.AirPhase = AirPhase.PadDescending;
+            unit.AirTimer = 0;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Turns to the loading point's heading at the chassis' turn rate (binary-angle units a second, as builders and gunships
     /// turn on the spot); true when it stands that way (or the point has none).
     /// </summary>
     private static bool FaceLoadingPoint(Unit unit)
     {
+        if (!DownOverLoadingPoint(unit))
+            return false;
         if (unit.HarvestFacing < 0 || unit.Heading == unit.HarvestFacing)
             return true;
         unit.Heading = BinaryAngle.TurnTowards(unit.Heading, unit.HarvestFacing, System.Math.Max(unit.TurnRate / TicksPerSecond, 1));
