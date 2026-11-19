@@ -6766,3 +6766,15 @@ msgstr "Aircraft and supply transporters land on the cell beneath them (not on w
 #: game/src/UI/HudCommandCard.cs
 msgid "Sofort hier landen!"
 msgstr "Land here immediately!"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
+msgstr "Flying to rearm"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird über dem Versorgungsdepot nachgeladen"
+msgstr "Rearming over the supply depot"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zurück zum Einsatz"
+msgstr "Flying back into action"

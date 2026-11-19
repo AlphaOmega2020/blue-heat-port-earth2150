@@ -127,6 +127,9 @@ public sealed partial class AiPlayer
     /// </summary>
     private bool OrderPlatoon(Command command)
     {
+        if (WithoutRearming(command) is not { } order)
+            return false;
+        command = order;
         if (_commandsLeft > 0)
             _commandsLeft--;
         else if (_platoonOrdersLeft > 0)

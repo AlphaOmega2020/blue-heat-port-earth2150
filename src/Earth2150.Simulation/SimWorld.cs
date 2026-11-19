@@ -215,6 +215,23 @@ public sealed partial class SimWorld
 
     private void Apply(Command command)
     {
+        // A unit order: aircraft being rearmed over a pad refuse it (SimWorld.Rearm); OwnedUnits leaves them out meanwhile.
+        _orderInApply = command is LandCommand || UnitOrderOf(command).Ids != null ? command : null;
+        try
+        {
+            ApplyCore(command);
+        }
+        finally
+        {
+            _orderInApply = null;
+        }
+    }
+
+    /// <summary>The unit order being applied, which aircraft rearming over a pad refuse (null: none; SimWorld.Rearm).</summary>
+    private Command? _orderInApply;
+
+    private void ApplyCore(Command command)
+    {
         if (PrepareUnitOrder(command))
             return; // into the units' order lists (SimWorld.Behaviour)
         CancelTravel(command);
@@ -397,7 +414,8 @@ public sealed partial class SimWorld
 
     private List<Unit> OwnedUnits(int player, IReadOnlyList<int>? ids) =>
         (ids ?? []).Select(Find).Where(u => u is { IsAlive: true, IsJammed: false, DeliveryRole: DeliveryRole.None } && u.Owner == player && // LC building transporters take none
-                                            (_transporters.Count == 0 || !IsTransporterUnit(u.Id))) // the campaign's transporter takes only its own commands
+                                            (_transporters.Count == 0 || !IsTransporterUnit(u.Id)) && // the campaign's transporter takes only its own commands
+                                            (_orderInApply == null || !RefusesOrder(u, _orderInApply))) // rearming over a pad (SimWorld.Rearm)
             .Cast<Unit>().OrderBy(u => u.Id).ToList();
 
     /// <summary>Plans a path to <paramref name="goal"/> on <paramref name="layer"/> (default: the unit's own layer).</summary>

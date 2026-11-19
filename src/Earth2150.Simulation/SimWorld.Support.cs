@@ -236,6 +236,11 @@ public sealed partial class SimWorld
                             BeginDelivery(unit, target);
                         }
                     }
+                    else if (centre != null && RearmsAtCentres(unit))
+                    {
+                        if (NeedsAmmo(unit) && IsOwnSupplyCenter(centre, unit.Owner))
+                            BeginRearm(unit, centre); // a right click on an own supply centre: rearm there (SimWorld.Rearm)
+                    }
                     else if (centre != null && !unit.IsStructure && AmmoOf(unit).Max > 0)
                     {
                         BeginReloadTrip(unit, centre);
@@ -248,7 +253,7 @@ public sealed partial class SimWorld
             case RequestSupplyCommand request:
                 foreach (var unit in OwnedUnits(request.Player, request.UnitIds))
                 {
-                    if (NeedsAmmo(unit))
+                    if (NeedsAmmo(unit) && !unit.IsAircraft) // the helicopter scripts have no SendSupplyRequest
                         unit.SupplyRequested = true;
                 }
 
@@ -257,6 +262,14 @@ public sealed partial class SimWorld
             case FetchSupplyCommand fetch:
                 foreach (var unit in OwnedUnits(fetch.Player, fetch.UnitIds))
                 {
+                    if (RearmsAtCentres(unit))
+                    {
+                        // "Nachladen" (Helicopter.eco FlyForSupply): with a weapon short of rounds, to the place FindSupplyCenterPlace gives.
+                        if (NeedsAmmo(unit) && RearmPlaceFor(unit) is { } place)
+                            BeginRearm(unit, place);
+                        continue;
+                    }
+
                     var centre = unit.Stats.Supply != null && Find(unit.SupplyCenterId) is { } own && IsSupplyCenterFor(own, unit.Owner)
                         ? own
                         : NearestSupplyCenter(unit);
@@ -356,10 +369,10 @@ public sealed partial class SimWorld
                 UpdateRepairer(unit, scan);
             if (unit.Stats.Supply != null)
                 UpdateTransporter(unit, scan);
+            else if (unit.Order == UnitOrder.Supply && RearmsAtCentres(unit))
+                UpdateRearm(unit); // combat aircraft rearm over a supply centre's pad (SimWorld.Rearm)
             else if (unit.Order == UnitOrder.Supply)
                 UpdateReloadTrip(unit);
-            else if (scan && unit.Order == UnitOrder.Idle && unit.IsAircraft && OutOfAmmo(unit) && NearestSupplyCenter(unit) is { } centre)
-                BeginReloadTrip(unit, centre); // aircraft fly back to reload (original "Nachladen")
         }
 
         if (Tick % SupplyCenterStepTicks == 0)
@@ -644,7 +657,8 @@ public sealed partial class SimWorld
         var bestDistance = Fix.MaxValue;
         foreach (var other in _units)
         {
-            if (!other.IsAlive || other.UnderConstruction || other.Layer != transporter.Layer || other.Owner == NeutralOwner ||
+            // Aircraft never ask for supply (Earth2150.exe 0x4B62E0 and 0x4B5870 skip them): they rearm at a centre (SimWorld.Rearm).
+            if (!other.IsAlive || other.UnderConstruction || other.IsAircraft || other.Layer != transporter.Layer || other.Owner == NeutralOwner ||
                 AreHostile(transporter.Owner, other.Owner) || other.Stats.Supply != null || !WantsSupply(other) || _supplyTargets.Contains(other.Id) ||
                 !CanPayForAmmo(other))
                 continue;
@@ -690,7 +704,8 @@ public sealed partial class SimWorld
                 continue;
             foreach (var unit in _units)
             {
-                if (!unit.IsAlive || unit.IsStructure || unit.Layer != centre.Layer || unit.Stats.Supply != null || unit.Owner == NeutralOwner ||
+                // Aircraft rearm over the pad only (SimWorld.Rearm); the original refills nobody else near a centre either (stage 5 of #6).
+                if (!unit.IsAlive || unit.IsStructure || unit.IsAircraft || unit.Layer != centre.Layer || unit.Stats.Supply != null || unit.Owner == NeutralOwner ||
                     AreHostile(unit.Owner, centre.Owner) || !NeedsAmmo(unit) || !NearSupplyCenter(unit, centre))
                     continue;
                 Resupply(unit, int.MaxValue, centre.Id, SupplyCenterStepsPerMagazine);
@@ -789,6 +804,12 @@ public sealed partial class SimWorld
             hash = hash * 31 + unit.SupplyCenterId;
             hash = hash * 31 + unit.SupplyTicks;
             hash = hash * 31 + (unit.SupplyRequested ? 1 : 0);
+        }
+
+        foreach (var player in _players.Values.OrderBy(p => p.Id))
+        {
+            if (player.RearmTurn != 0)
+                hash = hash * 31 + player.Id * 65536 + player.RearmTurn; // the aircraft's turn among the supply centres (SimWorld.Rearm)
         }
 
         return hash;

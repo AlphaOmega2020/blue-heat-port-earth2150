@@ -28,6 +28,11 @@ public sealed class PlayerState(int id)
     internal List<DeliveryOrder> DeliveryOrders { get; } = [];
     /// <summary>Ticks until the delivery queue is looked through again (0: this tick, then 20 again).</summary>
     internal int DeliveryClock { get; set; }
+    /// <summary>
+    /// Counts the player's aircraft sent to rearm: each takes the next of the supply centres in reach in turn (the player's
+    /// +640 in Earth2150.exe 0x413240; SimWorld.Rearm).
+    /// </summary>
+    internal int RearmTurn { get; set; }
 
     /// <summary>
     /// Fraction of the demand covered by production, over all the player's power networks (a summary for displays: each

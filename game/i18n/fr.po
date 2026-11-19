@@ -6766,3 +6766,15 @@ msgstr "Les avions et les ravitailleurs atterrissent sur la case située sous eu
 #: game/src/UI/HudCommandCard.cs
 msgid "Sofort hier landen!"
 msgstr "Atterrir ici immédiatement !"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
+msgstr "En route pour le réarmement"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird über dem Versorgungsdepot nachgeladen"
+msgstr "Réarmement au-dessus du dépôt de ravitaillement"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zurück zum Einsatz"
+msgstr "Retourne au combat"

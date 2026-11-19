@@ -18,4 +18,11 @@ public enum AirPhase : byte
     SpinningUp,
     /// <summary>Climbing band by band over its cell to the cruising band after a take-off.</summary>
     Climbing,
+    /// <summary>
+    /// Sinking band by band over a supply centre's pad to the lowest free band, to be rearmed there (the "land" mode with the pad's
+    /// height, 0x4A8FC0); it takes no ground cell (SimWorld.Rearm).
+    /// </summary>
+    PadDescending,
+    /// <summary>Hanging low over a supply centre's pad while it is rearmed (SimWorld.Rearm).</summary>
+    OnPad,
 }

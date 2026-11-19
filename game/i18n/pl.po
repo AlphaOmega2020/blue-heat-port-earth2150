@@ -6816,3 +6816,15 @@ msgstr "Samoloty i transportery zaopatrzenia lądują na polu pod sobą (nie na 
 #: game/src/UI/HudCommandCard.cs
 msgid "Sofort hier landen!"
 msgstr "Natychmiast ląduj tutaj!"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
+msgstr "Leci uzupełnić amunicję"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird über dem Versorgungsdepot nachgeladen"
+msgstr "Uzupełnia amunicję nad składem zaopatrzenia"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zurück zum Einsatz"
+msgstr "Wraca do walki"

@@ -203,7 +203,10 @@ public sealed class StructureStats
     /// come out of at the other end is <see cref="Exit"/> (MV, attachment 0x2F).
     /// </summary>
     public (int X, int Y)? Entry { get; init; }
-    /// <summary>Landing zones: the pad the transporter lands on, in model space like <see cref="Exit"/>, from the mesh's LN slot.</summary>
+    /// <summary>
+    /// Landing zones and supply centres: the pad the transporter lands on, or where supply transporters load and aircraft rearm
+    /// (SimWorld.Rearm), in model space like <see cref="Exit"/>, from the mesh's LN slot (attachment 48).
+    /// </summary>
     public (int X, int Y)? Landing { get; init; }
     /// <summary>
     /// Mines, refineries and transport bases that take or hand over containers: the points where vehicles load and unload,

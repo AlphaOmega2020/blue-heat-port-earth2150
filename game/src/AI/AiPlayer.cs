@@ -202,12 +202,35 @@ public sealed partial class AiPlayer
     /// <summary>Issues a command if the per-decision budget allows it.</summary>
     private bool Order(Command command)
     {
-        if (_commandsLeft <= 0)
+        if (_commandsLeft <= 0 || WithoutRearming(command) is not { } order)
             return false;
         _commandsLeft--;
         Counters.Commands++;
-        Issue(command);
+        Issue(order);
         return true;
+    }
+
+    /// <summary>
+    /// A move or attack-move without the aircraft on their way to rearm (Simulation SimWorld.Rearm): a move breaks the trip off, and
+    /// the computer players' moves come every few seconds. Null when no unit is left. Attacks stay: an aircraft without rounds answers
+    /// one by going to rearm again, as the shipped Ai\Helicopter script does.
+    /// </summary>
+    private Command? WithoutRearming(Command command)
+    {
+        var ids = command switch { MoveCommand m => m.UnitIds, AttackMoveCommand a => a.UnitIds, _ => null };
+        if (ids == null || !ids.Any(Rearming))
+            return command;
+        var kept = ids.Where(id => !Rearming(id)).ToList();
+        if (kept.Count == 0)
+            return null;
+        return command switch
+        {
+            MoveCommand m => m with { UnitIds = kept },
+            AttackMoveCommand a => a with { UnitIds = kept },
+            _ => command,
+        };
+
+        bool Rearming(int id) => World.Find(id) is { IsAircraft: true, Order: UnitOrder.Supply };
     }
 
     /// <summary>Hostile per the simulation's diplomacy (scripts can ally players) and, if set, listed in <see cref="Opponents"/>.</summary>

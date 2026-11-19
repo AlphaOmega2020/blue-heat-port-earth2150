@@ -101,9 +101,48 @@ public sealed partial class SimWorld
                 Climb(unit);
                 return true;
 
+            case AirPhase.PadDescending or AirPhase.OnPad when unit.Path.Count > 0:
+                unit.AirPhase = AirPhase.Flying; // ordered away from the pad (SimWorld.Rearm)
+                unit.AirTimer = 0;
+                return false;
+
+            case AirPhase.PadDescending:
+                SinkOverPad(unit);
+                return true;
+
+            case AirPhase.OnPad:
+                if (unit.AirTimer > 0)
+                    unit.AirTimer--; // SimWorld.Rearm serves it when the time is up
+                return true;
+
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Over a supply centre's pad (SimWorld.Rearm): the "land" mode with the pad's height (0x4A8FC0) takes the aircraft down band by
+    /// band to the lowest free band over the pad, without a ground cell; there it waits <see cref="PadServiceTicks"/>.
+    /// </summary>
+    private void SinkOverPad(Unit unit)
+    {
+        if (unit.AirTimer > 0)
+        {
+            unit.AirTimer--;
+            return;
+        }
+
+        var cell = unit.Position.Cell;
+        if (unit.AirBand > 0 && (OthersBandsAt(unit, cell) & BandMask(unit.AirBand - 1)) == 0)
+        {
+            unit.AirBand--;
+            RecomputeBandsAt(cell);
+            unit.AirTimer = BandStepTicks(unit);
+            return;
+        }
+
+        unit.AirPhase = AirPhase.OnPad;
+        unit.AirTimer = PadServiceTicks;
     }
 
     /// <summary>Ticks of a step of one band up or down: 3/4 of the aircraft's air cell cost (0x4B1B70), at least a tick.</summary>

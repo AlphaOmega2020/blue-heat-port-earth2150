@@ -105,6 +105,7 @@ public partial class QaDriver : Node
                     "diplomacy" => DiplomacyScenario(), // offers, a computer player's answers, gifts, neutral, the offer card (QaDriver.Diplomacy.cs)
                     "lcstart" => LcStartScenario(), // LC with only a builder: the side's interface from the setup, a delivery (QaDriver.LcStart.cs)
                     "landing" => LandingScenario(), // "Landen" by key, on the ground, take-off by a move order, over water (QaDriver.Landing.cs)
+                    "rearm" => RearmScenario(), // an aircraft breaks off, rearms over the supply centre's pad, comes back; F6 (QaDriver.Rearm.cs)
                     _ => Unknown(scenario),
                 });
             }

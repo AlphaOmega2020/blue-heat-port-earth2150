@@ -6815,3 +6815,15 @@ msgstr "Самолёты и транспорты снабжения садятс
 #: game/src/UI/HudCommandCard.cs
 msgid "Sofort hier landen!"
 msgstr "Немедленно сесть здесь!"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
+msgstr "Летит на перезарядку"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird über dem Versorgungsdepot nachgeladen"
+msgstr "Перезаряжается над складом снабжения"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zurück zum Einsatz"
+msgstr "Возвращается в бой"

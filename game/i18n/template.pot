@@ -5936,6 +5936,18 @@ msgid "Kein Versorgungsdepot   ·   {0}"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird über dem Versorgungsdepot nachgeladen"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zurück zum Einsatz"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Lädt Munition nach – {0}/{1}"
 msgstr ""
 

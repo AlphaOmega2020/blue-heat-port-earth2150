@@ -84,13 +84,24 @@ public partial class HudSelectionPanel
         var (rounds, max) = SimWorld.AmmoOf(u);
         if (max == 0)
             return null;
+        if (u.Order == UnitOrder.Supply && u.IsAircraft)
+        {
+            // Rearming over a supply centre's pad (Simulation SimWorld.Rearm).
+            return u.SupplyPhase switch
+            {
+                SupplyPhase.Loading => (UiText.L("Wird über dem Versorgungsdepot nachgeladen"), HudStyle.Good),
+                SupplyPhase.Returning => (UiText.L("Fliegt zurück zum Einsatz"), HudStyle.Text),
+                _ => (UiText.L("Fliegt zum Nachladen"), HudStyle.Text),
+            };
+        }
+
         if (u.Order == UnitOrder.Supply)
             return world.IsBeingSupplied(u) ? (UiText.F("Lädt Munition nach – {0}/{1}", rounds, max), HudStyle.Good) : (UiText.L("Fährt zum Nachladen"), HudStyle.Text);
         if (world.IsBeingSupplied(u))
             return (UiText.F("Munition erhalten – {0}/{1}", rounds, max), HudStyle.Good);
         if (u.Order is UnitOrder.Idle or UnitOrder.Attack && rounds == 0)
             return (u.SupplyRequested ? UiText.L("Keine Munition – angefordert") : UiText.L("Keine Munition"), HudStyle.Bad);
-        if (u.Order == UnitOrder.Idle && SimWorld.WantsSupply(u))
+        if (u.Order == UnitOrder.Idle && SimWorld.WantsSupply(u) && !u.IsAircraft) // aircraft never ask (SimWorld.Rearm)
             return (u.SupplyRequested ? UiText.L("Munition knapp – angefordert") : UiText.L("Munition knapp – fordert Nachschub an"), HudStyle.Warn);
         return null;
     }

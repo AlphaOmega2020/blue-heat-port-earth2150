@@ -70,6 +70,8 @@ public enum SupplyPhase
     Unloading,
     /// <summary>Flying back to its supply centre.</summary>
     ToCenter,
-    /// <summary>Loading ammunition at the supply centre (CallLoadAmmo).</summary>
+    /// <summary>Loading ammunition at the supply centre (CallLoadAmmo; a rearming aircraft: over the pad, CallGetFlyingSupply).</summary>
     Loading,
+    /// <summary>A rearmed aircraft flying back to where it broke off (SimWorld.Rearm).</summary>
+    Returning,
 }

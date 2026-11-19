@@ -265,6 +265,8 @@ public sealed class PlayerSnapshot
 
     /// <summary>Ticks until the delivery queue is looked through again (0 is not written).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DeliveryClock { get; set; }
+    /// <summary>Aircraft sent to rearm so far, for the turn among the supply centres (SimWorld.Rearm; 0 is not written).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int RearmTurn { get; set; }
     /// <summary>
     /// LC buildings waiting in the delivery queue, oldest first, as "blueprint|x|y|heading|price|time|paid|transporters|
     /// parent|previous x|previous y|next x|next y" (null: none).
@@ -786,6 +788,7 @@ public sealed partial class SimWorld
                 ResearchAnnounced = CaptureResearchAnnounced(player.Id),
                 PowerProduced = player.PowerProduced, PowerNeeded = player.PowerNeeded, Defeated = player.Defeated,
                 DeliveryClock = player.DeliveryClock, Deliveries = CaptureDeliveryOrders(player), // SimWorld.LcDelivery
+                RearmTurn = player.RearmTurn, // SimWorld.Rearm
             });
         }
 
@@ -1126,6 +1129,7 @@ public sealed partial class SimWorld
             var player = Player(p.Id);
             player.Money = p.Money;
             RestoreDeliveryOrders(player, p); // SimWorld.LcDelivery
+            player.RearmTurn = p.RearmTurn; // SimWorld.Rearm
             var research = player.Research;
             foreach (var name in p.Research)
             {
