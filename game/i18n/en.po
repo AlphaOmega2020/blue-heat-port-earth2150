@@ -3460,6 +3460,10 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Set the rally point for new units (or right-click the ground)."
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgstr "Set the supply transporters' rally point, where they wait for ammunition requests (or right-click the ground)."
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
 msgstr "Build a wall: click the start and the end (or drag); straight or diagonal. LC: laser fence of towers with laser beams."
 
@@ -3480,12 +3484,12 @@ msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Re
 msgstr "Repair: click a damaged unit or building of your own (or right-click it). Repairs are free."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
-msgstr "Reload: drive (fly) to the nearest supply depot and load ammunition for supplying."
+msgid "Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."
+msgstr "Reload: fly to the supply depot and load ammunition for the waiting requests; it is paid for when loaded."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
-msgstr "Request ammunition: supply transporters serve these units first. Units also request ammunition themselves when a weapon is down to half."
+msgid "Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgstr "Request ammunition: the units ask their supply depot for ammunition, and it sends a transporter. Units also request ammunition themselves when a weapon is down to half."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Auto-Rep."
@@ -3496,8 +3500,72 @@ msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigt
 msgstr "Automatic repair on/off: repair units repair damaged units and buildings nearby on their own."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
-msgstr "Reload: drive (fly) to the nearest supply depot and load ammunition. Aircraft out of ammunition fly back on their own."
+msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr "Reload: aircraft fly to the supply depot and rearm over its landing pad; other units request ammunition. Aircraft out of ammunition fly back on their own."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
+msgstr "Reaction to ammunition requests: how long the depot waits before it sends a transporter to units with an empty weapon – quick, average or slow, longer for units farther away. Requests the units make themselves are not affected; when the requests fill a transporter, it leaves at once."
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Langsame Reaktion"
+msgstr "Slow reaction"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Mittlere Reaktion"
+msgstr "Average reaction"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Schnelle Reaktion"
+msgstr "Quick reaction"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Left-click a mine (transporters) or ore (harvesters): set the mining place   ·   right-click / Esc: cancel"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Left-click a refinery or transport base: set the unloading place   ·   right-click / Esc: cancel"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr "Mining place"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr "Unloading place"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr "Show"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter zeigen"
+msgstr "Show the supply transporters' rally point"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Set the mining place: click a mine the transporters fetch containers from, or ore for the harvesters to mine (or right-click it). They then keep their mine and refinery, and a harvester only harvests near its point or its refinery."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
+msgstr "Set the unloading place: click the refinery or transport base where the transporters and harvesters unload (or right-click it)."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr "Harvest point: the harvester works there and takes new ore only up to 12 cells from this point or 10 from its refinery."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr "Fixed route: the transporter keeps its mine and refinery; at a mined-out mine it waits."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr "Harvest point {0}, {1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
+msgstr "Fixed route"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
@@ -3620,14 +3688,6 @@ msgstr "Loading ammunition   ·   {0}"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Kein Versorgungsdepot   ·   {0}"
 msgstr "No supply depot   ·   {0}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Lädt Munition nach – {0}/{1}"
-msgstr "Reloading – {0}/{1}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Fährt zum Nachladen"
-msgstr "Driving to reload"
 
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Munition erhalten – {0}/{1}"
@@ -6750,3 +6810,31 @@ msgstr "All your platoons in the order of the platoon keys. Left-click selects a
 #: game/src/UI/HudRoster.Platoons.cs
 msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
 msgstr "Left-click: select the platoon · double-click: to “Selected” · Shift: add · right-click: jump to the leader"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Landen"
+msgstr "Land"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
+msgstr "Aircraft and supply transporters land on the cell beneath them."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."
+msgstr "Aircraft and supply transporters land on the cell beneath them (not on water or buildings). On the ground, ground weapons can hit them; any move order makes them take off again, and a supply transporter also takes off when its supply depot calls it."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort hier landen!"
+msgstr "Land here immediately!"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
+msgstr "Flying to rearm"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird über dem Versorgungsdepot nachgeladen"
+msgstr "Rearming over the supply depot"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zurück zum Einsatz"
+msgstr "Flying back into action"

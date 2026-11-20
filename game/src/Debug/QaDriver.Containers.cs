@@ -176,6 +176,10 @@ public partial class QaDriver
         foreach (var unit in _world.Units.Where(u => u.Owner == _player && u.TypeId == TransporterBlueprint).ToList())
             _world.ScriptKillUnit(unit.Id); // the mine is the aircraft's alone
         var air = _world.SpawnUnit(thor, _player, FixVec2.CellCenter(cells[0].X, cells[0].Y), 0, stats);
+        // Down over TR3 before the grabber runs, at the mine and at the base (issue #6; states 0x19 and 0x21 of 0x459C50).
+        await FastForward(() => air.Harvest == HarvestState.Loading && air.Grab != GrabPhase.None, 60, 8);
+        Check("the aircraft goes down over TR3 to load", air.AirPhase == AirPhase.OnPad && air.AirBand < SimWorld.CruiseBand,
+            $"{air.AirPhase}, band {air.AirBand}, at {air.Position.Cell}");
         Check("the aircraft takes a container", await FastForward(() => air.Containers == 1, 60, 8), $"{air.Position.Cell}, {air.Harvest}, {air.Grab}");
         var airView = _view.ViewOf(air.Id)?.Containers;
         await Frames(3);
@@ -183,6 +187,9 @@ public partial class QaDriver
         Look(air, 8);
         await Shot("air");
         var before = _world.Player(_player).Money;
+        await FastForward(() => air.Harvest == HarvestState.Unloading && air.Grab != GrabPhase.None, 90, 8);
+        Check("the aircraft goes down over TR3 to unload", air.AirPhase == AirPhase.OnPad && air.AirBand < SimWorld.CruiseBand,
+            $"{air.AirPhase}, band {air.AirBand}, at {air.Position.Cell}");
         Check("the aircraft delivers it", await FastForward(() => _world.Player(_player).Money >= before + SimWorld.CreditsPerContainer, 90, 8), $"{before} -> {_world.Player(_player).Money}");
     }
 

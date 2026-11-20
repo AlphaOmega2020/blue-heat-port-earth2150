@@ -10,7 +10,7 @@ namespace Earth2150.Simulation;
 /// and the ones next to it, so at most five fit above one cell (bands 1, 4, 7, 10, 13). It flies cell by cell towards its goal like
 /// ground units step: for each step it takes the band it needs above the next cell, the same or one up or down, preferring the way
 /// back to the cruising band 4; when all are taken it pushes an aircraft hovering there one band up, or waits. Landing and take-off
-/// belong to the aircraft work of issue #6. Like the cells of ground units, the grid of bands is derived from the aircraft's own
+/// are in SimWorld.Landing (issue #6). Like the cells of ground units, the grid of bands is derived from the aircraft's own
 /// state every tick (neither saved nor hashed). Tall buildings take the bands from the ground up to their box tops
 /// (<see cref="ClearanceAt"/>), so aircraft over them fly higher; that grid too is derived from the buildings every tick.
 /// </summary>
@@ -34,9 +34,10 @@ public sealed partial class SimWorld
     private static ushort BandMask(int band) =>
         (ushort)((band > 0 ? 1 << (band - 1) : 0) | 1 << band | (band < AirBandCount - 1 ? 1 << (band + 1) : 0));
 
-    // LC building transporters fly far above the bands (SimWorld.LcDelivery).
+    // LC building transporters fly far above the bands (SimWorld.LcDelivery); landed aircraft hold a ground cell instead (SimWorld.Landing).
     private static bool FliesInBands(Unit unit) =>
-        unit.IsAlive && !unit.IsStructure && unit.Stats.Movement == MovementClass.Air && unit.Layer == SurfaceLayer && unit.DeliveryRole == DeliveryRole.None;
+        unit.IsAlive && !unit.IsStructure && unit.Stats.Movement == MovementClass.Air && unit.Layer == SurfaceLayer && unit.DeliveryRole == DeliveryRole.None &&
+        !unit.IsGrounded;
 
     /// <summary>The bands taken above a cell (bit per band; bit 15: an LC building in the air over it), or 0.</summary>
     public int AirBandsAt(int x, int y) =>
@@ -272,7 +273,7 @@ public sealed partial class SimWorld
     /// <summary>An idle aircraft that was pushed up or down sinks or climbs back to the cruising band, a band every second.</summary>
     private void SettleAirBand(Unit unit)
     {
-        if (!FliesInBands(unit) || unit.StepActive || unit.AirBand == CruiseBand || (Tick + unit.Id) % TicksPerSecond != 0)
+        if (!FliesInBands(unit) || unit.AirPhase != AirPhase.Flying || unit.StepActive || unit.AirBand == CruiseBand || (Tick + unit.Id) % TicksPerSecond != 0)
             return;
         var toward = unit.AirBand < CruiseBand ? unit.AirBand + 1 : unit.AirBand - 1;
         var cell = unit.Position.Cell;

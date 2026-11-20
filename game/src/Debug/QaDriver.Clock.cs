@@ -226,10 +226,10 @@ public partial class QaDriver
         Check("select visible civil: unarmed only", _selection.SelectedIds.All(id => _world.Find(id) is { Stats.Weapons.Count: 0 }), Ids());
         Key(InputBindings.PrimaryKey(KeyActions.SelectAirVisible));
         await Frames(2);
-        Check("select visible air: aircraft only", _selection.SelectedIds.All(id => _world.Find(id) is { IsAirborne: true }), Ids());
+        Check("select visible air: aircraft only", _selection.SelectedIds.All(id => _world.Find(id) is { IsAircraft: true }), Ids());
         Key(InputBindings.PrimaryKey(KeyActions.SelectGroundVisible));
         await Frames(2);
-        Check("select visible ground: the squad", squad.All(_selection.SelectedIds.Contains) && _selection.SelectedIds.All(id => _world.Find(id) is { IsAirborne: false }), Ids());
+        Check("select visible ground: the squad", squad.All(_selection.SelectedIds.Contains) && _selection.SelectedIds.All(id => _world.Find(id) is { IsAircraft: false }), Ids());
     }
 
     private async Task ClockAutosave(GameSession session)

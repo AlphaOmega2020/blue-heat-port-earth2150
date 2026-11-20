@@ -52,6 +52,9 @@ public static class StartingKit
             if (FindSite(world, blueprint, anchor, misHeading, onOre: site == Site.Ore) is not { } placed)
                 continue;
             var building = world.SpawnStructure(blueprint, player, (placed.X, placed.Y), LevelLoader.SimHeading(misHeading), RulesAdapter.ForBlueprint(blueprint), placed.Cells);
+            // Put down complete, like a level's buildings: its ground levelled at once (SimWorld.SiteGround; the level loader
+            // carries the heights into the terrain grid).
+            world.LevelBuildingGround(building);
             if (kit.AddOns?.FirstOrDefault(a => a.Master == type) is { Count: > 0 } addOns && world.AddOnsOf(building).Count() == 0)
                 PlaceAddOns(world, building, addOns.Count, misHeading);
         }
@@ -87,9 +90,11 @@ public static class StartingKit
                     if (onOre && !world.Resources.HasAny(x, y, SimWorld.MineRadius))
                         continue;
                     var cells = LevelLoader.FootprintCells(blueprint, x, y, misHeading);
-                    // Normal cost: free, dry and not steep.
-                    if (cells.All(c => nav.Cost(c.X, c.Y) == NavGrid.Normal && (onOre || world.Resources[c.X, c.Y] == 0)) &&
-                        Ring(cells).All(c => nav.InBounds(c.X, c.Y) && !nav.IsOccupied(c.X, c.Y)))
+                    // Normal cost: free, dry and not steep, no bridge deck (a level's deck is forced to normal cost; 0x428630 refuses a
+                    // bridge on a site); and ground the original would build on (SimWorld.SiteGround).
+                    if (cells.All(c => nav.Cost(c.X, c.Y) == NavGrid.Normal && !nav.IsDeck(c.X, c.Y) && (onOre || world.Resources[c.X, c.Y] == 0)) &&
+                        Ring(cells).All(c => nav.InBounds(c.X, c.Y) && !nav.IsOccupied(c.X, c.Y)) &&
+                        world.GroundProblem(RulesAdapter.ForBlueprint(blueprint), cells, LevelLoader.SimHeading(misHeading), (x, y)) == null)
                         return (x, y, cells);
                 }
             }
@@ -131,6 +136,7 @@ public static class StartingKit
             if (site is not { } found)
                 return;
             var addOn = world.SpawnStructure(blueprint, master.Owner, (found.X, found.Y), heading, stats, found.Cells);
+            world.LevelBuildingGround(addOn);
             world.AttachAddOn(addOn.Id, master.Id);
         }
     }

@@ -81,6 +81,7 @@ public sealed partial class SimWorld
             LeavePlatoon(unit, died: false, silent: false);
         foreach (var (x, y) in unit.Footprint)
             NavFor(unit.Layer).Occupy(x, y, false);
+        ReleaseBuildingGround(unit); // after the footprint is free, so units replan through it
         _byId.Remove(unitId);
         _units.Remove(unit);
         return true;
@@ -101,16 +102,27 @@ public sealed partial class SimWorld
         unit.Position = old.Position;
         unit.Layer = old.Layer;
         unit.Heading = old.Heading;
+        // A landed aircraft stays landed (SimWorld.Landing). The pad phases belong to an order (Supply or a harvest) that the copy
+        // does not take, so over a pad it flies on from the band it is in and climbs back to the cruising band by itself.
+        unit.AirPhase = old.AirPhase;
+        unit.AirTimer = old.AirTimer;
+        unit.AirBand = old.AirBand;
+        LeavePad(unit);
+        RefundSupplyLoad(old); // the rounds its owner paid for and the copy does not carry
         unit.Hp = old.Hp;
         unit.Weapons = old.Weapons.Select(w => new WeaponState(w.Stats) { TurretYaw = w.TurretYaw, Cooldown = w.Cooldown, Ammo = w.Ammo }).ToList();
         CopyCombatStatus(old, unit);
         unit.Footprint = old.Footprint;
         unit.UnderConstruction = old.UnderConstruction;
         unit.BuildProgress = old.BuildProgress;
+        // A site goes on levelling its ground (SimWorld.SiteGround).
+        unit.GroundLevel = old.GroundLevel;
+        unit.LevelStep = old.LevelStep;
         unit.QueueInternal.AddRange(old.QueueInternal);
         unit.ProductionProgress = old.ProductionProgress;
         unit.ProductionPaid = old.ProductionPaid;
         unit.RallyPoint = old.RallyPoint;
+        unit.SupplyReaction = old.SupplyReaction; // a supply centre's "Reaktion" setting
         unit.SelfBuild = old.SelfBuild;
         unit.Containers = old.Containers;
         unit.WorkProgress = old.WorkProgress;

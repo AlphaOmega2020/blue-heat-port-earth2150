@@ -110,8 +110,8 @@ public sealed partial class SimWorld
         unit.Heading = heading & 0xFFFF;
         unit.Hp = unit.Stats.MaxHp;
         unit.Weapons = unit.Stats.Weapons.Select(w => new WeaponState(w)).ToList();
-        unit.SupplyStock = unit.Stats.Supply?.Capacity ?? 0; // supply transporters leave the factory loaded
-        unit.Mines = unit.Stats.Sapper?.MaxMines ?? 0; // and minelayers full (the original's constructor, 0x532084)
+        // Supply transporters carry nothing of their own: they load at their centre for its requests (SimWorld.SupplyQueue).
+        unit.Mines = unit.Stats.Sapper?.MaxMines ?? 0; // minelayers leave the factory full (the original's constructor, 0x532084)
         _units.Add(unit);
         _byId[unit.Id] = unit;
         return unit;
@@ -215,6 +215,24 @@ public sealed partial class SimWorld
 
     private void Apply(Command command)
     {
+        // A unit order: aircraft being rearmed over a pad refuse it (SimWorld.Rearm); OwnedUnits leaves them out meanwhile.
+        var outer = _orderInApply; // an Apply from inside an Apply (an order list's next order) gives the outer order back
+        _orderInApply = UnitOrderOf(command).Ids != null ? command : null;
+        try
+        {
+            ApplyCore(command);
+        }
+        finally
+        {
+            _orderInApply = outer;
+        }
+    }
+
+    /// <summary>The unit order being applied, which aircraft rearming over a pad refuse (null: none; SimWorld.Rearm).</summary>
+    private Command? _orderInApply;
+
+    private void ApplyCore(Command command)
+    {
         if (PrepareUnitOrder(command))
             return; // into the units' order lists (SimWorld.Behaviour)
         CancelTravel(command);
@@ -289,6 +307,19 @@ public sealed partial class SimWorld
                 BeginFormingOrdered(); // a platoon stopped as a whole steps into shape around its leader
                 break;
 
+            case SetContainerSourceCommand or SetContainerDestinationCommand or SetHarvestPointCommand:
+                ApplyRoutes(command); // SimWorld.Routes
+                break;
+
+            case LandCommand land:
+                foreach (var unit in OwnedUnits(land.Player, land.UnitIds))
+                {
+                    if (CanLand(unit))
+                        OrderLanding(unit); // SimWorld.Landing
+                }
+
+                break;
+
             case ProduceCommand or CancelProductionCommand or SetRallyPointCommand or BuildCommand or AssistBuildCommand or SellCommand
                 or SetProductionLoopCommand or CancelDeliveryCommand:
                 ApplyProduction(command);
@@ -310,7 +341,7 @@ public sealed partial class SimWorld
                 ApplyWorks(command);
                 break;
 
-            case RepairCommand or SetAutoRepairCommand or SupplyCommand or RequestSupplyCommand or FetchSupplyCommand:
+            case RepairCommand or SetAutoRepairCommand or SupplyCommand or RequestSupplyCommand or FetchSupplyCommand or SetSupplyReactionCommand:
                 ApplySupport(command);
                 break;
 
@@ -373,8 +404,23 @@ public sealed partial class SimWorld
     /// <summary>Sends a unit to attack a target (the attack order, also given to platoons by themselves, see SimWorld.PlatoonCombat).</summary>
     private void OrderAttack(Unit unit, Unit target)
     {
-        if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0 || RefusesAttack(unit, target))
+        if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0)
             return;
+        if (RefusesAttack(unit, target))
+        {
+            // An aircraft on its way to rearm refuses it (nothing left in its ammunition weapons) but goes on to this target afterwards:
+            // the original's platoon repeats its attack order every 60 ticks (units\Platoon.eco), so it would meet it again (SimWorld.Rearm).
+            // Only the empty-ammunition refusal counts: an airborne target it cannot hit has nothing to do with the trip, so it leaves
+            // the resume target alone.
+            if (unit.Order == UnitOrder.Supply && RearmsAtCentres(unit) && !(target.IsAirborne && !CanTargetAir(unit)))
+            {
+                unit.Behaviour.ReloadResume = ReloadResume.Attack;
+                unit.Behaviour.ReloadTarget = target.Id;
+            }
+
+            return;
+        }
+
         unit.AttackOrderTargetId = target.Id;
         // The order itself tells where the target is; out of sight the unit heads there (see UpdateMovement).
         unit.AttackLastSeen = target.Position.Cell;
@@ -388,7 +434,8 @@ public sealed partial class SimWorld
 
     private List<Unit> OwnedUnits(int player, IReadOnlyList<int>? ids) =>
         (ids ?? []).Select(Find).Where(u => u is { IsAlive: true, IsJammed: false, DeliveryRole: DeliveryRole.None } && u.Owner == player && // LC building transporters take none
-                                            (_transporters.Count == 0 || !IsTransporterUnit(u.Id))) // the campaign's transporter takes only its own commands
+                                            (_transporters.Count == 0 || !IsTransporterUnit(u.Id)) && // the campaign's transporter takes only its own commands
+                                            (_orderInApply == null || !RefusesOrder(u, _orderInApply))) // rearming over a pad (SimWorld.Rearm)
             .Cast<Unit>().OrderBy(u => u.Id).ToList();
 
     /// <summary>Plans a path to <paramref name="goal"/> on <paramref name="layer"/> (default: the unit's own layer).</summary>
@@ -461,6 +508,8 @@ public sealed partial class SimWorld
 
     private void UpdateMovement(Unit unit)
     {
+        if (!unit.IsAlive)
+            return; // killed earlier this tick (a script's kill): removed at the end of the step, it neither moves nor orders anything
         if (unit.IsStructure || unit.DeliveryRole != DeliveryRole.None)
             return; // LC building transporters only go up and down (SimWorld.LcDelivery)
         // A step under way is finished first, whatever the unit is ordered meanwhile (it cannot stop between two cells).
@@ -474,6 +523,12 @@ public sealed partial class SimWorld
             return; // a platoon member waiting for the one ahead of it (SimWorld.PlatoonMovement)
         if (unit.Order == UnitOrder.Attack)
         {
+            // An aircraft on its way down that attacks gives the landing up and fights from the air, as the shipped helicopter
+            // script attacks from its idle state (units\Helicopter.eco S0); a landed one fires from the ground (SimWorld.Landing).
+            if (unit.AirPhase is AirPhase.Descending or AirPhase.Low)
+                unit.AirPhase = AirPhase.Flying;
+            else
+                LeavePad(unit); // an attack taken over a switched-off pad flies on: the pad phase would hold the aircraft there while the target is in range [port]
             var target = Find(unit.AttackOrderTargetId);
             if (target is not { IsAlive: true })
             {
@@ -511,6 +566,8 @@ public sealed partial class SimWorld
                 else if (CanEngage(unit, target))
                 {
                     unit.Path.Clear();
+                    if (unit.AirPhase == AirPhase.Climbing)
+                        UpdateAirPhase(unit); // a take-off is finished first: the climb holds the ground cell and the aircraft is airborne
                     return;
                 }
                 else if (--unit.RepathCountdown <= 0)
@@ -526,6 +583,14 @@ public sealed partial class SimWorld
                     }
                 }
             }
+        }
+
+        if (unit.Stats.Movement == MovementClass.Air)
+        {
+            if (unit.Path.Count == 0 && unit.Order == UnitOrder.Move)
+                unit.Order = UnitOrder.Idle; // a move to its own cell: nothing to fly, also for one on the ground or on the pad
+            if (UpdateAirPhase(unit))
+                return; // landing, on the ground or taking off (SimWorld.Landing)
         }
 
         if (unit.Path.Count == 0)
@@ -801,6 +866,8 @@ public sealed partial class SimWorld
                 _events.Add(new UnitDestroyed(Tick, unit.Id, unit.TypeId, unit.Owner, unit.Position, unit.LastAttackerId, unit.Layer));
             foreach (var (x, y) in unit.Footprint)
                 NavFor(unit.Layer).Occupy(x, y, false);
+            // A building gone leaves its ground (a site as far as it got) and the costs around it are derived again (SimWorld.SiteGround); after the footprint is free, so units replan through it.
+            ReleaseBuildingGround(unit);
             _byId.Remove(unit.Id);
             _units.RemoveAt(i--);
         }
@@ -980,10 +1047,33 @@ public sealed partial class SimWorld
                 Mix(unit.AirBand);
             if (unit.StepActive && unit.AirBandFrom != CruiseBand)
                 Mix(unit.AirBandFrom);
+            if (unit.AirPhase != AirPhase.Flying)
+            {
+                Mix((int)unit.AirPhase); // landing, on the ground or taking off (SimWorld.Landing)
+                Mix(unit.AirTimer);
+            }
+
+            if (unit.RouteSet || unit.RouteSource != 0 || unit.RouteDestination != 0 || unit.HarvestPointSet)
+            {
+                Mix((unit.RouteSet ? 1 : 0) | (unit.HarvestPointSet ? 2 : 0)); // the unit's route (SimWorld.Routes)
+                Mix(unit.RouteSource);
+                Mix(unit.RouteDestination);
+                if (unit.HarvestPointSet)
+                {
+                    Mix(unit.HarvestCell.X);
+                    Mix(unit.HarvestCell.Y);
+                }
+            }
             Mix(unit.TargetId);
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);
             Mix(unit.BuildProgress.Raw);
+            // The ground under buildings (SimWorld.SiteGround): mixed only when levelled, so worlds without terrain hash as before.
+            if (unit.GroundLevel != NoGroundLevel)
+            {
+                Mix(unit.GroundLevel);
+                Mix(unit.LevelStep);
+            }
             Mix(unit.ProductionProgress.Raw);
             Mix(unit.QueueInternal.Count);
             Mix(unit.WorkProgress.Raw);

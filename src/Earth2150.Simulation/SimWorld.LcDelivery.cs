@@ -420,18 +420,23 @@ public sealed partial class SimWorld
         }
 
         var carrier = Resolve(carrierType);
+        // The flight starts above the anchor vertex; the building comes down to its foundation, the level its ground will
+        // get (0x41A4F0: 0x6AE180 over the site, the anchor vertex where it refuses one; SimWorld.SiteGround).
         var ground = GroundHeight(order.X, order.Y);
+        var foundation = SiteGroundLevel(stats, footprint, (order.X, order.Y), order.Heading) ?? ground;
         var building = SpawnStructure(order.Blueprint, owner, (order.X, order.Y), order.Heading, stats, footprint);
         building.UnderConstruction = true;
         building.BuildProgress = Fix.Zero;
         building.Hp = System.Math.Min(DeliveryHullHp, building.MaxHp);
         building.InDelivery = true;
+        if (Heights != null)
+            building.GroundLevel = foundation;
         _events.Add(new ConstructionStarted(Tick, building.Id));
 
         var flight = new DeliveryFlight
         {
-            Owner = owner, BuildingId = building.Id, Phase = DeliveryPhase.Descent, Foundation = ground,
-            Height = System.Math.Min(ground + DeliveryStartHeight, DeliveryCeiling), Target = ground + DeliveryHangDepth,
+            Owner = owner, BuildingId = building.Id, Phase = DeliveryPhase.Descent, Foundation = foundation,
+            Height = System.Math.Min(ground + DeliveryStartHeight, DeliveryCeiling), Target = foundation + DeliveryHangDepth,
             Speed = System.Math.Max(carrier.VehicleSpeed, 1), Parent = order.Parent, Previous = order.Previous, Next = order.Next,
         };
         flight.LeaderId = SpawnTransporter(carrierType, owner, building, carrier, DeliveryRole.Leader);
@@ -717,6 +722,8 @@ public sealed partial class SimWorld
     {
         building.InDelivery = false;
         building.UnderConstruction = false;
+        // Put down complete: the ground under it levelled at once (0x41AD80 → 0x418310 → 0x418D50; SimWorld.SiteGround).
+        LandBuildingGround(building);
         building.BuildProgress = Fix.FromInt(System.Math.Max(building.Stats.BuildTicks, 1));
         building.Hp = (int)System.Math.Clamp((long)building.MaxHp * building.Hp / DeliveryHullHp, 1, building.MaxHp);
         if (flight.Parent != 0 && Find(flight.Parent) is { IsAlive: true } master)

@@ -260,6 +260,10 @@ public sealed partial class SimWorld
             {
                 if (Find(members[i].UnitId) is { Order: UnitOrder.Attack } unit && unit.AttackOrderTargetId == target.Id)
                     return;
+                // An aircraft away to rearm comes back to this target (SimWorld.Rearm): the original's platoon keeps attacking while
+                // the target lives (units\Platoon.eco S4), and repeats its order to the members every 60 ticks.
+                if (Find(members[i].UnitId) is { Order: UnitOrder.Supply } rearming && rearming.Behaviour.ReloadTarget == target.Id)
+                    return;
             }
         }
 
@@ -271,6 +275,8 @@ public sealed partial class SimWorld
         {
             if ((members[i].Flags & PlatoonMemberFlags.Detached) != 0 || Find(members[i].UnitId) is not { } unit)
                 continue;
+            if (unit.Order == UnitOrder.Supply && unit.IsAircraft)
+                continue; // rearming (SimWorld.Rearm): it finishes that first
             unit.Order = UnitOrder.Idle;
             unit.AttackOrderTargetId = 0;
             unit.AttackMoving = false;
@@ -286,8 +292,17 @@ public sealed partial class SimWorld
     {
         foreach (var member in platoon.MembersInternal)
         {
-            if (Find(member.UnitId) is { IsAlive: true } unit)
-                OrderAttack(unit, target);
+            if (Find(member.UnitId) is not { IsAlive: true } unit)
+                continue;
+            if (IsRearmingOverWorkingPad(unit))
+            {
+                // Over a working pad it refuses the order (SimWorld.Rearm) and goes on to this attack afterwards.
+                unit.Behaviour.ReloadResume = ReloadResume.Attack;
+                unit.Behaviour.ReloadTarget = target.Id;
+                continue;
+            }
+
+            OrderAttack(unit, target);
         }
 
         platoon.Order = PlatoonOrder.Attack;

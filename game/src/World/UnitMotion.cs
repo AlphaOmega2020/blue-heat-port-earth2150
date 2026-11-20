@@ -95,7 +95,7 @@ public sealed class UnitMotion
     /// transform (tilt, bank and body offset) relative to the yawed unit node.
     /// </summary>
     public (Vector3 Position, Transform3D Model) Update(float dt, Vector2 position, float yaw, Func<float, float, float> height,
-        Func<float, float, float>? water, Vector3 bodyOffset, int airBand = Earth2150.Simulation.SimWorld.CruiseBand)
+        Func<float, float, float>? water, Vector3 bodyOffset, int airBand = Earth2150.Simulation.SimWorld.CruiseBand, bool grounded = false)
     {
         var ground = height(position.X, position.Y);
         if (Kind == MovementKind.Structure)
@@ -150,6 +150,11 @@ public sealed class UnitMotion
                 lift = 0.03f * Mathf.Sin(_time * 1.3f + _phase);
                 roll = 0.035f * Mathf.Sin(_time * 0.9f + _phase * 1.7f);
                 pitch = 0.02f * Mathf.Sin(_time * 1.1f + _phase * 0.6f);
+                break;
+
+            case MovementKind.Air when grounded:
+                // Landed (SimWorld.Landing): on the ground, tilted with it; the lazy lift below lowers it from its last band.
+                (pitch, roll) = TerrainTilt(position, yaw, height);
                 break;
 
             case MovementKind.Air:

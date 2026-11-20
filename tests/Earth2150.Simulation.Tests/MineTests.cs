@@ -276,6 +276,11 @@ public class MineTests
         world.SetMoney(1, 1000);
         world.SpawnStructure("EDBAB", 1, (20, 20), 0, SupplyCentre(), [(20, 20), (21, 20), (20, 21), (21, 21)]);
         var sapper = world.SpawnUnit("SAPPER", 1, FixVec2.CellCenter(22, 22), stats: Sapper());
+        // A transporter brings the mines (issue #6: nobody reloads by standing next to a supply centre).
+        world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(18, 18), stats: new UnitStats
+        {
+            MaxHp = 900, Speed = Fix.FromInt(4), Movement = MovementClass.Air, Supply = new SupplyStats { Capacity = 500, PutTicks = 32, LoadTicks = 32 },
+        });
         Assert.Equal(10, sapper.Mines);
         Assert.Equal((10, 10), SimWorld.AmmoOf(sapper));
         world.Issue(new LayMinesCommand(1, [sapper.Id], MinePattern.Line, 30, 30, 39, 30));

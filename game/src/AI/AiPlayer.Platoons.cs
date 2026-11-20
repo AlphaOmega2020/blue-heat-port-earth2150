@@ -29,6 +29,9 @@ public sealed partial class AiPlayer
 
     private int _platoonOrdersLeft;
 
+    /// <summary>Whether the last <see cref="Order"/> or <see cref="OrderPlatoon"/> sent a command: false when it was held back or left no unit to order (both still answer true).</summary>
+    private bool _lastOrderIssued;
+
     /// <summary>
     /// How far from home a platoon may be to count as at home (cells; the rally point and guard spot are a few cells out
     /// along the way to the enemy): only platoons at home are topped up with new units.
@@ -127,14 +130,18 @@ public sealed partial class AiPlayer
     /// </summary>
     private bool OrderPlatoon(Command command)
     {
+        _lastOrderIssued = false;
+        if (_commandsLeft <= 0 && _platoonOrdersLeft <= 0)
+            return false;
+        if (HoldsForRearming(command))
+            return true; // a member is on its way to rearm (AiPlayer.cs): no command spent, decided again later
         if (_commandsLeft > 0)
             _commandsLeft--;
-        else if (_platoonOrdersLeft > 0)
-            _platoonOrdersLeft--;
         else
-            return false;
+            _platoonOrdersLeft--;
         Counters.Commands++;
         Issue(command);
+        _lastOrderIssued = true;
         return true;
     }
 
@@ -329,20 +336,40 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// Moves (or attack-moves) the units to a point: each platoon that is in the group as a whole gets an order of its own, to
-    /// a spot of its own, and the other units one together. The first order draws on the decision's budget (false when
-    /// there is none left), the others on the budget or the platoon allowance.
+    /// a spot of its own, and the other units one together. The first order draws on the decision's budget, the others on the
+    /// budget or the platoon allowance. Returns whether any command was sent: false when there is no budget left, and also when
+    /// every order was held back for a rearming member (<see cref="HoldsForRearming"/>) or left no unit to order, so a caller
+    /// that notes the move as given (a wave, a retreat) tries again at its next think instead. With <paramref name="ordered"/> the ids
+    /// of the units an order went out for are added to it (a platoon held back, or an aircraft left out, is not among them).
     /// </summary>
-    private bool OrderMove(IEnumerable<Unit> units, (int X, int Y) cell, bool attackMove)
+    private bool OrderMove(IEnumerable<Unit> units, (int X, int Y) cell, bool attackMove, List<int>? ordered = null)
     {
         var free = new List<Unit>();
         var wholes = SplitPlatoons(units, free);
         var first = true;
+        var issued = false;
         bool Give(List<int> ids, (int X, int Y) goal, bool platoon)
         {
             Command command = attackMove ? new AttackMoveCommand(Player, ids, goal.X, goal.Y) : new MoveCommand(Player, ids, goal.X, goal.Y);
-            var done = first ? Order(command) : platoon ? OrderPlatoon(command) : Order(command) || OrderPlatoon(command);
-            if (done && platoon)
-                Counters.PlatoonOrders++;
+            var done = first ? Order(command, platoon) : platoon ? OrderPlatoon(command) : OrderLoose(command);
+            if (_lastOrderIssued)
+            {
+                issued = true;
+                if (platoon)
+                    Counters.PlatoonOrders++; // not for an order held back for a rearming member
+                if (ordered != null)
+                {
+                    foreach (var id in ids)
+                    {
+                        // A loose order leaves the aircraft on their way to rearm out (WithoutRearming); a platoon's, the members served over a
+                        // working pad (the simulation skips them). HoldsForRearming already holds such a platoon order back, so the second
+                        // test is only a guard.
+                        if (platoon ? !IsServedOverWorkingPad(id) : !KeepsToItsPad(id))
+                            ordered.Add(id);
+                    }
+                }
+            }
+
             first = false;
             return done;
         }
@@ -357,7 +384,18 @@ public sealed partial class AiPlayer
 
         if (free.Count > 0 && !Give(free.Select(u => u.Id).ToList(), cell, platoon: false) && wholes.Count == 0)
             return false;
-        return true;
+        return issued;
+    }
+
+    /// <summary>
+    /// A loose units' order past the first: on the decision's budget, else on the platoon allowance, and then too without the
+    /// aircraft on their way to rearm (<see cref="WithoutRearming"/>), as <see cref="Order"/> leaves them out.
+    /// </summary>
+    private bool OrderLoose(Command command)
+    {
+        if (Order(command))
+            return true;
+        return WithoutRearming(command) is not { } kept || OrderPlatoon(kept); // nobody left to order: nothing sent, nothing lacking
     }
 
     /// <summary>
@@ -422,6 +460,8 @@ public sealed partial class AiPlayer
                 continue; // on its way (or arrived and settling into its places)
             if (!OrderPlatoon(new MoveCommand(Player, platoon.Members.Select(m => m.UnitId).ToList(), goal.X, goal.Y)))
                 return;
+            if (!_lastOrderIssued)
+                continue; // held back for a member on its way to rearm: not sent, so not gathered either
             slot.Gathered = true;
             Counters.PlatoonOrders++;
         }

@@ -280,7 +280,11 @@ public sealed partial class AiPlayer
                 Phase = target != null ? WavePhase.Attack : WavePhase.Gather, Staging = point, PhaseSince = World.Tick,
             };
             if (!(target != null ? Order(new AttackCommand(Player, wave.Units, target.Id)) : OrderMove(units, point, true)))
+            {
+                _attackOrdersSeen--; // nothing was sent (held back for a member on its way to rearm): the order is carried out at the next think
                 return;
+            }
+
             foreach (var u in units)
                 _roles[u.Id] = Role.Wave;
             _waves.Add(wave);

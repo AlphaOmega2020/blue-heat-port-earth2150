@@ -420,7 +420,8 @@ public sealed partial class AiPlayer
 
         if (Profile.RetreatHealth <= 0)
             return;
-        var wounded = _army.Where(u => RoleOf(u) is Role.Wave or Role.Defend && u.Hp < u.Stats.MaxHp * Profile.RetreatHealth && Distance(u, _home) > 10)
+        var wounded = _army.Where(u => RoleOf(u) is Role.Wave or Role.Defend && u.Hp < u.Stats.MaxHp * Profile.RetreatHealth && Distance(u, _home) > 10 &&
+                                       !(u.IsAircraft && u.Order == UnitOrder.Supply)) // an aircraft rearming finishes that first (SimWorld.Rearm)
             .ToList();
         if (wounded.Count == 0)
             return;
@@ -803,13 +804,17 @@ public sealed partial class AiPlayer
             var strength = Strength(units);
             if (strength < wave.InitialStrength * (wave.Raid ? 0.6 : Profile.WaveRetreat) && local.Count > 0 && Strength(local) > strength)
             {
-                if (OrderMove(units, _rally, false))
+                var retreating = new List<int>();
+                if (OrderMove(units, _rally, false, retreating))
                 {
-                    foreach (var u in units)
-                        _roles[u.Id] = Role.Retreat;
+                    // Only the units an order went out for retreat; a platoon held back for a rearming member stays in the wave, which
+                    // retreats again at the next think (the others no longer count as its units).
+                    foreach (var id in retreating)
+                        _roles[id] = Role.Retreat;
                     Counters.Retreats++;
-                    Log?.Invoke($"P{Player} wave {wave.Id} retreats ({units.Count} units left)");
-                    _waves.RemoveAt(i--);
+                    Log?.Invoke($"P{Player} wave {wave.Id} retreats ({retreating.Count} of {units.Count} units left)");
+                    if (retreating.Count == units.Count)
+                        _waves.RemoveAt(i--);
                 }
 
                 continue;

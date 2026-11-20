@@ -12,10 +12,11 @@ namespace Earth2150.Debug;
 /// <summary>
 /// QA scenario "support" (Simulation SimWorld.Support), played like a player: F3 switches a repair unit's automatic
 /// repair off; a right click on a damaged own tank orders the repair and the tank is repaired to full health; F2 and a
-/// click on a damaged own building repair it; a supply centre and a supply transporter refill a tank with empty
-/// magazines on their own; F4 asks for ammunition; a right click with the empty tank on the supply centre reloads it
-/// there. Screenshots: support_repair, support_building, support_supply, support_depot. LC has no repair unit: the
-/// scenario borrows the ED one.
+/// click on a damaged own building repair it; a tank with empty magazines asks its supply centre, which calls its
+/// transporter in: it loads over the centre's pad, hands the rounds over and waits at the centre's rally point (SimWorld.SupplyQueue);
+/// the centre's "Reaktion" button and a right click on the ground with the centre selected set its setting and rally point;
+/// F4 asks for ammunition; a right click with the empty tank on the supply centre asks there too. Screenshots: support_repair,
+/// support_building, support_supply, support_depot. LC has no repair unit: the scenario borrows the ED one.
 /// </summary>
 public partial class QaDriver
 {
@@ -90,7 +91,7 @@ public partial class QaDriver
             await Shot("building");
         }
 
-        // ---- supply: a transporter refills an empty tank on its own
+        // ---- supply: the centre calls its transporter in for an empty tank's request
         var depotDesign = HudCatalog.Buildings(faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.SupplyCenter);
         if (depotDesign == null || SimWorld.AmmoOf(tank).Max == 0)
         {
@@ -102,6 +103,11 @@ public partial class QaDriver
             LevelLoader.FootprintCells(depotDesign.Blueprint, c.X, c.Y, 128).All(f => _world.Nav.IsPassable(f.X, f.Y) && Math.Abs(f.X - tx) + Math.Abs(f.Y - ty) > 4));
         var depot = _world.SpawnStructure(depotDesign.Blueprint, _player, depotSite, LevelLoader.SimHeading(128), depotDesign.Stats,
             LevelLoader.FootprintCells(depotDesign.Blueprint, depotSite.X, depotSite.Y, 128));
+        // A supply centre works its queue only while it has power (SimWorld.SupplyQueue): a power plant next to it.
+        if (HudCatalog.Buildings(faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.PowerPlant) is { } plantDesign)
+            _ = FreeCells(depotSite, 80, 4).Select(c => SpawnFinishedAt(plantDesign.Blueprint, c)).FirstOrDefault(b => b != null);
+        var powered = await FastForward(() => depot.HasPower, 10, 4);
+        Check("the supply centre has power", powered, $"{depot.TypeId} network {depot.PowerNetwork}");
         var transporterType = faction switch { ParFaction.UCS => "UCSUAS1", ParFaction.LC => "LCUAS1", _ => "EDUAS1" };
         var (sx, sy) = FreeCellNear(depotSite, 4);
         var transporter = _world.SpawnUnit(transporterType, _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint(transporterType));
@@ -110,18 +116,41 @@ public partial class QaDriver
         var empty = _world.SpawnUnit(tankDesign.Blueprint, _player, FixVec2.CellCenter(fx, fy), 0, tankDesign.Stats);
         _world.ScriptSetAmmo(empty.Id, 0);
         _selection.Select([transporter.Id]);
+        var loading = await FastForward(() => transporter.SupplyPhase == SupplyPhase.Loading && transporter.AirPhase == AirPhase.OnPad, 60, 4);
+        Check("the supply centre calls its empty transporter in, which goes down over the pad to load", loading && transporter.SupplyStock == 0,
+            $"phase {transporter.SupplyPhase} {transporter.AirPhase}, stock {transporter.SupplyStock}, requests {depot.SupplyRequestCount}");
         await FastForward(() => transporter.SupplyPhase == SupplyPhase.Unloading, 60, 4);
         Look(transporter, 12);
         await Frames(6);
         await Shot("supply");
         var supplied = await FastForward(() => !SimWorld.NeedsAmmo(empty), 60, 4);
-        Check("a supply transporter refills a unit with empty magazines on its own", supplied && transporter.SupplyStock < transporter.Stats.Supply!.Capacity,
-            $"ammo {SimWorld.AmmoOf(empty)}, transporter {transporter.SupplyPhase} stock {transporter.SupplyStock}");
-        var reloaded = await FastForward(() => transporter.SupplyStock == transporter.Stats.Supply!.Capacity, 90, 8);
-        Check("the transporter reloads at its supply centre", reloaded && transporter.SupplyCenterId == depot.Id,
-            $"stock {transporter.SupplyStock}, centre {transporter.SupplyCenterId} vs {depot.Id}");
+        Check("the transporter hands the empty unit the rounds it loaded for its request", supplied && depot.SupplyRequestCount == 0 && transporter.SupplyStock == 0,
+            $"ammo {SimWorld.AmmoOf(empty)}, transporter {transporter.SupplyPhase} stock {transporter.SupplyStock}, requests {depot.SupplyRequestCount}");
+        var assembly = _world.SupplyAssemblyOf(depot);
+        var waiting = await FastForward(() => transporter.Order == UnitOrder.Idle &&
+                                              Math.Max(Math.Abs(transporter.Position.Cell.X - assembly.X), Math.Abs(transporter.Position.Cell.Y - assembly.Y)) <= 2, 60, 8);
+        Check("the transporter waits at its centre's rally point", waiting && transporter.SupplyCenterId == depot.Id,
+            $"at {transporter.Position.Cell} vs {assembly}, order {transporter.Order}, centre {transporter.SupplyCenterId} vs {depot.Id}");
 
-        // ---- F4 asks for ammunition; a right click on the depot reloads there
+        // ---- the centre's "Reaktion" and rally point
+        _orders.Clear();
+        _selection.Select([depot.Id]);
+        await Frames(3);
+        _hud.CycleSupplyReaction();
+        await FastForward(() => depot.SupplyReaction != SupplyReaction.Quick, 5, 1);
+        Check("the supply centre's Reaktion button switches quick to average", depot.SupplyReaction == SupplyReaction.Average &&
+            _orders.OfType<SetSupplyReactionCommand>().Any(c => c.StructureId == depot.Id), $"{depot.SupplyReaction}; {OrderNames()}");
+        var (gx, gy) = FreeCellNear((depotSite.X - 6, depotSite.Y + 4), 4);
+        LookCell(gx, gy, 26);
+        await Frames(4);
+        await Click(CellScreen(gx, gy), MouseButton.Right);
+        await Frames(3);
+        Check("a right click on the ground sets the supply centre's rally point", depot.RallyPoint is { } rally && Math.Abs(rally.X - gx) <= 1 && Math.Abs(rally.Y - gy) <= 1,
+            $"rally {depot.RallyPoint} vs {(gx, gy)}; {OrderNames()}");
+        var moved = await FastForward(() => Math.Max(Math.Abs(transporter.Position.Cell.X - gx), Math.Abs(transporter.Position.Cell.Y - gy)) <= 2, 60, 8);
+        Check("the transporter moves to the new rally point", moved, $"at {transporter.Position.Cell} vs {(gx, gy)}");
+
+        // ---- F4 asks for ammunition; a right click on the depot asks there
         _orders.Clear();
         _world.ScriptSetAmmo(empty.Id, 80);
         _selection.Select([empty.Id]);
@@ -129,11 +158,7 @@ public partial class QaDriver
         Key(InputBindings.PrimaryKey(KeyActions.SupplyRequest));
         await Frames(3);
         Check("F4 asks for ammunition", _orders.OfType<RequestSupplyCommand>().Any(c => c.UnitIds.Contains(empty.Id)), OrderNames());
-        _orders.Clear();
-        _selection.Select([transporter.Id]);
-        Key(InputBindings.PrimaryKey(KeyActions.HoldPosition)); // keep the transporter out of the next check
-        await Frames(3);
-        _world.Issue(new MoveCommand(_player, [transporter.Id], fx + 12, fy + 12));
+        await FastForward(() => !SimWorld.NeedsAmmo(empty), 60, 8); // its request is served before the next check
         _world.ScriptSetAmmo(empty.Id, 0);
         _selection.Select([empty.Id]);
         var depotCell = depot.Footprint.Count > 0 ? depot.Footprint[depot.Footprint.Count / 2] : depot.Position.Cell;
@@ -142,9 +167,11 @@ public partial class QaDriver
         _orders.Clear();
         await Click(ScreenOf(depot), MouseButton.Right);
         await Frames(3);
-        Check("right click on the supply centre sends the unit to reload", _orders.OfType<SupplyCommand>().Any(c => c.TargetUnitId == depot.Id), OrderNames());
+        Check("right click on the supply centre asks it for ammunition", _orders.OfType<SupplyCommand>().Any(c => c.TargetUnitId == depot.Id), OrderNames());
+        var stays = empty.Position.Cell;
         var full = await FastForward(() => !SimWorld.NeedsAmmo(empty), 90, 8);
-        Check("the unit reloads at the supply centre", full, $"ammo {SimWorld.AmmoOf(empty)}, order {empty.Order}, at {empty.Position.Cell}");
+        Check("a transporter brings the rounds; the unit does not drive to the centre", full && empty.Position.Cell == stays,
+            $"ammo {SimWorld.AmmoOf(empty)}, order {empty.Order}, at {empty.Position.Cell} (was {stays})");
         Look(empty, 14);
         await Shot("depot");
     }

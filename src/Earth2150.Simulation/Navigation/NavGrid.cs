@@ -138,6 +138,12 @@ public sealed class NavGrid
     /// <summary>The cell's class: a bridge deck is road, otherwise what the level set (soil by default).</summary>
     public byte ClassAt(int x, int y) => !InBounds(x, y) ? ClassSoil : _deck[y * Width + x] ? ClassBridge : _class[y * Width + x];
 
+    /// <summary>The class the level, a terraform order or levelling under a building gave the cell, whatever a bridge deck over it shows (what a world snapshot carries).</summary>
+    public byte GroundClassAt(int x, int y) => !InBounds(x, y) ? ClassSoil : _class[y * Width + x];
+
+    /// <summary>Whether a value is one of the classes a cell can have apart from the bridge deck's (<see cref="ClassBridge"/> is no cell's own).</summary>
+    public static bool IsGroundClass(int cellClass) => cellClass is ClassSoil or ClassSand or ClassBank or ClassSlope or ClassWater or ClassDeepWater;
+
     public bool InBounds(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height;
 
     /// <summary>Ground cost of a cell (Blocked for cliffs/water as seen by ground units).</summary>

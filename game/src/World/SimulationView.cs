@@ -947,12 +947,17 @@ public partial class UnitView : Node3D
         var posesModel = false;
         if (_motion != null && _animator != null && _model != null)
         {
-            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand);
+            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand, Unit.IsGrounded);
             posesModel = _motion.Kind != MovementKind.Structure;
             _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
             // A builder that worked within the last few ticks plays its work animation (UnitAnimator.Work).
             _animator.UpdateWork(context.Tick - Unit.LastWorkTick is >= 0 and <= 3 ? Unit.LastWorkKind : UnitOrder.Idle);
         }
+
+        // A building stands at the level of its ground (SimWorld.SiteGround), also while a site is still levelling it, as the
+        // original sets its height to the level at once; without one (never levelled) on the ground under its centre.
+        if (Unit.IsStructure && Unit.GroundLevel != Earth2150.Simulation.SimWorld.NoGroundLevel)
+            position.Y = Unit.GroundLevel / 256f;
         // ---- end movement presentation ----
 
         SetFarModel(context.FarModels);

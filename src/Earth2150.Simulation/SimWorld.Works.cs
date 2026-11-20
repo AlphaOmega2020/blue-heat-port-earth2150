@@ -452,6 +452,10 @@ public sealed partial class SimWorld
                 site.Hp = System.Math.Max(1, stats.MaxHp * ConstructionStartHpPercent / 100);
                 // Works ordered without builders (scripts, LC fences under the legacy rules) assemble themselves.
                 site.SelfBuild = builders.Count == 0;
+                // A fence post is a building (the original places it through slot +52) and levels the ground under it like any other
+                // site (SimWorld.SiteGround), as the post an LC transporter delivers does; walls and bridges are other classes there.
+                if (plan.Kind == WorksKind.LaserWall)
+                    PrepareSiteGround(site);
                 job.SitesInternal.Add(site.Id);
                 _worksJobBySite[site.Id] = job;
                 _events.Add(new ConstructionStarted(Tick, site.Id));
@@ -710,6 +714,17 @@ public sealed partial class SimWorld
     {
         Nav.SetTerrainCost(deck.X, deck.Y, deck.Cost);
         Nav.SetDeck(deck.X, deck.Y, false);
+        // A dry cell takes the rules of its ground as it is now, not as it was when the bridge was built: levelling under a
+        // building beside it may have moved its corners since (SimWorld.SiteGround), and the original bakes the cell again from
+        // the terrain when a bridge goes (0x4BDDA0; "Buildings going away" in docs/roadmap/simulation.md).
+        if (Heights is { } h && Nav.InBounds(deck.X, deck.Y) && h.CellRule(deck.X, deck.Y) is (var cost, false))
+        {
+            var changed = RederiveClass(h, deck.X, deck.Y) | Nav.TerrainCost(deck.X, deck.Y) != cost;
+            Nav.SetTerrainCost(deck.X, deck.Y, cost);
+            if (changed)
+                _rederivedCells.Add(deck.Y * Nav.Width + deck.X);
+        }
+
         if (!Nav.IsPassable(deck.X, deck.Y))
         {
             foreach (var unit in _units)

@@ -265,4 +265,88 @@ public class MissionTests(ITestOutputHelper output)
         Assert.Equal((9, 9), unit.Position.Cell);
         Assert.Contains("TraceD: 1", log);
     }
+
+    /// <summary>
+    /// A script that creates a unit for player 2 at (3, 4) and gives it the orders <paramref name="orders"/> writes (each pushes its
+    /// arguments, the unit from m_0C and calls the native); returns the world after 200 ticks.
+    /// </summary>
+    private static (SimWorld World, MissionRuntime Runtime) RunUnitOrders(Action<EcoAssembler> orders, Simulation.Units.UnitStats? stats = null)
+    {
+        var asm = new EcoAssembler { DataSize = 16, Commands = new (int, int)[10], Events = new int[22] };
+        asm.States.Add(asm.Position);
+        asm.Prologue()
+            .MovEax(2).PushEax().PushEbx().CallNative(894).MovMemberEax(8)                               // m_08 = GetPlayer(2)
+            .MovEax(0).PushEax().PushEax().PushEax().MovEaxString("UCSWTCH1").PushEax().MovEaxString("UCSUSL1").PushEax()
+            .MovEax(0).PushEax().PushEax().MovEax(4).PushEax().MovEax(3).PushEax().MovEaxMember(8).PushEax().CallNative(1136)
+            .MovMemberEax(12);                                                                            // m_0C = unit
+        orders(asm);
+        asm.MovEax(1).MovMemberEax(0).MovEax(20).Epilogue();
+        asm.States.Add(asm.Position);
+        asm.Prologue().MovEax(1).MovMemberEax(0).MovEax(20).Epilogue();
+        var world = new SimWorld(new NavGrid(16, 16), 1);
+        if (stats != null)
+            world.StatsResolver = _ => stats; // the unit the script creates gets these stats
+        var runtime = MissionRuntime.Create(world, new MisFile(), "synthetic", asm.Parse("orders.eco", 14), new MissionContext());
+        runtime.Tick();
+        for (var t = 0; t < 200; t++)
+        {
+            world.Step();
+            runtime.Tick();
+        }
+
+        return (world, runtime);
+    }
+
+    [Fact]
+    public void CommandSetHarvestPoint_on_a_unit_that_does_not_dig_moves_it_there()
+    {
+        // m_0C.CommandSetHarvestPoint(9, 9, 9): only digging harvesters take it as their point (SimWorld.Routes); others move.
+        var (world, runtime) = RunUnitOrders(asm => asm.MovEax(9).PushEax().MovEax(9).PushEax().MovEax(9).PushEax().MovEaxMember(12).PushEax().CallNative(1210));
+        Assert.Empty(runtime.Faults);
+        Assert.Equal((9, 9), Assert.Single(world.Units).Position.Cell);
+    }
+
+    [Fact]
+    public void CommandLand_on_a_unit_that_cannot_land_stops_it()
+    {
+        // m_0C.CommandMove(12, 12, 9) then m_0C.CommandLand(): only combat aircraft and supply transporters land (SimWorld.CanLand); others stop.
+        var (world, runtime) = RunUnitOrders(asm => asm
+            .MovEax(9).PushEax().MovEax(12).PushEax().MovEax(12).PushEax().MovEaxMember(12).PushEax().CallNative(979)
+            .MovEaxMember(12).PushEax().CallNative(1217));
+        Assert.Empty(runtime.Faults);
+        var unit = Assert.Single(world.Units);
+        Assert.Equal((3, 4), unit.Position.Cell);
+        Assert.Equal(Simulation.Units.UnitOrder.Idle, unit.Order);
+    }
+
+    [Fact]
+    public void CommandSetHarvestPoint_on_a_digging_harvester_sets_its_point()
+    {
+        // The same call as above on a unit with a dig harvest mode becomes its harvest point (SetHarvestPointCommand, SimWorld.Routes).
+        var digger = new Simulation.Units.UnitStats
+        {
+            MaxHp = 100, Speed = Simulation.Math.Fix.FromInt(2), Harvest = new Simulation.Units.HarvestStats { Mode = Simulation.Units.HarvestMode.Dig },
+        };
+        var (world, runtime) = RunUnitOrders(asm => asm.MovEax(9).PushEax().MovEax(9).PushEax().MovEax(9).PushEax().MovEaxMember(12).PushEax().CallNative(1210), digger);
+        Assert.Empty(runtime.Faults);
+        var unit = Assert.Single(world.Units);
+        Assert.True(unit.RouteSet);
+        Assert.Equal((9, 9), unit.HarvestPoint); // a plain move would leave both unset
+    }
+
+    [Fact]
+    public void CommandLand_on_a_combat_aircraft_lands_it()
+    {
+        // A combat aircraft takes the landing order instead of stopping (LandCommand, SimWorld.Landing).
+        var heli = new Simulation.Units.UnitStats
+        {
+            MaxHp = 100, Speed = Simulation.Math.Fix.FromRatio(20, 6), MoveDelay = 6, Movement = MovementClass.Air, TurnRate = 65536, SightRadius = 10,
+            Weapons = [new Simulation.Units.WeaponStats { Id = "ROCKETS", Range = Simulation.Math.Fix.FromInt(6), Damage = 10 }],
+        };
+        var (world, runtime) = RunUnitOrders(asm => asm.MovEaxMember(12).PushEax().CallNative(1217), heli);
+        Assert.Empty(runtime.Faults);
+        var unit = Assert.Single(world.Units);
+        Assert.True(unit.IsGrounded, $"phase {unit.AirPhase}");
+        Assert.Equal((3, 4), unit.Position.Cell);
+    }
 }

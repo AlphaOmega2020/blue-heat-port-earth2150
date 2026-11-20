@@ -206,7 +206,7 @@ public sealed partial class SimWorld
     {
         foreach (var unit in _units)
         {
-            if (unit.IsAlive && !unit.IsAirborne && unit.Layer == artefact.Layer && unit.Position.Cell == (artefact.X, artefact.Y) &&
+            if (unit.IsAlive && !unit.IsAircraft && unit.Layer == artefact.Layer && unit.Position.Cell == (artefact.X, artefact.Y) &&
                 unit.Stats.Works is not (WorksKind.Wall or WorksKind.Bridge))
                 return unit;
         }

@@ -175,7 +175,8 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Whether a footprint cell keeps a building with <paramref name="stats"/> off a site (the cells the plan marks in
-    /// red): ground vehicles cannot drive there (a shipyard: neither free ground nor open water), works are planned there,
+    /// red): ground vehicles cannot drive there (a shipyard: neither free ground nor open water), a bridge deck lies there
+    /// (0x428630), works are planned there,
     /// a unit stands there, a building the grid lets units onto (a finished tunnel entrance, a teleporter's pad), or
     /// another building's exit, landing pad or loading point (<see cref="TakenServiceCells"/>); for a tunnel entrance also
     /// what lies below the cell (<see cref="EntranceCellBlockedBelow"/>).
@@ -193,7 +194,7 @@ public sealed partial class SimWorld
     }
 
     private bool SiteCellBlocked(int x, int y, List<(int X, int Y)> open) =>
-        !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || UnitAt(SurfaceLayer, x, y) != 0 || Covers(open, (x, y));
+        !Nav.IsPassable(x, y) || Nav.IsDeck(x, y) || _worksCells.ContainsKey((x, y)) || UnitAt(SurfaceLayer, x, y) != 0 || Covers(open, (x, y));
 
     /// <summary>
     /// The service cells (<see cref="ServiceCells"/>) of the buildings on <paramref name="layer"/>, construction sites

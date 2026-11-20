@@ -27,6 +27,8 @@ public sealed class HudSelection
     public List<Unit> Repairers { get; } = [];
     public List<Unit> Suppliers { get; } = [];
     public List<Unit> AmmoUnits { get; } = [];
+    /// <summary>Finished supply centres: their transporters' rally point and "Reaktion" (GameHud.Support.cs).</summary>
+    public List<Unit> SupplyCentres { get; } = [];
     /// <summary>The platoons the selection holds (whole ones, see Controls.PlatoonSelection) and the loose units that could join one (GameHud.Platoons.cs).</summary>
     public List<Platoon> Platoons { get; } = [];
     public List<Unit> Joinable { get; } = [];
@@ -67,6 +69,10 @@ public enum HudMode
     Weather,
     /// <summary>Teleporter destination: click the teleporter the selected ones send to (GameHud.Teleport.cs).</summary>
     Teleport,
+    /// <summary>Mining place: click a mine (transporters) or ore (digging harvesters) (GameHud.Routes.cs).</summary>
+    RouteSource,
+    /// <summary>Processing place: click a refinery or transport base (GameHud.Routes.cs).</summary>
+    RouteDestination,
 }
 
 /// <summary>
@@ -121,6 +127,7 @@ public partial class GameHud : Control
     private readonly DesignerState _designerState = new();
     private Vector2 _laidOutFor;
     private string _selectionKey = "";
+    private readonly List<int> _rallyIds = [];
 
     public PortraitCache Portraits { get; private set; } = null!;
     public HudSelection Current { get; private set; } = new();
@@ -276,6 +283,8 @@ public partial class GameHud : Control
             HudMode.Mines => _mineHint,
             HudMode.SuperFire or HudMode.Weather => SuperHint(), // GameHud.SuperWeapons.cs
             HudMode.Teleport => UiText.L("Linksklick auf einen eigenen oder verbündeten Teleporter: Ziel festlegen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.RouteSource => UiText.L("Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"),
+            HudMode.RouteDestination => UiText.L("Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"),
             _ => "",
         };
         _hint.Visible = Mode != HudMode.None;
@@ -325,7 +334,7 @@ public partial class GameHud : Control
         {
             _selectionKey = key;
             if (Mode is HudMode.Attack or HudMode.Rally or HudMode.Repair or HudMode.PlatoonRemove or HudMode.Capture or HudMode.Upgrade or HudMode.Repaint or HudMode.SuperFire
-                    or HudMode.Weather ||
+                    or HudMode.Weather or HudMode.RouteSource or HudMode.RouteDestination ||
                 (Mode == HudMode.PlatoonAdd && !PlatoonSelection.KeepsAddMode(Current.Platoons, _platoonAddTarget)) || // added units join the selection (GameHud.Platoons.cs)
                 (Mode is HudMode.Place or HudMode.Line && !ConstructorsAvailable()) || (Mode == HudMode.Mines && Current.Minelayers.Count == 0))
                 CancelMode();
@@ -335,7 +344,13 @@ public partial class GameHud : Control
         _commandCard.Refresh(Current);
         _tray.Refresh(Current);
         RefreshPanels(); // panel tabs, their lists and the research window (GameHud.Panels.cs)
-        _rally.Show(Current.Factories.Select(f => f.Id));
+        _rallyIds.Clear(); // a reused list: no allocation every frame
+        foreach (var factory in Current.Factories)
+            _rallyIds.Add(factory.Id);
+        foreach (var centre in Current.SupplyCentres)
+            _rallyIds.Add(centre.Id);
+        _rally.Show(_rallyIds);
+        _rally.ShowRoutes(Current.Harvesters); // GameHud.Routes.cs
         UpdateMode();
         UpdatePowerOverlay(); // the power networks' reach, the building upgrade window (GameHud.Power.cs)
         Layout();
@@ -475,7 +490,7 @@ public partial class GameHud : Control
 
     public void BeginRally()
     {
-        if (Current.Factories.Count == 0)
+        if (Current.Factories.Count + Current.SupplyCentres.Count == 0)
             return;
         EnterMode(HudMode.Rally);
     }
@@ -774,6 +789,10 @@ public partial class GameHud : Control
                 ConfirmTeleport(screen); // GameHud.Teleport.cs
                 break;
 
+            case HudMode.RouteSource or HudMode.RouteDestination:
+                ConfirmRoute(screen); // GameHud.Routes.cs
+                break;
+
             case HudMode.Repair:
                 ConfirmRepair(screen, keep);
                 break;
@@ -806,10 +825,13 @@ public partial class GameHud : Control
         }
     }
 
+    /// <summary>Factories' rally point for new units, supply centres' for their transporters (SimWorld.SupplyAssemblyOf).</summary>
     public void SetRally(int x, int y)
     {
         foreach (var factory in Current.Factories)
             World.Issue(new SetRallyPointCommand(Player, factory.Id, x, y));
+        foreach (var centre in Current.SupplyCentres)
+            World.Issue(new SetRallyPointCommand(Player, centre.Id, x, y));
     }
 
     /// <summary>Issues the BuildCommand for the ghost's site; false (with a toast) when it can't be placed.</summary>

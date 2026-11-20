@@ -3493,6 +3493,10 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Ustaw punkt zbiórki nowych jednostek (także: PPM na teren)."
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgstr "Ustaw punkt zbiórki transporterów zaopatrzenia, w którym czekają na zamówienia amunicji (także: PPM na teren)."
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
 msgstr "Budowa muru: kliknij początek i koniec (lub przeciągnij); prosto lub ukośnie. LC: płot laserowy z wież połączonych wiązkami lasera."
 
@@ -3513,12 +3517,12 @@ msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Re
 msgstr "Naprawa: kliknij uszkodzoną własną jednostkę lub budynek (także: PPM na cel). Naprawy są bezpłatne."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
-msgstr "Przeładowanie: jazda (lot) do najbliższego składu zaopatrzenia i załadunek amunicji dla zaopatrywanych jednostek."
+msgid "Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."
+msgstr "Przeładowanie: lot do składu zaopatrzenia i załadunek amunicji dla oczekujących zamówień; płaci się przy załadunku."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
-msgstr "Zamówienie amunicji: transportery zaopatrzenia obsłużą te jednostki w pierwszej kolejności. Jednostki same zamawiają amunicję, gdy broń jest już tylko w połowie pełna."
+msgid "Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgstr "Zamówienie amunicji: jednostki zamawiają amunicję w swoim składzie zaopatrzenia, który wysyła transporter. Jednostki same zamawiają amunicję, gdy broń jest już tylko w połowie pełna."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Auto-Rep."
@@ -3529,8 +3533,72 @@ msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigt
 msgstr "Automatyczna naprawa wł./wył.: jednostki naprawcze same naprawiają uszkodzone jednostki i budynki w pobliżu."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
-msgstr "Przeładowanie: jazda (lot) do najbliższego składu zaopatrzenia i załadunek amunicji. Samoloty bez amunicji wracają same."
+msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr "Przeładowanie: samoloty lecą do składu zaopatrzenia i uzupełniają amunicję nad jego lądowiskiem, inne jednostki zamawiają amunicję. Samoloty bez amunicji wracają same."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
+msgstr "Reakcja na zamówienia amunicji: jak długo skład czeka, zanim wyśle transporter do jednostek z pustą bronią – szybko, średnio lub wolno, dłużej dla dalszych jednostek. Nie dotyczy to zamówień składanych przez same jednostki; gdy zamówienia wypełnią transporter, rusza on od razu."
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Langsame Reaktion"
+msgstr "Powolna reakcja"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Mittlere Reaktion"
+msgstr "Średnia reakcja"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Schnelle Reaktion"
+msgstr "Szybka reakcja"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "LPM na kopalnię (transportery) lub na rudę (zbieracze rudy): ustaw miejsce wydobycia   ·   PPM / Esc: anuluj"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "LPM na rafinerię lub bazę transportową: ustaw miejsce rozładunku   ·   PPM / Esc: anuluj"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr "Miejsce wydobycia"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr "Miejsce rozładunku"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr "Pokaż"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter zeigen"
+msgstr "Pokaż punkt zbiórki transporterów zaopatrzenia"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Ustaw miejsce wydobycia: kliknij kopalnię, z której transportery biorą kontenery, albo rudę dla zbieraczy rudy (także: PPM na nią). Potem zachowują swoją kopalnię i rafinerię, a zbieracz rudy wydobywa już tylko blisko swojego punktu lub rafinerii."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
+msgstr "Ustaw miejsce rozładunku: kliknij rafinerię lub bazę transportową, przy której transportery i zbieracze rudy się rozładowują (także: PPM na nią)."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr "Punkt wydobycia: zbieracz rudy pracuje tam i bierze nową rudę tylko do 12 pól od tego punktu lub 10 od swojej rafinerii."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr "Stała trasa: transporter zachowuje swoją kopalnię i rafinerię; przy wyczerpanej kopalni czeka."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr "Punkt wydobycia {0}, {1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
+msgstr "Stała trasa"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
@@ -3654,14 +3722,6 @@ msgstr "Ładuje amunicję   ·   {0}"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Kein Versorgungsdepot   ·   {0}"
 msgstr "Brak składu zaopatrzenia   ·   {0}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Lädt Munition nach – {0}/{1}"
-msgstr "Uzupełnia amunicję – {0}/{1}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Fährt zum Nachladen"
-msgstr "Jedzie po amunicję"
 
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Munition erhalten – {0}/{1}"
@@ -6800,3 +6860,31 @@ msgstr "Wszystkie własne plutony w kolejności klawiszy plutonów. LPM zaznacza
 #: game/src/UI/HudRoster.Platoons.cs
 msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
 msgstr "LPM: wybierz pluton · dwuklik: do „Wybrane” · Shift: dodaj · PPM: przejdź do dowódcy"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Landen"
+msgstr "Ląduj"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
+msgstr "Samoloty i transportery zaopatrzenia lądują na polu pod sobą."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."
+msgstr "Samoloty i transportery zaopatrzenia lądują na polu pod sobą (nie na wodzie ani na budynkach). Na ziemi może je trafić broń naziemna; każdy rozkaz ruchu sprawia, że znów startują, a transporter zaopatrzenia startuje też na wezwanie swojego składu zaopatrzenia."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort hier landen!"
+msgstr "Natychmiast ląduj tutaj!"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
+msgstr "Leci uzupełnić amunicję"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird über dem Versorgungsdepot nachgeladen"
+msgstr "Uzupełnia amunicję nad składem zaopatrzenia"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zurück zum Einsatz"
+msgstr "Wraca do walki"

@@ -316,27 +316,6 @@ public class AirBandTests
         Assert.Equal((40, 5), heli.Position.Cell);
     }
 
-    [Fact]
-    public void A_computer_players_aircraft_without_ammunition_retreats_to_a_point_over_the_sea()
-    {
-        // A computer player's unit with only empty ammunition weapons flees from the nearest enemy, to the point as far
-        // beyond it as the enemy is before it: (27, 5) away from (23, 5) is (31, 5), the second sea cell.
-        var world = ShoreWorld();
-        world.SetComputerPlayer(2);
-        var gun = new WeaponStats { Id = "GUN", Range = Fix.FromInt(6), Damage = 20, ShootDelay = 10, NeedsSupply = true, MagazineSize = 2, AmmoType = 4 };
-        var heli = world.SpawnUnit("HELI", 2, FixVec2.CellCenter(27, 5), stats: new UnitStats
-        {
-            MaxHp = 100, Speed = Fix.FromRatio(20, 6), MoveDelay = 6, Movement = MovementClass.Air, TurnRate = 65536, SightRadius = 8, Weapons = [gun],
-        });
-        world.ScriptSetAmmo(heli.Id, 0);
-        var flak = new WeaponStats { Id = "FLAK", Range = Fix.FromInt(6), Damage = 5, ShootDelay = 10, CanTargetAir = true };
-        world.SpawnUnit("TANK", 1, FixVec2.CellCenter(23, 5), stats: new UnitStats { MaxHp = 1000, SightRadius = 8, Weapons = [flak] });
-        for (var tick = 0; tick < 10 * SimWorld.TicksPerSecond && heli.Order != UnitOrder.Retreat; tick++)
-            world.Step();
-        Assert.Equal(UnitOrder.Retreat, heli.Order);
-        Assert.Equal((31, 5), heli.CurrentPath[^1]); // not the nearest land cell at x = 29
-    }
-
     /// <summary>
     /// A two-cell building at (20, 10) and (21, 10) facing east whose second cell takes <paramref name="clearance"/> bands from the
     /// ground up and its first none (LC's solar plant: 4).

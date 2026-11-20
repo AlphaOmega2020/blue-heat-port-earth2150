@@ -56,7 +56,7 @@ public sealed partial class SimWorld
     public bool CanCapture(Unit repairer, Unit target)
     {
         if (repairer.Stats.Repair is not { } repair || !target.IsAlive || target.Id == repairer.Id || target.UnderConstruction ||
-            target.Stats.Works != WorksKind.None || target.IsAirborne || target.Stats.TransportCapacity > 0)
+            target.Stats.Works != WorksKind.None || target.IsAircraft || target.Stats.TransportCapacity > 0)
             return false;
         if (target.Owner == NeutralOwner || repairer.Owner == NeutralOwner || target.Owner == repairer.Owner || Allied(repairer.Owner, target.Owner))
             return false;
@@ -358,6 +358,8 @@ public sealed partial class SimWorld
             return;
         if (target.PlatoonId != 0)
             LeavePlatoon(target, died: false, silent: false); // a platoon belongs to one player (SimWorld.Platoons)
+        RefundSupplyLoad(target); // a supply transporter's load goes back to the one who paid for it, as on a gift [port]
+        LeavePad(target);
         target.Owner = newOwner;
         target.Electronics = 0;
         target.SideColor = -1;
@@ -383,6 +385,7 @@ public sealed partial class SimWorld
         target.ProductionShield = null;
         target.LimitReserved = 0;
         target.RallyPoint = null;
+        target.SupplyQueue.Clear(); // a captured supply centre keeps no request of the old owner's units [port]
         target.PowerOff = false; // it reconnects in its new owner's power networks (SimWorld.Power)
         target.HeadquartersMode = HeadquartersMode.None;
         CountTransfer(target); // SimWorld.Statistics
