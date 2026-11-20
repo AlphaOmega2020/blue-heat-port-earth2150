@@ -329,7 +329,7 @@ public static partial class RulesAdapter
             Exit = role is StructureRole.Factory or StructureRole.Teleporter or StructureRole.TunnelEntrance ? ExitOf(mesh) : null,
             // A teleporter's pad: the PR slot (the original's entrance point, attachment 0x2E); vehicles come out at MV.
             Entry = role == StructureRole.Teleporter ? EntryOf(mesh) : null,
-            Landing = role == StructureRole.LandingZone ? SlotOf(mesh, MeshInfo.Landing) : null,
+            Landing = role is StructureRole.LandingZone or StructureRole.SupplyCenter ? SlotOf(mesh, MeshInfo.Landing) : null,
             // Loading points only where containers come in or go out (input or output container, input sluice).
             Loading1 = TakesContainers(role, b) ? SlotOf(mesh, MeshInfo.Loading1) : null,
             Loading2 = TakesContainers(role, b) ? SlotOf(mesh, MeshInfo.Loading2) : null,

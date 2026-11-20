@@ -159,7 +159,7 @@ public sealed partial class SimWorld
     /// units\Tank). Aircraft keep their own script (they have no "Skript ändern").
     /// </summary>
     private UnitScript DefaultScriptOf(Unit unit) =>
-        (Rules & PlayRules.ProfiScripts) != 0 && !unit.IsAirborne && _humanPlayers.Contains(unit.Owner) ? UnitScript.Advanced : UnitScript.Normal;
+        (Rules & PlayRules.ProfiScripts) != 0 && !unit.IsAircraft && _humanPlayers.Contains(unit.Owner) ? UnitScript.Advanced : UnitScript.Normal;
 
     // ---------------------------------------------------------------- the solar clock
 

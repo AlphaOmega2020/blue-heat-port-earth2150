@@ -9,6 +9,10 @@ Part of the [roadmap](../ROADMAP.md).
 - Command HUD (`game/src/UI/Hud*`):
   - selection panel with model portraits, German names, status and queue progress;
   - 3×3 command card with hotkeys (Stop, Angreifen = attack-move, Ernten, Bauen, Zielort);
+  - issue #6: "Landen" (slot 7, Strg+D) for combat aircraft and supply transporters; harvesters' mining and processing
+    place (slots 4 and 5, `translateCommandSetMine`, `…SetRefinery`, click modes; no keys, as in the original) with their
+    routes as dashed lines and a panel chip; a supply centre's rally point (slot 4, `translateCommandSetSuppliersLandingZone`,
+    also a right click on the ground), "Zeigen" (slot 6, the camera to it) and "Reaktion" (slot 5, quick, average, slow);
   - production, construction and research trays with original names, costs, research locks and tooltips;
   - LC's build panel is the side's own, as in the original (0x4EE0F0, issue #14): B, the command card's "Bauen" and the
     "Bau-Register" open it whatever is selected, and it shows while nothing is; the laser fence's line comes from it too.
@@ -415,7 +419,8 @@ What the player sees while placing a building in the original, and how the port 
     transport base, one on the UCS refinery and transport base. The LC resource buildings (LCBMR, LCBSR) have none, as
     no vehicle loads there.
 
-  Other buildings get no pad. A tunnel entrance's plan is shown underground as well.
+  Other buildings get no pad. Not marked yet: the supply centres' LN pad (slot 48 on `EDBAB`, `UCSBAB`, `LCBAB`),
+  where the original's supply transporters load and aircraft reload (issue #6). A tunnel entrance's plan is shown underground as well.
 - **The facing arrow.** Every building gets a green triangle pointing north, east, south or west, the way it faces. It
   lies one cell in front of the footprint's front row, the cells furthest in the facing direction: in front of the left
   cell (as seen from the building) when that row has one or two cells, in front of the second cell from the left when

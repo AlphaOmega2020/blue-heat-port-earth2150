@@ -111,6 +111,8 @@ public sealed partial class SimWorld
             members[i] = members[i] with { Flags = PlatoonMemberFlags.None };
             if (Find(members[i].UnitId) is not { IsAlive: true } unit)
                 continue;
+            if (IsRearmingOverWorkingPad(unit))
+                continue; // rearming over a working pad (SimWorld.Rearm): it refuses the order and goes on afterwards
             var slot = PlatoonSlot(platoon.GoalCell, members[i]);
             // A member already fighting its way on an attack-move goes on fighting (as loose units do).
             var fighting = attackMove && unit is { AttackMoving: true, Order: UnitOrder.Attack } && Find(unit.AttackOrderTargetId) is { IsAlive: true };

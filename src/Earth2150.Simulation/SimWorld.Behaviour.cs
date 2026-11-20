@@ -100,7 +100,7 @@ public sealed partial class SimWorld
         var script = ScriptOf(unit);
         if (script == UnitScript.Computer)
             return false;
-        var air = unit.IsAirborne;
+        var air = unit.IsAircraft;
         return kind switch
         {
             StanceKind.Script => !air && value is (int)UnitScript.Normal or (int)UnitScript.Advanced,
@@ -127,7 +127,7 @@ public sealed partial class SimWorld
     };
 
     /// <summary>Whether the unit can be given the "Rückzug" order (the Profi script's UserNoParam0).</summary>
-    public bool OffersRetreatOrder(Unit unit) => HasCombatScript(unit) && !unit.IsAirborne && ScriptOf(unit) == UnitScript.Advanced;
+    public bool OffersRetreatOrder(Unit unit) => HasCombatScript(unit) && !unit.IsAircraft && ScriptOf(unit) == UnitScript.Advanced;
 
     private static MovementMode MovementOf(Unit unit, UnitScript script) =>
         script == UnitScript.Computer ? MovementMode.FollowEnemy : unit.Behaviour.Movement;
@@ -137,7 +137,7 @@ public sealed partial class SimWorld
     /// <summary>How far (cells) an idle unit's chase may lead from where it began, or null for no limit.</summary>
     private static int? LeashOf(Unit unit, UnitScript script)
     {
-        if (unit.IsAirborne)
+        if (unit.IsAircraft)
             return AircraftLeashCells;
         if (script == UnitScript.Advanced)
             return unit.Behaviour.Movement == MovementMode.HoldArea ? HoldAreaLeashCells : null;
@@ -146,7 +146,7 @@ public sealed partial class SimWorld
 
     /// <summary>Whether a unit goes back to where the fight began when no enemy is left (Profi "Feind folgen" stays).</summary>
     private static bool ReturnsToAnchor(Unit unit, UnitScript script) =>
-        unit.IsAirborne || script != UnitScript.Advanced || unit.Behaviour.Movement == MovementMode.HoldArea;
+        unit.IsAircraft || script != UnitScript.Advanced || unit.Behaviour.Movement == MovementMode.HoldArea;
 
     private static bool IsArtillery(Unit unit) => unit.Weapons.Count > 0 && unit.Weapons[0].Stats.AmmoType == ArtilleryAmmoType;
 
@@ -186,6 +186,10 @@ public sealed partial class SimWorld
         EscortCommand c => (c.UnitIds, c.Queue),
         FireAtPointCommand c => (c.UnitIds, c.Queue),
         StopCommand c => (c.UnitIds, OrderQueue.Now),
+        LandCommand c => (c.UnitIds, OrderQueue.Now),
+        SetContainerSourceCommand c => (c.UnitIds, OrderQueue.Now),
+        SetContainerDestinationCommand c => (c.UnitIds, OrderQueue.Now),
+        SetHarvestPointCommand c => (c.UnitIds, OrderQueue.Now),
         RetreatCommand c => (c.UnitIds, OrderQueue.Now),
         HarvestCommand c => (c.UnitIds, c.Queue),
         RepairCommand c => (c.UnitIds, c.Queue),
@@ -219,6 +223,8 @@ public sealed partial class SimWorld
         {
             if (Find(id) is not { } unit || unit.Owner != command.Player || unit.IsJammed) // a jammed vehicle takes no order (SimWorld.Stealth)
                 continue;
+            if (RefusesOrder(unit, command))
+                continue; // rearming over a pad: its list and fight stay (SimWorld.Rearm)
             var b = unit.Behaviour;
             if (!_startingQueued)
                 b.Queue.Clear();
@@ -396,7 +402,10 @@ public sealed partial class SimWorld
             return false;
         if (target is { IsAirborne: true } && !CanTargetAir(unit))
             return true;
-        return OnlyEmptyAmmunition(unit) && (target != null || unit.Order == UnitOrder.Retreat);
+        // On a rearm trip while a weapon is still dry (WantsRearm: on its way, waiting over the pad, or flying back still short) it takes
+        // no attack either, whatever the other weapons hold: the trip would start again at once.
+        var rearming = unit.Order == UnitOrder.Supply && RearmsAtCentres(unit) && WantsRearm(unit);
+        return (OnlyEmptyAmmunition(unit) || rearming) && (target != null || unit.Order == UnitOrder.Retreat);
     }
 
     // ---------------------------------------------------------------- order lists
@@ -532,18 +541,20 @@ public sealed partial class SimWorld
         }
 
         var script = ScriptOf(unit);
+        var ranDry = b.AmmoRanOut;
         if (HasCombatScript(unit))
         {
             if (b.WasHit)
                 OnScriptHit(unit, script);
-            if (b.AmmoRanOut)
-                OnScriptNoAmmo(unit, script);
+            if (b.AmmoRanOut && !unit.IsAircraft)
+                OnScriptNoAmmo(unit, script); // aircraft fly to rearm instead (SimWorld.Rearm)
         }
 
         b.WasHit = false;
         b.AmmoRanOut = false;
         if (unit.IsDisabled || unit.LiftTicks > 0)
             return;
+        CheckRearm(unit, ranDry); // SimWorld.Rearm
 
         var cycle = b.CycleTicks <= 0;
         if (cycle)
@@ -630,9 +641,9 @@ public sealed partial class SimWorld
             if ((b.Retreat is RetreatMode.Hp50 or RetreatMode.Hp25 && max > hp * 4) || (b.Retreat == RetreatMode.Hp50 && max >= hp * 2))
                 StartRetreat(unit);
         }
-        else if (script == UnitScript.Computer && OnlyEmptyAmmunition(unit))
+        else if (script == UnitScript.Computer && OnlyEmptyAmmunition(unit) && !unit.IsAircraft)
         {
-            StartRetreat(unit); // Ai\Tank OnHit: GetAmmoCount() == 0 and an ammunition weapon
+            StartRetreat(unit); // Ai\Tank OnHit: GetAmmoCount() == 0 and an ammunition weapon (Ai\Helicopter flies to rearm, SimWorld.Rearm)
         }
     }
 
@@ -677,7 +688,7 @@ public sealed partial class SimWorld
         var fire = FireOf(unit, script);
         if (fire == FireMode.HoldFire)
             return;
-        if (script != UnitScript.Computer && IsArtillery(unit) && !unit.IsAirborne)
+        if (script != UnitScript.Computer && IsArtillery(unit) && !unit.IsAircraft)
             return; // units\Tank, AdvancedTank S0: cannon type 7 waits for orders
         var movement = MovementOf(unit, script);
         if (movement == MovementMode.HoldPosition && b.FireTarget != 0 && Find(b.FireTarget) is { IsAlive: true } held && CanEngage(unit, held))
@@ -1193,7 +1204,7 @@ public sealed partial class SimWorld
         if (b.Anchor == null && b.Engagement == Engagement.Ordered && b.Attacker == 0 && b.FireTarget == 0 && !b.WasHit && !b.AmmoRanOut && b.CycleTicks == 0 &&
             b.RetreatCycles == 0 && b.RetreatFrom == 0 && b.EscortId == 0 && b.GroundShots == 0 && b.Queue.Count == 0 && b.PatrolA == default &&
             b.PatrolB == default && !b.PatrolToB && b.PatrolLayer == 0 && b.EscortOffset == default && b.FirePoint == default && b.FireLayer == 0 &&
-            b.Recording.Count == 0 && !b.Repeat)
+            b.Recording.Count == 0 && !b.Repeat && !b.ReloadDue && b.ReloadReturn == UnitBehaviour.NoReloadReturn && b.ReloadResume == ReloadResume.None && b.ReloadTarget == 0)
             return null;
         return new ScriptActivity
         {
@@ -1206,6 +1217,9 @@ public sealed partial class SimWorld
             FirePoint = b.FirePoint == default && b.FireLayer == 0 ? null : $"{b.FirePoint.X},{b.FirePoint.Y},{b.FireLayer}", GroundShots = b.GroundShots,
             Queue = b.Queue.Count == 0 ? null : b.Queue.Select(CommandCodec.ToJson).ToList(),
             Recording = b.Recording.Count == 0 ? null : b.Recording.Select(CommandCodec.ToJson).ToList(), Repeat = b.Repeat,
+            Reload = !b.ReloadDue && b.ReloadReturn == UnitBehaviour.NoReloadReturn && b.ReloadResume == ReloadResume.None && b.ReloadTarget == 0
+                ? null
+                : $"{(b.ReloadDue ? 1 : 0)},{b.ReloadReturn.X},{b.ReloadReturn.Y},{(int)b.ReloadResume},{b.ReloadTarget}",
         };
     }
 
@@ -1220,6 +1234,13 @@ public sealed partial class SimWorld
         b.FireTarget = a.FireTarget;
         b.WasHit = a.Hit;
         b.AmmoRanOut = a.NoAmmo;
+        if (a.Reload is { } reload && ParseInts(reload) is [var due, var rx, var ry, var resume, var target])
+        {
+            b.ReloadDue = due != 0;
+            b.ReloadReturn = (rx, ry);
+            b.ReloadResume = Enum.IsDefined((ReloadResume)resume) ? (ReloadResume)resume : ReloadResume.None;
+            b.ReloadTarget = target;
+        }
         b.CycleTicks = a.Cycle;
         b.RetreatCycles = a.RetreatCycles;
         b.RetreatFrom = a.RetreatFrom;
@@ -1274,10 +1295,16 @@ public sealed partial class SimWorld
             hash = hash * 31 + b.RetreatCycles;
             hash = hash * 31 + b.EscortId;
             hash = hash * 31 + b.GroundShots;
-            hash = hash * 31 + b.PatrolB.X * 4096 + b.PatrolB.Y;
-            hash = hash * 31 + b.FirePoint.X * 4096 + b.FirePoint.Y;
+            hash = hash * 31 + b.PatrolB.X * 4096 + b.PatrolB.Y + ((long)b.PatrolLayer << 24); // the layers too: 0 leaves the hash as it was
+            hash = hash * 31 + b.FirePoint.X * 4096 + b.FirePoint.Y + ((long)b.FireLayer << 24);
             hash = hash * 31 + b.Queue.Count;
             hash = hash * 31 + b.Recording.Count;
+            if (b.ReloadDue || b.ReloadResume != ReloadResume.None || b.ReloadTarget != 0 || b.ReloadReturn != UnitBehaviour.NoReloadReturn)
+            {
+                hash = hash * 31 + (b.ReloadDue ? 1 : 0) + ((int)b.ReloadResume << 1); // rearming (SimWorld.Rearm)
+                hash = hash * 31 + b.ReloadReturn.X * 4096 + b.ReloadReturn.Y;
+                hash = hash * 31 + b.ReloadTarget;
+            }
         }
 
         return hash;
@@ -1324,4 +1351,7 @@ public sealed class ScriptActivity
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? Recording { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = Skip)] public bool Repeat { get; set; }
+    /// <summary>Rearming aircraft: "due,returnX,returnY,resume,target" (SimWorld.Rearm; null: nothing).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reload { get; set; }
 }

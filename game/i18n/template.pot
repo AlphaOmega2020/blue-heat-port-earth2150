@@ -843,6 +843,14 @@ msgstr ""
 msgid "Skript „Profi“: vom nächsten Feind wegfahren, bis keiner mehr in Sicht ist."
 msgstr ""
 
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Landen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
+msgstr ""
+
 #: game/src/Controls/KeyActions.cs
 msgid "Reaktion wechseln"
 msgstr ""
@@ -4550,11 +4558,23 @@ msgid "Munition ist voll"
 msgstr ""
 
 #: game/src/UI/GameHud.Support.cs
+msgid "Kein Versorgungsdepot vorhanden"
+msgstr ""
+
+#: game/src/UI/GameHud.Support.cs
 msgid "Keine Versorgungstransporter vorhanden"
 msgstr ""
 
 #: game/src/UI/GameHud.Support.cs
-msgid "Kein Versorgungsdepot vorhanden"
+msgid "Langsame Reaktion"
+msgstr ""
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Mittlere Reaktion"
+msgstr ""
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Schnelle Reaktion"
 msgstr ""
 
 #: game/src/UI/GameHud.Works.cs
@@ -4657,6 +4677,14 @@ msgstr ""
 
 #: game/src/UI/GameHud.cs
 msgid "Linksklick auf einen eigenen oder verbündeten Teleporter: Ziel festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
@@ -5030,6 +5058,10 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
 msgstr ""
 
@@ -5046,11 +5078,11 @@ msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Re
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
+msgid "Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgid "Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5062,7 +5094,39 @@ msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigt
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter zeigen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudStanceStrip.cs
+msgid "Reaktion"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5395,6 +5459,14 @@ msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Skript „Profi“: vom nächsten Feind in Sicht wegfahren, bis keiner mehr zu sehen ist."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort hier landen!"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5920,11 +5992,15 @@ msgid "Kein Versorgungsdepot   ·   {0}"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Lädt Munition nach – {0}/{1}"
+msgid "Wird über dem Versorgungsdepot nachgeladen"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Fährt zum Nachladen"
+msgid "Fliegt zurück zum Einsatz"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.Support.cs
@@ -5973,6 +6049,22 @@ msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
 msgid "Container {0}/{1}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr ""
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
 msgstr ""
 
 #: game/src/UI/HudSelectionPanel.cs
@@ -6147,10 +6239,6 @@ msgstr ""
 
 #: game/src/UI/HudStanceStrip.cs
 msgid "Gefechtseinheit (Profi)"
-msgstr ""
-
-#: game/src/UI/HudStanceStrip.cs
-msgid "Reaktion"
 msgstr ""
 
 #: game/src/UI/HudStanceStrip.cs

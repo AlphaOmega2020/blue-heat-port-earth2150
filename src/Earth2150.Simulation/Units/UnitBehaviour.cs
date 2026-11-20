@@ -123,6 +123,16 @@ public sealed class UnitBehaviour
     internal bool WasHit { get; set; }
     /// <summary>An ammunition weapon ran empty since the last behaviour step (the OnCannonNoAmmo event).</summary>
     internal bool AmmoRanOut { get; set; }
+    /// <summary>Aircraft: a weapon ran dry since its last reload; it flies to rearm when it can (units\Helicopter.eco m_48; SimWorld.Rearm).</summary>
+    internal bool ReloadDue { get; set; }
+    /// <summary>Aircraft on a rearming trip: the cell it broke off at, where it flies back to (m_30, m_34).</summary>
+    internal (int X, int Y) ReloadReturn { get; set; } = NoReloadReturn;
+    /// <summary>"No point to go back to" for <see cref="ReloadReturn"/>: cell (0, 0) is a real one, so it cannot stand for it.</summary>
+    internal static readonly (int X, int Y) NoReloadReturn = (-1, -1);
+    /// <summary>Aircraft on a rearming trip: what it goes on with when it is back (m_44).</summary>
+    internal ReloadResume ReloadResume { get; set; }
+    /// <summary>Aircraft on a rearming trip: the unit it attacks again when it is back (m_08; 0 = none).</summary>
+    internal int ReloadTarget { get; set; }
     /// <summary>Ticks to the script's next state cycle for patrol, escort, retreat and ground fire (the states' "return S, 20").</summary>
     internal int CycleTicks { get; set; }
     /// <summary>Retreat: state cycles until the nearest enemy is looked up again (m_34; 16 cycles while moving).</summary>
@@ -164,5 +174,19 @@ public sealed class UnitBehaviour
         Script == UnitScript.Auto && Movement == MovementMode.FollowEnemy && Fire == FireMode.FireAtWill && Targeting == TargetChoice.Nearest &&
         Retreat == RetreatMode.None && !AttackRuns && FireTarget == 0 && Anchor == null && Engagement == Engagement.Ordered && Attacker == 0 && !WasHit && !AmmoRanOut && CycleTicks == 0 &&
         RetreatCycles == 0 && RetreatFrom == 0 && EscortId == 0 && GroundShots == 0 && Queue.Count == 0 && Recording.Count == 0 && !Repeat &&
-        PatrolA == default && PatrolB == default && EscortOffset == default && FirePoint == default && !PatrolToB && PatrolLayer == 0 && FireLayer == 0;
+        PatrolA == default && PatrolB == default && EscortOffset == default && FirePoint == default && !PatrolToB && PatrolLayer == 0 && FireLayer == 0 &&
+        !ReloadDue && ReloadReturn == NoReloadReturn && ReloadResume == ReloadResume.None && ReloadTarget == 0;
+}
+
+/// <summary>What an aircraft goes on with when it is back from rearming (units\Helicopter.eco m_44; SimWorld.Rearm).</summary>
+public enum ReloadResume : byte
+{
+    /// <summary>Nothing: it takes its next order.</summary>
+    None,
+    /// <summary>Its attack on a unit (state S6).</summary>
+    Attack,
+    /// <summary>Its fire at a ground point (AttackOnPoint, state S7).</summary>
+    FireAtPoint,
+    /// <summary>The port's attack-move: the fight it was in, else on to the goal [port].</summary>
+    AttackMove,
 }

@@ -217,6 +217,16 @@ public sealed partial class SimWorld
 
     private void GoToMine(Unit unit)
     {
+        if (unit.RouteSet)
+        {
+            // A route: its own mine, or the nearest the script finds, kept from now on (SimWorld.Routes).
+            if (RouteBuilding(unit, source: true) is { } own)
+                SetOutOrWait(unit, own, HarvestState.ToSource);
+            else
+                StandBy(unit);
+            return;
+        }
+
         if (PickMine(unit) is { } mine)
             SetOut(unit, mine, HarvestState.ToSource);
         else
@@ -225,6 +235,15 @@ public sealed partial class SimWorld
 
     private void GoToContainerRefinery(Unit unit)
     {
+        if (unit.RouteSet)
+        {
+            if (RouteBuilding(unit, source: false) is { } own)
+                SetOutOrWait(unit, own, HarvestState.ToRefinery);
+            else
+                StandBy(unit);
+            return;
+        }
+
         Unit? best = null;
         var bestDistance = Fix.MaxValue;
         foreach (var building in _units)
@@ -326,11 +345,32 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
+    /// An air transporter (Thor) goes down over TR3 before it turns and its grabber runs, for loading and unloading alike (states 0x19
+    /// and 0x21 of 0x459C50): the "land" mode with the building's + TR3's height (0x4A8FC0) takes it band by band to the lowest free
+    /// band over the point, without a ground cell (SimWorld.Landing, <see cref="AirPhase.PadDescending"/>). True when it is down, and
+    /// always for vehicles. It leaves the pad phase with its next trip, or when the harvest order ends (SimWorld.Landing).
+    /// </summary>
+    private static bool DownOverLoadingPoint(Unit unit)
+    {
+        if (unit.Stats.Movement != MovementClass.Air || unit.AirPhase == AirPhase.OnPad)
+            return true;
+        if (unit.AirPhase != AirPhase.PadDescending)
+        {
+            unit.AirPhase = AirPhase.PadDescending;
+            unit.AirTimer = 0;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Turns to the loading point's heading at the chassis' turn rate (binary-angle units a second, as builders and gunships
     /// turn on the spot); true when it stands that way (or the point has none).
     /// </summary>
     private static bool FaceLoadingPoint(Unit unit)
     {
+        if (!DownOverLoadingPoint(unit))
+            return false;
         if (unit.HarvestFacing < 0 || unit.Heading == unit.HarvestFacing)
             return true;
         unit.Heading = BinaryAngle.TurnTowards(unit.Heading, unit.HarvestFacing, System.Math.Max(unit.TurnRate / TicksPerSecond, 1));
@@ -354,8 +394,9 @@ public sealed partial class SimWorld
                     return;
                 if (!ContainerReady(mine!))
                 {
-                    // Its ore is gone and nothing is left on the crane: look for a mine that still produces.
-                    if (mine!.Containers == 0 && !MineCanProduce(mine))
+                    // Its ore is gone and nothing is left on the crane: look for a mine that still produces. One the route keeps is
+                    // waited at for good, as the original's transporter does (SimWorld.Routes).
+                    if (mine!.Containers == 0 && !MineCanProduce(mine) && !(unit.RouteSet && unit.RouteSource == mine.Id))
                         unit.Harvest = HarvestState.Idle;
                     return;
                 }

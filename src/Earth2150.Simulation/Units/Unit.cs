@@ -62,10 +62,18 @@ public sealed class Unit
     /// <summary>Removed by its owner (sold) rather than destroyed.</summary>
     internal bool Sold { get; set; }
     /// <summary>
-    /// Flying (aircraft, and an LC building hanging under its transporter or falling, see <see cref="InDelivery"/>): only
-    /// anti-air weapons can hit it.
+    /// Flying (aircraft that are not on the ground, and an LC building hanging under its transporter or falling, see
+    /// <see cref="InDelivery"/>): only anti-air weapons can hit it. A landed aircraft is a ground target (SimWorld.Landing).
     /// </summary>
-    public bool IsAirborne => Stats.Movement == Navigation.MovementClass.Air || InDelivery;
+    public bool IsAirborne => (Stats.Movement == Navigation.MovementClass.Air && !IsGrounded) || InDelivery;
+    /// <summary>An aircraft by its chassis, flying or landed (what it is, not where it is: see <see cref="IsAirborne"/>).</summary>
+    public bool IsAircraft => Stats.Movement == Navigation.MovementClass.Air;
+    /// <summary>An aircraft on the ground: landed, or spinning its rotor up to take off (SimWorld.Landing).</summary>
+    public bool IsGrounded => AirPhase is AirPhase.Grounded or AirPhase.SpinningUp;
+    /// <summary>Aircraft: flying, hovering low, landing, on the ground or taking off (SimWorld.Landing).</summary>
+    public AirPhase AirPhase { get; internal set; }
+    /// <summary>Ticks until an aircraft's next step down or up, or until its rotor has spun up (SimWorld.Landing).</summary>
+    internal int AirTimer { get; set; }
     /// <summary>Unit whose shot last damaged this one (0 = none).</summary>
     public int LastAttackerId { get; internal set; }
     public bool IsAlive => Hp > 0;
@@ -256,6 +264,19 @@ public sealed class Unit
     public HarvestState Harvest { get; internal set; }
     /// <summary>Whether a harvester gathers on its own; player move/stop orders switch it off.</summary>
     public bool AutoHarvest { get; internal set; } = true;
+    /// <summary>
+    /// The player gave a route order (mine, refinery or harvest point; SimWorld.Routes): the unit then keeps the mine and refinery
+    /// it is given or finds, as the original's scripts do; without one the port picks them anew on every trip.
+    /// </summary>
+    public bool RouteSet { get; internal set; }
+    /// <summary>Transporters: the mine they fetch containers from (0 = none yet; units\Carrier.eco Get/SetSourceBuilding).</summary>
+    public int RouteSource { get; internal set; }
+    /// <summary>Transporters and harvesters: the refinery or transport base they unload at (0 = none yet; Get/SetDestinationBuilding).</summary>
+    public int RouteDestination { get; internal set; }
+    /// <summary>Digging harvesters: a harvest point was set; it is the cell they work (<see cref="HarvestCell"/>; units\Harvester.eco m_20).</summary>
+    public bool HarvestPointSet { get; internal set; }
+    /// <summary>Presentation: the harvest point a player set, or null.</summary>
+    public (int X, int Y)? HarvestPoint => HarvestPointSet ? HarvestCell : null;
     internal int HarvestTargetId { get; set; }
     internal (int X, int Y) HarvestCell { get; set; }
     /// <summary>The heading a transporter takes at its loading point, or -1 for none (SimWorld.Containers).</summary>
@@ -310,8 +331,20 @@ public sealed class Unit
     /// <summary>Supply transporters: their supply centre (original SetSupplyCenterBuilding; 0 = none yet).</summary>
     public int SupplyCenterId { get; internal set; }
     internal int SupplyTicks { get; set; }
-    /// <summary>The unit asked for ammunition ("Munition anfordern"); transporters serve it first.</summary>
+    /// <summary>The unit asked for ammunition ("Munition anfordern", the script native SendSupplyRequest; SimWorld.SupplyQueue).</summary>
     public bool SupplyRequested { get; internal set; }
+    /// <summary>Supply centres: the requests waiting for a transporter, oldest first (SimWorld.SupplyQueue).</summary>
+    internal List<SupplyRequest> SupplyQueue { get; } = [];
+    /// <summary>Supply centres: requests waiting for a transporter (presentation: "Munitionsanfragen: %d").</summary>
+    public int SupplyRequestCount => SupplyQueue.Count;
+    /// <summary>Supply centres: "Reaktion auf Munitionsanfrage" (Quick by default, the constructor 0x4172E0).</summary>
+    public SupplyReaction SupplyReaction { get; internal set; } = SupplyReaction.Quick;
+    /// <summary>Supply centres: ticks until the centre looks at its queue again (40, 80 when it cannot send, 100 after a call; 0x425DB0).</summary>
+    internal int SupplyClock { get; set; }
+    /// <summary>Supply transporters: the rounds on board for each unit they serve, in the order they are served (SimWorld.SupplyQueue).</summary>
+    internal List<SupplyDelivery> SupplyDeliveries { get; } = [];
+    /// <summary>Supply transporters: what rounds paid for but not handed over cost; refunded at the next loading (0x54DDB0).</summary>
+    internal int SupplyRefund { get; set; }
     /// <summary>Last tick a regenerator boosted this entity's regeneration (one boost per second, the strongest).</summary>
     internal int RegenBoostTick { get; set; } = int.MinValue / 2;
     /// <summary>Last tick this entity received ammunition (presentation: "Munition wird geladen").</summary>

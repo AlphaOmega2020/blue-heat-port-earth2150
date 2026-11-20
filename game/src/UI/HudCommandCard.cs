@@ -47,6 +47,9 @@ public partial class HudCommandCard : PanelContainer
                 s => s.Constructors.Count > 0 || Hud.LcBuildPanel, () => Hud.ToggleBuildMenu(), h => h.BuildMenuRequested || h.Mode == HudMode.Place),
             new(4, "rally", T("translateCommandSetDestination", "Zielort"), KeyActions.Rally, UiText.L("Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."),
                 s => s.Factories.Count > 0, () => Hud.BeginRally(), h => h.Mode == HudMode.Rally),
+            new(4, "rally", T("translateCommandSetSuppliersLandingZone", "Zielort"), KeyActions.Rally,
+                UiText.L("Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."),
+                s => s.SupplyCentres.Count > 0, () => Hud.BeginRally(), h => h.Mode == HudMode.Rally),
             new(6, "wall", T("translateCommandWall", "Mauer"), KeyActions.Wall,
                 UiText.L("Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."),
                 s => Hud.WallBlueprintFor(s) != null, () => Hud.BeginWall(),
@@ -62,17 +65,30 @@ public partial class HudCommandCard : PanelContainer
                 UiText.L("Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Reparaturen kosten nichts."),
                 s => s.Repairers.Count > 0, () => Hud.BeginRepair(), h => h.Mode == HudMode.Repair),
             new(2, "reload", T("translateCommandGetSupply", "Nachladen"), KeyActions.FetchSupply,
-                UiText.L("Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."),
+                UiText.L("Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."),
                 s => s.Suppliers.Count > 0, () => Hud.FetchSupply()),
             new(2, "ammo", T("translateCommandSendSupplyRequest", "Munition"), KeyActions.SupplyRequest,
-                UiText.L("Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."),
+                UiText.L("Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."),
                 s => s.AmmoUnits.Count > 0, () => Hud.RequestSupply()),
             new(5, "autorepair", UiText.L("Auto-Rep."), KeyActions.AutoRepair,
                 UiText.L("Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigte Einheiten und Gebäude in der Nähe von selbst."),
                 s => s.Repairers.Count > 0, () => Hud.ToggleAutoRepair(), h => h.Current.Repairers.Any(r => r.AutoRepair)),
             new(5, "reload", T("translateCommandGetSupply", "Nachladen"), KeyActions.FetchSupply,
-                UiText.L("Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."),
+                UiText.L("Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."),
                 s => s.AmmoUnits.Count > 0, () => Hud.FetchSupply()),
+            new(6, "escort", T("translateCommandShowSuppliersLandingZone", "Zeigen"), NoKey,
+                T("translateCommandShowSuppliersLandingZoneDescription", "Zielort der Versorgungstransporter zeigen"),
+                s => s.SupplyCentres.Count > 0, () => Hud.ShowSupplyAssembly()),
+            // Routes (GameHud.Routes.cs): the original's mining and processing places; it has no keys for them.
+            new(4, "harvest", T("translateCommandSetMine", "Abbauort"), NoKey,
+                UiText.L("Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."),
+                s => s.Harvesters.Count > 0, () => Hud.BeginRouteSource(), h => h.Mode == HudMode.RouteSource),
+            new(5, "rally", T("translateCommandSetRefinery", "Entladeort"), NoKey,
+                UiText.L("Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."),
+                s => s.Harvesters.Count > 0, () => Hud.BeginRouteDestination(), h => h.Mode == HudMode.RouteDestination),
+            new(5, "ammo", UiText.L("Reaktion"), NoKey, // the original shows the setting itself (GameHud.SupplyReactionText)
+                UiText.L("Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."),
+                s => s.SupplyCentres.Count > 0, () => Hud.CycleSupplyReaction()),
             // Take-over, upgrade, repaint (GameHud.Refit.cs) on the slots armed units, builders and factories use.
             new(1, "attack", T("translateCommandCapture", "Übernahme"), KeyActions.Capture,
                 T("translateCommandSetColorDescription", "Ausgeschaltete feindliche Einheit übernehmen") + ": " +
@@ -222,6 +238,10 @@ public partial class HudCommandCard : PanelContainer
                 T("translateCommandRetreatDescription", "Sofort zurück") + ": " +
                 UiText.L("Skript „Profi“: vom nächsten Feind in Sicht wegfahren, bis keiner mehr zu sehen ist."),
                 s => Hud.RetreatUnits(s).Any(), () => Hud.Retreat()),
+            new(7, "land", T("translateCommandLand", "Landen"), KeyActions.Land,
+                T("translateCommandLandDescription", "Sofort hier landen!") + " " + // no colon after the exclamation mark
+                UiText.L("Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."),
+                s => GameHud.HasLanders(s), () => Hud.Land()),
             new(8, "cancel", T("translateDialogButtonCancel", "Abbrechen"), null, UiText.L("Aktuellen Modus abbrechen / Menü schließen."),
                 _ => Hud.Mode != HudMode.None || Hud.BuildMenuRequested, () =>
                 {

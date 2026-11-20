@@ -140,63 +140,58 @@ public class SupportTests
     }
 
     [Fact]
-    public void Supply_transporter_refills_units_and_reloads_at_its_supply_centre()
+    public void The_centre_calls_its_transporter_which_loads_for_the_request_and_hands_it_over()
     {
         var world = World();
         var centre = Centre(world, 1, 4, 4);
         var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(30, 30), stats: Tank(magazine: 100));
         EmptyMagazines(world, tank);
         var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
-        Assert.Equal(500, transporter.SupplyStock); // leaves the factory loaded
+        Assert.Equal(0, transporter.SupplyStock); // nothing of its own: it loads for requests (issue #6)
 
-        var log = Run(world, 600);
+        var log = Run(world, 900);
         Assert.Equal(100, tank.Weapons[0].Ammo);
         var delivery = Assert.Single(log.OfType<UnitResupplied>(), e => e.TargetId == tank.Id);
         Assert.Equal(transporter.Id, delivery.SupplierId);
         Assert.Equal(100, delivery.Rounds);
-
-        // Back at the depot it loads up to its AmmoCapacity again.
-        Run(world, 600);
-        Assert.Equal(500, transporter.SupplyStock);
+        Assert.Equal(0, transporter.SupplyStock); // it loaded just the 100 rounds
         Assert.Equal(centre.Id, transporter.SupplyCenterId);
         Assert.Equal(UnitOrder.Idle, transporter.Order);
+        Assert.Equal(0, centre.SupplyRequestCount);
     }
 
     [Fact]
-    public void Requested_units_are_served_first_and_rounds_cost_their_missile_price()
+    public void Rounds_cost_their_missile_price_paid_when_the_transporter_loads()
     {
         var world = World();
-        world.SetMoney(1, 1200);
+        Centre(world, 1, 4, 4);
         var near = world.SpawnUnit("NEAR", 1, FixVec2.CellCenter(14, 10), stats: Tank(magazine: 10));
         var far = world.SpawnUnit("FAR", 1, FixVec2.CellCenter(30, 10), stats: Tank(magazine: 2, roundCost: 500));
         EmptyMagazines(world, near);
         EmptyMagazines(world, far);
         world.SetMoney(1, 1200);
-        world.Issue(new RequestSupplyCommand(1, [far.Id]));
-        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(10, 10), stats: Transporter());
-        Run(world, 10); // transporters look for work every 10 ticks
-        Assert.Equal(far.Id, transporter.SupplyTargetId); // the request beats the nearer unit
-
-        var log = Run(world, 400);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        Run(world, 400);
+        Assert.Equal(200, world.Player(1).Money); // two artillery shells at 500 CR, paid at the loading
+        var log = Run(world, 600);
         Assert.Equal(2, far.Weapons[0].Ammo);
-        Assert.Equal(200, world.Player(1).Money); // two artillery shells at 500 CR
+        Assert.Equal(10, near.Weapons[0].Ammo);
+        Assert.Equal(200, world.Player(1).Money);
         Assert.False(far.SupplyRequested);
-        Assert.Contains(log, e => e is UnitResupplied { Cost: 1000 });
-        Assert.Equal(10, near.Weapons[0].Ammo); // served next
-        Assert.Equal(488, transporter.SupplyStock);
+        Assert.Equal(0, transporter.SupplyStock);
     }
 
     [Fact]
-    public void Units_reload_next_to_a_supply_centre_and_aircraft_fly_back_to_one()
+    public void Nobody_reloads_next_to_a_supply_centre_and_aircraft_rearm_over_its_pad()
     {
         var world = World();
         Centre(world, 1, 20, 20);
-        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(10, 10), stats: Tank(magazine: 50));
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(18, 22), stats: Tank(magazine: 50));
         EmptyMagazines(world, tank);
         world.Issue(new SupplyCommand(1, [tank.Id], world.Units.Single(u => u.TypeId == "EDBAB").Id));
         Run(world, 400);
-        Assert.Equal(50, tank.Weapons[0].Ammo);
-        Assert.Equal(UnitOrder.Idle, tank.Order);
+        Assert.Equal(0, tank.Weapons[0].Ammo); // no transporter, no rounds (the port's old 3-cell reload is gone, issue #6)
+        Assert.True(tank.SupplyRequested);
 
         var bomber = new UnitStats
         {

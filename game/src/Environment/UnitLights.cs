@@ -461,7 +461,7 @@ public partial class UnitLights : Node3D
         if (unit.IsStructure)
             BuildBuilding(rig, model, records, mesh);
         else
-            BuildVehicle(rig, model, records, mesh, unit.IsAirborne);
+            BuildVehicle(rig, model, records, mesh, unit.IsAircraft);
         return rig;
     }
 

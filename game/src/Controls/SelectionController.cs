@@ -287,14 +287,57 @@ public partial class SelectionController : Control
             // Shift: at the end of their order lists, like moves (SimWorld.Behaviour).
             if (builders.Count > 0)
                 IssueOrder(new AssistBuildCommand(Player, builders, building.Id, queue));
+            // Routes (Simulation SimWorld.Routes; the original's scripts take these orders from a right click): a transporter on a mine
+            // fetches from it, on a refinery or transport base unloads there; a digging harvester unloads at that refinery.
+            var role = building.Stats.Structure?.Role;
+            var sluice = building.Stats.Structure?.Sluice ?? false;
+            // The route commands start at once and clear the order list: with Shift the harvesters take the queued harvest order below.
+            var routed = building.UnderConstruction || queue != OrderQueue.Now
+                ? []
+                : harvesters.Where(id => world.Find(id)?.Stats.Harvest is { } h &&
+                                         (role == StructureRole.Mine ? h.Mode == HarvestMode.Carry : role == StructureRole.Refinery && (h.Mode == HarvestMode.Dig || !sluice)))
+                    .ToList();
+            if (routed.Count > 0)
+            {
+                IssueOrder(role == StructureRole.Mine
+                    ? new SetContainerSourceCommand(Player, routed, building.Id)
+                    : new SetContainerDestinationCommand(Player, routed, building.Id));
+                harvesters = harvesters.Except(routed).ToList();
+                mobile = mobile.Except(routed).ToList();
+            }
+
             if (harvesters.Count > 0)
                 IssueOrder(new HarvestCommand(Player, harvesters, queue));
+            if (routed.Count > 0 && builders.Count + harvesters.Count == 0)
+            {
+                MoveMarker.Spawn(View, point, new Color(1f, 0.85f, 0.35f));
+                if (mobile.Count == 0)
+                    return;
+            }
             if (builders.Count + harvesters.Count > 0)
             {
                 MoveMarker.Spawn(View, point, QueueColor(queue) ?? new Color(1f, 0.85f, 0.35f));
                 mobile = mobile.Except(builders).Except(harvesters).ToList();
                 if (mobile.Count == 0)
                     return;
+            }
+        }
+
+        // Right click on ore with digging harvesters: their harvest point (SimWorld.Routes; units\Harvester.eco SetHarvestPoint). It
+        // starts at once and clears the order list: with Shift the digger takes the queued move below, as before.
+        if (mobile.Count > 0 && queue == OrderQueue.Now && LayerView.ActiveLayer == SimWorld.SurfaceLayer && View.World.Nav.InBounds(x, y) && View.World.Resources[x, y] > 0 && OwnStructureAt(x, y) == null)
+        {
+            var world = View.World;
+            var diggers = mobile.Where(id => world.Find(id)?.Stats.Harvest is { Mode: HarvestMode.Dig }).ToList();
+            if (diggers.Count > 0)
+            {
+                IssueOrder(new SetHarvestPointCommand(Player, diggers, x, y));
+                mobile = mobile.Except(diggers).ToList();
+                if (mobile.Count == 0)
+                {
+                    MoveMarker.Spawn(View, point, new Color(1f, 0.85f, 0.35f));
+                    return;
+                }
             }
         }
 
@@ -322,13 +365,14 @@ public partial class SelectionController : Control
     private List<int> MobileSelection() =>
         _selected.Where(id => View.World.Find(id) is { IsStructure: false }).OrderBy(id => id).ToList();
 
-    /// <summary>Sets the rally point of every selected own factory; returns whether there was one.</summary>
+    /// <summary>Sets the rally point of every selected own factory and supply centre (its transporters'); returns whether there was one.</summary>
     private bool SetRallyPoints(int x, int y)
     {
         var any = false;
         foreach (var id in _selected.OrderBy(id => id))
         {
-            if (View.World.Find(id) is not { IsStructure: true, UnderConstruction: false } unit || unit.Stats.Structure?.Role != StructureRole.Factory)
+            if (View.World.Find(id) is not { IsStructure: true, UnderConstruction: false } unit ||
+                unit.Stats.Structure?.Role is not (StructureRole.Factory or StructureRole.SupplyCenter))
                 continue;
             View.World.Issue(new SetRallyPointCommand(Player, id, x, y));
             any = true;
@@ -424,8 +468,8 @@ public partial class SelectionController : Control
     {
         VisibleKind.Military => unit.Stats.Weapons.Count > 0,
         VisibleKind.Civil => unit.Stats.Weapons.Count == 0,
-        VisibleKind.Ground => !unit.IsAirborne,
-        VisibleKind.Air => unit.IsAirborne,
+        VisibleKind.Ground => !unit.IsAircraft,
+        VisibleKind.Air => unit.IsAircraft, // landed aircraft too
         _ => true,
     };
 
