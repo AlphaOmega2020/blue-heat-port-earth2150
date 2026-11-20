@@ -408,10 +408,24 @@ public partial class PlacementGhost : Node3D
     }
 }
 
-/// <summary>Rally flags and dashed ground lines for the selected factories.</summary>
+/// <summary>
+/// Rally flags and dashed ground lines for the selected factories and supply centres, and dashed lines for the selected
+/// harvesters' routes (Simulation SimWorld.Routes; GameHud.Routes.cs).
+/// </summary>
 public partial class RallyMarkers : Node3D
 {
     private readonly List<(MeshInstance3D Line, Node3D Flag, int FactoryId, (int, int) Rally)> _markers = [];
+    private readonly List<(int Id, (int X, int Y) Rally, Vector2 From)> _wantedRallies = [];
+    // Route lines by their end cells; rebuilt only when the set changes.
+    private readonly List<(MeshInstance3D Line, (int, int, int, int) Ends)> _routes = [];
+    private readonly List<(int, int, int, int)> _wantedRoutes = [];
+    // The two triangles of one dash, reused by DashedLine.
+    private readonly Vector3[] _quad = new Vector3[6];
+    // The builder of a dashed line, reused for every line.
+    private readonly SurfaceTool _tool = new();
+
+    /// <summary>Route lines shown (QA).</summary>
+    public int RouteLineCount => _routes.Count;
     private StandardMaterial3D _material = null!;
 
     public SimWorld World { get; init; } = null!;
@@ -432,36 +446,139 @@ public partial class RallyMarkers : Node3D
     }
 
     /// <summary>Shows markers for these factory ids (only those with a rally point).</summary>
-    public void Show(IEnumerable<int> factoryIds)
+    public void Show(List<int> factoryIds)
     {
-        var wanted = factoryIds
-            .Select(World.Find)
-            .Where(u => u is { RallyPoint: not null })
-            .Select(u => (Id: u!.Id, Rally: u.RallyPoint!.Value, From: new Vector2(u.Position.X.ToFloat(), u.Position.Y.ToFloat())))
-            .ToList();
+        // Called every frame: a reused list and plain loops, no allocation.
+        _wantedRallies.Clear();
+        foreach (var id in factoryIds)
+        {
+            if (World.Find(id) is { RallyPoint: { } rally } u)
+                _wantedRallies.Add((u.Id, rally, new Vector2(u.Position.X.ToFloat(), u.Position.Y.ToFloat())));
+        }
 
         for (var i = _markers.Count - 1; i >= 0; i--)
         {
             var m = _markers[i];
-            if (wanted.Any(w => w.Id == m.FactoryId && w.Rally == m.Rally))
+            if (WantsRally(m.FactoryId, m.Rally))
                 continue;
             m.Line.QueueFree();
             m.Flag.QueueFree();
             _markers.RemoveAt(i);
         }
 
-        foreach (var w in wanted)
+        foreach (var w in _wantedRallies)
         {
-            if (_markers.Any(m => m.FactoryId == w.Id))
+            if (HasMarker(w.Id))
                 continue;
             var to = new Vector2(w.Rally.X + 0.5f, w.Rally.Y + 0.5f);
-            var line = new MeshInstance3D { Mesh = DashedLine(w.From, to), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var line = new MeshInstance3D { Mesh = DashedLine(w.From, to, Color), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(line);
             var flag = CreateFlag();
             flag.Position = new Vector3(to.X, Height(to.X, to.Y), to.Y);
             AddChild(flag);
             _markers.Add((line, flag, w.Id, w.Rally));
         }
+    }
+
+    private bool WantsRally(int id, (int, int) rally)
+    {
+        foreach (var w in _wantedRallies)
+        {
+            if (w.Id == id && w.Rally == rally)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool HasMarker(int id)
+    {
+        foreach (var m in _markers)
+        {
+            if (m.FactoryId == id)
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Dashed lines for the routes of these harvesters: a transporter's mine to its refinery, a harvester's point to its refinery;
+    /// with one end only, from the unit's cell. Units without a route order get none.
+    /// </summary>
+    public void ShowRoutes(List<Simulation.Units.Unit> harvesters)
+    {
+        _wantedRoutes.Clear();
+        foreach (var unit in harvesters)
+        {
+            if (!unit.RouteSet)
+                continue;
+            (int X, int Y)? from = unit.HarvestPoint ?? (World.Find(unit.RouteSource) is { IsAlive: true } mine ? mine.Position.Cell : null);
+            (int X, int Y)? to = World.Find(unit.RouteDestination) is { IsAlive: true } refinery ? refinery.Position.Cell : null;
+            if (from is { } f && to is { } t)
+                AddRoute(f, t);
+            else if ((from ?? to) is { } end)
+                AddRoute(unit.Position.Cell, end);
+        }
+
+        // Only the lines whose ends changed are rebuilt (a one-ended route follows its unit's cell, a moved point), each into the mesh
+        // of a line no longer wanted; nodes are made only for more lines than before and freed only for fewer.
+        foreach (var ends in _wantedRoutes)
+        {
+            if (HasRoute(ends))
+                continue;
+            var (fx, fy, tx, ty) = ends;
+            var from = new Vector2(fx + 0.5f, fy + 0.5f);
+            var to = new Vector2(tx + 0.5f, ty + 0.5f);
+            if (StaleRoute() is var stale and >= 0)
+            {
+                DashedLine(from, to, GameHud.RouteColor, (ArrayMesh)_routes[stale].Line.Mesh);
+                _routes[stale] = (_routes[stale].Line, ends);
+                continue;
+            }
+
+            var line = new MeshInstance3D { Mesh = DashedLine(from, to, GameHud.RouteColor), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            AddChild(line);
+            _routes.Add((line, ends));
+        }
+
+        for (var i = _routes.Count - 1; i >= 0; i--)
+        {
+            if (_wantedRoutes.Contains(_routes[i].Ends))
+                continue;
+            _routes[i].Line.QueueFree();
+            _routes.RemoveAt(i);
+        }
+    }
+
+    /// <summary>The index of a route line whose ends are no longer wanted, or -1.</summary>
+    private int StaleRoute()
+    {
+        for (var i = 0; i < _routes.Count; i++)
+        {
+            if (!_wantedRoutes.Contains(_routes[i].Ends))
+                return i;
+        }
+
+        return -1;
+    }
+
+    private bool HasRoute((int, int, int, int) ends)
+    {
+        foreach (var route in _routes)
+        {
+            if (route.Ends == ends)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void AddRoute((int X, int Y) from, (int X, int Y) to)
+    {
+        var ends = (from.X, from.Y, to.X, to.Y);
+        if (from != to && !_wantedRoutes.Contains(ends)) // units sharing a route draw it once
+            _wantedRoutes.Add(ends);
     }
 
     public override void _Process(double delta)
@@ -472,9 +589,12 @@ public partial class RallyMarkers : Node3D
             m.Flag.GetChild<Node3D>(1).Rotation = new Vector3(0, Mathf.Sin(t * 3f) * 0.25f, 0);
     }
 
-    private ArrayMesh DashedLine(Vector2 from, Vector2 to)
+    /// <summary>The dashed line as a mesh: a new one, or <paramref name="into"/> emptied and filled again (no new mesh per change).</summary>
+    private ArrayMesh DashedLine(Vector2 from, Vector2 to, Color color, ArrayMesh? into = null)
     {
-        var st = new SurfaceTool();
+        var st = _tool;
+        st.Clear();
+        into?.ClearSurfaces();
         st.Begin(Mesh.PrimitiveType.Triangles);
         var length = from.DistanceTo(to);
         var dir = length > 0.01f ? (to - from) / length : Vector2.Right;
@@ -491,15 +611,16 @@ public partial class RallyMarkers : Node3D
             var c = V(p1 + side);
             var d = V(p1 - side);
             var alpha = 0.35f + 0.55f * (s / Mathf.Max(length, 0.01f));
-            foreach (var v in new[] { a, b, c, a, c, d })
+            (_quad[0], _quad[1], _quad[2], _quad[3], _quad[4], _quad[5]) = (a, b, c, a, c, d);
+            foreach (var v in _quad)
             {
-                st.SetColor(Color with { A = alpha });
+                st.SetColor(color with { A = alpha });
                 st.AddVertex(v);
             }
         }
 
         st.SetMaterial(_material);
-        return st.Commit();
+        return st.Commit(into);
     }
 
     private Node3D CreateFlag()

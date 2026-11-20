@@ -162,6 +162,10 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int Repath { get; set; }
     /// <summary>An aircraft's height band when it is not the cruising band (null: cruising).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Band { get; set; }
+    /// <summary>An aircraft's <see cref="Units.AirPhase"/> when it is not simply flying (null: flying; SimWorld.Landing).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Air { get; set; }
+    /// <summary>Ticks to an aircraft's next step down or up, or until its rotor has spun up.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int AirTimer { get; set; }
     /// <summary>A step in progress as "fromX,fromY,toX,toY,duration,remaining" (null: none; SimWorld.Cells).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Step { get; set; }
     /// <summary>Ticks waited for the next cell.</summary>
@@ -184,6 +188,8 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public string? HarvestCell { get; set; }
     /// <summary>The heading at a transporter's loading point plus one (0: none; SimWorld.Containers).</summary>
     [JsonIgnore(Condition = Skip)] public int HarvestFacing { get; set; }
+    /// <summary>A transporter's or harvester's route as "set,source,destination,point" (SimWorld.Routes; null: none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Route { get; set; }
     [JsonIgnore(Condition = Skip)] public int Grab { get; set; }
     [JsonIgnore(Condition = Skip)] public int GrabTicks { get; set; }
     [JsonIgnore(Condition = Skip)] public int CraneTicks { get; set; }
@@ -200,6 +206,16 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int SupplyCenter { get; set; }
     [JsonIgnore(Condition = Skip)] public int SupplyTicks { get; set; }
     [JsonIgnore(Condition = Skip)] public bool SupplyRequested { get; set; }
+    /// <summary>A supply centre's requests as "unit:engine:tick", oldest first (SimWorld.SupplyQueue; null: none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? SupplyQueue { get; set; }
+    /// <summary>A supply centre's "Reaktion" when not Quick (null: Quick).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? SupplyReaction { get; set; }
+    /// <summary>Ticks until a supply centre looks at its queue again.</summary>
+    [JsonIgnore(Condition = Skip)] public int SupplyClock { get; set; }
+    /// <summary>A supply transporter's load as "unit:rounds:cost", in serving order (null: none).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? SupplyDeliveries { get; set; }
+    /// <summary>What a supply transporter's rounds not handed over cost, refunded at its next loading.</summary>
+    [JsonIgnore(Condition = Skip)] public int SupplyRefund { get; set; }
     [JsonIgnore(Condition = Skip)] public int? RegenTick { get; set; }
     [JsonIgnore(Condition = Skip)] public int? SuppliedTick { get; set; }
     /// <summary>Banner marks: bit 0 this window, bit 1 the last one, the levels from bit 2 (SimWorld.Experience).</summary>
@@ -267,6 +283,8 @@ public sealed class PlayerSnapshot
 
     /// <summary>Ticks until the delivery queue is looked through again (0 is not written).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DeliveryClock { get; set; }
+    /// <summary>Aircraft sent to rearm so far, for the turn among the supply centres (SimWorld.Rearm; 0 is not written).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int RearmTurn { get; set; }
     /// <summary>
     /// LC buildings waiting in the delivery queue, oldest first, as "blueprint|x|y|heading|price|time|paid|transporters|
     /// parent|previous x|previous y|next x|next y" (null: none).
@@ -565,18 +583,26 @@ public sealed partial class SimWorld
     {
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
         Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Band = unit.AirBand == CruiseBand ? null : unit.AirBand,
+        Air = unit.AirPhase == AirPhase.Flying ? null : (int)unit.AirPhase, AirTimer = unit.AirTimer,
         Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom}" : null, Wait = unit.WaitTicks,
         AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
         HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), HarvestFacing = unit.HarvestFacing + 1,
+        Route = unit.RouteSet || unit.RouteSource != 0 || unit.RouteDestination != 0 || unit.HarvestPointSet
+            ? string.Create(CultureInfo.InvariantCulture, $"{(unit.RouteSet ? 1 : 0)},{unit.RouteSource},{unit.RouteDestination},{(unit.HarvestPointSet ? 1 : 0)}")
+            : null,
         Grab = (int)unit.Grab, GrabTicks = unit.GrabTicks, CraneTicks = unit.CraneTicks, LockHolder = unit.ContainerLockHolder,
         LockTick = unit.ContainerLockTick, NextLoadingPoint = unit.NextLoadingPoint, RepairTarget = unit.RepairTargetId,
         RepairTicks = unit.RepairTicks, RepairOperation = (int)unit.RepairOperation,
         RepairedTick = unit.LastRepairedTick == NeverTick ? null : unit.LastRepairedTick,
         SupplyPhase = (int)unit.SupplyPhase, SupplyTarget = unit.SupplyTargetId, SupplyCenter = unit.SupplyCenterId, SupplyTicks = unit.SupplyTicks,
-        SupplyRequested = unit.SupplyRequested, RegenTick = unit.RegenBoostTick == NeverTick ? null : unit.RegenBoostTick,
+        SupplyRequested = unit.SupplyRequested,
+        SupplyQueue = unit.SupplyQueue.Count == 0 ? null : unit.SupplyQueue.Select(r => string.Create(CultureInfo.InvariantCulture, $"{r.UnitId}:{(r.Engine ? 1 : 0)}:{r.Tick}")).ToList(),
+        SupplyReaction = unit.SupplyReaction == SupplyReaction.Quick ? null : (int)unit.SupplyReaction, SupplyClock = unit.SupplyClock,
+        SupplyDeliveries = unit.SupplyDeliveries.Count == 0 ? null : unit.SupplyDeliveries.Select(d => string.Create(CultureInfo.InvariantCulture, $"{d.UnitId}:{d.Rounds}:{d.Cost}")).ToList(),
+        SupplyRefund = unit.SupplyRefund, RegenTick = unit.RegenBoostTick == NeverTick ? null : unit.RegenBoostTick,
         SuppliedTick = unit.LastSuppliedTick == NeverTick ? null : unit.LastSuppliedTick,
         Banner = unit.BannerSeen | unit.BannerLevels << 2, Stealth = PackStealth(unit), Jammed = unit.JammedWindows, MineWork = (int)unit.MineWork, MineTicks = unit.MineTicks, MinePlan = unit.MinePlan?.ToString(),
         Script = CaptureScriptActivity(unit),
@@ -600,6 +626,8 @@ public sealed partial class SimWorld
         unit.PathIndex = a.PathIndex;
         unit.RepathCountdown = a.Repath;
         unit.AirBand = System.Math.Clamp(a.Band ?? CruiseBand, 0, AirBandCount - 1);
+        unit.AirPhase = a.Air is { } air && Enum.IsDefined((AirPhase)air) && unit.IsAircraft ? (AirPhase)air : AirPhase.Flying;
+        unit.AirTimer = System.Math.Max(a.AirTimer, 0);
         unit.WaitTicks = a.Wait;
         unit.StepActive = false;
         if (a.Step != null && a.Step.Split(',') is { Length: >= 6 } step)
@@ -626,6 +654,13 @@ public sealed partial class SimWorld
         unit.Harvest = (HarvestState)a.Harvest;
         unit.HarvestTargetId = a.HarvestTarget;
         unit.HarvestCell = ParseCell(a.HarvestCell);
+        if (a.Route?.Split(',') is [var set, var routeSource, var routeDestination, var point]) // SimWorld.Routes
+        {
+            unit.RouteSet = set == "1";
+            unit.RouteSource = int.Parse(routeSource, CultureInfo.InvariantCulture);
+            unit.RouteDestination = int.Parse(routeDestination, CultureInfo.InvariantCulture);
+            unit.HarvestPointSet = point == "1";
+        }
         unit.HarvestFacing = a.HarvestFacing - 1;
         unit.Grab = (GrabPhase)a.Grab;
         unit.GrabTicks = a.GrabTicks;
@@ -642,6 +677,24 @@ public sealed partial class SimWorld
         unit.SupplyCenterId = a.SupplyCenter;
         unit.SupplyTicks = a.SupplyTicks;
         unit.SupplyRequested = a.SupplyRequested;
+        unit.SupplyQueue.Clear(); // SimWorld.SupplyQueue
+        foreach (var entry in a.SupplyQueue ?? [])
+        {
+            if (entry.Split(':') is [var id, var engine, var tick])
+                unit.SupplyQueue.Add(new SupplyRequest(int.Parse(id, CultureInfo.InvariantCulture), engine == "1", int.Parse(tick, CultureInfo.InvariantCulture)));
+        }
+
+        unit.SupplyReaction = a.SupplyReaction is { } reaction && Enum.IsDefined((SupplyReaction)reaction) ? (SupplyReaction)reaction : SupplyReaction.Quick;
+        unit.SupplyClock = a.SupplyClock;
+        unit.SupplyDeliveries.Clear();
+        foreach (var entry in a.SupplyDeliveries ?? [])
+        {
+            if (entry.Split(':') is [var id, var rounds, var cost])
+                unit.SupplyDeliveries.Add(new SupplyDelivery(int.Parse(id, CultureInfo.InvariantCulture), int.Parse(rounds, CultureInfo.InvariantCulture),
+                    int.Parse(cost, CultureInfo.InvariantCulture)));
+        }
+
+        unit.SupplyRefund = a.SupplyRefund;
         unit.RegenBoostTick = a.RegenTick ?? NeverTick;
         unit.LastSuppliedTick = a.SuppliedTick ?? NeverTick;
         unit.BannerSeen = a.Banner & 3; // SimWorld.Experience (the effective level follows in RestoreEntity)
@@ -814,6 +867,7 @@ public sealed partial class SimWorld
                 ResearchAnnounced = CaptureResearchAnnounced(player.Id),
                 PowerProduced = player.PowerProduced, PowerNeeded = player.PowerNeeded, Defeated = player.Defeated,
                 DeliveryClock = player.DeliveryClock, Deliveries = CaptureDeliveryOrders(player), // SimWorld.LcDelivery
+                RearmTurn = player.RearmTurn, // SimWorld.Rearm
             });
         }
 
@@ -1163,6 +1217,7 @@ public sealed partial class SimWorld
             var player = Player(p.Id);
             player.Money = p.Money;
             RestoreDeliveryOrders(player, p); // SimWorld.LcDelivery
+            player.RearmTurn = p.RearmTurn; // SimWorld.Rearm
             var research = player.Research;
             foreach (var name in p.Research)
             {

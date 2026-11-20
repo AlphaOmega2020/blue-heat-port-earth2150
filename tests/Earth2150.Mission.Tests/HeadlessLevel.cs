@@ -196,7 +196,8 @@ internal static class HeadlessLevel
 
         return footprint is { IsEmpty: false }
             ? new FootprintShape(Enumerable.Range(0, 4).Select(q => (IReadOnlyList<(int X, int Y)>)footprint.Offsets(q * 64)).ToArray(),
-                Enumerable.Range(0, 4).Select(q => (IReadOnlyList<byte>)footprint.Corners(q * 64)).ToArray())
+                Enumerable.Range(0, 4).Select(q => (IReadOnlyList<byte>)footprint.Corners(q * 64)).ToArray(),
+                Enumerable.Range(0, 4).Select(q => (IReadOnlyList<byte>)footprint.Clearances(q * 64)).ToArray())
             : FootprintShape.Single;
     }
 

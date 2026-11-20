@@ -10,8 +10,8 @@ namespace Earth2150.Simulation;
 /// reserves the next cell before it starts, frees the old one when it arrives; Earth2150.exe 0x4A96C0, 0x4AAB10). A cell
 /// holds one unit per layer. The grid of who holds what (<see cref="UnitAt"/>) is derived from the units' own state, so it is
 /// neither saved nor hashed: it is rebuilt every tick before the units move, and a unit found on a cell another holds
-/// (spawned there, or put there by another system) is moved to the nearest free cell. Aircraft hold no cells: they fly in
-/// height bands (SimWorld.Air).
+/// (spawned there, or put there by another system) is moved to the nearest free cell. Aircraft hold no cells while they fly:
+/// they fly in height bands (SimWorld.Air); a landed one holds its cell (SimWorld.Landing).
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -43,8 +43,11 @@ public sealed partial class SimWorld
     // The current push search (Unit.PushMark: looked at in it).
     private int _pushSearch;
 
-    /// <summary>Whether the unit holds cells: ground, hover and naval units, alive.</summary>
-    private static bool HoldsCells(Unit unit) => unit.IsAlive && !unit.IsStructure && unit.Stats.Movement != MovementClass.Air;
+    /// <summary>
+    /// Whether the unit holds cells: ground, hover and naval units, and aircraft that hold a ground cell (landed or spinning up, or
+    /// climbing through band 0, <see cref="HoldsGroundCell"/>; SimWorld.Landing), alive.
+    /// </summary>
+    private static bool HoldsCells(Unit unit) => unit.IsAlive && !unit.IsStructure && (unit.Stats.Movement != MovementClass.Air || HoldsGroundCell(unit));
 
     /// <summary>The id of the unit holding a cell (standing on it or stepping to or from it), or 0.</summary>
     public int UnitAt(int layer, int x, int y)
@@ -198,6 +201,19 @@ public sealed partial class SimWorld
 
         foreach (var unit in _displaced)
         {
+            if (unit.IsAircraft)
+            {
+                // A landed aircraft found on a cell another holds lifts off where it is instead of being set down elsewhere.
+                if (unit.AirPhase != AirPhase.Climbing)
+                {
+                    unit.AirPhase = AirPhase.Climbing;
+                    unit.AirBand = unit.AirBandFrom = 0;
+                    unit.AirTimer = 0;
+                }
+
+                continue; // one already climbing through band 0 climbs on without the cell
+            }
+
             unit.StepActive = false;
             if (NearestFreeCell(unit, unit.Position.Cell) is { } free)
             {
@@ -547,7 +563,8 @@ public sealed partial class SimWorld
         (unit.Order is UnitOrder.Build or UnitOrder.Dig or UnitOrder.Terraform or UnitOrder.Repair or UnitOrder.LayMines && unit.Path.Count == 0) ||
         (unit.Order == UnitOrder.Harvest && unit.Harvest is HarvestState.Loading or HarvestState.Unloading) ||
         (unit.Order == UnitOrder.Supply && unit.SupplyPhase is SupplyPhase.Loading or SupplyPhase.Unloading) ||
-        unit.Behaviour.Movement == MovementMode.HoldPosition;
+        unit.Behaviour.Movement == MovementMode.HoldPosition ||
+        HoldsGroundCell(unit); // a landed aircraft, and one climbing through band 0, cannot drive aside (SimWorld.Landing)
 
     /// <summary>
     /// Makes a standing unit step to a free neighbour cell (not one on the pusher's way if another is free). Without one, the

@@ -491,6 +491,12 @@ public static class HudIcons
                 ci.DrawLine(P(0.3f, 0.36f), P(0.7f, 0.36f), c, w);
                 ci.DrawArc(P(0.5f, 0.6f), r.Size.X * 0.34f, Mathf.Pi * 0.1f, Mathf.Pi * 0.9f, 16, c, w * 1.2f, true);
                 break;
+            case "land":
+                // An arrow down onto the ground line.
+                ci.DrawLine(P(0.5f, 0.08f), P(0.5f, 0.6f), c, w * 1.4f);
+                ci.DrawColoredPolygon([P(0.26f, 0.48f), P(0.74f, 0.48f), P(0.5f, 0.76f)], c);
+                ci.DrawLine(P(0.1f, 0.9f), P(0.9f, 0.9f), c, w * 1.4f);
+                break;
             case "retreat":
                 // A double chevron pointing back.
                 ci.DrawPolyline([P(0.5f, 0.15f), P(0.18f, 0.5f), P(0.5f, 0.85f)], c, w * 1.4f, true);

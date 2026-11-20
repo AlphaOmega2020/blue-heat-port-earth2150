@@ -197,6 +197,32 @@ public partial class HudSelectionPanel : PanelContainer
             chips.AddChild(cargo);
             var label = cargo.GetChild<Label>(0);
             _updaters.Add(() => label.Text = UiText.F("Container {0}/{1}", unit.Containers, harvest.Capacity));
+
+            // A route the player set (Simulation SimWorld.Routes; the dashed line on the ground, GameHud.Routes.cs).
+            var route = HudChip.Create("", GameHud.RouteColor, harvest.Mode == HarvestMode.Dig
+                ? UiText.L("Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie.")
+                : UiText.L("Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."));
+            chips.AddChild(route);
+            var routeLabel = route.GetChild<Label>(0);
+            var shownPoint = (X: int.MinValue, Y: 0); // the text is set only when it changes (this runs every frame)
+            var fixedRoute = (X: int.MinValue + 1, Y: 0); // what shownPoint holds while the label says "Feste Route"
+            _updaters.Add(() =>
+            {
+                route.Visible = unit.RouteSet;
+                if (unit.HarvestPoint is { } point)
+                {
+                    if (point != shownPoint)
+                    {
+                        shownPoint = point;
+                        routeLabel.Text = UiText.F("Erntepunkt {0}, {1}", point.X, point.Y);
+                    }
+                }
+                else if (unit.RouteSet && shownPoint != fixedRoute)
+                {
+                    shownPoint = fixedRoute;
+                    routeLabel.Text = UiText.L("Feste Route");
+                }
+            });
         }
 
         // Minelayers: mines on board (Simulation SimWorld.Mines).

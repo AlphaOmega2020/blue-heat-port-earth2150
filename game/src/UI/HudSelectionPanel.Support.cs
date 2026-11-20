@@ -6,22 +6,43 @@ using Godot;
 namespace Earth2150.UI;
 
 /// <summary>
-/// Status lines for repair and supply (Simulation SimWorld.Support): repair units ("Repariert Kaukasus – 64 %"),
+/// Status lines for repair and supply (Simulation SimWorld.Support, SimWorld.SupplyQueue): repair units ("Repariert Kaukasus – 64 %"),
 /// entities under repair ("Wird repariert"), supply transporters ("Fliegt Munition zu …", "Lädt Munition", with their
-/// stock), supply centres (the original "Transporter: %d", "Munitionsanfragen: %d") and units waiting for ammunition.
+/// stock), supply centres (the original "Transporter: %d", "Munitionsanfragen: %d" for the requests in its queue, and its
+/// "Reaktion") and units waiting for ammunition.
 /// </summary>
 public partial class HudSelectionPanel
 {
+    // A supply centre's status line and what it was built from (SupportStatus).
+    private (int, int, int, SupplyReaction, bool, string) _centreStatusKey = (-1, 0, 0, default, false, "");
+    private string _centreStatus = "";
+
     private (string Text, Color Color)? SupportStatus(Unit u)
     {
         var world = Hud.World;
         if (u.Stats.Structure?.Role == StructureRole.SupplyCenter)
         {
-            var transporters = world.Units.Count(t => t.IsAlive && t.Stats.Supply != null && t.SupplyCenterId == u.Id);
-            var requests = world.Units.Count(t => t.IsAlive && t.Owner == u.Owner && t.Stats.Supply == null && SimWorld.WantsSupply(t));
-            var text = Menu.MenuText.T("translateBuildingSupplyCentersSuppliersLong", "Transporter: %d", raw: true).Replace("%d", transporters.ToString()) + "   ·   " +
-                       Menu.MenuText.T("translateBuildingSupplyCentersRequestsLong", "Munitionsanfragen: %d", raw: true).Replace("%d", requests.ToString());
-            return (world.IsBeingRepaired(u) ? UiText.F("Wird repariert   ·   {0}", text) : text, requests > 0 ? HudStyle.Warn : HudStyle.Good);
+            var transporters = 0;
+            var all = world.Units;
+            for (var i = 0; i < all.Count; i++)
+            {
+                if (all[i].IsAlive && all[i].Stats.Supply != null && all[i].SupplyCenterId == u.Id)
+                    transporters++;
+            }
+
+            // The text is rebuilt only when what it shows changes, the language included (this runs every frame).
+            var requests = u.SupplyRequestCount;
+            var key = (u.Id, transporters, requests, u.SupplyReaction, world.IsBeingRepaired(u), UiText.Language);
+            if (key != _centreStatusKey)
+            {
+                _centreStatusKey = key;
+                var text = Menu.MenuText.T("translateBuildingSupplyCentersSuppliersLong", "Transporter: %d", raw: true).Replace("%d", transporters.ToString()) + "   ·   " +
+                           Menu.MenuText.T("translateBuildingSupplyCentersRequestsLong", "Munitionsanfragen: %d", raw: true).Replace("%d", requests.ToString()) + "   ·   " +
+                           GameHud.SupplyReactionText(u.SupplyReaction);
+                _centreStatus = key.Item5 ? UiText.F("Wird repariert   ·   {0}", text) : text;
+            }
+
+            return (_centreStatus, requests > 0 ? HudStyle.Warn : HudStyle.Good);
         }
 
         // A building's weapon change under an upgrade copula (SimWorld.Refit): the original's state "Upgrading".
@@ -84,14 +105,24 @@ public partial class HudSelectionPanel
         var (rounds, max) = SimWorld.AmmoOf(u);
         if (max == 0)
             return null;
-        if (u.Order == UnitOrder.Supply)
-            return world.IsBeingSupplied(u) ? (UiText.F("Lädt Munition nach – {0}/{1}", rounds, max), HudStyle.Good) : (UiText.L("Fährt zum Nachladen"), HudStyle.Text);
+        if (u.Order == UnitOrder.Supply && u.IsAircraft)
+        {
+            // Rearming over a supply centre's pad (Simulation SimWorld.Rearm).
+            return u.SupplyPhase switch
+            {
+                SupplyPhase.Loading => (UiText.L("Wird über dem Versorgungsdepot nachgeladen"), HudStyle.Good),
+                SupplyPhase.Returning => (UiText.L("Fliegt zurück zum Einsatz"), HudStyle.Text),
+                _ => (UiText.L("Fliegt zum Nachladen"), HudStyle.Text),
+            };
+        }
+
         if (world.IsBeingSupplied(u))
             return (UiText.F("Munition erhalten – {0}/{1}", rounds, max), HudStyle.Good);
+        var asked = world.AwaitsSupply(u); // in a supply centre's queue or on board a transporter (SimWorld.SupplyQueue)
         if (u.Order is UnitOrder.Idle or UnitOrder.Attack && rounds == 0)
-            return (u.SupplyRequested ? UiText.L("Keine Munition – angefordert") : UiText.L("Keine Munition"), HudStyle.Bad);
-        if (u.Order == UnitOrder.Idle && SimWorld.WantsSupply(u))
-            return (u.SupplyRequested ? UiText.L("Munition knapp – angefordert") : UiText.L("Munition knapp – fordert Nachschub an"), HudStyle.Warn);
+            return (asked ? UiText.L("Keine Munition – angefordert") : UiText.L("Keine Munition"), HudStyle.Bad);
+        if (u.Order == UnitOrder.Idle && SimWorld.WantsSupply(u) && !u.IsAircraft) // aircraft never ask (SimWorld.Rearm)
+            return (asked ? UiText.L("Munition knapp – angefordert") : UiText.L("Munition knapp – fordert Nachschub an"), HudStyle.Warn);
         return null;
     }
 }

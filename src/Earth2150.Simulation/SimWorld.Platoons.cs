@@ -354,6 +354,9 @@ public sealed partial class SimWorld
             case RetreatCommand retreat:
                 (ids, order, detach) = (retreat.UnitIds, PlatoonOrder.None, true);
                 break;
+            case LandCommand land: // not a platoon order (units\Platoon.eco has no Land): the aircraft land on their own
+                (ids, order, detach) = (land.UnitIds, PlatoonOrder.None, true);
+                break;
             default:
                 return;
         }
@@ -406,7 +409,7 @@ public sealed partial class SimWorld
         foreach (var id in ids)
         {
             if (!_platoonSeen.Add(id) || Find(id) is not { PlatoonId: not 0 } unit || unit.Owner != command.Player || !_platoons.TryGetValue(unit.PlatoonId, out var platoon) ||
-                IsOrderedPlatoon(platoon))
+                IsOrderedPlatoon(platoon) || WouldRefuseOrder(unit, command)) // a member that refuses the order stays with its platoon (SimWorld.Rearm)
                 continue;
             var members = platoon.MembersInternal;
             for (var i = 0; i < members.Count; i++)

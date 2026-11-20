@@ -61,9 +61,9 @@ public sealed class MeshFootprint
         return new MeshFootprint(header.BoxPresenceMask, descriptors, heights, corners);
     }
 
-    /// <summary>Builds a footprint from raw descriptors (tests, tools).</summary>
-    public static MeshFootprint FromDescriptors(uint presenceMask, IReadOnlyList<uint> descriptors) =>
-        new(presenceMask, descriptors.ToArray(), new int[16], new ulong[4]);
+    /// <summary>Builds a footprint from raw descriptors and, optionally, the 16 box tops of the native slots (tests, tools).</summary>
+    public static MeshFootprint FromDescriptors(uint presenceMask, IReadOnlyList<uint> descriptors, IReadOnlyList<int>? heights = null) =>
+        new(presenceMask, descriptors.ToArray(), heights?.ToArray() ?? new int[16], new ulong[4]);
 
     /// <summary>Heading bucket of a MIS heading (256 per turn clockwise from north): 0 north, 1 east (native), 2 south, 3 west.</summary>
     public static int Bucket(int misHeading) => (misHeading & 0xFF) >> 6;
@@ -105,6 +105,40 @@ public sealed class MeshFootprint
 
         return corners.ToArray();
     }
+
+    /// <summary>
+    /// For each cell of <see cref="Offsets"/> (same order) the height bands aircraft leave free above it: none up to a box top of 384
+    /// (1.5 cells), then one per 64 started, at most 15. The original stamps this with the building's cells (Earth2150.exe 0x419E80 →
+    /// 0x54BCF0, a nibble per cell at 0x7E00A0); it takes the box tops in the order its descriptor lists the cells, from the native
+    /// slot that the quarter turn puts there: north 4c + 3 − r, east 4r + c, south 4(3 − c) + r, west 15 − 4r − c for row r and
+    /// column c of the turned 4×4 grid. No shipped building comes near 15 (the tallest box gives 6); the original would carry a larger
+    /// value into the neighbouring cell's nibble, the port stops at 15.
+    /// </summary>
+    public byte[] Clearances(int misHeading)
+    {
+        var bucket = Bucket(misHeading);
+        var d = Descriptors[bucket];
+        var clearances = new List<byte>();
+        for (var p = 0; p < 16; p++)
+        {
+            if ((d & (1u << (15 - p))) == 0)
+                continue;
+            int r = p / 4, c = p % 4;
+            var native = bucket switch
+            {
+                0 => 4 * c + 3 - r,
+                1 => p,
+                2 => 4 * (3 - c) + r,
+                _ => 15 - p,
+            };
+            clearances.Add(Clearance(Heights[native]));
+        }
+
+        return clearances.ToArray();
+    }
+
+    /// <summary>The bands a box top of <paramref name="height"/> (8.8, 256 = one cell) takes: ⌈(height − 384) / 64⌉ above 384, at most 15.</summary>
+    public static byte Clearance(int height) => height <= 384 ? (byte)0 : (byte)System.Math.Min((height - 384 + 63) / 64, 15);
 
     /// <summary>The native (east-facing) 4×4 grid as text rows, '#' occupied, '.' free (north row first).</summary>
     public string[] Grid(int misHeading = 64)

@@ -3460,6 +3460,10 @@ msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
 msgstr "Placer le point de ralliement des nouvelles unités (ou clic droit sur le sol)."
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."
+msgstr "Placer le point de ralliement des ravitailleurs, où ils attendent les demandes de munitions (ou clic droit sur le sol)."
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."
 msgstr "Construire un mur : cliquer sur le début et la fin (ou faire glisser) ; droit ou en diagonale. LC : barrière laser faite de tours reliées par des rayons laser."
 
@@ -3480,12 +3484,12 @@ msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Re
 msgstr "Réparer : cliquer sur une de vos unités ou un de vos bâtiments endommagés (ou clic droit dessus). Les réparations sont gratuites."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition für die Versorgung laden."
-msgstr "Recharger : se rendre (en roulant ou en volant) au dépôt de ravitaillement le plus proche et charger des munitions à distribuer."
+msgid "Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."
+msgstr "Recharger : voler jusqu’au dépôt de ravitaillement et charger des munitions pour les demandes en attente ; elles sont payées au chargement."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Munition anfordern: Versorgungstransporter beliefern diese Einheiten zuerst. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
-msgstr "Demander des munitions : les ravitailleurs servent d’abord ces unités. Les unités demandent aussi des munitions d’elles-mêmes quand une arme n’est plus qu’à moitié pleine."
+msgid "Munition anfordern: Die Einheiten bitten ihr Versorgungsdepot um Munition, es schickt einen Transporter. Einheiten fordern auch selbst Munition an, wenn eine Waffe nur noch halb voll ist."
+msgstr "Demander des munitions : les unités en demandent à leur dépôt de ravitaillement, qui envoie un ravitailleur. Les unités demandent aussi des munitions d’elles-mêmes quand une arme n’est plus qu’à moitié pleine."
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Auto-Rep."
@@ -3496,8 +3500,72 @@ msgid "Automatische Reparatur ein/aus: Reparatureinheiten reparieren beschädigt
 msgstr "Réparation automatique (activer/désactiver) : les unités de réparation réparent d’elles-mêmes les unités et bâtiments endommagés à proximité."
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Nachladen: zum nächsten Versorgungsdepot fahren (fliegen) und Munition laden. Flugzeuge ohne Munition fliegen von selbst zurück."
-msgstr "Recharger : se rendre (en roulant ou en volant) au dépôt de ravitaillement le plus proche et charger des munitions. Les avions à court de munitions y retournent d’eux-mêmes."
+msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
+msgstr "Recharger : les avions volent jusqu’au dépôt de ravitaillement et se réarment au-dessus de sa plateforme ; les autres unités demandent des munitions. Les avions à court de munitions y retournent d’eux-mêmes."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."
+msgstr "Réaction aux demandes de munitions : combien de temps le dépôt attend avant d’envoyer un ravitailleur aux unités dont une arme est vide – rapide, moyenne ou lente, plus longtemps pour les unités éloignées. Les demandes que les unités font elles-mêmes ne sont pas concernées ; quand les demandes remplissent un ravitailleur, il part aussitôt."
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Langsame Reaktion"
+msgstr "Réaction lente"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Mittlere Reaktion"
+msgstr "Réaction moyenne"
+
+#: game/src/UI/GameHud.Support.cs
+msgid "Schnelle Reaktion"
+msgstr "Réaction rapide"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Mine (Transporter) oder auf Erz (Erntefahrzeuge): Abbauort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur une mine (transporteurs) ou sur du minerai (récolteurs) : définir le lieu d’extraction   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur une raffinerie ou une base de transport : définir le lieu de déchargement   ·   clic droit / Esc : annuler"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort"
+msgstr "Lieu d’extraction"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort"
+msgstr "Lieu de déchargement"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr "Montrer"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter zeigen"
+msgstr "Montrer le point de ralliement des ravitailleurs"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Définir le lieu d’extraction : cliquer sur une mine d’où les transporteurs prennent les conteneurs, ou sur le minerai que les récolteurs doivent extraire (ou clic droit dessus). Ensuite ils gardent leur mine et leur raffinerie, et un récolteur ne récolte plus que près de son point ou de sa raffinerie."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."
+msgstr "Définir le lieu de déchargement : cliquer sur la raffinerie ou la base de transport où les transporteurs et les récolteurs déchargent (ou clic droit dessus)."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt: Das Erntefahrzeug erntet dort und nimmt neues Erz nur bis 12 Felder von diesem Punkt oder 10 von seiner Raffinerie."
+msgstr "Point de récolte : le récolteur y travaille et ne prend du nouveau minerai qu’à 12 cases au plus de ce point ou à 10 de sa raffinerie."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route: Der Transporter behält seine Mine und Raffinerie; an einer ausgeförderten Mine wartet er."
+msgstr "Itinéraire fixe : le transporteur garde sa mine et sa raffinerie ; devant une mine épuisée, il attend."
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Erntepunkt {0}, {1}"
+msgstr "Point de récolte {0}, {1}"
+
+#: game/src/UI/HudSelectionPanel.cs
+msgid "Feste Route"
+msgstr "Itinéraire fixe"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Aktuellen Modus abbrechen / Menü schließen."
@@ -3620,14 +3688,6 @@ msgstr "Chargement de munitions   ·   {0}"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Kein Versorgungsdepot   ·   {0}"
 msgstr "Aucun dépôt de ravitaillement   ·   {0}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Lädt Munition nach – {0}/{1}"
-msgstr "Rechargement – {0}/{1}"
-
-#: game/src/UI/HudSelectionPanel.Support.cs
-msgid "Fährt zum Nachladen"
-msgstr "En route pour recharger"
 
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Munition erhalten – {0}/{1}"
@@ -6750,3 +6810,31 @@ msgstr "Tous vos pelotons dans l’ordre des touches de peloton. Un clic gauche 
 #: game/src/UI/HudRoster.Platoons.cs
 msgid "Linksklick: Zug wählen · Doppelklick: zu „Selektiert“ · Shift: hinzufügen · Rechtsklick: zum Anführer springen"
 msgstr "Clic gauche : sélectionner le peloton · double-clic : vers « Sélection » · Shift : ajouter · clic droit : aller au chef"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Landen"
+msgstr "Atterrir"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen."
+msgstr "Les avions et les ravitailleurs atterrissent sur la case située sous eux."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."
+msgstr "Les avions et les ravitailleurs atterrissent sur la case située sous eux (pas sur l’eau ni sur un bâtiment). Au sol, les armes terrestres peuvent les toucher ; tout ordre de déplacement les fait redécoller, et un ravitailleur redécolle aussi à l’appel de son dépôt de ravitaillement."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Sofort hier landen!"
+msgstr "Atterrir ici immédiatement !"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zum Nachladen"
+msgstr "En route pour le réarmement"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Wird über dem Versorgungsdepot nachgeladen"
+msgstr "Réarmement au-dessus du dépôt de ravitaillement"
+
+#: game/src/UI/HudSelectionPanel.Support.cs
+msgid "Fliegt zurück zum Einsatz"
+msgstr "Retourne au combat"

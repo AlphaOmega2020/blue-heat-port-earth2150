@@ -18,7 +18,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#3](https://github.com/N2Devil/blue-heat-port-earth2150/issues/3) Finish: stealth, detection and the teleporter
 - [#4](https://github.com/N2Devil/blue-heat-port-earth2150/issues/4) Finish: building shields, building upgrade dialog, power network, HQ automation
 - [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) Finish: Original / Blue Heat Port play-style switch (it must also hand its rules to the simulation, which no game sets yet: solar day and night, repair step, Profi default, computer alliances, night sight), original key layout, Shift queue
-- [#6](https://github.com/N2Devil/blue-heat-port-earth2150/issues/6) Finish: aircraft landing and rearming, harvest and supply routes
 - [#7](https://github.com/N2Devil/blue-heat-port-earth2150/issues/7) Finish: mods and custom maps, cutscene archive
 
 ### From the original, still missing
@@ -28,6 +27,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - The advisor's message when a world cannot pay its share of research (the original's 0x4CB420, codes 4 and 5; issue to open)
 - [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor
 - [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, night and lights-off slowing, a limit on route planning per tick, workers waiting instead of stopping short
+- [#66](https://github.com/N2Devil/blue-heat-port-earth2150/issues/66) Aircraft over bridges and tall scenery (and walls, UCS building sites): the height bands they take, as buildings' already do
+- [#68](https://github.com/N2Devil/blue-heat-port-earth2150/issues/68) Supply and harvest routes, the corners left from #6: digging only on the surface, aircraft routing around taken cells on the way to a pad, the computer player's wave staging while a member rearms, empty supply trips behind an unpaid request
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - [#54](https://github.com/N2Devil/blue-heat-port-earth2150/issues/54) Night, the rest: the sky on the game's clock, scripted time changes, units with their lights off seen at half range
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)

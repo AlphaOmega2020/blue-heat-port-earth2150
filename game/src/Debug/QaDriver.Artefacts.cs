@@ -22,7 +22,7 @@ public partial class QaDriver
         var presenter = _view.GetNodeOrNull<ArtefactPresenter>("Artefacts");
         await Frames(5);
         Check("artefacts presented", presenter != null && presenter.Count == _world.Artefacts.Count, $"{presenter?.Count} of {_world.Artefacts.Count}");
-        var units = _world.Units.Where(u => u.IsAlive && u.Owner == _player && !u.IsStructure && !u.IsAirborne && u.Speed > Fix.Zero)
+        var units = _world.Units.Where(u => u.IsAlive && u.Owner == _player && !u.IsStructure && !u.IsAircraft && u.Speed > Fix.Zero)
             .OrderBy(u => u.Id).ToList();
         // Nearest first, the units' own layer before the other (!214's artefacts all lie in the tunnels).
         var target = bonus.Where(_ => units.Count > 0)
