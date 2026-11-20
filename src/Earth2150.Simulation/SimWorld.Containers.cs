@@ -348,7 +348,7 @@ public sealed partial class SimWorld
     /// An air transporter (Thor) goes down over TR3 before it turns and its grabber runs, for loading and unloading alike (states 0x19
     /// and 0x21 of 0x459C50): the "land" mode with the building's + TR3's height (0x4A8FC0) takes it band by band to the lowest free
     /// band over the point, without a ground cell (SimWorld.Landing, <see cref="AirPhase.PadDescending"/>). True when it is down, and
-    /// always for vehicles. Its next trip lifts it off (SimWorld.Landing).
+    /// always for vehicles. It leaves the pad phase with its next trip, or when the harvest order ends (SimWorld.Landing).
     /// </summary>
     private static bool DownOverLoadingPoint(Unit unit)
     {

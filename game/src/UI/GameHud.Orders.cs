@@ -71,6 +71,18 @@ public partial class GameHud
     /// <summary>Selected units that take "Landen": combat aircraft and supply transporters (SimWorld.Landing).</summary>
     public static IEnumerable<Unit> Landers(HudSelection s) => s.Mobile.Where(SimWorld.CanLand);
 
+    /// <summary>Whether any selected unit takes "Landen": a plain loop, the command card asks every frame.</summary>
+    public static bool HasLanders(HudSelection s)
+    {
+        foreach (var unit in s.Mobile)
+        {
+            if (SimWorld.CanLand(unit))
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>"Landen": the selected aircraft land on the cell under them.</summary>
     public void Land()
     {

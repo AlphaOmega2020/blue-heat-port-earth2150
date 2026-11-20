@@ -202,6 +202,7 @@ public sealed partial class AiPlayer
     /// <summary>Issues a command if the per-decision budget allows it.</summary>
     private bool Order(Command command, bool platoon = false)
     {
+        _lastOrderIssued = false;
         if (_commandsLeft <= 0)
             return false;
         // A whole platoon is not cut down (its members would be set apart), but held back while a member goes to rearm.
@@ -211,22 +212,26 @@ public sealed partial class AiPlayer
         _commandsLeft--;
         Counters.Commands++;
         Issue(order);
+        _lastOrderIssued = true;
         return true;
     }
 
     /// <summary>
     /// A loose units' move or attack-move without the aircraft on their way to rearm (Simulation SimWorld.Rearm): a move breaks the
-    /// trip off, and the computer players' moves come every few seconds. Null when no unit is left. Attacks stay: an aircraft without
-    /// rounds answers one by going to rearm again, as the shipped Ai\Helicopter script does. Whole-platoon orders are not cut down:
+    /// trip off, and the computer players' moves come every few seconds. Null when no unit is left. An aircraft that waits over a
+    /// switched-off centre without an end (<see cref="KeepsToItsPad"/>) is not left out: it is let go, as a platoon's member is. Attacks stay: a computer player's
+    /// unit with nothing left in its ammunition weapons, or on a rearm trip while a weapon is dry, refuses one outright
+    /// (SimWorld.RefusesAttack, as Ai\Tank.eco does), so an attack does not pull an aircraft off its trip. Whole-platoon orders are not cut down:
     /// naming only some members would set them apart. The simulation skips only members already over a working pad, so a platoon
-    /// move or attack-move is held back (<see cref="HoldsForRearming"/>) while a member is on its way to a pad.
+    /// move or attack-move is held back (<see cref="HoldsForRearming"/>) while a member is on its way to a pad or being served over
+    /// a working one, and goes ahead while a member waits over a switched-off centre.
     /// </summary>
     private Command? WithoutRearming(Command command)
     {
         var ids = command switch { MoveCommand m => m.UnitIds, AttackMoveCommand a => a.UnitIds, _ => null };
-        if (ids == null || !ids.Any(IsRearming))
+        if (ids == null || !ids.Any(KeepsToItsPad))
             return command;
-        var kept = ids.Where(id => !IsRearming(id)).ToList();
+        var kept = ids.Where(id => !KeepsToItsPad(id)).ToList();
         if (kept.Count == 0)
             return null;
         return command switch
@@ -237,12 +242,11 @@ public sealed partial class AiPlayer
         };
     }
 
-    private bool IsRearming(int id) => World.Find(id) is { IsAircraft: true, Order: UnitOrder.Supply };
-
     /// <summary>
-    /// A whole-platoon move or attack-move names a member that is away to rearm: the move would break its trip off (the simulation
-    /// leaves out only members over a working pad), so the order waits and is decided again later. Attacks go on: a dry aircraft
-    /// answers one by going to rearm again.
+    /// A whole-platoon move or attack-move names a member that is on its way to rearm or about to be served over a working pad: the
+    /// move would break its trip off (the simulation leaves out only members already being served), so the order waits and is decided
+    /// again later. A member that waits over a switched-off centre, or flies back already rearmed, does not hold it. Attacks go on: a
+    /// dry aircraft refuses one outright (SimWorld.RefusesAttack), so it is not pulled off its trip.
     /// </summary>
     private bool HoldsForRearming(Command command)
     {
@@ -251,12 +255,34 @@ public sealed partial class AiPlayer
             return false;
         foreach (var id in ids)
         {
-            if (IsRearming(id))
+            if (IsOnItsWayToPad(id))
                 return true;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// An aircraft flying to a supply centre's pad, or down over the pad of a switched-on centre (SimWorld.Rearm: the phase after
+    /// the flight is served within a few seconds). Over a switched-off centre, or on its way to one, it waits without an end, so it
+    /// does not count. Neither does a paralysed one: it is not served meanwhile (SimWorld.Rearm), so its platoon would wait until it is repaired.
+    /// </summary>
+    private bool IsOnItsWayToPad(int id) => KeepsToItsPad(id) && World.Find(id) is { IsDisabled: false };
+
+    /// <summary>
+    /// An aircraft on its way to, or down over, a switched-on centre's pad, paralysed or not: a loose move leaves it out
+    /// (<see cref="WithoutRearming"/>), as a move would break the trip it goes on with once it can move again.
+    /// </summary>
+    private bool KeepsToItsPad(int id) =>
+        World.Find(id) is { IsAircraft: true, Order: UnitOrder.Supply, Stats.Supply: null } unit &&
+        unit.SupplyPhase is SupplyPhase.ToCenter or SupplyPhase.Loading && World.Find(unit.SupplyTargetId) is { HasPower: true };
+
+    /// <summary>
+    /// An aircraft being served over the pad of a switched-on centre: the simulation leaves it out of a platoon's move or attack-move
+    /// (SimWorld.IsRearmingOverWorkingPad), so it is not among the units such an order went out for.
+    /// </summary>
+    private bool IsServedOverWorkingPad(int id) =>
+        World.Find(id) is { IsAircraft: true, Order: UnitOrder.Supply, SupplyPhase: SupplyPhase.Loading, Stats.Supply: null } unit && World.Find(unit.SupplyTargetId) is { HasPower: true };
 
     /// <summary>Hostile per the simulation's diplomacy (scripts can ally players) and, if set, listed in <see cref="Opponents"/>.</summary>
     private bool IsOpponent(int owner) =>

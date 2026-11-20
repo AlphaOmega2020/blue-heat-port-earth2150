@@ -402,7 +402,10 @@ public sealed partial class SimWorld
             return false;
         if (target is { IsAirborne: true } && !CanTargetAir(unit))
             return true;
-        return OnlyEmptyAmmunition(unit) && (target != null || unit.Order == UnitOrder.Retreat);
+        // On a rearm trip while a weapon is still dry (WantsRearm: on its way, waiting over the pad, or flying back still short) it takes
+        // no attack either, whatever the other weapons hold: the trip would start again at once.
+        var rearming = unit.Order == UnitOrder.Supply && RearmsAtCentres(unit) && WantsRearm(unit);
+        return (OnlyEmptyAmmunition(unit) || rearming) && (target != null || unit.Order == UnitOrder.Retreat);
     }
 
     // ---------------------------------------------------------------- order lists
@@ -1201,7 +1204,7 @@ public sealed partial class SimWorld
         if (b.Anchor == null && b.Engagement == Engagement.Ordered && b.Attacker == 0 && b.FireTarget == 0 && !b.WasHit && !b.AmmoRanOut && b.CycleTicks == 0 &&
             b.RetreatCycles == 0 && b.RetreatFrom == 0 && b.EscortId == 0 && b.GroundShots == 0 && b.Queue.Count == 0 && b.PatrolA == default &&
             b.PatrolB == default && !b.PatrolToB && b.PatrolLayer == 0 && b.EscortOffset == default && b.FirePoint == default && b.FireLayer == 0 &&
-            b.Recording.Count == 0 && !b.Repeat && !b.ReloadDue && b.ReloadReturn == default && b.ReloadResume == ReloadResume.None && b.ReloadTarget == 0)
+            b.Recording.Count == 0 && !b.Repeat && !b.ReloadDue && b.ReloadReturn == UnitBehaviour.NoReloadReturn && b.ReloadResume == ReloadResume.None && b.ReloadTarget == 0)
             return null;
         return new ScriptActivity
         {
@@ -1214,7 +1217,7 @@ public sealed partial class SimWorld
             FirePoint = b.FirePoint == default && b.FireLayer == 0 ? null : $"{b.FirePoint.X},{b.FirePoint.Y},{b.FireLayer}", GroundShots = b.GroundShots,
             Queue = b.Queue.Count == 0 ? null : b.Queue.Select(CommandCodec.ToJson).ToList(),
             Recording = b.Recording.Count == 0 ? null : b.Recording.Select(CommandCodec.ToJson).ToList(), Repeat = b.Repeat,
-            Reload = !b.ReloadDue && b.ReloadReturn == default && b.ReloadResume == ReloadResume.None && b.ReloadTarget == 0
+            Reload = !b.ReloadDue && b.ReloadReturn == UnitBehaviour.NoReloadReturn && b.ReloadResume == ReloadResume.None && b.ReloadTarget == 0
                 ? null
                 : $"{(b.ReloadDue ? 1 : 0)},{b.ReloadReturn.X},{b.ReloadReturn.Y},{(int)b.ReloadResume},{b.ReloadTarget}",
         };
@@ -1292,11 +1295,11 @@ public sealed partial class SimWorld
             hash = hash * 31 + b.RetreatCycles;
             hash = hash * 31 + b.EscortId;
             hash = hash * 31 + b.GroundShots;
-            hash = hash * 31 + b.PatrolB.X * 4096 + b.PatrolB.Y;
-            hash = hash * 31 + b.FirePoint.X * 4096 + b.FirePoint.Y;
+            hash = hash * 31 + b.PatrolB.X * 4096 + b.PatrolB.Y + ((long)b.PatrolLayer << 24); // the layers too: 0 leaves the hash as it was
+            hash = hash * 31 + b.FirePoint.X * 4096 + b.FirePoint.Y + ((long)b.FireLayer << 24);
             hash = hash * 31 + b.Queue.Count;
             hash = hash * 31 + b.Recording.Count;
-            if (b.ReloadDue || b.ReloadResume != ReloadResume.None || b.ReloadTarget != 0 || b.ReloadReturn != default)
+            if (b.ReloadDue || b.ReloadResume != ReloadResume.None || b.ReloadTarget != 0 || b.ReloadReturn != UnitBehaviour.NoReloadReturn)
             {
                 hash = hash * 31 + (b.ReloadDue ? 1 : 0) + ((int)b.ReloadResume << 1); // rearming (SimWorld.Rearm)
                 hash = hash * 31 + b.ReloadReturn.X * 4096 + b.ReloadReturn.Y;

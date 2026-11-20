@@ -404,8 +404,23 @@ public sealed partial class SimWorld
     /// <summary>Sends a unit to attack a target (the attack order, also given to platoons by themselves, see SimWorld.PlatoonCombat).</summary>
     private void OrderAttack(Unit unit, Unit target)
     {
-        if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0 || RefusesAttack(unit, target))
+        if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0)
             return;
+        if (RefusesAttack(unit, target))
+        {
+            // An aircraft on its way to rearm refuses it (nothing left in its ammunition weapons) but goes on to this target afterwards:
+            // the original's platoon repeats its attack order every 60 ticks (units\Platoon.eco), so it would meet it again (SimWorld.Rearm).
+            // Only the empty-ammunition refusal counts: an airborne target it cannot hit has nothing to do with the trip, so it leaves
+            // the resume target alone.
+            if (unit.Order == UnitOrder.Supply && RearmsAtCentres(unit) && !(target.IsAirborne && !CanTargetAir(unit)))
+            {
+                unit.Behaviour.ReloadResume = ReloadResume.Attack;
+                unit.Behaviour.ReloadTarget = target.Id;
+            }
+
+            return;
+        }
+
         unit.AttackOrderTargetId = target.Id;
         // The order itself tells where the target is; out of sight the unit heads there (see UpdateMovement).
         unit.AttackLastSeen = target.Position.Cell;
@@ -493,6 +508,8 @@ public sealed partial class SimWorld
 
     private void UpdateMovement(Unit unit)
     {
+        if (!unit.IsAlive)
+            return; // killed earlier this tick (a script's kill): removed at the end of the step, it neither moves nor orders anything
         if (unit.IsStructure || unit.DeliveryRole != DeliveryRole.None)
             return; // LC building transporters only go up and down (SimWorld.LcDelivery)
         // A step under way is finished first, whatever the unit is ordered meanwhile (it cannot stop between two cells).
@@ -510,6 +527,8 @@ public sealed partial class SimWorld
             // script attacks from its idle state (units\Helicopter.eco S0); a landed one fires from the ground (SimWorld.Landing).
             if (unit.AirPhase is AirPhase.Descending or AirPhase.Low)
                 unit.AirPhase = AirPhase.Flying;
+            else
+                LeavePad(unit); // an attack taken over a switched-off pad flies on: the pad phase would hold the aircraft there while the target is in range [port]
             var target = Find(unit.AttackOrderTargetId);
             if (target is not { IsAlive: true })
             {
@@ -547,6 +566,8 @@ public sealed partial class SimWorld
                 else if (CanEngage(unit, target))
                 {
                     unit.Path.Clear();
+                    if (unit.AirPhase == AirPhase.Climbing)
+                        UpdateAirPhase(unit); // a take-off is finished first: the climb holds the ground cell and the aircraft is airborne
                     return;
                 }
                 else if (--unit.RepathCountdown <= 0)

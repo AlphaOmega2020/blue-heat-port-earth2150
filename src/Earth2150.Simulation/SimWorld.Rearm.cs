@@ -112,13 +112,17 @@ public sealed partial class SimWorld
     private void BeginRearm(Unit unit, Unit centre)
     {
         var b = unit.Behaviour;
-        (b.ReloadResume, b.ReloadTarget) = unit.Order switch
+        if (unit.Order != UnitOrder.Supply) // already on a rearm trip (F6, a right click on a centre): it keeps what it will go back to
         {
-            UnitOrder.Attack when unit.AttackOrderTargetId != 0 => (unit.AttackMoving ? ReloadResume.AttackMove : ReloadResume.Attack, unit.AttackOrderTargetId),
-            UnitOrder.FireAtPoint => (ReloadResume.FireAtPoint, 0),
-            _ => (ReloadResume.None, 0),
-        };
-        b.ReloadReturn = unit.Position.Cell;
+            (b.ReloadResume, b.ReloadTarget) = unit.Order switch
+            {
+                UnitOrder.Attack when unit.AttackOrderTargetId != 0 => (unit.AttackMoving ? ReloadResume.AttackMove : ReloadResume.Attack, unit.AttackOrderTargetId),
+                UnitOrder.FireAtPoint => (ReloadResume.FireAtPoint, 0),
+                _ => (ReloadResume.None, 0),
+            };
+            b.ReloadReturn = unit.Position.Cell;
+        }
+
         ClearOrders(unit); // the attack-move's goal and the ground fire's point stay for the way back
         unit.Order = UnitOrder.Supply;
         unit.SupplyPhase = SupplyPhase.ToCenter;
@@ -213,7 +217,7 @@ public sealed partial class SimWorld
             to = (to.X + RearmStepAside, to.Y);
         if (AmmoOf(unit).Rounds == 0)
             to = (here.X - RearmStepAside, here.Y);
-        if (to.X == 0)
+        if (to == UnitBehaviour.NoReloadReturn) // no point to go back to (unset, see Resume); cell (0, 0) is a real one and is kept
             to = (here.X + RearmStepAside, here.Y);
         to = (System.Math.Clamp(to.X, 0, Nav.Width - 1), System.Math.Clamp(to.Y, 0, Nav.Height - 1));
         unit.SupplyPhase = SupplyPhase.Returning;
@@ -231,7 +235,7 @@ public sealed partial class SimWorld
         var target = Find(b.ReloadTarget);
         b.ReloadResume = ReloadResume.None;
         b.ReloadTarget = 0;
-        b.ReloadReturn = default;
+        b.ReloadReturn = UnitBehaviour.NoReloadReturn;
         unit.Order = UnitOrder.Idle;
         unit.SupplyPhase = SupplyPhase.Idle;
         unit.SupplyTargetId = 0;
@@ -265,9 +269,13 @@ public sealed partial class SimWorld
     private static bool IsRearmingOverPad(Unit unit) =>
         unit.IsAircraft && unit.Order == UnitOrder.Supply && unit.SupplyPhase == SupplyPhase.Loading && unit.Stats.Supply == null;
 
-    /// <summary>Over the pad of a switched-on centre: it refuses every order but Stop meanwhile, also a platoon's (<see cref="RefusesOrder"/>).</summary>
+    /// <summary>Over the pad of a switched-on centre: it refuses every order meanwhile, Stop included, also a platoon's (<see cref="RefusesOrder"/>).</summary>
     private bool IsRearmingOverWorkingPad(Unit unit) =>
         IsRearmingOverPad(unit) && Find(unit.SupplyTargetId) is { HasPower: true };
+
+    /// <summary>The test of <see cref="RefusesOrder"/> without its notes: a refused member of a platoon is not set apart by the order (SimWorld.Platoons).</summary>
+    private bool WouldRefuseOrder(Unit unit, Command command) =>
+        IsRearmingOverPad(unit) && (command is StopCommand || IsRearmingOverWorkingPad(unit));
 
     /// <summary>
     /// Whether an aircraft being rearmed over a pad refuses an order (Helicopter.eco: Stop always, every other order while the centre
@@ -276,9 +284,7 @@ public sealed partial class SimWorld
     /// </summary>
     private bool RefusesOrder(Unit unit, Command command)
     {
-        if (!IsRearmingOverPad(unit))
-            return false;
-        if (command is not StopCommand && !IsRearmingOverWorkingPad(unit))
+        if (!WouldRefuseOrder(unit, command))
             return false;
         var b = unit.Behaviour;
         switch (command)

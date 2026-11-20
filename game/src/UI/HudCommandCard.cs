@@ -241,7 +241,7 @@ public partial class HudCommandCard : PanelContainer
             new(7, "land", T("translateCommandLand", "Landen"), KeyActions.Land,
                 T("translateCommandLandDescription", "Sofort hier landen!") + " " + // no colon after the exclamation mark
                 UiText.L("Flugzeuge und Versorgungstransporter landen auf dem Feld unter ihnen (nicht auf Wasser oder Gebäuden). Am Boden können Bodenwaffen sie treffen; jeder Fahrbefehl lässt sie wieder starten, Versorgungstransporter auch der Ruf ihres Versorgungsdepots."),
-                s => GameHud.Landers(s).Any(), () => Hud.Land()),
+                s => GameHud.HasLanders(s), () => Hud.Land()),
             new(8, "cancel", T("translateDialogButtonCancel", "Abbrechen"), null, UiText.L("Aktuellen Modus abbrechen / Menü schließen."),
                 _ => Hud.Mode != HudMode.None || Hud.BuildMenuRequested, () =>
                 {

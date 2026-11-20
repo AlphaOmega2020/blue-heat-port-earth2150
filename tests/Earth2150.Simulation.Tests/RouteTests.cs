@@ -205,8 +205,10 @@ public class RouteTests
         Spawn(world, "MINE", (10, 10));
         Spawn(world, "REFINERY", (30, 10));
         var carrier = Spawn(world, "CARRIER", (14, 14));
-        for (var i = 0; i < 1500; i++)
-            world.Step();
+        var money = world.Player(1).Money;
+        var loaded = CellsLoadedAt(world, carrier, 1500);
+        Assert.NotEmpty(loaded); // it fetched on its own: a carrier that never moved would pass the checks below too
+        Assert.True(world.Player(1).Money > money, $"money {world.Player(1).Money}"); // and delivered: the refinery paid out
         Assert.False(carrier.RouteSet);
         Assert.Equal(0, carrier.RouteSource);
         Assert.Equal(0, carrier.RouteDestination);

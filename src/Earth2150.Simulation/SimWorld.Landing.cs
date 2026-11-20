@@ -101,8 +101,10 @@ public sealed partial class SimWorld
                 Climb(unit);
                 return true;
 
-            case AirPhase.PadDescending or AirPhase.OnPad when unit.Path.Count > 0:
-                unit.AirPhase = AirPhase.Flying; // ordered away from the pad (SimWorld.Rearm)
+            case AirPhase.PadDescending or AirPhase.OnPad when unit.Path.Count > 0 || unit.Order is not (UnitOrder.Supply or UnitOrder.Harvest):
+                // Ordered away from the pad (SimWorld.Rearm), or the order the pad phase belongs to is over (Stop, a trip that ends
+                // without a next one, an attack taken over a switched-off pad): it flies on and settles at its cruising band [port].
+                unit.AirPhase = AirPhase.Flying;
                 unit.AirTimer = 0;
                 return false;
 
@@ -122,7 +124,9 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Over a supply centre's pad (SimWorld.Rearm): the "land" mode with the pad's height (0x4A8FC0) takes the aircraft down band by
-    /// band to the lowest free band over the pad, without a ground cell; there it waits <see cref="PadServiceTicks"/>.
+    /// band to the lowest free band over the pad, without a ground cell; there it waits <see cref="PadServiceTicks"/>. [port] The
+    /// original holds the height "building + LN" and turns to the pad's heading before the wait (PAR.md "Supply in the engine");
+    /// the port holds the lowest free band and does not turn: no rule depends on either.
     /// </summary>
     private void SinkOverPad(Unit unit)
     {
@@ -133,16 +137,65 @@ public sealed partial class SimWorld
         }
 
         var cell = unit.Position.Cell;
-        if (unit.AirBand > 0 && (OthersBandsAt(unit, cell) & BandMask(unit.AirBand - 1)) == 0)
+        if (unit.AirBand > 0)
         {
-            unit.AirBand--;
-            RecomputeBandsAt(cell);
-            unit.AirTimer = BandStepTicks(unit);
-            return;
+            if (BandOpenAt(unit, cell, unit.AirBand - 1))
+            {
+                unit.AirBand--;
+                RecomputeBandsAt(cell);
+                unit.AirTimer = BandStepTicks(unit);
+                return;
+            }
+
+            if (ServedOverPadAt(unit, cell, unit.AirBand - 1))
+            {
+                // Another aircraft served over the same pad holds the band below: a second one waits for it and tries again every 20 ticks
+                // (PAR.md "Supply in the engine": a second transporter cannot take the band; 0x4B1B70 as in the air). Any other aircraft
+                // (an idle one parked over the pad) does not make it wait: nothing would ever move that one, it is served at its own band [port].
+                unit.AirTimer = LandingRetryTicks;
+                return;
+            }
         }
 
-        unit.AirPhase = AirPhase.OnPad;
+        unit.AirPhase = AirPhase.OnPad; // at band 0, or over a building: the lowest band above its top is the pad's floor
         unit.AirTimer = PadServiceTicks;
+    }
+
+    /// <summary>
+    /// An aircraft whose order was dropped (given away, captured, copied for a new owner), replaced by an attack, or sent on to another
+    /// centre's pad flies on from the band it is in and climbs back to the cruising band by itself: the pad phases belong to the order
+    /// (Supply or a harvest) and to that pad.
+    /// </summary>
+    private static void LeavePad(Unit unit)
+    {
+        if (unit.AirPhase is not (AirPhase.PadDescending or AirPhase.OnPad))
+            return;
+        unit.AirPhase = AirPhase.Flying;
+        unit.AirTimer = 0;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="band"/> above a cell is free for the aircraft: no other aircraft holds it and it is not below a building's
+    /// top (<see cref="ClearanceBits"/>). The same test <see cref="RebuildAirBands"/> lifts an aircraft by, so a descent never steps
+    /// into a band the next tick lifts it out of.
+    /// </summary>
+    private bool BandOpenAt(Unit unit, (int X, int Y) cell, int band) => ((OthersBandsAt(unit, cell) | ClearanceBits(cell)) & BandMask(band)) == 0;
+
+    /// <summary>
+    /// Whether another aircraft that is itself in a pad phase over this cell (sinking or served) holds <paramref name="band"/>: that one
+    /// leaves when its service is done, so waiting for it ends. An aircraft in any other state has no such end.
+    /// </summary>
+    private bool ServedOverPadAt(Unit unit, (int X, int Y) cell, int band)
+    {
+        var mask = BandMask(band);
+        foreach (var other in _aircraft)
+        {
+            if (other != unit && FliesInBands(other) && other.AirPhase is AirPhase.PadDescending or AirPhase.OnPad && !other.IsDisabled && !other.StepActive && other.Position.Cell == cell &&
+                (BandMask(other.AirBand) & mask) != 0)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Ticks of a step of one band up or down: 3/4 of the aircraft's air cell cost (0x4B1B70), at least a tick.</summary>
@@ -162,7 +215,13 @@ public sealed partial class SimWorld
         var cell = unit.Position.Cell;
         if (unit.AirBand > 0)
         {
-            if ((OthersBandsAt(unit, cell) & BandMask(unit.AirBand - 1)) != 0)
+            if ((ClearanceBits(cell) & BandMask(unit.AirBand - 1)) != 0)
+            {
+                unit.AirPhase = AirPhase.Low; // over a building's top: it stays at the lowest band above it, there is no ground cell
+                return;
+            }
+
+            if (!BandOpenAt(unit, cell, unit.AirBand - 1))
             {
                 unit.AirTimer = LandingRetryTicks; // the band below is taken
                 return;
@@ -203,27 +262,54 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Whether an aircraft may land on a surface cell: a class below water (soil, sand, road, bridge deck, bank, slope) that ground
-    /// units may enter and no building or wall stands on (0x4AD420; occupancy 4 refuses it). Underground there is no landing.
+    /// units may enter and no building or wall stands on (0x4AD420; occupancy 4 refuses it). The grid keeps a finished tunnel
+    /// entrance and a teleporter's pad passable, so those cells are refused through <see cref="OpenBuildingCells"/> (it reuses a
+    /// buffer, no allocation). Underground there is no landing.
     /// </summary>
     private bool LandingCellOpen(int layer, int x, int y) =>
-        layer == SurfaceLayer && Nav.InBounds(x, y) && Nav.ClassAt(x, y) < NavGrid.ClassWater && Nav.IsPassable(x, y);
+        layer == SurfaceLayer && Nav.InBounds(x, y) && Nav.ClassAt(x, y) < NavGrid.ClassWater && Nav.IsPassable(x, y) &&
+        !Covers(OpenBuildingCells(SurfaceLayer, _openCells), (x, y));
 
-    /// <summary>The rotor has spun up: the aircraft leaves its cell for band 0 over it and climbs (case 2 of 0x4A8A40).</summary>
+    /// <summary>
+    /// Whether an aircraft holds the ground cell below it like a ground unit: landed or spinning up, and while it climbs through band 0
+    /// (the original drops the cell to 1 during the vertical segment and frees it with the next one, simulation.md "Landing in detail").
+    /// </summary>
+    private static bool HoldsGroundCell(Unit unit) => unit.IsGrounded || (unit.AirPhase == AirPhase.Climbing && unit.AirBand == 0);
+
+    /// <summary>
+    /// The rotor has spun up: the aircraft takes band 0 over its cell and climbs (case 2 of 0x4A8A40). An aircraft hovering low over it
+    /// (it descended over the landed one, which is not in the bands) is pushed up as in <see cref="Climb"/>: waiting for it would
+    /// deadlock, it waits for the cell. The ground cell stays held until the climb leaves band 0 [port].
+    /// </summary>
     private void LiftOff(Unit unit)
     {
         var cell = unit.Position.Cell;
+        unit.AirBand = 0; // the bands PushUp clears are those of a climb from the ground
+        for (var i = 0; i < AirBandCount && (OthersBandsAt(unit, cell) & BandMask(0)) != 0; i++)
+        {
+            if (!PushUp(unit, cell))
+                break;
+        }
+
         if ((OthersBandsAt(unit, cell) & BandMask(0)) != 0)
         {
-            unit.AirTimer = LandingRetryTicks; // an aircraft hangs low over it: it waits on the ground
+            unit.AirTimer = LandingRetryTicks; // an aircraft on its way holds the bands: it waits on the ground
             return;
         }
 
-        ReleaseCell(unit, unit.Layer & 1, cell.X, cell.Y);
         unit.AirPhase = AirPhase.Climbing;
-        unit.AirBand = 0;
         unit.AirBandFrom = 0;
         unit.AirTimer = BandStepTicks(unit);
         MarkBands(0, cell.X, cell.Y);
+        if (!_aircraft.Contains(unit))
+        {
+            // The grounded unit was not in the list; the others see its band 0 from this tick on, not from the next rebuild. Kept in id
+            // order, as RebuildAirBands fills it (PushUp and RaiseBand walk it in that order).
+            var at = 0;
+            while (at < _aircraft.Count && _aircraft[at].Id < unit.Id)
+                at++;
+            _aircraft.Insert(at, unit);
+        }
     }
 
     private void Climb(Unit unit)
@@ -250,6 +336,8 @@ public sealed partial class SimWorld
             }
         }
 
+        if (unit.AirBand == 0)
+            ReleaseCell(unit, unit.Layer & 1, cell.X, cell.Y); // the vertical segment is over: the ground cell is free
         unit.AirBand++;
         unit.AirBandFrom = unit.AirBand;
         RecomputeBandsAt(cell);

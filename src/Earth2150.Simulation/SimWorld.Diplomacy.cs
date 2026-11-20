@@ -312,13 +312,17 @@ public sealed partial class SimWorld
     /// <summary>
     /// The unit changes hands in place (the original's owner change 0x4A7E20 keeps the object): it keeps its id, health,
     /// equipment, ammunition and experience, stops what it was doing and drops its order lists, and wears the new owner's
-    /// colour. The giver counts it given away (+0x68), the receiver received as a gift (+0x5C, not the score's +0x58).
+    /// colour. The giver counts it given away (+0x68), the receiver received as a gift (+0x5C, not the score's +0x58). A transporter's
+    /// load goes back to the giver in credits (<see cref="RefundSupplyLoad"/>), and a pad phase (it belongs to the dropped order) turns
+    /// into flight (<see cref="LeavePad"/>) [port].
     /// </summary>
     private void HandOver(Unit unit, int newOwner, int limitValue)
     {
         var oldOwner = unit.Owner;
         if (unit.PlatoonId != 0)
             LeavePlatoon(unit, died: false, silent: false); // a platoon belongs to one player (SimWorld.Platoons)
+        RefundSupplyLoad(unit);
+        LeavePad(unit);
         unit.Owner = newOwner;
         unit.SideColor = -1;
         unit.Order = UnitOrder.Idle;

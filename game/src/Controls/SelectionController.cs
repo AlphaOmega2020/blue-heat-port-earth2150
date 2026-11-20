@@ -291,7 +291,8 @@ public partial class SelectionController : Control
             // fetches from it, on a refinery or transport base unloads there; a digging harvester unloads at that refinery.
             var role = building.Stats.Structure?.Role;
             var sluice = building.Stats.Structure?.Sluice ?? false;
-            var routed = building.UnderConstruction
+            // The route commands start at once and clear the order list: with Shift the harvesters take the queued harvest order below.
+            var routed = building.UnderConstruction || queue != OrderQueue.Now
                 ? []
                 : harvesters.Where(id => world.Find(id)?.Stats.Harvest is { } h &&
                                          (role == StructureRole.Mine ? h.Mode == HarvestMode.Carry : role == StructureRole.Refinery && (h.Mode == HarvestMode.Dig || !sluice)))
@@ -322,8 +323,9 @@ public partial class SelectionController : Control
             }
         }
 
-        // Right click on ore with digging harvesters: their harvest point (SimWorld.Routes; units\Harvester.eco SetHarvestPoint).
-        if (mobile.Count > 0 && LayerView.ActiveLayer == SimWorld.SurfaceLayer && View.World.Resources[x, y] > 0 && OwnStructureAt(x, y) == null)
+        // Right click on ore with digging harvesters: their harvest point (SimWorld.Routes; units\Harvester.eco SetHarvestPoint). It
+        // starts at once and clears the order list: with Shift the digger takes the queued move below, as before.
+        if (mobile.Count > 0 && queue == OrderQueue.Now && LayerView.ActiveLayer == SimWorld.SurfaceLayer && View.World.Nav.InBounds(x, y) && View.World.Resources[x, y] > 0 && OwnStructureAt(x, y) == null)
         {
             var world = View.World;
             var diggers = mobile.Where(id => world.Find(id)?.Stats.Harvest is { Mode: HarvestMode.Dig }).ToList();

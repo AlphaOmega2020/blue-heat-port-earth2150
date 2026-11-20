@@ -165,6 +165,35 @@ public class SupplyQueueTests
     }
 
     [Fact]
+    public void A_centre_switched_off_while_its_transporter_waits_over_the_pad_does_not_load_or_charge_until_power_returns()
+    {
+        var world = World();
+        var centre = Centre(world, 1, 8, 8, powerNeeded: 50);
+        world.SpawnStructure("EDBPP", 1, (4, 4), 0, Plant, [(4, 4), (5, 4), (4, 5), (5, 5)]);
+        world.SetMoney(1, 1000);
+        var tank = Dry(world, 1, 14, 8, magazine: 2, roundCost: 100);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(10, 12), stats: Transporter());
+        world.Step();
+        Assert.True(centre.HasPower);
+        RunUntil(world, () => transporter.AirPhase == AirPhase.OnPad && transporter.SupplyPhase == SupplyPhase.Loading, 1500);
+        Assert.Equal(SupplyPhase.Loading, transporter.SupplyPhase);
+        Assert.Equal(1000, world.Player(1).Money);
+
+        world.Issue(new SetPowerCommand(1, centre.Id, false)); // before the 40 ticks of waiting are up
+        Run(world, 600);
+        Assert.False(centre.HasPower);
+        Assert.Equal(SupplyPhase.Loading, transporter.SupplyPhase); // it keeps waiting
+        Assert.Equal(0, transporter.SupplyStock);
+        Assert.Equal(0, tank.Weapons[0].Ammo);
+        Assert.Equal(1000, world.Player(1).Money); // nothing loaded, nothing paid
+
+        world.Issue(new SetPowerCommand(1, centre.Id, true));
+        RunUntil(world, () => tank.Weapons[0].Ammo == 2, 1500);
+        Assert.Equal(2, tank.Weapons[0].Ammo);
+        Assert.Equal(800, world.Player(1).Money);
+    }
+
+    [Fact]
     public void A_centre_without_transporters_hands_its_queue_to_one_that_has()
     {
         var world = World();
@@ -221,6 +250,71 @@ public class SupplyQueueTests
     }
 
     [Fact]
+    public void A_transporter_waits_at_the_centres_rally_point_four_cells_from_the_pad_until_the_player_sets_another()
+    {
+        var world = World();
+        var centre = Centre(world, 1, 20, 20);
+        var pad = world.PadCellOf(centre);
+        Assert.Equal((pad.X + 4, pad.Y), world.SupplyAssemblyOf(centre)); // 4 cells from the pad along the heading (0)
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(40, 40), stats: Transporter());
+        Run(world, 600);
+        Assert.Equal(centre.Id, transporter.SupplyCenterId);
+        Assert.True(Chebyshev(transporter.Position.Cell, world.SupplyAssemblyOf(centre)) <= 1, $"at {transporter.Position.Cell}");
+
+        world.Issue(new SetRallyPointCommand(2, centre.Id, 50, 50)); // not the owner's: ignored
+        Run(world, 1);
+        Assert.Equal((pad.X + 4, pad.Y), world.SupplyAssemblyOf(centre));
+        world.Issue(new SetRallyPointCommand(1, centre.Id, 10, 40));
+        Run(world, 600);
+        Assert.Equal((10, 40), world.SupplyAssemblyOf(centre));
+        Assert.True(Chebyshev(transporter.Position.Cell, (10, 40)) <= 1, $"at {transporter.Position.Cell}");
+    }
+
+    private static int Chebyshev((int X, int Y) a, (int X, int Y) b) => System.Math.Max(System.Math.Abs(a.X - b.X), System.Math.Abs(a.Y - b.Y));
+
+    [Fact]
+    public void A_transporter_handed_to_another_player_gives_the_giver_back_what_it_paid_for_its_load()
+    {
+        var world = World();
+        Centre(world, 1, 4, 4);
+        Dry(world, 1, 12, 8, magazine: 2, roundCost: 100);
+        Dry(world, 1, 14, 8, magazine: 2, roundCost: 100);
+        world.SetMoney(1, 1000);
+        world.SetMoney(2, 0);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        for (var i = 0; i < 600 && transporter.SupplyStock < 4; i++)
+            world.Step();
+        Assert.Equal(4, transporter.SupplyStock);
+        Assert.Equal(600, world.Player(1).Money);
+
+        var given = world.ScriptTransferUnit(transporter.Id, 2)!;
+        Assert.Equal(1000, world.Player(1).Money); // the 400 paid for the rounds on board come back
+        Assert.Equal(0, world.Player(2).Money);
+        Assert.Equal(0, given.SupplyStock);
+    }
+
+    [Fact]
+    public void A_captured_transporter_gives_its_old_owner_back_what_it_paid_for_its_load()
+    {
+        var world = World();
+        Centre(world, 1, 4, 4);
+        Dry(world, 1, 12, 8, magazine: 2, roundCost: 100);
+        Dry(world, 1, 14, 8, magazine: 2, roundCost: 100);
+        world.SetMoney(1, 1000);
+        world.SetMoney(2, 0);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        for (var i = 0; i < 600 && transporter.SupplyStock < 4; i++)
+            world.Step();
+        Assert.Equal(4, transporter.SupplyStock);
+
+        world.Capture(transporter, 2);
+        Assert.Equal(1000, world.Player(1).Money);
+        Assert.Equal(0, world.Player(2).Money);
+        Assert.Equal(0, transporter.SupplyStock);
+        Assert.Equal(AirPhase.Flying, transporter.AirPhase);
+    }
+
+    [Fact]
     public void What_was_paid_for_and_not_handed_over_is_refunded_at_the_next_loading()
     {
         var world = World();
@@ -243,6 +337,265 @@ public class SupplyQueueTests
         Run(world, 600);
         Assert.Equal(2, kept.Weapons[0].Ammo);
         Assert.Equal(600 + 200 - 100, world.Player(1).Money);
+    }
+
+    /// <summary>Two weapons, one of them an expensive shell (500 a round) and one free rockets, in the given mount order.</summary>
+    private static UnitStats ShellsAndRockets(bool shellsFirst)
+    {
+        var shells = new WeaponStats { Id = "SHELLS", Range = Fix.FromInt(6), Damage = 1, ShootDelay = 5, MagazineSize = 10, NeedsSupply = true, RoundCost = 500 };
+        var rockets = new WeaponStats { Id = "ROCKETS", Range = Fix.FromInt(6), Damage = 1, ShootDelay = 5, MagazineSize = 10, NeedsSupply = true, RoundCost = 0 };
+        return new UnitStats { MaxHp = 900, Speed = Fix.Zero, Weapons = shellsFirst ? [shells, rockets] : [rockets, shells] };
+    }
+
+    // A weapon's rounds have no public setter: a unit that fired some of them after the loading is stood in for here.
+    private static void SetRounds(Unit unit, int weapon, int rounds) =>
+        typeof(WeaponState).GetProperty(nameof(WeaponState.Ammo))!.SetValue(unit.Weapons[weapon], rounds);
+
+    [Fact]
+    public void Rounds_fired_after_the_loading_are_not_handed_over_unpaid_when_the_shells_come_first()
+    {
+        // Loaded for 10 free rockets; before the hand-over the unit fires 2 shells. The shells were not paid for: they are not delivered.
+        var world = World();
+        Centre(world, 1, 4, 4);
+        world.SetMoney(1, 10000);
+        var unit = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(12, 8), stats: ShellsAndRockets(shellsFirst: true));
+        SetRounds(unit, 1, 0);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        for (var i = 0; i < 900 && transporter.SupplyStock < 10; i++)
+            world.Step();
+        Assert.Equal(10, transporter.SupplyStock);
+        Assert.Equal(10000, world.Player(1).Money); // the rockets are free
+        SetRounds(unit, 0, 8);
+
+        for (var i = 0; i < 900 && unit.Weapons[1].Ammo < 10; i++)
+            world.Step();
+        Assert.Equal(10, unit.Weapons[1].Ammo);
+        Assert.Equal(8, unit.Weapons[0].Ammo); // not handed over for nothing
+        Assert.Equal(10000, world.Player(1).Money);
+
+        world.Issue(new RequestSupplyCommand(1, [unit.Id])); // "Munition anfordern" for the 2 shells it lacks, paid for now
+        Run(world, 1500);
+        Assert.Equal(10, unit.Weapons[0].Ammo);
+        Assert.Equal(9000, world.Player(1).Money);
+    }
+
+    [Fact]
+    public void Rounds_paid_for_and_not_handed_over_are_refunded_when_the_rockets_come_first()
+    {
+        // Loaded for 10 shells (5000); before the hand-over the unit fires 2 rockets, which come first in mount order and are free.
+        var world = World();
+        Centre(world, 1, 4, 4);
+        world.SetMoney(1, 10000);
+        var unit = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(12, 8), stats: ShellsAndRockets(shellsFirst: false));
+        SetRounds(unit, 0, 10);
+        SetRounds(unit, 1, 0);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        for (var i = 0; i < 900 && transporter.SupplyStock < 10; i++)
+            world.Step();
+        Assert.Equal(10, transporter.SupplyStock);
+        Assert.Equal(5000, world.Player(1).Money);
+        SetRounds(unit, 0, 8);
+
+        for (var i = 0; i < 900 && unit.Weapons[1].Ammo == 0; i++)
+            world.Step();
+        Assert.Equal(10, unit.Weapons[0].Ammo); // the 2 free rockets it fired come back first
+        Assert.Equal(8, unit.Weapons[1].Ammo); // of the 10 shells paid for, the 8 that fit the rest of the rounds
+        Assert.Equal(5000, world.Player(1).Money);
+
+        world.Issue(new RequestSupplyCommand(1, [unit.Id])); // the 2 shells it still lacks
+        Run(world, 1500); // the 2 shells not handed over are refunded at the next loading, which pays for the 2 it asks for
+        Assert.Equal(10, unit.Weapons[1].Ammo);
+        Assert.Equal(5000 + 1000 - 1000, world.Player(1).Money);
+    }
+
+    private static void RunUntil(SimWorld world, Func<bool> done, int maxTicks)
+    {
+        for (var i = 0; i < maxTicks && !done(); i++)
+            world.Step();
+    }
+
+    [Fact]
+    public void A_transporter_whose_centre_is_destroyed_over_its_pad_loads_only_over_the_next_centres_pad()
+    {
+        var world = World();
+        var first = Centre(world, 1, 4, 4);
+        var second = Centre(world, 1, 40, 40);
+        var tank = Dry(world, 1, 12, 8);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        RunUntil(world, () => transporter.AirPhase == AirPhase.OnPad && transporter.SupplyPhase == SupplyPhase.Loading, 900);
+        Assert.Equal(world.PadCellOf(first), transporter.Position.Cell);
+
+        // The centre is looked up again on the scan ticks (one in ten): kill it so that the very next step is one. Otherwise the trip
+        // would end at once (no centre) and a new one would start, which also loads at the new pad without the reassignment.
+        while (world.Tick % 10 != 0)
+            world.Step();
+        Assert.Equal(SupplyPhase.Loading, transporter.SupplyPhase);
+        Assert.Equal(AirPhase.OnPad, transporter.AirPhase);
+        world.ScriptKillUnit(first.Id);
+        world.Step();
+        Assert.Equal(second.Id, transporter.SupplyCenterId);
+        Assert.Equal(UnitOrder.Supply, transporter.Order); // the same trip goes on
+        Assert.Equal(SupplyPhase.ToCenter, transporter.SupplyPhase); // on its way to the new pad, not loading over the old one
+        Assert.Equal(AirPhase.Flying, transporter.AirPhase);
+        var padOfSecond = world.PadCellOf(second);
+        (int X, int Y)? loadedAt = null;
+        for (var i = 0; i < 3000 && tank.Weapons[0].Ammo == 0; i++)
+        {
+            world.Step();
+            if (loadedAt == null && transporter.SupplyStock > 0)
+                loadedAt = transporter.Position.Cell;
+        }
+
+        Assert.Equal(second.Id, transporter.SupplyCenterId);
+        Assert.Equal(padOfSecond, loadedAt); // it flew to the new pad first; the old one is gone
+        Assert.Equal(10, tank.Weapons[0].Ammo);
+    }
+
+    [Fact]
+    public void A_transporter_drops_a_delivery_whose_unit_went_underground_on_the_way_and_the_cost_comes_back_at_the_next_loading()
+    {
+        var world = World();
+        Centre(world, 1, 4, 4);
+        world.SetMoney(1, 1000);
+        var gone = Dry(world, 1, 40, 8, magazine: 2, roundCost: 100, moves: false);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        RunUntil(world, () => transporter.Order == UnitOrder.Supply && transporter.SupplyPhase == SupplyPhase.ToTarget, 1500);
+        Assert.Equal(SupplyPhase.ToTarget, transporter.SupplyPhase);
+        Assert.Equal(gone.Id, transporter.SupplyTargetId);
+        Assert.Equal(800, world.Player(1).Money); // paid at the loading
+
+        // An aircraft's planner ignores layers: the unit went down a tunnel, it would chase its surface cell for good. The layer has no
+        // public setter, a unit that drove through an entrance is stood in for here.
+        typeof(Unit).GetProperty(nameof(Unit.Layer))!.SetValue(gone, SimWorld.UndergroundLayer);
+        world.Step();
+        Assert.Equal(UnitOrder.Idle, transporter.Order); // the trip ended instead of chasing an unreachable unit
+        Assert.Equal(SupplyPhase.Idle, transporter.SupplyPhase);
+        Run(world, 20);
+        Assert.Equal(0, gone.Weapons[0].Ammo);
+        Assert.Equal(0, transporter.SupplyStock); // the delivery is dropped
+        Assert.Equal(800, world.Player(1).Money); // the refund waits for the next loading
+
+        var next = Dry(world, 1, 12, 8, percent: 50, magazine: 2, roundCost: 100); // 1 round short: 100
+        RunUntil(world, () => next.Weapons[0].Ammo == 2, 2000);
+        Assert.Equal(2, next.Weapons[0].Ammo);
+        Assert.Equal(900, world.Player(1).Money); // 800 + the 200 refunded - the 100 paid now
+    }
+
+    [Fact]
+    public void A_transporter_hands_no_rounds_to_an_allys_unit_that_was_given_away_after_loading_and_the_cost_comes_back_at_the_next_loading()
+    {
+        var world = World();
+        world.Scripting.SetRelation(1, 2, Scripting.Relation.Ally);
+        world.Scripting.SetRelation(2, 1, Scripting.Relation.Ally);
+        Centre(world, 1, 4, 4);
+        world.SetMoney(1, 1000);
+        world.SetMoney(2, 0);
+        var given = Dry(world, 1, 40, 8, magazine: 2, roundCost: 100, moves: false);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        RunUntil(world, () => transporter.Order == UnitOrder.Supply && transporter.SupplyPhase == SupplyPhase.ToTarget, 1500);
+        Assert.Equal(SupplyPhase.ToTarget, transporter.SupplyPhase);
+        Assert.Equal(800, world.Player(1).Money); // paid at the loading
+
+        world.Capture(given, 2); // changes hands within the alliance: the rounds the giver paid for are not for the ally's unit
+        Run(world, 600);
+        Assert.Equal(0, given.Weapons[0].Ammo);
+        Assert.Equal(0, transporter.SupplyStock);
+        Assert.Equal(800, world.Player(1).Money); // the refund waits for the next loading
+        Assert.Equal(0, world.Player(2).Money);
+
+        var next = Dry(world, 1, 12, 8, percent: 50, magazine: 2, roundCost: 100); // 1 round short: 100
+        RunUntil(world, () => next.Weapons[0].Ammo == 2, 2000);
+        Assert.Equal(2, next.Weapons[0].Ammo);
+        Assert.Equal(900, world.Player(1).Money); // 800 + the 200 refunded - the 100 paid now
+    }
+
+    [Fact]
+    public void A_transporter_that_ends_its_trip_without_a_centre_leaves_the_pad_phase_and_settles_at_the_cruising_band()
+    {
+        var world = World();
+        var centre = Centre(world, 1, 4, 4);
+        Dry(world, 1, 12, 8);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        RunUntil(world, () => transporter.AirPhase == AirPhase.OnPad && transporter.SupplyPhase == SupplyPhase.Loading, 900);
+        Assert.Equal(AirPhase.OnPad, transporter.AirPhase);
+
+        world.ScriptKillUnit(centre.Id); // no centre left: the trip ends and nothing plans a way
+        Run(world, 10 * SimWorld.TicksPerSecond);
+        Assert.Equal(UnitOrder.Idle, transporter.Order);
+        Assert.Equal(AirPhase.Flying, transporter.AirPhase);
+        Assert.Equal(SimWorld.CruiseBand, transporter.AirBand);
+    }
+
+    [Fact]
+    public void A_unit_that_changed_hands_asks_its_new_owner_while_the_old_centre_is_switched_off()
+    {
+        var world = World();
+        var old = Centre(world, 1, 8, 8, powerNeeded: 50); // never powered: it does not look at its queue
+        var mine = Centre(world, 2, 50, 50);
+        var tank = Dry(world, 1, 12, 8);
+        Run(world, 10);
+        Assert.Equal(1, old.SupplyRequestCount);
+
+        world.Capture(tank, 2);
+        Run(world, 10);
+        Assert.Equal(1, mine.SupplyRequestCount); // the old owner's stale request does not hold it back
+    }
+
+    [Fact]
+    public void A_centre_does_not_load_or_pay_for_a_unit_that_changed_hands_after_it_asked()
+    {
+        var world = World();
+        Centre(world, 1, 4, 4);
+        var tank = Dry(world, 1, 12, 8, magazine: 2, roundCost: 100);
+        world.SetMoney(1, 1000);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        RunUntil(world, () => transporter.Order == UnitOrder.Supply && transporter.SupplyPhase == SupplyPhase.ToCenter, 900);
+        Assert.Equal(SupplyPhase.ToCenter, transporter.SupplyPhase);
+
+        world.Capture(tank, 2); // within the call-to-load window: the centre does not look at its queue meanwhile
+        for (var i = 0; i < 900; i++)
+        {
+            world.Step();
+            Assert.Equal(1000, world.Player(1).Money);
+        }
+
+        Assert.Equal(0, transporter.SupplyStock);
+    }
+
+    [Fact]
+    public void A_centre_does_not_load_or_pay_for_a_unit_that_changed_layer_after_it_asked()
+    {
+        var world = World();
+        Centre(world, 1, 4, 4);
+        var tank = Dry(world, 1, 12, 8, magazine: 2, roundCost: 100);
+        world.SetMoney(1, 1000);
+        var transporter = world.SpawnUnit("EDUAS1", 1, FixVec2.CellCenter(6, 8), stats: Transporter());
+        RunUntil(world, () => transporter.Order == UnitOrder.Supply && transporter.SupplyPhase == SupplyPhase.ToCenter, 900);
+        Assert.Equal(SupplyPhase.ToCenter, transporter.SupplyPhase);
+
+        // The layer has no public setter: a unit that drove through a tunnel entrance is stood in for (as above).
+        typeof(Unit).GetProperty(nameof(Unit.Layer))!.SetValue(tank, SimWorld.UndergroundLayer);
+        for (var i = 0; i < 900; i++)
+        {
+            world.Step();
+            Assert.Equal(1000, world.Player(1).Money);
+        }
+
+        Assert.Equal(0, transporter.SupplyStock);
+        Assert.Equal(0, tank.Weapons[0].Ammo);
+    }
+
+    [Fact]
+    public void A_captured_supply_centre_keeps_no_request_of_the_old_owner()
+    {
+        var world = World();
+        var centre = Centre(world, 1, 8, 8, powerNeeded: 50);
+        Dry(world, 1, 12, 8);
+        Run(world, 10);
+        Assert.Equal(1, centre.SupplyRequestCount);
+
+        world.Capture(centre, 2);
+        Assert.Equal(0, centre.SupplyRequestCount);
     }
 
     [Fact]

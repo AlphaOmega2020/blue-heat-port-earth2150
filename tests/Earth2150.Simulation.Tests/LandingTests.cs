@@ -74,6 +74,71 @@ public class LandingTests
     }
 
     [Fact]
+    public void A_landing_over_a_teleporters_pad_or_a_finished_tunnel_entrance_is_refused()
+    {
+        // The grid keeps both cells passable for units, yet they are buildings: a landed aircraft there could not be pushed away.
+        var world = World();
+        var teleporter = new UnitStats
+        {
+            MaxHp = 1500, Speed = Fix.Zero,
+            Structure = new StructureStats { Role = StructureRole.Teleporter, Entry = (1, 1), Exit = (2, 1) },
+        };
+        var entrance = new UnitStats { MaxHp = 750, Speed = Fix.Zero, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
+        // The footprint leaves the pad (1, 1) out, as the game's footprints do: units drive onto it.
+        world.SpawnStructure("UCSBTE", 1, (30, 30), 0, teleporter, [(30, 30), (31, 30), (30, 31), (30, 32), (31, 32)]);
+        world.SpawnStructure("EDBEN1", 1, (40, 40), 0, entrance, []); // own: an enemy one would draw the aircraft into a fight
+        var pad = world.TeleporterPad(world.Units.First(u => u.Stats == teleporter));
+        Assert.Equal((31, 31), pad);
+        Assert.True(world.Nav.IsPassable(pad.X, pad.Y));
+        Assert.True(world.Nav.IsPassable(40, 40));
+        var overPad = SpawnHeli(world, pad.X, pad.Y);
+        var overEntrance = SpawnHeli(world, 40, 40);
+        world.Issue(new LandCommand(1, [overPad.Id, overEntrance.Id]));
+        Run(world, 10 * SimWorld.TicksPerSecond);
+        foreach (var heli in new[] { overPad, overEntrance })
+        {
+            Assert.Equal(AirPhase.Low, heli.AirPhase);
+            Assert.Equal(0, heli.AirBand);
+            Assert.Equal(0, world.UnitAt(SimWorld.SurfaceLayer, heli.Position.Cell.X, heli.Position.Cell.Y));
+        }
+    }
+
+    [Fact]
+    public void A_landing_over_a_tall_buildings_top_settles_low_at_the_lowest_band_above_it_without_bobbing()
+    {
+        var world = World();
+        var tall = new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero,
+            Structure = new StructureStats
+            {
+                Role = StructureRole.None,
+                // Two cells east of the anchor; the second takes two bands from the ground up.
+                Footprint = new FootprintShape([[(0, 0), (0, -1)], [(0, 0), (1, 0)], [(0, 0), (0, 1)], [(0, 0), (-1, 0)]],
+                    [[0, 0], [0, 0], [0, 0], [0, 0]], [[0, 2], [0, 2], [0, 2], [0, 2]]),
+            },
+        };
+        world.SpawnStructure("SOLAR", 1, (30, 30), 0, tall);
+        var heli = SpawnHeli(world, 31, 30);
+        world.Step(); // the building's clearance is stamped with the tick
+        Assert.Equal(2, world.ClearanceAt(31, 30));
+        Assert.Equal(SimWorld.CruiseBand, heli.AirBand);
+        world.Issue(new LandCommand(1, [heli.Id]));
+        Run(world, 10 * SimWorld.TicksPerSecond);
+
+        Assert.Equal(AirPhase.Low, heli.AirPhase);
+        Assert.Equal(3, heli.AirBand); // the lowest band above the top; the band below is inside it
+        Assert.True(heli.IsAirborne);
+        Assert.Equal(0, world.UnitAt(SimWorld.SurfaceLayer, 31, 30)); // no ground cell on a building
+        for (var i = 0; i < 5 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            Assert.Equal(3, heli.AirBand); // stable: it does not sink into the building and get lifted out again
+            Assert.Equal(AirPhase.Low, heli.AirPhase);
+        }
+    }
+
+    [Fact]
     public void A_standing_unit_is_pushed_aside_and_one_that_cannot_move_is_waited_for()
     {
         var world = World();
@@ -109,13 +174,64 @@ public class LandingTests
         Assert.Equal(heli.Id, world.UnitAt(SimWorld.SurfaceLayer, 20, 20));
         Run(world, 2);
         Assert.Equal(AirPhase.Climbing, heli.AirPhase);
-        Assert.Equal(0, world.UnitAt(SimWorld.SurfaceLayer, 20, 20)); // the ground cell is free
+        Assert.Equal(heli.Id, world.UnitAt(SimWorld.SurfaceLayer, 20, 20)); // the ground cell is held through band 0 (simulation.md)
+        Assert.Equal(0, heli.AirBand);
         Assert.Equal((20, 20), heli.Position.Cell); // it climbs on the spot first
+
+        Run(world, 6); // the first band step is 5 ticks, taken on the tick after the timer ran out
+        Assert.Equal(1, heli.AirBand);
+        Assert.Equal(0, world.UnitAt(SimWorld.SurfaceLayer, 20, 20)); // the vertical segment is over: the ground cell is free
 
         Run(world, 30 * SimWorld.TicksPerSecond);
         Assert.Equal(AirPhase.Flying, heli.AirPhase);
         Assert.Equal((30, 20), heli.Position.Cell);
         Assert.Equal(SimWorld.CruiseBand, heli.AirBand);
+    }
+
+    [Fact]
+    public void An_aircraft_climbing_at_band_0_finishes_the_climb_when_an_enemy_is_in_range()
+    {
+        var world = World();
+        var heli = SpawnHeli(world, 20, 20);
+        world.Issue(new LandCommand(1, [heli.Id]));
+        Run(world, 3 * SimWorld.TicksPerSecond);
+        Assert.True(heli.IsGrounded);
+        world.Issue(new MoveCommand(1, [heli.Id], 30, 20));
+        Run(world, 23);
+        Assert.Equal(AirPhase.Climbing, heli.AirPhase);
+        Assert.Equal(0, heli.AirBand);
+
+        var tank = world.SpawnUnit("TANK", 2, FixVec2.CellCenter(23, 20), stats: new UnitStats { MaxHp = 100000, Speed = Fix.Zero }); // in range (6)
+        world.Issue(new AttackCommand(1, [heli.Id], tank.Id));
+        Run(world, 3 * SimWorld.TicksPerSecond);
+        Assert.Equal(UnitOrder.Attack, heli.Order);
+        Assert.True(heli.AirBand > 0, $"band {heli.AirBand}, phase {heli.AirPhase}"); // the climb went on
+        Assert.Equal(0, world.UnitAt(SimWorld.SurfaceLayer, 20, 20)); // the ground cell is free
+        Assert.Equal(AirPhase.Flying, heli.AirPhase);
+    }
+
+    [Fact]
+    public void An_aircraft_hovering_low_above_a_landed_one_is_pushed_up_when_that_one_takes_off_and_lands_after_it()
+    {
+        // B sinks to band 0 above landed A (a landed aircraft is not in the bands) and waits for the ground cell; A cannot be pushed.
+        // A's take-off pushes B up instead of waiting for it forever.
+        var world = World();
+        var a = SpawnHeli(world, 20, 20);
+        world.Issue(new LandCommand(1, [a.Id]));
+        Run(world, 3 * SimWorld.TicksPerSecond);
+        Assert.True(a.IsGrounded);
+        var b = SpawnHeli(world, 20, 20);
+        world.Issue(new LandCommand(1, [b.Id]));
+        Run(world, 5 * SimWorld.TicksPerSecond);
+        Assert.Equal(AirPhase.Descending, b.AirPhase); // waits at band 0 for the cell A holds
+        Assert.Equal(0, b.AirBand);
+
+        world.Issue(new MoveCommand(1, [a.Id], 30, 20));
+        Run(world, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal((30, 20), a.Position.Cell);
+        Assert.False(a.IsGrounded);
+        Assert.True(b.IsGrounded, $"B: phase {b.AirPhase}, band {b.AirBand}");
+        Assert.Equal(b.Id, world.UnitAt(SimWorld.SurfaceLayer, 20, 20));
     }
 
     [Fact]
@@ -187,6 +303,24 @@ public class LandingTests
         Assert.Equal(UnitOrder.Attack, heli.Order);
         Assert.Equal(AirPhase.Flying, heli.AirPhase);
         Assert.True(heli.IsAirborne);
+    }
+
+    [Fact]
+    public void A_landed_aircraft_handed_to_another_player_by_a_script_stays_landed()
+    {
+        var world = World();
+        var heli = SpawnHeli(world, 20, 20);
+        world.Issue(new LandCommand(1, [heli.Id]));
+        Run(world, 3 * SimWorld.TicksPerSecond);
+        Assert.True(heli.IsGrounded);
+
+        var given = world.ScriptTransferUnit(heli.Id, 2)!;
+        Assert.Equal(2, given.Owner);
+        Assert.Equal(AirPhase.Grounded, given.AirPhase);
+        Run(world, 2 * SimWorld.TicksPerSecond);
+        Assert.Equal(AirPhase.Grounded, given.AirPhase);
+        Assert.False(given.IsAirborne);
+        Assert.Equal(given.Id, world.UnitAt(SimWorld.SurfaceLayer, 20, 20));
     }
 
     [Fact]

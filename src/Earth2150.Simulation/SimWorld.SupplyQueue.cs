@@ -18,7 +18,9 @@ namespace Earth2150.Simulation;
 /// <item>The transporter flies to the centre's LN pad, goes down over it (as aircraft rearming do, SimWorld.Rearm), waits 40 ticks
 /// (more while the centre is switched off) and loads: what the last load did not hand over is refunded and asked for again, then
 /// it takes the queue in order, each request what its unit is short of, skipping what no longer fits and stopping when the money
-/// runs out; the owner pays at once (0x431D10). It hands the rounds over unit by unit and waits at the centre's rally point.</item>
+/// runs out; the owner pays at once (0x431D10). It hands the rounds over unit by unit and waits at the centre's rally point.
+/// [port] The rounds that "fit" are counted one capacity unit a round: the original weighs a weapon's missing rounds by a missile
+/// field (+0x5C) that was not read.</item>
 /// </list>
 /// Nothing reloads by standing near a supply centre: the port's old 3-cell rule is gone.
 /// </summary>
@@ -40,12 +42,22 @@ public sealed partial class SimWorld
     private void RegisterSupplyRequests()
     {
         _supplyAsked.Clear();
+        // Only what is the owner's own counts: a unit given away or captured since it asked is not served by its old owner's centre
+        // (LoadFromQueue) and must be free to ask its new owner, also while that centre is switched off and does not look at its queue.
+        // Likewise a unit that changed layer since it asked: it asks a centre where it is now.
         foreach (var unit in _units)
         {
             foreach (var request in unit.SupplyQueue)
-                _supplyAsked.Add(request.UnitId);
+            {
+                if (Find(request.UnitId) is { } asking && asking.Owner == unit.Owner && asking.Layer == unit.Layer)
+                    _supplyAsked.Add(request.UnitId);
+            }
+
             foreach (var delivery in unit.SupplyDeliveries)
-                _supplyAsked.Add(delivery.UnitId);
+            {
+                if (Find(delivery.UnitId) is { } waiting && waiting.Owner == unit.Owner)
+                    _supplyAsked.Add(delivery.UnitId);
+            }
         }
 
         foreach (var unit in _units)
@@ -132,7 +144,10 @@ public sealed partial class SimWorld
         return false;
     }
 
-    /// <summary>The rounds a unit is short of and what they cost its owner now.</summary>
+    /// <summary>
+    /// The rounds a unit is short of and what they cost its owner now. [port] A missing round takes one unit of a transporter's
+    /// capacity: the original weighs a weapon's missing rounds by a missile field (+0x5C, not read; PAR.md "Loading").
+    /// </summary>
     private (int Rounds, int Cost) AmmoNeed(Unit unit)
     {
         // The price in long: a round priced at UnresearchedRoundCost times the rounds missing overflows an int; it is clamped, so it stays out of reach.
@@ -174,7 +189,7 @@ public sealed partial class SimWorld
             centre.SupplyClock = SupplyCentreBeat;
             for (var i = centre.SupplyQueue.Count - 1; i >= 0; i--)
             {
-                if (Find(centre.SupplyQueue[i].UnitId) is not { IsAlive: true } asking || asking.Owner != centre.Owner || !NeedsAmmo(asking))
+                if (Find(centre.SupplyQueue[i].UnitId) is not { IsAlive: true } asking || asking.Owner != centre.Owner || asking.Layer != centre.Layer || !NeedsAmmo(asking))
                     centre.SupplyQueue.RemoveAt(i); // dead requests go (0x432EA0)
             }
 
@@ -189,7 +204,7 @@ public sealed partial class SimWorld
             }
 
             var capacity = transporter.Stats.Supply!.Capacity; // FreeTransporter returns supply transporters only
-            var money = Player(centre.Owner).Money;
+            var money = Player(centre.Owner).Money + transporter.SupplyRefund; // the refund is credited at the loading, so it counts
             var fits = false;
             var demand = 0;
             foreach (var request in centre.SupplyQueue)
@@ -282,7 +297,7 @@ public sealed partial class SimWorld
         foreach (var left in transporter.SupplyDeliveries)
         {
             owner.Money += left.Cost; // nothing of it was handed over
-            if (Find(left.UnitId) is { IsAlive: true } unit && NeedsAmmo(unit))
+            if (Find(left.UnitId) is { IsAlive: true } unit && unit.Owner == centre.Owner && NeedsAmmo(unit) && unit.Layer == centre.Layer)
                 centre.SupplyQueue.Insert(front++, new SupplyRequest(unit.Id, false, Tick)); // at the head, in their order
         }
 
@@ -295,6 +310,14 @@ public sealed partial class SimWorld
         {
             if (Find(centre.SupplyQueue[i].UnitId) is not { IsAlive: true } unit || !NeedsAmmo(unit))
                 continue;
+            if (unit.Owner != centre.Owner || unit.Layer != centre.Layer)
+            {
+                // Changed hands since it asked (the owner does not pay for another player's unit), or went to another layer (the
+                // transporter would drop the delivery at the hand-over, NextDelivery): it asks again where it is.
+                centre.SupplyQueue.RemoveAt(i--);
+                continue;
+            }
+
             var (rounds, cost) = AmmoNeed(unit);
             if (rounds > capacity - stock)
                 continue;
@@ -317,7 +340,7 @@ public sealed partial class SimWorld
         while (transporter.SupplyDeliveries.Count > 0)
         {
             var next = transporter.SupplyDeliveries[0];
-            if (Find(next.UnitId) is { IsAlive: true } unit && !AreHostile(transporter.Owner, unit.Owner) && NeedsAmmo(unit) && unit.Layer == transporter.Layer)
+            if (Find(next.UnitId) is { IsAlive: true } unit && unit.Owner == transporter.Owner && NeedsAmmo(unit) && unit.Layer == transporter.Layer)
                 return unit;
             DropDelivery(transporter, 0, 0);
         }
@@ -325,27 +348,50 @@ public sealed partial class SimWorld
         return null;
     }
 
-    /// <summary>Hands a unit its rounds (they were paid for at the loading); what it no longer needs is refunded at the next loading.</summary>
+    /// <summary>
+    /// Hands a unit its rounds (they were paid for at the loading): at most what was paid for, every round charged at its price now
+    /// against the delivery's cost; what it no longer needs, or what the money paid does not cover, is refunded at the next loading.
+    /// </summary>
     private void HandOver(Unit transporter, Unit target)
     {
         for (var i = 0; i < transporter.SupplyDeliveries.Count; i++)
         {
-            if (transporter.SupplyDeliveries[i].UnitId != target.Id)
+            var delivery = transporter.SupplyDeliveries[i];
+            if (delivery.UnitId != target.Id)
                 continue;
-            var given = Resupply(target, transporter.SupplyDeliveries[i].Rounds, transporter.Id, 0, paid: true);
-            DropDelivery(transporter, i, given);
+            var (_, value) = Resupply(target, delivery.Rounds, transporter.Id, 0, paidBudget: delivery.Cost);
+            DropDelivery(transporter, i, value);
+            if (value < delivery.Cost && NeedsAmmo(target))
+                target.SupplyRequested = true; // only part of it came: it asks again for the rest (a unit asks once, so not before this hand-over)
             return;
         }
     }
 
-    /// <summary>Removes a delivery after <paramref name="given"/> of its rounds were handed over; the rest's price goes to the refund.</summary>
-    private static void DropDelivery(Unit transporter, int index, int given)
+    /// <summary>Removes a delivery after rounds worth <paramref name="handedValue"/> of its paid cost were handed over; the rest of the cost goes to the refund.</summary>
+    private static void DropDelivery(Unit transporter, int index, int handedValue)
     {
         var delivery = transporter.SupplyDeliveries[index];
-        if (delivery.Rounds > 0 && given < delivery.Rounds)
-            transporter.SupplyRefund += (int)((long)delivery.Cost * (delivery.Rounds - given) / delivery.Rounds);
+        if (handedValue < delivery.Cost)
+            transporter.SupplyRefund += delivery.Cost - handedValue;
         transporter.SupplyStock = System.Math.Max(transporter.SupplyStock - delivery.Rounds, 0);
         transporter.SupplyDeliveries.RemoveAt(index);
+    }
+
+    /// <summary>
+    /// A transporter changes hands (a gift, a script's transfer): what its owner paid for rounds not yet handed over, and the refund
+    /// still waiting, goes back to that owner in credits, and its load is dropped [port]: the original's owner change keeps the object
+    /// (0x4A7E20) and nothing is known of its load; this keeps the new owner from collecting the giver's money at its next loading.
+    /// </summary>
+    private void RefundSupplyLoad(Unit transporter)
+    {
+        var refund = transporter.SupplyRefund;
+        foreach (var delivery in transporter.SupplyDeliveries)
+            refund += delivery.Cost;
+        if (refund > 0 && transporter.Owner != NeutralOwner)
+            Player(transporter.Owner).Money += refund;
+        transporter.SupplyRefund = 0;
+        transporter.SupplyDeliveries.Clear();
+        transporter.SupplyStock = 0;
     }
 
     /// <summary>

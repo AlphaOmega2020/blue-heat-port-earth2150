@@ -404,6 +404,10 @@ public partial class RallyMarkers : Node3D
     // Route lines by their end cells; rebuilt only when the set changes.
     private readonly List<(MeshInstance3D Line, (int, int, int, int) Ends)> _routes = [];
     private readonly List<(int, int, int, int)> _wantedRoutes = [];
+    // The two triangles of one dash, reused by DashedLine.
+    private readonly Vector3[] _quad = new Vector3[6];
+    // The builder of a dashed line, reused for every line.
+    private readonly SurfaceTool _tool = new();
 
     /// <summary>Route lines shown (QA).</summary>
     public int RouteLineCount => _routes.Count;
@@ -502,25 +506,57 @@ public partial class RallyMarkers : Node3D
                 AddRoute(unit.Position.Cell, end);
         }
 
-        var same = _wantedRoutes.Count == _routes.Count;
-        for (var i = 0; same && i < _routes.Count; i++)
-            same = _routes[i].Ends == _wantedRoutes[i];
-        if (same)
-            return;
-        foreach (var route in _routes)
-            route.Line.QueueFree();
-        _routes.Clear();
+        // Only the lines whose ends changed are rebuilt (a one-ended route follows its unit's cell, a moved point), each into the mesh
+        // of a line no longer wanted; nodes are made only for more lines than before and freed only for fewer.
         foreach (var ends in _wantedRoutes)
         {
+            if (HasRoute(ends))
+                continue;
             var (fx, fy, tx, ty) = ends;
-            var line = new MeshInstance3D
+            var from = new Vector2(fx + 0.5f, fy + 0.5f);
+            var to = new Vector2(tx + 0.5f, ty + 0.5f);
+            if (StaleRoute() is var stale and >= 0)
             {
-                Mesh = DashedLine(new Vector2(fx + 0.5f, fy + 0.5f), new Vector2(tx + 0.5f, ty + 0.5f), GameHud.RouteColor),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            };
+                DashedLine(from, to, GameHud.RouteColor, (ArrayMesh)_routes[stale].Line.Mesh);
+                _routes[stale] = (_routes[stale].Line, ends);
+                continue;
+            }
+
+            var line = new MeshInstance3D { Mesh = DashedLine(from, to, GameHud.RouteColor), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(line);
             _routes.Add((line, ends));
         }
+
+        for (var i = _routes.Count - 1; i >= 0; i--)
+        {
+            if (_wantedRoutes.Contains(_routes[i].Ends))
+                continue;
+            _routes[i].Line.QueueFree();
+            _routes.RemoveAt(i);
+        }
+    }
+
+    /// <summary>The index of a route line whose ends are no longer wanted, or -1.</summary>
+    private int StaleRoute()
+    {
+        for (var i = 0; i < _routes.Count; i++)
+        {
+            if (!_wantedRoutes.Contains(_routes[i].Ends))
+                return i;
+        }
+
+        return -1;
+    }
+
+    private bool HasRoute((int, int, int, int) ends)
+    {
+        foreach (var route in _routes)
+        {
+            if (route.Ends == ends)
+                return true;
+        }
+
+        return false;
     }
 
     private void AddRoute((int X, int Y) from, (int X, int Y) to)
@@ -538,9 +574,12 @@ public partial class RallyMarkers : Node3D
             m.Flag.GetChild<Node3D>(1).Rotation = new Vector3(0, Mathf.Sin(t * 3f) * 0.25f, 0);
     }
 
-    private ArrayMesh DashedLine(Vector2 from, Vector2 to, Color color)
+    /// <summary>The dashed line as a mesh: a new one, or <paramref name="into"/> emptied and filled again (no new mesh per change).</summary>
+    private ArrayMesh DashedLine(Vector2 from, Vector2 to, Color color, ArrayMesh? into = null)
     {
-        var st = new SurfaceTool();
+        var st = _tool;
+        st.Clear();
+        into?.ClearSurfaces();
         st.Begin(Mesh.PrimitiveType.Triangles);
         var length = from.DistanceTo(to);
         var dir = length > 0.01f ? (to - from) / length : Vector2.Right;
@@ -557,7 +596,8 @@ public partial class RallyMarkers : Node3D
             var c = V(p1 + side);
             var d = V(p1 - side);
             var alpha = 0.35f + 0.55f * (s / Mathf.Max(length, 0.01f));
-            foreach (var v in new[] { a, b, c, a, c, d })
+            (_quad[0], _quad[1], _quad[2], _quad[3], _quad[4], _quad[5]) = (a, b, c, a, c, d);
+            foreach (var v in _quad)
             {
                 st.SetColor(color with { A = alpha });
                 st.AddVertex(v);
@@ -565,7 +605,7 @@ public partial class RallyMarkers : Node3D
         }
 
         st.SetMaterial(_material);
-        return st.Commit();
+        return st.Commit(into);
     }
 
     private Node3D CreateFlag()

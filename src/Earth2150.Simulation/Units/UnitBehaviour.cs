@@ -126,7 +126,9 @@ public sealed class UnitBehaviour
     /// <summary>Aircraft: a weapon ran dry since its last reload; it flies to rearm when it can (units\Helicopter.eco m_48; SimWorld.Rearm).</summary>
     internal bool ReloadDue { get; set; }
     /// <summary>Aircraft on a rearming trip: the cell it broke off at, where it flies back to (m_30, m_34).</summary>
-    internal (int X, int Y) ReloadReturn { get; set; }
+    internal (int X, int Y) ReloadReturn { get; set; } = NoReloadReturn;
+    /// <summary>"No point to go back to" for <see cref="ReloadReturn"/>: cell (0, 0) is a real one, so it cannot stand for it.</summary>
+    internal static readonly (int X, int Y) NoReloadReturn = (-1, -1);
     /// <summary>Aircraft on a rearming trip: what it goes on with when it is back (m_44).</summary>
     internal ReloadResume ReloadResume { get; set; }
     /// <summary>Aircraft on a rearming trip: the unit it attacks again when it is back (m_08; 0 = none).</summary>
@@ -173,7 +175,7 @@ public sealed class UnitBehaviour
         Retreat == RetreatMode.None && !AttackRuns && FireTarget == 0 && Anchor == null && Engagement == Engagement.Ordered && Attacker == 0 && !WasHit && !AmmoRanOut && CycleTicks == 0 &&
         RetreatCycles == 0 && RetreatFrom == 0 && EscortId == 0 && GroundShots == 0 && Queue.Count == 0 && Recording.Count == 0 && !Repeat &&
         PatrolA == default && PatrolB == default && EscortOffset == default && FirePoint == default && !PatrolToB && PatrolLayer == 0 && FireLayer == 0 &&
-        !ReloadDue && ReloadReturn == default && ReloadResume == ReloadResume.None && ReloadTarget == 0;
+        !ReloadDue && ReloadReturn == NoReloadReturn && ReloadResume == ReloadResume.None && ReloadTarget == 0;
 }
 
 /// <summary>What an aircraft goes on with when it is back from rearming (units\Helicopter.eco m_44; SimWorld.Rearm).</summary>

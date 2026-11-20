@@ -103,7 +103,11 @@ public sealed partial class SimWorld
         return unit.Weapons.Count > 0;
     }
 
-    /// <summary>Whether a repair unit may repair a target: alive, finished, own or allied, of a kind its equipment repairs.</summary>
+    /// <summary>
+    /// Whether a repair unit may repair a target: alive, finished, own or allied, of a kind its equipment repairs. A flying aircraft
+    /// too, unlike the original (only on the ground, 0x5314A0, 0x531410, 0x52FEA0) [port]: an ED or UCS aircraft paralysed in the air
+    /// cannot land, and only a repair clears its electronics (how the original treats it was not read).
+    /// </summary>
     public bool CanRepair(Unit repairer, Unit target) =>
         repairer.Stats.Repair is { } repair && target.IsAlive && target.Id != repairer.Id && !target.UnderConstruction &&
         target.Owner != NeutralOwner && !AreHostile(repairer.Owner, target.Owner) &&
@@ -440,7 +444,8 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// The nearest damaged own or allied entity within the repair unit's sight on its layer (the shipped repairer script
-    /// searches its sight range, BuildTargetsArray(13, 10, 15): ships, ground units and buildings, not aircraft), or null.
+    /// searches its sight range, BuildTargetsArray(13, 10, 15): ships, ground units and buildings); a landed aircraft is a ground unit
+    /// (SimWorld.Landing) and counts [port], a flying one or one hovering over a pad does not. Null when none.
     /// </summary>
     private Unit? FindRepairTarget(Unit repairer)
     {
@@ -517,8 +522,10 @@ public sealed partial class SimWorld
             case SupplyPhase.Unloading:
             {
                 var target = Find(transporter.SupplyTargetId);
-                if (target is not { IsAlive: true } || AreHostile(transporter.Owner, target.Owner) || !NeedsAmmo(target) ||
-                    !CarriesFor(transporter, target.Id))
+                // An aircraft's planner ignores layers: one chasing a unit that drove into a tunnel could never hand over, so the delivery
+                // is dropped (NextDelivery refuses it as well and refunds it at the next loading) [port].
+                if (target is not { IsAlive: true } || target.Owner != transporter.Owner || !NeedsAmmo(target) ||
+                    !CarriesFor(transporter, target.Id) || (transporter.IsAircraft && target.Layer != transporter.Layer))
                 {
                     EndTrip(transporter); // the next one, or the rally point (NextDelivery drops what is no longer wanted)
                     return;
@@ -587,6 +594,16 @@ public sealed partial class SimWorld
                     return;
                 }
 
+                if (transporter.Position.Cell != PadCellOf(centre))
+                {
+                    // Its centre changed while it waited over the old pad (that one was destroyed, a nearer one came): it loads over the
+                    // pad of the centre whose queue it takes, so it flies there first [port].
+                    transporter.SupplyPhase = SupplyPhase.ToCenter;
+                    transporter.SupplyTicks = 0;
+                    LeavePad(transporter);
+                    return;
+                }
+
                 if (transporter.IsAircraft && transporter.AirPhase != AirPhase.OnPad)
                     return;
                 if (++transporter.SupplyTicks < SupplyLoadTicks)
@@ -631,14 +648,17 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Refills a unit's ammunition weapons in mount order from at most <paramref name="available"/> rounds (with
-    /// <paramref name="steps"/> &gt; 0 at most a 1/steps share of each magazine); its owner pays each round's price, unless the rounds
-    /// were <paramref name="paid"/> for already (a transporter's load, SimWorld.SupplyQueue). Returns the rounds handed over.
+    /// <paramref name="steps"/> &gt; 0 at most a 1/steps share of each magazine); its owner pays each round's price. With a
+    /// <paramref name="paidBudget"/> the rounds were paid for already (a transporter's load, SimWorld.SupplyQueue): the owner pays
+    /// nothing now and the rounds' prices at this moment are charged against that budget, so nothing is handed over unpaid.
+    /// Returns the rounds handed over and their price.
     /// </summary>
-    private int Resupply(Unit unit, int available, int supplierId, int steps, bool paid = false)
+    private (int Given, int Cost) Resupply(Unit unit, int available, int supplierId, int steps, int? paidBudget = null)
     {
+        var paid = paidBudget != null;
         var given = 0;
         var cost = 0;
-        var money = paid ? int.MaxValue : unit.Owner == NeutralOwner ? 0 : Player(unit.Owner).Money;
+        var money = paidBudget ?? (unit.Owner == NeutralOwner ? 0 : Player(unit.Owner).Money);
         foreach (var weapon in unit.Weapons)
         {
             var stats = weapon.Stats;
@@ -659,14 +679,14 @@ public sealed partial class SimWorld
 
         given += ResupplyMines(unit, available - given, steps, money, ref cost); // minelayers' mines (SimWorld.Mines)
         if (given == 0)
-            return 0;
+            return (0, 0);
         if (cost > 0 && !paid)
             Player(unit.Owner).Money -= cost; // paid rounds were paid at the loading; the event still counts their price for the statistics
         unit.LastSuppliedTick = Tick;
         if (!NeedsAmmo(unit))
             unit.SupplyRequested = false;
         _events.Add(new UnitResupplied(Tick, supplierId, unit.Id, given, cost));
-        return given;
+        return (given, cost);
     }
 
     /// <summary>The price of a round that needs research not done yet: more than anyone can pay, so supply never delivers it.</summary>
@@ -725,15 +745,18 @@ public sealed partial class SimWorld
                 hash = (hash * 31 + delivery.UnitId) * 31 + delivery.Rounds * 65536L + delivery.Cost;
         }
 
-        // The supply centres' queues, settings and clocks (SimWorld.SupplyQueue).
+        // The supply centres' queues, settings and clocks (SimWorld.SupplyQueue), and the rally points of centres and factories
+        // (where transporters wait, where new units go); mixed only when set, so hashes of games without them stay as they were.
         foreach (var centre in _units)
         {
-            if (centre.SupplyQueue.Count == 0 && centre.SupplyClock == 0 && centre.SupplyReaction == SupplyReaction.Quick)
+            if (centre.SupplyQueue.Count == 0 && centre.SupplyClock == 0 && centre.SupplyReaction == SupplyReaction.Quick && centre.RallyPoint == null)
                 continue;
             hash = hash * 31 + centre.Id;
             hash = hash * 31 + centre.SupplyClock * 4 + (int)centre.SupplyReaction;
             foreach (var request in centre.SupplyQueue)
                 hash = (hash * 31 + request.UnitId) * 31 + request.Tick * 2L + (request.Engine ? 1 : 0);
+            if (centre.RallyPoint is { } rally)
+                hash = (hash * 31 + rally.X) * 31 + rally.Y;
         }
 
         foreach (var player in _players.Values.OrderBy(p => p.Id))

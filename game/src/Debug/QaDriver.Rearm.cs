@@ -53,6 +53,8 @@ public partial class QaDriver
 
         _selection.Select([heli.Id]);
         Look(heli, 16);
+        // A right click only attacks an enemy the player sees: wait for the fog to take in the freshly spawned one (a few ticks).
+        await FastForward(() => _world.IsVisibleTo(_player, enemy), 5, 1);
         await Frames(4);
         _orders.Clear();
         await Click(ScreenOf(enemy), MouseButton.Right);
@@ -82,7 +84,8 @@ public partial class QaDriver
         await Frames(3);
         _orders.Clear();
         Key(InputBindings.PrimaryKey(KeyActions.FetchSupply));
-        await Frames(3);
+        // The command takes effect on the next simulation tick, which three frames do not always reach.
+        await FastForward(() => heli.Order == UnitOrder.Supply, 2, 1);
         Check("F6 sends it to rearm", _orders.OfType<FetchSupplyCommand>().Any() && heli.Order == UnitOrder.Supply, $"{OrderNames()}, order {heli.Order}");
         _world.ScriptKillUnit(heli.Id);
     }

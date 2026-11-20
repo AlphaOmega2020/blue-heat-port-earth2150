@@ -428,6 +428,33 @@ public class ContainerTests
     }
 
     [Fact]
+    public void An_aircraft_stopped_over_tr3_flies_on_and_settles_at_its_cruising_band()
+    {
+        // Nothing plans a path after a Stop: the pad phase belongs to the harvest order and ends with it (issue #6).
+        var world = World();
+        var stats = Building(StructureRole.Mine);
+        world.SpawnStructure("MINE", 1, (10, 10), 0, new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero,
+            Structure = new StructureStats
+            {
+                Role = StructureRole.Mine, TicksPerContainer = MineTicks, CraneTicks = Crane, Loading1 = stats.Structure!.Loading1, Loading2 = stats.Structure.Loading2,
+                LoadingAir = (3, 0), LoadingAirHeading = 0x8000,
+            },
+        }, Square(10, 10));
+        var aircraft = world.SpawnUnit("THOR", 1, FixVec2.CellCenter(20, 20), stats: new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.FromInt(4), TurnRate = 4096, Movement = MovementClass.Air, Harvest = Carrier.Harvest,
+        });
+        Until(world, () => aircraft.AirPhase == AirPhase.OnPad);
+        world.Issue(new StopCommand(1, [aircraft.Id]));
+        Run(world, 10 * SimWorld.TicksPerSecond);
+        Assert.Equal(UnitOrder.Idle, aircraft.Order);
+        Assert.Equal(AirPhase.Flying, aircraft.AirPhase);
+        Assert.Equal(SimWorld.CruiseBand, aircraft.AirBand);
+    }
+
+    [Fact]
     public void An_aircraft_goes_down_over_tr3_at_the_refinery_too_and_lifts_off_for_its_next_trip()
     {
         var world = World();

@@ -247,6 +247,13 @@ public partial class GameHud
                 var (x, y) = FindFreeSite(depot, ax + 4, ay - 4);
                 World.SpawnStructure(depot.Blueprint, Player, (x, y), LevelLoader.SimHeading(128), depot.Stats, LevelLoader.FootprintCells(depot.Blueprint, x, y, 128));
                 GD.Print($"Support demo: supply centre {depot.Blueprint} at {x},{y}");
+                // A supply centre works its queue only while it has power (SimWorld.SupplyQueue): a power plant next to it, as QaDriver.Support does.
+                if (HudCatalog.Buildings(Faction).FirstOrDefault(b => b.Stats.Structure?.Role == StructureRole.PowerPlant) is { } plant)
+                {
+                    var (px, py) = FindFreeSite(plant, x + 5, y);
+                    World.SpawnStructure(plant.Blueprint, Player, (px, py), LevelLoader.SimHeading(128), plant.Stats, LevelLoader.FootprintCells(plant.Blueprint, px, py, 128));
+                    GD.Print($"Support demo: power plant {plant.Blueprint} at {px},{py}");
+                }
             }
 
             if (tankDesign != null)

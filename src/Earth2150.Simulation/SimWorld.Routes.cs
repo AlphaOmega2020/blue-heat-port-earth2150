@@ -173,7 +173,11 @@ public sealed partial class SimWorld
         unit.RepathCountdown = RepathInterval;
     }
 
-    /// <summary>Whether a harvester with a point may take ore on <paramref name="cell"/>: within 12 cells of its point or 10 of its refinery.</summary>
+    /// <summary>
+    /// Whether a harvester with a point may take ore on <paramref name="cell"/>: within 12 cells of its point or 10 of its refinery.
+    /// The original measures the 10 cells from the refinery's unloading point (Harvester.eco); the port measures from the refinery's
+    /// anchor cell [port]: the loading point is chosen anew each time (SimWorld.Containers), so there is no fixed cell to measure from.
+    /// </summary>
     private bool InHarvestReach(Unit unit, (int X, int Y) point, (int X, int Y) cell)
     {
         if (CellDistance(point, cell) <= HarvestPointReach)

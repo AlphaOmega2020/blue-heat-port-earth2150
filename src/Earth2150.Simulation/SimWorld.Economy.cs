@@ -190,7 +190,7 @@ public sealed partial class SimWorld
             case HarvestState.ToRefinery when unit.Path.Count == 0 || (Find(unit.HarvestTargetId) is { } r && IsNear(unit, r)):
             {
                 var refinery = Find(unit.HarvestTargetId);
-                var near = refinery is { IsAlive: true } && IsNear(unit, refinery);
+                var near = refinery is { IsAlive: true } && !AreHostile(unit.Owner, refinery.Owner) && IsNear(unit, refinery); // an allied one, until it is not
                 unit.Harvest = near ? HarvestState.Unloading : HarvestState.Idle;
                 if (!near && refinery is { IsAlive: true })
                     unit.RepathCountdown = RepathInterval;
@@ -201,9 +201,9 @@ public sealed partial class SimWorld
             case HarvestState.Unloading:
             {
                 var refinery = Find(unit.HarvestTargetId);
-                if (refinery is not { IsAlive: true } || unit.Containers == 0)
+                if (refinery is not { IsAlive: true } || AreHostile(unit.Owner, refinery.Owner) || unit.Containers == 0)
                 {
-                    unit.Harvest = HarvestState.Idle;
+                    unit.Harvest = HarvestState.Idle; // also when the alliance broke or the refinery was captured: Earn pays its owner
                     break;
                 }
 
