@@ -166,8 +166,9 @@ public partial class QaDriver
             _selection.Select([slope.Id]);
             int fx0 = slope.Footprint.Min(c => c.X), fx1 = slope.Footprint.Max(c => c.X) + 1;
             int fy0 = slope.Footprint.Min(c => c.Y) - 2, fy1 = slope.Footprint.Max(c => c.Y) + 3;
-            terrain.UpdateHeights(fx0 - 2, fy0, fx0, fy1, (x, y) => terrain.SampleHeight(x, y) - 1f);
-            terrain.UpdateHeights(fx1, fy0, fx1 + 2, fy1, (x, y) => terrain.SampleHeight(x, y) + 0.6f);
+            terrain.SetHeights(fx0 - 2, fy0, fx0, fy1, (x, y) => terrain.VertexHeight(x, y) - 1f);
+            terrain.SetHeights(fx1, fy0, fx1 + 2, fy1, (x, y) => terrain.VertexHeight(x, y) + 0.6f);
+            terrain.RebuildStaleChunks();
             await Frames(4);
             Check("ground changed: still one frame", frames.Count == 1 && frames.Covered > 0, $"{frames.Count} frames, {frames.Covered} meshes");
             await Views(slope, "dug", [(12f, 0f), (12f, 2.4f)]);
