@@ -151,6 +151,8 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     cells of its point or 10 of its refinery (measured from the refinery's anchor cell [port]; the original measures
     from its unloading point, which the port picks anew at each unloading), else it unloads what it has and stands until
     it is given an order. Its refinery is kept like a transporter's. Harvesters without a point work as before.
+    A digger in a tunnel (also one a mission script sends to a point there) still digs the surface ore above it, as it did
+    before issue #6 ([#68](https://github.com/N2Devil/blue-heat-port-earth2150/issues/68)).
   - **Balance (72 AI games, 2026-11-05: Summer Bay and No way out, seeds 1 and 2, three pairs of difficulties, 25 minutes,
     against the same set before the change, with the computer players tuned as in [ai.md](ai.md)).** ED's income falls
     8.0 % over all games (48,800 → 44,900 CR; 14.6 % without the tuning), UCS's and LC's stay (+1.3 %, +2.1 %). The stronger
