@@ -866,6 +866,8 @@ public sealed partial class SimWorld
                 _events.Add(new UnitDestroyed(Tick, unit.Id, unit.TypeId, unit.Owner, unit.Position, unit.LastAttackerId, unit.Layer));
             foreach (var (x, y) in unit.Footprint)
                 NavFor(unit.Layer).Occupy(x, y, false);
+            // A building gone leaves its ground (a site as far as it got) and the costs around it are derived again (SimWorld.SiteGround); after the footprint is free, so units replan through it.
+            ReleaseBuildingGround(unit);
             _byId.Remove(unit.Id);
             _units.RemoveAt(i--);
         }
@@ -1066,6 +1068,12 @@ public sealed partial class SimWorld
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);
             Mix(unit.BuildProgress.Raw);
+            // The ground under buildings (SimWorld.SiteGround): mixed only when levelled, so worlds without terrain hash as before.
+            if (unit.GroundLevel != NoGroundLevel)
+            {
+                Mix(unit.GroundLevel);
+                Mix(unit.LevelStep);
+            }
             Mix(unit.ProductionProgress.Raw);
             Mix(unit.QueueInternal.Count);
             Mix(unit.WorkProgress.Raw);

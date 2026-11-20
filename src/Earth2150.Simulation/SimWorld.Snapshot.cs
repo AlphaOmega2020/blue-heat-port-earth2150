@@ -35,6 +35,12 @@ public sealed class EntitySnapshot
     public bool UnderConstruction { get; set; }
     public long BuildProgress { get; set; }
     public bool SelfBuild { get; set; }
+    /// <summary>The height a building stands at (SimWorld.SiteGround), or null when never levelled (and in snapshots before version 7).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? GroundLevel { get; set; }
+    /// <summary>A site's levelling step (0 = its ground is final).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int LevelStep { get; set; }
     public int Containers { get; set; }
     public long WorkProgress { get; set; }
     /// <summary>Factory queue (blueprints, current first), its progress and whether the current item was paid.</summary>
@@ -372,12 +378,14 @@ public sealed class TransporterCargoSnapshot
 /// them again. Version 5 adds ED's container cycle (issue #38); a refinery of an older snapshot smelts the container in hand
 /// again, because it paid only when it was done then. Version 6 adds research paid in parts (issue #12): every queued topic's
 /// price, times and what each world paid, the payment's state and the topics forbidden (the shared player's research
-/// permissions); in an older snapshot a topic begun was paid in full by the world captured. Version 1 (without the ground)
+/// permissions); in an older snapshot a topic begun was paid in full by the world captured. Version 7 adds the ground under
+/// buildings (issue #34): each building's level and a site's levelling step; buildings of an older snapshot were never
+/// levelled and stand on the ground under their centre. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
     public const int ExactVersion = 3;
     /// <summary>The first version whose units step from cell to cell (issue #36); older ones are set on their cells when restored.</summary>
@@ -406,7 +414,7 @@ public sealed class WorldSnapshot
     public List<int[]> Heights { get; set; } = [];
     /// <summary>The terrain heights' change hash (part of the state hash).</summary>
     public long HeightsRevision { get; set; }
-    /// <summary>Ground cost of every cell a terraform order re-derived, as [cell index, cost].</summary>
+    /// <summary>Ground cost and class of every cell a site or terraform order re-derived, as [cell index, cost, class] (older snapshots: no class).</summary>
     public List<int[]> GroundCosts { get; set; } = [];
     /// <summary>Dug trench cells (cell indices); a trench is not dug twice.</summary>
     public List<int> Trenches { get; set; } = [];
@@ -556,7 +564,9 @@ public sealed partial class SimWorld
         Type = unit.TypeId, Owner = unit.Owner, X = unit.Position.X.Raw, Y = unit.Position.Y.Raw, Layer = unit.Layer, Heading = unit.Heading,
         Hp = unit.Hp, Shield = unit.ShieldGenerator?.Id, ShieldPoints = unit.Shield, Ammo = unit.Weapons.Select(w => w.Ammo).ToList(),
         Footprint = unit.Footprint.Select(c => new[] { c.X, c.Y }).ToList(), UnderConstruction = unit.UnderConstruction,
-        BuildProgress = unit.BuildProgress.Raw, SelfBuild = unit.SelfBuild, Containers = unit.Containers, WorkProgress = unit.WorkProgress.Raw,
+        BuildProgress = unit.BuildProgress.Raw, SelfBuild = unit.SelfBuild,
+        GroundLevel = unit.GroundLevel == NoGroundLevel ? null : unit.GroundLevel, LevelStep = unit.LevelStep,
+        Containers = unit.Containers, WorkProgress = unit.WorkProgress.Raw,
         Queue = unit.QueueInternal.ToList(), ProductionProgress = unit.ProductionProgress.Raw, ProductionPaid = unit.ProductionPaid,
         ProductionShield = unit.ProductionShield?.Id, Rally = unit.RallyPoint is { } rally ? [rally.X, rally.Y] : null,
         AutoHarvest = unit.AutoHarvest, AutoRepair = unit.AutoRepair, SupplyStock = unit.SupplyStock,
@@ -732,17 +742,42 @@ public sealed partial class SimWorld
 
         for (var i = 0; i < unit.Weapons.Count && i < e.Ammo.Count; i++)
             unit.Weapons[i].Ammo = e.Ammo[i];
-        if (at == null && e.Footprint.Count > 0)
+        if (at == null && e.Footprint is { Count: > 0 })
         {
-            unit.Footprint = e.Footprint.Select(c => (c[0], c[1])).ToList();
+            // A snapshot is read from disk: a null list or entry and a short entry are skipped. Cells a little off the grid are
+            // kept, as the live building keeps them (a level may place one at its edge); occupancy and levelling bounds-check them.
+            // A cell is kept only within FootprintReach of the building's anchor cell and of the grid, and once: no live building
+            // holds one farther out (a 4×4 mask lies within 3 cells of its anchor) or twice. So every walk over a footprint stays within
+            // a 33 × 33 box around the anchor (a builder's search box spans the footprint's extent), and at most
+            // MaxFootprintCells cells are kept (live footprints have at most 16).
+            var nav = NavFor(unit.Layer);
+            var (ax, ay) = unit.Position.Cell;
+            var cells = new List<(int X, int Y)>(System.Math.Min(e.Footprint.Count, MaxFootprintCells));
+            var seen = new HashSet<(int X, int Y)>();
+            foreach (var c in e.Footprint)
+            {
+                if (cells.Count == MaxFootprintCells)
+                    break;
+                if (c is { Length: >= 2 } && c[0] >= -FootprintReach && c[0] < nav.Width + FootprintReach &&
+                    c[1] >= -FootprintReach && c[1] < nav.Height + FootprintReach &&
+                    System.Math.Abs((long)c[0] - ax) <= FootprintReach && System.Math.Abs((long)c[1] - ay) <= FootprintReach &&
+                    seen.Add((c[0], c[1])))
+                    cells.Add((c[0], c[1]));
+            }
+
+            unit.Footprint = cells;
             foreach (var (x, y) in unit.Footprint)
-                NavFor(unit.Layer).Occupy(x, y, true);
+                nav.Occupy(x, y, true);
             SetOpenCorners(unit); // the corners its mesh keeps open, as when it was placed (they are not in the snapshot)
         }
 
         unit.UnderConstruction = e.UnderConstruction;
         unit.BuildProgress = Fix.FromRaw(e.BuildProgress);
         unit.SelfBuild = e.SelfBuild;
+        // A snapshot is read from disk: the level is kept within the heights' range (LND heights are u16, raw 8.8 units) and a
+        // levelling step only for a surface structure under construction that has a level, never negative.
+        unit.GroundLevel = e.GroundLevel is { } level && unit.IsStructure ? System.Math.Clamp(level, 0, MaxGroundLevel) : NoGroundLevel;
+        unit.LevelStep = unit is { IsStructure: true, UnderConstruction: true, Layer: SurfaceLayer } && unit.GroundLevel != NoGroundLevel ? System.Math.Max(e.LevelStep, 0) : 0;
         unit.Containers = e.Containers;
         unit.WorkProgress = Fix.FromRaw(e.WorkProgress);
         unit.QueueInternal.AddRange(e.Queue);
@@ -903,7 +938,7 @@ public sealed partial class SimWorld
         }
 
         foreach (var cell in _rederivedCells)
-            snapshot.GroundCosts.Add([cell, Nav.TerrainCost(cell % Nav.Width, cell / Nav.Width)]);
+            snapshot.GroundCosts.Add([cell, Nav.TerrainCost(cell % Nav.Width, cell / Nav.Width), Nav.GroundClassAt(cell % Nav.Width, cell / Nav.Width)]);
         // Trench orders in progress go on (version 3), so their undug cells stay taken.
         snapshot.Trenches.AddRange(_trenchCells.Select(c => c.Y * Nav.Width + c.X).Order());
         foreach (var (cell, id) in _dugCells)
@@ -1051,18 +1086,27 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Gives a freshly loaded level the ground of a snapshot (before its entities come back): heights with their
-    /// revision, the re-derived ground costs, trenches, and the dug tunnel cells with the tunnels' hash.
+    /// revision, the re-derived ground costs and classes, trenches, and the dug tunnel cells with the tunnels' hash.
     /// </summary>
     private void RestoreGround(WorldSnapshot snapshot)
     {
         var cells = Nav.Width * Nav.Height;
-        if (Heights != null && (snapshot.Heights.Count > 0 || snapshot.HeightsRevision != 0))
-            Heights.Restore(snapshot.Heights.Where(h => h.Length == 2).Select(h => (h[0], h[1])), snapshot.HeightsRevision);
-        foreach (var entry in snapshot.GroundCosts)
+        if (Heights != null && (snapshot.Heights?.Count > 0 || snapshot.HeightsRevision != 0))
+            Heights.Restore((snapshot.Heights ?? []).Where(h => h is { Length: 2 }).Select(h => (h[0], h[1])), snapshot.HeightsRevision);
+        // A snapshot is read from disk: a null list is an empty one, and a cost only the ones the rules give (TerrainHeights.CellRule)
+        // is kept, as a cast to byte would turn 256 into blocked and 266 into normal, a cost the hash does not see.
+        foreach (var entry in snapshot.GroundCosts ?? [])
         {
-            if (entry is not [var cell, var cost] || cell < 0 || cell >= cells)
+            if (entry is not { Length: 2 or 3 } || entry[0] < 0 || entry[0] >= cells ||
+                (entry[1] != NavGrid.Normal && entry[1] != TerrainHeights.SteepCost && entry[1] != NavGrid.Blocked))
                 continue;
-            Nav.SetTerrainCost(cell % Nav.Width, cell / Nav.Width, (byte)cost);
+            var cell = entry[0];
+            Nav.SetTerrainCost(cell % Nav.Width, cell / Nav.Width, (byte)entry[1]);
+            // The class is the one the live world had: it follows the heights only where a site or a terraform order derived
+            // the cell again (RederiveClass), not wherever a vertex moved since. An older snapshot (two numbers) and an unknown
+            // class leave the class the freshly loaded level gave the cell.
+            if (entry.Length == 3 && NavGrid.IsGroundClass(entry[2]))
+                Nav.SetClass(cell % Nav.Width, cell / Nav.Width, (byte)entry[2]);
             _rederivedCells.Add(cell);
         }
 
@@ -1317,7 +1361,9 @@ public sealed partial class SimWorld
             var targets = new Dictionary<(int X, int Y), int>();
             foreach (var target in j.Targets.Split(';', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (Ints(target) is [var x, var y, var height])
+                // A snapshot is read from disk: a target height outside the heights' range (u16, raw 8.8) is skipped, as
+                // TerrainHeights.Restore skips one (the levelling's differences are taken in int).
+                if (Ints(target) is [var x, var y, var height] && (uint)height <= MaxGroundLevel)
                     targets[(x, y)] = height;
             }
 

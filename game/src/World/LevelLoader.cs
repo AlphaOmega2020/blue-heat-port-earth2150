@@ -111,6 +111,9 @@ public static class LevelLoader
 
         var placed = 0;
         var placedUnderground = 0;
+        // The surface models placed in the loop, set on the ground again once every building has levelled it (below).
+        // Level: the height a neutral building stands at (SimWorld.LevelGroundUnder), null for scenery and a building off the map.
+        var surfaceModels = new List<(Node3D Model, int X, int Y, int? Level)>();
         var laserPosts = new Dictionary<(int X, int Y), int>();
         // Faction buildings by cell and layer: add-ons (solar cells, reactors, silos) attach to the building their link names.
         var buildingsAt = new Dictionary<(int X, int Y, int Layer), int>();
@@ -138,6 +141,9 @@ public static class LevelLoader
                 // Tunnel entrances are lift pads (EN1 on the surface, EN2 below): units drive onto them, nothing is blocked.
                 var footprint = stats.Structure?.Role == Simulation.Units.StructureRole.TunnelEntrance ? [] : FootprintCells(blueprint, obj.X, obj.Y, obj.Heading);
                 var structure = world.SpawnStructure(blueprint, obj.Player, (obj.X, obj.Y), SimHeading(obj.Heading), stats, footprint, layer);
+                // The original puts every building of the level down complete, in file order, and that levels its ground
+                // (0x468060 → 0x55EB20 → 0x479420 → 0x418310 → 0x418D50; SimWorld.SiteGround). A lift pad levels its shape.
+                world.LevelBuildingGround(structure, footprint.Count > 0 ? null : FootprintCells(blueprint, obj.X, obj.Y, obj.Heading));
                 if (structure.Stats.Works == Simulation.Units.WorksKind.LaserWall)
                     laserPosts[(obj.X, obj.Y)] = structure.Id;
                 buildingsAt[(obj.X, obj.Y, layer)] = structure.Id;
@@ -151,7 +157,11 @@ public static class LevelLoader
                 continue;
             }
 
-            // Scenery, wrecks and neutral buildings are presentation only for now.
+            // Scenery, wrecks and neutral buildings are presentation only for now; a neutral building levels its ground like
+            // any other (above); the terrain grid and the models take the final ground once the level is placed (below).
+            int? neutralLevel = null;
+            if (layer == SimWorld.SurfaceLayer && (entity?.Category == ParCategory.Building || obj.IsBuilding))
+                neutralLevel = world.LevelGroundUnder(FootprintCells(obj.Type, obj.X, obj.Y, obj.Heading), (obj.X, obj.Y))?.Level;
             if (layer == SimWorld.UndergroundLayer && undergroundRoot == null)
                 continue;
             var model = obj.Addons.Count > 0 ? UnitComposer.Compose($"{obj.Type} # {string.Join(' ', obj.Addons)}") : InstantiateEntity(obj.Type, entity);
@@ -177,6 +187,7 @@ public static class LevelLoader
             model.Position = CellCenter(terrain, obj.X, obj.Y);
             staticRoot.AddChild(model);
             placed++;
+            surfaceModels.Add((model, obj.X, obj.Y, neutralLevel));
 
             if (entity?.Category == ParCategory.Building || obj.IsBuilding)
             {
@@ -257,6 +268,23 @@ public static class LevelLoader
             }
         }
 
+        // The ground the level's buildings, its neutral buildings and the starting kits levelled (SimWorld.SiteGround) goes into
+        // the terrain grid in one copy: the terrain, the minimap and the scenery positions below are taken from it.
+        if (world.Heights is { } heights)
+        {
+            foreach (var (index, height) in heights.Changes)
+                SetGridHeight(terrain, index % heights.VerticesX, index / heights.VerticesX, height);
+        }
+
+        // Scenery earlier in file order was set on the ground before a later building levelled the vertices it stands on:
+        // set it on the final ground (the models' Y only). A neutral building stands at its level, as the buildings do
+        // (SimWorld.LevelGroundUnder), though a later building may have written over a vertex it shares.
+        foreach (var (model, x, y, level) in surfaceModels)
+        {
+            var position = CellCenter(terrain, x, y);
+            model.Position = level is { } stored ? position with { Y = stored / 256f } : position;
+        }
+
         // Units placed where they could not get away (on a shore cell, ships in shallows or a small pool) drive to
         // open ground when the game starts (SimWorld.Access).
         world.ReleaseStrandedUnits();
@@ -281,6 +309,12 @@ public static class LevelLoader
             Id = id, Land = land, Mission = mission, Terrain = terrain, World = world, LocalPlayer = localPlayer, CameraStart = cameraStart,
             Tunnels = tunnels,
         };
+    }
+
+    private static void SetGridHeight(TerrainGrid terrain, int x, int y, int height)
+    {
+        if (x < terrain.VerticesX && y < terrain.VerticesY)
+            terrain.Heights[y * terrain.VerticesX + x] = height / 256f;
     }
 
     /// <summary>Ore per cell from the LND resources plane (stored per vertex; cell (x, y) takes vertex (x, y)).</summary>
@@ -350,7 +384,7 @@ public static class LevelLoader
     /// The slopes (height difference across a cell, in cells) from which the original's bake turns a cell into class 7, the sand speeds
     /// (94 of 256, Earth2150.exe 0x6ABD00; steeper than 179 it is closed, here the port's own <see cref="MaxSlope"/> decides).
     /// </summary>
-    private const float SlopeClassLimit = 94f / 256f;
+    private const float SlopeClassLimit = TerrainHeights.SlopeClassLimit / 256f; // the simulation derives the class again with the raw limit (SimWorld.SiteGround)
 
     private static NavGrid BuildNavGrid(TerrainGrid terrain, LndFile land)
     {
@@ -418,9 +452,10 @@ public static class LevelLoader
     /// <summary>
     /// The cells a building takes for each of the four quarter turns: the original's footprint, i.e. the rotated 4×4
     /// occupancy masks in its MSH header (docs/formats/MSH.md, "Footprint"), read from the original mesh even when a mod
-    /// replaces the model, so the simulation stays the same with and without mods. Meshes without one (models a mod adds)
-    /// fall back to the model's horizontal bounds (local transforms only, no scene tree needed; edges shrunk slightly so
-    /// models that barely touch a neighbouring cell don't block it). The rules' stats carry it
+    /// replaces the model, so the simulation stays the same with and without mods. Meshes without one fall back to the
+    /// bounds of the original mesh, likewise read past model overrides and never from a mod's model (local transforms only,
+    /// no scene tree needed; edges shrunk slightly so models that barely touch a neighbouring cell don't block it); a mesh
+    /// the original lacks gives no cells (<see cref="BoundsOffsets"/>). The rules' stats carry it
     /// (<see cref="Simulation.Units.StructureStats.Footprint"/>) and the simulation computes the cells from it.
     /// </summary>
     public static Simulation.Units.FootprintShape ShapeOf(string blueprint)
@@ -447,10 +482,17 @@ public static class LevelLoader
     public static List<(int X, int Y)> FootprintCells(string blueprint, int x, int y, int misHeading) =>
         ShapeOf(blueprint).Offsets((misHeading & 0xFF) >> 6).Select(o => (x + o.X, y + o.Y)).ToList();
 
-    /// <summary>Fallback footprint: the cells under a model's horizontal bounds, relative to its anchor cell.</summary>
+    /// <summary>
+    /// Fallback footprint: the cells under a model's horizontal bounds, relative to its anchor cell. Read from the original
+    /// mesh only, never from a mod's model (the footprint feeds the simulation, the occupancy and the levelled ground, which
+    /// must not depend on a client's mods: the network hello checks versions only); a mesh missing from the original, an
+    /// original dynamic mesh (no static model) included, gives no cells: such a building takes no cell (as before this rule)
+    /// and levels no ground. No shipped building gets here: all 88 building meshes have a mask.
+    /// </summary>
     private static (int X, int Y)[] BoundsOffsets(string type, int misHeading)
     {
-        var model = UnitComposer.Compose(type) ?? GameAssets.InstantiateMesh($"meshes\\{type}.msh");
+        var path = $"meshes\\{GameAssets.Rules.Find(type)?.Mesh ?? type}.msh";
+        var model = GameAssets.InstantiateMesh(path, original: true);
         if (model == null)
             return [];
         var bounds = LocalBounds(model, Transform3D.Identity);

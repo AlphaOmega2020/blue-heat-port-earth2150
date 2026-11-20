@@ -114,9 +114,16 @@ public sealed partial class SimWorld
             maxY = System.Math.Max(maxY, fy);
         }
 
-        // The site's height for its corners: the ground at its anchor (the original flattens to the height it computes there, 0x6AE180 [H]).
+        // The walk stays on the grid (cells off it are never work cells): a site restored from a damaged save may stand far off
+        // it, and the cells visited inside it and their order are the same either way.
+        minX = System.Math.Max(minX, 0);
+        minY = System.Math.Max(minY, 0);
+        maxX = System.Math.Min(maxX, nav.Width - 1);
+        maxY = System.Math.Min(maxY, nav.Height - 1);
+
+        // The site's height for its corners: the level its ground is worked to (0x6AE180; SimWorld.SiteGround), else the anchor vertex.
         var heights = layer == SurfaceLayer ? Heights : null;
-        var siteHeight = heights?[anchor.X, anchor.Y] ?? 0;
+        var siteHeight = heights == null ? 0 : site.GroundLevel != NoGroundLevel ? site.GroundLevel : heights[anchor.X, anchor.Y];
 
         (int X, int Y) best = anchor;
         var found = false;

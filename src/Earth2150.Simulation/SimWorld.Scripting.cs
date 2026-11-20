@@ -81,6 +81,7 @@ public sealed partial class SimWorld
             LeavePlatoon(unit, died: false, silent: false);
         foreach (var (x, y) in unit.Footprint)
             NavFor(unit.Layer).Occupy(x, y, false);
+        ReleaseBuildingGround(unit); // after the footprint is free, so units replan through it
         _byId.Remove(unitId);
         _units.Remove(unit);
         return true;
@@ -114,6 +115,9 @@ public sealed partial class SimWorld
         unit.Footprint = old.Footprint;
         unit.UnderConstruction = old.UnderConstruction;
         unit.BuildProgress = old.BuildProgress;
+        // A site goes on levelling its ground (SimWorld.SiteGround).
+        unit.GroundLevel = old.GroundLevel;
+        unit.LevelStep = old.LevelStep;
         unit.QueueInternal.AddRange(old.QueueInternal);
         unit.ProductionProgress = old.ProductionProgress;
         unit.ProductionPaid = old.ProductionPaid;

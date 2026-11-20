@@ -228,26 +228,53 @@ public partial class TerraformPresenter : Node3D
 
     public override void _ExitTree() => View.TickEvents -= OnTickEvents;
 
+    // Ground changed since the terrain was last redrawn: a site levelling its ground (SimWorld.SiteGround) reports its
+    // rectangle at most every 5 ticks, and a redraw rebuilds whole chunks, so the rectangles are collected (each once) and
+    // redrawn a few times a second.
+    private readonly List<(int X0, int Y0, int X1, int Y1)> _dirty = [];
+    private double _redraw;
+    private const double RedrawInterval = 0.25;
+    private Func<int, int, float>? _height;
+
     private void OnTickEvents(IReadOnlyList<SimEvent> events)
     {
         foreach (var e in events)
         {
-            if (e is not TerrainChanged changed || World.Heights is not { } heights)
+            if (e is not TerrainChanged changed || World.Heights == null)
                 continue;
-            if (WorksVisuals.TerrainOf(View) is { } terrain)
-                terrain.UpdateHeights(changed.X0, changed.Y0, changed.X1, changed.Y1, (x, y) => heights[x, y] / 256f);
-            else
-                UpdateGrid(changed, heights);
-            _shown = ""; // the markers follow the new ground
+            var rect = (changed.X0, changed.Y0, changed.X1, changed.Y1);
+            if (!_dirty.Contains(rect))
+                _dirty.Add(rect);
         }
     }
 
-    /// <summary>Without a terrain node (tests, odd scenes) only the shared grid is updated.</summary>
-    private void UpdateGrid(TerrainChanged changed, Simulation.Navigation.TerrainHeights heights)
+    private void RedrawGround(double delta)
     {
-        for (var y = Math.Max(changed.Y0, 0); y <= Math.Min(changed.Y1, Terrain.VerticesY - 1); y++)
+        _redraw -= delta;
+        if (_dirty.Count == 0 || _redraw > 0 || World.Heights is not { } heights)
+            return;
+        _redraw = RedrawInterval;
+        _height ??= (x, y) => World.Heights![x, y] / 256f; // World.Heights is set: checked above, never unset afterwards
+        var terrain = WorksVisuals.TerrainOf(View);
+        foreach (var (x0, y0, x1, y1) in _dirty)
         {
-            for (var x = Math.Max(changed.X0, 0); x <= Math.Min(changed.X1, Terrain.VerticesX - 1); x++)
+            if (terrain != null)
+                terrain.SetHeights(x0, y0, x1, y1, _height);
+            else
+                UpdateGrid(x0, y0, x1, y1, heights);
+        }
+
+        terrain?.RebuildStaleChunks(); // every chunk the rectangles touch once, however many rectangles touch it
+        _dirty.Clear();
+        _shown = ""; // the markers follow the new ground
+    }
+
+    /// <summary>Without a terrain node (tests, odd scenes) only the shared grid is updated.</summary>
+    private void UpdateGrid(int x0, int y0, int x1, int y1, Simulation.Navigation.TerrainHeights heights)
+    {
+        for (var y = Math.Max(y0, 0); y <= Math.Min(y1, Terrain.VerticesY - 1); y++)
+        {
+            for (var x = Math.Max(x0, 0); x <= Math.Min(x1, Terrain.VerticesX - 1); x++)
                 Terrain.Heights[y * Terrain.VerticesX + x] = heights[x, y] / 256f;
         }
     }
@@ -255,6 +282,7 @@ public partial class TerraformPresenter : Node3D
     public override void _Process(double delta)
     {
         Visible = !LayerView.IsUnderground; // surface markers stay off the tunnel view
+        RedrawGround(delta);
         _recheck -= delta;
         if (_recheck > 0)
             return;

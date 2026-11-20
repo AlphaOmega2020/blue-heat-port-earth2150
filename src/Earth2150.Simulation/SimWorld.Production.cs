@@ -179,6 +179,7 @@ public sealed partial class SimWorld
         site.UnderConstruction = true;
         site.BuildProgress = Fix.Zero;
         site.Hp = System.Math.Max(1, stats.MaxHp * ConstructionStartHpPercent / 100);
+        PrepareSiteGround(site); // its level, reached by the work (SimWorld.SiteGround)
         _events.Add(new ConstructionStarted(Tick, site.Id));
 
         var occupied = footprint.ToHashSet();
@@ -279,9 +280,11 @@ public sealed partial class SimWorld
         // Health grows from the starting fraction to full over the build time.
         var gain = site.Stats.MaxHp * (100 - ConstructionStartHpPercent) / 100 / total;
         site.Hp = System.Math.Min(site.Stats.MaxHp, site.Hp + System.Math.Max(gain, 1));
+        StepSiteGround(site); // the ground under it a step closer to its level (SimWorld.SiteGround)
         if (site.BuildProgress < Fix.FromInt(total))
             return;
 
+        FinishSiteGround(site);
         site.UnderConstruction = false;
         site.BuildProgress = Fix.FromInt(total);
         // The per-tick gain is rounded down; add back what that lost so an undamaged site ends at full health.
