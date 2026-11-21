@@ -62,7 +62,11 @@ public sealed partial class AiPlayer
     /// <summary>MIS heading (256 per turn, clockwise from north) used for new buildings.</summary>
     public int BuildingHeading { get; set; } = 128;
 
-    /// <summary>True once the player owns nothing any more.</summary>
+    /// <summary>
+    /// True while the player owns nothing but walls and bridges (as of the last decision). Not for good: the next decision
+    /// clears it once the player owns something again (units a script creates or hands over, a gift). LC building
+    /// transporters do not count, as in the victory rule.
+    /// </summary>
     public bool Eliminated { get; private set; }
 
     public AiCounters Counters { get; } = new();
@@ -85,6 +89,13 @@ public sealed partial class AiPlayer
     private readonly List<Unit> _builders = [];
     private readonly List<Unit> _harvesters = [];
     private readonly List<Unit> _army = [];
+    /// <summary>
+    /// Our units in none of the other lists (structures, builders, harvesters, navy, army): LC's probe, the only unit of an
+    /// LC only-a-builder start (LC orders its buildings without a builder), units without weapons (repair, supply, screamers,
+    /// minelayers, supply aircraft). They keep the player deciding and anchor its home only when it has no buildings
+    /// and no builders, harvesters, army or ships. LC building transporters are left out, as in the victory rule.
+    /// </summary>
+    private readonly List<Unit> _otherUnits = [];
     private readonly List<Unit> _enemyStructures = [];
     private readonly List<Unit> _enemyArmy = [];
     private readonly List<Unit> _enemyOther = [];
@@ -144,13 +155,16 @@ public sealed partial class AiPlayer
             return;
         _commandsLeft = Profile.MaxCommandsPerThink;
         Measure("snapshot", Snapshot);
-        if (_structures.Count == 0 && _army.Count == 0 && _builders.Count == 0 && _harvesters.Count == 0 && _navy.Count == 0)
+        if (_structures.Count == 0 && _army.Count == 0 && _builders.Count == 0 && _harvesters.Count == 0 && _navy.Count == 0 &&
+            _otherUnits.Count == 0)
         {
             if (!Eliminated)
                 Log?.Invoke($"P{Player} eliminated at tick {World.Tick}");
             Eliminated = true;
             return;
         }
+
+        Eliminated = false;
 
         // Regions change with buildings (placed, destroyed): refresh then, but at most every 3 seconds (flood fills).
         if (World.Tick - _lastMapRefresh >= 10 * SimWorld.TicksPerSecond ||
@@ -318,6 +332,7 @@ public sealed partial class AiPlayer
         _builders.Clear();
         _harvesters.Clear();
         _army.Clear();
+        _otherUnits.Clear();
         _enemyStructures.Clear();
         _enemyArmy.Clear();
         _enemyOther.Clear();
@@ -371,6 +386,8 @@ public sealed partial class AiPlayer
                     _navy.Add(unit); // ships: AiPlayer.Naval
                 else if (unit.Weapons.Count > 0)
                     _army.Add(unit);
+                else if (unit.DeliveryRole == DeliveryRole.None)
+                    _otherUnits.Add(unit);
             }
             else if (IsOpponent(unit.Owner))
             {
@@ -441,6 +458,10 @@ public sealed partial class AiPlayer
     private void UpdateHome()
     {
         var anchors = _structures.Count > 0 ? _structures : _builders.Concat(_harvesters).Concat(_army).ToList();
+        // Only when nothing else is left (ships do not anchor home either): such a unit (LC's probe) may hover far out
+        // over water, where nothing can be built.
+        if (anchors.Count == 0 && _navy.Count == 0)
+            anchors = _otherUnits;
         if (anchors.Count == 0)
             return;
         var near = _homeKnown && anchors.Any(u => AiMap.Distance(u.Position.Cell, _home) <= 15);
