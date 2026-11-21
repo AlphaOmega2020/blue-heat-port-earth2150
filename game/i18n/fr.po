@@ -5646,6 +5646,14 @@ msgid "Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 
 msgstr "Script « Avancé » : pas de retraite, munitions épuisées, à 50 % ou 25 % des points de vie."
 
 #: game/src/Controls/KeyActions.cs
+msgid "Licht wechseln"
+msgstr "Changer les phares"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
+msgstr "Phares des véhicules : automatiques, allumés ou éteints. Selon les règles de l’original, un véhicule tous feux éteints n’est visible la nuit qu’à la moitié de la portée de vue et roule plus lentement."
+
+#: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"
 msgstr "Changer de script"
 
@@ -5848,6 +5856,14 @@ msgstr "Mode d’attaque"
 #: game/src/UI/HudStanceStrip.cs
 msgid "Angriffsmodus ändern"
 msgstr "Changer le mode d’attaque"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Licht"
+msgstr "Phares"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Lichtmodus ändern"
+msgstr "Changer le mode des phares"
 
 #: game/src/UI/HudStanceStrip.cs
 msgid "Dynamischer Angriff"

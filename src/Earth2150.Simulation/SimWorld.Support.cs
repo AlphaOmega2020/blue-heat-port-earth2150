@@ -450,7 +450,7 @@ public sealed partial class SimWorld
     private Unit? FindRepairTarget(Unit repairer)
     {
         Unit? best = null;
-        var radius = Fix.FromInt(repairer.Stats.SightRadius > 0 ? repairer.Stats.SightRadius : AutoRepairRadius);
+        var radius = repairer.Stats.SightRadius > 0 ? SearchRadius(repairer) : Fix.FromInt(AutoRepairRadius); // the whole level (SimWorld.Behaviour)
         var bestDistance = radius * radius;
         foreach (var other in _units)
         {

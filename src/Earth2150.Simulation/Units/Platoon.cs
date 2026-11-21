@@ -97,7 +97,10 @@ public enum PlatoonMovementMode
     HoldPosition = 1,
 }
 
-/// <summary>Lights button of the platoon: automatic, on, off (presentation only).</summary>
+/// <summary>
+/// Lights of a vehicle (<see cref="UnitBehaviour.Lights"/>) and the platoon's lights button, which sets its members'
+/// (units\Platoon.eco: SetLightsMode(-1, mode)): automatic, on, off.
+/// </summary>
 public enum PlatoonLights
 {
     Auto = 0,

@@ -5686,6 +5686,14 @@ msgid "Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 
 msgstr "Скрипт «Профи»: без отступления, при пустом боезапасе, при 50 % или 25 % прочности."
 
 #: game/src/Controls/KeyActions.cs
+msgid "Licht wechseln"
+msgstr "Переключить фары"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
+msgstr "Фары машин: автоматически, включены или выключены. По правилам оригинала машину без фар ночью видно только с половины дальности обзора, и она едет медленнее."
+
+#: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"
 msgstr "Сменить скрипт"
 
@@ -5888,6 +5896,14 @@ msgstr "Режим атаки"
 #: game/src/UI/HudStanceStrip.cs
 msgid "Angriffsmodus ändern"
 msgstr "Сменить режим атаки"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Licht"
+msgstr "Свет"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Lichtmodus ändern"
+msgstr "Сменить режим света"
 
 #: game/src/UI/HudStanceStrip.cs
 msgid "Dynamischer Angriff"

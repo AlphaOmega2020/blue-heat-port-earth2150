@@ -54,7 +54,11 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   income in the 1v1s ED 61,000 → 56,500, UCS 87,300 → 83,000, LC 62,800 → 70,600 CR. ED mirrors are identical (ED
   has no add-ons). LC plays: its computer players add solar cells as the base grows (one at a time per plant) and
   win more than before; UCS spends 500 CR per 200 power instead of 1,500 per 400 on new plants.
-- **Night and clouds [V, not implemented].** In the original a solar plant's output follows the game clock:
+- **Night and clouds [V, a rule].** Since then implemented as `PlayRules.SolarDayNight` (part of „Original“; it reaches
+  games with the play-style switch, #5): the simulation's clock from the tick, which a script's `SetTime` moves
+  (issue #54, [Simulation](simulation.md): "The rest of the night"), the table below in integer percent; with the rule the
+  sky follows that clock ([World and rendering](rendering.md)). The account as first written:
+  In the original a solar plant's output follows the game clock:
   `t = (tick >> 6) & 255` (a day of 16,384 ticks = 13 min 39 s, starting at 09:00) gives 0 % until t = 70 (06:34), rising to 100 %
   at 95 (08:54), 100 % until 180 (16:52), 0 % again from 210 (19:41); on average 44 % of the nominal power, none for 45 %
   of the day. Clouds scale each cell further to 40-100 % by the local density of the weather map. That is why LC has

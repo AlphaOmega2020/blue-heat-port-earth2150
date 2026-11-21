@@ -197,6 +197,11 @@ and 9:20, LC 17:17 and 13:27, with 59-91 kills for Hard. No stalls (factories bu
 time); the computer players build no minelayers (neither did the original's). Smoke 109/109 and `--replay-selftest=600`
 with Hard computer players (59 + 63 checkpoints) pass.
 
+Since issue #54 (2026-11-21) the units' scripted searches (the nearest or weakest enemy, the repairer's damaged units and
+captures) take the whole sight radius with the experience bonus, as the original's searches read the sight level
+(0x40ED30) and not the night- and snow-lowered one; before, they took the base radius. Veterans with a sight bonus now
+pick targets further away in every play style; the AI balance set has not been run again since.
+
 ## Unit behaviour as the original's unit scripts (2026-10-22)
 
 Idle units used to chase any enemy within weapon range + 4 cells with no limit and stay where the fight ended. Now they

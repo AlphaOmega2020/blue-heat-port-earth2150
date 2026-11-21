@@ -1,3 +1,4 @@
+using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Scripting;
 using Earth2150.Simulation.Units;
 using Earth2150.Simulation.Vision;
@@ -68,6 +69,9 @@ public sealed partial class SimWorld
             return true;
         if ((unit.HiddenFrom & (1 << player)) != 0)
             return false;
+        // At night a vehicle with its lights off is seen only from within half the sight of who looks (UpdateDark).
+        if (unit.Dark)
+            return (unit.DarkSeenBy & (1 << player)) != 0;
 
         var vision = VisionFor(unit.Layer);
         var (x, y) = unit.Position.Cell;
@@ -166,5 +170,49 @@ public sealed partial class SimWorld
             (reveal.Layer == UndergroundLayer ? underground : vision)?.Stamp(reveal.X, reveal.Y, reveal.Radius, reveal.Viewers);
         vision.EndUpdate(Tick);
         underground?.EndUpdate(Tick);
+        UpdateDark(night);
+    }
+
+    /// <summary>
+    /// Vehicles at night with their lights off (<see cref="LightsOff"/>, on the surface): the original's vision pass marks such
+    /// a vehicle seen by an observer only when it is within half the observer's sight now (Earth2150.exe 0x40ED90,
+    /// loc_40F192–loc_40F1C2: at night, for a vehicle whose byte +0xCE is 2, the distance max(dx, dy) + min(dx, dy) / 2 against
+    /// half the radius already lowered by night and snow). The underground pass (0x40F650) reads no clock. A script reveal
+    /// over the vehicle's cell shows it as before. Cost: the vehicles with their lights off times the observers.
+    /// </summary>
+    private void UpdateDark(bool night)
+    {
+        foreach (var unit in _units)
+        {
+            if (!unit.Dark && (!night || !LightsOff(unit)))
+                continue;
+            unit.Dark = night && unit.IsAlive && unit.Layer == SurfaceLayer && LightsOff(unit);
+            unit.DarkSeenBy = 0;
+            if (!unit.Dark)
+                continue;
+            ushort seen = 0;
+            foreach (var observer in _units)
+            {
+                if (!observer.IsAlive || observer.Layer != SurfaceLayer || !VisionGrid.IsPlayer(observer.Owner) || observer == unit)
+                    continue;
+                var viewers = _viewersOf[observer.Owner];
+                if ((seen & viewers) == viewers)
+                    continue;
+                var dx = Fix.Abs(unit.Position.X - observer.Position.X);
+                var dy = Fix.Abs(unit.Position.Y - observer.Position.Y);
+                var distance = Fix.Max(dx, dy) + Fix.Min(dx, dy) / 2;
+                if (distance * 2 <= Fix.FromInt(SightNow(observer, observer.SightRadius, true)))
+                    seen |= viewers;
+            }
+
+            var (x, y) = unit.Position.Cell;
+            foreach (var reveal in _reveals)
+            {
+                if (reveal.Layer == SurfaceLayer && VisionGrid.InDisc(x - reveal.X, y - reveal.Y, reveal.Radius))
+                    seen |= reveal.Viewers;
+            }
+
+            unit.DarkSeenBy = seen;
+        }
     }
 }

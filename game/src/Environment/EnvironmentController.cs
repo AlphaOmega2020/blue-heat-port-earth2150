@@ -14,6 +14,11 @@ namespace Earth2150.Atmosphere;
 /// The clock runs on simulation ticks (<see cref="SimulationView"/>), so pause and game speed apply; one game day takes
 /// <see cref="EnvironmentSettings.DayLengthMinutes"/>. The level's tile set picks the <see cref="Climate"/>; mission
 /// scripts add weather through <see cref="OnMissionRequest"/>. Reachable as <see cref="Instance"/>.
+/// <para>On the game's clock (<see cref="OnGameClock"/>: a rule of the world shown reads the clock, "Original"): the sky
+/// shows the simulation's clock (SimWorld.Rules, moved by scripts' <c>SetTime</c>) instead of its own, a day lasts the
+/// original's 16,384 ticks, and the sun rises and sets where night sight ends and begins (clock steps 81 and 195, 07:35 and
+/// 18:17); the options' day length, start hour and cycle switch, <c>--time</c>, <c>--daynight</c> and the campaign's
+/// <see cref="ContinueDay"/> do not apply.</para>
 /// <para>Test arguments (after "--"): <c>--time=HH[:MM]</c> start time, <c>--daynight=off</c> freezes the clock,
 /// <c>--day-length=MIN</c>, <c>--weather=clear|rain|snow|storm|ash|random</c> (map-wide) or
 /// <c>--weather=front|thunder|squall|dust|plume|fog</c> (one weather system that reaches the camera's focus after
@@ -173,6 +178,7 @@ public partial class EnvironmentController : Node3D
     {
         _view = view;
         Climate = Climate.ForTileSet(terrain.TileSet);
+        _gameClockClimate = Climate with { SunriseHour = 81 * 24f / 256f, SunsetHour = 195 * 24f / 256f };
         _weather.Camera = camera;
         _camera = camera;
         _weather.Climate = Climate;
@@ -198,8 +204,24 @@ public partial class EnvironmentController : Node3D
                  $"{(_forcedWeather is { Length: > 0 } ? $", weather {_forcedWeather}" : "")}.");
     }
 
-    private bool Frozen => _frozen || !EnvironmentSettings.DayNightCycle;
-    private float DayLengthMinutes => _dayLengthOverride ?? Mathf.Max(EnvironmentSettings.DayLengthMinutes, 0.1f);
+    /// <summary>Whether the sky shows the simulation's clock: a rule of the world shown reads it (SimWorld.RulesReadClock).</summary>
+    public bool OnGameClock => _view?.World is { RulesReadClock: true };
+
+    /// <summary>Real minutes of the original's day at normal speed: 16,384 ticks (13:39).</summary>
+    private const float GameDayMinutes = SimWorld.TicksPerDay / (float)SimWorld.TicksPerSecond / 60f;
+
+    /// <summary>The level's climate with sunrise and sunset where night sight ends and begins (clock steps 81 and 195), for <see cref="OnGameClock"/>.</summary>
+    private Climate _gameClockClimate = Climate.Summer with { SunriseHour = 81 * 24f / 256f, SunsetHour = 195 * 24f / 256f };
+
+    private bool Frozen => !OnGameClock && (_frozen || !EnvironmentSettings.DayNightCycle);
+    private float DayLengthMinutes => OnGameClock ? GameDayMinutes : _dayLengthOverride ?? Mathf.Max(EnvironmentSettings.DayLengthMinutes, 0.1f);
+
+    /// <summary>The hour of the simulation's clock, interpolated within the current tick.</summary>
+    private float GameClockHour(SimWorld world)
+    {
+        var tick = (world.ClockTick + SimWorld.SolarClockStartTick) % SimWorld.TicksPerDay + (double)(_view?.Alpha ?? 0f);
+        return (float)(tick * 24.0 / SimWorld.TicksPerDay) % 24f;
+    }
 
     /// <summary>Whether the clock advances (cycle on and not frozen by <c>--daynight=off</c>); the HUD clock reads it.</summary>
     public bool ClockRunning => !Frozen;
@@ -280,7 +302,7 @@ public partial class EnvironmentController : Node3D
                 _weather.Strike(new Vector3(x, height, z), Mathf.Clamp(a[2] / 10f, 0.1f, 1f));
                 return true;
             }
-            case "SetTime" when a.Count >= 1 && !_args.ContainsKey("time"):
+            case "SetTime" when a.Count >= 1 && !_args.ContainsKey("time") && !OnGameClock: // on the game's clock the simulation moved it
                 // dayTick is 1/256 of a day: the engine sets the day tick to dayTick × 64 of its 16,384-tick day
                 // (Earth2150.exe 0x469930), so SetTime(100), the campaign set-up value, is 09:22.
                 SetHour(a[0] * 24f / 256f);
@@ -364,7 +386,9 @@ public partial class EnvironmentController : Node3D
         var now = GameSeconds();
         var elapsed = Math.Max(now - _lastGameSeconds, 0);
         _lastGameSeconds = now;
-        if (!Frozen && elapsed > 0)
+        if (_view?.World is { RulesReadClock: true } clockWorld)
+            _hour = GameClockHour(clockWorld);
+        else if (!Frozen && elapsed > 0)
             _hour = Mathf.PosMod(_hour + (float)(elapsed / (DayLengthMinutes * 60.0) * 24.0), 24f);
 
         _weatherTime += elapsed * _weatherSpeed;
@@ -377,7 +401,7 @@ public partial class EnvironmentController : Node3D
     /// <summary>Applies the clock and the weather to light, sky, ambient, fog and grading.</summary>
     private void Apply(double elapsedGameSeconds, double realDelta = 0)
     {
-        var day = DayCycle.Sample(_hour, Climate);
+        var day = DayCycle.Sample(_hour, OnGameClock ? _gameClockClimate : Climate);
         var weather = _weather.State;
         var overcast = weather.Overcast;
         var storm = weather.Storm;

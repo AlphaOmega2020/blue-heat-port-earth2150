@@ -75,6 +75,12 @@ public enum StanceKind
     Retreat,
     /// <summary>Aircraft "? Angriffsmodus": 0 "*Dyn. Angriff" (attack runs over the target), 1 "*Stat. Angriff" (hover in range; default).</summary>
     AttackMode,
+    /// <summary>
+    /// "Licht" (SetLights, slot 44 of every vehicle script): <see cref="PlatoonLights"/> Auto, On or Off (the script's member
+    /// the engine reads at +0xCE through SetLightsMode). Off hides a vehicle at night beyond half the sight of who looks
+    /// and slows it at night and underground (SimWorld.Visibility, SimWorld.Cells).
+    /// </summary>
+    Lights,
 }
 
 /// <summary>
@@ -106,6 +112,11 @@ public sealed class UnitBehaviour
     public RetreatMode Retreat { get; internal set; }
     /// <summary>Aircraft: attack runs over the target ("*Dyn. Angriff") instead of hovering in range ("*Stat. Angriff", the default).</summary>
     public bool AttackRuns { get; internal set; }
+    /// <summary>
+    /// The vehicle's lights (<see cref="StanceKind.Lights"/>; byte +0xCE: 0 auto, 1 on, 2 off). Auto lights them at night and
+    /// underground (0x40E6E0); only Off changes the rules (Earth2150.exe 0x40ED90 loc_40F1C2, 0x4B50C0).
+    /// </summary>
+    public PlatoonLights Lights { get; internal set; }
 
     // ---- what the script keeps track of
     /// <summary>Where the current fight began (m_1C): the leash's centre; null = none.</summary>

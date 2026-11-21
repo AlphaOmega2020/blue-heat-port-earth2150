@@ -5687,6 +5687,14 @@ msgid "Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 
 msgstr "Skrypt „Zaawansowany”: bez odwrotu, przy braku amunicji, przy 50% lub 25% punktów życia."
 
 #: game/src/Controls/KeyActions.cs
+msgid "Licht wechseln"
+msgstr "Zmiana świateł"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
+msgstr "Reflektory pojazdów: automatyczne, włączone lub wyłączone. Według zasad oryginału pojazd bez świateł jest w nocy widoczny tylko z połowy zasięgu wzroku i jedzie wolniej."
+
+#: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"
 msgstr "Zmiana skryptu"
 
@@ -5889,6 +5897,14 @@ msgstr "Tryb ataku"
 #: game/src/UI/HudStanceStrip.cs
 msgid "Angriffsmodus ändern"
 msgstr "Zmień tryb ataku"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Licht"
+msgstr "Światła"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Lichtmodus ändern"
+msgstr "Zmień tryb świateł"
 
 #: game/src/UI/HudStanceStrip.cs
 msgid "Dynamischer Angriff"

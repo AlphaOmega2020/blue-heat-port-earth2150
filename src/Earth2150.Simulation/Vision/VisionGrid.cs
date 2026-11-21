@@ -95,6 +95,16 @@ public sealed class VisionGrid
         Version++;
     }
 
+    /// <summary>Whether the cell (dx, dy) from a centre lies in the disc <see cref="Stamp"/> marks with <paramref name="radius"/>.</summary>
+    internal static bool InDisc(int dx, int dy, int radius)
+    {
+        if (radius < 0)
+            return false;
+        var disc = Discs[System.Math.Min(radius, MaxRadius)];
+        var r = disc.Length / 2;
+        return dy >= -r && dy <= r && System.Math.Abs(dx) <= disc[dy + r];
+    }
+
     /// <summary>Marks every cell within <paramref name="radius"/> cells of (cx, cy) as visible to <paramref name="viewers"/>.</summary>
     internal void Stamp(int cx, int cy, int radius, ushort viewers)
     {

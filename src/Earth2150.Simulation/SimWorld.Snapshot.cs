@@ -380,12 +380,15 @@ public sealed class TransporterCargoSnapshot
 /// price, times and what each world paid, the payment's state and the topics forbidden (the shared player's research
 /// permissions); in an older snapshot a topic begun was paid in full by the world captured. Version 7 adds the ground under
 /// buildings (issue #34): each building's level and a site's levelling step; buildings of an older snapshot were never
-/// levelled and stand on the ground under their centre. Version 1 (without the ground)
+/// levelled and stand on the ground under their centre. Version 8 adds the vehicles' own lights and the game clock (issue
+/// #54); in an older snapshot only platoons had a lights button, and their members take its mode. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
+    /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
+    public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
     public const int ExactVersion = 3;
     /// <summary>The first version whose units step from cell to cell (issue #36); older ones are set on their cells when restored.</summary>
@@ -437,6 +440,8 @@ public sealed class WorldSnapshot
 
     /// <summary>The world's tick (it goes on counting from here).</summary>
     public int Tick { get; set; }
+    /// <summary>Ticks the game's clock runs ahead of the tick (SimWorld.Rules, <c>SetTime</c>; older snapshots: 0).</summary>
+    public int ClockOffset { get; set; }
     /// <summary>The random generator's state.</summary>
     public ulong Random { get; set; }
     /// <summary>The next entity (and shot) id.</summary>
@@ -465,6 +470,8 @@ public sealed class WorldSnapshot
     public string VisibleUnderground { get; set; } = "";
     public int VisionTick { get; set; }
     public bool VisionDirty { get; set; }
+    /// <summary>Vehicles the last vision rebuild found dark (night, lights off), as [unit id, players that see it] (version 8).</summary>
+    public List<int[]> DarkUnits { get; set; } = [];
     /// <summary>Ore cells harvesters found unreachable, as [movement class, x, y].</summary>
     public List<int[]> UnreachableOre { get; set; } = [];
     /// <summary>Players that had entities (defeat checks) and the winners, if the game was decided.</summary>
@@ -823,7 +830,7 @@ public sealed partial class SimWorld
     /// <summary>The world's carried state (see <see cref="WorldSnapshot"/>, version 3); entities in id order.</summary>
     public WorldSnapshot CaptureSnapshot()
     {
-        var snapshot = new WorldSnapshot { Tick = Tick, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
+        var snapshot = new WorldSnapshot { Tick = Tick, ClockOffset = ClockOffset, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
         var index = new Dictionary<int, int>();
         foreach (var unit in _units)
         {
@@ -1066,6 +1073,11 @@ public sealed partial class SimWorld
             snapshot.VisibleUnderground = Encode(UndergroundVision.VisibleMasks);
         snapshot.VisionTick = Vision.UpdatedTick;
         snapshot.VisionDirty = _visionDirty;
+        foreach (var unit in _units)
+        {
+            if (unit.Dark)
+                snapshot.DarkUnits.Add([unit.Id, unit.DarkSeenBy]);
+        }
         for (var movement = 0; movement < _unreachableOreCells.Length; movement++)
         {
             if (_unreachableOreCells[movement] is not { } cells)
@@ -1345,6 +1357,7 @@ public sealed partial class SimWorld
     private void RestoreActivities(WorldSnapshot snapshot, List<Unit> restored)
     {
         Tick = snapshot.Tick;
+        ClockOffset = snapshot.ClockOffset;
         Random.Restore(snapshot.Random);
         _nextId = System.Math.Max(snapshot.NextId, restored.Count > 0 ? restored.Max(u => u.Id) + 1 : 1);
         _nextWorksJobId = System.Math.Max(snapshot.NextWorksJobId, _nextWorksJobId);
@@ -1452,6 +1465,12 @@ public sealed partial class SimWorld
         if (HasUnderground && Decode(snapshot.VisibleUnderground, UndergroundVision.Width * UndergroundVision.Height) is { } visibleBelow)
             UndergroundVision.RestoreVisible(visibleBelow, snapshot.VisionTick);
         _visionDirty = snapshot.VisionDirty;
+        foreach (var entry in snapshot.DarkUnits)
+        {
+            if (entry is [var id, var seenBy] && Find(id) is { } dark)
+                (dark.Dark, dark.DarkSeenBy) = (true, (ushort)seenBy);
+        }
+
         foreach (var entry in snapshot.UnreachableOre)
         {
             if (entry is [var movement, var x, var y])

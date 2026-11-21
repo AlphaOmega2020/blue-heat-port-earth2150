@@ -402,6 +402,13 @@ public sealed class Unit
     internal int JammedWindows { get; set; }
     /// <summary>Players a shadow generator hides the vehicle from (this window or the last one).</summary>
     public ushort HiddenFrom => (ushort)(HiddenNow | HiddenBefore);
+    /// <summary>
+    /// The last vision pass found the vehicle at night with its lights off (SimWorld.Visibility): only the players in
+    /// <see cref="DarkSeenBy"/> see it, not everybody whose sight covers its cell.
+    /// </summary>
+    internal bool Dark { get; set; }
+    /// <summary>Players with someone within half their sight of the dark vehicle, or a script reveal over it (see <see cref="Dark"/>).</summary>
+    internal ushort DarkSeenBy { get; set; }
     /// <summary>Players whose radar-type equipment detects the entity (this window or the last one), hidden or not.</summary>
     public ushort DetectedBy => (ushort)(DetectedNow | DetectedBefore);
     /// <summary>An enemy screamer jams the vehicle: it takes no orders (original 0x535910).</summary>

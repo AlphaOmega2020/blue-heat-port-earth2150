@@ -319,7 +319,8 @@ public sealed partial class SimWorld
     /// <summary>
     /// The time of a straight step from a cell in 1/64 tick (the original's cost, Earth2150.exe 0x4B50C0): the chassis' movement delay for
     /// the class of the cell it starts on (soil, road, sand, bank, water, deep water; where the rules give none, the fastest), less the
-    /// experience bonus, doubled in rain. Units that come with a speed only (tests) take it from the speed.
+    /// experience bonus, doubled in rain and with the lights off at night or underground (three times with both). Units that come
+    /// with a speed only (tests) take it from the speed.
     /// </summary>
     private int StraightStepTime(Unit unit, (int X, int Y) cell)
     {
@@ -335,7 +336,12 @@ public sealed partial class SimWorld
         if (delay <= 0)
             return System.Math.Max((Fix.FromInt(TicksPerSecond * StepUnit) / unit.Speed).RoundToInt(), StepUnit / 4);
         var ticks = System.Math.Max(delay - unit.Bonus.MoveDelay, 1);
+        // Lights off (with night sight): twice as long by the movement's night (clock step below 70 or above 205) or
+        // underground, aircraft too; rain then makes it three times (Earth2150.exe 0x4B50C0: (factor > 1) + 2).
+        var dark = LightsOff(unit) && (unit.Layer == UndergroundLayer || IsMoveNightStep(ClockStep));
         if (unit.Layer == SurfaceLayer && stats.Movement != MovementClass.Air && IsRainingAt(cell.X, cell.Y))
+            ticks *= dark ? 3 : 2;
+        else if (dark)
             ticks *= 2;
         return ticks * StepUnit;
     }

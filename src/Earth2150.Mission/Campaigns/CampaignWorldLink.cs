@@ -243,6 +243,17 @@ public sealed class CampaignWorldLink
             }
         }
 
+        // One clock for the campaign's worlds (the original's one counter, dword_767A50): a campaign starts it at 12:00
+        // (0x464530 sets 0x2000 entering game mode 3; a world added later keeps it, 0x4648E0) and its start script's SetTime
+        // moves it on; a carried base brings its clock in its snapshot, and the mission world takes the base's.
+        if (state?.World == null)
+        {
+            setup.Base.SetClockTick(CampaignClockStart - SimWorld.SolarClockStartTick);
+            if (setup.CarryOver?.StartTime is { } startTime)
+                setup.Base.ScriptSetTime(startTime);
+        }
+
+        setup.Mission?.SetClockTick(setup.Base.ClockTick);
         var link = new CampaignWorldLink(setup, baseRuntime, continued);
         baseRuntime.Link = link;
         if (setup.MissionRuntime != null)
@@ -455,9 +466,31 @@ public sealed class CampaignWorldLink
         return null;
     }
 
+    /// <summary>The game clock's counter when a campaign starts: 12:00 (Earth2150.exe 0x464530, game mode 3).</summary>
+    public const int CampaignClockStart = 0x2000;
+
+    private int _missionClockSets, _baseClockSets;
+
+    /// <summary>
+    /// Keeps the worlds on one clock: a script's <c>SetTime</c> in either world (SimWorld.ScriptSetTime) moves the other's
+    /// too, one tick later (the base's wins when both set it in one tick: its scripts run after the mission's).
+    /// </summary>
+    private void ShareClock()
+    {
+        if (Mission == null)
+            return;
+        if (Base.ClockSets != _baseClockSets)
+            Mission.SetClockTick(Base.ClockTick);
+        else if (Mission.ClockSets != _missionClockSets)
+            Base.SetClockTick(Mission.ClockTick);
+        _missionClockSets = Mission.ClockSets;
+        _baseClockSets = Base.ClockSets;
+    }
+
     /// <summary>The link's part of a tick, after both worlds stepped and ran their scripts.</summary>
     public void Tick()
     {
+        ShareClock();
         Ticks++;
         if (Mission != null)
             Board(Mission, MissionWorldNumber);

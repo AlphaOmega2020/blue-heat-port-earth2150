@@ -126,7 +126,16 @@ public sealed partial class SimWorld
 
             case SetPlatoonLightsCommand lights when OwnPlatoon(lights.Player, lights.PlatoonId) is { } platoon:
                 if (lights.Lights is PlatoonLights.Auto or PlatoonLights.On or PlatoonLights.Off)
+                {
                     platoon.Lights = lights.Lights;
+                    // The platoon script passes its mode to every member (units\Platoon.eco: SetLightsMode(-1, mode)).
+                    foreach (var member in platoon.MembersInternal)
+                    {
+                        if (Find(member.UnitId) is { } unit && HasLights(unit))
+                            unit.Behaviour.Lights = lights.Lights;
+                    }
+                }
+
                 break;
         }
     }
@@ -583,6 +592,16 @@ public sealed partial class SimWorld
             platoon.Flags = (PlatoonFlags)saved.Flags & allFlags;
             platoon.MovementMode = Enum.IsDefined((PlatoonMovementMode)saved.Mode) ? (PlatoonMovementMode)saved.Mode : PlatoonMovementMode.HoldPosition;
             platoon.Lights = Enum.IsDefined((PlatoonLights)saved.Lights) ? (PlatoonLights)saved.Lights : PlatoonLights.Auto;
+            if (snapshot.Version < WorldSnapshot.UnitLightsVersion && platoon.Lights != PlatoonLights.Auto)
+            {
+                // Before the vehicles had lights of their own, the platoon's button lit them (presentation): the members take it.
+                foreach (var member in platoon.MembersInternal)
+                {
+                    if (Find(member.UnitId) is { } unit && HasLights(unit))
+                        unit.Behaviour.Lights = platoon.Lights;
+                }
+            }
+
             platoon.Banner = saved.Banner is >= 1 and <= PlatoonBanners ? saved.Banner : 1;
             platoon.Number = System.Math.Max(saved.Number, 1);
             platoon.Order = Enum.IsDefined((PlatoonOrder)saved.Order) ? (PlatoonOrder)saved.Order : PlatoonOrder.None;

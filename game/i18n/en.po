@@ -5646,6 +5646,14 @@ msgid "Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 
 msgstr "“Advanced” script: no retreat, when out of ammunition, at 50% or 25% hit points."
 
 #: game/src/Controls/KeyActions.cs
+msgid "Licht wechseln"
+msgstr "Switch lights"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
+msgstr "Vehicle headlights: automatic, on or off. Under the original's rules, a vehicle without lights is seen at night only from half the sight range, and it drives more slowly."
+
+#: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"
 msgstr "Change script"
 
@@ -5848,6 +5856,14 @@ msgstr "Attack mode"
 #: game/src/UI/HudStanceStrip.cs
 msgid "Angriffsmodus ändern"
 msgstr "Change attack mode"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Licht"
+msgstr "Lights"
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Lichtmodus ändern"
+msgstr "Change lights mode"
 
 #: game/src/UI/HudStanceStrip.cs
 msgid "Dynamischer Angriff"

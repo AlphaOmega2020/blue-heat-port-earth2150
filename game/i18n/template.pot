@@ -883,6 +883,14 @@ msgstr ""
 msgid "Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 % Trefferpunkten."
 msgstr ""
 
+#: game/src/Controls/KeyActions.cs
+msgid "Licht wechseln"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
+msgstr ""
+
 #: game/src/Controls/KeyActions.cs game/src/UI/HudStanceStrip.cs
 msgid "Skript ändern"
 msgstr ""
@@ -4997,15 +5005,15 @@ msgstr ""
 msgid "Bewegungsmodus: Verfolgen – der Zug sucht und verfolgt Feinde selbst. Halten – er feuert nur von seiner Position aus."
 msgstr ""
 
-#: game/src/UI/HudCommandCard.Platoons.cs
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudStanceStrip.cs
 msgid "Licht an"
 msgstr ""
 
-#: game/src/UI/HudCommandCard.Platoons.cs
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudStanceStrip.cs
 msgid "Licht aus"
 msgstr ""
 
-#: game/src/UI/HudCommandCard.Platoons.cs
+#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudStanceStrip.cs
 msgid "Licht auto"
 msgstr ""
 
@@ -6323,6 +6331,14 @@ msgstr ""
 
 #: game/src/UI/HudStanceStrip.cs
 msgid "Statischer Angriff"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Licht"
+msgstr ""
+
+#: game/src/UI/HudStanceStrip.cs
+msgid "Lichtmodus ändern"
 msgstr ""
 
 #: game/src/UI/HudStanceStrip.cs

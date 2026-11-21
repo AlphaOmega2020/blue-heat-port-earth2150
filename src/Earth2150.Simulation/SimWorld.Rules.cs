@@ -186,6 +186,46 @@ public sealed partial class SimWorld
     public static int DaylightPercent(int tick) => DaylightOf(SolarClockStep(tick));
 
     /// <summary>
+    /// Ticks the game's clock is ahead of <see cref="Tick"/> (0 .. <see cref="TicksPerDay"/> − 1): the original keeps one
+    /// counter for the clock and the game (dword_767A50), which a mission script's <c>SetTime</c> moves (0x469930) and a
+    /// campaign starts at 12:00 instead of 09:00 (0x464530 with game mode 3); here <see cref="Tick"/> keeps counting for
+    /// timers and replays and the clock runs this far ahead of it. Part of the state while a rule reads the clock.
+    /// </summary>
+    public int ClockOffset { get; set; }
+
+    /// <summary>The clock step now (0..255): <see cref="SolarClockStep"/> of the tick plus <see cref="ClockOffset"/>.</summary>
+    public int ClockStep => SolarClockStep((int)(((long)Tick + ClockOffset) % TicksPerDay));
+
+    /// <summary>Whether a rule reads the clock (<see cref="PlayRules.SolarDayNight"/> or <see cref="PlayRules.NightSight"/>); the sky then follows it.</summary>
+    public bool RulesReadClock => (Rules & (PlayRules.SolarDayNight | PlayRules.NightSight)) != 0;
+
+    /// <summary>
+    /// A mission script's <c>SetTime(dayTick)</c>: the clock goes forward to the next <c>dayTick × 64</c> of the day, a whole
+    /// day later when that point is not ahead (Earth2150.exe 0x469930: <c>(counter &amp; 0x3FFF) &gt;= dayTick &lt;&lt; 6</c>
+    /// adds 0x4000). Only the clock moves: <see cref="Tick"/>, timers and the command log go on as they were.
+    /// </summary>
+    public void ScriptSetTime(int dayTick)
+    {
+        var counter = (long)Tick + ClockOffset + SolarClockStartTick;
+        var target = (long)dayTick << 6;
+        var day = counter & ~(long)(TicksPerDay - 1);
+        var moved = (counter & (TicksPerDay - 1)) >= target ? day + target + TicksPerDay : day + target;
+        ClockOffset = (int)(((ClockOffset + moved - counter) % TicksPerDay + TicksPerDay) % TicksPerDay);
+        ClockSets++;
+        _visionDirty = true; // night may have begun or ended: the next vision pass reads the new clock
+    }
+
+    /// <summary>How often a script set the clock in this run (not state: a campaign's other world takes the clock over when it changes).</summary>
+    public int ClockSets { get; private set; }
+
+    /// <summary>Sets the clock to <paramref name="clockTick"/> (the game clock's tick, <see cref="Tick"/> + <see cref="ClockOffset"/> of another world).</summary>
+    public void SetClockTick(long clockTick) =>
+        ClockOffset = (int)(((clockTick - Tick) % TicksPerDay + TicksPerDay) % TicksPerDay);
+
+    /// <summary>The game clock's tick: <see cref="Tick"/> + <see cref="ClockOffset"/> (another world sharing the clock takes it, see <see cref="SetClockTick"/>).</summary>
+    public long ClockTick => (long)Tick + ClockOffset;
+
+    /// <summary>
     /// Whether a clock step is night for sight: steps up to 80 or from 195, so night falls at 18:17 and lasts through
     /// step 80 (07:30 to 07:35), day coming with step 81 at 07:35; the original's sight bounds
     /// (Earth2150.exe 0x40ED90, the branch to loc_40EE26). The solar table (<see cref="DaylightOf"/>) and the movement's
@@ -194,15 +234,21 @@ public sealed partial class SimWorld
     public static bool IsNightStep(int t) => t <= 80 || t >= 195;
 
     /// <summary>Night for sight now: <see cref="PlayRules.NightSight"/> and the clock of the tick at night.</summary>
-    public bool IsSightNight => (Rules & PlayRules.NightSight) != 0 && IsNightStep(SolarClockStep(Tick));
+    public bool IsSightNight => (Rules & PlayRules.NightSight) != 0 && IsNightStep(ClockStep);
+
+    /// <summary>
+    /// Whether a clock step is night for movement: below 70 or above 205 (Earth2150.exe 0x4B50C0, the lights-off factor);
+    /// other bounds than sight's (<see cref="IsNightStep"/>).
+    /// </summary>
+    public static bool IsMoveNightStep(int t) => t < 70 || t > 205;
 
     /// <summary>Daylight solar buildings work with now: the clock with <see cref="PlayRules.SolarDayNight"/>, else 100.</summary>
-    public int SolarDaylight => (Rules & PlayRules.SolarDayNight) != 0 ? DaylightPercent(Tick) : 100;
+    public int SolarDaylight => (Rules & PlayRules.SolarDayNight) != 0 ? DaylightOf(ClockStep) : 100;
 
     /// <summary>A solar building's power at the time of day (with <see cref="PlayRules.SolarDayNight"/>); other buildings unchanged.</summary>
     private int DaylightPower(Unit building, int power) =>
         (Rules & PlayRules.SolarDayNight) != 0 && building.Stats.Structure is { Solar: true } && power > 0
-            ? (int)((long)power * DaylightPercent(Tick) / 100)
+            ? (int)((long)power * DaylightOf(ClockStep) / 100)
             : power;
 
     // ---------------------------------------------------------------- repair steps
@@ -329,6 +375,9 @@ public sealed partial class SimWorld
                 hash = hash * 31 + player + 1;
         }
 
+        // The clock only counts while a rule reads it: a campaign's SetTime changes no hash without the rules.
+        if (RulesReadClock && ClockOffset != 0)
+            hash = hash * 31 + 0x434C4F434BL + ClockOffset;
         return hash;
     }
 }

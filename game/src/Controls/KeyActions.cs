@@ -71,6 +71,8 @@ public static class KeyActions
     public const string FireMode = "cmd_fire_mode";
     public const string Targeting = "cmd_targeting";
     public const string RetreatMode = "cmd_retreat_mode";
+    // "Licht" (SetLights): the original's L (0x7422B0) is a tray tile here, so Alt+L, as the tray's moved tiles (Alt+P, Alt+K).
+    public const string Lights = "cmd_lights";
     public const string ChangeScript = "cmd_change_script";
     public const string RecordOrders = "orders_record";
     public const string QuickRecord = "orders_quick_record";
@@ -262,6 +264,8 @@ public static class KeyActions
             new(FireMode, UiText.N("Angriffsart wechseln"), cmd, KeyScope.Commands, K(Key.O, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: Feuer frei, Verteidigung oder Feuerpause.")),
             new(Targeting, UiText.N("Zielsuche wechseln"), cmd, KeyScope.Commands, K(Key.T, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: nächstes oder schwächstes Ziel.")),
             new(RetreatMode, UiText.N("Rückzugsmodus wechseln"), cmd, KeyScope.Commands, K(Key.U, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 % Trefferpunkten.")),
+            new(Lights, UiText.N("Licht wechseln"), cmd, KeyScope.Commands, K(Key.L, KeyMods.Alt),
+                Hint: UiText.N("Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer.")),
             new(ChangeScript, UiText.N("Skript ändern"), cmd, KeyScope.Commands, K(Key.K, KeyMods.Ctrl), Hint: UiText.N("Gefechtseinheit (Normal) oder (Profi). Im Original Alt+S; S fährt hier die Kamera."),
                 Lan: "translateShortcutChangeUnitsScript"),
             new(RecordOrders, UiText.N("Befehle aufzeichnen"), cmd, KeyScope.Commands, K(Key.C, KeyMods.Shift),

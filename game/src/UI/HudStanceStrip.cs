@@ -10,8 +10,8 @@ namespace Earth2150.UI;
 /// SimWorld.Behaviour): "Skript ändern" (Gefechtseinheit Normal / Profi), "? Reaktion", "? Angriffsart", "? Zielsuche",
 /// "? Rückzug" and, for aircraft, "? Angriffsmodus", each showing the primary unit's state in the install's words; a click
 /// switches the selected units to the next state their script offers, a right click to the previous one. Settings the
-/// unit's script lacks (Normal: fire modes, target choice, retreat) are shown dimmed. Below: the order list
-/// ("Befehle aufzeichnen", "Befehlsliste ausführen", "Wiederholen").
+/// unit's script lacks (Normal: fire modes, target choice, retreat) are shown dimmed. Below: "Licht" (auto, on, off),
+/// which every vehicle's script has, and the order list ("Befehle aufzeichnen", "Befehlsliste ausführen", "Wiederholen").
 /// </summary>
 public partial class HudStanceStrip : VBoxContainer
 {
@@ -20,7 +20,8 @@ public partial class HudStanceStrip : VBoxContainer
 
     private readonly List<(Setting Setting, HudStanceButton Button)> _settings = [];
     private GridContainer _grid = null!;
-    private HudStanceButton _record = null!, _execute = null!, _repeat = null!;
+    private HudStanceButton _record = null!, _execute = null!, _repeat = null!, _lights = null!;
+    private Setting _lightsSetting = null!;
     private Label _queue = null!;
 
     public GameHud Hud { get; set; } = null!;
@@ -68,6 +69,15 @@ public partial class HudStanceStrip : VBoxContainer
             _settings.Add((setting, button));
         }
 
+        // The lights: a button of every vehicle's script (slot 44), so outside the combat settings' grid.
+        _lightsSetting = new(StanceKind.Lights, T("translateCommandStateLightsMode", "Licht"), T("translateCommandStateLightsModeDescription", "Lichtmodus ändern"),
+            [T("translateCommandStateLightsAUTO", "Licht auto"), T("translateCommandStateLightsON", "Licht an"), T("translateCommandStateLightsOFF", "Licht aus")],
+            "platoon_lights", KeyActions.Lights);
+        _lights = NewButton();
+        _lights.Glyph = "platoon_lights";
+        _lights.Cycled += step => Hud.CycleStance(StanceKind.Lights, step);
+        AddChild(_lights);
+
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", HudStyle.Px(6));
         AddChild(row);
@@ -100,7 +110,7 @@ public partial class HudStanceStrip : VBoxContainer
     }
 
     /// <summary>The button of a setting (QA clicks them like a player).</summary>
-    public HudStanceButton? ButtonFor(StanceKind kind) => _settings.FirstOrDefault(s => s.Setting.Kind == kind).Button;
+    public HudStanceButton? ButtonFor(StanceKind kind) => kind == StanceKind.Lights ? _lights : _settings.FirstOrDefault(s => s.Setting.Kind == kind).Button;
 
     public HudStanceButton RecordButton => _record;
     public HudStanceButton ExecuteButton => _execute;
@@ -157,6 +167,18 @@ public partial class HudStanceStrip : VBoxContainer
                 var kind = setting.Kind;
                 button.TooltipFactory = () => StateTip(setting, states, Hud.CurrentStance(primary, kind), Hud.StanceValues(primary, kind));
             }
+        }
+
+        // The lights of the first selected vehicle whose script has them (every human player's vehicle).
+        var lit = selection.Mobile.FirstOrDefault(u => Hud.StanceValues(u, StanceKind.Lights).Count > 1);
+        _lights.Visible = lit != null;
+        if (lit != null)
+        {
+            var states = _lightsSetting.States;
+            var current = Hud.CurrentStance(lit, StanceKind.Lights);
+            _lights.Label = current >= 0 && current < states.Length ? states[current] : "";
+            _lights.Highlight = current != (int)PlatoonLights.Auto;
+            _lights.TooltipFactory = () => StateTip(_lightsSetting, states, Hud.CurrentStance(lit, StanceKind.Lights), Hud.StanceValues(lit, StanceKind.Lights));
         }
 
         _record.Highlight = Hud.RecordingOrders;
