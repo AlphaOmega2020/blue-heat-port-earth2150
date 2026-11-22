@@ -429,7 +429,7 @@ From the SDK pages plus every call site in the shipped scripts (lifted with `too
 | `Storm` (mission) | `x, y, range, up, const, down, rainIntensity, stormIntensity, stormPower` (1..10) | Never called. The SDK calls it "strong wind in selected area"; the exe also has `weather.addrainstorm`. |
 | `Wind` (mission) | `up, const, down, intensity, alphaAngle` (0 north, 64 east, 128 south, 192 west) | Never called. |
 | `Lighting` (mission, sic) | `x, y, power` (1..10) | Never called: one lightning strike. |
-| `SetTime` (objectX) | `dayTick` | Only the campaign/tutorial set-up scripts, always `SetTime(100)`. The SDK says to set it once at the start. The unit is 1/256 of a day: the engine sets its time of day to dayTick × 64 of a 16,384-tick day, so 100 is 09:22 (see [AUDIO_TEXT.md](AUDIO_TEXT.md#in-game-clock-and-screen-info-bildschirminfos)). The remake sets its clock to the same hour; campaign scripts do not reach the game's clock. |
+| `SetTime` (objectX) | `dayTick` | Only the campaign/tutorial set-up scripts, always `SetTime(100)`. The SDK says to set it once at the start. The unit is 1/256 of a day: the engine sets its time of day to dayTick × 64 of a 16,384-tick day, so 100 is 09:22 (see [AUDIO_TEXT.md](AUDIO_TEXT.md#in-game-clock-and-screen-info-bildschirminfos)). It moves the game's one counter (0x469930: forward to the next `dayTick × 64` of the day, a day later when that is not ahead), so night sight and solar power follow. The remake moves the simulation's clock (`SimWorld.ScriptSetTime`; issue #54): a mission script its world's, the campaign script the home base's when it starts from its level; the campaign's worlds share the clock. The sky shows it with the rules that read the clock; without them a mission script's `SetTime` sets the sky's own clock to the hour (the campaign script's only stores its `StartTime`). |
 | `SetSeason` (campaign) | `season` 0..7 | Every campaign sets it before loading worlds. SDK values: 0 winter, 1 early spring, 2 spring, 3 summer, 4 desert, 5 volcanos, 6 lava pits, 7 city ruins. 0..6 are exactly the TEREN tile sets 1..7 (see [LND.md](LND.md)); city ruins has no tile set. |
 
 The executable's console variables suggest how the original lit scenes: `Graph.Ambient0..5`, `Graph.Fog.Color0..5`
@@ -1325,12 +1325,13 @@ Execute X, SetLights L, ChangeUnitsScript Alt+S (DIK codes, physical keys); Patr
   `SimWorld.SetComputerPlayer`, else `Normal`), `Normal`, `Advanced`; the settings above, carried with the unit
   (`EntitySnapshot.Stance`) and their state in world snapshots (`EntityActivity.Script`: anchor, engagement, patrol,
   escort, ground fire, retreat, order lists). `TankHoldPos` and `SimpleTank` are Normal on "Feste Position";
-  `TankLightsOff` is Normal (lights are presentation).
+  `TankLightsOff` is Normal with the lights off at the start not modelled (the lights button: `SetStanceCommand` with
+  `StanceKind.Lights`, every vehicle; issue #54).
 * Orders: `HoldPositionCommand`, `PatrolCommand`, `EscortCommand`, `FireAtPointCommand`, `RetreatCommand`,
   `SetStanceCommand`, `RecordOrdersCommand`, `ExecuteOrdersCommand`, `SetOrderRepeatCommand`, and `OrderQueue` (Now,
   Append, Record) on Move, AttackMove, Attack and the new orders. The mission natives `CommandPatrol`,
   `CommandHoldPosition`, `CommandEscort` and `CommandAttackOnPoint` issue them (no shipped mission script calls them).
-* Not modelled: lights, `AllowScriptWithdraw` (units holding their position are still pushed aside by others),
+* Not modelled: `AllowScriptWithdraw` (units holding their position are still pushed aside by others),
   moving aside for a blocked line (`func_012d` bad beta / bad hit), platoons.
 
 ### In the remake

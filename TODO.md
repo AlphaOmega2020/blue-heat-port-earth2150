@@ -26,11 +26,10 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - Ship platoons for the computer players (the navy is still ordered ship by ship; issue to open)
 - The advisor's message when a world cannot pay its share of research (the original's 0x4CB420, codes 4 and 5; issue to open)
 - [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor
-- [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, night and lights-off slowing, a limit on route planning per tick, workers waiting instead of stopping short
+- [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, aircraft slowed by strong wind, a limit on route planning per tick, workers waiting instead of stopping short
 - [#66](https://github.com/N2Devil/blue-heat-port-earth2150/issues/66) Aircraft over bridges and tall scenery (and walls, UCS building sites): the height bands they take, as buildings' already do
 - [#68](https://github.com/N2Devil/blue-heat-port-earth2150/issues/68) Supply and harvest routes, the corners left from #6: digging only on the surface, aircraft routing around taken cells on the way to a pad, the computer player's wave staging while a member rearms, empty supply trips behind an unpaid request
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
-- [#54](https://github.com/N2Devil/blue-heat-port-earth2150/issues/54) Night, the rest: the sky on the game's clock, scripted time changes, units with their lights off seen at half range
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 
 ### Known bugs
@@ -40,6 +39,10 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
 - [#59](https://github.com/N2Devil/blue-heat-port-earth2150/issues/59) Players' sides guessed from their units at the start: headquarters automation, saves, effect warm-up and the replay viewer when a game starts without units; the campaign's side for the interface
+- [#71](https://github.com/N2Devil/blue-heat-port-earth2150/issues/71) Passengers' state is missing from the state hash while they are aboard a transporter
+- [#72](https://github.com/N2Devil/blue-heat-port-earth2150/issues/72) Repair units take vehicles of neutral players, not only own and allied ones (the original's rule to check first)
+- [#73](https://github.com/N2Devil/blue-heat-port-earth2150/issues/73) Vehicle lights on automatic stay off underground by day
+- [#74](https://github.com/N2Devil/blue-heat-port-earth2150/issues/74) A unit given to another player by a script loses its behaviour settings (lights, modes)
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later

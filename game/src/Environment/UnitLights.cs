@@ -16,8 +16,8 @@ namespace Earth2150.Atmosphere;
 /// headlight flares, soft beams and one shadowless <see cref="SpotLight3D"/>; buildings get flares on their lamps and
 /// an <see cref="OmniLight3D"/> pool where each lamp points, like the original's terrain-light stamps. Meshes without
 /// records (a few chassis and most small structures) fall back to two headlights at the model's front, or one roof
-/// lamp on large buildings. Everything fades with <see cref="Update"/>'s darkness (a platoon's lights button may switch its
-/// units' lights off, or on also by day, <see cref="PlatoonInfo.LightStrength"/>). Flares and beams are drawn in two
+/// lamp on large buildings. Everything fades with <see cref="Update"/>'s darkness (a vehicle's lights button, or its
+/// platoon's, may switch its lights off, or on also by day, <see cref="PlatoonInfo.LightStrength"/>). Flares and beams are drawn in two
 /// MultiMeshes, one instance per flare or beam, filled every frame from where the models are (issue #22: about 470
 /// draw calls fewer in a big battle); real lights are nodes on the models, capped
 /// (<see cref="EnvironmentSettings.MaxUnitLights"/>, nearest to the view first) and distance-faded. Units hidden by
@@ -111,7 +111,7 @@ public partial class UnitLights : Node3D
     private GlowBatch _flares = null!, _beams = null!;
     private float _rescan, _darkness, _on;
     private bool _glowing;
-    /// <summary>Some platoon has its lights switched on (looked at every rescan, also by day).</summary>
+    /// <summary>Some vehicle has its lights switched on (looked at every rescan, also by day).</summary>
     private bool _anyOn;
     private SimulationView? _view;
 
@@ -189,7 +189,7 @@ public partial class UnitLights : Node3D
         if (!enabled)
             darkness = 0f;
         _darkness = darkness;
-        // Units of a platoon with its lights switched on (the platoon's lights button) are lit by day as well.
+        // Vehicles with their lights switched on (their own button or their platoon's) are lit by day as well.
         var on = _on = enabled ? PlatoonInfo.LightStrength(PlatoonLights.On, darkness) : 0f;
         _rescan -= (float)delta;
         var rescan = _rescan <= 0f;
@@ -306,12 +306,13 @@ public partial class UnitLights : Node3D
         return text;
     }
 
+    /// <summary>Whether a vehicle has its lights switched on (its own button, or its platoon's, which sets the members').</summary>
     private static bool AnyLightsOn(Simulation.SimWorld world)
     {
-        var platoons = world.Platoons;
-        for (var i = 0; i < platoons.Count; i++)
+        var units = world.Units;
+        for (var i = 0; i < units.Count; i++)
         {
-            if (platoons[i].Lights == PlatoonLights.On)
+            if (units[i].Behaviour.Lights == PlatoonLights.On)
                 return true;
         }
 
@@ -415,8 +416,9 @@ public partial class UnitLights : Node3D
             }
 
             // Remembered buildings in the fog keep their last look, but not their (live) lights.
-            // The platoon's lights button: automatic follows the darkness, on keeps the lights lit by day, off shows none.
-            var lights = rig.View.Unit.PlatoonId != 0 && View.World.FindPlatoon(rig.View.Unit.PlatoonId) is { } platoon ? platoon.Lights : PlatoonLights.Auto;
+            // The vehicle's lights button (a platoon's sets its members'): automatic follows the darkness, on keeps the
+            // lights lit by day, off shows none.
+            var lights = rig.View.Unit.Behaviour.Lights;
             rig.Live = rig.View.IsVisibleInTree() &&
                        (fog == null || (!rig.View.Ghost && (fog.IsFriendly(rig.View.Unit) || fog.Reveals(rig.View.Unit)))) &&
                        PlatoonInfo.LightStrength(lights, _darkness) > 0.001f;

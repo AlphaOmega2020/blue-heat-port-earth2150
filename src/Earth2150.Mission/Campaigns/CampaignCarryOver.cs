@@ -29,6 +29,9 @@ public sealed class CampaignCarryOver
     /// <summary>GetCampaignTime at the start of the mission (ticks).</summary>
     public long CampaignTicks { get; init; }
 
+    /// <summary>The campaign script's <c>SetTime</c> (<see cref="CampaignState.StartTime"/>), for a base started from its level.</summary>
+    public int? StartTime { get; init; }
+
     /// <summary>Per-player state to apply (copies; the runtime never changes the campaign's own objects).</summary>
     public IReadOnlyList<CampaignPlayerState> Players { get; init; } = [];
 

@@ -445,16 +445,19 @@ public sealed partial class SimWorld
     /// <summary>
     /// The nearest damaged own or allied entity within the repair unit's sight on its layer (the shipped repairer script
     /// searches its sight range, BuildTargetsArray(13, 10, 15): ships, ground units and buildings); a landed aircraft is a ground unit
-    /// (SimWorld.Landing) and counts [port], a flying one or one hovering over a pad does not. Null when none.
+    /// (SimWorld.Landing) and counts [port], a flying one or one hovering over a pad does not. Like every BuildTargetsArray search
+    /// (0x4136B0) it keeps only what the repairer's side sees (a neutral player's vehicle past the fog, in snow or dark at night is
+    /// skipped; own and allied entities are always seen). Null when none.
     /// </summary>
     private Unit? FindRepairTarget(Unit repairer)
     {
         Unit? best = null;
-        var radius = Fix.FromInt(repairer.Stats.SightRadius > 0 ? repairer.Stats.SightRadius : AutoRepairRadius);
+        var radius = repairer.Stats.SightRadius > 0 ? SearchRadius(repairer) : Fix.FromInt(AutoRepairRadius); // rules without sight: the fallback radius
         var bestDistance = radius * radius;
         foreach (var other in _units)
         {
-            if (other.Layer != repairer.Layer || other.IsAirborne || !RepairNeeded(other) || !CanRepair(repairer, other))
+            if (other.Layer != repairer.Layer || other.IsAirborne || !RepairNeeded(other) || !CanRepair(repairer, other) ||
+                !IsVisibleTo(repairer.Owner, other))
                 continue;
             var d = DistanceSquaredTo(repairer, other);
             if (d <= bestDistance && (best == null || d < bestDistance))
@@ -473,8 +476,10 @@ public sealed partial class SimWorld
         if (to.Footprint.Count == 0)
             return (to.Position - from.Position).LengthSquared;
         var best = Fix.MaxValue;
-        foreach (var (x, y) in to.Footprint)
+        var footprint = to.Footprint;
+        for (var i = 0; i < footprint.Count; i++)
         {
+            var (x, y) = footprint[i];
             var d = (FixVec2.CellCenter(x, y) - from.Position).LengthSquared;
             if (d < best)
                 best = d;

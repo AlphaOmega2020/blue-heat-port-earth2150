@@ -195,6 +195,12 @@ public sealed class MissionScriptHost : IScriptHost
             case "Lighting" when c.ArgumentCount >= 3:
                 World.ScriptLightning(c.Arg(0), c.Arg(1), c.Arg(2));
                 return true;
+            case "SetTime" when c.ArgumentCount >= 1:
+                // The game's clock moves (Earth2150.exe 0x469930), with it night sight and solar power; the sky follows it
+                // with the rules that read the clock, else the presentation sets its own clock to the hour.
+                World.ScriptSetTime(c.Arg(0));
+                _rt.Present(c.Name, IntArgs(c));
+                return true;
             case "Rain" or "Snow" or "Storm" or "Wind" or "MeteorRain" or "Lighting" or "Meteor"
                 or "SetTime" or "EnableMissionGoalsButton" or "EnableInterface" or "EnableCameraMovement":
                 _rt.Present(c.Name, IntArgs(c));

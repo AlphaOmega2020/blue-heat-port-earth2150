@@ -145,13 +145,15 @@ public partial class GameHud
     /// </summary>
     public void CycleStance(StanceKind kind, int step = 1)
     {
-        var primary = Current.Armed.FirstOrDefault(u => StanceValues(u, kind).Count > 1);
+        // The lights are a button of every vehicle's script, the other settings only of the combat scripts.
+        var pool = kind == StanceKind.Lights ? Current.Mobile : Current.Armed;
+        var primary = pool.FirstOrDefault(u => StanceValues(u, kind).Count > 1);
         if (primary == null)
             return;
         var values = StanceValues(primary, kind);
         var index = values.IndexOf(CurrentStance(primary, kind));
         var next = values[((index < 0 ? 0 : index + step) % values.Count + values.Count) % values.Count];
-        var units = Current.Armed.Where(u => World.Offers(u, kind, next)).Select(u => u.Id).ToList();
+        var units = pool.Where(u => World.Offers(u, kind, next)).Select(u => u.Id).ToList();
         Selection.IssueOrder(new SetStanceCommand(Player, units, kind, next));
         PlayClick();
     }
@@ -170,6 +172,7 @@ public partial class GameHud
             StanceKind.Targeting => 2,
             StanceKind.Retreat => 4,
             StanceKind.AttackMode => 2,
+            StanceKind.Lights => 3,
             _ => 0,
         };
         return Enumerable.Range(0, count).Where(v => World.Offers(unit, kind, v)).ToList();
@@ -249,6 +252,8 @@ public partial class GameHud
             CycleStance(StanceKind.Targeting);
         else if (Current.Armed.Count > 0 && InputBindings.Is(KeyActions.RetreatMode, key))
             CycleStance(StanceKind.Retreat);
+        else if (Current.Mobile.Count > 0 && InputBindings.Is(KeyActions.Lights, key))
+            CycleStance(StanceKind.Lights);
         else if (Current.Armed.Count > 0 && InputBindings.Is(KeyActions.ChangeScript, key))
             CycleStance(StanceKind.Script);
         else if (InputBindings.Is(KeyActions.RecordOrders, key) && (Current.Mobile.Count > 0 || Selection.RecordingOrders))

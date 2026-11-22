@@ -1,0 +1,754 @@
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
+using Earth2150.Simulation.Scripting;
+using Earth2150.Simulation.Units;
+using Xunit;
+
+namespace Earth2150.Simulation.Tests;
+
+/// <summary>
+/// The rest of the original's night (issue #54): the game's clock and scripts' SetTime, the vehicles' lights (seen at night
+/// only from half range and slower with them off) and the target search's whole sight radius.
+/// </summary>
+public class NightClockTests
+{
+    private static readonly WeaponStats Gun = new() { Id = "G", Range = Fix.FromInt(6), Damage = 30 };
+
+    // 12 ticks a cell, a typical tracked chassis (as in CellMovementTests).
+    private static readonly UnitStats Tank = new() { MaxHp = 300, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, TurnRate = 65536, SightRadius = 16, Weapons = [Gun] };
+
+    private static readonly UnitStats Truck = new() { MaxHp = 200, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, TurnRate = 65536, SightRadius = 8 };
+
+    /// <summary>An unarmed watcher: it looks and never moves for what it sees.</summary>
+    private static readonly UnitStats Watcher = new() { MaxHp = 200, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, TurnRate = 65536, SightRadius = 16 };
+
+    private static SimWorld World(PlayRules rules = PlayRules.NightSight) =>
+        new(new NavGrid(60, 60), seed: 21) { Rules = rules, StatsResolver = id => id == "TRUCK" ? Truck : id == "WATCHER" ? Watcher : Tank };
+
+    private static Unit Spawn(SimWorld world, int owner, int x, int y, UnitStats? stats = null)
+    {
+        stats ??= Tank;
+        var type = ReferenceEquals(stats, Truck) ? "TRUCK" : ReferenceEquals(stats, Watcher) ? "WATCHER" : "TANK";
+        return world.SpawnUnit(type, owner, FixVec2.CellCenter(x, y), stats: stats);
+    }
+
+    private static void Run(SimWorld world, int ticks)
+    {
+        for (var i = 0; i < ticks; i++)
+            world.Step();
+    }
+
+    private static void SwitchLights(SimWorld world, Unit unit, PlatoonLights lights)
+    {
+        world.Issue(new SetStanceCommand(unit.Owner, [unit.Id], StanceKind.Lights, (int)lights));
+        world.Step();
+    }
+
+    // ---------------------------------------------------------------- the clock
+
+    [Theory]
+    [InlineData(100, 100)] // 09:00 (step 96) → 09:22
+    [InlineData(96, 96)] // the current step: the time of day stays (the original adds a whole day; the port keeps the phase only)
+    [InlineData(10, 10)] // a step already past (the original: the next day)
+    [InlineData(200, 200)]
+    public void SetTime_sets_the_time_of_day_to_the_step_and_not_the_tick(int dayTick, int step)
+    {
+        // Only the phase is checked: ClockOffset is kept modulo a day (SimWorld.ScriptSetTime), so which day it is cannot be seen.
+        var world = World();
+        Run(world, 5);
+        world.ScriptSetTime(dayTick);
+        Assert.Equal(5, world.Tick);
+        Assert.Equal(step, world.ClockStep);
+        Assert.InRange(world.ClockOffset, 0, SimWorld.TicksPerDay - 1);
+        Assert.Equal(dayTick * 64, (int)((world.ClockTick + SimWorld.SolarClockStartTick) % SimWorld.TicksPerDay));
+    }
+
+    [Fact]
+    public void Night_sight_and_solar_power_follow_the_clock_SetTime_moved()
+    {
+        var world = World(PlayRules.NightSight | PlayRules.SolarDayNight);
+        var solar = world.SpawnStructure("SOLAR", 1, (30, 30), 0, SolarCell);
+        Assert.False(world.IsSightNight); // 09:00
+        Assert.Equal(100, world.SolarDaylight);
+        Assert.Equal(100, world.PowerOutput(solar));
+        world.ScriptSetTime(0); // midnight
+        Assert.True(world.IsSightNight);
+        Assert.Equal(0, world.SolarDaylight);
+        Assert.Equal(0, world.PowerOutput(solar)); // the building's power reads the moved clock too
+        world.ScriptSetTime(128); // noon
+        Assert.False(world.IsSightNight);
+        Assert.Equal(100, world.SolarDaylight);
+        Assert.Equal(100, world.PowerOutput(solar));
+    }
+
+    private static readonly UnitStats SolarCell = new() { MaxHp = 600, Speed = Fix.Zero, Structure = new StructureStats { PowerProduced = 100, Solar = true } };
+
+    [Fact]
+    public void The_clock_counts_in_the_state_hash_only_while_a_rule_reads_it()
+    {
+        var plain = World(PlayRules.None);
+        var moved = World(PlayRules.None);
+        moved.ScriptSetTime(0);
+        Assert.Equal(plain.StateHash(), moved.StateHash()); // a campaign's SetTime(100) changes nothing without the rules
+
+        var night = World();
+        var nightMoved = World();
+        nightMoved.ScriptSetTime(0);
+        Assert.NotEqual(night.StateHash(), nightMoved.StateHash());
+    }
+
+    [Fact]
+    public void A_world_set_to_another_worlds_clock_shows_the_same_step()
+    {
+        var mission = World();
+        var homeBase = World();
+        Run(homeBase, 700); // a base that has run longer
+        homeBase.ScriptSetTime(150);
+        mission.SetClockTick(homeBase.ClockTick);
+        Assert.Equal(homeBase.ClockStep, mission.ClockStep);
+        Run(mission, 300);
+        Run(homeBase, 300);
+        Assert.Equal(homeBase.ClockStep, mission.ClockStep);
+    }
+
+    // ---------------------------------------------------------------- lights
+
+    [Fact]
+    public void Every_human_vehicle_has_lights_and_a_computer_players_vehicles_never_switch_them()
+    {
+        var world = World();
+        world.SetComputerPlayer(2);
+        var truck = Spawn(world, 1, 10, 10, Truck); // no weapons: no combat script, but lights
+        var tank = Spawn(world, 2, 20, 10);
+        Assert.True(world.Offers(truck, StanceKind.Lights, (int)PlatoonLights.Off));
+        Assert.False(world.Offers(truck, StanceKind.Movement, (int)MovementMode.HoldPosition));
+        Assert.False(world.Offers(tank, StanceKind.Lights, (int)PlatoonLights.Off));
+
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Assert.Equal(PlatoonLights.Off, truck.Behaviour.Lights);
+        Assert.True(world.LightsOff(truck));
+        Assert.False(World(PlayRules.None).LightsOff(truck)); // only with night sight do the lights change the rules
+    }
+
+    [Fact]
+    public void A_platoons_lights_button_sets_its_members_lights()
+    {
+        var world = World();
+        var a = Spawn(world, 1, 10, 10);
+        var b = Spawn(world, 1, 12, 10);
+        world.Issue(new CreatePlatoonCommand(1, [a.Id, b.Id]));
+        world.Step();
+        var platoon = world.Platoons.Last();
+        world.Issue(new SetPlatoonLightsCommand(1, platoon.Id, PlatoonLights.Off));
+        world.Step();
+        Assert.Equal(PlatoonLights.Off, a.Behaviour.Lights);
+        Assert.Equal(PlatoonLights.Off, b.Behaviour.Lights);
+    }
+
+    [Fact]
+    public void Adding_a_unit_to_a_platoon_sets_every_members_lights_to_the_platoons()
+    {
+        // The platoon script's AddUnitToPlatoon also calls SetLightsMode(-1, mode) (units\Platoon.eco, slot 48), -1 for every
+        // member: a member switched on its own takes the platoon's mode again, as the unit added does.
+        var world = World();
+        var a = Spawn(world, 1, 10, 10);
+        var b = Spawn(world, 1, 12, 10);
+        var added = Spawn(world, 1, 14, 10);
+        var other = Spawn(world, 1, 16, 10);
+        world.Issue(new CreatePlatoonCommand(1, [a.Id, b.Id]));
+        world.Step();
+        var platoon = world.Platoons.Last();
+        world.Issue(new SetPlatoonLightsCommand(1, platoon.Id, PlatoonLights.Off));
+        world.Step();
+        SwitchLights(world, b, PlatoonLights.On);
+        SwitchLights(world, other, PlatoonLights.On);
+        Assert.Equal(PlatoonLights.On, b.Behaviour.Lights);
+
+        world.Issue(new AddToPlatoonCommand(1, platoon.Id, [added.Id]));
+        world.Step();
+        Assert.Equal(platoon.Id, added.PlatoonId);
+        Assert.Equal(PlatoonLights.Off, added.Behaviour.Lights);
+        Assert.Equal(PlatoonLights.Off, a.Behaviour.Lights);
+        Assert.Equal(PlatoonLights.Off, b.Behaviour.Lights); // switched on its own, set again by the platoon
+        Assert.Equal(PlatoonLights.On, other.Behaviour.Lights); // not in the platoon: its own
+    }
+
+    [Fact]
+    public void The_lights_count_in_the_state_hash_only_with_night_sight()
+    {
+        static ulong HashWithLights(PlayRules rules, PlatoonLights lights)
+        {
+            var world = World(rules);
+            var truck = Spawn(world, 1, 10, 10, Truck);
+            SwitchLights(world, truck, lights);
+            return world.StateHash();
+        }
+
+        Assert.Equal(HashWithLights(PlayRules.None, PlatoonLights.Auto), HashWithLights(PlayRules.None, PlatoonLights.Off));
+        Assert.NotEqual(HashWithLights(PlayRules.NightSight, PlatoonLights.Auto), HashWithLights(PlayRules.NightSight, PlatoonLights.Off));
+    }
+
+    // ---------------------------------------------------------------- seen from half range at night
+
+    /// <summary>Night (SetTime(0)), an enemy watcher of player 2 at (20, 30) with 16 cells of sight (12 at night, so 6 for a dark vehicle).</summary>
+    private static (SimWorld World, Unit Scout) NightScene(PlayRules rules = PlayRules.NightSight, UnitStats? scoutStats = null)
+    {
+        var world = World(rules);
+        var scout = Spawn(world, 2, 20, 30, scoutStats ?? Watcher);
+        world.ScriptSetTime(0);
+        return (world, scout);
+    }
+
+    [Theory]
+    [InlineData(25, true)] // 5 cells ≤ 6
+    [InlineData(26, true)] // 6
+    [InlineData(27, false)] // 7: in the scout's 12 cells of sight, but beyond half of them
+    public void At_night_a_vehicle_with_its_lights_off_is_seen_only_within_half_the_sight_of_who_looks(int x, bool seen)
+    {
+        var (world, _) = NightScene();
+        var truck = Spawn(world, 1, x, 30, Truck);
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval);
+        Assert.True(world.IsCellVisible(2, x, 30));
+        Assert.Equal(seen, world.IsVisibleTo(2, truck));
+        Assert.True(world.IsVisibleTo(1, truck)); // its owner always
+    }
+
+    [Fact]
+    public void The_distance_is_the_larger_offset_plus_half_the_smaller()
+    {
+        var (world, _) = NightScene();
+        var near = Spawn(world, 1, 25, 32, Truck); // 5 + 2 / 2 = 6
+        var far = Spawn(world, 1, 25, 34, Truck); // 5 + 4 / 2 = 7
+        SwitchLights(world, near, PlatoonLights.Off);
+        SwitchLights(world, far, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval);
+        Assert.True(world.IsVisibleTo(2, near));
+        Assert.False(world.IsVisibleTo(2, far));
+    }
+
+    [Fact]
+    public void By_day_with_lights_on_or_without_night_sight_a_dark_vehicle_is_seen_as_any_other()
+    {
+        var (world, _) = NightScene();
+        var truck = Spawn(world, 1, 28, 30, Truck);
+        Run(world, SimWorld.VisionInterval);
+        Assert.True(world.IsVisibleTo(2, truck)); // lights on auto
+
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval);
+        Assert.False(world.IsVisibleTo(2, truck));
+
+        world.ScriptSetTime(128); // noon
+        Run(world, SimWorld.VisionInterval);
+        Assert.True(world.IsVisibleTo(2, truck));
+
+        var (plain, _) = NightScene(PlayRules.None);
+        var other = Spawn(plain, 1, 28, 30, Truck);
+        SwitchLights(plain, other, PlatoonLights.Off);
+        Run(plain, SimWorld.VisionInterval);
+        Assert.True(plain.IsVisibleTo(2, other));
+    }
+
+    [Fact]
+    public void A_script_reveal_shows_a_dark_vehicle()
+    {
+        var (world, _) = NightScene();
+        var truck = Spawn(world, 1, 28, 30, Truck);
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval);
+        Assert.False(world.IsVisibleTo(2, truck));
+        world.ScriptShowArea(1 << 2, 28, 30, 3, 100);
+        world.Step();
+        Assert.True(world.IsVisibleTo(2, truck));
+    }
+
+    [Fact]
+    public void What_a_dark_vehicle_is_seen_by_survives_a_snapshot_until_the_next_vision_pass()
+    {
+        var (world, _) = NightScene();
+        var truck = Spawn(world, 1, 28, 30, Truck);
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval + 1);
+        Assert.False(world.IsVisibleTo(2, truck));
+
+        var copy = World();
+        copy.ApplySnapshot(world.CaptureSnapshot());
+        Assert.Equal(world.ClockOffset, copy.ClockOffset);
+        Assert.Equal(PlatoonLights.Off, copy.Find(truck.Id)!.Behaviour.Lights);
+        Assert.False(copy.IsVisibleTo(2, copy.Find(truck.Id)!));
+        Assert.Equal(world.StateHash(), copy.StateHash());
+        Run(world, 40);
+        Run(copy, 40);
+        Assert.Equal(world.StateHash(), copy.StateHash());
+    }
+
+    [Fact]
+    public void A_vehicle_switched_on_again_between_two_vision_passes_stays_dark_across_a_snapshot()
+    {
+        // Lights off, then on again on a tick without a vision pass: Dark stays until the next pass (UpdateDark), and a snapshot
+        // taken in that window restores it, so the copy and the straight run choose the same targets (exact-snapshot contract).
+        var (world, _) = NightScene(scoutStats: Tank); // armed: 12 cells of sight at night, 6 for a dark vehicle
+        var truck = Spawn(world, 1, 29, 30, Truck); // 9 cells away: between half and the whole sight
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval + 1);
+        Assert.False(world.IsVisibleTo(2, truck));
+
+        while (world.Tick % SimWorld.VisionInterval != 1)
+            world.Step();
+        SwitchLights(world, truck, PlatoonLights.On);
+        Assert.NotEqual(0, world.Tick % SimWorld.VisionInterval);
+        Assert.Equal(PlatoonLights.On, truck.Behaviour.Lights);
+        Assert.False(world.IsVisibleTo(2, truck)); // still dark until the next pass
+
+        var copy = World();
+        copy.ApplySnapshot(world.CaptureSnapshot());
+        var restored = copy.Find(truck.Id)!;
+        Assert.Equal(PlatoonLights.On, restored.Behaviour.Lights);
+        Assert.Equal(world.IsVisibleTo(2, truck), copy.IsVisibleTo(2, restored));
+        Assert.False(copy.IsVisibleTo(2, restored));
+        Assert.Equal(world.StateHash(), copy.StateHash());
+        Run(world, 40);
+        Run(copy, 40);
+        Assert.Equal(world.StateHash(), copy.StateHash());
+    }
+
+    [Fact]
+    public void The_dark_marks_count_in_the_state_hash_until_the_next_vision_pass()
+    {
+        // Two worlds alike but for the lights during the vision passes: the truck dark in one, lit in the other. Both switch
+        // it on between two passes, so until the next pass they differ only in the dark mark, which IsVisibleTo reads.
+        static (SimWorld World, Unit Truck) Scene(PlatoonLights lights)
+        {
+            var (world, _) = NightScene();
+            var truck = Spawn(world, 1, 28, 30, Truck); // 8 cells: inside the watcher's 12, beyond half of them
+            SwitchLights(world, truck, lights);
+            Run(world, SimWorld.VisionInterval + 1);
+            while (world.Tick % SimWorld.VisionInterval != 1)
+                world.Step();
+            SwitchLights(world, truck, PlatoonLights.On);
+            return (world, truck);
+        }
+
+        var (dark, darkTruck) = Scene(PlatoonLights.Off);
+        var (lit, litTruck) = Scene(PlatoonLights.On);
+        Assert.Equal(dark.Tick, lit.Tick);
+        Assert.NotEqual(0, dark.Tick % SimWorld.VisionInterval);
+        Assert.False(dark.IsVisibleTo(2, darkTruck)); // still dark until the next pass
+        Assert.True(lit.IsVisibleTo(2, litTruck));
+        Assert.NotEqual(dark.StateHash(), lit.StateHash());
+
+        // The next pass reads the lights (on in both): nothing else differed.
+        Run(dark, SimWorld.VisionInterval);
+        Run(lit, SimWorld.VisionInterval);
+        Assert.True(dark.IsVisibleTo(2, darkTruck));
+        Assert.Equal(dark.StateHash(), lit.StateHash());
+    }
+
+    /// <summary>
+    /// Night, a truck dark to an enemy watcher and switched on again on the first tick of a clock step, between two vision
+    /// passes: it stays dark until the next pass.
+    /// </summary>
+    private static (SimWorld World, Unit Truck) LitAtAStepStart()
+    {
+        var world = World();
+        Spawn(world, 2, 20, 30, Watcher);
+        var truck = Spawn(world, 1, 28, 30, Truck); // 8 cells: inside the watcher's 12 at night, beyond half of them
+        Run(world, 2);
+        world.ScriptSetTime(0); // midnight on tick 2: the clock's steps begin on ticks 2 modulo 64, between two passes
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval + 1);
+        while (world.Tick % 64 != 1)
+            world.Step();
+        SwitchLights(world, truck, PlatoonLights.On);
+        return (world, truck);
+    }
+
+    [Fact]
+    public void A_SetTime_that_leaves_the_clock_step_brings_no_vision_pass_forward()
+    {
+        // SetTime to the step the clock is on, on that step's first tick, moves the original's counter a whole day; the port
+        // keeps the clock modulo a day, so ClockOffset stays. Nothing for sight changed: the vision pass stays where the
+        // straight run has it (the dirty flag stays clear). A SetTime to another step still brings it forward.
+        var (plain, plainTruck) = LitAtAStepStart();
+        var (same, sameTruck) = LitAtAStepStart();
+        var (other, otherTruck) = LitAtAStepStart();
+        Assert.NotEqual(0, plain.Tick % SimWorld.VisionInterval);
+        Assert.Equal(0, (int)((same.ClockTick + SimWorld.SolarClockStartTick) % 64)); // the first tick of a step
+        Assert.False(plain.IsVisibleTo(2, plainTruck)); // still dark until the next pass
+        Assert.Equal(plain.StateHash(), same.StateHash());
+
+        var offset = same.ClockOffset;
+        var step = same.ClockStep;
+        same.ScriptSetTime(step);
+        Assert.Equal(offset, same.ClockOffset);
+        Assert.Equal(step, same.ClockStep);
+        other.ScriptSetTime(step + 1);
+        Assert.True(other.IsSightNight);
+
+        plain.Step();
+        same.Step();
+        other.Step();
+        Assert.True(other.IsVisibleTo(2, otherTruck)); // another step: the pass came at once
+        Assert.False(same.IsVisibleTo(2, sameTruck)); // the same step: no pass before the regular one
+        Assert.Equal(plain.StateHash(), same.StateHash());
+
+        for (var i = 0; i < SimWorld.VisionInterval; i++)
+        {
+            plain.Step();
+            same.Step();
+            Assert.Equal(plain.IsVisibleTo(2, plainTruck), same.IsVisibleTo(2, sameTruck));
+            Assert.Equal(plain.StateHash(), same.StateHash());
+        }
+
+        Assert.True(same.IsVisibleTo(2, sameTruck)); // the regular pass found it lit
+    }
+
+    [Fact]
+    public void A_vision_pass_brought_forward_counts_in_the_state_hash_with_night_sight()
+    {
+        // SetTime to the next step and back on the same tick: ClockOffset is as before, but the clock moved twice, so the next
+        // tick brings a vision pass forward and the truck switched on is seen there before the straight run sees it. The
+        // hashes must tell the two worlds apart before that tick.
+        var (plain, plainTruck) = LitAtAStepStart();
+        var (moved, movedTruck) = LitAtAStepStart();
+        Assert.Equal(plain.StateHash(), moved.StateHash());
+
+        var step = moved.ClockStep;
+        moved.ScriptSetTime(step + 1);
+        moved.ScriptSetTime(step);
+        Assert.Equal(plain.ClockOffset, moved.ClockOffset);
+        Assert.Equal(plain.ClockStep, moved.ClockStep);
+        Assert.False(moved.IsVisibleTo(2, movedTruck)); // still dark until the next pass
+        Assert.NotEqual(plain.StateHash(), moved.StateHash());
+
+        plain.Step();
+        moved.Step();
+        Assert.True(moved.IsVisibleTo(2, movedTruck)); // the pass came at once
+        Assert.False(plain.IsVisibleTo(2, plainTruck));
+
+        while (plain.Tick % SimWorld.VisionInterval != 1)
+        {
+            plain.Step();
+            moved.Step();
+        }
+
+        Assert.True(plain.IsVisibleTo(2, plainTruck)); // the regular pass found it lit
+        Assert.Equal(plain.StateHash(), moved.StateHash());
+    }
+
+    [Fact]
+    public void Without_night_sight_a_snapshots_dark_mark_hides_nobody()
+    {
+        // The dark marks are captured with night sight only; a mark restored into a world without it must not decide sight.
+        var (night, _) = NightScene();
+        var truck = Spawn(night, 1, 28, 30, Truck);
+        SwitchLights(night, truck, PlatoonLights.Off);
+        Run(night, SimWorld.VisionInterval);
+        Assert.False(night.IsVisibleTo(2, truck));
+
+        var snapshot = night.CaptureSnapshot();
+        Assert.Contains(snapshot.DarkUnits, entry => entry[0] == truck.Id);
+        var plain = World(PlayRules.None);
+        plain.ApplySnapshot(snapshot);
+        var restored = plain.Find(truck.Id)!; // the truck is in the snapshot
+        Assert.True(plain.IsCellVisible(2, 28, 30));
+        Assert.True(plain.IsVisibleTo(2, restored));
+    }
+
+    [Fact]
+    public void A_snapshot_with_diplomacy_keeps_the_vision_pass_where_the_straight_run_has_it()
+    {
+        // As above, with diplomacy in the snapshot (players 3 and 4 neutral to each other): restoring it must not bring the
+        // vision pass forward (RestoreDiplomacy keeps the captured flag), or the copy would see the truck switched on one or
+        // more ticks before the straight run does.
+        var (world, _) = NightScene(scoutStats: Tank);
+        world.SetMoney(3, 100);
+        world.SetMoney(4, 100);
+        world.Issue(new DeclareRelationCommand(3, 4, Relation.Neutral));
+        var truck = Spawn(world, 1, 29, 30, Truck);
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval + 1);
+        Assert.Equal(Relation.Neutral, world.RelationTowards(3, 4));
+        Assert.False(world.IsVisibleTo(2, truck));
+
+        while (world.Tick % SimWorld.VisionInterval != 1)
+            world.Step();
+        SwitchLights(world, truck, PlatoonLights.On);
+        Assert.False(world.IsVisibleTo(2, truck)); // still dark until the next pass
+
+        var snapshot = world.CaptureSnapshot();
+        Assert.NotNull(snapshot.Diplomacy);
+        var copy = World();
+        copy.ApplySnapshot(snapshot);
+        var restored = copy.Find(truck.Id)!; // the truck is in the snapshot
+        Assert.Equal(Relation.Neutral, copy.RelationTowards(3, 4));
+        var switched = false;
+        for (var i = 0; i < 2 * SimWorld.VisionInterval; i++)
+        {
+            Assert.Equal(world.IsVisibleTo(2, truck), copy.IsVisibleTo(2, restored));
+            Assert.Equal(world.StateHash(), copy.StateHash());
+            switched |= world.IsVisibleTo(2, truck);
+            world.Step();
+            copy.Step();
+        }
+
+        Assert.True(switched || world.IsVisibleTo(2, truck)); // the next pass found it lit
+        Run(world, 40);
+        Run(copy, 40);
+        Assert.Equal(world.StateHash(), copy.StateHash());
+    }
+
+    // ---------------------------------------------------------------- dark vehicles, radar and shadows
+
+    /// <summary>A vehicle with look-around equipment (reach in blocks of 4 × 4 cells; SensorStats: detect, jam, shadow).</summary>
+    private static UnitStats Equipped(SensorStats sensor) => new() { MaxHp = 600, Speed = Fix.FromInt(2), SightRadius = 8, Sensor = sensor };
+
+    [Fact]
+    public void An_enemy_radars_reach_shows_a_dark_vehicle_beyond_half_range()
+    {
+        var (world, _) = NightScene();
+        var truck = Spawn(world, 1, 28, 30, Truck); // 8 cells from the watcher: beyond half of its 12
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval);
+        Assert.False(world.IsVisibleTo(2, truck));
+
+        // A radar vehicle (reach 2 blocks) of player 2 three cells away: too far for its own half range (2 cells at night).
+        world.SpawnUnit("RADAR", 2, FixVec2.CellCenter(28, 33), stats: Equipped(new SensorStats(2, 0, 0)));
+        Run(world, SimWorld.LookRoundInterval * 2 + SimWorld.VisionInterval);
+        Assert.True(world.IsVisibleTo(2, truck));
+    }
+
+    [Fact]
+    public void A_shadow_generator_keeps_a_dark_vehicle_hidden_inside_half_range()
+    {
+        var (world, _) = NightScene();
+        var truck = Spawn(world, 1, 24, 30, Truck); // 4 cells from the watcher: within half of its 12
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval);
+        Assert.True(world.IsVisibleTo(2, truck));
+
+        world.SpawnUnit("SHADOW", 1, FixVec2.CellCenter(25, 30), stats: Equipped(new SensorStats(0, 0, 1)));
+        Run(world, SimWorld.LookRoundInterval * 2 + SimWorld.VisionInterval);
+        Assert.True(world.IsHiddenFrom(2, truck));
+        Assert.False(world.IsVisibleTo(2, truck));
+        Assert.True(world.IsVisibleTo(1, truck));
+    }
+
+    [Fact]
+    public void A_vehicle_underground_with_its_lights_off_is_not_dark_and_is_seen_at_full_range_at_night()
+    {
+        var world = World();
+        world.SetUnderground(new NavGrid(60, 60));
+        world.SpawnUnit("WATCHER", 2, FixVec2.CellCenter(20, 30), stats: Watcher, layer: SimWorld.UndergroundLayer); // 16 cells below, night or not
+        var truck = world.SpawnUnit("TRUCK", 1, FixVec2.CellCenter(30, 30), stats: Truck, layer: SimWorld.UndergroundLayer);
+        world.ScriptSetTime(0);
+        SwitchLights(world, truck, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval);
+        Assert.True(world.IsSightNight);
+        Assert.True(world.LightsOff(truck));
+        // Not dark (UpdateDark: the surface only; the underground pass reads no clock): 10 cells, beyond half of the 16, inside the whole.
+        Assert.True(world.IsVisibleTo(2, truck));
+    }
+
+    private static readonly UnitStats Entrance = new() { MaxHp = 750, Structure = new StructureStats { Role = StructureRole.TunnelEntrance } };
+
+    [Fact]
+    public void A_dark_vehicle_that_went_down_a_lift_is_seen_through_the_underground_grid_before_the_next_vision_pass()
+    {
+        // The lift changes the layer after the step's vision pass, which marked the truck dark on the surface; IsVisibleTo
+        // must not read that mark underground, where an enemy watcher sees the lift's lower end.
+        var world = World();
+        world.SetUnderground(new NavGrid(60, 60));
+        world.SpawnStructure("EDBEN1", 1, (10, 30), 0, Entrance, []);
+        world.SpawnStructure("EDBEN2", 1, (10, 30), 0, Entrance, [], SimWorld.UndergroundLayer);
+        world.SpawnUnit("WATCHER", 2, FixVec2.CellCenter(12, 32), stats: Watcher, layer: SimWorld.UndergroundLayer);
+        var truck = Spawn(world, 1, 6, 30, Truck);
+        world.ScriptSetTime(0);
+        SwitchLights(world, truck, PlatoonLights.Off);
+        world.Issue(new MoveCommand(1, [truck.Id], 14, 30, TargetLayer: SimWorld.UndergroundLayer));
+        for (var i = 0; i < 60 * SimWorld.TicksPerSecond && truck.Layer == SimWorld.SurfaceLayer; i++)
+            world.Step();
+
+        Assert.Equal(SimWorld.UndergroundLayer, truck.Layer);
+        Assert.True(world.IsSightNight);
+        Assert.True(world.LightsOff(truck));
+        Assert.True(world.IsCellVisible(2, 10, 30, SimWorld.UndergroundLayer));
+        Assert.True(world.IsVisibleTo(2, truck)); // right after the step that took it down: the surface's mark is not read
+        Run(world, SimWorld.VisionInterval);
+        Assert.True(world.IsVisibleTo(2, truck));
+    }
+
+    // ---------------------------------------------------------------- slower with the lights off
+
+    /// <summary>The ticks a straight step east takes (staged on the tick of the order, then the step).</summary>
+    private static int StepTicks(SimWorld world, Unit unit)
+    {
+        var to = unit.Position.Cell.X + 1;
+        world.Issue(new MoveCommand(unit.Owner, [unit.Id], to, unit.Position.Cell.Y));
+        var ticks = 0;
+        do
+        {
+            world.Step();
+            ticks++;
+        }
+        while (ticks < 200 && unit.IsMoving);
+        return ticks;
+    }
+
+    [Fact]
+    public void With_its_lights_off_a_vehicle_takes_twice_as_long_by_the_movements_night()
+    {
+        var world = World();
+        var tank = Spawn(world, 1, 10, 10);
+        SwitchLights(world, tank, PlatoonLights.Off);
+        Assert.Equal(13, StepTicks(world, tank)); // 09:00: day
+
+        world.ScriptSetTime(60); // below 70: the movement's night
+        Assert.Equal(25, StepTicks(world, tank));
+        world.ScriptSetTime(75); // night for sight (up to 80), day for movement (from 70)
+        Assert.Equal(13, StepTicks(world, tank));
+
+        SwitchLights(world, tank, PlatoonLights.On);
+        world.ScriptSetTime(60);
+        Assert.Equal(13, StepTicks(world, tank));
+    }
+
+    [Fact]
+    public void Without_night_sight_the_lights_slow_nobody()
+    {
+        var world = World(PlayRules.None);
+        var tank = Spawn(world, 1, 10, 10);
+        SwitchLights(world, tank, PlatoonLights.Off);
+        world.ScriptSetTime(0);
+        Assert.Equal(13, StepTicks(world, tank));
+    }
+
+    [Fact]
+    public void Underground_a_vehicle_with_its_lights_off_takes_twice_as_long_even_by_day()
+    {
+        var world = World();
+        world.SetUnderground(new NavGrid(60, 60));
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(10, 10), stats: Tank, layer: SimWorld.UndergroundLayer);
+        Assert.False(world.IsSightNight); // 09:00
+        Assert.Equal(13, StepTicks(world, tank));
+        SwitchLights(world, tank, PlatoonLights.Off);
+        Assert.Equal(25, StepTicks(world, tank));
+        SwitchLights(world, tank, PlatoonLights.On);
+        Assert.Equal(13, StepTicks(world, tank));
+    }
+
+    [Fact]
+    public void In_rain_a_step_takes_twice_as_long_and_with_the_lights_off_at_night_three_times()
+    {
+        var world = World();
+        var tank = Spawn(world, 1, 10, 10);
+        world.ScriptPrecipitation(snow: false, 10, 10, 30, 1, 5000, 1, 10);
+        Run(world, 5);
+        Assert.True(world.IsRainingAt(10, 10));
+        Assert.Equal(25, StepTicks(world, tank)); // rain by day: twice
+
+        SwitchLights(world, tank, PlatoonLights.Off);
+        Assert.Equal(25, StepTicks(world, tank)); // lights off by day: no darker
+
+        world.ScriptSetTime(60); // the movement's night
+        Assert.True(world.IsRainingAt(tank.Position.Cell.X, tank.Position.Cell.Y));
+        Assert.Equal(37, StepTicks(world, tank)); // (factor > 1) + 2 = three times: 36 ticks and the order's
+
+        SwitchLights(world, tank, PlatoonLights.Auto);
+        Assert.Equal(25, StepTicks(world, tank)); // rain alone
+    }
+
+    [Fact]
+    public void An_aircraft_with_its_lights_off_is_slowed_at_night_too_but_not_by_rain()
+    {
+        // The original's 0x4B50C0 applies the lights factor to aircraft as well; its rain factor reads the ground only.
+        var heli = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, Movement = MovementClass.Air, TurnRate = 65536, SightRadius = 8 };
+
+        static int Ticks(UnitStats stats, PlatoonLights lights, bool night, bool rain)
+        {
+            var world = World();
+            var aircraft = world.SpawnUnit("HELI", 1, FixVec2.CellCenter(10, 10), stats: stats);
+            if (rain)
+            {
+                world.ScriptPrecipitation(snow: false, 10, 10, 30, 1, 5000, 1, 10);
+                Run(world, 5);
+                Assert.True(world.IsRainingAt(10, 10));
+            }
+
+            SwitchLights(world, aircraft, lights);
+            if (night)
+                world.ScriptSetTime(60);
+            return StepTicks(world, aircraft);
+        }
+
+        var day = Ticks(heli, PlatoonLights.Off, night: false, rain: false);
+        var dark = Ticks(heli, PlatoonLights.Off, night: true, rain: false);
+        var lit = Ticks(heli, PlatoonLights.On, night: true, rain: false);
+        Assert.InRange(day, 12, 20); // a step of 12 ticks (and the order's)
+        Assert.Equal(day, lit); // the lights on: night changes nothing
+        Assert.Equal(2 * (day - 1) + 1, dark); // twice as long (the order's tick not counted)
+        Assert.Equal(dark, Ticks(heli, PlatoonLights.Off, night: true, rain: true)); // rain adds no factor in the air
+    }
+
+    // ---------------------------------------------------------------- the target search
+
+    [Theory]
+    [InlineData(PlatoonLights.Auto, true)]
+    [InlineData(PlatoonLights.Off, false)]
+    public void A_tank_picks_an_enemy_in_its_whole_sight_but_not_a_dark_one_beyond_half_of_it_at_night(PlatoonLights lights, bool picked)
+    {
+        // 14 cells: beyond the 12 the tank sees at night, but its search keeps the whole 16 (0x40ED30); what it finds must be
+        // seen by its side, here by a watcher of its own 7 cells from the enemy: within its 12 cells of night sight, beyond
+        // half of them.
+        var (world, tank) = NightScene(scoutStats: Tank);
+        Spawn(world, 2, 41, 30, Watcher);
+        var truck = Spawn(world, 1, 34, 30, Truck);
+        SwitchLights(world, truck, lights);
+        Run(world, SimWorld.VisionInterval + 30);
+        Assert.Equal(picked, world.IsVisibleTo(2, truck));
+        Assert.Equal(picked, tank.Behaviour.Anchor != null); // a fight began
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void A_veterans_search_reaches_as_far_as_its_larger_sight(bool veteran, bool picked)
+    {
+        // Sight 8, the weapons' level above it 12 (Unit.SightRadius with the experience bonus): an enemy 10 cells away is seen
+        // and searched for by the veteran only.
+        var stats = new UnitStats
+        {
+            MaxHp = 300, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, TurnRate = 65536, SightRadius = 8, VeteranSightRadius = 12, Weapons = [Gun],
+        };
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(20, 30), stats: stats);
+        if (veteran)
+            world.SetExperienceLevel(tank, 4);
+        Assert.Equal(veteran ? 12 : 8, tank.SightRadius);
+        Spawn(world, 2, 30, 30, Truck);
+        Run(world, SimWorld.VisionInterval + 30);
+        Assert.Equal(picked, tank.Behaviour.Anchor != null);
+    }
+
+    [Fact]
+    public void Snow_leaves_the_search_radius_whole()
+    {
+        // Snow takes a sight level (4 cells) off the vision of a tank with 16 cells: 12 left. Its search keeps the 16
+        // (0x40ED30 reads no weather), so it picks an enemy 14 cells away that a watcher of its side sees. The enemy comes
+        // only once the snow lowered the tank's vision, so every search for it runs under snow.
+        var world = World();
+        var tank = Spawn(world, 1, 20, 30);
+        Spawn(world, 1, 41, 30, Watcher);
+        world.ScriptPrecipitation(snow: true, 30, 30, 40, 1, 5000, 1, 10);
+        Run(world, SimWorld.VisionInterval + 30);
+        Assert.True(world.IsSnowingAt(20, 30));
+        Assert.Equal(12, world.SightNow(tank, tank.SightRadius));
+        Assert.Null(tank.Behaviour.Anchor);
+
+        Spawn(world, 2, 34, 30, Truck);
+        Run(world, SimWorld.VisionInterval + 30);
+        Assert.True(world.IsSnowingAt(20, 30));
+        Assert.NotNull(tank.Behaviour.Anchor); // a fight began
+    }
+}

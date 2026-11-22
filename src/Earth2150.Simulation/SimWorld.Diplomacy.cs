@@ -459,6 +459,8 @@ public sealed partial class SimWorld
 
         _diplomacyActions = diplomacy.Actions;
         _diplomacyLog = diplomacy.Log;
-        _visionDirty = true;
+        // The captured grid (and the dark vehicles) already reflect the captured relations, and the straight run keeps them
+        // until its next vision pass: the flag stays as RestoreActivities set it (an exact snapshot is guaranteed here).
+        _visionDirty = snapshot.VisionDirty;
     }
 }

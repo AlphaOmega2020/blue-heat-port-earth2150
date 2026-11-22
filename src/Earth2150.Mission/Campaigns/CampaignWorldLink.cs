@@ -89,7 +89,7 @@ public sealed class CampaignFlight
 /// The two worlds of a campaign mission (see docs/ROADMAP.md, "Two-world campaign"): the mission world (0) and the
 /// faction's home base world, which runs its base script alongside, stepped in lockstep on the same ticks.
 /// <para>Per tick the game (or a test) runs, in this order: the mission world's step and its hooks (mission script,
-/// computer players), the base world's step and its base script, then <see cref="Tick"/> here:</para>
+/// computer players), <see cref="ShareClockNow"/>, the base world's step and its base script, then <see cref="Tick"/> here:</para>
 /// <list type="bullet">
 /// <item>units that boarded a landing zone's transporter (<see cref="TravelCommand"/>) fly to the other world, at most 10
 /// per transporter, and land at the player's landing zone there after the mission's flight time; scripts follow them
@@ -206,6 +206,11 @@ public sealed class CampaignWorldLink
         ShipmentTicks = Math.Max(FlightTicks / 2, 5 * SimWorld.TicksPerSecond);
         TransportMode = setup.TransportMode;
         BaseTickAtStart = setup.Base.Tick;
+        // The sets already made (StartClock's SetTime, the mission world's clock taken from the base) are shared: only a
+        // SetTime from here on moves the other world, so a mission script's first tick is not overwritten. Create shares the
+        // base script's set-up once more, before the mission's first step.
+        _baseClockSets = setup.Base.ClockSets;
+        _missionClockSets = setup.Mission?.ClockSets ?? 0;
     }
 
     /// <summary>
@@ -243,6 +248,13 @@ public sealed class CampaignWorldLink
             }
         }
 
+        // One clock for the campaign's worlds (the original's one counter, dword_767A50): a campaign starts it at 12:00
+        // (0x464530 sets 0x2000 entering game mode 3; a world added later keeps it, 0x4648E0) and its start script's SetTime
+        // moves it on; a carried base brings its clock in its snapshot, and the mission world takes the base's.
+        if (state?.World == null)
+            StartClock(setup.Base, setup.CarryOver?.StartTime);
+
+        setup.Mission?.SetClockTick(setup.Base.ClockTick);
         var link = new CampaignWorldLink(setup, baseRuntime, continued);
         baseRuntime.Link = link;
         if (setup.MissionRuntime != null)
@@ -283,6 +295,10 @@ public sealed class CampaignWorldLink
         // player chose the first mission.
         if (!continued)
             baseRuntime.Tick();
+        // A SetTime in that set-up reaches the mission world before its first step, and counts as shared: left to the first
+        // ShareClockNow, the base's earlier set would win over a SetTime of the mission script's first tick. The script's
+        // tick steps no world, so the worlds are as far apart as when the mission took the base's clock above (0 behind).
+        link.ShareClock(0);
         link.ShareScriptUnits();
         setup.Log?.Invoke($"Campaign worlds: home base {setup.BaseLevel} (world {setup.BaseWorldNumber}) {(setup.Mission != null ? "runs alongside" : "runs on its own (no mission area)")}, " +
                           (continued ? $"continued from the last mission ({state!.Ticks} ticks, {state.Missions} missions)" : "started from its level") +
@@ -455,9 +471,66 @@ public sealed class CampaignWorldLink
         return null;
     }
 
+    /// <summary>The game clock's counter when a campaign starts: 12:00 (Earth2150.exe 0x464530, game mode 3).</summary>
+    public const int CampaignClockStart = 0x2000;
+
+    private int _missionClockSets, _baseClockSets;
+
+    /// <summary>
+    /// Keeps the worlds on one clock: a script's <c>SetTime</c> in either world (SimWorld.ScriptSetTime) moves the other's
+    /// too. The game calls this between the mission world's step and the base world's (<see cref="ShareClockNow"/>), so the
+    /// base ends its tick on the clock the mission's script just set (during that one step it reads the tick before the set,
+    /// a port choice: the original's order within a tick is not known); <see cref="Tick"/> calls it again, so a <c>SetTime</c>
+    /// of the base reaches the mission world one tick later (the base's wins when both set it in one tick: its scripts run
+    /// after the mission's). A call with nothing set since the last one changes nothing.
+    /// </summary>
+    private void ShareClock(int baseBehind)
+    {
+        if (Mission != null)
+            ShareClock(Mission, Base, ref _missionClockSets, ref _baseClockSets, baseBehind);
+    }
+
+    /// <summary>
+    /// Shares the clock now (see <see cref="ShareClock(int)"/>): the game calls it after the mission world's step and its hooks,
+    /// before the base world steps. The base is then one step behind the mission (its <see cref="SimWorld.Tick"/> goes up at
+    /// the end of the step it still has to run), so it takes the mission's clock tick minus one: after its step both worlds
+    /// read the same clock. (Only the mission's script can have set the clock here: the base's runs in the base's step, and
+    /// <see cref="Tick"/> shared everything before; the other direction would add the step back.)
+    /// </summary>
+    public void ShareClockNow() => ShareClock(1);
+
+    /// <summary>
+    /// The sharing step for two worlds: a <c>SetTime</c> either one ran since the last step (<paramref name="missionSets"/> and
+    /// <paramref name="baseSets"/> count the sets already shared) moves the other's clock; the base's wins when both did.
+    /// <paramref name="baseBehind"/> is how many steps the base world still has to run to reach the mission world's tick (1
+    /// between the mission's step and the base's, 0 after both stepped): the base takes the mission's clock tick minus that,
+    /// the mission the base's plus that, so both read the same clock once the base has stepped.
+    /// </summary>
+    public static void ShareClock(SimWorld mission, SimWorld homeBase, ref int missionSets, ref int baseSets, int baseBehind = 0)
+    {
+        if (homeBase.ClockSets != baseSets)
+            mission.SetClockTick(homeBase.ClockTick + baseBehind);
+        else if (mission.ClockSets != missionSets)
+            homeBase.SetClockTick(mission.ClockTick - baseBehind);
+        missionSets = mission.ClockSets;
+        baseSets = homeBase.ClockSets;
+    }
+
+    /// <summary>
+    /// A campaign's fresh home base starts its clock at 12:00 (<see cref="CampaignClockStart"/>), then the campaign script's
+    /// <c>SetTime</c> (<paramref name="startTime"/>, if it has one) moves it on.
+    /// </summary>
+    public static void StartClock(SimWorld homeBase, int? startTime)
+    {
+        homeBase.SetClockTick(CampaignClockStart - SimWorld.SolarClockStartTick);
+        if (startTime is { } time)
+            homeBase.ScriptSetTime(time);
+    }
+
     /// <summary>The link's part of a tick, after both worlds stepped and ran their scripts.</summary>
     public void Tick()
     {
+        ShareClock(0);
         Ticks++;
         if (Mission != null)
             Board(Mission, MissionWorldNumber);

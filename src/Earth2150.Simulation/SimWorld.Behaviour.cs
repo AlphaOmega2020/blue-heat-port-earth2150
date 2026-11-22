@@ -95,6 +95,10 @@ public sealed partial class SimWorld
     /// </summary>
     public bool Offers(Unit unit, StanceKind kind, int value)
     {
+        // The lights are a button of every vehicle script (Tank, Builder, Harvester, Repairer, Supplier, Sapper, Carrier,
+        // Civil, Helicopter: slot 44), not only the combat ones; the computer players' scripts never change them.
+        if (kind == StanceKind.Lights)
+            return HasLights(unit) && !_computerPlayers.Contains(unit.Owner) && value is >= 0 and <= (int)PlatoonLights.Off;
         if (!HasCombatScript(unit))
             return false;
         var script = ScriptOf(unit);
@@ -123,8 +127,18 @@ public sealed partial class SimWorld
         StanceKind.Targeting => (int)unit.Behaviour.Targeting,
         StanceKind.Retreat => (int)unit.Behaviour.Retreat,
         StanceKind.AttackMode => unit.Behaviour.AttackRuns ? 0 : 1,
+        StanceKind.Lights => (int)unit.Behaviour.Lights,
         _ => 0,
     };
+
+    /// <summary>Whether a unit has lights to switch (every vehicle; buildings keep their lamps).</summary>
+    public static bool HasLights(Unit unit) => !unit.IsStructure;
+
+    /// <summary>
+    /// A vehicle with its lights switched off (<see cref="UnitBehaviour.Lights"/> Off) while <see cref="PlayRules.NightSight"/>
+    /// applies: only then do the lights change the rules (unseen beyond half range at night, slower at night and underground).
+    /// </summary>
+    public bool LightsOff(Unit unit) => HasLights(unit) && unit.Behaviour.Lights == PlatoonLights.Off && (Rules & PlayRules.NightSight) != 0;
 
     /// <summary>Whether the unit can be given the "Rückzug" order (the Profi script's UserNoParam0).</summary>
     public bool OffersRetreatOrder(Unit unit) => HasCombatScript(unit) && !unit.IsAircraft && ScriptOf(unit) == UnitScript.Advanced;
@@ -391,6 +405,9 @@ public sealed partial class SimWorld
                 break;
             case StanceKind.AttackMode:
                 b.AttackRuns = value == 0;
+                break;
+            case StanceKind.Lights:
+                b.Lights = (PlatoonLights)value;
                 break;
         }
     }
@@ -846,7 +863,7 @@ public sealed partial class SimWorld
     private Unit? ScanTargets(Unit unit, bool weakest, bool unitsFirst, bool skipDisabled)
     {
         var canTargetAir = CanTargetAir(unit);
-        var radius = Fix.FromInt(System.Math.Max(unit.Stats.SightRadius, 1));
+        var radius = SearchRadius(unit);
         var radiusSquared = radius * radius;
         Unit? best = null;
         var bestStructure = true;
@@ -881,10 +898,19 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>
+    /// How far a unit's script searches (cells): its whole sight level with the experience bonus, not lowered by night or
+    /// snow. The original's searches take the level from the unit's sight getter 0x40ED30 (BuildTargetsArray 0x4B7370 →
+    /// 0x4136B0), which reads neither the clock nor the weather; only the vision pass (0x40ED90) lowers it. Night and snow
+    /// reach the search through what the side sees: 0x4136B0 keeps only targets its side's vision marked (+0x4C0), the
+    /// port's <see cref="IsVisibleTo"/>.
+    /// </summary>
+    private static Fix SearchRadius(Unit unit) => Fix.FromInt(System.Math.Max(unit.SightRadius, 1));
+
     /// <summary>The nearest enemy unit in sight (FindClosestEnemy: units only), or null.</summary>
     private Unit? ClosestEnemyUnit(Unit unit)
     {
-        var radius = Fix.FromInt(System.Math.Max(unit.Stats.SightRadius, 1));
+        var radius = SearchRadius(unit);
         var radiusSquared = radius * radius;
         Unit? best = null;
         var bestDistance = Fix.MaxValue;
@@ -1175,12 +1201,12 @@ public sealed partial class SimWorld
     {
         var b = unit.Behaviour;
         if (b.Script == UnitScript.Auto && b.Movement == MovementMode.FollowEnemy && b.Fire == FireMode.FireAtWill && b.Targeting == TargetChoice.Nearest &&
-            b.Retreat == RetreatMode.None && !b.AttackRuns)
+            b.Retreat == RetreatMode.None && !b.AttackRuns && b.Lights == PlatoonLights.Auto)
             return null;
         return new StanceSnapshot
         {
             Script = (int)b.Script, Movement = (int)b.Movement, Fire = (int)b.Fire, Targeting = (int)b.Targeting, Retreat = (int)b.Retreat,
-            AttackRuns = b.AttackRuns,
+            AttackRuns = b.AttackRuns, Lights = (int)b.Lights,
         };
     }
 
@@ -1195,6 +1221,8 @@ public sealed partial class SimWorld
         b.Targeting = Enum.IsDefined((TargetChoice)s.Targeting) ? (TargetChoice)s.Targeting : TargetChoice.Nearest;
         b.Retreat = Enum.IsDefined((RetreatMode)s.Retreat) ? (RetreatMode)s.Retreat : RetreatMode.None;
         b.AttackRuns = s.AttackRuns;
+        // Buildings keep their lamps: a malformed snapshot's lights on one count as Auto.
+        b.Lights = HasLights(unit) && Enum.IsDefined((PlatoonLights)s.Lights) ? (PlatoonLights)s.Lights : PlatoonLights.Auto;
     }
 
     /// <summary>What the script keeps track of (world snapshots, version 3; null: nothing).</summary>
@@ -1279,9 +1307,12 @@ public sealed partial class SimWorld
         long hash = 0;
         foreach (var player in _computerPlayers)
             hash = hash * 31 + player + 1;
+        var lightsCount = (Rules & PlayRules.NightSight) != 0; // the lights only change the rules with night sight
         foreach (var unit in _units)
         {
             var b = unit.Behaviour;
+            if (lightsCount && b.Lights != PlatoonLights.Auto)
+                hash = hash * 31 + unit.Id * 4L + (int)b.Lights;
             if (b.IsDefault)
                 continue;
             hash = hash * 31 + unit.Id;
@@ -1322,6 +1353,8 @@ public sealed class StanceSnapshot
     [System.Text.Json.Serialization.JsonIgnore(Condition = Skip)] public int Targeting { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = Skip)] public int Retreat { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = Skip)] public bool AttackRuns { get; set; }
+    /// <summary>The lights (<see cref="Units.PlatoonLights"/>; older snapshots: none, their platoons' button counts, SimWorld.Platoons).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = Skip)] public int Lights { get; set; }
 }
 
 /// <summary>What a unit's script keeps track of (<see cref="EntityActivity"/>; only values other than the defaults are written).</summary>

@@ -45,6 +45,7 @@ public class CampaignWorldTests(ITestOutputHelper output)
         {
             Mission.Step();
             MissionRuntime.Tick();
+            Link.ShareClockNow();
             Base.Step();
             Link.BaseRuntime.Tick();
             Link.Tick();
@@ -85,6 +86,65 @@ public class CampaignWorldTests(ITestOutputHelper output)
         }
 
         return done();
+    }
+
+    [Fact]
+    public void The_campaigns_clock_is_set_by_Create_and_a_mission_scripts_first_SetTime_survives_the_first_link_tick()
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine);
+        Assert.Equal(100, campaign.State.StartTime);
+        var g = Start(game, campaign, 0);
+
+        // A fresh base started at 12:00, then the campaign script's SetTime(100) set its time of day to 09:22 (the original: of
+        // the next day); the mission world took the base's clock.
+        Assert.Equal(100, g.Base.ClockStep);
+        Assert.Equal(g.Base.ClockStep, g.Mission.ClockStep);
+        Assert.True(g.Base.ClockSets >= 1);
+
+        // The sets Create already made are shared: a mission script's SetTime on the first tick (its Initialize runs lazily in
+        // the runtime's first Tick) moves the base's clock, instead of the base's StartClock overwriting the mission's.
+        g.Mission.Step();
+        g.Mission.ScriptSetTime(10);
+        g.Base.Step();
+        g.Link.Tick();
+        Assert.Equal(10, g.Mission.ClockStep);
+        Assert.Equal(10, g.Base.ClockStep);
+    }
+
+    [Fact]
+    public void A_mission_scripts_SetTime_reaches_the_base_before_the_base_steps_its_tick()
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine);
+        var g = Start(game, campaign, 0);
+        g.Step();
+
+        // The mission world's step with its script's SetTime; the game shares the clock before the base world's step
+        // (CampaignWorlds.OnMissionStepped), so the base does not step one more tick on the old clock.
+        g.Mission.Step();
+        g.Mission.ScriptSetTime(200);
+        Assert.NotEqual(g.Mission.ClockStep, g.Base.ClockStep);
+        g.Link.ShareClockNow();
+        Assert.Equal(200, g.Mission.ClockStep);
+        // The base still has this tick's step to run: one tick behind the mission's clock, the last tick before step 200
+        // (SetTime puts the clock on a step's first tick).
+        Assert.Equal(g.Mission.ClockTick - 1, g.Base.ClockTick);
+        Assert.Equal(199, g.Base.ClockStep);
+
+        // After its step both worlds read the same clock; the link's tick shares again and changes nothing: no set since.
+        g.Base.Step();
+        g.Link.Tick();
+        Assert.Equal(g.Mission.ClockTick, g.Base.ClockTick);
+        Assert.Equal(200, g.Base.ClockStep);
+        Assert.Equal(g.Mission.ClockStep, g.Base.ClockStep);
+
+        for (var i = 0; i < 5; i++)
+            g.Step();
+        Assert.Equal(g.Mission.ClockTick, g.Base.ClockTick);
+        Assert.Equal(g.Mission.ClockStep, g.Base.ClockStep);
     }
 
     [Fact]
@@ -211,6 +271,7 @@ public class CampaignWorldTests(ITestOutputHelper output)
         Assert.Null(cursor.PlayTo(replay.Mission, log.EndTick, () =>
         {
             replay.MissionRuntime.Tick();
+            replay.Link.ShareClockNow();
             replay.Base.Step();
             replay.Link.BaseRuntime.Tick();
             replay.Link.Tick();
@@ -635,6 +696,7 @@ public class CampaignWorldTests(ITestOutputHelper output)
         Assert.Null(cursor.PlayTo(replay.Mission, log.EndTick, () =>
         {
             replay.MissionRuntime.Tick();
+            replay.Link.ShareClockNow();
             replay.Base.Step();
             replay.Link.BaseRuntime.Tick();
             replay.Link.Tick();
@@ -680,6 +742,7 @@ public class CampaignWorldTests(ITestOutputHelper output)
         var desync = cursor.PlayTo(replay.Mission, log.EndTick, () =>
         {
             replay.MissionRuntime.Tick();
+            replay.Link.ShareClockNow();
             replay.Base.Step();
             replay.Link.BaseRuntime.Tick();
             replay.Link.Tick();

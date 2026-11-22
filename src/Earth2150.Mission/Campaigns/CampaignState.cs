@@ -90,6 +90,12 @@ public sealed class CampaignState
     /// </summary>
     public long CampaignTicks { get; set; }
 
+    /// <summary>
+    /// The campaign script's <c>SetTime(dayTick)</c> (null: none): the home base's clock is set so when the base starts
+    /// from its level; a carried base keeps its own clock.
+    /// </summary>
+    public int? StartTime { get; set; }
+
     /// <summary>Credits sent to base by finished missions (GetMoneyFromFinishedMissions).</summary>
     public long MoneyFromMissions { get; set; }
 

@@ -1131,6 +1131,10 @@ public sealed partial class SimWorld
             Mix(transport); // only games with several worlds have transport state (single-world hashes stay as they were)
         if (StealthHash() is var stealth and not 0)
             Mix((long)stealth); // hidden, detected and jammed marks, teleporter connections (SimWorld.Stealth, SimWorld.Teleport); only when set
+        if (DarkHash() is var dark and not 0)
+            Mix((long)dark); // vehicles dark at night and who sees them, as of the last vision pass (SimWorld.Visibility); only when set
+        if ((Rules & PlayRules.NightSight) != 0 && _visionDirty)
+            Mix(0x56495344495254); // a vision pass due on the next tick decides the dark marks anew (SimWorld.Visibility); only with night sight
         if (ExperienceHash() is var experience and not 0)
             Mix((long)experience); // kills, levels and banner marks (SimWorld.Experience); only once anyone has some
         if (MineHash() is var mines and not 0)

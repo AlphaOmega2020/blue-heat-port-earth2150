@@ -353,10 +353,14 @@ public partial class CampaignWorlds : Node
 
     // ------------------------------------------------------------------------------------------------ ticks
 
-    /// <summary>The end of each mission tick: the base world's tick (its script runs in its tick hooks), then the link.</summary>
+    /// <summary>
+    /// The end of each mission tick: the clock a mission script set is shared first, so the base ends its step on it; then the base
+    /// world's tick (its script runs in its tick hooks), then the link.
+    /// </summary>
     private void OnMissionStepped(bool headless)
     {
         var start = Stopwatch.GetTimestamp();
+        Link.ShareClockNow();
         _baseView.StepLinked(headless);
         var linkStart = Stopwatch.GetTimestamp();
         Link.Tick();

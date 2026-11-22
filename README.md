@@ -87,7 +87,7 @@ Not yet: the original unit-behaviour scripts, multiplayer over the internet. Sav
 | Hold position · patrol · escort · retreat (Profi script) | H (as in the original) · Strg+P · Strg+G · Strg+H |
 | Fire at the ground (artillery) | X, then Strg + left click on the ground |
 | Order list: record on/off · play back · repeat on/off · quick recording (hold) | Shift+C · Shift+X · Shift+Z (the original's R, X, Z) · Feststell (Caps Lock, as in the original) |
-| Unit behaviour: script, reaction, fire mode, target, retreat mode | the buttons under the command card (left click: next, right click: previous) · Strg+K · Strg+B · Strg+O · Strg+T · Strg+U |
+| Unit behaviour: script, reaction, fire mode, target, retreat mode, lights (auto, on, off) | the buttons under the command card (left click: next, right click: previous) · Strg+K · Strg+B · Strg+O · Strg+T · Strg+U · Alt+L |
 | Commands | the command card in the lower right; its letters show your current keys |
 | Designer, tunnel view, last alert | G · U · Space |
 | Research window (the whole tree, from anywhere; left click queues a topic with its missing prerequisites or pauses it, right click cancels) | Strg+F2 (the original's F2 repairs here) · also the "Forschungsbaum" tile of a research centre |

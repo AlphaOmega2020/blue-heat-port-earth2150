@@ -22,7 +22,8 @@ namespace Earth2150.Simulation;
 /// </list>
 /// Marks shift every 21 ticks (0x4103E0), and an entity keeps a mark for the current and the previous window, so it
 /// lasts 21 to 42 ticks after the equipment last reached it. Not modelled: the original does not hide a vehicle whose
-/// lights are on (byte entity+0x40: lights follow the time of day, which the simulation does not have).
+/// lights are lit (byte entity+0x40, set from the lights mode and the time of day). The simulation has the lights mode
+/// (<see cref="UnitBehaviour.Lights"/>) and the clock now, but the shadow does not read them yet.
 /// Deterministic: carriers look in list order, everything in integers.
 /// </summary>
 public sealed partial class SimWorld

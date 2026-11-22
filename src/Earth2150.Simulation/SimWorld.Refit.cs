@@ -322,16 +322,19 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// The nearest enemy entity a repair unit can take over within its sight (the shipped repairer script searches its
-    /// sight range for enemies, BuildTargetsArray(13, 1, 15), and takes the first CanBeConverted one), or null.
+    /// sight range for enemies, BuildTargetsArray(13, 1, 15), and takes the first CanBeConverted one), or null. Like every
+    /// BuildTargetsArray search (0x4136B0) it keeps only what the repairer's side sees: not past the fog, a shadow generator
+    /// or, at night, a dark vehicle (SimWorld.Behaviour SearchRadius).
     /// </summary>
     private Unit? FindCaptureTarget(Unit repairer)
     {
         Unit? best = null;
-        var radius = Fix.FromInt(System.Math.Max(repairer.Stats.SightRadius, 1));
+        var radius = SearchRadius(repairer);
         var bestDistance = radius * radius;
         foreach (var other in _units)
         {
-            if (other.Layer != repairer.Layer || !other.IsDisabled || !AreHostile(repairer.Owner, other.Owner) || !CanCapture(repairer, other))
+            if (other.Layer != repairer.Layer || !other.IsDisabled || !AreHostile(repairer.Owner, other.Owner) || !CanCapture(repairer, other) ||
+                !IsVisibleTo(repairer.Owner, other))
                 continue;
             var d = DistanceSquaredTo(repairer, other);
             if (d <= bestDistance && (best == null || d < bestDistance))

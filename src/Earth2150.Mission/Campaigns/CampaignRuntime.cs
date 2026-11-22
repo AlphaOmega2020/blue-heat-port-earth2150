@@ -134,6 +134,7 @@ public sealed class CampaignRuntime
         // With the base world running: what waits at its space port; else what earlier missions sent to base.
         MoneyFromMissions = State.BaseWorld?.SpacePortStore ?? State.MoneyFromMissions,
         CampaignTicks = State.CampaignTicks,
+        StartTime = State.StartTime,
         Players = State.Players.Select(Copy).ToList(),
     };
 
@@ -506,6 +507,8 @@ public sealed class CampaignRuntime
                         rt._noMissionsLeft = true;
                     return 0;
                 case "SetTime":
+                    // The campaign's start script (always SetTime(100)): the home base's clock when it starts (CampaignWorldLink).
+                    S.StartTime = c.Arg(0);
                     return 0;
                 case "TraceD":
                     return 0;
