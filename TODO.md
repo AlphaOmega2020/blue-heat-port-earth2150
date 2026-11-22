@@ -39,6 +39,10 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
 - [#18](https://github.com/N2Devil/blue-heat-port-earth2150/issues/18) AI fires all its weather control centres at the same target
 - [#59](https://github.com/N2Devil/blue-heat-port-earth2150/issues/59) Players' sides guessed from their units at the start: headquarters automation, saves, effect warm-up and the replay viewer when a game starts without units; the campaign's side for the interface
+- [#71](https://github.com/N2Devil/blue-heat-port-earth2150/issues/71) Passengers' state is missing from the state hash while they are aboard a transporter
+- [#72](https://github.com/N2Devil/blue-heat-port-earth2150/issues/72) Repair units take vehicles of neutral players, not only own and allied ones (the original's rule to check first)
+- [#73](https://github.com/N2Devil/blue-heat-port-earth2150/issues/73) Vehicle lights on automatic stay off underground by day
+- [#74](https://github.com/N2Devil/blue-heat-port-earth2150/issues/74) A unit given to another player by a script loses its behaviour settings (lights, modes)
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later
