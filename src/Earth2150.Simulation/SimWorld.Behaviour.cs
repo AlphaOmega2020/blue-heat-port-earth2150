@@ -138,7 +138,7 @@ public sealed partial class SimWorld
     /// A vehicle with its lights switched off (<see cref="UnitBehaviour.Lights"/> Off) while <see cref="PlayRules.NightSight"/>
     /// applies: only then do the lights change the rules (unseen beyond half range at night, slower at night and underground).
     /// </summary>
-    public bool LightsOff(Unit unit) => unit.Behaviour.Lights == PlatoonLights.Off && (Rules & PlayRules.NightSight) != 0;
+    public bool LightsOff(Unit unit) => HasLights(unit) && unit.Behaviour.Lights == PlatoonLights.Off && (Rules & PlayRules.NightSight) != 0;
 
     /// <summary>Whether the unit can be given the "Rückzug" order (the Profi script's UserNoParam0).</summary>
     public bool OffersRetreatOrder(Unit unit) => HasCombatScript(unit) && !unit.IsAircraft && ScriptOf(unit) == UnitScript.Advanced;
@@ -1221,7 +1221,8 @@ public sealed partial class SimWorld
         b.Targeting = Enum.IsDefined((TargetChoice)s.Targeting) ? (TargetChoice)s.Targeting : TargetChoice.Nearest;
         b.Retreat = Enum.IsDefined((RetreatMode)s.Retreat) ? (RetreatMode)s.Retreat : RetreatMode.None;
         b.AttackRuns = s.AttackRuns;
-        b.Lights = Enum.IsDefined((PlatoonLights)s.Lights) ? (PlatoonLights)s.Lights : PlatoonLights.Auto;
+        // Buildings keep their lamps: a malformed snapshot's lights on one count as Auto.
+        b.Lights = HasLights(unit) && Enum.IsDefined((PlatoonLights)s.Lights) ? (PlatoonLights)s.Lights : PlatoonLights.Auto;
     }
 
     /// <summary>What the script keeps track of (world snapshots, version 3; null: nothing).</summary>

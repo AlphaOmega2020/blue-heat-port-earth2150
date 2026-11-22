@@ -1357,7 +1357,7 @@ public sealed partial class SimWorld
     private void RestoreActivities(WorldSnapshot snapshot, List<Unit> restored)
     {
         Tick = snapshot.Tick;
-        ClockOffset = snapshot.ClockOffset;
+        ClockOffset = (int)(((long)snapshot.ClockOffset % TicksPerDay + TicksPerDay) % TicksPerDay); // as SetClockTick: any int in a malformed snapshot
         Random.Restore(snapshot.Random);
         _nextId = System.Math.Max(snapshot.NextId, restored.Count > 0 ? restored.Max(u => u.Id) + 1 : 1);
         _nextWorksJobId = System.Math.Max(snapshot.NextWorksJobId, _nextWorksJobId);
@@ -1465,10 +1465,17 @@ public sealed partial class SimWorld
         if (HasUnderground && Decode(snapshot.VisibleUnderground, UndergroundVision.Width * UndergroundVision.Height) is { } visibleBelow)
             UndergroundVision.RestoreVisible(visibleBelow, snapshot.VisionTick);
         _visionDirty = snapshot.VisionDirty;
-        foreach (var entry in snapshot.DarkUnits)
+        // The flag is restored as captured, with no lights test: a vehicle switched back to auto or on between two vision
+        // passes stays dark until the next pass (UpdateDark), and the exact-snapshot contract holds this window too. Only from a
+        // snapshot that knows the lights; the list is empty unless the capturing world had night sight (no other world makes a
+        // vehicle dark), so the restore does not depend on Rules being set first. The seen-by mask keeps the player slots' bits.
+        if (snapshot.Version >= WorldSnapshot.UnitLightsVersion)
         {
-            if (entry is [var id, var seenBy] && Find(id) is { } dark)
-                (dark.Dark, dark.DarkSeenBy) = (true, (ushort)seenBy);
+            foreach (var entry in snapshot.DarkUnits ?? [])
+            {
+                if (entry is [var id, var seenBy] && Find(id) is { IsStructure: false } dark)
+                    (dark.Dark, dark.DarkSeenBy) = (true, (ushort)(seenBy & AllPlayers));
+            }
         }
 
         foreach (var entry in snapshot.UnreachableOre)

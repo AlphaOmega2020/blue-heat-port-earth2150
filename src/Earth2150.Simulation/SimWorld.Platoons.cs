@@ -128,12 +128,7 @@ public sealed partial class SimWorld
                 if (lights.Lights is PlatoonLights.Auto or PlatoonLights.On or PlatoonLights.Off)
                 {
                     platoon.Lights = lights.Lights;
-                    // The platoon script passes its mode to every member (units\Platoon.eco: SetLightsMode(-1, mode)).
-                    foreach (var member in platoon.MembersInternal)
-                    {
-                        if (Find(member.UnitId) is { } unit && HasLights(unit))
-                            unit.Behaviour.Lights = lights.Lights;
-                    }
+                    SetMembersLights(platoon);
                 }
 
                 break;
@@ -142,6 +137,16 @@ public sealed partial class SimWorld
 
     private Platoon? OwnPlatoon(int player, int platoonId) =>
         _platoons.TryGetValue(platoonId, out var platoon) && platoon.Owner == player ? platoon : null;
+
+    /// <summary>The platoon script passes its lights mode to every member (units\Platoon.eco: SetLightsMode(-1, mode), -1 for all).</summary>
+    private void SetMembersLights(Platoon platoon)
+    {
+        foreach (var member in platoon.MembersInternal)
+        {
+            if (Find(member.UnitId) is { } unit && HasLights(unit))
+                unit.Behaviour.Lights = platoon.Lights;
+        }
+    }
 
     private void CreatePlatoon(int player, IReadOnlyList<int>? ids)
     {
@@ -164,6 +169,9 @@ public sealed partial class SimWorld
 
         if (_platoonScratch.Count == 0)
             return;
+
+        // Lights: a new platoon starts on auto and leaves its members' own lights alone. The original's units\Platoon.eco calls
+        // SetLightsMode(-1, mode) only in its SetLights command (slot 44) and in AddUnitToPlatoon (slot 48), not on creation.
 
         // Units taken over from other platoons; a platoon that is left empty is merged into the new one, which then keeps
         // its banner and number (the lowest id first).
@@ -217,6 +225,7 @@ public sealed partial class SimWorld
             return;
         _platoonSeen.Clear();
         var leaderCell = leader.Position.Cell;
+        var added = false;
         foreach (var id in ids)
         {
             if (!_platoonSeen.Add(id) || Find(id) is not { } unit || unit.Owner != platoon.Owner || unit.PlatoonId == platoon.Id ||
@@ -227,7 +236,13 @@ public sealed partial class SimWorld
             var cell = unit.Position.Cell;
             platoon.MembersInternal.Add(new PlatoonMember(unit.Id, cell.X - leaderCell.X, cell.Y - leaderCell.Y));
             unit.PlatoonId = platoon.Id;
+            added = true;
         }
+
+        // The platoon script's AddUnitToPlatoon command (units\Platoon.eco, slot 48) also calls SetLightsMode(-1, mode), -1 for
+        // every member: when a unit is added, every member takes the platoon's lights mode again, as with the button.
+        if (added)
+            SetMembersLights(platoon);
     }
 
     /// <summary>The least used banner of the owner's platoons (the lowest on a tie) and the lowest free number within it.</summary>

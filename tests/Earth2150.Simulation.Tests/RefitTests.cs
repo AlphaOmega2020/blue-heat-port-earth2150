@@ -414,6 +414,67 @@ public class RefitTests
     }
 
     [Fact]
+    public void A_veteran_repairer_looks_for_damaged_units_within_its_larger_sight()
+    {
+        // Sight 10, the weapons' level above it 14 (Unit.SightRadius with the experience bonus): an ally 13 cells away is in
+        // the veteran's search only.
+        var stats = new UnitStats { MaxHp = 600, Speed = Fix.FromInt(2), Repair = RepTure, SightRadius = 10, VeteranSightRadius = 14 };
+        var world = World();
+        var plain = world.SpawnUnit("EDUOH1", 1, FixVec2.CellCenter(10, 10), stats: stats);
+        var promoted = world.SpawnUnit("EDUOH1", 1, FixVec2.CellCenter(10, 30), stats: stats);
+        world.SetExperienceLevel(promoted, 4); // +1 sight level
+        Assert.Equal(10, plain.SightRadius);
+        Assert.Equal(14, promoted.SightRadius);
+        var ofPlain = world.SpawnUnit("CH1 # W1", 1, FixVec2.CellCenter(23, 10), stats: Stats("CH1 # W1"));
+        var ofPromoted = world.SpawnUnit("CH1 # W1", 1, FixVec2.CellCenter(23, 30), stats: Stats("CH1 # W1"));
+        world.ScriptSetHp(ofPlain.Id, 500);
+        world.ScriptSetHp(ofPromoted.Id, 500);
+        Run(world, 600);
+        Assert.Equal(500, ofPlain.Hp);
+        Assert.Equal(600, ofPromoted.Hp);
+    }
+
+    [Theory]
+    [InlineData(false, 1)] // by day it sees the enemy 8 cells away and takes it over
+    [InlineData(true, 2)] // at night its vision is 6 cells: the search keeps all 10, but what it finds must be seen by its side
+    public void Automatic_capture_skips_a_disabled_enemy_its_side_cannot_see(bool night, int owner)
+    {
+        var world = World();
+        var victim = DisabledEnemy(world, 14, 10);
+        world.Rules = PlayRules.NightSight;
+        if (night)
+            world.ScriptSetTime(0);
+        world.SpawnUnit("EDUOH1", 1, FixVec2.CellCenter(22, 10), stats: Repairer(RepTure));
+        Run(world, 300);
+        Assert.Equal(owner, victim.Owner);
+    }
+
+    [Theory]
+    [InlineData(false, false, 600)] // by day it sees the neutral vehicle 9 cells away and repairs it
+    [InlineData(true, false, 500)] // at night its vision is 6 cells: the search keeps all 10, but what it finds must be seen by its side
+    [InlineData(true, true, 600)] // at night beyond its own 6 cells, but inside its 10 and seen by a spotter of its side: repaired
+    public void Automatic_repair_skips_a_damaged_neutral_vehicle_its_side_cannot_see(bool night, bool spotter, int hp)
+    {
+        var world = World();
+        world.Rules = PlayRules.NightSight;
+        var repairer = world.SpawnUnit("EDUOH1", 1, FixVec2.CellCenter(10, 10), stats: Repairer(RepTure));
+        var neutral = world.SpawnUnit("CH1", 2, FixVec2.CellCenter(19, 10), stats: Stats("CH1")); // unarmed
+        if (spotter)
+            world.SpawnUnit("SPOTTER", 1, FixVec2.CellCenter(19, 13), stats: new UnitStats { MaxHp = 100, SightRadius = 6 }); // under 8 cells: all 6 at night
+        world.Issue(new DeclareRelationCommand(1, 2, Scripting.Relation.Neutral));
+        world.Issue(new DeclareRelationCommand(2, 1, Scripting.Relation.Neutral));
+        world.Step();
+        Assert.False(world.AreHostile(1, 2));
+        Assert.True(world.CanRepair(repairer, neutral));
+        world.ScriptSetHp(neutral.Id, 500);
+        if (night)
+            world.ScriptSetTime(0);
+        Run(world, 400);
+        Assert.Equal(!night || spotter, world.IsVisibleTo(1, neutral));
+        Assert.Equal(hp, neutral.Hp);
+    }
+
+    [Fact]
     public void Refit_state_survives_a_snapshot_and_both_worlds_go_on_alike()
     {
         var (live, tower) = Tower(1000);

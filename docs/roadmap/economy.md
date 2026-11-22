@@ -55,7 +55,7 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   has no add-ons). LC plays: its computer players add solar cells as the base grows (one at a time per plant) and
   win more than before; UCS spends 500 CR per 200 power instead of 1,500 per 400 on new plants.
 - **Night and clouds [V, a rule].** Since then implemented as `PlayRules.SolarDayNight` (part of „Original“; it reaches
-  games with the play-style switch, #5): the simulation's clock from the tick, which a script's `SetTime` moves
+  games with the play-style switch, #5): the simulation's clock (the tick plus `ClockOffset`), which a script's `SetTime` moves
   (issue #54, [Simulation](simulation.md): "The rest of the night"), the table below in integer percent; with the rule the
   sky follows that clock ([World and rendering](rendering.md)). The account as first written:
   In the original a solar plant's output follows the game clock:
@@ -64,7 +64,7 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   of the day. Clouds scale each cell further to 40-100 % by the local density of the weather map. That is why LC has
   batteries („deliver it at night or during cloudy periods“, ReadMe). The port ties nothing in the simulation to the
   visible time of day, which is a per-player presentation option. Proposal for a deterministic version: a solar clock
-  in the simulation from the tick alone, exactly the original's (`((tick + 6144) >> 6) & 255`, the table above in
+  in the simulation from the tick (the game's clock now adds `ClockOffset`), exactly the original's (`((tick + 6144) >> 6) & 255`, the table above in
   integer percent), independent of the visible day length (with „Original (13 Min. 39 s)“ the sky matches it; with other
   lengths the plant's panel would show the solar percentage); clouds either left out or a sim-side cloud factor per map
   region from the game seed, updated every 64 ticks. Balance cost: LC would need batteries and about twice the cells.

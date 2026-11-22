@@ -16,8 +16,9 @@ public enum PlayRules
 {
     None = 0,
     /// <summary>
-    /// Solar power plants and cells follow the original's day clock from the tick alone (Earth2150.exe 0x4C95D0):
-    /// none at night (<see cref="SimWorld.DaylightPercent"/>). Original.
+    /// Solar power plants and cells follow the original's day clock (Earth2150.exe 0x4C95D0), the game's clock
+    /// (<see cref="SimWorld.ClockStep"/>: the tick plus <see cref="SimWorld.ClockOffset"/>, moved by scripts' SetTime):
+    /// none at night (<see cref="SimWorld.DaylightOf"/>). Original.
     /// </summary>
     SolarDayNight = 1,
     /// <summary>
@@ -191,7 +192,7 @@ public sealed partial class SimWorld
     /// campaign starts at 12:00 instead of 09:00 (0x464530 with game mode 3); here <see cref="Tick"/> keeps counting for
     /// timers and replays and the clock runs this far ahead of it. Part of the state while a rule reads the clock.
     /// </summary>
-    public int ClockOffset { get; set; }
+    public int ClockOffset { get; private set; }
 
     /// <summary>The clock step now (0..255): <see cref="SolarClockStep"/> of the tick plus <see cref="ClockOffset"/>.</summary>
     public int ClockStep => SolarClockStep((int)(((long)Tick + ClockOffset) % TicksPerDay));
@@ -202,25 +203,34 @@ public sealed partial class SimWorld
     /// <summary>
     /// A mission script's <c>SetTime(dayTick)</c>: the clock goes forward to the next <c>dayTick × 64</c> of the day, a whole
     /// day later when that point is not ahead (Earth2150.exe 0x469930: <c>(counter &amp; 0x3FFF) &gt;= dayTick &lt;&lt; 6</c>
-    /// adds 0x4000). Only the clock moves: <see cref="Tick"/>, timers and the command log go on as they were.
+    /// adds 0x4000). Only the clock moves: <see cref="Tick"/>, timers and the command log go on as they were. The port keeps
+    /// only the phase, the time of day (<see cref="ClockOffset"/> modulo a day), while the original's counter is absolute: a
+    /// move to the next day sets the same time of day, and <see cref="ClockTick"/> may then fall back by up to a day (it wraps).
     /// </summary>
     public void ScriptSetTime(int dayTick)
     {
+        var step = ClockStep;
         var counter = (long)Tick + ClockOffset + SolarClockStartTick;
         var target = (long)dayTick << 6;
         var day = counter & ~(long)(TicksPerDay - 1);
         var moved = (counter & (TicksPerDay - 1)) >= target ? day + target + TicksPerDay : day + target;
         ClockOffset = (int)(((ClockOffset + moved - counter) % TicksPerDay + TicksPerDay) % TicksPerDay);
         ClockSets++;
-        _visionDirty = true; // night may have begun or ended: the next vision pass reads the new clock
+        if (ClockStep != step && (Rules & PlayRules.NightSight) != 0)
+            _visionDirty = true; // night may have begun or ended: the next vision pass reads the new clock
     }
 
     /// <summary>How often a script set the clock in this run (not state: a campaign's other world takes the clock over when it changes).</summary>
     public int ClockSets { get; private set; }
 
     /// <summary>Sets the clock to <paramref name="clockTick"/> (the game clock's tick, <see cref="Tick"/> + <see cref="ClockOffset"/> of another world).</summary>
-    public void SetClockTick(long clockTick) =>
+    public void SetClockTick(long clockTick)
+    {
+        var step = ClockStep;
         ClockOffset = (int)(((clockTick - Tick) % TicksPerDay + TicksPerDay) % TicksPerDay);
+        if (ClockStep != step && (Rules & PlayRules.NightSight) != 0)
+            _visionDirty = true; // the other world's script moved the clock: the next vision pass reads it
+    }
 
     /// <summary>The game clock's tick: <see cref="Tick"/> + <see cref="ClockOffset"/> (another world sharing the clock takes it, see <see cref="SetClockTick"/>).</summary>
     public long ClockTick => (long)Tick + ClockOffset;

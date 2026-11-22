@@ -11,8 +11,11 @@ namespace Earth2150.Simulation;
 /// its own entities see plus what every player that regards it as an ally sees; the neutral owner has no vision.
 /// Explored cells are remembered. Combat depends on it: automatic targeting only picks enemies the shooter's side can
 /// see, and an attack order whose target is out of sight heads for the last seen position and is dropped there.
-/// Vision is derived from positions, ownership, diplomacy, script reveals, the weather and the clock (night sight with
-/// <see cref="PlayRules.NightSight"/>), so it is not part of <see cref="StateHash"/>.
+/// Vision is derived from positions, ownership, diplomacy, script reveals, the weather, the clock (night sight with
+/// <see cref="PlayRules.NightSight"/>) and the vehicles' lights (<see cref="UpdateDark"/>: a vehicle with its lights off is
+/// seen at night only from half range), so the grids are not part of <see cref="StateHash"/>. The vehicles' dark marks are
+/// (<see cref="DarkHash"/>): they decide <see cref="IsVisibleTo"/> until the next pass, also after the lights changed. With
+/// night sight so is whether a pass is due before its interval (the dirty flag): that pass sets the marks anew.
 /// Each layer has its own grid: units underground reveal <see cref="UndergroundVision"/>, and a unit is seen through
 /// the grid of the layer it is on.
 /// </summary>
@@ -23,6 +26,9 @@ public sealed partial class SimWorld
 
     /// <summary>How long a script's ShowArea keeps an area visible (scripts that track something repeat the call).</summary>
     public const int ShowAreaTicks = 10 * TicksPerSecond;
+
+    /// <summary>The mask with every player slot's bit (UpdateDark stops looking for observers once all of them see a vehicle).</summary>
+    private const ushort AllPlayers = (1 << VisionGrid.MaxPlayers) - 1;
 
     private readonly List<Reveal> _reveals = [];
     private readonly ushort[] _viewersOf = new ushort[VisionGrid.MaxPlayers];
@@ -69,16 +75,23 @@ public sealed partial class SimWorld
             return true;
         if ((unit.HiddenFrom & (1 << player)) != 0)
             return false;
-        // At night a vehicle with its lights off is seen only from within half the sight of who looks (UpdateDark).
-        if (unit.Dark)
+        // At night a vehicle with its lights off is seen only from within half the sight of who looks (UpdateDark). Only with
+        // night sight (a snapshot's mark makes no vehicle dark in a world without it) and only on the surface: a vehicle that
+        // went down a lift since the last pass keeps its mark until the next one (the mark stays as it is, so snapshots restore
+        // it exactly), and underground it is seen through that layer's grid as before.
+        if (unit.Dark && unit.Layer == SurfaceLayer && (Rules & PlayRules.NightSight) != 0)
             return (unit.DarkSeenBy & (1 << player)) != 0;
 
         var vision = VisionFor(unit.Layer);
         var (x, y) = unit.Position.Cell;
         if (vision.IsVisible(player, x, y))
             return true;
-        foreach (var (fx, fy) in unit.Footprint)
+        // An index loop: foreach over the IReadOnlyList would box its enumerator, and this runs for every candidate of the
+        // target, repair and capture scans.
+        var footprint = unit.Footprint;
+        for (var i = 0; i < footprint.Count; i++)
         {
+            var (fx, fy) = footprint[i];
             if (vision.IsVisible(player, fx, fy))
                 return true;
         }
@@ -190,9 +203,12 @@ public sealed partial class SimWorld
             unit.DarkSeenBy = 0;
             if (!unit.Dark)
                 continue;
-            ushort seen = 0;
+            // Its own side and allies see it in any case (IsVisibleTo), so they need no observer here.
+            var seen = VisionGrid.IsPlayer(unit.Owner) ? _viewersOf[unit.Owner] : (ushort)0;
             foreach (var observer in _units)
             {
+                if (seen == AllPlayers)
+                    break;
                 if (!observer.IsAlive || observer.Layer != SurfaceLayer || !VisionGrid.IsPlayer(observer.Owner) || observer == unit)
                     continue;
                 var viewers = _viewersOf[observer.Owner];
@@ -214,5 +230,24 @@ public sealed partial class SimWorld
 
             unit.DarkSeenBy = seen;
         }
+    }
+
+    /// <summary>
+    /// The dark marks for <see cref="StateHash"/>, as the stealth marks (SimWorld.Stealth): between two vision passes they can
+    /// differ from the current lights, and <see cref="IsVisibleTo"/> reads them. 0 while no vehicle is dark, so worlds without
+    /// one hash as before.
+    /// </summary>
+    private ulong DarkHash()
+    {
+        ulong hash = 0;
+        foreach (var unit in _units)
+        {
+            if (!unit.Dark)
+                continue;
+            hash = hash * 1099511628211UL + (ulong)unit.Id;
+            hash = hash * 1099511628211UL + unit.DarkSeenBy + 1UL;
+        }
+
+        return hash;
     }
 }

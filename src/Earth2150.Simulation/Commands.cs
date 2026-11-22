@@ -328,7 +328,7 @@ public sealed record RetreatCommand(int Player, IReadOnlyList<int> UnitIds) : Co
 /// <summary>
 /// Changes a script setting of the units (the original's state buttons: "? Reaktion", "? Angriffsart", "? Zielsuche",
 /// "? Rückzug", and "Skript ändern"); <paramref name="Value"/> is the enum value (Units.UnitScript, MovementMode,
-/// FireMode, TargetChoice, RetreatMode). Units whose script lacks the setting ignore it.
+/// FireMode, TargetChoice, RetreatMode, PlatoonLights for <see cref="Units.StanceKind.Lights"/>). Units whose script lacks the setting ignore it.
 /// </summary>
 public sealed record SetStanceCommand(int Player, IReadOnlyList<int> UnitIds, Units.StanceKind Kind, int Value) : Command(Player);
 

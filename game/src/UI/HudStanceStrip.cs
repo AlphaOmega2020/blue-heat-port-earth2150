@@ -22,6 +22,7 @@ public partial class HudStanceStrip : VBoxContainer
     private GridContainer _grid = null!;
     private HudStanceButton _record = null!, _execute = null!, _repeat = null!, _lights = null!;
     private Setting _lightsSetting = null!;
+    private Unit? _lit;
     private Label _queue = null!;
 
     public GameHud Hud { get; set; } = null!;
@@ -76,6 +77,10 @@ public partial class HudStanceStrip : VBoxContainer
         _lights = NewButton();
         _lights.Glyph = "platoon_lights";
         _lights.Cycled += step => Hud.CycleStance(StanceKind.Lights, step);
+        // Set once: it reads the vehicle Refresh found (_lit), so a frame allocates no closure.
+        _lights.TooltipFactory = () => _lit == null
+            ? null
+            : StateTip(_lightsSetting, _lightsSetting.States, Hud.CurrentStance(_lit, StanceKind.Lights), Hud.StanceValues(_lit, StanceKind.Lights));
         AddChild(_lights);
 
         var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -169,8 +174,20 @@ public partial class HudStanceStrip : VBoxContainer
             }
         }
 
-        // The lights of the first selected vehicle whose script has them (every human player's vehicle).
-        var lit = selection.Mobile.FirstOrDefault(u => Hud.StanceValues(u, StanceKind.Lights).Count > 1);
+        // The lights of the first selected vehicle whose script has them (every human player's vehicle); no allocation per frame
+        // (an indexed loop, no list: the tooltip builds its list when it is shown).
+        Unit? lit = null;
+        var mobileUnits = selection.Mobile;
+        for (var i = 0; i < mobileUnits.Count; i++)
+        {
+            if (Hud.World.Offers(mobileUnits[i], StanceKind.Lights, (int)PlatoonLights.Off))
+            {
+                lit = mobileUnits[i];
+                break;
+            }
+        }
+
+        _lit = lit;
         _lights.Visible = lit != null;
         if (lit != null)
         {
@@ -178,7 +195,6 @@ public partial class HudStanceStrip : VBoxContainer
             var current = Hud.CurrentStance(lit, StanceKind.Lights);
             _lights.Label = current >= 0 && current < states.Length ? states[current] : "";
             _lights.Highlight = current != (int)PlatoonLights.Auto;
-            _lights.TooltipFactory = () => StateTip(_lightsSetting, states, Hud.CurrentStance(lit, StanceKind.Lights), Hud.StanceValues(lit, StanceKind.Lights));
         }
 
         _record.Highlight = Hud.RecordingOrders;
@@ -217,7 +233,7 @@ public partial class HudStanceButton : Button
     public string Label { get => _label; set => Set(ref _label, value); }
     public string? Glyph { get => _glyph; set => Set(ref _glyph, value); }
     public bool Highlight { get => _highlight; set => Set(ref _highlight, value); }
-    public Func<Control>? TooltipFactory { get; set; }
+    public Func<Control?>? TooltipFactory { get; set; }
 
     /// <summary>+1 for a left click, −1 for a right click.</summary>
     public event Action<int>? Cycled;

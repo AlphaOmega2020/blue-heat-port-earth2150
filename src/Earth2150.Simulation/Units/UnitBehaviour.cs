@@ -180,7 +180,10 @@ public sealed class UnitBehaviour
     /// <summary>Recorded orders (read only).</summary>
     public IReadOnlyList<Command> RecordedOrders => Recording;
 
-    /// <summary>Whether every setting and every tracked value is the default (snapshots and the state hash skip it then).</summary>
+    /// <summary>
+    /// Whether every setting and every tracked value is the default (snapshots and the state hash skip it then), except
+    /// <see cref="Lights"/>: it is not tested here, the lights are hashed separately (only with <see cref="PlayRules.NightSight"/>).
+    /// </summary>
     internal bool IsDefault =>
         Script == UnitScript.Auto && Movement == MovementMode.FollowEnemy && Fire == FireMode.FireAtWill && Targeting == TargetChoice.Nearest &&
         Retreat == RetreatMode.None && !AttackRuns && FireTarget == 0 && Anchor == null && Engagement == Engagement.Ordered && Attacker == 0 && !WasHit && !AmmoRanOut && CycleTicks == 0 &&

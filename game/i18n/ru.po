@@ -5687,11 +5687,11 @@ msgstr "Скрипт «Профи»: без отступления, при пу�
 
 #: game/src/Controls/KeyActions.cs
 msgid "Licht wechseln"
-msgstr "Переключить фары"
+msgstr "Переключить свет"
 
 #: game/src/Controls/KeyActions.cs
 msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
-msgstr "Фары машин: автоматически, включены или выключены. По правилам оригинала машину без фар ночью видно только с половины дальности обзора, и она едет медленнее."
+msgstr "Свет машин: авто, вкл. или выкл. По правилам оригинала машину с выключенным светом ночью видно только с половины дальности обзора, и она едет медленнее."
 
 #: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"

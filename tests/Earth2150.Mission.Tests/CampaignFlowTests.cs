@@ -201,6 +201,7 @@ public class CampaignFlowTests(ITestOutputHelper output)
             {
                 mission.Step();
                 missionRuntime.Tick();
+                link.ShareClockNow();
                 link.Base.Step();
                 link.BaseRuntime.Tick();
                 link.Tick();
@@ -249,6 +250,11 @@ public class CampaignFlowTests(ITestOutputHelper output)
             return;
         var campaign = CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine);
         const int player = 2;
+
+        // The campaign script's SetTime(100) is taken into the state and handed on to the base worlds (CampaignWorldLink.StartClock).
+        Assert.Equal(100, campaign.State.StartTime);
+        Assert.Equal(100, campaign.CarryOver(null).StartTime);
+        Assert.Equal(100, campaign.CarryOver(0).StartTime);
 
         // 1. A new campaign starts in its main base: the base script's set-up (goals, the opening briefings).
         var first = EnterBase(game, campaign);
@@ -303,6 +309,7 @@ public class CampaignFlowTests(ITestOutputHelper output)
         {
             mission.Step();
             missionRuntime.Tick();
+            link.ShareClockNow();
             link.Base.Step();
             link.BaseRuntime.Tick();
             link.Tick();

@@ -200,7 +200,8 @@ with Hard computer players (59 + 63 checkpoints) pass.
 Since issue #54 (2026-11-21) the units' scripted searches (the nearest or weakest enemy, the repairer's damaged units and
 captures) take the whole sight radius with the experience bonus, as the original's searches read the sight level
 (0x40ED30) and not the night- and snow-lowered one; before, they took the base radius. Veterans with a sight bonus now
-pick targets further away in every play style; the AI balance set has not been run again since.
+pick targets further away in every play style (whether the port adds the bonus where the original does is not checked,
+see simulation.md); the AI balance set has not been run again since.
 
 ## Unit behaviour as the original's unit scripts (2026-10-22)
 

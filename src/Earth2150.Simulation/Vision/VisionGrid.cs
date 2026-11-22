@@ -102,7 +102,7 @@ public sealed class VisionGrid
             return false;
         var disc = Discs[System.Math.Min(radius, MaxRadius)];
         var r = disc.Length / 2;
-        return dy >= -r && dy <= r && System.Math.Abs(dx) <= disc[dy + r];
+        return dy >= -r && dy <= r && dx >= -disc[dy + r] && dx <= disc[dy + r]; // no Math.Abs: it throws for int.MinValue
     }
 
     /// <summary>Marks every cell within <paramref name="radius"/> cells of (cx, cy) as visible to <paramref name="viewers"/>.</summary>

@@ -337,7 +337,8 @@ public sealed partial class SimWorld
             return System.Math.Max((Fix.FromInt(TicksPerSecond * StepUnit) / unit.Speed).RoundToInt(), StepUnit / 4);
         var ticks = System.Math.Max(delay - unit.Bonus.MoveDelay, 1);
         // Lights off (with night sight): twice as long by the movement's night (clock step below 70 or above 205) or
-        // underground, aircraft too; rain then makes it three times (Earth2150.exe 0x4B50C0: (factor > 1) + 2).
+        // underground, aircraft too; rain then makes it three times (Earth2150.exe 0x4B50C0: (factor > 1) + 2). The port's
+        // rain reaches ground units on the surface only, as before: aircraft take the night factor alone.
         var dark = LightsOff(unit) && (unit.Layer == UndergroundLayer || IsMoveNightStep(ClockStep));
         if (unit.Layer == SurfaceLayer && stats.Movement != MovementClass.Air && IsRainingAt(cell.X, cell.Y))
             ticks *= dark ? 3 : 2;

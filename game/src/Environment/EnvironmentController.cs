@@ -235,11 +235,12 @@ public partial class EnvironmentController : Node3D
     /// <summary>
     /// A campaign's day goes on across its games (the home base between missions, the missions next to it): a game starts
     /// at the hour its last game left the base (<paramref name="hour"/>; null: the options' start hour stays). A frozen
-    /// clock keeps its fixed hour, and <c>--time</c> wins.
+    /// clock keeps its fixed hour, <c>--time</c> wins, and on the game's clock (<see cref="OnGameClock"/>) the simulation's
+    /// clock gives the hour.
     /// </summary>
     public void ContinueDay(double? hour)
     {
-        if (hour is not { } h || double.IsNaN(h) || Frozen || _args.ContainsKey("time"))
+        if (hour is not { } h || double.IsNaN(h) || Frozen || OnGameClock || _args.ContainsKey("time"))
             return;
         _hour = Mathf.PosMod((float)h, 24f);
         GD.Print($"Environment: the campaign's day goes on at {_hour:0.00} h.");

@@ -111,7 +111,7 @@ public partial class UnitLights : Node3D
     private GlowBatch _flares = null!, _beams = null!;
     private float _rescan, _darkness, _on;
     private bool _glowing;
-    /// <summary>Some platoon has its lights switched on (looked at every rescan, also by day).</summary>
+    /// <summary>Some vehicle has its lights switched on (looked at every rescan, also by day).</summary>
     private bool _anyOn;
     private SimulationView? _view;
 
@@ -189,7 +189,7 @@ public partial class UnitLights : Node3D
         if (!enabled)
             darkness = 0f;
         _darkness = darkness;
-        // Units of a platoon with its lights switched on (the platoon's lights button) are lit by day as well.
+        // Vehicles with their lights switched on (their own button or their platoon's) are lit by day as well.
         var on = _on = enabled ? PlatoonInfo.LightStrength(PlatoonLights.On, darkness) : 0f;
         _rescan -= (float)delta;
         var rescan = _rescan <= 0f;
