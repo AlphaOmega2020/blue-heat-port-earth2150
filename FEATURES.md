@@ -79,7 +79,8 @@ Status: pre-alpha, build 0.2.0. Features dated 2026-10-21 and later are in the c
 - ✅ Rebindable keys; the original cursor as an option.
 - 🚧 [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement as in the original: the plan on the ground with the verdict and power symbols, exit, landing and loading pads and a facing arrow; the shipyard's spots on the coast (option; at any heading, as the port turns a shipyard by itself); the cells that block tinted red (port addition). Still missing: a tunnel entrance's plan shown underground.
 - 🚧 [#5](https://github.com/N2Devil/blue-heat-port-earth2150/issues/5) The original key layout as a choice.
-- ⬜ [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme (right mouse button rotates, both buttons zoom, middle button pans, numpad).
+- ✅ [#76](https://github.com/N2Devil/blue-heat-port-earth2150/issues/76) Mouse as in the original (option "Maussteuerung", the default): the left button selects and gives the order the cursor shows, a short right click cancels or clears the selection, the right button held turns and tilts the camera (with the left button as well: zoom), the middle button zooms (Lost Souls). The port's earlier scheme stays as "Modern". Not yet: Lost Souls' option to swap the two buttons.
+- 🚧 [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme: the right button rotates and both buttons zoom in the original mouse scheme (#76); still missing: the middle button pans, numpad.
 - ⬜ [#2](https://github.com/N2Devil/blue-heat-port-earth2150/issues/2) Tutorial hints for the new controls.
 
 ## Presentation (port additions)

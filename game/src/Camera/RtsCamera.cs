@@ -7,8 +7,12 @@ namespace Earth2150.Camera;
 /// <summary>
 /// Modern RTS camera rig. This node is the focus point on the ground; the child Camera3D orbits it.
 /// - WASD/arrows and screen-edge scrolling pan relative to the view direction (speed scales with zoom).
-/// - Middle-mouse drag rotates around the focus (horizontal) and tilts (vertical); Q/E and R/F do the same on keys.
-///   Shift + middle drag grabs the ground and drags the map.
+/// - Mouse scheme "Original" (Menu.GameSettings.MouseScheme, the default): the right button held turns the view
+///   (sideways) and tilts it (up and down), with the left button held as well up and down zooms; the cursor stays where
+///   the button went down (<see cref="BeginMouseTurn"/>, driven by Controls.SelectionController, which also turns a short
+///   right click into a cancel). Middle drag up and down zooms (Lost Souls). Scheme "Modern": middle drag rotates
+///   (horizontal) and tilts (vertical). Q/E and R/F do the same on keys.
+///   Shift + middle drag grabs the ground and drags the map in both schemes.
 /// - Mouse wheel zooms towards the cursor over a wide range; the view tilts from near top-down when far away to a
 ///   low cinematic angle up close.
 /// - All motion is critically damped and frame-rate independent; the focus follows the terrain height.
@@ -73,8 +77,46 @@ public partial class RtsCamera : Node3D
     private float _yaw, _targetYaw;
     private float _distance, _targetDistance;
     private float _tilt, _targetTilt;
-    private bool _grabbing, _orbiting;
+    private bool _grabbing, _orbiting, _zoomDragging;
     private Vector3 _grabPoint;
+    private bool _turning, _turnCaptured;
+    private Vector2 _turnAnchor;
+
+    /// <summary>
+    /// Pixels of mouse travel per zoom step while dragging to zoom (middle button, or both buttons in the original scheme).
+    /// The original moves the camera by a thirtieth of the travel per frame (LostSouls.exe 0x668880).
+    /// </summary>
+    private const float DragZoomPixelsPerStep = 30f;
+
+    /// <summary>The right button turns the view (original mouse scheme): from <see cref="BeginMouseTurn"/> until <see cref="EndMouseTurn"/>.</summary>
+    public bool MouseTurning => _turning;
+
+    /// <summary>
+    /// The right button went down at <paramref name="at"/> (original mouse scheme, Controls.SelectionController): until
+    /// <see cref="EndMouseTurn"/>, moving the mouse sideways turns the view like the turn keys (right = turn right), up and
+    /// down tilts it like the tilt keys, and with the left button held as well up and down zooms (down = out), as
+    /// Earth2150.exe and LostSouls.exe do (0x668880 in LostSouls.exe: the press point, the sideways travel to the turn,
+    /// the vertical one to the tilt or, with the left button, the zoom). The original keeps the cursor on the press point;
+    /// here the mouse is captured from the first motion and put back there by <see cref="EndMouseTurn"/>.
+    /// </summary>
+    public void BeginMouseTurn(Vector2 at)
+    {
+        _turning = true;
+        _turnAnchor = at;
+    }
+
+    /// <summary>The right button went up (or the turn is abandoned): the mouse is free again at the press point.</summary>
+    public void EndMouseTurn()
+    {
+        if (!_turning)
+            return;
+        _turning = false;
+        if (!_turnCaptured)
+            return;
+        _turnCaptured = false;
+        Input.MouseMode = _confined ? Input.MouseModeEnum.Confined : Input.MouseModeEnum.Visible;
+        Input.WarpMouse(_turnAnchor);
+    }
     private float _zoomOutLimit = float.PositiveInfinity;
 
     public override void _Ready()
@@ -168,13 +210,36 @@ public partial class RtsCamera : Node3D
                 if (middle.Pressed)
                 {
                     _grabbing = middle.ShiftPressed && TryGroundPoint(middle.Position, _focus.Y, out _grabPoint);
-                    _orbiting = !_grabbing;
+                    // Original scheme: the middle button zooms (LostSouls.exe 0x668880; Earth2150.exe tilted with it instead).
+                    _zoomDragging = !_grabbing && Menu.GameSettings.MouseScheme == Menu.MouseScheme.Original;
+                    _orbiting = !_grabbing && !_zoomDragging;
                 }
                 else
                 {
-                    _orbiting = _grabbing = false;
+                    _orbiting = _grabbing = _zoomDragging = false;
                 }
 
+                GetViewport().SetInputAsHandled();
+                break;
+
+            case InputEventMouseMotion motion when _turning:
+                // The right button held (original scheme): sideways turns, up and down tilts, or zooms with the left button too.
+                if (!_turnCaptured && !RunFlags.Capture)
+                {
+                    _turnCaptured = true;
+                    Input.MouseMode = Input.MouseModeEnum.Captured;
+                }
+
+                _targetYaw += Mathf.DegToRad(motion.Relative.X * OrbitSensitivity);
+                if ((motion.ButtonMask & MouseButtonMask.Left) != 0)
+                    DragZoom(motion.Relative.Y);
+                else
+                    _targetTilt = Mathf.Clamp(_targetTilt + motion.Relative.Y * OrbitSensitivity * 0.01f, -0.6f, 0.6f);
+                GetViewport().SetInputAsHandled();
+                break;
+
+            case InputEventMouseMotion motion when _zoomDragging:
+                DragZoom(motion.Relative.Y);
                 GetViewport().SetInputAsHandled();
                 break;
 
@@ -204,6 +269,10 @@ public partial class RtsCamera : Node3D
     public override void _Process(double delta)
     {
         var dt = (float)delta;
+        // The right button's release can be lost (Alt+Tab, another window took the click): the turn would keep the mouse
+        // hidden and the left button blocked. Synthetic QA input never reaches Input's button state, so capture runs keep it.
+        if (_turning && !RunFlags.Capture && !Input.IsMouseButtonPressed(MouseButton.Right))
+            EndMouseTurn();
         UpdateMouseConfinement();
         if (!RunFlags.IgnoreInput)
             PollInput(dt);
@@ -234,7 +303,7 @@ public partial class RtsCamera : Node3D
         var move = Vector2.Zero;
         move.Y -= Input.GetActionStrength(InputBindings.CameraForward) - Input.GetActionStrength(InputBindings.CameraBack);
         move.X += Input.GetActionStrength(InputBindings.CameraRight) - Input.GetActionStrength(InputBindings.CameraLeft);
-        if (EdgeScrolling && !_grabbing && !_orbiting && WindowFocused())
+        if (EdgeScrolling && !_grabbing && !_orbiting && !_zoomDragging && !_turning && WindowFocused())
             move += EdgeScrollVector();
 
         if (move != Vector2.Zero)
@@ -265,6 +334,13 @@ public partial class RtsCamera : Node3D
         }
     }
 
+    /// <summary>Zooms by mouse travel while dragging: down zooms out, up zooms in, around the focus.</summary>
+    private void DragZoom(float pixels)
+    {
+        if (pixels != 0)
+            Zoom(pixels > 0 ? 1 : -1, null, Mathf.Abs(pixels) / DragZoomPixelsPerStep);
+    }
+
     private void Zoom(int direction, Vector2? cursor, float factor)
     {
         var oldDistance = _targetDistance;
@@ -290,6 +366,8 @@ public partial class RtsCamera : Node3D
 
     private void UpdateMouseConfinement()
     {
+        if (_turnCaptured)
+            return; // the right-button turn holds the mouse until it ends (EndMouseTurn restores the mode)
         var want = ConfineMouse && !RunFlags.IgnoreInput && !RunFlags.Capture && WindowFocused();
         if (want == _confined)
             return;
@@ -300,9 +378,9 @@ public partial class RtsCamera : Node3D
     public override void _ExitTree()
     {
         // Back to the menu (or the scene ends): the mouse is free again.
-        if (_confined)
+        if (_confined || _turnCaptured)
             Input.MouseMode = Input.MouseModeEnum.Visible;
-        _confined = false;
+        _confined = _turning = _turnCaptured = false;
     }
 
     private Vector2 EdgeScrollVector()

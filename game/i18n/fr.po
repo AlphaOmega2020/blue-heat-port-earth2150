@@ -6854,3 +6854,55 @@ msgstr "Réarmement au-dessus du dépôt de ravitaillement"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Fliegt zurück zum Einsatz"
 msgstr "Retourne au combat"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Maussteuerung"
+msgstr "Commandes de la souris"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (Linksklick: Befehle)"
+msgstr "Original (clic gauche : ordres)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Modern (Rechtsklick: Befehle)"
+msgstr "Moderne (clic droit : ordres)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt. Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
+msgstr "Original comme dans Earth 2150 : le clic gauche sélectionne et donne l’ordre affiché par le curseur ; un clic droit bref annule ou efface la sélection ; maintenir et glisser avec le bouton droit fait pivoter et incliner la caméra (avec le bouton gauche en plus : zoomer), glisser avec le bouton du milieu zoome. Moderne : le clic droit donne les ordres, glisser avec le bouton du milieu fait pivoter et incliner la caméra."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mausrad oder Mitteltaste ziehen"
+msgstr "Molette ou glisser avec le bouton du milieu"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechte Maustaste halten und ziehen (mit der linken Taste dazu: zoomen)"
+msgstr "Maintenir et glisser avec le bouton droit (avec le bouton gauche en plus : zoomer)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick auf eine eigene Einheit, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgstr "Clic gauche sur une unité à soi, tracer un cadre (Shift : ajouter, Ctrl : inverser, double-clic : même type)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Befehl geben"
+msgstr "Donner un ordre"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick (der Mauszeiger zeigt den Befehl)"
+msgstr "Clic gauche (le curseur montre l’ordre)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc / kurzer Rechtsklick"
+msgstr "Esc / clic droit bref"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Auswahl aufheben"
+msgstr "Effacer la sélection"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Kurzer Rechtsklick"
+msgstr "Clic droit bref"
+
+#: game/src/Main.cs
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgstr "{0} / bord de l’écran : défiler   molette / glisser avec le bouton du milieu : zoomer   glisser avec le bouton droit : pivoter et incliner   Shift+bouton du milieu : déplacer la carte   {1}/{2} : pivoter   {3}/{4} : incliner\nClic gauche : sélectionner ou donner un ordre (Shift : ajouter, double-clic : même type)   clic droit bref : annuler / effacer la sélection   Ctrl+{5} / {6} : groupes   {7} : centre de conception   Esc : menu   {8} : afficher/masquer l’aide   modifier les touches : Options › Raccourcis clavier"

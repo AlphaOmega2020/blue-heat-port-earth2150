@@ -7,11 +7,13 @@ using Godot;
 namespace Earth2150.Controls;
 
 /// <summary>
-/// Modern RTS selection and orders:
-/// - Left click selects a unit, left drag draws a selection box; Shift adds, Ctrl+click toggles.
-/// - Double click selects all visible units of the same type.
-/// - Right click orders a move (formation spread around the target), or an attack when clicking an enemy; selected
-///   factories get their rally point set instead. Shift+right click puts the order at the end of the units' order lists
+/// Selection and orders by mouse, in the scheme chosen under "Maussteuerung" (Menu.GameSettings.MouseScheme):
+/// - Original (the default; SelectionController.Mouse.cs): the left button selects own units and gives the order the
+///   cursor shows, a short right click cancels or clears the selection, the right button held turns the camera.
+/// - Modern: left click selects a unit, right click gives the order.
+/// - Left drag draws a selection box; Shift adds, Ctrl+click toggles. Double click selects all visible units of the same type.
+/// - The order click moves (formation spread around the target), or attacks when clicking an enemy; selected
+///   factories get their rally point set instead. With Shift it puts the order at the end of the units' order lists
 ///   (the port's queue); while "Befehle aufzeichnen" is on, orders are recorded (Simulation SimWorld.Behaviour).
 /// - Ctrl+1..9, 0 stores a control group (10 groups as in the original), 1..9, 0 recalls it (pressing twice centers the camera).
 /// - H holds the position (the original's "Feste Position", UI.GameHud.Orders); S is camera movement.
@@ -126,6 +128,13 @@ public partial class SelectionController : Control
         if (RunFlags.IgnoreInput || View?.World == null)
             return;
 
+        // Original mouse scheme: the right button turns the camera and cancels with a click (SelectionController.Mouse.cs).
+        if (OriginalMouse && OriginalMouseInput(@event))
+        {
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+
         if (ModalInput?.Invoke(@event) == true)
         {
             _pressing = _dragging = false;
@@ -148,6 +157,8 @@ public partial class SelectionController : Control
                     _pressing = false;
                     if (_dragging)
                         SelectBox(new Rect2(_dragStart, left.Position - _dragStart).Abs(), left.ShiftPressed);
+                    else if (OriginalMouse)
+                        LeftClick(left.Position, left.ShiftPressed, left.CtrlPressed); // the cursor's order or a selection
                     else
                         Click(left.Position, left.ShiftPressed, left.CtrlPressed);
                     _dragging = false;
@@ -157,13 +168,13 @@ public partial class SelectionController : Control
                 GetViewport().SetInputAsHandled();
                 break;
 
-            case InputEventMouseMotion motion when _pressing:
+            case InputEventMouseMotion motion when _pressing && !Camera.MouseTurning: // the box stays put while the right button turns the view
                 if (!_dragging && motion.Position.DistanceTo(_dragStart) > DragThreshold)
                     _dragging = true;
                 QueueRedraw();
                 break;
 
-            case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } right:
+            case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } right: // modern scheme (the original one never gets here)
                 OrderMove(right.Position, QueueFor(right.ShiftPressed));
                 GetViewport().SetInputAsHandled();
                 break;

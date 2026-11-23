@@ -6,8 +6,9 @@ using Godot;
 namespace Earth2150.Controls;
 
 /// <summary>
-/// The original cursor's context outside HUD modes (UI.GameCursor, polled through GameHud.Cursor.cs): what a right click
-/// at the mouse would do with the current selection, following <see cref="OrderMove"/> and <see cref="SupportOrder"/>.
+/// The original cursor's context outside HUD modes (UI.GameCursor, polled through GameHud.Cursor.cs): what an order click
+/// at the mouse would do with the current selection, following <see cref="OrderMove"/> and <see cref="SupportOrder"/>. In
+/// the original mouse scheme it also decides whether a left click orders or selects (SelectionController.Mouse.cs).
 /// </summary>
 public partial class SelectionController
 {
@@ -37,7 +38,16 @@ public partial class SelectionController
         }
 
         if (own != null)
+        {
+            // The campaign transporter takes the other selected units aboard; a teleporter takes selected teleporters as
+            // their destination and vehicles onto its pad (OrderMove, SelectionController.Teleport.cs). In the original
+            // mouse scheme the left click follows this cursor, so these must not read as "select".
+            if (world.Transporters.Count > 0 && world.IsTransporterUnit(own.Unit.Id) && mobile.Any(id => id != own.Unit.Id))
+                return CursorKind.Load;
+            if (TeleportCursor(world, own.Unit, mobile))
+                return CursorKind.Move;
             return CursorKind.Select;
+        }
         // Mobile units move there; selected factories set their rally point.
         return point != null && (mobile.Count > 0 || _selected.Any(id => world.Find(id) is { IsStructure: true, UnderConstruction: false, Stats.Structure.Role: StructureRole.Factory }))
             ? CursorKind.Move

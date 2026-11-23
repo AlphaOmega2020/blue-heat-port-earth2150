@@ -6903,3 +6903,55 @@ msgstr "Перезаряжается над складом снабжения"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Fliegt zurück zum Einsatz"
 msgstr "Возвращается в бой"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Maussteuerung"
+msgstr "Управление мышью"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (Linksklick: Befehle)"
+msgstr "Оригинал (ЛКМ: приказы)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Modern (Rechtsklick: Befehle)"
+msgstr "Современное (ПКМ: приказы)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt. Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
+msgstr "Оригинал, как в Earth 2150: ЛКМ выбирает и отдаёт приказ, который показывает курсор; короткий щелчок ПКМ отменяет или снимает выделение; удержание и перетаскивание ПКМ поворачивает и наклоняет камеру (вместе с ЛКМ — масштаб), перетаскивание СКМ меняет масштаб. Современное: ПКМ отдаёт приказы, перетаскивание СКМ поворачивает и наклоняет камеру."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mausrad oder Mitteltaste ziehen"
+msgstr "Колесо мыши или перетаскивание СКМ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechte Maustaste halten und ziehen (mit der linken Taste dazu: zoomen)"
+msgstr "Удерживать и тянуть ПКМ (вместе с ЛКМ — масштаб)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick auf eine eigene Einheit, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgstr "ЛКМ по своей единице, рамка выделения (Shift: добавить, Ctrl: переключить, двойной щелчок: тот же тип)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Befehl geben"
+msgstr "Отдать приказ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick (der Mauszeiger zeigt den Befehl)"
+msgstr "ЛКМ (курсор показывает приказ)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc / kurzer Rechtsklick"
+msgstr "Esc / короткий щелчок ПКМ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Auswahl aufheben"
+msgstr "Снять выделение"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Kurzer Rechtsklick"
+msgstr "Короткий щелчок ПКМ"
+
+#: game/src/Main.cs
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgstr "{0} / край экрана: прокрутка   колесо мыши / перетаскивание СКМ: масштаб   перетаскивание ПКМ: поворот и наклон   Shift+СКМ: перетаскивание карты   {1}/{2}: поворот   {3}/{4}: наклон\nЛКМ: выбор или приказ (Shift: добавить, двойной щелчок: тот же тип)   короткий щелчок ПКМ: отмена / снять выделение   Ctrl+{5} / {6}: группы   {7}: конструктор техники   Esc: меню   {8}: справка вкл./выкл.   изменить клавиши: Настройки › Назначение клавиш"

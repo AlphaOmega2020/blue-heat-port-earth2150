@@ -651,6 +651,16 @@ public partial class Main : Node3D
         static string K(string action) => InputBindings.Label(action) is { Length: > 0 } key ? key : "—";
         var pan = string.Concat(new[] { KeyActions.CameraForward, KeyActions.CameraLeft, KeyActions.CameraBack, KeyActions.CameraRight }.Select(K));
         var groups = $"{K(KeyActions.Group(1))}-{K(KeyActions.Group(KeyActions.GroupCount))}";
+        if (GameSettings.MouseScheme == MouseScheme.Original)
+        {
+            return UiText.F("{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   " +
+                   "Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\n" +
+                   "Linksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   " +
+                   "Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung",
+                pan, K(KeyActions.CameraRotateLeft), K(KeyActions.CameraRotateRight), K(KeyActions.CameraTiltUp), K(KeyActions.CameraTiltDown), groups, groups,
+                K(KeyActions.Designer), K(KeyActions.Help));
+        }
+
         return UiText.F("{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   " +
                "{1}/{2}: drehen   {3}/{4}: neigen\n" +
                "Linksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   " +

@@ -1288,6 +1288,10 @@ msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
 msgstr ""
 
 #: game/src/Main.cs
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgstr ""
+
+#: game/src/Main.cs
 msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
 msgstr ""
 
@@ -1768,7 +1772,7 @@ msgid "Zoomen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Mausrad"
+msgid "Mausrad oder Mitteltaste ziehen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -1776,7 +1780,7 @@ msgid "Drehen & neigen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Mitteltaste ziehen"
+msgid "Rechte Maustaste halten und ziehen (mit der linken Taste dazu: zoomen)"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -1792,15 +1796,15 @@ msgid "Auswählen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgid "Linksklick auf eine eigene Einheit, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Bewegen / angreifen"
+msgid "Befehl geben"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Rechtsklick"
+msgid "Linksklick (der Mauszeiger zeigt den Befehl)"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -1808,7 +1812,15 @@ msgid "Modus abbrechen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Esc / Rechtsklick"
+msgid "Esc / kurzer Rechtsklick"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Auswahl aufheben"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Kurzer Rechtsklick"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -1821,6 +1833,30 @@ msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Esc"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mausrad"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mitteltaste ziehen"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Bewegen / angreifen"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechtsklick"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc / Rechtsklick"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -2483,6 +2519,22 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Mausrad-Zoom umkehren"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Maussteuerung"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (Linksklick: Befehle)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Modern (Rechtsklick: Befehle)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt. Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs

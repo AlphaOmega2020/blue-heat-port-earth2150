@@ -9,7 +9,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 ### Controls
 
-- [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme as an option
+- [#1](https://github.com/N2Devil/blue-heat-port-earth2150/issues/1) Alternative control scheme as an option (right button and both buttons: done with the original mouse scheme, #76; left: middle-button pan, numpad)
+- Lost Souls' `interface.ReverseMouse` (swap the left and right buttons for the whole game; LostSouls.exe 0x684270): issue to open
 - [#2](https://github.com/N2Devil/blue-heat-port-earth2150/issues/2) Tutorial texts for the new controls
 - [#39](https://github.com/N2Devil/blue-heat-port-earth2150/issues/39) All controls rebindable, including the mouse
 

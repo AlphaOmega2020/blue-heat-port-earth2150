@@ -41,4 +41,21 @@ public partial class SelectionController
         mobile = mobile.Except(drivers).ToList();
         return mobile.Count == 0;
     }
+
+    /// <summary>
+    /// Whether an order click on the own <paramref name="target"/> uses it as a teleporter (<see cref="TeleportOrder"/>):
+    /// selected teleporters connect to it, or the selection's vehicles drive onto its finished pad.
+    /// </summary>
+    private bool TeleportCursor(SimWorld world, Unit target, List<int> mobile)
+    {
+        if (target is not { IsAlive: true } || target.Stats.Structure?.Role != StructureRole.Teleporter || target.Layer != LayerView.ActiveLayer)
+            return false;
+        foreach (var id in _selected)
+        {
+            if (id != target.Id && world.Find(id) is { IsStructure: true, UnderConstruction: false } t && t.Stats.Structure?.Role == StructureRole.Teleporter)
+                return true;
+        }
+
+        return !target.UnderConstruction && mobile.Any(id => world.Find(id) is { } u && u.Stats.Movement != Simulation.Navigation.MovementClass.Air);
+    }
 }

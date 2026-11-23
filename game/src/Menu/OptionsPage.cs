@@ -215,6 +215,12 @@ public partial class OptionsPage : Control
                     GameSettings.Apply(display: false);
                 }), UiText.L("Wie weit die Kamera herauszoomen kann. 100 % ist die größte Entfernung; weniger hält die Ansicht näher am Geschehen.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Mausrad-Zoom umkehren"), Toggle(GameSettings.InvertWheelZoom, on => { GameSettings.InvertWheelZoom = on; GameSettings.Apply(display: false); })));
+        column.AddChild(MenuWidgets.Row(UiText.L("Maussteuerung"),
+            MenuWidgets.Options([UiText.L("Original (Linksklick: Befehle)"), UiText.L("Modern (Rechtsklick: Befehle)")], (int)GameSettings.MouseScheme,
+                i => GameSettings.MouseScheme = (MouseScheme)i),
+            UiText.L("Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick " +
+            "bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: " +
+            "zoomen), Mitteltaste ziehen zoomt. Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera.")));
         var keys = new HBoxContainer();
         keys.AddChild(MenuWidgets.Button(UiText.L("Tasten ändern …"), ShowKeys, minWidth: 220));
         column.AddChild(MenuWidgets.Row(UiText.L("Tastenbelegung"), keys, UiText.L("Alle Spieltasten: Kamera, Befehle, Bauen, Ansicht und System.")));
