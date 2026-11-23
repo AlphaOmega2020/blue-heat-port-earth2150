@@ -58,6 +58,7 @@ public partial class QaDriver : Node
     private async Task Run()
     {
         await Frames(2);
+        var mouseScheme = GameSettings.MouseScheme; // each scenario sets its own below; the option is put back after the loop
         foreach (var scenario in _scenarios)
         {
             _scenario = scenario;
@@ -123,6 +124,7 @@ public partial class QaDriver : Node
             GD.Print($"QA END {scenario}");
         }
 
+        GameSettings.MouseScheme = mouseScheme;
         GD.Print($"QA SUMMARY pass={_pass} fail={_fail} screenshots={_shots} out={_out}");
         GetTree().Quit(_fail > 0 ? 1 : 0);
     }

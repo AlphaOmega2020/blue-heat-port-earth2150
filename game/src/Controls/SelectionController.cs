@@ -25,12 +25,21 @@ public partial class SelectionController : Control
 {
     private const float DragThreshold = 6f;
     private const double DoubleClickSeconds = 0.35;
+    /// <summary>
+    /// The original scheme's double click: the second click within 0x190 ms and 3 px of the first (Earth2150.exe 0x66EF40,
+    /// LostSouls.exe 0x6845D0); the modern scheme keeps <see cref="DoubleClickSeconds"/> and no distance.
+    /// </summary>
+    private const double OriginalDoubleClickSeconds = 0.4;
+    private const float OriginalDoubleClickPixels = 3f;
 
     private readonly HashSet<int> _selected = [];
     private readonly Dictionary<int, List<int>> _groups = new();
     private Vector2 _dragStart;
     private bool _pressing, _dragging;
     private double _lastClickTime = -1;
+    private Vector2 _lastClickAt;
+    /// <summary>The cursor's own list of the selected units that can move (<see cref="CursorAt"/> is polled: no new list per call).</summary>
+    private readonly List<int> _cursorMobile = [];
     private int _lastGroup = -1;
     private double _lastGroupTime;
 
@@ -45,7 +54,7 @@ public partial class SelectionController : Control
     /// </summary>
     public Func<InputEvent, bool>? ModalInput { get; set; }
 
-    /// <summary>Raised after right-click set the rally point of selected factories (cell).</summary>
+    /// <summary>Raised after an order click set the rally point of selected factories or supply centres (cell).</summary>
     public event Action<int, int>? RallyPointSet;
 
     /// <summary>Raised for every order the local player gives units (move, attack, stop, harvest, build, ...), e.g. for voice responses.</summary>
@@ -194,12 +203,29 @@ public partial class SelectionController : Control
         DrawRect(rect, new Color(0.4f, 1f, 0.5f, 0.9f), filled: false, width: 1.5f);
     }
 
-    private void Click(Vector2 screen, bool additive, bool toggle)
+    /// <summary>
+    /// Records a left click as the last one and tells whether it is a double click, i.e. follows the previous click in time
+    /// (and, in the original scheme, in place). The original scheme records every left click the selection gets, an
+    /// order's included (the original synthesizes double clicks from the last click whatever it did; clicks a HUD mode takes
+    /// are not seen here); the modern one only selection clicks.
+    /// </summary>
+    private bool RegisterClick(Vector2 screen)
+    {
+        var now = Time.GetTicksMsec() / 1000.0;
+        // Original scheme: the original's limits (OriginalDoubleClickSeconds); the modern one keeps its time and no distance.
+        var isDoubleClick = OriginalMouse
+            ? now - _lastClickTime < OriginalDoubleClickSeconds && screen.DistanceTo(_lastClickAt) <= OriginalDoubleClickPixels
+            : now - _lastClickTime < DoubleClickSeconds;
+        _lastClickTime = now;
+        _lastClickAt = screen;
+        return isDoubleClick;
+    }
+
+    private void Click(Vector2 screen, bool additive, bool toggle) => Click(screen, additive, toggle, RegisterClick(screen));
+
+    private void Click(Vector2 screen, bool additive, bool toggle, bool isDoubleClick)
     {
         var hit = UnitAt(screen);
-        var now = Time.GetTicksMsec() / 1000.0;
-        var isDoubleClick = now - _lastClickTime < DoubleClickSeconds;
-        _lastClickTime = now;
 
         if (hit != null && isDoubleClick)
         {
@@ -237,7 +263,7 @@ public partial class SelectionController : Control
         SetSelection((units.Count > 0 ? units : inBox).Select(u => u.Id), additive);
     }
 
-    /// <summary>Orders the current selection to a map cell (used by the minimap); selected factories set their rally point.</summary>
+    /// <summary>Orders the current selection to a map cell (used by the minimap); selected factories and supply centres set their rally point.</summary>
     public void OrderMoveToCell(int x, int y)
     {
         if (_selected.Count == 0)
@@ -253,7 +279,8 @@ public partial class SelectionController : Control
         if (_selected.Count == 0)
             return;
 
-        // Right click on an enemy attacks it; anywhere else moves (buildings never move: factories get a rally point).
+        // Order click on an enemy attacks it; anywhere else moves (buildings never move: factories get a rally point).
+        // CursorAt (SelectionController.Cursor.cs) follows this order of cases: the original scheme's left click goes by it.
         var mobile = MobileSelection();
         if (UnitAt(screen, enemies: true) is { } enemy && mobile.Count > 0)
         {
@@ -265,7 +292,7 @@ public partial class SelectionController : Control
             return;
         }
 
-        // Right click on the own campaign transporter (the original model): the selected units board it.
+        // Order click on the own campaign transporter (the original model): the selected units board it.
         if (View.World.Transporters.Count > 0 && UnitAt(screen) is { } own && View.World.IsTransporterUnit(own.Unit.Id) &&
             mobile.Where(id => id != own.Unit.Id).ToList() is { Count: > 0 } passengers)
         {
@@ -278,17 +305,19 @@ public partial class SelectionController : Control
             return;
         int x = Mathf.FloorToInt(point.X), y = Mathf.FloorToInt(point.Z);
 
-        // Right click on a damaged own unit or building repairs it, on a unit short of ammunition supplies it, on a
+        // Order click on a damaged own unit or building repairs it, on a unit short of ammunition supplies it, on a
         // supply centre reloads there (SelectionController.Support.cs); the rest of the selection moves as usual.
         if (SupportOrder(screen, point, x, y, ref mobile, queue))
             return;
-        // Right click on a teleporter: selected teleporters connect to it, vehicles drive onto its pad (SelectionController.Teleport.cs).
+        // Order click on a teleporter: selected teleporters connect to it, vehicles drive onto its pad (SelectionController.Teleport.cs).
         if (TeleportOrder(screen, point, x, y, ref mobile))
             return;
 
-        // Right click on an own building: builders (re)build an unfinished site, harvesters resume gathering at a
-        // mine or refinery; the rest of the selection moves there as usual.
-        if (mobile.Count > 0 && OwnStructureAt(x, y) is { } building)
+        // Order click on an own building: builders (re)build an unfinished site, harvesters resume gathering at a mine or
+        // refinery; the rest of the selection moves there as usual. The original scheme's left click follows CursorAt, which
+        // goes by the picked unit, so there the building its model is picked by comes first and the one on the cell second;
+        // the modern right click keeps the one on the cell (a finished model can cover the cell of a neighbouring site).
+        if (mobile.Count > 0 && (OriginalMouse && UnitAt(screen)?.Unit is { IsStructure: true } picked ? picked : OwnStructureAt(x, y)) is { } building)
         {
             var world = View.World;
             var builders = building.UnderConstruction ? mobile.Where(id => world.Find(id) is { Stats.CanBuild: true }).ToList() : [];
@@ -298,7 +327,7 @@ public partial class SelectionController : Control
             // Shift: at the end of their order lists, like moves (SimWorld.Behaviour).
             if (builders.Count > 0)
                 IssueOrder(new AssistBuildCommand(Player, builders, building.Id, queue));
-            // Routes (Simulation SimWorld.Routes; the original's scripts take these orders from a right click): a transporter on a mine
+            // Routes (Simulation SimWorld.Routes; the original's scripts take these orders from the order click): a transporter on a mine
             // fetches from it, on a refinery or transport base unloads there; a digging harvester unloads at that refinery.
             var role = building.Stats.Structure?.Role;
             var sluice = building.Stats.Structure?.Sluice ?? false;
@@ -334,7 +363,7 @@ public partial class SelectionController : Control
             }
         }
 
-        // Right click on ore with digging harvesters: their harvest point (SimWorld.Routes; units\Harvester.eco SetHarvestPoint). It
+        // Order click on ore with digging harvesters: their harvest point (SimWorld.Routes; units\Harvester.eco SetHarvestPoint). It
         // starts at once and clears the order list: with Shift the digger takes the queued move below, as before.
         if (mobile.Count > 0 && queue == OrderQueue.Now && LayerView.ActiveLayer == SimWorld.SurfaceLayer && View.World.Nav.InBounds(x, y) && View.World.Resources[x, y] > 0 && OwnStructureAt(x, y) == null)
         {
@@ -367,14 +396,28 @@ public partial class SelectionController : Control
         _ => null,
     };
 
-    /// <summary>Own living building covering cell (x, y) on the layer in view (footprint, so the whole building is clickable).</summary>
-    private Unit? OwnStructureAt(int x, int y) =>
-        View.World.Units.FirstOrDefault(u => u is { IsStructure: true, IsAlive: true } && u.Owner == Player && u.Layer == LayerView.ActiveLayer &&
-                                            (u.Position.Cell == (x, y) || u.Footprint.Contains((x, y))));
+    /// <summary>Own living building covering cell (x, y) on the layer in view (footprint, so the whole building is clickable). A polled path (the cursor): no LINQ or lambdas.</summary>
+    private Unit? OwnStructureAt(int x, int y)
+    {
+        var units = View.World.Units;
+        for (var i = 0; i < units.Count; i++)
+        {
+            var u = units[i];
+            if (u is { IsStructure: true, IsAlive: true } && u.Owner == Player && u.Layer == LayerView.ActiveLayer &&
+                (u.Position.Cell == (x, y) || u.Footprint.Contains((x, y))))
+                return u;
+        }
+
+        return null;
+    }
 
     /// <summary>Selected own units that can move (no buildings), in id order.</summary>
     private List<int> MobileSelection() =>
         _selected.Where(id => View.World.Find(id) is { IsStructure: false }).OrderBy(id => id).ToList();
+
+    /// <summary>A finished factory or supply centre (its transporters' rally point): what <see cref="SetRallyPoints"/> and the cursor go by.</summary>
+    private static bool CanSetRallyPoint(Unit unit) =>
+        unit is { IsStructure: true, UnderConstruction: false } && unit.Stats.Structure?.Role is StructureRole.Factory or StructureRole.SupplyCenter;
 
     /// <summary>Sets the rally point of every selected own factory and supply centre (its transporters'); returns whether there was one.</summary>
     private bool SetRallyPoints(int x, int y)
@@ -382,8 +425,7 @@ public partial class SelectionController : Control
         var any = false;
         foreach (var id in _selected.OrderBy(id => id))
         {
-            if (View.World.Find(id) is not { IsStructure: true, UnderConstruction: false } unit ||
-                unit.Stats.Structure?.Role is not (StructureRole.Factory or StructureRole.SupplyCenter))
+            if (View.World.Find(id) is not { } unit || !CanSetRallyPoint(unit))
                 continue;
             View.World.Issue(new SetRallyPointCommand(Player, id, x, y));
             any = true;

@@ -407,6 +407,7 @@ public partial class Main : Node3D
     {
         InputBindings.Changed -= RefreshHelp;
         UiText.Changed -= RefreshHelp;
+        GameSettings.MouseSchemeChanged -= RefreshHelp;
         GameAssets.Shutdown();
     }
 
@@ -643,6 +644,7 @@ public partial class Main : Node3D
         AddChild(new HudMessageLog { Name = "MessageLog", Camera = _camera });
         InputBindings.Changed += RefreshHelp;
         UiText.Changed += RefreshHelp;
+        GameSettings.MouseSchemeChanged += RefreshHelp; // "Maussteuerung" in the pause menu: the help describes the other scheme otherwise
     }
 
     /// <summary>F1 help with the current key bindings (Controls.KeyActions), on the user's keyboard layout.</summary>

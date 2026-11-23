@@ -220,7 +220,7 @@ public partial class OptionsPage : Control
                 i => GameSettings.MouseScheme = (MouseScheme)i),
             UiText.L("Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick " +
             "bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: " +
-            "zoomen), Mitteltaste ziehen zoomt. Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera.")));
+            "zoomen), Mitteltaste ziehen zoomt (wie in Lost Souls). Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera.")));
         var keys = new HBoxContainer();
         keys.AddChild(MenuWidgets.Button(UiText.L("Tasten ändern …"), ShowKeys, minWidth: 220));
         column.AddChild(MenuWidgets.Row(UiText.L("Tastenbelegung"), keys, UiText.L("Alle Spieltasten: Kamera, Befehle, Bauen, Ansicht und System.")));

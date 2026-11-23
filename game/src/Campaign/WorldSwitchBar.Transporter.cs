@@ -11,7 +11,7 @@ namespace Earth2150.Campaigns;
 /// The bar's transport section in the original model (<see cref="TransportMode.Original"/>): the selected transporter's
 /// status and commands as in the original ("Zur Mission" / "Zur Basis", "Entladen", "5000 ein", "5000 aus"), the
 /// selected landing zone's "Transporter rufen" and "Aktiv / Inaktiv" with where the transporter is ("Restzeit"), and
-/// boarding for selected units (also a right click on the transporter).
+/// boarding for selected units (also an order click on the transporter).
 /// </summary>
 public partial class WorldSwitchBar
 {

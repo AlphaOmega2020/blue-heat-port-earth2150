@@ -49,9 +49,9 @@ public enum TextureQuality
 public enum MouseScheme
 {
     /// <summary>
-    /// The original's (Earth2150.exe and LostSouls.exe alike, the default): the left button selects and gives the order
-    /// the cursor shows, a short right click cancels or clears the selection, the right button held turns and tilts the
-    /// camera (Controls.SelectionController.Mouse.cs, Camera.RtsCamera).
+    /// The original's (Earth2150.exe and LostSouls.exe alike, the default; addresses in Controls.SelectionController.Mouse.cs):
+    /// the left button selects and gives the order the cursor shows, a short right click cancels or clears the selection,
+    /// the right button held turns and tilts the camera (Camera.RtsCamera).
     /// </summary>
     Original,
     /// <summary>The port's earlier scheme: the right button gives orders, the middle one turns the camera.</summary>
@@ -187,7 +187,22 @@ public static class GameSettings
     /// <summary>Wheel up zooms out instead of in. The camera has to read this (see wiring notes).</summary>
     public static bool InvertWheelZoom { get; set; }
     /// <summary>Which mouse buttons give orders and turn the camera (<see cref="Menu.MouseScheme"/>); read live by the selection and the camera.</summary>
-    public static MouseScheme MouseScheme { get; set; } = MouseScheme.Original;
+    public static MouseScheme MouseScheme
+    {
+        get => _mouseScheme;
+        set
+        {
+            if (_mouseScheme == value)
+                return;
+            _mouseScheme = value;
+            MouseSchemeChanged?.Invoke();
+        }
+    }
+
+    private static MouseScheme _mouseScheme = MouseScheme.Original;
+
+    /// <summary>Raised when <see cref="MouseScheme"/> changes (the pause menu's option), so texts that describe the mouse follow it.</summary>
+    public static event Action? MouseSchemeChanged;
     /// <summary>Extra UI scale on top of the resolution scale, 0.75..1.5.</summary>
     public static float UiScale { get; set; } = 1f;
     /// <summary>When units show health bars (World.UnitView).</summary>
@@ -307,7 +322,7 @@ public static class GameSettings
         ScrollSpeed = Get(config, "controls", "scroll_speed", ScrollSpeed);
         CameraMaxDistance = Get(config, "controls", "camera_max_distance", CameraMaxDistance);
         InvertWheelZoom = Get(config, "controls", "invert_wheel_zoom", InvertWheelZoom);
-        MouseScheme = Enum.TryParse<MouseScheme>(Get(config, "controls", "mouse_scheme", MouseScheme.ToString()), true, out var scheme) ? scheme : MouseScheme;
+        MouseScheme = Enum.TryParse<MouseScheme>(Get(config, "controls", "mouse_scheme", MouseScheme.ToString()), true, out var scheme) && Enum.IsDefined(scheme) ? scheme : MouseScheme; // "7" parses too: only the defined schemes count
         UiScale = Get(config, "interface", "ui_scale", UiScale);
         HealthBars = Enum.TryParse<HealthBarMode>(Get(config, "interface", "health_bars", HealthBars.ToString()), true, out var bars) ? bars : HealthBars;
         OriginalCursor = Get(config, "interface", "original_cursor", OriginalCursor);

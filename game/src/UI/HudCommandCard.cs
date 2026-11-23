@@ -36,6 +36,8 @@ public partial class HudCommandCard : PanelContainer
 
         // Original command names from language.lan; the port's own text where an install lacks the id.
         static string T(string id, string fallback) => Menu.MenuText.T(id, fallback, raw: true);
+        // The order click of the mouse scheme in force (the HUD is rebuilt when "Maussteuerung" changes): the hints name it.
+        var originalClick = SelectionController.OriginalMouse;
         _commands =
         [
             new(0, "stop", T("translateCommandStop", "Stop"), KeyActions.Stop, T("translateCommandStopDescription", "Alle laufenden Aktionen abbrechen"), s => s.Mobile.Count > 0, () => Hud.Stop()),
@@ -45,10 +47,12 @@ public partial class HudCommandCard : PanelContainer
                 s => s.Harvesters.Count > 0, () => Hud.Harvest()),
             new(3, "build", T("translateTabBuildLong", "Bauen"), KeyActions.Build, UiText.L("Baumenü öffnen: Gebäude auswählen und platzieren."),
                 s => s.Constructors.Count > 0 || Hud.LcBuildPanel, () => Hud.ToggleBuildMenu(), h => h.BuildMenuRequested || h.Mode == HudMode.Place),
-            new(4, "rally", T("translateCommandSetDestination", "Zielort"), KeyActions.Rally, UiText.L("Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."),
+            new(4, "rally", T("translateCommandSetDestination", "Zielort"), KeyActions.Rally,
+                originalClick ? UiText.L("Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden).") : UiText.L("Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."),
                 s => s.Factories.Count > 0, () => Hud.BeginRally(), h => h.Mode == HudMode.Rally),
             new(4, "rally", T("translateCommandSetSuppliersLandingZone", "Zielort"), KeyActions.Rally,
-                UiText.L("Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."),
+                originalClick ? UiText.L("Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Linksklick auf den Boden).")
+                    : UiText.L("Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Rechtsklick auf den Boden)."),
                 s => s.SupplyCentres.Count > 0, () => Hud.BeginRally(), h => h.Mode == HudMode.Rally),
             new(6, "wall", T("translateCommandWall", "Mauer"), KeyActions.Wall,
                 UiText.L("Mauer bauen: Anfang und Ende anklicken (oder ziehen); gerade oder diagonal. LC: Laserzaun aus Türmen mit Laserstrahlen."),
@@ -62,7 +66,8 @@ public partial class HudCommandCard : PanelContainer
                 s => Hud.CanTerraform(s), () => Hud.BeginTerraform(), h => h.LineKind is Simulation.Units.WorksKind.Flatten or Simulation.Units.WorksKind.Trench),
             // Repair and supply (GameHud.Support.cs); later alternatives of a slot give way to earlier available ones.
             new(2, "repair", T("translateCommandRepair", "Reparatur"), KeyActions.Repair,
-                UiText.L("Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Reparaturen kosten nichts."),
+                originalClick ? UiText.L("Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Linksklick darauf). Reparaturen kosten nichts.")
+                    : UiText.L("Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Reparaturen kosten nichts."),
                 s => s.Repairers.Count > 0, () => Hud.BeginRepair(), h => h.Mode == HudMode.Repair),
             new(2, "reload", T("translateCommandGetSupply", "Nachladen"), KeyActions.FetchSupply,
                 UiText.L("Nachladen: zum Versorgungsdepot fliegen und Munition für die wartenden Anfragen laden; bezahlt wird beim Laden."),
@@ -81,10 +86,14 @@ public partial class HudCommandCard : PanelContainer
                 s => s.SupplyCentres.Count > 0, () => Hud.ShowSupplyAssembly()),
             // Routes (GameHud.Routes.cs): the original's mining and processing places; it has no keys for them.
             new(4, "harvest", T("translateCommandSetMine", "Abbauort"), NoKey,
-                UiText.L("Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."),
+                originalClick
+                    ? UiText.L("Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Linksklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie.")
+                    : UiText.L("Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."),
                 s => s.Harvesters.Count > 0, () => Hud.BeginRouteSource(), h => h.Mode == HudMode.RouteSource),
             new(5, "rally", T("translateCommandSetRefinery", "Entladeort"), NoKey,
-                UiText.L("Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."),
+                originalClick
+                    ? UiText.L("Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Linksklick darauf).")
+                    : UiText.L("Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Rechtsklick darauf)."),
                 s => s.Harvesters.Count > 0, () => Hud.BeginRouteDestination(), h => h.Mode == HudMode.RouteDestination),
             new(5, "ammo", UiText.L("Reaktion"), NoKey, // the original shows the setting itself (GameHud.SupplyReactionText)
                 UiText.L("Reaktion auf Munitionsanfragen: wie lange das Depot wartet, bevor es einen Transporter zu Einheiten mit leerer Waffe schickt – schnell, mittel oder langsam, bei weiter entfernten länger. Anfragen, die die Einheiten selbst stellen, betrifft das nicht; füllen die Anfragen einen Transporter, startet er sofort."),
@@ -92,7 +101,9 @@ public partial class HudCommandCard : PanelContainer
             // Take-over, upgrade, repaint (GameHud.Refit.cs) on the slots armed units, builders and factories use.
             new(1, "attack", T("translateCommandCapture", "Übernahme"), KeyActions.Capture,
                 T("translateCommandSetColorDescription", "Ausgeschaltete feindliche Einheit übernehmen") + ": " +
-                UiText.L("Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts."),
+                (originalClick
+                    ? UiText.L("Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Linksklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts.")
+                    : UiText.L("Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts.")),
                 s => GameHud.Capturers(s).Any(), () => Hud.BeginCapture(), h => h.Mode == HudMode.Capture),
             new(3, "build", T("translateCommandUpgrade", "Upgrade"), KeyActions.RepairerUpgrade,
                 T("translateCommandUpgradeDescription", "Einheit upgraden") + ": " +
@@ -162,7 +173,9 @@ public partial class HudCommandCard : PanelContainer
             // Teleporters (GameHud.Teleport.cs): the original's "Zielort" and "Ziel zeigen" (only with a destination).
             new(4, "rally", T("translateCommandSetTeleportDestination", "Ziel festlegen"), NoKey,
                 T("translateCommandSetTeleportDestinationDescription", "Zielteleporter festlegen") + ": " +
-                UiText.L("Einen eigenen oder verbündeten Teleporter anklicken (auch: Rechtsklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel."),
+                (originalClick
+                    ? UiText.L("Einen eigenen oder verbündeten Teleporter anklicken (auch: Linksklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel.")
+                    : UiText.L("Einen eigenen oder verbündeten Teleporter anklicken (auch: Rechtsklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel.")),
                 s => GameHud.Teleporters(s).Any(), () => Hud.BeginTeleportDestination(), h => h.Mode == HudMode.Teleport),
             new(5, "escort", T("translateCommandShowTeleportDestination", "Ziel zeigen"), NoKey,
                 T("translateCommandShowTeleportDestinationDescription", "Zielteleporter zeigen"),

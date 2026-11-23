@@ -49,6 +49,7 @@ public partial class KeyBindingsPage : Control
         (KeyCategory.Commands, UiText.N("Befehl geben"), UiText.N("Linksklick (der Mauszeiger zeigt den Befehl)")),
         (KeyCategory.Commands, UiText.N("Modus abbrechen"), UiText.N("Esc / kurzer Rechtsklick")),
         (KeyCategory.Commands, UiText.N("Auswahl aufheben"), UiText.N("Kurzer Rechtsklick")),
+        (KeyCategory.Commands, UiText.N("Bewegen auf der Minikarte"), UiText.N("Rechtsklick auf die Minikarte")),
         (KeyCategory.Platoons, UiText.N("Zug auswählen"), UiText.N("Linksklick auf ein Mitglied wählt den ganzen Zug")),
         (KeyCategory.System, UiText.N("Menü"), UiText.N("Esc")),
     ];
@@ -61,6 +62,7 @@ public partial class KeyBindingsPage : Control
         (KeyCategory.Commands, UiText.N("Auswählen"), UiText.N("Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)")),
         (KeyCategory.Commands, UiText.N("Bewegen / angreifen"), UiText.N("Rechtsklick")),
         (KeyCategory.Commands, UiText.N("Modus abbrechen"), UiText.N("Esc / Rechtsklick")),
+        (KeyCategory.Commands, UiText.N("Bewegen auf der Minikarte"), UiText.N("Rechtsklick auf die Minikarte")),
         (KeyCategory.Platoons, UiText.N("Zug auswählen"), UiText.N("Linksklick auf ein Mitglied wählt den ganzen Zug")),
         (KeyCategory.System, UiText.N("Menü"), UiText.N("Esc")),
     ];

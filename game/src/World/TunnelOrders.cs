@@ -57,7 +57,6 @@ public partial class TunnelOrders : Node3D
             Visible = false,
         };
         AddChild(_preview);
-        Selection.RightClickCancel += StepBack; // the original mouse scheme's right click (SelectionController.Mouse.cs)
 
         if (Minimap == null)
             return;
@@ -102,6 +101,14 @@ public partial class TunnelOrders : Node3D
     {
         _wideMode = null;
         _start = null;
+    }
+
+    public override void _EnterTree()
+    {
+        // The original mouse scheme's right click (SelectionController.Mouse.cs). Here and not in _Ready: a node that leaves the
+        // tree and comes back (the campaign's worlds) is not ready again, but it must not stay unsubscribed.
+        if (Selection != null)
+            Selection.RightClickCancel += StepBack;
     }
 
     public override void _ExitTree()
@@ -193,6 +200,8 @@ public partial class TunnelOrders : Node3D
 
                 GetViewport().SetInputAsHandled();
                 break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left } when Selection.Camera.MouseTurning:
+                break; // the view is turning: the selection takes the left button (it swallows it and remembers it was involved)
             case InputEventMouseButton { ButtonIndex: MouseButton.Right } when SelectionController.OriginalMouse:
                 break; // the original mouse scheme: the selection turns the camera and cancels on a click (StepBack)
             case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }:

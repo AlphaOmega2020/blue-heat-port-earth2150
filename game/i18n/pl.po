@@ -459,10 +459,6 @@ msgid "Reparieren"
 msgstr "Naprawa"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Reparatureinheiten: Ziel anklicken (auch: Rechtsklick auf eine beschädigte eigene Einheit oder ein Gebäude)."
-msgstr "Jednostki naprawcze: kliknij cel (także: PPM na uszkodzoną własną jednostkę lub budynek)."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Auto-Reparatur ein/aus"
 msgstr "Autonaprawa wł./wył."
 
@@ -5542,10 +5538,6 @@ msgstr "Jednostki naprawcze UPG1: kliknij własną jednostkę lub budynek; otrzy
 msgid "Reparatureinheiten: eigene oder verbündete Einheit anklicken."
 msgstr "Jednostki naprawcze: kliknij własną lub sojuszniczą jednostkę."
 
-#: game/src/Controls/KeyActions.cs
-msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf)."
-msgstr "Jednostki naprawcze: kliknij sparaliżowaną wrogą jednostkę lub budynek (także: PPM na cel)."
-
 #: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
 msgid "Umfärben"
 msgstr "Przemaluj"
@@ -6917,10 +6909,6 @@ msgstr "Oryginalne (LPM: rozkazy)"
 msgid "Modern (Rechtsklick: Befehle)"
 msgstr "Nowoczesne (PPM: rozkazy)"
 
-#: game/src/Menu/OptionsPage.cs
-msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt. Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
-msgstr "Oryginalne jak w Earth 2150: LPM zaznacza i wydaje rozkaz pokazany przez kursor; krótkie kliknięcie PPM anuluje lub czyści zaznaczenie; przytrzymanie i przeciąganie PPM obraca i pochyla kamerę (z LPM dodatkowo: zoom), przeciąganie ŚPM przybliża i oddala. Nowoczesne: PPM wydaje rozkazy, przeciąganie ŚPM obraca i pochyla kamerę."
-
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Mausrad oder Mitteltaste ziehen"
 msgstr "Kółko myszy lub przeciąganie ŚPM"
@@ -6956,3 +6944,51 @@ msgstr "Krótkie kliknięcie PPM"
 #: game/src/Main.cs
 msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
 msgstr "{0} / krawędź ekranu: przewijanie   kółko myszy / przeciąganie ŚPM: zoom   przeciąganie PPM: obrót i pochylenie   Shift+ŚPM: przesuwanie mapy   {1}/{2}: obrót   {3}/{4}: pochylenie\nLPM: zaznaczanie lub rozkaz (Shift: dodaj, dwuklik: ten sam typ)   krótkie kliknięcie PPM: anulowanie / czyszczenie zaznaczenia   Ctrl+{5} / {6}: grupy   {7}: centrum konstrukcyjne   Esc: menu   {8}: pomoc wł./wył.   zmiana klawiszy: Opcje › Przypisanie klawiszy"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden)."
+msgstr "Ustaw punkt zbiórki nowych jednostek (także: LPM na teren)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Linksklick auf den Boden)."
+msgstr "Ustaw punkt zbiórki transporterów zaopatrzenia, w którym czekają na zamówienia amunicji (także: LPM na teren)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Linksklick darauf). Reparaturen kosten nichts."
+msgstr "Naprawa: kliknij uszkodzoną własną jednostkę lub budynek (także: LPM na cel). Naprawy są bezpłatne."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Linksklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Ustaw miejsce wydobycia: kliknij kopalnię, z której transportery biorą kontenery, albo rudę dla zbieraczy rudy (także: LPM na nią). Potem zachowują swoją kopalnię i rafinerię, a zbieracz rudy wydobywa już tylko blisko swojego punktu lub rafinerii."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Linksklick darauf)."
+msgstr "Ustaw miejsce rozładunku: kliknij rafinerię lub bazę transportową, przy której transportery i zbieracze rudy się rozładowują (także: LPM na nią)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Linksklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts."
+msgstr "Kliknij sparaliżowaną wrogą jednostkę lub budynek (także: LPM na cel). Jednostka naprawcza przejmie go po krótkiej chwili; to nic nie kosztuje."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einen eigenen oder verbündeten Teleporter anklicken (auch: Linksklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel."
+msgstr "Kliknij własny lub sojuszniczy teleporter (także: LPM na nim). Pojazdy, które wjadą na platformę, wyjeżdżają tam; na drogę powrotną drugi teleporter potrzebuje własnego celu."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: Ziel anklicken (auch: der Befehlsklick auf eine beschädigte eigene Einheit oder ein Gebäude, je nach Maussteuerung links oder rechts)."
+msgstr "Jednostki naprawcze: kliknij cel (także: kliknięcie z rozkazem na uszkodzoną własną jednostkę lub budynek, LPM lub PPM zależnie od sterowania myszą)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: der Befehlsklick darauf, je nach Maussteuerung links oder rechts)."
+msgstr "Jednostki naprawcze: kliknij sparaliżowaną wrogą jednostkę lub budynek (także: kliknięcie z rozkazem na cel, LPM lub PPM zależnie od sterowania myszą)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt (wie in Lost Souls). Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
+msgstr "Oryginalne jak w Earth 2150: LPM zaznacza i wydaje rozkaz pokazany przez kursor; krótkie kliknięcie PPM anuluje lub czyści zaznaczenie; przytrzymanie i przeciąganie PPM obraca i pochyla kamerę (z LPM dodatkowo: zoom), przeciąganie ŚPM przybliża i oddala (jak w Lost Souls). Nowoczesne: PPM wydaje rozkazy, przeciąganie ŚPM obraca i pochyla kamerę."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Bewegen auf der Minikarte"
+msgstr "Ruch na minimapie"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechtsklick auf die Minikarte"
+msgstr "PPM na minimapie"

@@ -457,10 +457,6 @@ msgid "Reparieren"
 msgstr "Réparer"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Reparatureinheiten: Ziel anklicken (auch: Rechtsklick auf eine beschädigte eigene Einheit oder ein Gebäude)."
-msgstr "Unités de réparation : cliquer sur la cible (ou clic droit sur une de vos unités ou un de vos bâtiments endommagés)."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Auto-Reparatur ein/aus"
 msgstr "Réparation auto (activer/désactiver)"
 
@@ -5501,10 +5497,6 @@ msgstr "Unités de réparation UPG1 : cliquer sur une de vos unités ou un de v
 msgid "Reparatureinheiten: eigene oder verbündete Einheit anklicken."
 msgstr "Unités de réparation : cliquer sur une de vos unités ou une unité alliée."
 
-#: game/src/Controls/KeyActions.cs
-msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf)."
-msgstr "Unités de réparation : cliquer sur une unité ou un bâtiment ennemi paralysé (ou clic droit dessus)."
-
 #: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
 msgid "Umfärben"
 msgstr "Repeindre"
@@ -6867,10 +6859,6 @@ msgstr "Original (clic gauche : ordres)"
 msgid "Modern (Rechtsklick: Befehle)"
 msgstr "Moderne (clic droit : ordres)"
 
-#: game/src/Menu/OptionsPage.cs
-msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt. Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
-msgstr "Original comme dans Earth 2150 : le clic gauche sélectionne et donne l’ordre affiché par le curseur ; un clic droit bref annule ou efface la sélection ; maintenir et glisser avec le bouton droit fait pivoter et incliner la caméra (avec le bouton gauche en plus : zoomer), glisser avec le bouton du milieu zoome. Moderne : le clic droit donne les ordres, glisser avec le bouton du milieu fait pivoter et incliner la caméra."
-
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Mausrad oder Mitteltaste ziehen"
 msgstr "Molette ou glisser avec le bouton du milieu"
@@ -6906,3 +6894,51 @@ msgstr "Clic droit bref"
 #: game/src/Main.cs
 msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
 msgstr "{0} / bord de l’écran : défiler   molette / glisser avec le bouton du milieu : zoomer   glisser avec le bouton droit : pivoter et incliner   Shift+bouton du milieu : déplacer la carte   {1}/{2} : pivoter   {3}/{4} : incliner\nClic gauche : sélectionner ou donner un ordre (Shift : ajouter, double-clic : même type)   clic droit bref : annuler / effacer la sélection   Ctrl+{5} / {6} : groupes   {7} : centre de conception   Esc : menu   {8} : afficher/masquer l’aide   modifier les touches : Options › Raccourcis clavier"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden)."
+msgstr "Placer le point de ralliement des nouvelles unités (ou clic gauche sur le sol)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Linksklick auf den Boden)."
+msgstr "Placer le point de ralliement des ravitailleurs, où ils attendent les demandes de munitions (ou clic gauche sur le sol)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Linksklick darauf). Reparaturen kosten nichts."
+msgstr "Réparer : cliquer sur une de vos unités ou un de vos bâtiments endommagés (ou clic gauche dessus). Les réparations sont gratuites."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Linksklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Définir le lieu d’extraction : cliquer sur une mine d’où les transporteurs prennent les conteneurs, ou sur le minerai que les récolteurs doivent extraire (ou clic gauche dessus). Ensuite ils gardent leur mine et leur raffinerie, et un récolteur ne récolte plus que près de son point ou de sa raffinerie."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Linksklick darauf)."
+msgstr "Définir le lieu de déchargement : cliquer sur la raffinerie ou la base de transport où les transporteurs et les récolteurs déchargent (ou clic gauche dessus)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Linksklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts."
+msgstr "Cliquer sur une unité ou un bâtiment ennemi paralysé (ou clic gauche dessus). L’unité de réparation le capture au bout d’un court moment ; c’est gratuit."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einen eigenen oder verbündeten Teleporter anklicken (auch: Linksklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel."
+msgstr "Cliquer sur un de vos téléporteurs ou un téléporteur allié (aussi : clic gauche dessus). Les véhicules qui roulent sur la plateforme ressortent là-bas ; pour le retour, l’autre téléporteur a besoin de sa propre destination."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: Ziel anklicken (auch: der Befehlsklick auf eine beschädigte eigene Einheit oder ein Gebäude, je nach Maussteuerung links oder rechts)."
+msgstr "Unités de réparation : cliquer sur la cible (ou le clic d’ordre sur une de vos unités ou un de vos bâtiments endommagés, gauche ou droit selon les commandes de la souris)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: der Befehlsklick darauf, je nach Maussteuerung links oder rechts)."
+msgstr "Unités de réparation : cliquer sur une unité ou un bâtiment ennemi paralysé (ou le clic d’ordre dessus, gauche ou droit selon les commandes de la souris)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt (wie in Lost Souls). Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
+msgstr "Original comme dans Earth 2150 : le clic gauche sélectionne et donne l’ordre affiché par le curseur ; un clic droit bref annule ou efface la sélection ; maintenir et glisser avec le bouton droit fait pivoter et incliner la caméra (avec le bouton gauche en plus : zoomer), glisser avec le bouton du milieu zoome (comme dans Lost Souls). Moderne : le clic droit donne les ordres, glisser avec le bouton du milieu fait pivoter et incliner la caméra."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Bewegen auf der Minikarte"
+msgstr "Déplacer sur la minicarte"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechtsklick auf die Minikarte"
+msgstr "Clic droit sur la minicarte"
