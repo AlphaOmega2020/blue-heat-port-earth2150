@@ -5,7 +5,7 @@ using Godot;
 namespace Earth2150.World;
 
 /// <summary>
-/// The light map barrier (option "Kartengrenze anzeigen" in Einstellungen › Welt &amp; Wetter, default on, applies live;
+/// The light map barrier (option "Kartengrenze anzeigen" in Optionen › Grafik, default on, applies live;
 /// <c>--map-boundary=on|off</c> for test runs). Only with the <see cref="Outskirts"/>, whose child it is: without them
 /// the black void marks the edge and nothing changes. The playable square's edge shows as a faint, soft, cool white-cyan
 /// survey line on the ground, the water and lava (<c>shaders/map_boundary.gdshaderinc</c>, drawn by the surfaces'

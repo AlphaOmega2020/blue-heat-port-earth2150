@@ -50,7 +50,7 @@ fichiers », « 0 sur 1 fichier »). Texts with a count but no plural entry avoi
 | Concept | German | French | Note |
 |---|---|---|---|
 | settings page | Optionen | Options | |
-| option sections | Lautstärke, Steuerung & Oberfläche, Grafik, Welt & Wetter, Musik & Videos | Volume, Commandes et interface, Graphismes, Monde et météo, Musique et vidéos | "et" instead of "&" |
+| option sections | Spiel, Spielablauf, Grafik, Audio, Bedienung (tabs); Lautstärke, Welt & Wetter, Musik & Videos (headings) | Jeu, Déroulement du jeu, Graphismes, Son, Commandes; Volume, Monde et météo, Musique et vidéos | "et" instead of "&" |
 | key bindings | Tastenbelegung; Tasten ändern … | Raccourcis clavier; Modifier les touches… | |
 | user interface | Oberfläche | interface; Taille / Langue de l’interface | |
 | network play / a network game | Multiplayer / Netzwerkspiel | Multijoueur / partie réseau | |

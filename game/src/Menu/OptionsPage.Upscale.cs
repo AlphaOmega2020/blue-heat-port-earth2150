@@ -67,13 +67,17 @@ public partial class OptionsPage
         };
         UpdateUpscaleStatus();
 
-        var demo = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--menu-upscale=", StringComparison.Ordinal));
+        var demo = UpscaleDemo();
         if (demo != null)
         {
-            var method = UpscaleTools.Parse(demo["--menu-upscale=".Length..]) is { } m && m != UpscaleMethod.Off ? m : UpscaleMethod.RealEsrgan;
+            var method = UpscaleTools.Parse(demo) is { } m && m != UpscaleMethod.Off ? m : UpscaleMethod.RealEsrgan;
             Callable.From(() => UpscaleAction(method)).CallDeferred();
         }
     }
+
+    /// <summary>The value of the debug switch <c>--menu-upscale=METHOD</c>, or null without it.</summary>
+    private static string? UpscaleDemo() =>
+        OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--menu-upscale=", StringComparison.Ordinal))?["--menu-upscale=".Length..];
 
     private UpscaleBlock BuildUpscaleBlock(VBoxContainer column, UpscaleTool tool)
     {

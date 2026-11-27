@@ -647,8 +647,8 @@ msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
 msgstr "Nie można wczytać poziomu „{0}”: {1}\nDostępne: {2}"
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
-msgstr "{0} / krawędź ekranu: przewijanie   kółko myszy: zoom   przeciąganie ŚPM: obrót i pochylenie   Shift+ŚPM: przesuwanie mapy   {1}/{2}: obrót   {3}/{4}: pochylenie\nLPM: zaznaczanie (Shift: dodaj, dwuklik: ten sam typ)   PPM: ruch / atak   Ctrl+{5} / {6}: grupy   {7}: centrum konstrukcyjne   Esc: menu   {8}: pomoc wł./wył.   zmiana klawiszy: Opcje › Przypisanie klawiszy"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
+msgstr "{0} / krawędź ekranu: przewijanie   kółko myszy: zoom   przeciąganie ŚPM: obrót i pochylenie   Shift+ŚPM: przesuwanie mapy   {1}/{2}: obrót   {3}/{4}: pochylenie\nLPM: zaznaczanie (Shift: dodaj, dwuklik: ten sam typ)   PPM: ruch / atak   Ctrl+{5} / {6}: grupy   {7}: centrum konstrukcyjne   Esc: menu   {8}: pomoc wł./wył.   zmiana klawiszy: Opcje › Sterowanie › Przypisanie klawiszy"
 
 #: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
 msgid "Leicht"
@@ -1161,12 +1161,12 @@ msgid "Keine Vorschau"
 msgstr "Brak podglądu"
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Später: jederzeit unter Optionen › Musik & Videos."
-msgstr "Później: w dowolnej chwili w menu Opcje › Muzyka i filmy."
+msgid "Später: jederzeit unter Optionen › Spiel › Musik & Videos."
+msgstr "Później: w dowolnej chwili w menu Opcje › Gra › Muzyka i filmy."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Musik & Videos."
-msgstr "Instalacja ręczna: pobierz ffmpeg ze strony ffmpeg.org i rozpakuj go tak, aby powstał plik C:⁠\\ffmpeg\\bin\\ffmpeg.exe; potem uruchom konwersję w menu Opcje › Muzyka i filmy."
+msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Spiel › Musik & Videos."
+msgstr "Instalacja ręczna: pobierz ffmpeg ze strony ffmpeg.org i rozpakuj go tak, aby powstał plik C:⁠\\ffmpeg\\bin\\ffmpeg.exe; potem uruchom konwersję w menu Opcje › Gra › Muzyka i filmy."
 
 #: game/src/Menu/MediaPrompt.cs
 msgid "ffmpeg ist installiert."
@@ -1181,16 +1181,16 @@ msgid "Die Installation von ffmpeg ist fehlgeschlagen (winget-Code {0})."
 msgstr "Instalacja ffmpeg nie powiodła się (kod winget {0})."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Musik & Videos."
-msgstr "ffmpeg jest zainstalowany. Konwersja muzyki i filmów: Opcje › Muzyka i filmy."
+msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Spiel › Musik & Videos."
+msgstr "ffmpeg jest zainstalowany. Konwersja muzyki i filmów: Opcje › Gra › Muzyka i filmy."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Mehr unter Optionen › Musik & Videos."
-msgstr "{0} Więcej w menu Opcje › Muzyka i filmy."
+msgid "{0} Mehr unter Optionen › Spiel › Musik & Videos."
+msgstr "{0} Więcej w menu Opcje › Gra › Muzyka i filmy."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Neuer Versuch: Optionen › Musik & Videos."
-msgstr "{0} Ponowna próba: Opcje › Muzyka i filmy."
+msgid "{0} Neuer Versuch: Optionen › Spiel › Musik & Videos."
+msgstr "{0} Ponowna próba: Opcje › Gra › Muzyka i filmy."
 
 #: game/src/Menu/MediaPrompt.cs
 msgid "Erster Start"
@@ -1266,8 +1266,8 @@ msgid "Im Hintergrund weiter"
 msgstr "Kontynuuj w tle"
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Musik & Videos."
-msgstr "Możesz zamknąć to okno i grać dalej; postęp widać też w menu Opcje › Muzyka i filmy."
+msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Spiel › Musik & Videos."
+msgstr "Możesz zamknąć to okno i grać dalej; postęp widać też w menu Opcje › Gra › Muzyka i filmy."
 
 #: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
 msgid "Umwandlung läuft …"
@@ -1278,8 +1278,8 @@ msgid "Fertig."
 msgstr "Gotowe."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Ein neuer Versuch unter Optionen › Musik & Videos wandelt nur die fehlenden Dateien um."
-msgstr "Ponowna próba w menu Opcje › Muzyka i filmy przekonwertuje tylko brakujące pliki."
+msgid "Ein neuer Versuch unter Optionen › Spiel › Musik & Videos wandelt nur die fehlenden Dateien um."
+msgstr "Ponowna próba w menu Opcje › Gra › Muzyka i filmy przekonwertuje tylko brakujące pliki."
 
 #: game/src/Menu/MediaPrompt.cs game/src/Persistence/ReplayBar.cs
 msgid "Weiter"
@@ -1349,8 +1349,8 @@ msgid "Projekt EXODUS"
 msgstr "Projekt EXODUS"
 
 #: game/src/Menu/MenuVideos.cs
-msgid "Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."
-msgstr "Filmy nie są jeszcze przekonwertowane: Opcje › Muzyka i filmy › „Konwertuj muzykę i filmy”."
+msgid "Die Videos sind noch nicht umgewandelt: Optionen › Spiel › Musik & Videos › „Musik & Videos umwandeln“."
+msgstr "Filmy nie są jeszcze przekonwertowane: Opcje › Gra › Muzyka i filmy › „Konwertuj muzykę i filmy”."
 
 #: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs
 msgid "{0} %"
@@ -1488,10 +1488,6 @@ msgstr "Komunikaty bazy"
 #: game/src/Menu/OptionsPage.cs
 msgid "Angriffe, Produktion und Forschung werden angesagt."
 msgstr "Ogłaszane są ataki, produkcja i badania."
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Steuerung & Oberfläche"
-msgstr "Sterowanie i interfejs"
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Sprache der Oberfläche"
@@ -3410,16 +3406,16 @@ msgid "Chassis"
 msgstr "Podwozie"
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
-msgstr "Godzina w grze: {0}\nJak w oryginale w formacie 12-godzinnym (AM przed południem, PM od 12:00), co 10 minut.\nPodąża za cyklem dnia i nocy: doba trwa {1} czasu gry (Opcje › Świat i pogoda › Długość dnia);\npauza i tempo gry też wpływają na zegar. W oryginale doba trwała 16 384 ticki, ok. 13:39 min.\nUkrywanie: Opcje › Sterowanie i interfejs › Pokaż zegar."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Godzina w grze: {0}\nJak w oryginale w formacie 12-godzinnym (AM przed południem, PM od 12:00), co 10 minut.\nPodąża za cyklem dnia i nocy: doba trwa {1} czasu gry (Opcje › Grafika › Długość dnia);\npauza i tempo gry też wpływają na zegar. W oryginale doba trwała 16 384 ticki, ok. 13:39 min.\nUkrywanie: Opcje › Gra › Pokaż zegar."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Steuerung & Oberfläche › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
-msgstr "Godzina w grze: {0}\nW formacie 24-godzinnym, co 10 minut. AM/PM jak w oryginale: Opcje › Sterowanie i interfejs › Zegar 12-godzinny (AM/PM).\nPodąża za cyklem dnia i nocy: doba trwa {1} czasu gry (Opcje › Świat i pogoda › Długość dnia);\npauza i tempo gry też wpływają na zegar. W oryginale doba trwała 16 384 ticki, ok. 13:39 min.\nUkrywanie: Opcje › Sterowanie i interfejs › Pokaż zegar."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Godzina w grze: {0}\nW formacie 24-godzinnym, co 10 minut. AM/PM jak w oryginale: Opcje › Gra › Zegar 12-godzinny (AM/PM).\nPodąża za cyklem dnia i nocy: doba trwa {1} czasu gry (Opcje › Grafika › Długość dnia);\npauza i tempo gry też wpływają na zegar. W oryginale doba trwała 16 384 ticki, ok. 13:39 min.\nUkrywanie: Opcje › Gra › Pokaż zegar."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Welt & Wetter › Tag-und-Nacht-Wechsel."
-msgstr "Godzina w grze: {0} (zatrzymana)\nCykl dnia i nocy jest wyłączony, zegar pokazuje stałą porę dnia.\nWłączanie: Opcje › Świat i pogoda › Cykl dnia i nocy."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Grafik › Tag-und-Nacht-Wechsel."
+msgstr "Godzina w grze: {0} (zatrzymana)\nCykl dnia i nocy jest wyłączony, zegar pokazuje stałą porę dnia.\nWłączanie: Opcje › Grafika › Cykl dnia i nocy."
 
 #: game/src/UI/HudClock.cs
 msgid "{0} min"
@@ -5015,8 +5011,8 @@ msgid "Spielablauf"
 msgstr "Rozgrywka"
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Tastenbelegung). Nicht im Netzwerkspiel."
-msgstr "Prędkość, z jaką zaczyna się gra; 100% jak w oryginale. W grze zmieniają ją klawisze „Przyspieszenie”, „Spowolnienie” i „Normalna prędkość” co 25% (Opcje › Przypisanie klawiszy). Nie w grze sieciowej."
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
+msgstr "Prędkość, z jaką zaczyna się gra; 100% jak w oryginale. W grze zmieniają ją klawisze „Przyspieszenie”, „Spowolnienie” i „Normalna prędkość” co 25% (Opcje › Sterowanie › Przypisanie klawiszy). Nie w grze sieciowej."
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Meldung bei Geschwindigkeitswechsel"
@@ -6942,8 +6938,8 @@ msgid "Kurzer Rechtsklick"
 msgstr "Krótkie kliknięcie PPM"
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
-msgstr "{0} / krawędź ekranu: przewijanie   kółko myszy / przeciąganie ŚPM: zoom   przeciąganie PPM: obrót i pochylenie   Shift+ŚPM: przesuwanie mapy   {1}/{2}: obrót   {3}/{4}: pochylenie\nLPM: zaznaczanie lub rozkaz (Shift: dodaj, dwuklik: ten sam typ)   krótkie kliknięcie PPM: anulowanie / czyszczenie zaznaczenia   Ctrl+{5} / {6}: grupy   {7}: centrum konstrukcyjne   Esc: menu   {8}: pomoc wł./wył.   zmiana klawiszy: Opcje › Przypisanie klawiszy"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
+msgstr "{0} / krawędź ekranu: przewijanie   kółko myszy / przeciąganie ŚPM: zoom   przeciąganie PPM: obrót i pochylenie   Shift+ŚPM: przesuwanie mapy   {1}/{2}: obrót   {3}/{4}: pochylenie\nLPM: zaznaczanie lub rozkaz (Shift: dodaj, dwuklik: ten sam typ)   krótkie kliknięcie PPM: anulowanie / czyszczenie zaznaczenia   Ctrl+{5} / {6}: grupy   {7}: centrum konstrukcyjne   Esc: menu   {8}: pomoc wł./wył.   zmiana klawiszy: Opcje › Sterowanie › Przypisanie klawiszy"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden)."
@@ -6992,3 +6988,15 @@ msgstr "Ruch na minimapie"
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Rechtsklick auf die Minikarte"
 msgstr "PPM na minimapie"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Spiel"
+msgstr "Gra"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Audio"
+msgstr "Dźwięk"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Bedienung"
+msgstr "Sterowanie"

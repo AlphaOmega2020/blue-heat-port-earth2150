@@ -81,7 +81,7 @@ Every form contains the number, since [0] also serves 21, 101 ….
 | Concept | German | Russian | Note |
 |---|---|---|---|
 | settings page | Optionen | Настройки | not «Опции»; check |
-| option sections | Lautstärke, Steuerung & Oberfläche, Grafik, Welt & Wetter, Musik & Videos | Громкость, Управление и интерфейс, Графика, Мир и погода, Музыка и видео | |
+| option sections | Spiel, Spielablauf, Grafik, Audio, Bedienung (tabs); Lautstärke, Welt & Wetter, Musik & Videos (headings) | Игра, Ход игры, Графика, Звук, Управление; Громкость, Мир и погода, Музыка и видео | |
 | key bindings | Tastenbelegung; Tasten ändern … | Назначение клавиш; Изменить клавиши… | |
 | user interface | Oberfläche; Größe/Sprache der Oberfläche | интерфейс; Размер интерфейса, Язык интерфейса | |
 | network play / a network game | Multiplayer / Netzwerkspiel | Мультиплеер / сетевая игра | loanword like the German |

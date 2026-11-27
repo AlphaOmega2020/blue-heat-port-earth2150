@@ -5,7 +5,7 @@ using Godot;
 
 namespace Earth2150.World;
 
-/// <summary>How fog of war is drawn (option "Nebel des Krieges" in Einstellungen › Welt &amp; Wetter).</summary>
+/// <summary>How fog of war is drawn (option "Nebel des Krieges" in Optionen › Spielablauf).</summary>
 public enum FogOfWarStyle
 {
     /// <summary>As in the original: unexplored land under a thick, drifting mist that follows the light; explored land clear.</summary>

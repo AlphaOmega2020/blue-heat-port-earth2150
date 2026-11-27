@@ -6,8 +6,9 @@ using Godot;
 namespace Earth2150.Menu;
 
 /// <summary>
-/// Settings page (main menu and pause menu): volumes per bus, camera and interface, graphics, and the one-time
-/// conversion of the original music and videos. Changes apply immediately; the owner saves on close
+/// Settings page (main menu and pause menu) in five tabs (OptionsPage.Tabs.cs): game and interface (with the one-time
+/// conversion of the original music and videos), gameplay, graphics, sound and controls.
+/// Changes apply immediately; the owner saves on close
 /// (<see cref="GameSettings.Save"/>, which is a no-op under --no-save).
 /// </summary>
 public partial class OptionsPage : Control
@@ -17,7 +18,7 @@ public partial class OptionsPage : Control
     public MediaConverter? Converter { get; set; }
     /// <summary>The UI scale or the UI language changed; the owner rebuilds its UI (reopening this page). Without it the page rebuilds itself.</summary>
     public Action? OnUiScaleChanged { get; set; }
-    /// <summary>Compact layout for the pause menu (single column, no header kicker).</summary>
+    /// <summary>Opened from the pause menu: the header names the pause.</summary>
     public bool Compact { get; set; }
     /// <summary>Debug (--menu-convert): press "convert" as soon as the page opens.</summary>
     public bool AutoStartConversion { get; set; }
@@ -64,28 +65,7 @@ public partial class OptionsPage : Control
         if (RunFlags.NoSave)
             frame.HeaderRight.AddChild(MenuWidgets.Text(UiText.L("--no-save: Änderungen werden nicht gespeichert"), 13, MenuStyle.Warn));
 
-        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        frame.Body.AddChild(scroll);
-        var columns = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        columns.AddThemeConstantOverride("separation", MenuStyle.Px(56));
-        scroll.AddChild(columns);
-
-        var left = Column();
-        var right = Column();
-        columns.AddChild(left);
-        columns.AddChild(right);
-
-        // "Steuerung & Oberfläche" first: its first row is the UI language, easy to find in either language.
-        BuildControls(left);
-        left.AddChild(MenuWidgets.Spacer(18));
-        BuildGame(left); // OptionsPage.Game.cs
-        left.AddChild(MenuWidgets.Spacer(18));
-        BuildAudio(left);
-        BuildGraphics(right);
-        right.AddChild(MenuWidgets.Spacer(18));
-        BuildWorld(right);
-        right.AddChild(MenuWidgets.Spacer(18));
-        BuildMedia(right);
+        BuildCategories(frame.Body); // OptionsPage.Tabs.cs
 
         // "Zurück" on the left like on every other page.
         frame.Footer.AddChild(MenuWidgets.Button(MenuText.T("translateGameMenuBack", "Zurück"), Close, _accent, primary: true, minWidth: 200));
@@ -154,21 +134,93 @@ public partial class OptionsPage : Control
         QueueFree();
     }
 
-    // ------------------------------------------------------------------ sections
+    // ------------------------------------------------------------------ categories
 
-    private void BuildAudio(VBoxContainer column)
+    /// <summary>The tab "Spiel": language, interface and autosave; beside them music and videos.</summary>
+    private void BuildGame(VBoxContainer first, VBoxContainer second)
     {
-        column.AddChild(MenuWidgets.Section(MenuText.T("translateOptionsVolume", "Lautstärke"), _accent));
-        column.AddChild(Volume(UiText.L("Gesamt"), GameSettings.MasterVolume, v => GameSettings.MasterVolume = v));
-        column.AddChild(Volume(MenuText.T("translateOptionsMusic", "Musik"), GameSettings.MusicVolume, v => GameSettings.MusicVolume = v));
-        column.AddChild(Volume(MenuText.T("translateOptionsSoundFX", "Soundeffekte"), GameSettings.EffectsVolume, v => GameSettings.EffectsVolume = v));
-        column.AddChild(Volume(MenuText.T("translateOptionsUnitSpeech", "Sprachausgabe"), GameSettings.VoiceVolume, v => GameSettings.VoiceVolume = v));
-        column.AddChild(Volume(MenuText.T("translateOptionsInterfaceSound", "Interface"), GameSettings.UiVolume, v => GameSettings.UiVolume = v));
-        column.AddChild(MenuWidgets.Row(UiText.L("Einheitenstimmen"), Toggle(GameSettings.UnitVoices, on => { GameSettings.UnitVoices = on; GameSettings.ApplyAudio(); }),
+        // "Automatisch" first (named after the language it picks), then every language with a table, each in its own language.
+        var auto = GameSettings.AutoUiLanguage;
+        var autoLabel = GameAssets.Files != null && UiText.IsSupported(GameAssets.LanguageCode)
+            ? UiText.F("Automatisch (wie das Originalspiel: {0})", UiText.NameOf(auto))
+            : UiText.F("Automatisch ({0})", UiText.NameOf(auto));
+        var languages = UiText.Available.Prepend((Code: UiText.Auto, Name: autoLabel)).ToArray();
+        var languageIndex = GameSettings.UiLanguageIsAuto ? 0 : Array.FindIndex(languages, l => l.Code == GameSettings.EffectiveUiLanguage);
+        first.AddChild(MenuWidgets.Row(UiText.L("Sprache der Oberfläche"), MenuWidgets.Options(languages.Select(l => l.Name), Math.Max(languageIndex, 0), i =>
+        {
+            GameSettings.UiLanguage = languages[i].Code;
+            GameSettings.ApplyLanguage();
+            // The menus are rebuilt in the new language (main menu and this page; in a game also the HUD, GameHud).
+            Callable.From(() => (OnUiScaleChanged ?? RebuildInPlace)()).CallDeferred();
+        }), UiText.L("Sprache der eigenen Texte von Blue Heat Port: Menüs, Optionen, HUD und Hinweise. Texte des Originalspiels " +
+            "(Einheiten, Befehle, Missionen) kommen aus der Installation und bleiben in deren Sprache.")));
+        var scaleIndex = Array.FindIndex(UiScales, s => Mathf.IsEqualApprox(s, GameSettings.UiScale));
+        first.AddChild(MenuWidgets.Row(UiText.L("Größe der Oberfläche"), MenuWidgets.Options(UiScales.Select(s => UiText.F("{0} %", Mathf.RoundToInt(s * 100))), scaleIndex < 0 ? 2 : scaleIndex, i =>
+        {
+            GameSettings.UiScale = UiScales[i];
+            GameSettings.Apply(display: false);
+            OnUiScaleChanged?.Invoke();
+        })));
+        var bars = new[] { UiText.L("Auswahl & beschädigt"), UiText.L("Immer"), UiText.L("Nur Auswahl") };
+        first.AddChild(MenuWidgets.Row(UiText.L("Lebensbalken"), MenuWidgets.Options(bars, (int)GameSettings.HealthBars, i =>
+        {
+            GameSettings.HealthBars = (HealthBarMode)i;
+            GameSettings.Apply(display: false);
+        }), UiText.L("Wann Einheiten ihren Lebensbalken zeigen. Unter dem Mauszeiger immer.")));
+        first.AddChild(MenuWidgets.Row(UiText.L("Mauszeiger"), MenuWidgets.Options([UiText.L("Original"), UiText.L("Normal (System)")], GameSettings.OriginalCursor ? 0 : 1, i =>
+        {
+            GameSettings.OriginalCursor = i == 0;
+            UI.GameCursor.Apply();
+        }), UiText.L("Original: der animierte Mauszeiger des Originals in der Farbe der eigenen Rasse, im Spiel mit dem Symbol des Befehls unter der Maus " +
+            "(Angreifen, Fahren, Reparieren, Bauen …) und Pfeilen beim Rand-Scrollen. Normal: der gewohnte Mauszeiger von Windows.")));
+        first.AddChild(MenuWidgets.Row(UiText.L("Uhrzeit anzeigen"), Toggle(GameSettings.ShowClock, on => GameSettings.ShowClock = on),
+            UiText.L("Uhrzeit im Spiel oben in der Leiste, dazu die Spielzeit und in der Kampagne die verbleibenden Tage bis zur Evakuierung.")));
+        first.AddChild(MenuWidgets.Row(UiText.L("12-Stunden-Uhr (AM/PM)"), Toggle(GameSettings.Clock12Hour, on => GameSettings.Clock12Hour = on),
+            UiText.L("Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stunden-Format (z. B. 14:30).")));
+        first.AddChild(AutosaveRow()); // OptionsPage.Game.cs
+        BuildMedia(second);
+    }
+
+    /// <summary>The tab "Spielablauf": speed and pauses; beside them the rules and what the field shows.</summary>
+    private void BuildGameplay(VBoxContainer first, VBoxContainer second)
+    {
+        BuildGameFlow(first); // OptionsPage.Game.cs
+        second.AddChild(MenuWidgets.Row(UiText.L("Nebel des Krieges"), MenuWidgets.Options([UiText.L("Original (Nebel)"), UiText.L("Modern (abgedunkelt)"), UiText.L("Aus (alles sichtbar)"), UiText.L("Nur Minikarte")],
+            GameSettings.FogOfWarOff ? GameSettings.FogOfWarKeepMinimap ? 3 : 2 : GameSettings.FogStyle == World.FogOfWarStyle.Modern ? 1 : 0, i =>
+            {
+                GameSettings.FogOfWarOff = i >= 2;
+                GameSettings.FogOfWarKeepMinimap = i == 3;
+                if (i < 2)
+                    GameSettings.FogStyle = i == 1 ? World.FogOfWarStyle.Modern : World.FogOfWarStyle.Original;
+                GameSettings.ApplyWorld();
+            }), UiText.L("Original: Unerforschtes liegt unter dichtem, ziehendem Nebel, der dem Tageslicht folgt; Erforschtes bleibt klar. Modern: Erforschtes außer Sicht abgedunkelt, Unerforschtes dunkel. Auf der Minikarte ist Unerforschtes immer schwarz. Aus: ganze Karte und alle Einheiten sichtbar, zum Ansehen der Karten. Nur Minikarte: im Spielfeld ist alles sichtbar, die Minikarte zeigt Unerforschtes weiter schwarz und Gegner nur in Sichtweite. „Aus“ und „Nur Minikarte“ gelten nicht im Netzwerkspiel.")));
+        second.AddChild(MenuWidgets.Row(UiText.L("Transport zwischen den Welten"),
+            MenuWidgets.Options([UiText.L("Original (ein Transporter an der Landezone)"), UiText.L("Automatisch (Transporter je Flug)")],
+                GameSettings.TransportMode == Simulation.TransportMode.Auto ? 1 : 0,
+                i => GameSettings.TransportMode = i == 1 ? Simulation.TransportMode.Auto : Simulation.TransportMode.Original),
+            UiText.L("Kampagne, Hauptbasis und Einsatzgebiet: Original: wie in Earth 2150 gibt es einen Transporter. Er schwebt über der Landezone; Einheiten fahren hin und steigen ein, „Zur Mission“ / „Zur Basis“ schickt ihn los, „Entladen“ setzt sie ab, „5000 ein/aus“ lädt Credits, und die Landezone der anderen Welt ruft ihn („Transporter rufen“). Automatisch: Einheiten, die zur Landezone geschickt werden, holt für jeden Flug ein Transporter ab und setzt sie drüben ab. Gilt ab der nächsten Mission; ein laufendes Spiel, seine Spielstände und Wiederholungen behalten ihre Art.")));
+        second.AddChild(MenuWidgets.Row(UiText.L("Einheitenlimit wie im Original"), Toggle(GameSettings.OriginalUnitLimit, on => GameSettings.OriginalUnitLimit = on),
+            UiText.L("Wie in Earth 2150 dürfen die Kampfeinheiten eines Spielers zusammen nur eine bestimmte Summe an Credits wert sein (die Missionen legen sie fest, sonst 150.000 CR); ist sie erreicht, wartet die Fabrik, bis Einheiten zerstört werden. Die Waffenfabrik zeigt, wie viel noch frei ist. Aus: keine Obergrenze für Armeen. Gilt ab dem nächsten Spiel; im Netzwerkspiel gilt die Einstellung des Hosts.")));
+        second.AddChild(MenuWidgets.Row(UiText.L("Werftplätze anzeigen"), Toggle(GameSettings.ShipyardSpots, on => GameSettings.ShipyardSpots = on),
+            UiText.L("Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann.")));
+        second.AddChild(MenuWidgets.Row(UiText.L("Rohstoffvorkommen anzeigen"), Toggle(GameSettings.OreDeposits, on => GameSettings.OreDeposits = on),
+            UiText.L("Erzfelder glitzern wie im Original: Je mehr Erz ein Feld hat, desto größer sein Glanzpunkt; abgebaute Felder werden kleiner, leere verschwinden. Reiche Felder sind auch auf der Minikarte weiß markiert. Gezeigt wird nur Erforschtes, außer Sicht der zuletzt gesehene Stand. Ab der Texturqualität „Mittel“ funkeln die Glanzpunkte leicht.")));
+    }
+
+    /// <summary>The tab "Sound": the volumes; beside them voices, advisor and weather sounds.</summary>
+    private void BuildSound(VBoxContainer first, VBoxContainer second)
+    {
+        first.AddChild(MenuWidgets.Section(MenuText.T("translateOptionsVolume", "Lautstärke"), _accent));
+        first.AddChild(Volume(UiText.L("Gesamt"), GameSettings.MasterVolume, v => GameSettings.MasterVolume = v));
+        first.AddChild(Volume(MenuText.T("translateOptionsMusic", "Musik"), GameSettings.MusicVolume, v => GameSettings.MusicVolume = v));
+        first.AddChild(Volume(MenuText.T("translateOptionsSoundFX", "Soundeffekte"), GameSettings.EffectsVolume, v => GameSettings.EffectsVolume = v));
+        first.AddChild(Volume(MenuText.T("translateOptionsUnitSpeech", "Sprachausgabe"), GameSettings.VoiceVolume, v => GameSettings.VoiceVolume = v));
+        first.AddChild(Volume(MenuText.T("translateOptionsInterfaceSound", "Interface"), GameSettings.UiVolume, v => GameSettings.UiVolume = v));
+        second.AddChild(MenuWidgets.Row(UiText.L("Einheitenstimmen"), Toggle(GameSettings.UnitVoices, on => { GameSettings.UnitVoices = on; GameSettings.ApplyAudio(); }),
             UiText.L("Einheiten antworten auf Auswahl und Befehle.")));
-        column.AddChild(MenuWidgets.Row(MenuText.T("translateOptionsBuildingsSpeech", "Basismeldungen"), Toggle(GameSettings.AdvisorMessages, on => { GameSettings.AdvisorMessages = on; GameSettings.ApplyAudio(); }),
+        second.AddChild(MenuWidgets.Row(MenuText.T("translateOptionsBuildingsSpeech", "Basismeldungen"), Toggle(GameSettings.AdvisorMessages, on => { GameSettings.AdvisorMessages = on; GameSettings.ApplyAudio(); }),
             UiText.L("Angriffe, Produktion und Forschung werden angesagt.")));
-        column.AddChild(WeatherSoundsRow()); // OptionsPage.Game.cs
+        second.AddChild(WeatherSoundsRow()); // OptionsPage.Game.cs
     }
 
     private static Control Volume(string label, float value, Action<float> set) =>
@@ -178,44 +230,29 @@ public partial class OptionsPage : Control
             GameSettings.ApplyAudio();
         }));
 
-    private void BuildControls(VBoxContainer column)
+    /// <summary>The tab "Bedienung": camera and mouse; beside them the mouse scheme and the key bindings.</summary>
+    private void BuildControls(VBoxContainer first, VBoxContainer second)
     {
-        column.AddChild(MenuWidgets.Section(UiText.L("Steuerung & Oberfläche"), _accent));
-        // "Automatisch" first (named after the language it picks), then every language with a table, each in its own language.
-        var auto = GameSettings.AutoUiLanguage;
-        var autoLabel = GameAssets.Files != null && UiText.IsSupported(GameAssets.LanguageCode)
-            ? UiText.F("Automatisch (wie das Originalspiel: {0})", UiText.NameOf(auto))
-            : UiText.F("Automatisch ({0})", UiText.NameOf(auto));
-        var languages = UiText.Available.Prepend((Code: UiText.Auto, Name: autoLabel)).ToArray();
-        var languageIndex = GameSettings.UiLanguageIsAuto ? 0 : Array.FindIndex(languages, l => l.Code == GameSettings.EffectiveUiLanguage);
-        column.AddChild(MenuWidgets.Row(UiText.L("Sprache der Oberfläche"), MenuWidgets.Options(languages.Select(l => l.Name), Math.Max(languageIndex, 0), i =>
-        {
-            GameSettings.UiLanguage = languages[i].Code;
-            GameSettings.ApplyLanguage();
-            // The menus are rebuilt in the new language (main menu and this page; in a game also the HUD, GameHud).
-            Callable.From(() => (OnUiScaleChanged ?? RebuildInPlace)()).CallDeferred();
-        }), UiText.L("Sprache der eigenen Texte von Blue Heat Port: Menüs, Optionen, HUD und Hinweise. Texte des Originalspiels " +
-            "(Einheiten, Befehle, Missionen) kommen aus der Installation und bleiben in deren Sprache.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Rand-Scrollen"), Toggle(GameSettings.EdgeScroll, on => { GameSettings.EdgeScroll = on; GameSettings.Apply(display: false); }),
+        first.AddChild(MenuWidgets.Row(UiText.L("Rand-Scrollen"), Toggle(GameSettings.EdgeScroll, on => { GameSettings.EdgeScroll = on; GameSettings.Apply(display: false); }),
             UiText.L("Die Kamera bewegt sich, wenn der Mauszeiger den Bildschirmrand berührt.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Mauszeiger im Fenster halten"), Toggle(GameSettings.ConfineMouse, on => { GameSettings.ConfineMouse = on; GameSettings.Apply(display: false); }),
+        first.AddChild(MenuWidgets.Row(UiText.L("Mauszeiger im Fenster halten"), Toggle(GameSettings.ConfineMouse, on => { GameSettings.ConfineMouse = on; GameSettings.Apply(display: false); }),
             UiText.L("Im Spiel bleibt der Mauszeiger im Spielfenster, damit das Rand-Scrollen auch im Fenster, neben einem zweiten Bildschirm " +
             "und im Godot-Editor funktioniert. Alt+Tab oder ein Klick in ein anderes Fenster gibt ihn frei.")));
-        column.AddChild(MenuWidgets.Row(MenuText.T("translateOptionsScrollingSpeed", "Scrollgeschwindigkeit"),
+        first.AddChild(MenuWidgets.Row(MenuText.T("translateOptionsScrollingSpeed", "Scrollgeschwindigkeit"),
             MenuWidgets.Slider(0.25, 3, 0.05, GameSettings.ScrollSpeed, v => UiText.F("{0:0.00}×", v), v =>
             {
                 GameSettings.ScrollSpeed = (float)v;
                 GameSettings.Apply(display: false);
             }), UiText.L("Kamera mit W A S D oder den Pfeiltasten bewegen, mit gehaltener Shift-Taste schneller (änderbar unter „Tastenbelegung“).")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Maximaler Zoom"),
+        first.AddChild(MenuWidgets.Row(UiText.L("Maximaler Zoom"),
             MenuWidgets.Slider(GameSettings.MinCameraMaxDistance, Camera.RtsCamera.FarthestZoom, 10, GameSettings.CameraMaxDistance,
                 v => UiText.F("{0} %", Mathf.RoundToInt(v / Camera.RtsCamera.FarthestZoom * 100)), v =>
                 {
                     GameSettings.CameraMaxDistance = (float)v;
                     GameSettings.Apply(display: false);
                 }), UiText.L("Wie weit die Kamera herauszoomen kann. 100 % ist die größte Entfernung; weniger hält die Ansicht näher am Geschehen.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Mausrad-Zoom umkehren"), Toggle(GameSettings.InvertWheelZoom, on => { GameSettings.InvertWheelZoom = on; GameSettings.Apply(display: false); })));
-        column.AddChild(MenuWidgets.Row(UiText.L("Maussteuerung"),
+        first.AddChild(MenuWidgets.Row(UiText.L("Mausrad-Zoom umkehren"), Toggle(GameSettings.InvertWheelZoom, on => { GameSettings.InvertWheelZoom = on; GameSettings.Apply(display: false); })));
+        second.AddChild(MenuWidgets.Row(UiText.L("Maussteuerung"),
             MenuWidgets.Options([UiText.L("Original (Linksklick: Befehle)"), UiText.L("Modern (Rechtsklick: Befehle)")], (int)GameSettings.MouseScheme,
                 i => GameSettings.MouseScheme = (MouseScheme)i),
             UiText.L("Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick " +
@@ -223,32 +260,7 @@ public partial class OptionsPage : Control
             "zoomen), Mitteltaste ziehen zoomt (wie in Lost Souls). Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera.")));
         var keys = new HBoxContainer();
         keys.AddChild(MenuWidgets.Button(UiText.L("Tasten ändern …"), ShowKeys, minWidth: 220));
-        column.AddChild(MenuWidgets.Row(UiText.L("Tastenbelegung"), keys, UiText.L("Alle Spieltasten: Kamera, Befehle, Bauen, Ansicht und System.")));
-        var scaleIndex = Array.FindIndex(UiScales, s => Mathf.IsEqualApprox(s, GameSettings.UiScale));
-        column.AddChild(MenuWidgets.Row(UiText.L("Größe der Oberfläche"), MenuWidgets.Options(UiScales.Select(s => UiText.F("{0} %", Mathf.RoundToInt(s * 100))), scaleIndex < 0 ? 2 : scaleIndex, i =>
-        {
-            GameSettings.UiScale = UiScales[i];
-            GameSettings.Apply(display: false);
-            OnUiScaleChanged?.Invoke();
-        })));
-        var bars = new[] { UiText.L("Auswahl & beschädigt"), UiText.L("Immer"), UiText.L("Nur Auswahl") };
-        column.AddChild(MenuWidgets.Row(UiText.L("Lebensbalken"), MenuWidgets.Options(bars, (int)GameSettings.HealthBars, i =>
-        {
-            GameSettings.HealthBars = (HealthBarMode)i;
-            GameSettings.Apply(display: false);
-        }), UiText.L("Wann Einheiten ihren Lebensbalken zeigen. Unter dem Mauszeiger immer.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Mauszeiger"), MenuWidgets.Options([UiText.L("Original"), UiText.L("Normal (System)")], GameSettings.OriginalCursor ? 0 : 1, i =>
-        {
-            GameSettings.OriginalCursor = i == 0;
-            UI.GameCursor.Apply();
-        }), UiText.L("Original: der animierte Mauszeiger des Originals in der Farbe der eigenen Rasse, im Spiel mit dem Symbol des Befehls unter der Maus " +
-            "(Angreifen, Fahren, Reparieren, Bauen …) und Pfeilen beim Rand-Scrollen. Normal: der gewohnte Mauszeiger von Windows.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Uhrzeit anzeigen"), Toggle(GameSettings.ShowClock, on => GameSettings.ShowClock = on),
-            UiText.L("Uhrzeit im Spiel oben in der Leiste, dazu die Spielzeit und in der Kampagne die verbleibenden Tage bis zur Evakuierung.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("12-Stunden-Uhr (AM/PM)"), Toggle(GameSettings.Clock12Hour, on => GameSettings.Clock12Hour = on),
-            UiText.L("Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stunden-Format (z. B. 14:30).")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Werftplätze anzeigen"), Toggle(GameSettings.ShipyardSpots, on => GameSettings.ShipyardSpots = on),
-            UiText.L("Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann.")));
+        second.AddChild(MenuWidgets.Row(UiText.L("Tastenbelegung"), keys, UiText.L("Alle Spieltasten: Kamera, Befehle, Bauen, Ansicht und System.")));
     }
 
     private static readonly float[] DayLengths = [GameSettings.OriginalDayMinutes, 12f, 24f, 36f, 48f];
@@ -274,37 +286,18 @@ public partial class OptionsPage : Control
             UiText.L("Ziehende Wolken mit Schatten auf Gelände, Wasser, Einheiten und Gebäuden; weit herausgezoomt sichtbare Wolkenfetzen.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Nebel"), Toggle(GameSettings.GroundFog, on => { GameSettings.GroundFog = on; GameSettings.ApplyWorld(); }),
             UiText.L("Bodennebel wie im Original: dicht in der Morgendämmerung, mittags klar, bei Schnee, Regen und Nebelbänken dichter. Die Umgebung der Kamera bleibt frei.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Nebel des Krieges"), MenuWidgets.Options([UiText.L("Original (Nebel)"), UiText.L("Modern (abgedunkelt)"), UiText.L("Aus (alles sichtbar)"), UiText.L("Nur Minikarte")],
-            GameSettings.FogOfWarOff ? GameSettings.FogOfWarKeepMinimap ? 3 : 2 : GameSettings.FogStyle == World.FogOfWarStyle.Modern ? 1 : 0, i =>
-            {
-                GameSettings.FogOfWarOff = i >= 2;
-                GameSettings.FogOfWarKeepMinimap = i == 3;
-                if (i < 2)
-                    GameSettings.FogStyle = i == 1 ? World.FogOfWarStyle.Modern : World.FogOfWarStyle.Original;
-                GameSettings.ApplyWorld();
-            }), UiText.L("Original: Unerforschtes liegt unter dichtem, ziehendem Nebel, der dem Tageslicht folgt; Erforschtes bleibt klar. Modern: Erforschtes außer Sicht abgedunkelt, Unerforschtes dunkel. Auf der Minikarte ist Unerforschtes immer schwarz. Aus: ganze Karte und alle Einheiten sichtbar, zum Ansehen der Karten. Nur Minikarte: im Spielfeld ist alles sichtbar, die Minikarte zeigt Unerforschtes weiter schwarz und Gegner nur in Sichtweite. „Aus“ und „Nur Minikarte“ gelten nicht im Netzwerkspiel.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Scheinwerfer & Lichter"), Toggle(GameSettings.UnitLights, on => { GameSettings.UnitLights = on; GameSettings.ApplyWorld(); }),
             UiText.L("Fahrzeug- und Gebäudebeleuchtung bei Dämmerung und Nacht.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Umgebung jenseits des Kartenrands"), Toggle(GameSettings.Outskirts, on => GameSettings.Outskirts = on),
             UiText.L("Die Landschaft geht über den spielbaren Bereich hinaus weiter (Hügel, Berge, Meer); der Kartenrand ist leicht abgedunkelt. Aus: schwarzer Rand wie im Original. Gilt ab dem nächsten Laden einer Karte.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Kartengrenze anzeigen"), Toggle(GameSettings.MapBoundary, on => GameSettings.MapBoundary = on),
             UiText.L("Eine feine, leicht leuchtende Linie zeigt den Rand des spielbaren Bereichs; nah an der Kamera und bei eigenen Einheiten in Randnähe heller, weit herausgezoomt kaum sichtbar. Das Land dahinter ist etwas blasser und dunkler. Nur mit der Umgebung jenseits des Kartenrands.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Rohstoffvorkommen anzeigen"), Toggle(GameSettings.OreDeposits, on => GameSettings.OreDeposits = on),
-            UiText.L("Erzfelder glitzern wie im Original: Je mehr Erz ein Feld hat, desto größer sein Glanzpunkt; abgebaute Felder werden kleiner, leere verschwinden. Reiche Felder sind auch auf der Minikarte weiß markiert. Gezeigt wird nur Erforschtes, außer Sicht der zuletzt gesehene Stand. Ab der Texturqualität „Mittel“ funkeln die Glanzpunkte leicht.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Neues Wasser"), Toggle(GameSettings.NewWater, on => { GameSettings.NewWater = on; GameSettings.ApplyWorld(); }),
             UiText.L("Wasser mit Tiefenfärbung (türkis im Flachen, tiefblau draußen), Lichtmustern am Grund, Wellen und Schaumkronen je nach Wind, Brandung am Ufer, Regenringen und Spiegelung von Himmel und Wolken. Aus: bisheriges Wasser.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Transport zwischen den Welten"),
-            MenuWidgets.Options([UiText.L("Original (ein Transporter an der Landezone)"), UiText.L("Automatisch (Transporter je Flug)")],
-                GameSettings.TransportMode == Simulation.TransportMode.Auto ? 1 : 0,
-                i => GameSettings.TransportMode = i == 1 ? Simulation.TransportMode.Auto : Simulation.TransportMode.Original),
-            UiText.L("Kampagne, Hauptbasis und Einsatzgebiet: Original: wie in Earth 2150 gibt es einen Transporter. Er schwebt über der Landezone; Einheiten fahren hin und steigen ein, „Zur Mission“ / „Zur Basis“ schickt ihn los, „Entladen“ setzt sie ab, „5000 ein/aus“ lädt Credits, und die Landezone der anderen Welt ruft ihn („Transporter rufen“). Automatisch: Einheiten, die zur Landezone geschickt werden, holt für jeden Flug ein Transporter ab und setzt sie drüben ab. Gilt ab der nächsten Mission; ein laufendes Spiel, seine Spielstände und Wiederholungen behalten ihre Art.")));
-        column.AddChild(MenuWidgets.Row(UiText.L("Einheitenlimit wie im Original"), Toggle(GameSettings.OriginalUnitLimit, on => GameSettings.OriginalUnitLimit = on),
-            UiText.L("Wie in Earth 2150 dürfen die Kampfeinheiten eines Spielers zusammen nur eine bestimmte Summe an Credits wert sein (die Missionen legen sie fest, sonst 150.000 CR); ist sie erreicht, wartet die Fabrik, bis Einheiten zerstört werden. Die Waffenfabrik zeigt, wie viel noch frei ist. Aus: keine Obergrenze für Armeen. Gilt ab dem nächsten Spiel; im Netzwerkspiel gilt die Einstellung des Hosts.")));
     }
 
     private void BuildGraphics(VBoxContainer column)
     {
-        column.AddChild(MenuWidgets.Section(MenuText.T("translateSettingsTabGraphics", "Grafik"), _accent));
         // Items in DisplayMode order.
         var modes = new[]
         {

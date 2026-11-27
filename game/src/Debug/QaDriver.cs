@@ -159,6 +159,10 @@ public partial class QaDriver : Node
         await Shot("options");
         if (page != null)
         {
+            await CheckOptionTabs(page, "options");
+            await CheckOptionTabSurvivesRebuild(menu, page); // the page is a new one after this
+            page = Find<OptionsPage>(menu, p => !p.IsQueuedForDeletion())!; // the rebuild check above reported a missing page
+            await OpenOptionsTab(page, OptionsPage.Category.Controls);
             await ToggleRoundTrip(page, UiText.L("Rand-Scrollen"), () => GameSettings.EdgeScroll);
             await ClickControl(Find<Button>(page, b => string.Equals(b.Text, back, StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree()));
             Check("options page closes", await Until(() => Find<OptionsPage>(menu) == null, 120));
@@ -196,6 +200,8 @@ public partial class QaDriver : Node
         await Shot("pause_options");
         if (pauseOptions != null)
         {
+            await CheckOptionTabs(pauseOptions, "pause_options");
+            await OpenOptionsTab(pauseOptions, OptionsPage.Category.Graphics);
             await ToggleRoundTrip(pauseOptions, UiText.L("Scheinwerfer & Lichter"), () => GameSettings.UnitLights);
             await ClickControl(Find<Button>(pauseOptions, b => string.Equals(b.Text, back, StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree()));
             Check("pause options back to the list", await Until(() => Find<OptionsPage>(pause) == null && Find<MenuEntry>(pause, e => e.Title == UiText.L("Fortsetzen")) != null, 60));

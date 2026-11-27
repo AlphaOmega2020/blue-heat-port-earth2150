@@ -22,7 +22,7 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   („Einheitenlimit erreicht!“); a destroyed unit or a cancelled item frees its credits; orders are never refused.
   Factories, shipyards and the LC base show „CR für Einheiten: %d“.
   - **The option [port].** The user decided (2026-10-22) that armies may be bigger than in 1999: the limit binds only
-    with „Einheitenlimit wie im Original“ (Optionen › Welt & Wetter, `GameSettings.OriginalUnitLimit`, `[world]
+    with „Einheitenlimit wie im Original“ (Optionen › Spielablauf, `GameSettings.OriginalUnitLimit`, `[world]
     original_unit_limit`, default off). It is a launch setting (`SimWorld.OriginalUnitLimit`, in the state hash when on):
     skirmish setups carry it (`unitlimit=1`, so the network start message gives every peer the host's), campaign and
     level launches carry `GameLaunch.OriginalUnitLimit`, saves and replays record it (`"unitLimit": true`); the campaign's

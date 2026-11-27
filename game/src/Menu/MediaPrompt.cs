@@ -9,7 +9,7 @@ namespace Earth2150.Menu;
 
 /// <summary>
 /// First-start question in the main menu: convert the original's music and videos now (the shared
-/// <see cref="MediaConverter"/>) instead of leaving the player to find Einstellungen › Musik &amp; Videos. Offered once
+/// <see cref="MediaConverter"/>) instead of leaving the player to find Optionen › Spiel › Musik &amp; Videos. Offered once
 /// per run with the original mounted, while the media cache has fewer files than the install has sources and the player
 /// has not answered yet (<see cref="GameSettings.MediaPromptDone"/>, <c>[audio] media_prompt_done</c>). Without ffmpeg it
 /// offers the winget install (<see cref="FfmpegSetup"/>, hidden) or says how to install it by hand. It waits until the
@@ -36,13 +36,13 @@ public partial class MediaPrompt : CanvasLayer
         Closed,
     }
 
-    private static string LaterHint => UiText.L("Später: jederzeit unter Optionen › Musik & Videos.");
+    private static string LaterHint => UiText.L("Später: jederzeit unter Optionen › Spiel › Musik & Videos.");
     /// <summary>The converted cache of the German GOG version: 49 MB music, 487 MB video (non-breaking space).</summary>
     private const string Size = "500 MB";
     /// <summary>One sentence for a PC without winget; the word joiner keeps the path on one line (MediaConverter looks there).</summary>
     private static string ManualInstall => UiText.L(
         "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:\u2060\\ffmpeg\\bin\\ffmpeg.exe entsteht; " +
-        "die Umwandlung starten Sie danach unter Optionen › Musik & Videos.");
+        "die Umwandlung starten Sie danach unter Optionen › Spiel › Musik & Videos.");
 
     private readonly ConcurrentQueue<Action> _mainThread = new();
     private MediaConverter _converter = null!;
@@ -274,8 +274,8 @@ public partial class MediaPrompt : CanvasLayer
         }
 
         MenuVideos.ShowHint(this, _ffmpeg != null
-            ? UiText.L("ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Musik & Videos.")
-            : UiText.F("{0} Mehr unter Optionen › Musik & Videos.", _notice));
+            ? UiText.L("ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Spiel › Musik & Videos.")
+            : UiText.F("{0} Mehr unter Optionen › Spiel › Musik & Videos.", _notice));
         Close(intro: false);
     }
 
@@ -370,7 +370,7 @@ public partial class MediaPrompt : CanvasLayer
         if (_hidden || !Visible)
         {
             if (result.Failed > 0)
-                MenuVideos.ShowHint(this, UiText.F("{0} Neuer Versuch: Optionen › Musik & Videos.", MediaConversionText.Result(result)));
+                MenuVideos.ShowHint(this, UiText.F("{0} Neuer Versuch: Optionen › Spiel › Musik & Videos.", MediaConversionText.Result(result)));
             Close(intro: true);
             return;
         }
@@ -492,7 +492,7 @@ public partial class MediaPrompt : CanvasLayer
                 buttons.Add(_primary = Primary(UiText.L("Später"), Later));
                 break;
             case State.Converting:
-                column.AddChild(Paragraph(UiText.L("Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Musik & Videos."),
+                column.AddChild(Paragraph(UiText.L("Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Spiel › Musik & Videos."),
                     15, MenuStyle.TextDim));
                 AddProgress(column, _progress is { } progress ? MediaConversionText.Progress(progress) : UiText.L("Umwandlung läuft …"), indeterminate: false,
                     _progress?.LastFile ?? "");
@@ -505,7 +505,7 @@ public partial class MediaPrompt : CanvasLayer
                 var ok = _result is { Failed: 0 };
                 column.AddChild(Paragraph(_result is { } result ? MediaConversionText.Result(result) : UiText.L("Fertig."), 17, ok ? MenuStyle.Good : MenuStyle.Warn));
                 if (!ok)
-                    column.AddChild(Paragraph(UiText.L("Ein neuer Versuch unter Optionen › Musik & Videos wandelt nur die fehlenden Dateien um."), 15, MenuStyle.TextDim));
+                    column.AddChild(Paragraph(UiText.L("Ein neuer Versuch unter Optionen › Spiel › Musik & Videos wandelt nur die fehlenden Dateien um."), 15, MenuStyle.TextDim));
                 buttons.Add(_primary = Primary(ok ? UiText.L("Weiter") : MenuText.T("translateDialogButtonClose", "Schließen"), () => Close(intro: true)));
                 break;
             }

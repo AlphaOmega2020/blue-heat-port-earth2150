@@ -1288,11 +1288,11 @@ msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
 msgstr ""
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
 msgstr ""
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
 msgstr ""
 
 #: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
@@ -2076,11 +2076,11 @@ msgid "Keine Vorschau"
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Später: jederzeit unter Optionen › Musik & Videos."
+msgid "Später: jederzeit unter Optionen › Spiel › Musik & Videos."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Musik & Videos."
+msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Spiel › Musik & Videos."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
@@ -2096,15 +2096,15 @@ msgid "Die Installation von ffmpeg ist fehlgeschlagen (winget-Code {0})."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Musik & Videos."
+msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Spiel › Musik & Videos."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Mehr unter Optionen › Musik & Videos."
+msgid "{0} Mehr unter Optionen › Spiel › Musik & Videos."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Neuer Versuch: Optionen › Musik & Videos."
+msgid "{0} Neuer Versuch: Optionen › Spiel › Musik & Videos."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
@@ -2178,7 +2178,7 @@ msgid "Im Hintergrund weiter"
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Musik & Videos."
+msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Spiel › Musik & Videos."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
@@ -2190,7 +2190,7 @@ msgid "Fertig."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Ein neuer Versuch unter Optionen › Musik & Videos wandelt nur die fehlenden Dateien um."
+msgid "Ein neuer Versuch unter Optionen › Spiel › Musik & Videos wandelt nur die fehlenden Dateien um."
 msgstr ""
 
 #: game/src/Menu/MediaPrompt.cs game/src/Persistence/ReplayBar.cs
@@ -2260,15 +2260,11 @@ msgid "Projekt EXODUS"
 msgstr ""
 
 #: game/src/Menu/MenuVideos.cs
-msgid "Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."
+msgid "Die Videos sind noch nicht umgewandelt: Optionen › Spiel › Musik & Videos › „Musik & Videos umwandeln“."
 msgstr ""
 
 #: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.Game.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudRoster.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
 msgid "{0} %"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.Game.cs
-msgid "Spielablauf"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
@@ -2276,7 +2272,7 @@ msgid "Spielgeschwindigkeit"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Tastenbelegung). Nicht im Netzwerkspiel."
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs
@@ -2345,6 +2341,26 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Untertitel in den Filmen des Originals."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Spiel"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Spielablauf"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Grafik"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Audio"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Bedienung"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Upscale.cs
@@ -2434,6 +2450,142 @@ msgid "Standardwerte"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
+msgid "Automatisch (wie das Originalspiel: {0})"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Automatisch ({0})"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Sprache der Oberfläche"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Sprache der eigenen Texte von Blue Heat Port: Menüs, Optionen, HUD und Hinweise. Texte des Originalspiels (Einheiten, Befehle, Missionen) kommen aus der Installation und bleiben in deren Sprache."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Größe der Oberfläche"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Auswahl & beschädigt"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Immer"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Nur Auswahl"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Lebensbalken"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wann Einheiten ihren Lebensbalken zeigen. Unter dem Mauszeiger immer."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Mauszeiger"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Normal (System)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original: der animierte Mauszeiger des Originals in der Farbe der eigenen Rasse, im Spiel mit dem Symbol des Befehls unter der Maus (Angreifen, Fahren, Reparieren, Bauen …) und Pfeilen beim Rand-Scrollen. Normal: der gewohnte Mauszeiger von Windows."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit anzeigen"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit im Spiel oben in der Leiste, dazu die Spielzeit und in der Kampagne die verbleibenden Tage bis zur Evakuierung."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "12-Stunden-Uhr (AM/PM)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stunden-Format (z. B. 14:30)."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
+msgid "Nebel des Krieges"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (Nebel)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Modern (abgedunkelt)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Aus (alles sichtbar)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Nur Minikarte"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original: Unerforschtes liegt unter dichtem, ziehendem Nebel, der dem Tageslicht folgt; Erforschtes bleibt klar. Modern: Erforschtes außer Sicht abgedunkelt, Unerforschtes dunkel. Auf der Minikarte ist Unerforschtes immer schwarz. Aus: ganze Karte und alle Einheiten sichtbar, zum Ansehen der Karten. Nur Minikarte: im Spielfeld ist alles sichtbar, die Minikarte zeigt Unerforschtes weiter schwarz und Gegner nur in Sichtweite. „Aus“ und „Nur Minikarte“ gelten nicht im Netzwerkspiel."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Transport zwischen den Welten"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (ein Transporter an der Landezone)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Automatisch (Transporter je Flug)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Kampagne, Hauptbasis und Einsatzgebiet: Original: wie in Earth 2150 gibt es einen Transporter. Er schwebt über der Landezone; Einheiten fahren hin und steigen ein, „Zur Mission“ / „Zur Basis“ schickt ihn los, „Entladen“ setzt sie ab, „5000 ein/aus“ lädt Credits, und die Landezone der anderen Welt ruft ihn („Transporter rufen“). Automatisch: Einheiten, die zur Landezone geschickt werden, holt für jeden Flug ein Transporter ab und setzt sie drüben ab. Gilt ab der nächsten Mission; ein laufendes Spiel, seine Spielstände und Wiederholungen behalten ihre Art."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Einheitenlimit wie im Original"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie in Earth 2150 dürfen die Kampfeinheiten eines Spielers zusammen nur eine bestimmte Summe an Credits wert sein (die Missionen legen sie fest, sonst 150.000 CR); ist sie erreicht, wartet die Fabrik, bis Einheiten zerstört werden. Die Waffenfabrik zeigt, wie viel noch frei ist. Aus: keine Obergrenze für Armeen. Gilt ab dem nächsten Spiel; im Netzwerkspiel gilt die Einstellung des Hosts."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Werftplätze anzeigen"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Rohstoffvorkommen anzeigen"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Erzfelder glitzern wie im Original: Je mehr Erz ein Feld hat, desto größer sein Glanzpunkt; abgebaute Felder werden kleiner, leere verschwinden. Reiche Felder sind auch auf der Minikarte weiß markiert. Gezeigt wird nur Erforschtes, außer Sicht der zuletzt gesehene Stand. Ab der Texturqualität „Mittel“ funkeln die Glanzpunkte leicht."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
 msgid "Lautstärke"
 msgstr ""
 
@@ -2471,26 +2623,6 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Angriffe, Produktion und Forschung werden angesagt."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Steuerung & Oberfläche"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Automatisch (wie das Originalspiel: {0})"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Automatisch ({0})"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Sprache der Oberfläche"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Sprache der eigenen Texte von Blue Heat Port: Menüs, Optionen, HUD und Hinweise. Texte des Originalspiels (Einheiten, Befehle, Missionen) kommen aus der Installation und bleiben in deren Sprache."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -2551,70 +2683,6 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Alle Spieltasten: Kamera, Befehle, Bauen, Ansicht und System."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Größe der Oberfläche"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Auswahl & beschädigt"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Immer"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Nur Auswahl"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Lebensbalken"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Wann Einheiten ihren Lebensbalken zeigen. Unter dem Mauszeiger immer."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Mauszeiger"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Original"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Normal (System)"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Original: der animierte Mauszeiger des Originals in der Farbe der eigenen Rasse, im Spiel mit dem Symbol des Befehls unter der Maus (Angreifen, Fahren, Reparieren, Bauen …) und Pfeilen beim Rand-Scrollen. Normal: der gewohnte Mauszeiger von Windows."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Uhrzeit anzeigen"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Uhrzeit im Spiel oben in der Leiste, dazu die Spielzeit und in der Kampagne die verbleibenden Tage bis zur Evakuierung."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "12-Stunden-Uhr (AM/PM)"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Uhrzeit wie im Original im 12-Stunden-Format mit AM und PM. Aus: 24-Stunden-Format (z. B. 14:30)."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Werftplätze anzeigen"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -2679,30 +2747,6 @@ msgstr ""
 msgid "Bodennebel wie im Original: dicht in der Morgendämmerung, mittags klar, bei Schnee, Regen und Nebelbänken dichter. Die Umgebung der Kamera bleibt frei."
 msgstr ""
 
-#: game/src/Menu/OptionsPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
-msgid "Nebel des Krieges"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Original (Nebel)"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Modern (abgedunkelt)"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Aus (alles sichtbar)"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Nur Minikarte"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Original: Unerforschtes liegt unter dichtem, ziehendem Nebel, der dem Tageslicht folgt; Erforschtes bleibt klar. Modern: Erforschtes außer Sicht abgedunkelt, Unerforschtes dunkel. Auf der Minikarte ist Unerforschtes immer schwarz. Aus: ganze Karte und alle Einheiten sichtbar, zum Ansehen der Karten. Nur Minikarte: im Spielfeld ist alles sichtbar, die Minikarte zeigt Unerforschtes weiter schwarz und Gegner nur in Sichtweite. „Aus“ und „Nur Minikarte“ gelten nicht im Netzwerkspiel."
-msgstr ""
-
 #: game/src/Menu/OptionsPage.cs
 msgid "Fahrzeug- und Gebäudebeleuchtung bei Dämmerung und Nacht."
 msgstr ""
@@ -2724,47 +2768,11 @@ msgid "Eine feine, leicht leuchtende Linie zeigt den Rand des spielbaren Bereich
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Rohstoffvorkommen anzeigen"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Erzfelder glitzern wie im Original: Je mehr Erz ein Feld hat, desto größer sein Glanzpunkt; abgebaute Felder werden kleiner, leere verschwinden. Reiche Felder sind auch auf der Minikarte weiß markiert. Gezeigt wird nur Erforschtes, außer Sicht der zuletzt gesehene Stand. Ab der Texturqualität „Mittel“ funkeln die Glanzpunkte leicht."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
 msgid "Neues Wasser"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Wasser mit Tiefenfärbung (türkis im Flachen, tiefblau draußen), Lichtmustern am Grund, Wellen und Schaumkronen je nach Wind, Brandung am Ufer, Regenringen und Spiegelung von Himmel und Wolken. Aus: bisheriges Wasser."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Transport zwischen den Welten"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Original (ein Transporter an der Landezone)"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Automatisch (Transporter je Flug)"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Kampagne, Hauptbasis und Einsatzgebiet: Original: wie in Earth 2150 gibt es einen Transporter. Er schwebt über der Landezone; Einheiten fahren hin und steigen ein, „Zur Mission“ / „Zur Basis“ schickt ihn los, „Entladen“ setzt sie ab, „5000 ein/aus“ lädt Credits, und die Landezone der anderen Welt ruft ihn („Transporter rufen“). Automatisch: Einheiten, die zur Landezone geschickt werden, holt für jeden Flug ein Transporter ab und setzt sie drüben ab. Gilt ab der nächsten Mission; ein laufendes Spiel, seine Spielstände und Wiederholungen behalten ihre Art."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Einheitenlimit wie im Original"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Wie in Earth 2150 dürfen die Kampfeinheiten eines Spielers zusammen nur eine bestimmte Summe an Credits wert sein (die Missionen legen sie fest, sonst 150.000 CR); ist sie erreicht, wartet die Fabrik, bis Einheiten zerstört werden. Die Waffenfabrik zeigt, wie viel noch frei ist. Aus: keine Obergrenze für Armeen. Gilt ab dem nächsten Spiel; im Netzwerkspiel gilt die Einstellung des Hosts."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Grafik"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -4948,15 +4956,15 @@ msgid "Andere"
 msgstr ""
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
 msgstr ""
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Steuerung & Oberfläche › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
 msgstr ""
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Welt & Wetter › Tag-und-Nacht-Wechsel."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Grafik › Tag-und-Nacht-Wechsel."
 msgstr ""
 
 #: game/src/UI/HudClock.cs

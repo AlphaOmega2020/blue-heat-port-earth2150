@@ -68,7 +68,7 @@ then show up in German next to the Polish texts).
 | Concept | German | Polish | Note |
 |---|---|---|---|
 | settings page | Optionen | Opcje | |
-| option sections | Lautstärke, Steuerung & Oberfläche, Grafik, Welt & Wetter, Musik & Videos | Głośność, Sterowanie i interfejs, Grafika, Świat i pogoda, Muzyka i filmy | „i” instead of „&” |
+| option sections | Spiel, Spielablauf, Grafik, Audio, Bedienung (tabs); Lautstärke, Welt & Wetter, Musik & Videos (headings) | Gra, Rozgrywka, Grafika, Dźwięk, Sterowanie; Głośność, Świat i pogoda, Muzyka i filmy | „i” instead of „&” |
 | key bindings | Tastenbelegung; Tasten ändern … | Przypisanie klawiszy; Zmień klawisze… | |
 | user interface | Oberfläche; Interface (volume row) | interfejs; Rozmiar / Język interfejsu; Interfejs | |
 | network play / a network game | Multiplayer / Netzwerkspiel | Gra wieloosobowa / gra sieciowa | |

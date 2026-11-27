@@ -276,7 +276,7 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   between the worlds (`IsInWorld` 0 everywhere) until they are set down; the LC hero goes in and out like any unit. A
   transporter carried by one mode is converted when the next game uses the other (its units come down at the base, its
   credits stay on board).
-- **The option** "Transport zwischen den Welten" (Optionen › Welt & Wetter; `GameSettings.TransportMode`, `[world]
+- **The option** "Transport zwischen den Welten" (Optionen › Spielablauf; `GameSettings.TransportMode`, `[world]
   transport_mode = original|auto`, test argument `--transport=original|auto`): "Original (ein Transporter an der
   Landezone)", the default, or "Automatisch (Transporter je Flug)", the per-flight model below. It applies to the next
   campaign game started (a mission or the base between missions); the mode goes into the campaign state that the game's
