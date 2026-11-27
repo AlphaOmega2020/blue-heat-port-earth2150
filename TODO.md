@@ -29,6 +29,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, aircraft slowed by strong wind, a limit on route planning per tick, workers waiting instead of stopping short
 - [#66](https://github.com/N2Devil/blue-heat-port-earth2150/issues/66) Aircraft over bridges and tall scenery (and walls, UCS building sites): the height bands they take, as buildings' already do
 - [#68](https://github.com/N2Devil/blue-heat-port-earth2150/issues/68) Supply and harvest routes, the corners left from #6: digging only on the surface, aircraft routing around taken cells on the way to a pad, the computer player's wave staging while a member rearms, empty supply trips behind an unpaid request
+- [#80](https://github.com/N2Devil/blue-heat-port-earth2150/issues/80) Projectiles as in the original: speed, instant bullets and shells, flight past the target with collisions and friendly fire, rocket turning and guidance, grenade arcs, beams dealing damage in parts, area hits on friend and foe (rules: [PAR.md](docs/formats/PAR.md#projectile-flight-read-2026-11-27))
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 
