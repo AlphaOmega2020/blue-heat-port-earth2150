@@ -32,7 +32,7 @@ next to these, with another install they stay in that language.
   with accents (« MISSION ÉCHOUÉE », « CHAPITRE 2 »). Lower case after a colon (French rule), except where a new line
   or sentence begins.
 - Separators as in German: en dash with spaces for an aside, the middle dot with spaces in status lines, « › » for menu
-  paths (« Options › Musique et vidéos »), « × » for sizes and counts.
+  paths (« Options › Jeu › Musique et vidéos »), « × » for sizes and counts.
 - Durations written in the text the French way: « 13 min 39 s », « temps de mission {2} h {3:00} » (German „1:20 h“).
   Megabytes: « Mo ».
 - Full stops as in German: tooltips and descriptions are sentences with a full stop; toasts, buttons and status lines

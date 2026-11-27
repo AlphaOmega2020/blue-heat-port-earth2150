@@ -8,7 +8,7 @@ namespace Earth2150.Menu;
 /// All are built at once, so event handlers always find their widgets. A category's two columns stand side by side where
 /// they fit and under each other otherwise (a large "Größe der Oberfläche"). The open category lasts until the game
 /// quits, so a page rebuilt for a new language, size or window shows it again; nothing is saved. Debug:
-/// <c>--menu-demo=keys</c>, <c>--menu-convert</c> and <c>--menu-upscale</c> open their category, once per run.
+/// <c>--menu-demo=keys</c>, <c>--menu-convert</c> and <c>--menu-upscale=METHOD</c> open their category, once per run.
 /// </summary>
 public partial class OptionsPage
 {

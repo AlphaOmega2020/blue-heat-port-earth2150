@@ -160,8 +160,12 @@ public partial class QaDriver : Node
         if (page != null)
         {
             await CheckOptionTabs(page, "options");
-            await CheckOptionTabSurvivesRebuild(menu, page); // the page is a new one after this
-            page = Find<OptionsPage>(menu, p => !p.IsQueuedForDeletion())!; // the rebuild check above reported a missing page
+            page = await CheckOptionTabSurvivesRebuild(menu, page); // a new page after the rebuilds
+            Check("options page after the rebuilds", page != null);
+        }
+
+        if (page != null)
+        {
             await OpenOptionsTab(page, OptionsPage.Category.Controls);
             await ToggleRoundTrip(page, UiText.L("Rand-Scrollen"), () => GameSettings.EdgeScroll);
             await ClickControl(Find<Button>(page, b => string.Equals(b.Text, back, StringComparison.OrdinalIgnoreCase) && b.IsVisibleInTree()));

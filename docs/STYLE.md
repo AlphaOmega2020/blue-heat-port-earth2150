@@ -2,7 +2,7 @@
 
 How the port writes its own German: menus, options and tooltips, HUD, command card, designer, dialogs, hints, error
 messages, the F1 help and the installer. Texts that come from the original (`language.lan`, subtitles, credits) are shown
-as they are and are not edited. The other UI languages (Optionen › „Sprache der Oberfläche“: English, Français, Polski,
+as they are and are not edited. The other UI languages (Optionen › Spiel › „Sprache der Oberfläche“: English, Français, Polski,
 Русский) translate the port's texts; how a language is chosen and how to add one: [Languages](#languages); the English
 glossary is at the end ([English](#english)).
 
@@ -126,7 +126,7 @@ one so far (factory exits, shipyards, landing zones, the space port's store, an 
 The port's own texts come in German (the source text), English, French, Polish and Russian, the five editions GOG
 sells. Texts of the original always come from the install's language.lan.
 
-- **Automatic choice.** Optionen › „Sprache der Oberfläche“ starts on „Automatisch (wie das Originalspiel: Deutsch)“
+- **Automatic choice.** Optionen › Spiel › „Sprache der Oberfläche“ starts on „Automatisch (wie das Originalspiel: Deutsch)“
   (`[interface] language = auto`; the name in brackets is the language it picks), which follows the install: GOG's
   info file in the game folder (`goggame-*.info`, "language": "German"), else the common words of language.lan
   (`LanguageFile.GuessLanguage`: Steam installs have no info file), else the system's language. A language the port
