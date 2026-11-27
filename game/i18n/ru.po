@@ -646,8 +646,8 @@ msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
 msgstr "Не удалось загрузить уровень «{0}»: {1}\nДоступны: {2}"
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
-msgstr "{0} / край экрана: прокрутка   колесо мыши: масштаб   перетаскивание СКМ: поворот и наклон   Shift+СКМ: перетаскивание карты   {1}/{2}: поворот   {3}/{4}: наклон\nЛКМ: выбор (Shift: добавить, двойной щелчок: тот же тип)   ПКМ: движение / атака   Ctrl+{5} / {6}: группы   {7}: конструктор техники   Esc: меню   {8}: справка вкл./выкл.   изменить клавиши: Настройки › Назначение клавиш"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
+msgstr "{0} / край экрана: прокрутка   колесо мыши: масштаб   перетаскивание СКМ: поворот и наклон   Shift+СКМ: перетаскивание карты   {1}/{2}: поворот   {3}/{4}: наклон\nЛКМ: выбор (Shift: добавить, двойной щелчок: тот же тип)   ПКМ: движение / атака   Ctrl+{5} / {6}: группы   {7}: конструктор техники   Esc: меню   {8}: справка вкл./выкл.   изменить клавиши: Настройки › Управление › Назначение клавиш"
 
 #: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
 msgid "Leicht"
@@ -1160,12 +1160,12 @@ msgid "Keine Vorschau"
 msgstr "Нет предпросмотра"
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Später: jederzeit unter Optionen › Musik & Videos."
-msgstr "Позже: в любое время в разделе Настройки › Музыка и видео."
+msgid "Später: jederzeit unter Optionen › Spiel › Musik & Videos."
+msgstr "Позже: в любое время в разделе Настройки › Игра › Музыка и видео."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Musik & Videos."
-msgstr "Установка вручную: скачайте ffmpeg с ffmpeg.org и распакуйте так, чтобы получился файл C:⁠\\ffmpeg\\bin\\ffmpeg.exe; затем запустите преобразование в разделе Настройки › Музыка и видео."
+msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Spiel › Musik & Videos."
+msgstr "Установка вручную: скачайте ffmpeg с ffmpeg.org и распакуйте так, чтобы получился файл C:⁠\\ffmpeg\\bin\\ffmpeg.exe; затем запустите преобразование в разделе Настройки › Игра › Музыка и видео."
 
 #: game/src/Menu/MediaPrompt.cs
 msgid "ffmpeg ist installiert."
@@ -1180,16 +1180,16 @@ msgid "Die Installation von ffmpeg ist fehlgeschlagen (winget-Code {0})."
 msgstr "Не удалось установить ffmpeg (код winget {0})."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Musik & Videos."
-msgstr "ffmpeg установлен. Преобразовать музыку и видео: Настройки › Музыка и видео."
+msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Spiel › Musik & Videos."
+msgstr "ffmpeg установлен. Преобразовать музыку и видео: Настройки › Игра › Музыка и видео."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Mehr unter Optionen › Musik & Videos."
-msgstr "{0} Подробнее: Настройки › Музыка и видео."
+msgid "{0} Mehr unter Optionen › Spiel › Musik & Videos."
+msgstr "{0} Подробнее: Настройки › Игра › Музыка и видео."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Neuer Versuch: Optionen › Musik & Videos."
-msgstr "{0} Повторить попытку: Настройки › Музыка и видео."
+msgid "{0} Neuer Versuch: Optionen › Spiel › Musik & Videos."
+msgstr "{0} Повторить попытку: Настройки › Игра › Музыка и видео."
 
 #: game/src/Menu/MediaPrompt.cs
 msgid "Erster Start"
@@ -1265,8 +1265,8 @@ msgid "Im Hintergrund weiter"
 msgstr "Продолжить в фоне"
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Musik & Videos."
-msgstr "Вы можете закрыть это окно и играть дальше; ход работы также виден в разделе Настройки › Музыка и видео."
+msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Spiel › Musik & Videos."
+msgstr "Вы можете закрыть это окно и играть дальше; ход работы также виден в разделе Настройки › Игра › Музыка и видео."
 
 #: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
 msgid "Umwandlung läuft …"
@@ -1277,8 +1277,8 @@ msgid "Fertig."
 msgstr "Готово."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Ein neuer Versuch unter Optionen › Musik & Videos wandelt nur die fehlenden Dateien um."
-msgstr "Повторная попытка в разделе Настройки › Музыка и видео преобразует только недостающие файлы."
+msgid "Ein neuer Versuch unter Optionen › Spiel › Musik & Videos wandelt nur die fehlenden Dateien um."
+msgstr "Повторная попытка в разделе Настройки › Игра › Музыка и видео преобразует только недостающие файлы."
 
 #: game/src/Menu/MediaPrompt.cs game/src/Persistence/ReplayBar.cs
 msgid "Weiter"
@@ -1348,8 +1348,8 @@ msgid "Projekt EXODUS"
 msgstr "Проект EXODUS"
 
 #: game/src/Menu/MenuVideos.cs
-msgid "Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."
-msgstr "Видео ещё не преобразованы: Настройки › Музыка и видео › «Преобразовать музыку и видео»."
+msgid "Die Videos sind noch nicht umgewandelt: Optionen › Spiel › Musik & Videos › „Musik & Videos umwandeln“."
+msgstr "Видео ещё не преобразованы: Настройки › Игра › Музыка и видео › «Преобразовать музыку и видео»."
 
 #: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs
 msgid "{0} %"
@@ -1487,10 +1487,6 @@ msgstr "Сообщения базы"
 #: game/src/Menu/OptionsPage.cs
 msgid "Angriffe, Produktion und Forschung werden angesagt."
 msgstr "Объявляются атаки, производство и исследования."
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Steuerung & Oberfläche"
-msgstr "Управление и интерфейс"
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Sprache der Oberfläche"
@@ -3409,16 +3405,16 @@ msgid "Chassis"
 msgstr "Шасси"
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
-msgstr "Время суток в игре: {0}\nКак в оригинале, в 12-часовом формате (AM — до полудня, PM — с 12 часов), с шагом 10 минут.\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Мир и погода › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Управление и интерфейс › Показывать часы."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Время суток в игре: {0}\nКак в оригинале, в 12-часовом формате (AM — до полудня, PM — с 12 часов), с шагом 10 минут.\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Ход игры › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Игра › Показывать часы."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Steuerung & Oberfläche › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
-msgstr "Время суток в игре: {0}\nВ 24-часовом формате, с шагом 10 минут. AM/PM, как в оригинале: Настройки › Управление и интерфейс › 12-часовой формат (AM/PM).\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Мир и погода › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Управление и интерфейс › Показывать часы."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Время суток в игре: {0}\nВ 24-часовом формате, с шагом 10 минут. AM/PM, как в оригинале: Настройки › Игра › 12-часовой формат (AM/PM).\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Ход игры › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Игра › Показывать часы."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Welt & Wetter › Tag-und-Nacht-Wechsel."
-msgstr "Время суток в игре: {0} (остановлено)\nСмена дня и ночи выключена, часы показывают фиксированное время суток.\nВключить: Настройки › Мир и погода › Смена дня и ночи."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel."
+msgstr "Время суток в игре: {0} (остановлено)\nСмена дня и ночи выключена, часы показывают фиксированное время суток.\nВключить: Настройки › Ход игры › Смена дня и ночи."
 
 #: game/src/UI/HudClock.cs
 msgid "{0} min"
@@ -5014,8 +5010,8 @@ msgid "Spielablauf"
 msgstr "Ход игры"
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Tastenbelegung). Nicht im Netzwerkspiel."
-msgstr "Скорость, с которой начинается игра; 100 % — как в оригинале. В игре её меняют клавиши «Ускорить», «Замедлить» и «Обычная скорость» шагами по 25 % (Настройки › Назначение клавиш). Не в сетевой игре."
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
+msgstr "Скорость, с которой начинается игра; 100 % — как в оригинале. В игре её меняют клавиши «Ускорить», «Замедлить» и «Обычная скорость» шагами по 25 % (Настройки › Управление › Назначение клавиш). Не в сетевой игре."
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Meldung bei Geschwindigkeitswechsel"
@@ -6941,8 +6937,8 @@ msgid "Kurzer Rechtsklick"
 msgstr "Короткий щелчок ПКМ"
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
-msgstr "{0} / край экрана: прокрутка   колесо мыши / перетаскивание СКМ: масштаб   перетаскивание ПКМ: поворот и наклон   Shift+СКМ: перетаскивание карты   {1}/{2}: поворот   {3}/{4}: наклон\nЛКМ: выбор или приказ (Shift: добавить, двойной щелчок: тот же тип)   короткий щелчок ПКМ: отмена / снять выделение   Ctrl+{5} / {6}: группы   {7}: конструктор техники   Esc: меню   {8}: справка вкл./выкл.   изменить клавиши: Настройки › Назначение клавиш"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
+msgstr "{0} / край экрана: прокрутка   колесо мыши / перетаскивание СКМ: масштаб   перетаскивание ПКМ: поворот и наклон   Shift+СКМ: перетаскивание карты   {1}/{2}: поворот   {3}/{4}: наклон\nЛКМ: выбор или приказ (Shift: добавить, двойной щелчок: тот же тип)   короткий щелчок ПКМ: отмена / снять выделение   Ctrl+{5} / {6}: группы   {7}: конструктор техники   Esc: меню   {8}: справка вкл./выкл.   изменить клавиши: Настройки › Управление › Назначение клавиш"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden)."
@@ -6991,3 +6987,15 @@ msgstr "Движение по миникарте"
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Rechtsklick auf die Minikarte"
 msgstr "ПКМ по миникарте"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Spiel"
+msgstr "Игра"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Audio"
+msgstr "Звук"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Bedienung"
+msgstr "Управление"

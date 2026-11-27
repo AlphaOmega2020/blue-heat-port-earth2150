@@ -9,7 +9,7 @@ namespace Earth2150.Menu;
 /// The original's videos watched from the menus: the intro (the publisher logo and the opening film), each faction's
 /// campaign video (its advert in the original's campaign selection) and the credits film. They play through
 /// <see cref="CutsceneSequence"/> over everything; one skip (Esc / click) ends the whole sequence. Without converted
-/// media a short hint points to Einstellungen › Musik &amp; Videos.
+/// media a short hint points to Optionen › Spiel › Musik &amp; Videos.
 /// </summary>
 public static class MenuVideos
 {
@@ -33,7 +33,7 @@ public static class MenuVideos
         if (CutsceneSequence.Playable(clips).Count == 0)
         {
             if (!quietIfMissing)
-                ShowHint(anyNode, UiText.L("Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."));
+                ShowHint(anyNode, UiText.L("Die Videos sind noch nicht umgewandelt: Optionen › Spiel › Musik & Videos › „Musik & Videos umwandeln“."));
             then?.Invoke();
             return false;
         }

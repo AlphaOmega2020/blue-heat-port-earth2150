@@ -33,7 +33,7 @@ below uses the usual Russian RTS terms. If a Russian install turns up, compare t
   папку «texture_cache». Never straight quotes, never „…“.
 - **Ellipsis** "…" (U+2026) directly after the word, no space: «Изменить клавиши…», «Идёт преобразование…».
 - **Dash**: the em dash "—" with spaces replaces the German en dash, both for asides («Строится — 45 %», «Компьютер —
-  Средний») and for an empty value («— (ещё не исследовано)»). Middle dot «·», «›» for menu paths («Настройки › Музыка и
+  Средний») and for an empty value («— (ещё не исследовано)»). Middle dot «·», «›» for menu paths («Настройки › Игра › Музыка и
   видео») and «×» stay as in German.
 - **Case**: sentence case. Headings the German writes in capitals stay in capitals («МИССИЯ ВЫПОЛНЕНА», «ГЛАВА 2»).
   **Lower case after a colon** (Russian rule), also before a whole sentence where the German has a capital («Целей
@@ -41,7 +41,7 @@ below uses the usual Russian RTS terms. If a Russian install turns up, compare t
 - **ё** is always written (ещё, всё, Лёгкий, развёрнутое, Идёт).
 - Full stops as in German: tooltips and descriptions are sentences with a full stop; toasts, buttons and status lines
   have none.
-- "&" in section names becomes «и» («Управление и интерфейс», «Мир и погода», «Музыка и видео»).
+- "&" in section names becomes «и» («Мир и погода», «Музыка и видео»).
 
 ## Numbers and units
 
@@ -81,7 +81,7 @@ Every form contains the number, since [0] also serves 21, 101 ….
 | Concept | German | Russian | Note |
 |---|---|---|---|
 | settings page | Optionen | Настройки | not «Опции»; check |
-| option sections | Lautstärke, Steuerung & Oberfläche, Grafik, Welt & Wetter, Musik & Videos | Громкость, Управление и интерфейс, Графика, Мир и погода, Музыка и видео | |
+| option sections | Spiel, Spielablauf, Grafik, Audio, Bedienung (tabs); Lautstärke, Welt & Wetter, Musik & Videos (headings) | Игра, Ход игры, Графика, Звук, Управление; Громкость, Мир и погода, Музыка и видео | |
 | key bindings | Tastenbelegung; Tasten ändern … | Назначение клавиш; Изменить клавиши… | |
 | user interface | Oberfläche; Größe/Sprache der Oberfläche | интерфейс; Размер интерфейса, Язык интерфейса | |
 | network play / a network game | Multiplayer / Netzwerkspiel | Мультиплеер / сетевая игра | loanword like the German |

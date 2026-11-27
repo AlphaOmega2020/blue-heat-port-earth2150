@@ -32,7 +32,7 @@ next to these, with another install they stay in that language.
   with accents (« MISSION ÉCHOUÉE », « CHAPITRE 2 »). Lower case after a colon (French rule), except where a new line
   or sentence begins.
 - Separators as in German: en dash with spaces for an aside, the middle dot with spaces in status lines, « › » for menu
-  paths (« Options › Musique et vidéos »), « × » for sizes and counts.
+  paths (« Options › Jeu › Musique et vidéos »), « × » for sizes and counts.
 - Durations written in the text the French way: « 13 min 39 s », « temps de mission {2} h {3:00} » (German „1:20 h“).
   Megabytes: « Mo ».
 - Full stops as in German: tooltips and descriptions are sentences with a full stop; toasts, buttons and status lines
@@ -50,7 +50,7 @@ fichiers », « 0 sur 1 fichier »). Texts with a count but no plural entry avoi
 | Concept | German | French | Note |
 |---|---|---|---|
 | settings page | Optionen | Options | |
-| option sections | Lautstärke, Steuerung & Oberfläche, Grafik, Welt & Wetter, Musik & Videos | Volume, Commandes et interface, Graphismes, Monde et météo, Musique et vidéos | "et" instead of "&" |
+| option sections | Spiel, Spielablauf, Grafik, Audio, Bedienung (tabs); Lautstärke, Welt & Wetter, Musik & Videos (headings) | Jeu, Déroulement du jeu, Graphismes, Son, Commandes; Volume, Monde et météo, Musique et vidéos | "et" instead of "&" |
 | key bindings | Tastenbelegung; Tasten ändern … | Raccourcis clavier; Modifier les touches… | |
 | user interface | Oberfläche | interface; Taille / Langue de l’interface | |
 | network play / a network game | Multiplayer / Netzwerkspiel | Multijoueur / partie réseau | |

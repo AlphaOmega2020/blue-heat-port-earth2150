@@ -2,7 +2,7 @@
 
 How the port writes its own German: menus, options and tooltips, HUD, command card, designer, dialogs, hints, error
 messages, the F1 help and the installer. Texts that come from the original (`language.lan`, subtitles, credits) are shown
-as they are and are not edited. The other UI languages (Optionen › „Sprache der Oberfläche“: English, Français, Polski,
+as they are and are not edited. The other UI languages (Optionen › Spiel › „Sprache der Oberfläche“: English, Français, Polski,
 Русский) translate the port's texts; how a language is chosen and how to add one: [Languages](#languages); the English
 glossary is at the end ([English](#english)).
 
@@ -33,7 +33,7 @@ One term per concept. "lan" names the language.lan id the term comes from; "port
 | Concept | Term | Source | Not |
 |---|---|---|---|
 | settings page | Optionen | lan `translateMenuOptions` | Einstellungen |
-| option sections | Lautstärke, Steuerung & Oberfläche, Grafik, Welt & Wetter, Musik & Videos | lan (Lautstärke), port | |
+| option sections | Spiel, Spielablauf, Grafik, Audio, Bedienung (tabs); Lautstärke, Welt & Wetter, Musik & Videos (headings) | lan (tabs Grafik, Audio, Bedienung; Lautstärke), port | |
 | key bindings | Tastenbelegung | port | Tastatur, Hotkeys |
 | user interface | Oberfläche; „Größe der Oberfläche“ | port | UI, Interface (except the original's volume row „Interface“) |
 | network play (menu) | Multiplayer | lan `translateMainMenuMultiplayer` | Mehrspieler |
@@ -86,7 +86,7 @@ One term per concept. "lan" names the language.lan id the term comes from; "port
   Minikarte“ gelten nicht im Netzwerkspiel.) and for file or folder names (In „C:\Spiele“ liegt kein Earth 2150).
   Never straight quotes.
 - **Dashes and separators:** an en dash with spaces for an aside („Im Bau – 45 %“), the middle dot with spaces between
-  items of a status line („Kapitel 2 · Einsatzzeit 1:20 h“), „›“ for menu paths („Optionen › Musik & Videos“), „×“ for
+  items of a status line („Kapitel 2 · Einsatzzeit 1:20 h“), „›“ for menu paths („Optionen › Spiel › Musik & Videos“), „×“ for
   sizes and counts („160 × 160“, „5×“).
 - **Numbers:** thousands with a dot through `HudStyle.Number` / `MenuText.Number` („20.000 CR“); a space before „%“
   („100 %“); durations as „1:05“ or „1:20 h“.
@@ -126,7 +126,7 @@ one so far (factory exits, shipyards, landing zones, the space port's store, an 
 The port's own texts come in German (the source text), English, French, Polish and Russian, the five editions GOG
 sells. Texts of the original always come from the install's language.lan.
 
-- **Automatic choice.** Optionen › „Sprache der Oberfläche“ starts on „Automatisch (wie das Originalspiel: Deutsch)“
+- **Automatic choice.** Optionen › Spiel › „Sprache der Oberfläche“ starts on „Automatisch (wie das Originalspiel: Deutsch)“
   (`[interface] language = auto`; the name in brackets is the language it picks), which follows the install: GOG's
   info file in the game folder (`goggame-*.info`, "language": "German"), else the common words of language.lan
   (`LanguageFile.GuessLanguage`: Steam installs have no info file), else the system's language. A language the port
@@ -179,7 +179,7 @@ English game's word as far as it could be inferred without an English install (m
 | Concept | German | English | Note |
 |---|---|---|---|
 | settings page | Optionen | Options | original term (assumed) |
-| option sections | Lautstärke, Steuerung & Oberfläche, Grafik, Welt & Wetter, Musik & Videos | Volume, Controls & Interface, Graphics, World & Weather, Music & Videos | |
+| option sections | Spiel, Spielablauf, Grafik, Audio, Bedienung (tabs); Lautstärke, Welt & Wetter, Musik & Videos (headings) | Game, Gameplay, Graphics, Sound, Controls; Volume, World & Weather, Music & Videos | |
 | key bindings | Tastenbelegung; Tasten ändern … | Key bindings; Change keys… | |
 | user interface | Oberfläche; Größe/Sprache der Oberfläche | interface; Interface size, Interface language | |
 | network play / a network game | Multiplayer / Netzwerkspiel | Multiplayer / network game | |
@@ -227,7 +227,7 @@ English game's word as far as it could be inferred without an English install (m
 - **Ellipsis:** „…“ (U+2026) right after the word, no space ("Change keys…", "Press a key…", "Converting…").
 - **Quotation marks:** “…” (U+201C, U+201D) for option and button names and folder names (“Off”, “texture_cache”).
 - **Separators:** as in German: an en dash with spaces, the middle dot with spaces, „›“ for menu paths
-  ("Options › Music & Videos"), „×“ for sizes and counts.
+  ("Options › Game › Music & Videos"), „×“ for sizes and counts.
 - **Numbers:** comma thousands and a decimal point through `UiText.Number` / `UiText.F` ("20,000 CR", "1.5"); no space
   before "%" ("100%"); durations as in German ("1:05", "1:20 h"); dates in the save list as "2026-10-21 14:30".
 - **Colons:** lower case after a colon in hints and option explanations ("Off: the original textures.").

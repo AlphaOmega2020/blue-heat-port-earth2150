@@ -6,7 +6,7 @@ using Godot;
 namespace Earth2150.World;
 
 /// <summary>
-/// Ore deposits as the original showed them (option "Rohstoffvorkommen anzeigen" in Optionen › Welt &amp; Wetter, default
+/// Ore deposits as the original showed them (option "Rohstoffvorkommen anzeigen" in Optionen › Spielablauf, default
 /// on like the original's console variable <c>Graph.Resources</c>, applies live; <c>--ore-deposits=on|off</c> for test
 /// runs):
 /// <list type="bullet">

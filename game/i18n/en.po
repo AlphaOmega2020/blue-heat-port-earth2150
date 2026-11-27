@@ -645,8 +645,8 @@ msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
 msgstr "Level “{0}” could not be loaded: {1}\nAvailable: {2}"
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
-msgstr "{0} / screen edge: scroll   mouse wheel: zoom   drag with middle button: rotate & tilt   Shift+middle button: drag map   {1}/{2}: rotate   {3}/{4}: tilt\nLeft-click: select (Shift: add, double-click: same type)   right-click: move / attack   Ctrl+{5} / {6}: groups   {7}: unit designer   Esc: menu   {8}: help on/off   change keys: Options › Key bindings"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
+msgstr "{0} / screen edge: scroll   mouse wheel: zoom   drag with middle button: rotate & tilt   Shift+middle button: drag map   {1}/{2}: rotate   {3}/{4}: tilt\nLeft-click: select (Shift: add, double-click: same type)   right-click: move / attack   Ctrl+{5} / {6}: groups   {7}: unit designer   Esc: menu   {8}: help on/off   change keys: Options › Controls › Key bindings"
 
 #: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
 msgid "Leicht"
@@ -1149,12 +1149,12 @@ msgid "Keine Vorschau"
 msgstr "No preview"
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Später: jederzeit unter Optionen › Musik & Videos."
-msgstr "Later: any time in Options › Music & Videos."
+msgid "Später: jederzeit unter Optionen › Spiel › Musik & Videos."
+msgstr "Later: any time in Options › Game › Music & Videos."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Musik & Videos."
-msgstr "To install it by hand, download ffmpeg from ffmpeg.org and unpack it so that C:⁠\\ffmpeg\\bin\\ffmpeg.exe exists; then start the conversion in Options › Music & Videos."
+msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Spiel › Musik & Videos."
+msgstr "To install it by hand, download ffmpeg from ffmpeg.org and unpack it so that C:⁠\\ffmpeg\\bin\\ffmpeg.exe exists; then start the conversion in Options › Game › Music & Videos."
 
 #: game/src/Menu/MediaPrompt.cs
 msgid "ffmpeg ist installiert."
@@ -1169,16 +1169,16 @@ msgid "Die Installation von ffmpeg ist fehlgeschlagen (winget-Code {0})."
 msgstr "Installing ffmpeg failed (winget code {0})."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Musik & Videos."
-msgstr "ffmpeg is installed. To convert the music and videos: Options › Music & Videos."
+msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Spiel › Musik & Videos."
+msgstr "ffmpeg is installed. To convert the music and videos: Options › Game › Music & Videos."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Mehr unter Optionen › Musik & Videos."
-msgstr "{0} More in Options › Music & Videos."
+msgid "{0} Mehr unter Optionen › Spiel › Musik & Videos."
+msgstr "{0} More in Options › Game › Music & Videos."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Neuer Versuch: Optionen › Musik & Videos."
-msgstr "{0} To try again: Options › Music & Videos."
+msgid "{0} Neuer Versuch: Optionen › Spiel › Musik & Videos."
+msgstr "{0} To try again: Options › Game › Music & Videos."
 
 #: game/src/Menu/MediaPrompt.cs
 msgid "Erster Start"
@@ -1251,8 +1251,8 @@ msgid "Im Hintergrund weiter"
 msgstr "Continue in background"
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Musik & Videos."
-msgstr "You can close this window and keep playing; Options › Music & Videos shows the progress too."
+msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Spiel › Musik & Videos."
+msgstr "You can close this window and keep playing; Options › Game › Music & Videos shows the progress too."
 
 #: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
 msgid "Umwandlung läuft …"
@@ -1263,8 +1263,8 @@ msgid "Fertig."
 msgstr "Done."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Ein neuer Versuch unter Optionen › Musik & Videos wandelt nur die fehlenden Dateien um."
-msgstr "Trying again in Options › Music & Videos converts only the missing files."
+msgid "Ein neuer Versuch unter Optionen › Spiel › Musik & Videos wandelt nur die fehlenden Dateien um."
+msgstr "Trying again in Options › Game › Music & Videos converts only the missing files."
 
 #: game/src/Menu/MediaPrompt.cs game/src/Persistence/ReplayBar.cs
 msgid "Weiter"
@@ -1333,8 +1333,8 @@ msgid "Projekt EXODUS"
 msgstr "Project EXODUS"
 
 #: game/src/Menu/MenuVideos.cs
-msgid "Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."
-msgstr "The videos are not converted yet: Options › Music & Videos › “Convert music & videos”."
+msgid "Die Videos sind noch nicht umgewandelt: Optionen › Spiel › Musik & Videos › „Musik & Videos umwandeln“."
+msgstr "The videos are not converted yet: Options › Game › Music & Videos › “Convert music & videos”."
 
 #: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs
 msgid "{0} %"
@@ -1469,10 +1469,6 @@ msgstr "Advisor messages"
 #: game/src/Menu/OptionsPage.cs
 msgid "Angriffe, Produktion und Forschung werden angesagt."
 msgstr "Attacks, production and research are announced."
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Steuerung & Oberfläche"
-msgstr "Controls & Interface"
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Sprache der Oberfläche"
@@ -3378,16 +3374,16 @@ msgid "Chassis"
 msgstr "Chassis"
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
-msgstr "Time of day in the game: {0}\nIn the 12-hour format like the original (AM in the morning, PM from noon), in steps of 10 minutes.\nIt follows the day/night cycle: a day lasts {1} of game time (Options › World & Weather › Day length);\npause and game speed affect the clock too. In the original a day lasted 16,384 ticks, about 13:39 min.\nTo hide it: Options › Controls & Interface › Show clock."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Time of day in the game: {0}\nIn the 12-hour format like the original (AM in the morning, PM from noon), in steps of 10 minutes.\nIt follows the day/night cycle: a day lasts {1} of game time (Options › Gameplay › Day length);\npause and game speed affect the clock too. In the original a day lasted 16,384 ticks, about 13:39 min.\nTo hide it: Options › Game › Show clock."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Steuerung & Oberfläche › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
-msgstr "Time of day in the game: {0}\nIn the 24-hour format, in steps of 10 minutes. AM/PM like the original: Options › Controls & Interface › 12-hour clock (AM/PM).\nIt follows the day/night cycle: a day lasts {1} of game time (Options › World & Weather › Day length);\npause and game speed affect the clock too. In the original a day lasted 16,384 ticks, about 13:39 min.\nTo hide it: Options › Controls & Interface › Show clock."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Time of day in the game: {0}\nIn the 24-hour format, in steps of 10 minutes. AM/PM like the original: Options › Game › 12-hour clock (AM/PM).\nIt follows the day/night cycle: a day lasts {1} of game time (Options › Gameplay › Day length);\npause and game speed affect the clock too. In the original a day lasted 16,384 ticks, about 13:39 min.\nTo hide it: Options › Game › Show clock."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Welt & Wetter › Tag-und-Nacht-Wechsel."
-msgstr "Time of day in the game: {0} (stopped)\nThe day/night cycle is off; the clock shows the fixed time of day.\nTo turn it on: Options › World & Weather › Day/night cycle."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel."
+msgstr "Time of day in the game: {0} (stopped)\nThe day/night cycle is off; the clock shows the fixed time of day.\nTo turn it on: Options › Gameplay › Day/night cycle."
 
 #: game/src/UI/HudClock.cs
 msgid "{0} min"
@@ -4974,8 +4970,8 @@ msgid "Spielablauf"
 msgstr "Gameplay"
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Tastenbelegung). Nicht im Netzwerkspiel."
-msgstr "The speed a game starts at; 100% as in the original. During a game the keys “Speed up”, “Slow down” and “Normal speed” change it in steps of 25% (Options › Key bindings). Not in network games."
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
+msgstr "The speed a game starts at; 100% as in the original. During a game the keys “Speed up”, “Slow down” and “Normal speed” change it in steps of 25% (Options › Controls › Key bindings). Not in network games."
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Meldung bei Geschwindigkeitswechsel"
@@ -6892,8 +6888,8 @@ msgid "Kurzer Rechtsklick"
 msgstr "Short right-click"
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
-msgstr "{0} / screen edge: scroll   mouse wheel / drag with middle button: zoom   drag with right button: rotate & tilt   Shift+middle button: drag map   {1}/{2}: rotate   {3}/{4}: tilt\nLeft-click: select or give an order (Shift: add, double-click: same type)   short right-click: cancel / clear selection   Ctrl+{5} / {6}: groups   {7}: unit designer   Esc: menu   {8}: help on/off   change keys: Options › Key bindings"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
+msgstr "{0} / screen edge: scroll   mouse wheel / drag with middle button: zoom   drag with right button: rotate & tilt   Shift+middle button: drag map   {1}/{2}: rotate   {3}/{4}: tilt\nLeft-click: select or give an order (Shift: add, double-click: same type)   short right-click: cancel / clear selection   Ctrl+{5} / {6}: groups   {7}: unit designer   Esc: menu   {8}: help on/off   change keys: Options › Controls › Key bindings"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden)."
@@ -6942,3 +6938,15 @@ msgstr "Move on the minimap"
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Rechtsklick auf die Minikarte"
 msgstr "Right-click on the minimap"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Spiel"
+msgstr "Game"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Audio"
+msgstr "Sound"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Bedienung"
+msgstr "Controls"

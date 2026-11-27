@@ -38,8 +38,8 @@ then show up in German next to the Polish texts).
 - **Numbers written in the text**: a no-break space U+00A0 as the thousands separator („16 384 ticki”); four digits
   without one („5000 kredytów”). Numbers filled in by the code follow `UiText.Culture` for Polish („20 000”, „1,5”).
 - **Dates** in the save list: `dd.MM.yyyy HH:mm` („21.10.2026 14:30”), as the German.
-- **„&” in section names becomes „i”**: „Sterowanie i interfejs”, „Świat i pogoda”, „Muzyka i filmy”, „Reflektory i
-  światła”. Menu paths keep „›”: „Opcje › Muzyka i filmy”.
+- **„&” in section names becomes „i”**: „Świat i pogoda”, „Muzyka i filmy”, „Reflektory i
+  światła”. Menu paths keep „›”: „Opcje › Gra › Muzyka i filmy”.
 - **Case**: sentence case for labels, buttons and tooltips; headings the German writes in capitals stay in capitals
   with diacritics („ROZDZIAŁ 2”, „MISJA NIEUDANA”, „BAZA GŁÓWNA WROGA”).
 - Separators as in German: en dash with spaces for an aside, the middle dot with spaces in status lines, „×” for sizes
@@ -68,7 +68,7 @@ then show up in German next to the Polish texts).
 | Concept | German | Polish | Note |
 |---|---|---|---|
 | settings page | Optionen | Opcje | |
-| option sections | Lautstärke, Steuerung & Oberfläche, Grafik, Welt & Wetter, Musik & Videos | Głośność, Sterowanie i interfejs, Grafika, Świat i pogoda, Muzyka i filmy | „i” instead of „&” |
+| option sections | Spiel, Spielablauf, Grafik, Audio, Bedienung (tabs); Lautstärke, Welt & Wetter, Musik & Videos (headings) | Gra, Rozgrywka, Grafika, Dźwięk, Sterowanie; Głośność, Świat i pogoda, Muzyka i filmy | „i” instead of „&” |
 | key bindings | Tastenbelegung; Tasten ändern … | Przypisanie klawiszy; Zmień klawisze… | |
 | user interface | Oberfläche; Interface (volume row) | interfejs; Rozmiar / Język interfejsu; Interfejs | |
 | network play / a network game | Multiplayer / Netzwerkspiel | Gra wieloosobowa / gra sieciowa | |

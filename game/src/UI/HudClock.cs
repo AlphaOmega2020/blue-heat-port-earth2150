@@ -138,18 +138,18 @@ public partial class HudClock : HBoxContainer
         _clockGroup.TooltipText = running && twelveHour
             ? UiText.F("Uhrzeit im Spiel: {0}\n" +
               "Wie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\n" +
-              "Sie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\n" +
+              "Sie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\n" +
               "Pause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\n" +
-              "Ausblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen.", text, DayLengthText(dayMinutes))
+              "Ausblenden: Optionen › Spiel › Uhrzeit anzeigen.", text, DayLengthText(dayMinutes))
             : running
             ? UiText.F("Uhrzeit im Spiel: {0}\n" +
-              "Im 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Steuerung & Oberfläche › 12-Stunden-Uhr (AM/PM).\n" +
-              "Sie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\n" +
+              "Im 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\n" +
+              "Sie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\n" +
               "Pause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\n" +
-              "Ausblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen.", text, DayLengthText(dayMinutes))
+              "Ausblenden: Optionen › Spiel › Uhrzeit anzeigen.", text, DayLengthText(dayMinutes))
             : UiText.F("Uhrzeit im Spiel: {0} (steht still)\n" +
               "Der Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\n" +
-              "Einschalten: Optionen › Welt & Wetter › Tag-und-Nacht-Wechsel.", text);
+              "Einschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel.", text);
     }
 
     /// <summary>

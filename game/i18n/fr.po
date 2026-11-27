@@ -645,8 +645,8 @@ msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
 msgstr "Impossible de charger le niveau « {0} » : {1}\nDisponibles : {2}"
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
-msgstr "{0} / bord de l’écran : défiler   molette : zoomer   glisser avec le bouton du milieu : pivoter et incliner   Shift+bouton du milieu : déplacer la carte   {1}/{2} : pivoter   {3}/{4} : incliner\nClic gauche : sélectionner (Shift : ajouter, double-clic : même type)   clic droit : déplacer / attaquer   Ctrl+{5} / {6} : groupes   {7} : centre de conception   Esc : menu   {8} : afficher/masquer l’aide   modifier les touches : Options › Raccourcis clavier"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
+msgstr "{0} / bord de l’écran : défiler   molette : zoomer   glisser avec le bouton du milieu : pivoter et incliner   Shift+bouton du milieu : déplacer la carte   {1}/{2} : pivoter   {3}/{4} : incliner\nClic gauche : sélectionner (Shift : ajouter, double-clic : même type)   clic droit : déplacer / attaquer   Ctrl+{5} / {6} : groupes   {7} : centre de conception   Esc : menu   {8} : afficher/masquer l’aide   modifier les touches : Options › Commandes › Raccourcis clavier"
 
 #: game/src/Menu/CampaignPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs
 msgid "Leicht"
@@ -1149,12 +1149,12 @@ msgid "Keine Vorschau"
 msgstr "Aucun aperçu"
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Später: jederzeit unter Optionen › Musik & Videos."
-msgstr "Plus tard : à tout moment dans Options › Musique et vidéos."
+msgid "Später: jederzeit unter Optionen › Spiel › Musik & Videos."
+msgstr "Plus tard : à tout moment dans Options › Jeu › Musique et vidéos."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Musik & Videos."
-msgstr "Installation manuelle : télécharger ffmpeg sur ffmpeg.org et le décompresser de sorte que C:⁠\\ffmpeg\\bin\\ffmpeg.exe existe ; lancez ensuite la conversion dans Options › Musique et vidéos."
+msgid "Von Hand installieren: ffmpeg von ffmpeg.org herunterladen und so entpacken, dass C:⁠\\ffmpeg\\bin\\ffmpeg.exe entsteht; die Umwandlung starten Sie danach unter Optionen › Spiel › Musik & Videos."
+msgstr "Installation manuelle : télécharger ffmpeg sur ffmpeg.org et le décompresser de sorte que C:⁠\\ffmpeg\\bin\\ffmpeg.exe existe ; lancez ensuite la conversion dans Options › Jeu › Musique et vidéos."
 
 #: game/src/Menu/MediaPrompt.cs
 msgid "ffmpeg ist installiert."
@@ -1169,16 +1169,16 @@ msgid "Die Installation von ffmpeg ist fehlgeschlagen (winget-Code {0})."
 msgstr "L’installation de ffmpeg a échoué (code winget {0})."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Musik & Videos."
-msgstr "ffmpeg est installé. Pour convertir la musique et les vidéos : Options › Musique et vidéos."
+msgid "ffmpeg ist installiert. Musik & Videos umwandeln: Optionen › Spiel › Musik & Videos."
+msgstr "ffmpeg est installé. Pour convertir la musique et les vidéos : Options › Jeu › Musique et vidéos."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Mehr unter Optionen › Musik & Videos."
-msgstr "{0} Plus d’informations dans Options › Musique et vidéos."
+msgid "{0} Mehr unter Optionen › Spiel › Musik & Videos."
+msgstr "{0} Plus d’informations dans Options › Jeu › Musique et vidéos."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "{0} Neuer Versuch: Optionen › Musik & Videos."
-msgstr "{0} Pour réessayer : Options › Musique et vidéos."
+msgid "{0} Neuer Versuch: Optionen › Spiel › Musik & Videos."
+msgstr "{0} Pour réessayer : Options › Jeu › Musique et vidéos."
 
 #: game/src/Menu/MediaPrompt.cs
 msgid "Erster Start"
@@ -1251,8 +1251,8 @@ msgid "Im Hintergrund weiter"
 msgstr "Continuer en arrière-plan"
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Musik & Videos."
-msgstr "Vous pouvez fermer cette fenêtre et continuer à jouer ; la progression s’affiche aussi dans Options › Musique et vidéos."
+msgid "Sie können dieses Fenster schließen und weiterspielen; den Fortschritt zeigt auch Optionen › Spiel › Musik & Videos."
+msgstr "Vous pouvez fermer cette fenêtre et continuer à jouer ; la progression s’affiche aussi dans Options › Jeu › Musique et vidéos."
 
 #: game/src/Menu/MediaPrompt.cs game/src/Menu/OptionsPage.cs
 msgid "Umwandlung läuft …"
@@ -1263,8 +1263,8 @@ msgid "Fertig."
 msgstr "Terminé."
 
 #: game/src/Menu/MediaPrompt.cs
-msgid "Ein neuer Versuch unter Optionen › Musik & Videos wandelt nur die fehlenden Dateien um."
-msgstr "Un nouvel essai dans Options › Musique et vidéos ne convertit que les fichiers manquants."
+msgid "Ein neuer Versuch unter Optionen › Spiel › Musik & Videos wandelt nur die fehlenden Dateien um."
+msgstr "Un nouvel essai dans Options › Jeu › Musique et vidéos ne convertit que les fichiers manquants."
 
 #: game/src/Menu/MediaPrompt.cs game/src/Persistence/ReplayBar.cs
 msgid "Weiter"
@@ -1333,8 +1333,8 @@ msgid "Projekt EXODUS"
 msgstr "Projet EXODUS"
 
 #: game/src/Menu/MenuVideos.cs
-msgid "Die Videos sind noch nicht umgewandelt: Optionen › Musik & Videos › „Musik & Videos umwandeln“."
-msgstr "Les vidéos ne sont pas encore converties : Options › Musique et vidéos › « Convertir la musique et les vidéos »."
+msgid "Die Videos sind noch nicht umgewandelt: Optionen › Spiel › Musik & Videos › „Musik & Videos umwandeln“."
+msgstr "Les vidéos ne sont pas encore converties : Options › Jeu › Musique et vidéos › « Convertir la musique et les vidéos »."
 
 #: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs
 msgid "{0} %"
@@ -1469,10 +1469,6 @@ msgstr "Messages de la base"
 #: game/src/Menu/OptionsPage.cs
 msgid "Angriffe, Produktion und Forschung werden angesagt."
 msgstr "Les attaques, la production et la recherche sont annoncées."
-
-#: game/src/Menu/OptionsPage.cs
-msgid "Steuerung & Oberfläche"
-msgstr "Commandes et interface"
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Sprache der Oberfläche"
@@ -3378,16 +3374,16 @@ msgid "Chassis"
 msgstr "Châssis"
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
-msgstr "Heure dans le jeu : {0}\nAu format 12 heures comme dans l’original (AM le matin, PM à partir de midi), par pas de 10 minutes.\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Monde et météo › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Commandes et interface › Afficher l’heure."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Heure dans le jeu : {0}\nAu format 12 heures comme dans l’original (AM le matin, PM à partir de midi), par pas de 10 minutes.\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Déroulement du jeu › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Jeu › Afficher l’heure."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Steuerung & Oberfläche › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Welt & Wetter › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Steuerung & Oberfläche › Uhrzeit anzeigen."
-msgstr "Heure dans le jeu : {0}\nAu format 24 heures, par pas de 10 minutes. AM/PM comme dans l’original : Options › Commandes et interface › Horloge sur 12 heures (AM/PM).\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Monde et météo › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Commandes et interface › Afficher l’heure."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Heure dans le jeu : {0}\nAu format 24 heures, par pas de 10 minutes. AM/PM comme dans l’original : Options › Jeu › Horloge sur 12 heures (AM/PM).\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Déroulement du jeu › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Jeu › Afficher l’heure."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Welt & Wetter › Tag-und-Nacht-Wechsel."
-msgstr "Heure dans le jeu : {0} (arrêtée)\nLe cycle jour/nuit est désactivé ; l’horloge indique une heure fixe.\nPour l’activer : Options › Monde et météo › Cycle jour/nuit."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel."
+msgstr "Heure dans le jeu : {0} (arrêtée)\nLe cycle jour/nuit est désactivé ; l’horloge indique une heure fixe.\nPour l’activer : Options › Déroulement du jeu › Cycle jour/nuit."
 
 #: game/src/UI/HudClock.cs
 msgid "{0} min"
@@ -4974,8 +4970,8 @@ msgid "Spielablauf"
 msgstr "Déroulement du jeu"
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Tastenbelegung). Nicht im Netzwerkspiel."
-msgstr "Vitesse à laquelle une partie commence ; 100 % comme dans l’original. En cours de partie, les touches « Accélérer », « Ralentir » et « Vitesse normale » la modifient par paliers de 25 % (Options › Raccourcis clavier). Pas en partie réseau."
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
+msgstr "Vitesse à laquelle une partie commence ; 100 % comme dans l’original. En cours de partie, les touches « Accélérer », « Ralentir » et « Vitesse normale » la modifient par paliers de 25 % (Options › Commandes › Raccourcis clavier). Pas en partie réseau."
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Meldung bei Geschwindigkeitswechsel"
@@ -6892,8 +6888,8 @@ msgid "Kurzer Rechtsklick"
 msgstr "Clic droit bref"
 
 #: game/src/Main.cs
-msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
-msgstr "{0} / bord de l’écran : défiler   molette / glisser avec le bouton du milieu : zoomer   glisser avec le bouton droit : pivoter et incliner   Shift+bouton du milieu : déplacer la carte   {1}/{2} : pivoter   {3}/{4} : incliner\nClic gauche : sélectionner ou donner un ordre (Shift : ajouter, double-clic : même type)   clic droit bref : annuler / effacer la sélection   Ctrl+{5} / {6} : groupes   {7} : centre de conception   Esc : menu   {8} : afficher/masquer l’aide   modifier les touches : Options › Raccourcis clavier"
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Bedienung › Tastenbelegung"
+msgstr "{0} / bord de l’écran : défiler   molette / glisser avec le bouton du milieu : zoomer   glisser avec le bouton droit : pivoter et incliner   Shift+bouton du milieu : déplacer la carte   {1}/{2} : pivoter   {3}/{4} : incliner\nClic gauche : sélectionner ou donner un ordre (Shift : ajouter, double-clic : même type)   clic droit bref : annuler / effacer la sélection   Ctrl+{5} / {6} : groupes   {7} : centre de conception   Esc : menu   {8} : afficher/masquer l’aide   modifier les touches : Options › Commandes › Raccourcis clavier"
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden)."
@@ -6942,3 +6938,15 @@ msgstr "Déplacer sur la minicarte"
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Rechtsklick auf die Minikarte"
 msgstr "Clic droit sur la minicarte"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Spiel"
+msgstr "Jeu"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Audio"
+msgstr "Son"
+
+#: game/src/Menu/OptionsPage.Tabs.cs
+msgid "Bedienung"
+msgstr "Commandes"
