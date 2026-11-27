@@ -181,10 +181,11 @@ public partial class OptionsPage : Control
         BuildMedia(second);
     }
 
-    /// <summary>The tab "Spielablauf": speed and pauses; beside them the rules and what the field shows.</summary>
+    /// <summary>The tab "Spielablauf": speed, pauses and the day; beside them the rules and what the field shows.</summary>
     private void BuildGameplay(VBoxContainer first, VBoxContainer second)
     {
         BuildGameFlow(first); // OptionsPage.Game.cs
+        BuildDayCycle(first);
         second.AddChild(MenuWidgets.Row(UiText.L("Nebel des Krieges"), MenuWidgets.Options([UiText.L("Original (Nebel)"), UiText.L("Modern (abgedunkelt)"), UiText.L("Aus (alles sichtbar)"), UiText.L("Nur Minikarte")],
             GameSettings.FogOfWarOff ? GameSettings.FogOfWarKeepMinimap ? 3 : 2 : GameSettings.FogStyle == World.FogOfWarStyle.Modern ? 1 : 0, i =>
             {
@@ -265,9 +266,9 @@ public partial class OptionsPage : Control
 
     private static readonly float[] DayLengths = [GameSettings.OriginalDayMinutes, 12f, 24f, 36f, 48f];
 
-    private void BuildWorld(VBoxContainer column)
+    /// <summary>The day/night cycle and the length of a day, in Spielablauf.</summary>
+    private void BuildDayCycle(VBoxContainer column)
     {
-        column.AddChild(MenuWidgets.Section(UiText.L("Welt & Wetter"), _accent));
         column.AddChild(MenuWidgets.Row(UiText.L("Tag-und-Nacht-Wechsel"), Toggle(GameSettings.DayNightCycle, on => { GameSettings.DayNightCycle = on; GameSettings.ApplyWorld(); })));
         var lengthIndex = Array.FindIndex(DayLengths, d => Mathf.IsEqualApprox(d, GameSettings.DayLengthMinutes));
         column.AddChild(MenuWidgets.Row(UiText.L("Tageslänge"), MenuWidgets.Options(DayLengths.Select(d => Mathf.IsEqualApprox(d, GameSettings.OriginalDayMinutes)
@@ -277,6 +278,11 @@ public partial class OptionsPage : Control
             GameSettings.DayLengthMinutes = DayLengths[i];
             GameSettings.ApplyWorld();
         }), UiText.L("Echtzeit für einen ganzen Tag bei normaler Spielgeschwindigkeit. Original: wie in Earth 2150 dauert ein Tag 13 Min. 39 s und beginnt um 9 Uhr; der Countdown der Kampagne zählt diese Tage.")));
+    }
+
+    private void BuildWorld(VBoxContainer column)
+    {
+        column.AddChild(MenuWidgets.Section(UiText.L("Welt & Wetter"), _accent));
         column.AddChild(MenuWidgets.Row(UiText.L("Wetter"), Toggle(GameSettings.RandomWeather, on => { GameSettings.RandomWeather = on; GameSettings.ApplyWorld(); }),
             UiText.L("Regen, Schnee, Gewitter, Sandstürme, Asche und Nebel je nach Klima der Karte. Aus: kein Zufallswetter (das Wetter der Missionen bleibt).")));
         column.AddChild(MenuWidgets.Row(UiText.L("Niederschlag anzeigen"), Toggle(GameSettings.WeatherParticles, on => { GameSettings.WeatherParticles = on; GameSettings.ApplyWorld(); })));

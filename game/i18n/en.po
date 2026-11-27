@@ -3374,16 +3374,16 @@ msgid "Chassis"
 msgstr "Chassis"
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
-msgstr "Time of day in the game: {0}\nIn the 12-hour format like the original (AM in the morning, PM from noon), in steps of 10 minutes.\nIt follows the day/night cycle: a day lasts {1} of game time (Options › Graphics › Day length);\npause and game speed affect the clock too. In the original a day lasted 16,384 ticks, about 13:39 min.\nTo hide it: Options › Game › Show clock."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Time of day in the game: {0}\nIn the 12-hour format like the original (AM in the morning, PM from noon), in steps of 10 minutes.\nIt follows the day/night cycle: a day lasts {1} of game time (Options › Gameplay › Day length);\npause and game speed affect the clock too. In the original a day lasted 16,384 ticks, about 13:39 min.\nTo hide it: Options › Game › Show clock."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
-msgstr "Time of day in the game: {0}\nIn the 24-hour format, in steps of 10 minutes. AM/PM like the original: Options › Game › 12-hour clock (AM/PM).\nIt follows the day/night cycle: a day lasts {1} of game time (Options › Graphics › Day length);\npause and game speed affect the clock too. In the original a day lasted 16,384 ticks, about 13:39 min.\nTo hide it: Options › Game › Show clock."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Time of day in the game: {0}\nIn the 24-hour format, in steps of 10 minutes. AM/PM like the original: Options › Game › 12-hour clock (AM/PM).\nIt follows the day/night cycle: a day lasts {1} of game time (Options › Gameplay › Day length);\npause and game speed affect the clock too. In the original a day lasted 16,384 ticks, about 13:39 min.\nTo hide it: Options › Game › Show clock."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Grafik › Tag-und-Nacht-Wechsel."
-msgstr "Time of day in the game: {0} (stopped)\nThe day/night cycle is off; the clock shows the fixed time of day.\nTo turn it on: Options › Graphics › Day/night cycle."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel."
+msgstr "Time of day in the game: {0} (stopped)\nThe day/night cycle is off; the clock shows the fixed time of day.\nTo turn it on: Options › Gameplay › Day/night cycle."
 
 #: game/src/UI/HudClock.cs
 msgid "{0} min"

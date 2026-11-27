@@ -3405,16 +3405,16 @@ msgid "Chassis"
 msgstr "Шасси"
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
-msgstr "Время суток в игре: {0}\nКак в оригинале, в 12-часовом формате (AM — до полудня, PM — с 12 часов), с шагом 10 минут.\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Графика › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Игра › Показывать часы."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Время суток в игре: {0}\nКак в оригинале, в 12-часовом формате (AM — до полудня, PM — с 12 часов), с шагом 10 минут.\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Ход игры › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Игра › Показывать часы."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
-msgstr "Время суток в игре: {0}\nВ 24-часовом формате, с шагом 10 минут. AM/PM, как в оригинале: Настройки › Игра › 12-часовой формат (AM/PM).\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Графика › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Игра › Показывать часы."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Время суток в игре: {0}\nВ 24-часовом формате, с шагом 10 минут. AM/PM, как в оригинале: Настройки › Игра › 12-часовой формат (AM/PM).\nЧасы следуют смене дня и ночи: сутки длятся {1} игрового времени (Настройки › Ход игры › Длина суток);\nпауза и скорость игры тоже влияют на часы. В оригинале сутки длились 16 384 тика, около 13:39 мин.\nСкрыть: Настройки › Игра › Показывать часы."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Grafik › Tag-und-Nacht-Wechsel."
-msgstr "Время суток в игре: {0} (остановлено)\nСмена дня и ночи выключена, часы показывают фиксированное время суток.\nВключить: Настройки › Графика › Смена дня и ночи."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel."
+msgstr "Время суток в игре: {0} (остановлено)\nСмена дня и ночи выключена, часы показывают фиксированное время суток.\nВключить: Настройки › Ход игры › Смена дня и ночи."
 
 #: game/src/UI/HudClock.cs
 msgid "{0} min"

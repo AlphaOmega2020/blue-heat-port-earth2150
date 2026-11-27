@@ -3406,16 +3406,16 @@ msgid "Chassis"
 msgstr "Podwozie"
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
-msgstr "Godzina w grze: {0}\nJak w oryginale w formacie 12-godzinnym (AM przed południem, PM od 12:00), co 10 minut.\nPodąża za cyklem dnia i nocy: doba trwa {1} czasu gry (Opcje › Grafika › Długość dnia);\npauza i tempo gry też wpływają na zegar. W oryginale doba trwała 16 384 ticki, ok. 13:39 min.\nUkrywanie: Opcje › Gra › Pokaż zegar."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Godzina w grze: {0}\nJak w oryginale w formacie 12-godzinnym (AM przed południem, PM od 12:00), co 10 minut.\nPodąża za cyklem dnia i nocy: doba trwa {1} czasu gry (Opcje › Rozgrywka › Długość dnia);\npauza i tempo gry też wpływają na zegar. W oryginale doba trwała 16 384 ticki, ok. 13:39 min.\nUkrywanie: Opcje › Gra › Pokaż zegar."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
-msgstr "Godzina w grze: {0}\nW formacie 24-godzinnym, co 10 minut. AM/PM jak w oryginale: Opcje › Gra › Zegar 12-godzinny (AM/PM).\nPodąża za cyklem dnia i nocy: doba trwa {1} czasu gry (Opcje › Grafika › Długość dnia);\npauza i tempo gry też wpływają na zegar. W oryginale doba trwała 16 384 ticki, ok. 13:39 min.\nUkrywanie: Opcje › Gra › Pokaż zegar."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Godzina w grze: {0}\nW formacie 24-godzinnym, co 10 minut. AM/PM jak w oryginale: Opcje › Gra › Zegar 12-godzinny (AM/PM).\nPodąża za cyklem dnia i nocy: doba trwa {1} czasu gry (Opcje › Rozgrywka › Długość dnia);\npauza i tempo gry też wpływają na zegar. W oryginale doba trwała 16 384 ticki, ok. 13:39 min.\nUkrywanie: Opcje › Gra › Pokaż zegar."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Grafik › Tag-und-Nacht-Wechsel."
-msgstr "Godzina w grze: {0} (zatrzymana)\nCykl dnia i nocy jest wyłączony, zegar pokazuje stałą porę dnia.\nWłączanie: Opcje › Grafika › Cykl dnia i nocy."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel."
+msgstr "Godzina w grze: {0} (zatrzymana)\nCykl dnia i nocy jest wyłączony, zegar pokazuje stałą porę dnia.\nWłączanie: Opcje › Rozgrywka › Cykl dnia i nocy."
 
 #: game/src/UI/HudClock.cs
 msgid "{0} min"

@@ -10,7 +10,7 @@ public partial class QaDriver
     /// The switches, lists and sliders each tab holds, in <see cref="OptionsPage.Category"/> order (buttons are not
     /// counted). A new or moved option changes these numbers.
     /// </summary>
-    private static readonly int[] OptionsPerCategory = [9, 9, 23, 8, 6];
+    private static readonly int[] OptionsPerCategory = [9, 11, 21, 8, 6];
 
     /// <summary>Clicks every tab: only its page shows, and the page holds its options.</summary>
     private async Task CheckOptionTabs(OptionsPage page, string shot)

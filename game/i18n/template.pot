@@ -2686,10 +2686,6 @@ msgid "Alle Spieltasten: Kamera, Befehle, Bauen, Ansicht und System."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Welt & Wetter"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.cs
 msgid "Tag-und-Nacht-Wechsel"
 msgstr ""
 
@@ -2709,6 +2705,10 @@ msgstr[1] ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Echtzeit für einen ganzen Tag bei normaler Spielgeschwindigkeit. Original: wie in Earth 2150 dauert ein Tag 13 Min. 39 s und beginnt um 9 Uhr; der Countdown der Kampagne zählt diese Tage."
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Welt & Wetter"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -4956,15 +4956,15 @@ msgid "Andere"
 msgstr ""
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
 msgstr ""
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
 msgstr ""
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Grafik › Tag-und-Nacht-Wechsel."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel."
 msgstr ""
 
 #: game/src/UI/HudClock.cs

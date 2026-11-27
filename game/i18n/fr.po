@@ -3374,16 +3374,16 @@ msgid "Chassis"
 msgstr "Châssis"
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
-msgstr "Heure dans le jeu : {0}\nAu format 12 heures comme dans l’original (AM le matin, PM à partir de midi), par pas de 10 minutes.\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Graphismes › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Jeu › Afficher l’heure."
+msgid "Uhrzeit im Spiel: {0}\nWie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Heure dans le jeu : {0}\nAu format 12 heures comme dans l’original (AM le matin, PM à partir de midi), par pas de 10 minutes.\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Déroulement du jeu › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Jeu › Afficher l’heure."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Grafik › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
-msgstr "Heure dans le jeu : {0}\nAu format 24 heures, par pas de 10 minutes. AM/PM comme dans l’original : Options › Jeu › Horloge sur 12 heures (AM/PM).\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Graphismes › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Jeu › Afficher l’heure."
+msgid "Uhrzeit im Spiel: {0}\nIm 24-Stunden-Format, in Schritten von 10 Minuten. AM/PM wie im Original: Optionen › Spiel › 12-Stunden-Uhr (AM/PM).\nSie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\nPause und Spieltempo wirken auch auf die Uhr. Im Original dauerte ein Tag 16.384 Ticks, etwa 13:39 min.\nAusblenden: Optionen › Spiel › Uhrzeit anzeigen."
+msgstr "Heure dans le jeu : {0}\nAu format 24 heures, par pas de 10 minutes. AM/PM comme dans l’original : Options › Jeu › Horloge sur 12 heures (AM/PM).\nElle suit le cycle jour/nuit : une journée dure {1} de temps de jeu (Options › Déroulement du jeu › Durée du jour) ;\nla pause et la vitesse de jeu agissent aussi sur l’horloge. Dans l’original, une journée durait 16 384 ticks, soit environ 13 min 39 s.\nPour la masquer : Options › Jeu › Afficher l’heure."
 
 #: game/src/UI/HudClock.cs
-msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Grafik › Tag-und-Nacht-Wechsel."
-msgstr "Heure dans le jeu : {0} (arrêtée)\nLe cycle jour/nuit est désactivé ; l’horloge indique une heure fixe.\nPour l’activer : Options › Graphismes › Cycle jour/nuit."
+msgid "Uhrzeit im Spiel: {0} (steht still)\nDer Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\nEinschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel."
+msgstr "Heure dans le jeu : {0} (arrêtée)\nLe cycle jour/nuit est désactivé ; l’horloge indique une heure fixe.\nPour l’activer : Options › Déroulement du jeu › Cycle jour/nuit."
 
 #: game/src/UI/HudClock.cs
 msgid "{0} min"
