@@ -311,6 +311,25 @@ public sealed class ProjectileSnapshot
     public bool Homing { get; set; }
     /// <summary>Raw height of the aim point above the ground (presentation of the hit; 0 in older snapshots).</summary>
     public long AimHeight { get; set; }
+    /// <summary>Version 9: the shot's flight (<see cref="Units.ShotFlight"/>; 0 = the legacy flight of older snapshots) and its state (raw fixed point).</summary>
+    public int Flight { get; set; }
+    public int WeaponIndex { get; set; } = -1;
+    public long TargetHeight { get; set; }
+    public long Height { get; set; }
+    public long[] Velocity { get; set; } = [];
+    public int Yaw { get; set; }
+    public int Pitch { get; set; }
+    public int PitchStep { get; set; }
+    public int TicksLeft { get; set; }
+    public int Age { get; set; }
+    public int Phase { get; set; }
+    public int PhaseTicks { get; set; }
+    public int GuidanceTicks { get; set; }
+    public int Dealt { get; set; }
+    public long AreaRadius { get; set; }
+    public long[] Origin { get; set; } = [];
+    public long Remaining { get; set; }
+    public bool Near { get; set; }
 }
 
 /// <summary>A flatten or trench order in progress (version 3): its cells, the vertices' target heights and how far it got.</summary>
@@ -381,12 +400,14 @@ public sealed class TransporterCargoSnapshot
 /// permissions); in an older snapshot a topic begun was paid in full by the world captured. Version 7 adds the ground under
 /// buildings (issue #34): each building's level and a site's levelling step; buildings of an older snapshot were never
 /// levelled and stand on the ground under their centre. Version 8 adds the vehicles' own lights and the game clock (issue
-/// #54); in an older snapshot only platoons had a lights button, and their members take its mode. Version 1 (without the ground)
+/// #54); in an older snapshot only platoons had a lights button, and their members take its mode. Version 9 adds the shots' own
+/// flight (issue #80): kind, height, velocity, heading, lifetime, phase, a beam's damage dealt, an area wave; shots of an older
+/// snapshot finish the port's earlier straight flight, and super missiles their arc. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -1012,7 +1033,7 @@ public sealed partial class SimWorld
         snapshot.DigOrders.AddRange(orders.Select(o => o.Snapshot));
         foreach (var projectile in _projectiles)
         {
-            var shooterType = Find(projectile.ShooterId)?.TypeId ??
+            var shooterType = projectile.ShooterType.Length > 0 ? projectile.ShooterType : Find(projectile.ShooterId)?.TypeId ??
                               _units.FirstOrDefault(u => u.Stats.Weapons.Contains(projectile.Weapon))?.TypeId;
             if (shooterType == null)
                 continue; // its weapon cannot be found again (the shooter type is gone): the shot is lost
@@ -1022,6 +1043,13 @@ public sealed partial class SimWorld
                 TargetUnit = projectile.TargetUnitId, TargetX = projectile.Target.X.Raw, TargetY = projectile.Target.Y.Raw,
                 X = projectile.Position.X.Raw, Y = projectile.Position.Y.Raw, Layer = projectile.Layer, Count = projectile.Count,
                 Damage = projectile.Damage, Homing = projectile.Homing, AimHeight = projectile.AimHeight.Raw,
+                Flight = (int)projectile.Flight, WeaponIndex = projectile.WeaponIndex, TargetHeight = projectile.TargetHeight.Raw,
+                Height = projectile.Height.Raw, Velocity = [projectile.Velocity.X.Raw, projectile.Velocity.Y.Raw, projectile.VelocityUp.Raw],
+                Yaw = projectile.Yaw, Pitch = projectile.Pitch, PitchStep = projectile.PitchStep, TicksLeft = projectile.TicksLeft,
+                Age = projectile.Age, Phase = projectile.Phase, PhaseTicks = projectile.PhaseTicks, GuidanceTicks = projectile.GuidanceTicks,
+                Dealt = projectile.Dealt, AreaRadius = projectile.AreaRadius.Raw,
+                Origin = [projectile.Origin.X.Raw, projectile.Origin.Y.Raw, projectile.OriginHeight.Raw], Remaining = projectile.Remaining.Raw,
+                Near = projectile.Near,
             });
         }
 
@@ -1402,12 +1430,25 @@ public sealed partial class SimWorld
         {
             if (Resolve(p.ShooterType).Weapons.FirstOrDefault(w => w.Id == p.Weapon) is not { } weapon)
                 continue;
-            _projectiles.Add(new Projectile
+            // Version 9 carries the flight; older shots fly the legacy way (Flight 0) to their aim point.
+            var flight = (ShotFlight)p.Flight;
+            var projectile = new Projectile
             {
                 Id = p.Id, Owner = p.Owner, ShooterId = p.Shooter, TargetUnitId = p.TargetUnit, Weapon = weapon,
                 Target = new FixVec2(Fix.FromRaw(p.TargetX), Fix.FromRaw(p.TargetY)), Position = new FixVec2(Fix.FromRaw(p.X), Fix.FromRaw(p.Y)),
                 Layer = p.Layer, Count = p.Count, Damage = p.Damage, Homing = p.Homing, AimHeight = Fix.FromRaw(p.AimHeight),
-            });
+                Flight = flight, WeaponIndex = p.WeaponIndex, TargetHeight = Fix.FromRaw(p.TargetHeight), Height = Fix.FromRaw(p.Height),
+                Velocity = p.Velocity is [var vx, var vy, _] ? new FixVec2(Fix.FromRaw(vx), Fix.FromRaw(vy)) : FixVec2.Zero,
+                VelocityUp = p.Velocity is [_, _, var vz] ? Fix.FromRaw(vz) : Fix.Zero, Yaw = p.Yaw, Pitch = p.Pitch, PitchStep = p.PitchStep,
+                TicksLeft = p.TicksLeft, Age = p.Age, Phase = (byte)p.Phase, PhaseTicks = p.PhaseTicks, GuidanceTicks = p.GuidanceTicks,
+                Dealt = p.Dealt, AreaRadius = Fix.FromRaw(p.AreaRadius), ShooterType = p.ShooterType,
+                Origin = p.Origin is [var ox, var oy, _] ? new FixVec2(Fix.FromRaw(ox), Fix.FromRaw(oy)) : FixVec2.Zero,
+                OriginHeight = p.Origin is [_, _, var oz] ? Fix.FromRaw(oz) : Fix.Zero, Remaining = Fix.FromRaw(p.Remaining), Near = p.Near,
+            };
+            if (flight == ShotFlight.Ballistic)
+                projectile.Path = new BallisticPath(projectile.Origin, projectile.OriginHeight, projectile.Target, SurfaceHeight(projectile.Target, projectile.Layer),
+                    Fix.FromRatio(System.Math.Max(weapon.MissileSpeed, 1), 256), weapon.AmmoType == 7, (sbyte)(weapon.BarrelPitch & 0xFF) << 8);
+            _projectiles.Add(projectile);
         }
 
         foreach (var entry in snapshot.Travelling)

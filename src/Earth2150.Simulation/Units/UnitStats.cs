@@ -46,14 +46,36 @@ public sealed class WeaponStats
     public WeaponEffect Effect { get; init; }
     /// <summary>Passes shields (original damage flag NoShield: bullets, rockets, bombs); otherwise shields absorb it first.</summary>
     public bool ShieldPiercing { get; init; }
-    /// <summary>The projectile follows its target (cannot be dodged), like the LC electro-cannon's bolts.</summary>
+    /// <summary>
+    /// Legacy flight only (<see cref="ShotFlight.Legacy"/>): the projectile follows its target. The original's flights
+    /// take their guidance from the ammunition instead (<see cref="GuidanceTicks"/>).
+    /// </summary>
     public bool Homing { get; init; }
     /// <summary>
     /// Better ammunition of the weapon's missile line in upgrade order (original research type Ammo, e.g. MIS_CH1 →
     /// MIS_CH2..4); a shot uses the best one its owner has researched (see SimWorld.AmmoFor).
     /// </summary>
     public IReadOnlyList<AmmoUpgrade> AmmoUpgrades { get; init; } = [];
-    /// <summary>Projectile speed in cells per tick; zero = instant hit.</summary>
+    /// <summary>
+    /// How a shot flies (docs/formats/PAR.md "Projectile flight"): the rules adapter maps the missile's Type to it.
+    /// Hand-made weapons default to <see cref="ShotFlight.Legacy"/>, the port's earlier straight flight.
+    /// </summary>
+    public ShotFlight Flight { get; init; }
+    /// <summary>
+    /// The missile's Speed: position units (1/256 cell) per tick, the unit the original's flight times divide by
+    /// (Earth2150.exe 0x4A1A00, 0x4A22E0, 0x4A27C0). Zero for instant kinds.
+    /// </summary>
+    public int MissileSpeed { get; init; }
+    /// <summary>The weapon's barrel pitch (BarrelBetaAngle, 1/256 of a circle): where a grenade's arc starts.</summary>
+    public int BarrelPitch { get; init; }
+    /// <summary>The base missile's PlusRangeOfFire in cells (better ammunition brings its own, see <see cref="AmmoUpgrade.PlusRange"/>).</summary>
+    public int PlusRange { get; init; }
+    /// <summary>
+    /// The base missile's guidance: a guided rocket takes its target's aim point again every so many ticks (RocketType
+    /// Guided50 8, Guided75 4, Guided100 1, Earth2150.exe 0x49F280); 0 = unguided.
+    /// </summary>
+    public int GuidanceTicks { get; init; }
+    /// <summary>Legacy flight: projectile speed in cells per tick; zero = instant hit.</summary>
     public Fix ProjectileSpeed { get; init; }
     /// <summary>
     /// Area damage radius in cells (the missile's HitRange); zero = direct hit on the target only. Damage falls off
@@ -443,6 +465,14 @@ public sealed class UnitStats
     /// </summary>
     public IReadOnlyList<AimPoint> AimPoints { get; init; } = [];
 
+    /// <summary>
+    /// The top of the body above the ground in cells (the mesh's tallest box top, MSH header 0x178): a ground unit raises
+    /// the surface of the cell it holds by this much, and a building of its footprint cells, so that shots in flight and
+    /// the line of fire meet them there (Earth2150.exe 0x4B21D0 writes the unit's roof into the cell heights 0x95C8B8,
+    /// which the point test 0x4A3020 reads). Zero: unknown (a quarter cell is assumed).
+    /// </summary>
+    public Fix BodyTop { get; init; }
+
     public Fix MaxRange => ReachWeapon?.Range ?? Fix.Zero;
 
     /// <summary>The weapon with the longest range (the first of them), or null: the one movement and engagement measure by.</summary>
@@ -476,16 +506,32 @@ public sealed class WeaponState(WeaponStats stats)
     public int RechargeTicks { get; internal set; }
 }
 
-/// <summary>One researched ammunition level: its damage per projectile and whether it is guided (homes on its target).</summary>
+/// <summary>
+/// One researched ammunition level: what its missile changes against the line's first one (damage, guidance, extra
+/// range, blast radius; the members of a line share Type and Speed in the shipped rules).
+/// </summary>
 public sealed class AmmoUpgrade
 {
     public required string Id { get; init; }
     public IReadOnlyList<int> RequiredResearch { get; init; } = [];
     public required int Damage { get; init; }
+    /// <summary>Legacy flight: the projectile homes (a guided rocket).</summary>
     public bool Homing { get; init; }
+    /// <summary>Guidance interval in ticks (see <see cref="WeaponStats.GuidanceTicks"/>); 0 = unguided.</summary>
+    public int GuidanceTicks { get; init; }
+    /// <summary>The missile's PlusRangeOfFire in cells.</summary>
+    public int PlusRange { get; init; }
+    /// <summary>The missile's blast radius in cells (HitRange of an area missile); zero = the weapon's.</summary>
+    public Fix AreaRadius { get; init; }
     /// <summary>Credits per round of this ammunition when resupplied (the missile's Cost).</summary>
     public int RoundCost { get; init; }
 }
+
+/// <summary>
+/// The ammunition of one shot (SimWorld.AmmoFor): damage per projectile, legacy homing, guidance interval in ticks
+/// (0 unguided), extra range in cells and blast radius in cells (zero: a direct hit).
+/// </summary>
+public readonly record struct Ammunition(int Damage, bool Homing, int GuidanceTicks, int PlusRange, Fix AreaRadius);
 
 /// <summary>What a weapon hit does (original missile types).</summary>
 public enum WeaponEffect

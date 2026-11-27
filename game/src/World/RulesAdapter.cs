@@ -6,6 +6,7 @@ using Earth2150.Simulation.Economy;
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Navigation;
 using Earth2150.Simulation.Units;
+using EarthTool.PAR.Enums;
 using EarthTool.PAR.Models;
 
 namespace Earth2150.World;
@@ -133,6 +134,7 @@ public static partial class RulesAdapter
             // The original's military unit limit counts units with a weapon in any slot and minelayers (SimWorld.UnitLimit).
             Military = building == null && (weapons.Count > 0 || chassis?.Kind == ParEntityKind.Sapper),
             AimPoints = Legacy ? [] : AimPointsOf(info),
+            BodyTop = info?.Footprint is { } body ? Fix.FromRatio(body.Heights.Max(), 256) : Fix.Zero,
         };
         Cache[blueprint] = stats;
         return stats;
@@ -466,7 +468,7 @@ public static partial class RulesAdapter
     /// <summary>
     /// Ammunition upgrades of a missile: the following members of its PAR group (e.g. MIS_CH1 → MIS_CH2..4), each
     /// unlocked by its own research (type Ammo). Guided rockets (RocketType Guided50/75/100) home on their target.
-    /// Their PlusRangeOfFire is not applied yet.
+    /// Each brings its own PlusRangeOfFire, guidance and blast radius (SimWorld.AmmoFor).
     /// </summary>
     private static IReadOnlyList<AmmoUpgrade> AmmoUpgrades(ParDatabase rules, string ammoId, int plusDamage)
     {
@@ -480,7 +482,9 @@ public static partial class RulesAdapter
             upgrades.Add(new AmmoUpgrade
             {
                 Id = entity.Name, RequiredResearch = entity.RequiredResearch.ToArray(), Damage = Math.Max(missile.Damage + plusDamage, 1),
-                Homing = missile.RocketType.ToString().StartsWith("Guided", StringComparison.OrdinalIgnoreCase),
+                GuidanceTicks = GuidanceOf(missile),
+                PlusRange = Math.Max(missile.PlusRangeOfFire, 0),
+                AreaRadius = missile.HitType.ToString().Contains("Area", StringComparison.OrdinalIgnoreCase) ? Fix.FromInt(Math.Max(missile.HitRange, 1)) : Fix.Zero,
                 RoundCost = Math.Max(missile.Cost, 0),
             });
         }
@@ -602,6 +606,41 @@ public static partial class RulesAdapter
     private const int SonicType = 8, BombType = 11;
 
     /// <summary>
+    /// How the missile flies (Earth2150.exe 0x49BDA0 picks the missile's tick by its Type; docs/formats/PAR.md "Projectile
+    /// flight"). Types with no shot of a unit's weapon (SDI 2, anti-rocket 9, weather 15-16) keep the legacy flight.
+    /// </summary>
+    private static ShotFlight FlightOf(Missile? missile) => (int?)missile?.Type switch
+    {
+        1 or 3 => ShotFlight.Beam,
+        4 or 5 => ShotFlight.Instant,
+        6 => ShotFlight.Rocket,
+        7 or 14 => ShotFlight.Ballistic,
+        8 => ShotFlight.Sonic,
+        10 => ShotFlight.Grenade,
+        11 => ShotFlight.Bomb,
+        12 or 13 => ShotFlight.Straight,
+        _ => ShotFlight.Legacy,
+    };
+
+    /// <summary>
+    /// A rocket's guidance interval (0x49F280 takes the target's aim point again every 8, 4 or 1 ticks for Guided50, 75,
+    /// 100, and every tick for RocketType 0); 0 = unguided or no rocket.
+    /// </summary>
+    private static int GuidanceOf(Missile? missile) => (int?)missile?.Type != 6 ? 0 : missile!.RocketType switch
+    {
+        RocketType.Unguided => 0,
+        RocketType.Guided50 => 8,
+        RocketType.Guided75 => 4,
+        _ => 1,
+    };
+
+    /// <summary>Legacy flight speed: the missile's Speed in position units (1/256 cell) per tick; 0 for instant kinds.</summary>
+    private static Fix LegacySpeed(Missile? missile, ShotFlight flight) =>
+        missile == null || missile.Speed <= 0 || flight is ShotFlight.Instant or ShotFlight.Beam or ShotFlight.Sonic
+            ? Fix.Zero
+            : Fix.FromRatio(missile.Speed, 256);
+
+    /// <summary>
     /// Types whose shots the original traces in a straight line from the barrel and holds when the ground is in the way
     /// (0x453BF0 sends them to the trace 0x44DC40): laser, electro, chain gun and cannon (and the unused 5), ion, plasma.
     /// </summary>
@@ -609,7 +648,7 @@ public static partial class RulesAdapter
 
     /// <summary>
     /// Range in cells as the original reads it (0x4554C0): RangeOfFire (× 256 position units), three quarters of it for
-    /// sonic weapons. (The experience bonus and the ammunition's PlusRangeOfFire it adds there are not modelled.)
+    /// sonic weapons. The experience bonus and the ammunition's PlusRangeOfFire come on top in SimWorld.RangeOf.
     /// </summary>
     private static Fix RangeOf(Weapon weapon) =>
         weapon.AmmoType == SonicType ? Fix.FromRatio(Math.Max(weapon.RangeOfFire, 1) * 3, 4) : Fix.FromInt(Math.Max(weapon.RangeOfFire, 1));
@@ -648,9 +687,13 @@ public static partial class RulesAdapter
             RoundCost = Math.Max(missile?.Cost ?? 0, 0),
             Projectiles = Projectiles(weapon),
             Effect = EffectOf(missile),
-            Homing = missile != null && missile.Type.ToString() == "Electric",
+            Flight = FlightOf(missile),
+            MissileSpeed = Math.Max(missile?.Speed ?? 0, 0),
+            BarrelPitch = weapon.BarrelBetaAngle,
+            PlusRange = Math.Max(missile?.PlusRangeOfFire ?? 0, 0),
+            GuidanceTicks = GuidanceOf(missile),
             AmmoUpgrades = AmmoUpgrades(rules, weapon.AmmoId, weapon.PlusDamage),
-            ProjectileSpeed = missile == null || missile.Speed <= 0 ? Fix.Zero : Fix.FromRatio(missile.Speed, 64),
+            ProjectileSpeed = LegacySpeed(missile, FlightOf(missile)),
             // HitRange is in cells: the original's area hit reaches HitRange × 256 position units (Earth2150.exe 0x49DACC).
             AreaRadius = area ? Fix.FromInt(Math.Max(missile!.HitRange, 1)) : Fix.Zero,
             // TargetType 1 (EarthTool calls it "Ground") = can also engage aircraft: chain guns, rockets, SDI.

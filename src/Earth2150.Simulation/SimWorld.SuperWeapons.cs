@@ -1,3 +1,4 @@
+using Earth2150.Simulation.Combat;
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 
@@ -58,20 +59,33 @@ public sealed class SuperMissile
     /// <summary>Ticks from start to impact.</summary>
     public int Duration { get; init; }
     public int Elapsed { get; internal set; }
+    /// <summary>
+    /// A silo's missile or a plasma cannon's blast: the original's ballistic flight (climb, hidden wait, dive; see
+    /// <see cref="BallisticPath"/>). Null: a meteor, or a missile of a snapshot before version 9 (the arc above).
+    /// </summary>
+    public BallisticPath? Path { get; init; }
 
     /// <summary>Where it is over the ground now.</summary>
     public FixVec2 Position => At(Elapsed);
     /// <summary>Its height (cells) now.</summary>
     public Fix Height => HeightAt(Elapsed);
+    /// <summary>Hidden at the top of its climb (not drawn, not interceptable).</summary>
+    public bool IsHidden => Path is { } path && path.IsHidden(Elapsed);
+    /// <summary>Whether anti-missile weapons may take it now: a ballistic missile only in its dive.</summary>
+    public bool CanBeIntercepted => Stats.Interceptable && (Path is not { } path || path.IsDiving(Elapsed));
 
     public FixVec2 At(int tick)
     {
+        if (Path is { } path)
+            return path.At(tick).Position;
         var t = System.Math.Clamp(tick, 0, Duration);
         return From + (To - From) * Fix.FromRatio(t, System.Math.Max(Duration, 1));
     }
 
     public Fix HeightAt(int tick)
     {
+        if (Path is { } path)
+            return path.At(tick).Height;
         var t = System.Math.Clamp(tick, 0, Duration);
         var d = System.Math.Max(Duration, 1);
         var line = FromHeight + (ToHeight - FromHeight) * Fix.FromRatio(t, d);
@@ -337,7 +351,7 @@ public sealed partial class SimWorld
         var best = Fix.MaxValue;
         foreach (var missile in _superMissiles)
         {
-            if (!missile.Stats.Interceptable || !AreHostile(unit.Owner, missile.Owner))
+            if (!missile.CanBeIntercepted || !AreHostile(unit.Owner, missile.Owner))
                 continue;
             var at = missile.Position;
             var d = OctagonalDistance(at.X - unit.Position.X, at.Y - unit.Position.Y, missile.Height - barrel);
@@ -350,10 +364,14 @@ public sealed partial class SimWorld
 
         foreach (var shot in _projectiles)
         {
-            if (!shot.Weapon.Interceptable || shot.Layer != SurfaceLayer || !AreHostile(unit.Owner, shot.Owner))
+            if (!shot.Weapon.Interceptable || shot.Layer != SurfaceLayer || !AreHostile(unit.Owner, shot.Owner) || shot.Phase == WavePhase)
                 continue;
-            // Rockets and shells fly low (the remake flies them along the ground): measured on the ground.
-            var d = OctagonalDistance(shot.Position.X - unit.Position.X, shot.Position.Y - unit.Position.Y, Fix.Zero);
+            // A ballistic shell only in its dive (registered on the way down, 0x4A1030); legacy shots fly along the ground.
+            if (shot.Flight == ShotFlight.Ballistic && !shot.Path.IsDiving(shot.Age))
+                continue;
+            var d = shot.Flight == ShotFlight.Legacy
+                ? OctagonalDistance(shot.Position.X - unit.Position.X, shot.Position.Y - unit.Position.Y, Fix.Zero)
+                : OctagonalDistance(shot.Position.X - unit.Position.X, shot.Position.Y - unit.Position.Y, shot.Height - barrel);
             if (d <= stats.Range && d < best)
             {
                 best = d;
@@ -378,7 +396,7 @@ public sealed partial class SimWorld
         {
             _projectiles.Remove(bestShot!);
             _events.Add(new MissileIntercepted(Tick, unit.Id, index, bestShot!.Id, bestShot.Weapon.Id, bestShot.Position,
-                SurfaceHeight(bestShot.Position) + Fix.Half));
+                bestShot.Flight == ShotFlight.Legacy ? SurfaceHeight(bestShot.Position) + Fix.Half : bestShot.Height));
         }
     }
 
@@ -495,20 +513,21 @@ public sealed partial class SimWorld
             weapon.Ammo = 0;
         var from = unit.Position;
         var to = FixVec2.CellCenter(target.X, target.Y);
-        var ground = OctagonalDistance(to.X - from.X, to.Y - from.Y, Fix.Zero);
-        var speed = stats.Speed > Fix.Zero ? stats.Speed : Fix.Half;
-        var duration = System.Math.Max((ground / speed).FloorToInt() + 1, 1);
-        // The arc (presentation, and the height anti-missile weapons measure to): a quarter of the way up for the
-        // ballistic missile, an eighth for the plasma blast, at least 3 and at most 40 cells.
-        var apex = Fix.Clamp(stats.Interceptable ? ground / 4 : ground / 8, Fix.FromInt(3), Fix.FromInt(40));
+        // Straight up from the building (pitch 64), then the ballistic flight of types 7 and 14 (Earth2150.exe 0x4A2B90,
+        // 0x4A08A0): the silo's missile (type 7) speeds up over its first 30 ticks, the plasma blast (14) does not.
+        var path = BallisticOf(stats, from, SurfaceHeight(from) + Fix.One, to, SurfaceHeight(to));
         var missile = new SuperMissile
         {
             Id = _nextId++, Owner = unit.Owner, ShooterId = unit.Id, Stats = stats, From = from, To = to,
-            FromHeight = SurfaceHeight(from) + Fix.One, ToHeight = SurfaceHeight(to), Apex = apex, Duration = duration,
+            FromHeight = path.FromHeight, ToHeight = path.ToHeight, Duration = path.Duration, Path = path,
         };
         _superMissiles.Add(missile);
         _events.Add(new SuperWeaponLaunched(Tick, unit.Id, missile.Id, stats.Id, from, to));
     }
+
+    /// <summary>A silo's or plasma cannon's flight from a point to a point (its Speed in position units per tick).</summary>
+    private static BallisticPath BallisticOf(SuperMissileStats stats, FixVec2 from, Fix fromHeight, FixVec2 to, Fix toHeight) =>
+        new(from, fromHeight, to, toHeight, Fix.FromRatio(System.Math.Max(stats.RawSpeed, 1), 256), stats.Interceptable, BallisticPath.Vertical);
 
     /// <summary>A super missile or meteor lands: its area hit (or a direct hit) with everyone there.</summary>
     private void SuperImpact(SuperMissile missile)
@@ -608,7 +627,7 @@ public sealed partial class SimWorld
             snapshot.Missiles.Add(new SuperMissileSnapshot
             {
                 Id = m.Id, Owner = m.Owner, Shooter = m.ShooterId, Type = m.Stats.Id, From = [m.From.X.Raw, m.From.Y.Raw], To = [m.To.X.Raw, m.To.Y.Raw],
-                Heights = [m.FromHeight.Raw, m.ToHeight.Raw, m.Apex.Raw], Duration = m.Duration, Elapsed = m.Elapsed,
+                Heights = [m.FromHeight.Raw, m.ToHeight.Raw, m.Apex.Raw], Duration = m.Duration, Elapsed = m.Elapsed, Ballistic = m.Path != null,
             });
         }
 
@@ -654,11 +673,15 @@ public sealed partial class SimWorld
             if (MissileType(m.Type) is not { } stats || m.From is not [var fx, var fy] || m.To is not [var tx, var ty] ||
                 m.Heights is not [var fromHeight, var toHeight, var apex])
                 continue;
+            var from = new FixVec2(Fix.FromRaw(fx), Fix.FromRaw(fy));
+            var to = new FixVec2(Fix.FromRaw(tx), Fix.FromRaw(ty));
+            // Version 9 keeps the ballistic flight; older missiles finish on their arc.
+            BallisticPath? path = m.Ballistic ? BallisticOf(stats, from, Fix.FromRaw(fromHeight), to, Fix.FromRaw(toHeight)) : null;
             _superMissiles.Add(new SuperMissile
             {
-                Id = m.Id, Owner = m.Owner, ShooterId = m.Shooter, Stats = stats, From = new FixVec2(Fix.FromRaw(fx), Fix.FromRaw(fy)),
-                To = new FixVec2(Fix.FromRaw(tx), Fix.FromRaw(ty)), FromHeight = Fix.FromRaw(fromHeight), ToHeight = Fix.FromRaw(toHeight),
-                Apex = Fix.FromRaw(apex), Duration = m.Duration, Elapsed = m.Elapsed,
+                Id = m.Id, Owner = m.Owner, ShooterId = m.Shooter, Stats = stats, From = from,
+                To = to, FromHeight = Fix.FromRaw(fromHeight), ToHeight = Fix.FromRaw(toHeight),
+                Apex = Fix.FromRaw(apex), Duration = path?.Duration ?? m.Duration, Elapsed = m.Elapsed, Path = path,
             });
         }
 
@@ -733,4 +756,6 @@ public sealed class SuperMissileSnapshot
     public long[] Heights { get; set; } = [];
     public int Duration { get; set; }
     public int Elapsed { get; set; }
+    /// <summary>Version 9: the ballistic flight of a silo's missile or a plasma blast (false: the earlier arc, or a meteor).</summary>
+    public bool Ballistic { get; set; }
 }

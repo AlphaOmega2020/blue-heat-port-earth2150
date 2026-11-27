@@ -149,25 +149,31 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Range of <paramref name="weapon"/> on <paramref name="unit"/> in cells: the weapon's plus the experience bonus
-    /// (EXPERIENCE_PARAM [5]), which the original adds to RangeOfFire before the sonic weapons' three quarters
-    /// (Earth2150.exe 0x4554C0). Every range check of the unit goes through here.
+    /// (EXPERIENCE_PARAM [5]) plus the PlusRangeOfFire of the ammunition its owner fires (SimWorld.AmmoFor), which the
+    /// original adds to RangeOfFire before the sonic weapons' three quarters (Earth2150.exe 0x4554C0). The weapon's own
+    /// range already carries the three quarters (the rules adapter). Every range check of the unit goes through here.
     /// </summary>
-    public static Fix RangeOf(Unit unit, WeaponStats weapon)
+    public Fix RangeOf(Unit unit, WeaponStats weapon)
     {
-        var bonus = unit.Bonus.RangeCells;
+        var bonus = unit.Bonus.RangeCells + AmmoFor(unit.Owner, weapon).PlusRange;
         if (bonus == 0)
             return weapon.Range;
         return weapon.Range + (weapon.AmmoType == SonicAmmoType ? Fix.FromRatio(bonus * 3, 4) : Fix.FromInt(bonus));
     }
 
-    /// <summary>The longest range of the unit's weapons with its experience (see <see cref="RangeOf"/>).</summary>
-    public static Fix MaxRangeOf(Unit unit)
+    /// <summary>
+    /// The longest range of the unit's weapons that engage units, with its experience and ammunition (see
+    /// <see cref="RangeOf"/>).
+    /// </summary>
+    public Fix MaxRangeOf(Unit unit)
     {
-        if (unit.Bonus.RangeCells == 0)
-            return unit.Stats.MaxRange;
         var best = Fix.Zero;
         foreach (var weapon in unit.Stats.Weapons)
-            best = Fix.Max(best, RangeOf(unit, weapon));
+        {
+            if (!weapon.NoUnitTargets)
+                best = Fix.Max(best, RangeOf(unit, weapon));
+        }
+
         return best;
     }
 
@@ -193,9 +199,66 @@ public sealed partial class SimWorld
 
     private bool HasLineOfFire(Unit unit, WeaponStats weapon, Unit target, FixVec2 aim, Fix aimHeight)
     {
-        if (!weapon.LineOfFire || Heights == null || unit.Layer != SurfaceLayer || target.Layer != SurfaceLayer || unit.IsAirborne || target.IsAirborne)
+        if (!TracesLine(unit, weapon, target))
             return true;
-        return LineIsClear(unit.Position, SurfaceHeight(unit.Position) + weapon.MountHeight, aim, SurfaceHeight(aim) + aimHeight);
+        var from = TraceStart(unit, weapon);
+        var to = SurfaceHeight(aim) + aimHeight;
+        return LineIsClear(unit.Position, from, aim, to) && FirstInLine(unit, weapon, target, aim, from, to) == null;
+    }
+
+    /// <summary>Whether a shot of the weapon at the target is traced at all (types with a line of fire, both on the surface, neither flying).</summary>
+    private bool TracesLine(Unit unit, WeaponStats weapon, Unit target) =>
+        weapon.LineOfFire && Heights != null && unit.Layer == SurfaceLayer && target.Layer == SurfaceLayer && !unit.IsAirborne && !target.IsAirborne;
+
+    /// <summary>Where the trace starts: the barrel, 80 position units higher for electro bolts, bullets and shells (AmmoType 3-5; 0x44DC40).</summary>
+    private Fix TraceStart(Unit unit, WeaponStats weapon) =>
+        SurfaceHeight(unit.Position) + weapon.MountHeight + (weapon.AmmoType is >= 3 and <= 5 ? Fix.FromRatio(80, 256) : Fix.Zero);
+
+    /// <summary>
+    /// What a shot of <paramref name="weapon"/> at <paramref name="target"/> hits first in its line of fire (Earth2150.exe
+    /// 0x4511B0 around 0x451E8C): the target when the line is clear; an enemy standing first in it, which then takes the shot;
+    /// null when the ground or anything else (an own, allied or neutral unit or building) is in the way and the shot is held.
+    /// </summary>
+    private Unit? ShotTarget(Unit unit, WeaponStats weapon, Unit target, FixVec2 aim, Fix aimHeight)
+    {
+        if (!TracesLine(unit, weapon, target))
+            return target;
+        var from = TraceStart(unit, weapon);
+        var to = SurfaceHeight(aim) + aimHeight;
+        if (!LineIsClear(unit.Position, from, aim, to))
+            return null;
+        if (FirstInLine(unit, weapon, target, aim, from, to) is not { } first)
+            return target;
+        return AreHostile(unit.Owner, first.Owner) ? first : null;
+    }
+
+    /// <summary>
+    /// The first building or ground unit other than the shooter and the target whose roof the line of fire passes under, in
+    /// the trace's quarter-cell steps (0x44DC40 through the point test 0x4A3020: a unit raises the surface of the cell it holds
+    /// to its body's top, 0x4B21D0); null when the line reaches the target first or meets nothing. The range check reports
+    /// such a line as a bad hit too (0x453DD0), so units neither engage through it nor pick its target.
+    /// </summary>
+    private Unit? FirstInLine(Unit unit, WeaponStats weapon, Unit target, FixVec2 aim, Fix fromHeight, Fix toHeight)
+    {
+        var delta = aim - unit.Position;
+        var length = delta.Length.Raw;
+        if (length <= LineStepRaw)
+            return null;
+        var steps = (length + LineStepRaw - 1) / LineStepRaw;
+        var rise = toHeight.Raw - fromHeight.Raw;
+        for (long i = 1; i <= steps; i++)
+        {
+            var point = new FixVec2(Fix.FromRaw(unit.Position.X.Raw + delta.X.Raw * i / steps), Fix.FromRaw(unit.Position.Y.Raw + delta.Y.Raw * i / steps));
+            var (x, y) = point.Cell;
+            if (HolderOf(unit.Layer, x, y, SurfaceHeight(point), unit.Id, out var roof) is not { } holder)
+                continue;
+            if (holder.Id == target.Id)
+                return null;
+            if (Fix.FromRaw(fromHeight.Raw + rise * i / steps) < roof)
+                return holder;
+        }
+
+        return null;
     }
 
     /// <summary>

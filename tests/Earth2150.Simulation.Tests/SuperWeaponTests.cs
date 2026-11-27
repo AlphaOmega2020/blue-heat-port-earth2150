@@ -1,3 +1,4 @@
+using Earth2150.Simulation.Combat;
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Navigation;
 using Earth2150.Simulation.Units;
@@ -16,13 +17,13 @@ public class SuperWeaponTests
 
     private static readonly SuperMissileStats Nuke = new()
     {
-        Id = "MIS_HR4", Damage = 5000, AreaRadius = Fix.FromInt(7), Speed = Fix.FromRatio(32, 64), Interceptable = true, ShieldPiercing = true,
+        Id = "MIS_HR4", Damage = 5000, AreaRadius = Fix.FromInt(7), Speed = Fix.FromRatio(32, 64), RawSpeed = 32, Interceptable = true, ShieldPiercing = true,
         Cost = 5000, PlusRange = 45,
     };
 
     private static readonly SuperMissileStats Plasma = new()
     {
-        Id = "MIS_PCP", Damage = 2000, AreaRadius = Fix.FromInt(5), Speed = Fix.FromRatio(45, 64), Energy = true, PlusRange = 45,
+        Id = "MIS_PCP", Damage = 2000, AreaRadius = Fix.FromInt(5), Speed = Fix.FromRatio(45, 64), RawSpeed = 45, Energy = true, PlusRange = 45,
     };
 
     private static readonly UnitStats Bbc = new()
@@ -211,11 +212,15 @@ public class SuperWeaponTests
         Assert.Equal(silo.Id, launch.BuildingId);
         Assert.Equal(0, silo.Weapons[0].Ammo);
         var missile = Assert.Single(world.SuperMissiles);
-        // Half a cell per tick (Speed 32 / 64) over the octagonal ground distance from the silo (23, 20) to (100, 100).
-        var from = silo.Position;
-        var to = FixVec2.CellCenter(100, 100);
-        var ground = SimWorld.OctagonalDistance(to.X - from.X, to.Y - from.Y, Fix.Zero);
-        Assert.Equal((ground / Fix.Half).FloorToInt() + 1, missile.Duration);
+        // Straight up 16 cells, a hidden wait at Speed 32 / 256 cells a tick over the ground, then the dive at about 62°
+        // onto the aim (Earth2150.exe 0x4A2B90, 0x4A08A0).
+        var path = Assert.IsType<BallisticPath>(missile.Path);
+        Assert.Equal(path.Duration, missile.Duration);
+        Assert.Equal(silo.Position, path.Top);
+        Assert.Equal(path.FromHeight + BallisticPath.ClimbHeight, path.TopHeight);
+        Assert.True(path.WaitTicks > 0);
+        Assert.True(path.IsHidden(path.ClimbTicks + 1));
+        Assert.True(path.IsDiving(path.ClimbTicks + path.WaitTicks + 1));
 
         log = Run(world, missile.Duration + 1);
         Assert.Single(log.OfType<SuperMissileImpact>());
@@ -313,7 +318,7 @@ public class SuperWeaponTests
         Run(world, 4060);
         var armoured = world.SpawnUnit("T", 2, FixVec2.CellCenter(80, 80), stats: new UnitStats { MaxHp = 5000, Armor = 75, Speed = Fix.Zero });
         world.Issue(new SuperWeaponFireCommand(1, control.Id, 80, 80));
-        Run(world, 200);
+        Run(world, 800);
         Assert.Equal(5000 - 2000, armoured.Hp); // energy damage ignores armour (TypeOfDamage 5)
     }
 
@@ -328,7 +333,7 @@ public class SuperWeaponTests
         var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(102, 98), stats: Tank);
 
         world.Issue(new SuperWeaponFireCommand(1, bbc.Id, 100, 100));
-        var log = Run(world, 600);
+        var log = Run(world, 1600);
         var interception = Assert.Single(log.OfType<MissileIntercepted>());
         Assert.Equal(sdi.Id, interception.ShooterId);
         Assert.Empty(log.OfType<SuperMissileImpact>());

@@ -56,7 +56,8 @@ public partial class SuperWeaponPresenter : Node3D
             visual.Node.GlobalPosition = at;
             if (ahead.DistanceSquaredTo(at) > 1e-6f)
                 visual.Node.LookAt(ahead, Mathf.Abs((ahead - at).Normalized().Dot(Vector3.Up)) > 0.98f ? Vector3.Forward : Vector3.Up);
-            var shown = missile.Owner == LocalPlayer || _view.Reveals(missile.Position, SimWorld.SurfaceLayer);
+            // Hidden at the top of its climb (the original's ballistic wait): not drawn.
+            var shown = !missile.IsHidden && (missile.Owner == LocalPlayer || _view.Reveals(missile.Position, SimWorld.SurfaceLayer));
             visual.Node.Visible = shown;
             // The smoke trail, a puff every few hundredths of a second.
             visual.SinceTrail += (float)delta;
@@ -79,6 +80,16 @@ public partial class SuperWeaponPresenter : Node3D
     /// <summary>Where a missile is at a fractional tick of its flight (Godot space; heights are cells).</summary>
     private static Vector3 PointAt(SuperMissile missile, float tick)
     {
+        if (missile.Path is { } path)
+        {
+            // The ballistic flight (BallisticPath): between the simulation's ticks.
+            var whole = Mathf.FloorToInt(tick);
+            var (a, ha) = path.At(whole);
+            var (b, hb) = path.At(whole + 1);
+            var w = tick - whole;
+            return new Vector3(Mathf.Lerp(a.X.ToFloat(), b.X.ToFloat(), w), Mathf.Lerp(ha.ToFloat(), hb.ToFloat(), w), Mathf.Lerp(a.Y.ToFloat(), b.Y.ToFloat(), w));
+        }
+
         var d = Mathf.Max(missile.Duration, 1);
         var f = Mathf.Clamp(tick / d, 0f, 1f);
         float fx = missile.From.X.ToFloat(), fy = missile.From.Y.ToFloat(), tx = missile.To.X.ToFloat(), ty = missile.To.Y.ToFloat();

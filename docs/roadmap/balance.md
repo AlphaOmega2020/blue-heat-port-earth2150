@@ -225,3 +225,23 @@ money 20 000:
 No stalls in either; the fights last a little longer (the defenders now go for the attackers' units first and return to
 their posts) and the winner is the same in every game. The replay self-test (Summer Bay, Hard computer players, 60 + 63
 checkpoints), smoke 109/109 and QA `units,build` (65/65) pass.
+
+## Shots as in the original (2026-11-27, #80)
+
+What changed: missile speeds in position units per tick (rockets, plasma and ion four times slower than before), bullets
+and shells hit at once, units in the line of fire hold or take the shot, misses fly on, area hits strike friend and foe,
+beams deal their damage in parts (PAR.md "Projectile flight"). Compared on two pinned builds, `main` 940b449 and the
+branch, with `tools/balance/Run-AiMatchups.ps1` (72 games each: hard:normal, normal:easy, expert:hard on `_Skirmish8` and
+`_Skirmish14`, all side pairs, seeds 1 and 2, 25 minutes):
+
+| Matchup and map | Before | After |
+| --- | --- | --- |
+| hard:normal `_Skirmish8` / `_Skirmish14` | 12-0 / 6-6 | 12-0 / 8-4 |
+| normal:easy `_Skirmish8` / `_Skirmish14` | 12-0 / 12-0 | 12-0 / 12-0 |
+| expert:hard `_Skirmish8` / `_Skirmish14` | 8-4 / 9-3 | 12-0 / 9-3 |
+| Wins by side (ED / LC / UCS, of 48 each) | 21 / 19 / 32 | 22 / 21 / 29 |
+
+The difficulty levels keep their order and the sides come a little closer, so the AI's weapon valuation
+(`FactionCatalog.Dps`, which still counts every shot as a hit) was left as it is: no measurement showed a wrong order. The
+AI's range reads take the unit's range with experience and researched ammunition (`SimWorld.MaxRangeOf`); that change
+came after the series above. The replay self-test (Summer Bay) and smoke 109/109 pass.

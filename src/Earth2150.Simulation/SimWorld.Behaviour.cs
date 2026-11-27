@@ -1086,7 +1086,7 @@ public sealed partial class SimWorld
         var barrel = surface ? SurfaceHeight(unit.Position) + weapon.MountHeight : Fix.Zero;
         var ground = surface ? SurfaceHeight(point) : Fix.Zero;
         var distance = weapon.FlatRange || !surface ? OctagonalDistance(dx, dy) : OctagonalDistance(dx, dy, ground - barrel);
-        if (distance > weapon.Range)
+        if (distance > RangeOf(unit, weapon))
             return false;
         return !weapon.LineOfFire || Heights == null || !surface || LineIsClear(unit.Position, barrel, point, ground);
     }
@@ -1132,26 +1132,6 @@ public sealed partial class SimWorld
         }
 
         unit.Heading = BinaryAngle.TurnTowards(unit.Heading, absolute - unit.Weapons[0].Stats.MountYaw, unit.TurnRate / TicksPerSecond);
-    }
-
-    private void FireAtGround(Unit unit, int index, WeaponState weapon, FixVec2 point)
-    {
-        var stats = weapon.Stats;
-        var fired = stats.NeedsSupply && !Combat.AmmoFallback ? ConsumeRounds(weapon) : ConsumeShot(weapon);
-        if (stats.NeedsSupply && weapon.Ammo <= 0)
-            unit.Behaviour.AmmoRanOut = true;
-        var (damage, _) = AmmoFor(unit.Owner, stats);
-        var projectile = new Projectile
-        {
-            Id = _nextId++, Owner = unit.Owner, ShooterId = unit.Id, TargetUnitId = 0, Weapon = stats, Target = point, Layer = unit.Layer,
-            Count = fired, Damage = damage,
-        };
-        projectile.Position = unit.Position;
-        _events.Add(new WeaponFired(Tick, unit.Id, index, projectile.Id, unit.Position, point, unit.Layer));
-        if (stats.ProjectileSpeed <= Fix.Zero)
-            Impact(projectile);
-        else
-            _projectiles.Add(projectile);
     }
 
     /// <summary>

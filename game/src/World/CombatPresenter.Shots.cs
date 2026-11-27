@@ -39,6 +39,8 @@ public partial class CombatPresenter
         public int ShooterId { get; init; }
         public int WeaponIndex { get; init; }
         public int Barrel { get; init; }
+        /// <summary>The simulation's shot (a beam ends with it, BeamEnded).</summary>
+        public int ProjectileId { get; init; }
         public int TargetId { get; init; }
         public FixVec2 To { get; init; }
         public Fix Height { get; init; }
@@ -126,7 +128,7 @@ public partial class CombatPresenter
             node ??= SpawnPlainBeam(muzzle, end, color);
             _beams.Add(new TrackedBeam
             {
-                Node = node, Lease = (node as IPooledNode)?.Lease ?? 0, ShooterId = fired.UnitId, WeaponIndex = fired.WeaponIndex,
+                Node = node, Lease = (node as IPooledNode)?.Lease ?? 0, ShooterId = fired.UnitId, WeaponIndex = fired.WeaponIndex, ProjectileId = fired.ProjectileId,
                 Barrel = barrel, TargetId = fired.TargetId, To = fired.To, Height = fired.ToHeight, Layer = fired.Layer, Muzzle = muzzle, End = end,
             });
         }
@@ -152,6 +154,19 @@ public partial class CombatPresenter
             // Shots that hit in the tick they were fired never get a visual: forget them after a few seconds.
             foreach (var id in _shots.Where(s => s.Value.Tick < fired.Tick - 100).Select(s => s.Key).ToList())
                 _shots.Remove(id);
+        }
+    }
+
+    /// <summary>A beam broke off or ended in the simulation: its visuals go (hidden; the pool takes them back when their time is up).</summary>
+    private void EndBeams(int projectileId)
+    {
+        for (var i = _beams.Count - 1; i >= 0; i--)
+        {
+            if (_beams[i].ProjectileId != projectileId)
+                continue;
+            if (IsInstanceValid(_beams[i].Node))
+                _beams[i].Node.Visible = false;
+            _beams.RemoveAt(i);
         }
     }
 
@@ -190,6 +205,13 @@ public partial class CombatPresenter
     /// </summary>
     private Vector3 ShotPoint(Simulation.Combat.Projectile projectile, ProjectileVisual visual)
     {
+        // The original's flights have their own height (SimWorld.Projectiles): drawn where the simulation has them.
+        if (projectile.Flight != ShotFlight.Legacy)
+        {
+            var above = projectile.Height - _view.World.SurfaceHeight(projectile.Position, projectile.Layer);
+            return _view.ToWorld(projectile.Position, projectile.Layer, above.ToFloat());
+        }
+
         var position = new Vector2(projectile.Position.X.ToFloat(), projectile.Position.Y.ToFloat());
         var aim = new Vector2(projectile.Target.X.ToFloat(), projectile.Target.Y.ToFloat());
         var end = (projectile.Homing ? ShownAim(projectile.TargetUnitId, projectile.Target, projectile.AimHeight) : null) ??
