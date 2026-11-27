@@ -36,7 +36,25 @@ public partial class KeyBindingsPage : Control
     private Button _swap = null!;
     private Label _status = null!;
 
-    private static readonly (KeyCategory Category, string Name, string Keys)[] FixedControls =
+    /// <summary>The fixed mouse controls of the scheme chosen under "Maussteuerung" (<see cref="GameSettings.MouseScheme"/>).</summary>
+    private static (KeyCategory Category, string Name, string Keys)[] FixedControls =>
+        GameSettings.MouseScheme == MouseScheme.Original ? OriginalMouseControls : ModernMouseControls;
+
+    private static readonly (KeyCategory Category, string Name, string Keys)[] OriginalMouseControls =
+    [
+        (KeyCategory.Camera, UiText.N("Zoomen"), UiText.N("Mausrad oder Mitteltaste ziehen")),
+        (KeyCategory.Camera, UiText.N("Drehen & neigen"), UiText.N("Rechte Maustaste halten und ziehen (mit der linken Taste dazu: zoomen)")),
+        (KeyCategory.Camera, UiText.N("Karte ziehen"), UiText.N("Shift+Mitteltaste ziehen")),
+        (KeyCategory.Commands, UiText.N("Auswählen"), UiText.N("Linksklick auf eine eigene Einheit, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)")),
+        (KeyCategory.Commands, UiText.N("Befehl geben"), UiText.N("Linksklick (der Mauszeiger zeigt den Befehl)")),
+        (KeyCategory.Commands, UiText.N("Modus abbrechen"), UiText.N("Esc / kurzer Rechtsklick")),
+        (KeyCategory.Commands, UiText.N("Auswahl aufheben"), UiText.N("Kurzer Rechtsklick")),
+        (KeyCategory.Commands, UiText.N("Bewegen auf der Minikarte"), UiText.N("Rechtsklick auf die Minikarte")),
+        (KeyCategory.Platoons, UiText.N("Zug auswählen"), UiText.N("Linksklick auf ein Mitglied wählt den ganzen Zug")),
+        (KeyCategory.System, UiText.N("Menü"), UiText.N("Esc")),
+    ];
+
+    private static readonly (KeyCategory Category, string Name, string Keys)[] ModernMouseControls =
     [
         (KeyCategory.Camera, UiText.N("Zoomen"), UiText.N("Mausrad")),
         (KeyCategory.Camera, UiText.N("Drehen & neigen"), UiText.N("Mitteltaste ziehen")),
@@ -44,6 +62,7 @@ public partial class KeyBindingsPage : Control
         (KeyCategory.Commands, UiText.N("Auswählen"), UiText.N("Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)")),
         (KeyCategory.Commands, UiText.N("Bewegen / angreifen"), UiText.N("Rechtsklick")),
         (KeyCategory.Commands, UiText.N("Modus abbrechen"), UiText.N("Esc / Rechtsklick")),
+        (KeyCategory.Commands, UiText.N("Bewegen auf der Minikarte"), UiText.N("Rechtsklick auf die Minikarte")),
         (KeyCategory.Platoons, UiText.N("Zug auswählen"), UiText.N("Linksklick auf ein Mitglied wählt den ganzen Zug")),
         (KeyCategory.System, UiText.N("Menü"), UiText.N("Esc")),
     ];

@@ -1,3 +1,4 @@
+using Earth2150.Controls;
 using Earth2150.Core;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
@@ -9,8 +10,8 @@ namespace Earth2150.UI;
 /// <summary>
 /// Context for the original's mouse cursor (<see cref="GameCursor"/>) while a game runs: scroll arrows at the screen
 /// edges, the HUD mode's cursor (build / forbidden while placing, wall, bridge, trench, dig, attack or crosshair, move for
-/// rally points, repair or forbidden), dig while tunnelling, spinning arrows while the camera turns, otherwise what a
-/// right click would do (SelectionController.Cursor.cs). Over HUD panels the shapes keep their own cursors.
+/// rally points, repair or forbidden), dig while tunnelling, spinning arrows while the camera turns, otherwise what the
+/// order click would do (SelectionController.Cursor.cs). Over HUD panels the shapes keep their own cursors.
 /// </summary>
 public partial class GameHud
 {
@@ -40,7 +41,8 @@ public partial class GameHud
             return scroll;
         if (GetViewport().GuiGetHoveredControl() != null || DesignerOpen)
             return null;
-        if (Input.IsMouseButtonPressed(MouseButton.Middle))
+        // Original scheme: the right button held turns the view and the middle one zooms; modern: the middle button turns it.
+        if (SelectionController.OriginalMouse ? Camera is { MouseTurning: true } : Input.IsMouseButtonPressed(MouseButton.Middle))
             return CursorKind.Rotate;
         if (_tunnelOrders != null && !IsInstanceValid(_tunnelOrders))
             _tunnelOrders = null;
@@ -86,7 +88,7 @@ public partial class GameHud
     /// <summary>Scroll arrows where the camera scrolls (RtsCamera.EdgeScrollVector, also over the HUD).</summary>
     private CursorKind? EdgeScrollCursor(Vector2 mouse)
     {
-        if (Camera is not { EdgeScrolling: true } camera || GetTree().Paused || !DisplayServer.WindowIsFocused() || Input.IsMouseButtonPressed(MouseButton.Middle))
+        if (Camera is not { EdgeScrolling: true } camera || GetTree().Paused || !DisplayServer.WindowIsFocused() || Input.IsMouseButtonPressed(MouseButton.Middle) || camera.MouseTurning)
             return null;
         var size = GetViewport().GetVisibleRect().Size;
         if (!new Rect2(Vector2.Zero, size).HasPoint(mouse))

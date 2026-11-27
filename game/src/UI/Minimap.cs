@@ -81,6 +81,8 @@ public partial class Minimap : Control
                 AcceptEvent();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } right:
+                // A move order in both mouse schemes ([port]: the original's minimap buttons were not checked). The GUI takes the
+                // press first, so the original scheme's cancelling and turning right button (SelectionController.Mouse.cs) never sees it.
                 var cell = ToMap(right.Position);
                 OrderMove?.Invoke(Mathf.FloorToInt(cell.X), Mathf.FloorToInt(cell.Y));
                 AcceptEvent();

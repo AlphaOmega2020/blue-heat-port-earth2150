@@ -5,7 +5,7 @@ using Godot;
 namespace Earth2150.Controls;
 
 /// <summary>
-/// Right-click repair and supply orders (Simulation SimWorld.Support), like the original's context cursor:
+/// Order-click repair and supply orders (Simulation SimWorld.Support), like the original's context cursor:
 /// selected repair units repair a damaged own unit or building under the cursor; supply transporters bring
 /// ammunition to an own unit that is short of it, or load up at an own supply centre (which also becomes their depot);
 /// units with ammunition weapons drive to a clicked supply centre and reload there.
@@ -13,7 +13,7 @@ namespace Earth2150.Controls;
 public partial class SelectionController
 {
     /// <summary>
-    /// Issues the repair / supply part of a right click on (<paramref name="x"/>, <paramref name="y"/>) and removes the
+    /// Issues the repair / supply part of an order click on (<paramref name="x"/>, <paramref name="y"/>) and removes the
     /// units it used from <paramref name="mobile"/>. True when no unit is left for a move order. <paramref name="queue"/>:
     /// Shift puts the orders at the end of the units' lists.
     /// </summary>
@@ -50,7 +50,7 @@ public partial class SelectionController
     }
 
     /// <summary>
-    /// Right click on an enemy: selected repair units that can take it over (it is disabled, Simulation SimWorld.Refit)
+    /// Order click on an enemy: selected repair units that can take it over (it is disabled, Simulation SimWorld.Refit)
     /// go and take it over (the original's Convert, given by the cursor); they leave <paramref name="mobile"/>, the rest
     /// attack as usual.
     /// </summary>

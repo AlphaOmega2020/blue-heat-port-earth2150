@@ -10,7 +10,8 @@ namespace Earth2150.World;
 /// Tunnel digging in the underground view (<see cref="DigTunnelCommand"/>): while own builders that can dig are selected,
 /// "Enger Tunnel" and "Breiter Tunnel" appear on the minimap beside the layer button. Pick one, click the first cell
 /// (next to an existing tunnel) and then the last one; the preview marks the cells to dig (red: hard rock, the order
-/// would be refused). Right click or Esc steps back. The builders go below through an entrance if needed.
+/// would be refused). Right click or Esc steps back (in the original mouse scheme a short right click, passed on by the
+/// selection through <see cref="SelectionController.RightClickCancel"/>). The builders go below through an entrance if needed.
 /// </summary>
 public partial class TunnelOrders : Node3D
 {
@@ -102,6 +103,32 @@ public partial class TunnelOrders : Node3D
         _start = null;
     }
 
+    public override void _EnterTree()
+    {
+        // The original mouse scheme's right click (SelectionController.Mouse.cs). Here and not in _Ready: a node that leaves the
+        // tree and comes back (the campaign's worlds) is not ready again, but it must not stay unsubscribed.
+        if (Selection != null)
+            Selection.RightClickCancel += StepBack;
+    }
+
+    public override void _ExitTree()
+    {
+        if (Selection != null)
+            Selection.RightClickCancel -= StepBack;
+    }
+
+    /// <summary>Right click or Esc: the first cell is forgotten, or without one the mode ends. False when not digging.</summary>
+    private bool StepBack()
+    {
+        if (_wideMode == null)
+            return false;
+        if (_start != null)
+            _start = null;
+        else
+            Cancel();
+        return true;
+    }
+
     public override void _Process(double delta)
     {
         var available = Layers.Underground && Diggers().Count > 0;
@@ -158,7 +185,7 @@ public partial class TunnelOrders : Node3D
             return;
         switch (@event)
         {
-            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press:
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } press when !Selection.Camera.MouseTurning: // held right button: the left one zooms
                 if (CursorCell(press.Position) is not { } cell)
                     break;
                 if (_start is not { } start)
@@ -173,12 +200,13 @@ public partial class TunnelOrders : Node3D
 
                 GetViewport().SetInputAsHandled();
                 break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left } when Selection.Camera.MouseTurning:
+                break; // the view is turning: the selection takes the left button (it swallows it and remembers it was involved)
+            case InputEventMouseButton { ButtonIndex: MouseButton.Right } when SelectionController.OriginalMouse:
+                break; // the original mouse scheme: the selection turns the camera and cancels on a click (StepBack)
             case InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true }:
             case InputEventKey { Pressed: true, Echo: false, PhysicalKeycode: Key.Escape }:
-                if (_start != null)
-                    _start = null;
-                else
-                    Cancel();
+                StepBack();
                 GetViewport().SetInputAsHandled();
                 break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right }:

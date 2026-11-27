@@ -728,7 +728,7 @@ msgid "Reparieren"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
-msgid "Reparatureinheiten: Ziel anklicken (auch: Rechtsklick auf eine beschädigte eigene Einheit oder ein Gebäude)."
+msgid "Reparatureinheiten: Ziel anklicken (auch: der Befehlsklick auf eine beschädigte eigene Einheit oder ein Gebäude, je nach Maussteuerung links oder rechts)."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
@@ -756,7 +756,7 @@ msgid "Übernehmen"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
-msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf)."
+msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: der Befehlsklick darauf, je nach Maussteuerung links oder rechts)."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
@@ -1288,6 +1288,10 @@ msgid "Level „{0}“ konnte nicht geladen werden: {1}\nVerfügbar: {2}"
 msgstr ""
 
 #: game/src/Main.cs
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgstr ""
+
+#: game/src/Main.cs
 msgid "{0} / Bildschirmrand: scrollen   Mausrad: zoomen   Mitteltaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen (Shift: hinzufügen, Doppelklick: gleicher Typ)   Rechtsklick: bewegen / angreifen   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
 msgstr ""
 
@@ -1768,7 +1772,7 @@ msgid "Zoomen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Mausrad"
+msgid "Mausrad oder Mitteltaste ziehen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -1776,7 +1780,7 @@ msgid "Drehen & neigen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Mitteltaste ziehen"
+msgid "Rechte Maustaste halten und ziehen (mit der linken Taste dazu: zoomen)"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -1792,15 +1796,15 @@ msgid "Auswählen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgid "Linksklick auf eine eigene Einheit, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Bewegen / angreifen"
+msgid "Befehl geben"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Rechtsklick"
+msgid "Linksklick (der Mauszeiger zeigt den Befehl)"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -1808,7 +1812,23 @@ msgid "Modus abbrechen"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
-msgid "Esc / Rechtsklick"
+msgid "Esc / kurzer Rechtsklick"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Auswahl aufheben"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Kurzer Rechtsklick"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Bewegen auf der Minikarte"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechtsklick auf die Minikarte"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -1821,6 +1841,30 @@ msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
 msgid "Esc"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mausrad"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mitteltaste ziehen"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Bewegen / angreifen"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechtsklick"
+msgstr ""
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc / Rechtsklick"
 msgstr ""
 
 #: game/src/Menu/KeyBindingsPage.cs
@@ -2483,6 +2527,22 @@ msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Mausrad-Zoom umkehren"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Maussteuerung"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (Linksklick: Befehle)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Modern (Rechtsklick: Befehle)"
+msgstr ""
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt (wie in Lost Souls). Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
@@ -5062,7 +5122,15 @@ msgid "Zielort"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Zielort für neue Einheiten setzen (auch: Rechtsklick auf den Boden)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Linksklick auf den Boden)."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5079,6 +5147,10 @@ msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Land einebnen: Rechteck aufziehen, die Baufahrzeuge ebnen Feld für Feld ein (steiles Gelände wird befahrbar und bebaubar). Nochmal drücken: Graben ausheben (Linie; Fahrzeuge kommen nicht hinüber)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Linksklick darauf). Reparaturen kosten nichts."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5118,11 +5190,19 @@ msgid "Abbauort"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Linksklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
 msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Rechtsklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Entladeort"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Linksklick darauf)."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5143,6 +5223,10 @@ msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Ausgeschaltete feindliche Einheit übernehmen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Linksklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5315,6 +5399,10 @@ msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Zielteleporter festlegen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einen eigenen oder verbündeten Teleporter anklicken (auch: Linksklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs

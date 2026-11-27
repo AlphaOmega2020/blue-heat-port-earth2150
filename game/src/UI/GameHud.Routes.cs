@@ -9,7 +9,7 @@ namespace Earth2150.UI;
 /// <summary>
 /// Routes (Simulation SimWorld.Routes), with the original's two harvesting commands (no keys): the mining place
 /// (translateCommandSetMine: the mine container transporters fetch from, or the ore cell digging harvesters work) and the
-/// processing place (translateCommandSetRefinery: the refinery or transport base they unload at). A right click on the mine,
+/// processing place (translateCommandSetRefinery: the refinery or transport base they unload at). An order click on the mine,
 /// the refinery or the ore does the same (SelectionController). The selected units' routes show as dashed lines
 /// (RallyMarkers.ShowRoutes) and in the selection panel.
 /// </summary>

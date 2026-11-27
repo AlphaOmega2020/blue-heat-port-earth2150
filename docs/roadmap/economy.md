@@ -109,9 +109,9 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     the container in hand again, because they had paid nothing for it yet.
   - **On screen.** The container stands with its base on the MI1 mark of the moving part; SS1 gives its heading. Measured
     in the QA run the crane and the grabber meet at the hand-over within 0.01 cells on the ground and 0.12 in height.
-  - **Routes (issue #6, stage 4; `SimWorld.Routes`).** A right click with transporters on a mine makes it their mine
+  - **Routes (issue #6, stage 4; `SimWorld.Routes`).** An order click (the left one in the original mouse scheme, the right one in the modern) with transporters on a mine makes it their mine
     (`SetContainerSourceCommand`), on a refinery or transport base their refinery (`SetContainerDestinationCommand`), as
-    the original's script takes these orders (a Shift+right click keeps queueing the old harvest order instead [port]);
+    the original's script takes these orders (a Shift+order click keeps queueing the old harvest order instead [port]);
     so do the original's command card buttons "mining place" and "processing place" (`translateCommandSetMine`,
     `translateCommandSetRefinery`; slots 4 and 5, a click on the building, for digging harvesters on ore; stage 6). The
     selected units' routes show as dashed lines (mine or harvest point to refinery) and as "Feste Route" / "Erntepunkt
@@ -149,9 +149,9 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
     order) sets it. After unloading it goes back to its point. It starts idle and waits for an order; the point is
     cleared only when the script ends (`InvalidateCurrentHarvestPoint`). Where the engine's `FindResource` searches
     from was not read.
-  - **Harvest points in the port (issue #6, stage 4; `SimWorld.Routes`).** A right click with digging harvesters on ore
-    sets their point (`SetHarvestPointCommand`, the missions' `CommandSetHarvestPoint`; a Shift+right click keeps
-    queueing a move there instead [port]); a right click on a refinery sets their refinery. With a point the harvester
+  - **Harvest points in the port (issue #6, stage 4; `SimWorld.Routes`).** An order click with digging harvesters on ore
+    sets their point (`SetHarvestPointCommand`, the missions' `CommandSetHarvestPoint`; a Shift+order click keeps
+    queueing a move there instead [port]); an order click on a refinery sets their refinery. With a point the harvester
     digs there while ore is left on it, then takes the nearest ore (searched from where it stands [port]) only within 12
     cells of its point or 10 of its refinery (measured from the refinery's anchor cell [port]; the original measures
     from its unloading point, which the port picks anew at each unloading), else it unloads what it has and stands until

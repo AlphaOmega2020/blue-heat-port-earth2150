@@ -189,10 +189,12 @@ public partial class GameHud : Control
         SetupWorks();
 
         Selection.ModalInput = OnModalInput;
+        Selection.DragCancel = StepBackDrag;
         Selection.SelectionChanged += OnSelectionChanged;
         View.TickEvents += OnTickEvents;
         InputBindings.Changed += OnBindingsChanged;
         UiText.Changed += OnBindingsChanged; // "Sprache der Oberfläche" changed in the pause menu: rebuild the panels
+        Menu.GameSettings.MouseSchemeChanged += OnBindingsChanged; // "Maussteuerung": the hints name the click that orders
 
         Build();
         if (Arg("hud-demo") is { Length: > 0 } demo)
@@ -204,12 +206,14 @@ public partial class GameHud : Control
         RestoreSuspendedKeys();
         InputBindings.Changed -= OnBindingsChanged;
         UiText.Changed -= OnBindingsChanged;
+        Menu.GameSettings.MouseSchemeChanged -= OnBindingsChanged;
         if (View != null)
             View.TickEvents -= OnTickEvents;
         if (Selection != null)
         {
             Selection.SelectionChanged -= OnSelectionChanged;
             Selection.ModalInput = null;
+            Selection.DragCancel = null;
         }
 
         Input.SetDefaultCursorShape();
@@ -735,6 +739,32 @@ public partial class GameHud : Control
                 if (!key.Echo)
                     _ghost.Rotate(key.ShiftPressed ? -1 : 1);
                 return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The right button went down while the left one drags a wall, bridge or mine field line (original mouse scheme, see
+    /// Controls.SelectionController.Mouse.cs): the start point is forgotten as a right press did, the mode stays. True when
+    /// there was such a drag; a mode without one (building placement, targeting) is left alone.
+    /// </summary>
+    private bool StepBackDrag()
+    {
+        if (Mode == HudMode.Line && _lineDragging && _lineStart != null)
+        {
+            _lineStart = null;
+            _lineDragging = false;
+            RefreshLinePlan();
+            return true;
+        }
+
+        if (Mode == HudMode.Mines && _mineDragging && _mineStart != null)
+        {
+            _mineStart = null;
+            _mineDragging = false;
+            UpdateMinePreview(force: true);
+            return true;
         }
 
         return false;

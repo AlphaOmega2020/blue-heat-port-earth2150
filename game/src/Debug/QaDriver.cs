@@ -58,9 +58,12 @@ public partial class QaDriver : Node
     private async Task Run()
     {
         await Frames(2);
+        var mouseScheme = GameSettings.MouseScheme; // each scenario sets its own below; the option is put back after the loop
         foreach (var scenario in _scenarios)
         {
             _scenario = scenario;
+            // The scenarios before the original mouse scheme give orders by right click: they run in the "Modern" scheme.
+            GameSettings.MouseScheme = scenario == "mouse" ? MouseScheme.Original : MouseScheme.Modern;
             GD.Print($"QA BEGIN {scenario}");
             try
             {
@@ -108,6 +111,7 @@ public partial class QaDriver : Node
                     "landing" => LandingScenario(), // "Landen" by key, on the ground, take-off by a move order, over water (QaDriver.Landing.cs)
                     "routes" => RoutesScenario(), // right click: a transporter's mine (and the refinery kept), a harvester's point (QaDriver.Routes.cs)
                     "rearm" => RearmScenario(), // an aircraft breaks off, rearms over the supply centre's pad, comes back; F6 (QaDriver.Rearm.cs)
+                    "mouse" => MouseScenario(), // the original mouse scheme: left click orders, right click cancels and turns the camera (QaDriver.Mouse.cs)
                     _ => Unknown(scenario),
                 });
             }
@@ -120,6 +124,7 @@ public partial class QaDriver : Node
             GD.Print($"QA END {scenario}");
         }
 
+        GameSettings.MouseScheme = mouseScheme;
         GD.Print($"QA SUMMARY pass={_pass} fail={_fail} screenshots={_shots} out={_out}");
         GetTree().Quit(_fail > 0 ? 1 : 0);
     }

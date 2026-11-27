@@ -10,7 +10,7 @@ namespace Earth2150.UI;
 
 /// <summary>
 /// The repair units' other commands and the buildings' weapons (Simulation SimWorld.Refit), with the original's terms:
-/// "Übernahme" (pick a disabled enemy; right click on one does the same), "Upgrade" (pick an own unit or building; UPG1
+/// "Übernahme" (pick a disabled enemy; an order click on one does the same), "Upgrade" (pick an own unit or building; UPG1
 /// repair units), "Umfärben" (the original's Repaint: pick an own or allied unit), the automatic take-over
 /// ("*CaptureModus" / "*Capture aus"), the upgrade toggles ("? Waffen", "? Chassis", "? Schild") and the repaint colour
 /// ("Rasse best."); buildings: "Waffenwechsel" (a weapon for each hard point) and "Waffenupgrade". Keys are rebindable

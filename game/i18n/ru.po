@@ -458,10 +458,6 @@ msgid "Reparieren"
 msgstr "Ремонт"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Reparatureinheiten: Ziel anklicken (auch: Rechtsklick auf eine beschädigte eigene Einheit oder ein Gebäude)."
-msgstr "Ремонтные единицы: щёлкнуть по цели (также: ПКМ по своей повреждённой единице или зданию)."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Auto-Reparatur ein/aus"
 msgstr "Авторемонт вкл./выкл."
 
@@ -5541,10 +5537,6 @@ msgstr "Ремонтные единицы UPG1: щёлкнуть по своей
 msgid "Reparatureinheiten: eigene oder verbündete Einheit anklicken."
 msgstr "Ремонтные единицы: щёлкнуть по своей или союзной единице."
 
-#: game/src/Controls/KeyActions.cs
-msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: Rechtsklick darauf)."
-msgstr "Ремонтные единицы: щёлкнуть по парализованной вражеской единице или зданию (также: ПКМ по ним)."
-
 #: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
 msgid "Umfärben"
 msgstr "Перекрасить"
@@ -6903,3 +6895,99 @@ msgstr "Перезаряжается над складом снабжения"
 #: game/src/UI/HudSelectionPanel.Support.cs
 msgid "Fliegt zurück zum Einsatz"
 msgstr "Возвращается в бой"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Maussteuerung"
+msgstr "Управление мышью"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original (Linksklick: Befehle)"
+msgstr "Оригинал (ЛКМ: приказы)"
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Modern (Rechtsklick: Befehle)"
+msgstr "Современное (ПКМ: приказы)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Mausrad oder Mitteltaste ziehen"
+msgstr "Колесо мыши или перетаскивание СКМ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechte Maustaste halten und ziehen (mit der linken Taste dazu: zoomen)"
+msgstr "Удерживать и тянуть ПКМ (вместе с ЛКМ — масштаб)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick auf eine eigene Einheit, Rahmen ziehen (Shift: hinzufügen, Strg: umschalten, Doppelklick: gleicher Typ)"
+msgstr "ЛКМ по своей единице, рамка выделения (Shift: добавить, Ctrl: переключить, двойной щелчок: тот же тип)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Befehl geben"
+msgstr "Отдать приказ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Linksklick (der Mauszeiger zeigt den Befehl)"
+msgstr "ЛКМ (курсор показывает приказ)"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Esc / kurzer Rechtsklick"
+msgstr "Esc / короткий щелчок ПКМ"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Auswahl aufheben"
+msgstr "Снять выделение"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Kurzer Rechtsklick"
+msgstr "Короткий щелчок ПКМ"
+
+#: game/src/Main.cs
+msgid "{0} / Bildschirmrand: scrollen   Mausrad / Mitteltaste ziehen: zoomen   Rechte Maustaste ziehen: drehen & neigen   Shift+Mitteltaste: Karte ziehen   {1}/{2}: drehen   {3}/{4}: neigen\nLinksklick: auswählen oder Befehl geben (Shift: hinzufügen, Doppelklick: gleicher Typ)   Kurzer Rechtsklick: abbrechen / Auswahl aufheben   Strg+{5} / {6}: Gruppen   {7}: Konstruktionszentrum   Esc: Menü   {8}: Hilfe ein/aus   Tasten ändern: Optionen › Tastenbelegung"
+msgstr "{0} / край экрана: прокрутка   колесо мыши / перетаскивание СКМ: масштаб   перетаскивание ПКМ: поворот и наклон   Shift+СКМ: перетаскивание карты   {1}/{2}: поворот   {3}/{4}: наклон\nЛКМ: выбор или приказ (Shift: добавить, двойной щелчок: тот же тип)   короткий щелчок ПКМ: отмена / снять выделение   Ctrl+{5} / {6}: группы   {7}: конструктор техники   Esc: меню   {8}: справка вкл./выкл.   изменить клавиши: Настройки › Назначение клавиш"
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für neue Einheiten setzen (auch: Linksklick auf den Boden)."
+msgstr "Задать точку сбора для новых единиц (также: ЛКМ по земле)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter setzen: Dort warten sie auf Munitionsanfragen (auch: Linksklick auf den Boden)."
+msgstr "Задать точку сбора транспортов снабжения, где они ждут запросов боеприпасов (также: ЛКМ по земле)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Reparieren: beschädigte eigene Einheit oder Gebäude anklicken (auch: Linksklick darauf). Reparaturen kosten nichts."
+msgstr "Ремонт: щёлкнуть по своей повреждённой единице или зданию (также: ЛКМ по ним). Ремонт бесплатный."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Abbauort festlegen: eine Mine anklicken, aus der die Transporter Container holen, oder Erz, das die Erntefahrzeuge abbauen (auch: Linksklick darauf). Danach behalten sie ihre Mine und Raffinerie, ein Erntefahrzeug erntet nur noch nahe seinem Punkt oder seiner Raffinerie."
+msgstr "Задать место добычи: щёлкнуть шахту, из которой транспорты берут контейнеры, или руду для сборщиков руды (также: ЛКМ по ней). После этого они держатся своей шахты и завода, а сборщик добывает только рядом со своей точкой или заводом."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Entladeort festlegen: die Raffinerie oder Transportbasis anklicken, bei der die Transporter und Erntefahrzeuge entladen (auch: Linksklick darauf)."
+msgstr "Задать место разгрузки: щёлкнуть перерабатывающий завод или транспортную базу, где разгружаются транспорты и сборщики руды (также: ЛКМ по ним)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Gelähmte feindliche Einheit oder Gebäude anklicken (auch: Linksklick darauf). Die Reparatureinheit übernimmt es nach kurzer Zeit; es kostet nichts."
+msgstr "Щёлкнуть по парализованной вражеской единице или зданию (также: ЛКМ по ним). Ремонтная единица захватит цель через короткое время; это бесплатно."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Einen eigenen oder verbündeten Teleporter anklicken (auch: Linksklick darauf). Fahrzeuge, die auf die Plattform fahren, kommen dort heraus; für den Rückweg braucht der andere Teleporter sein eigenes Ziel."
+msgstr "Щёлкните свой или союзный телепорт (или ЛКМ по нему). Машины, въехавшие на платформу, выезжают там; для обратного пути другому телепорту нужна своя цель."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: Ziel anklicken (auch: der Befehlsklick auf eine beschädigte eigene Einheit oder ein Gebäude, je nach Maussteuerung links oder rechts)."
+msgstr "Ремонтные единицы: щёлкнуть по цели (также: щелчок-приказ по своей повреждённой единице или зданию, ЛКМ или ПКМ в зависимости от управления мышью)."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Reparatureinheiten: gelähmte feindliche Einheit oder Gebäude anklicken (auch: der Befehlsklick darauf, je nach Maussteuerung links oder rechts)."
+msgstr "Ремонтные единицы: щёлкнуть по парализованной вражеской единице или зданию (также: щелчок-приказ по ним, ЛКМ или ПКМ в зависимости от управления мышью)."
+
+#: game/src/Menu/OptionsPage.cs
+msgid "Original wie in Earth 2150: Linksklick wählt aus und gibt den Befehl, den der Mauszeiger zeigt; ein kurzer Rechtsklick bricht ab oder hebt die Auswahl auf; rechte Maustaste halten und ziehen dreht und neigt die Kamera (mit der linken Taste dazu: zoomen), Mitteltaste ziehen zoomt (wie in Lost Souls). Modern: Rechtsklick gibt Befehle, Mitteltaste ziehen dreht und neigt die Kamera."
+msgstr "Оригинал, как в Earth 2150: ЛКМ выбирает и отдаёт приказ, который показывает курсор; короткий щелчок ПКМ отменяет или снимает выделение; удержание и перетаскивание ПКМ поворачивает и наклоняет камеру (вместе с ЛКМ — масштаб), перетаскивание СКМ меняет масштаб (как в Lost Souls). Современное: ПКМ отдаёт приказы, перетаскивание СКМ поворачивает и наклоняет камеру."
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Bewegen auf der Minikarte"
+msgstr "Движение по миникарте"
+
+#: game/src/Menu/KeyBindingsPage.cs
+msgid "Rechtsklick auf die Minikarte"
+msgstr "ПКМ по миникарте"

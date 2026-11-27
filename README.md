@@ -79,11 +79,13 @@ Not yet: the original unit-behaviour scripts, multiplayer over the internet. Sav
 | Action | Keys |
 | --- | --- |
 | Scroll / rotate / tilt / zoom | WASD or arrows, edge scrolling · Q/E · R/F · mouse wheel, Bild↑/↓ |
-| Rotate and tilt with the mouse | hold the middle mouse button (Shift + middle button drags the map) |
-| Select | left click, drag a box, double-click for all of a type · Strg+1–9, 0 stores a group (ten, as in the original), 1–9, 0 recalls it |
+| Mouse scheme (Optionen › "Maussteuerung") | **Original** (default, as in Earth 2150): left click selects and gives orders, a short right click cancels or clears the selection, the right button held turns and tilts the camera · **Modern**: right click gives orders, the middle button turns the camera |
+| Rotate and tilt with the mouse | Original: hold the right mouse button and drag (with the left button as well: zoom), drag with the middle button to zoom (as in Lost Souls) · Modern: hold the middle mouse button · both: Shift + middle button drags the map |
+| Select | left click (Original: on an own unit), drag a box, double-click for all of a type · Strg+1–9, 0 stores a group (ten, as in the original), 1–9, 0 recalls it |
 | Select all visible units: all / combat / ground / air / civil (Shift adds) | F10 · F11 · - (German keyboard; / on US) · F12 · Ä (' on US) |
 | Camera to the selection, follow camera on/off | Num 0 · Ende (End) |
-| Orders | right click: move, attack, continue building a site, harvest, repair, supply · Shift + right click: at the end of the unit's order list |
+| Orders | the order click (Original: left, Modern: right): move, attack, continue building a site, harvest, repair, supply, board, connect a teleporter; with a factory or supply centre selected: its rally point · with Shift (moves, attacks, repairs, supplies, building, harvesting): at the end of the unit's order list |
+| Move on the minimap | right click on the minimap (in both mouse schemes; the original's minimap buttons were not checked) |
 | Hold position · patrol · escort · retreat (Profi script) | H (as in the original) · Strg+P · Strg+G · Strg+H |
 | Fire at the ground (artillery) | X, then Strg + left click on the ground |
 | Order list: record on/off · play back · repeat on/off · quick recording (hold) | Shift+C · Shift+X · Shift+Z (the original's R, X, Z) · Feststell (Caps Lock, as in the original) |
