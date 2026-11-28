@@ -66,7 +66,7 @@ public sealed class WeaponStats
     /// (Earth2150.exe 0x4A1A00, 0x4A22E0, 0x4A27C0). Zero for instant kinds.
     /// </summary>
     public int MissileSpeed { get; init; }
-    /// <summary>The weapon's barrel pitch (BarrelBetaAngle, 1/256 of a circle): where a grenade's arc starts.</summary>
+    /// <summary>The weapon's barrel pitch (BarrelBetaAngle, 1/256 of a circle): where a grenade's arc and a rocket's flight start.</summary>
     public int BarrelPitch { get; init; }
     /// <summary>The base missile's PlusRangeOfFire in cells (better ammunition brings its own, see <see cref="AmmoUpgrade.PlusRange"/>).</summary>
     public int PlusRange { get; init; }

@@ -38,6 +38,8 @@ public sealed class SuperMissileStats
     public int RawSpeed { get; init; }
     /// <summary>The rules' IsAntiRocketTarget: SDI lasers and anti-rocket launchers can shoot it down.</summary>
     public bool Interceptable { get; init; }
+    /// <summary>The rules' Type is 7 (the silo's missile): it speeds up over the first ticks of its flight (BallisticPath's ramp); the plasma blast (14) does not.</summary>
+    public bool Ramp { get; init; }
     /// <summary>Damage flags as for weapons: energy damage ignores armour, shield-piercing damage passes shields.</summary>
     public bool Energy { get; init; }
     public bool ShieldPiercing { get; init; }

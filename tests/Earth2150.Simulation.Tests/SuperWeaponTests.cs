@@ -17,7 +17,7 @@ public class SuperWeaponTests
 
     private static readonly SuperMissileStats Nuke = new()
     {
-        Id = "MIS_HR4", Damage = 5000, AreaRadius = Fix.FromInt(7), Speed = Fix.FromRatio(32, 64), RawSpeed = 32, Interceptable = true, ShieldPiercing = true,
+        Id = "MIS_HR4", Damage = 5000, AreaRadius = Fix.FromInt(7), Speed = Fix.FromRatio(32, 64), RawSpeed = 32, Interceptable = true, Ramp = true, ShieldPiercing = true,
         Cost = 5000, PlusRange = 45,
     };
 
@@ -221,6 +221,14 @@ public class SuperWeaponTests
         Assert.True(path.WaitTicks > 0);
         Assert.True(path.IsHidden(path.ClimbTicks + 1));
         Assert.True(path.IsDiving(path.ClimbTicks + path.WaitTicks + 1));
+        // The speed, independently of the path: 32 / 256 cells a tick. The climb of 16 cells covers n (n + 1) / 60 × speed in its
+        // first 30 ticks (1.9375 cells) and the rest at full speed: 30 + ⌈14.0625 / 0.125⌉ = 143 ticks. The wait covers the ground
+        // distance less the dive's run (17 cells high × cot 61.875° ≈ 0.5345) at the same speed.
+        const double speed = 32 / 256.0;
+        Assert.Equal(30 + (int)System.Math.Ceiling((16 - speed * 31 / 2) / speed), path.ClimbTicks);
+        double dx = 100.5 - silo.Position.X.ToFloat(), dy = 100.5 - silo.Position.Y.ToFloat();
+        var wait = (int)((System.Math.Sqrt(dx * dx + dy * dy) - 17 * 0.5345) / speed);
+        Assert.InRange(path.WaitTicks, wait - 1, wait + 1);
 
         log = Run(world, missile.Duration + 1);
         Assert.Single(log.OfType<SuperMissileImpact>());
@@ -552,5 +560,155 @@ public class SuperWeaponTests
             c.Step();
             Assert.Equal(a.StateHash(), c.StateHash());
         }
+    }
+
+    /// <summary>A world with a missile in flight (five ticks after its launch at (100, 100)) and a copy of it through a snapshot as JSON, with <c>edit</c> applied to the missile's entry first.</summary>
+    private static (SimWorld World, Func<Action<SuperMissileSnapshot>?, SimWorld> Copy) MissileInFlight()
+    {
+        var world = World();
+        var (bbc, silo) = LoadedSilo(world);
+        Arm(world, silo);
+        world.Issue(new SuperWeaponFireCommand(1, bbc.Id, 100, 100));
+        Run(world, 1 + SimWorld.SuperLaunchTicks + 5);
+        Assert.Single(world.SuperMissiles);
+        SimWorld Copy(Action<SuperMissileSnapshot>? edit)
+        {
+            var snapshot = System.Text.Json.JsonSerializer.Deserialize<WorldSnapshot>(System.Text.Json.JsonSerializer.Serialize(world.CaptureSnapshot()))!;
+            edit?.Invoke(snapshot.SuperWeapons!.Missiles[0]);
+            var copy = new SimWorld(new NavGrid(160, 160), 9) { StatsResolver = world.StatsResolver, WeatherRules = Weather };
+            copy.ApplySnapshot(snapshot);
+            return copy;
+        }
+
+        return (world, Copy);
+    }
+
+    [Fact]
+    public void Everything_that_decides_a_missiles_flight_is_in_the_state_hash()
+    {
+        var (world, copy) = MissileInFlight();
+        var baseline = copy(null).StateHash();
+        Assert.Equal(world.StateHash(), baseline);
+        var edits = new Dictionary<string, Action<SuperMissileSnapshot>>
+        {
+            ["FromX"] = m => m.From[0] += 1,
+            ["FromY"] = m => m.From[1] += 1,
+            ["FromHeight"] = m => m.Heights[0] += 1,
+            ["ToHeight"] = m => m.Heights[1] += 1,
+            ["Owner"] = m => m.Owner += 1,
+            ["Ballistic"] = m => m.Ballistic = false,
+        };
+        foreach (var (name, edit) in edits)
+            Assert.True(baseline != copy(m => edit(m)).StateHash(), $"{name} is not in the hash");
+
+        // The arc's duration (a ballistic missile's comes from its path).
+        var arc = copy(m => m.Ballistic = false).StateHash();
+        Assert.NotEqual(arc, copy(m => { m.Ballistic = false; m.Duration += 1; }).StateHash());
+
+        // The arc's apex, the shooter (the kill credit) and the type (what it deals).
+        Assert.NotEqual(arc, copy(m => { m.Ballistic = false; m.Heights[2] += 1; }).StateHash());
+        Assert.NotEqual(baseline, copy(m => m.Shooter += 1).StateHash());
+        Assert.NotEqual(arc, copy(m => { m.Ballistic = false; m.Type = "LIGHTNING1"; }).StateHash());
+    }
+
+    [Fact]
+    public void A_snapshot_with_a_malformed_missile_is_clamped_when_it_is_restored()
+    {
+        var (_, copy) = MissileInFlight();
+        foreach (var wild in new[] { long.MinValue, long.MaxValue })
+        {
+            var restored = copy(m =>
+            {
+                m.From = [wild, wild];
+                m.To = [wild, wild];
+                m.Heights = [wild, wild, wild];
+                m.Elapsed = int.MaxValue;
+                m.Duration = int.MaxValue;
+            });
+            Run(restored, 5); // no exception
+        }
+
+        var late = Assert.Single(copy(m => m.Elapsed = int.MaxValue).SuperMissiles);
+        Assert.Equal(late.Duration, late.Elapsed); // it lands on the next tick
+        var arc = Assert.Single(copy(m => { m.Ballistic = false; m.Duration = int.MaxValue; m.Elapsed = -5; }).SuperMissiles);
+        Assert.InRange(arc.Duration, 0, 20 * 60 * SimWorld.TicksPerSecond);
+        Assert.Equal(0, arc.Elapsed);
+
+        // A missile with an id above the snapshot's NextId: the next unit spawned gets a fresh id above it; an id the world
+        // never gives out (below 1, int.MaxValue) is dropped.
+        var renumbered = copy(m => m.Id = 1_000_000);
+        Assert.Equal(1_000_000, Assert.Single(renumbered.SuperMissiles).Id);
+        Assert.True(renumbered.SpawnUnit("T", 2, FixVec2.CellCenter(20, 20), stats: Target).Id > 1_000_000);
+        Assert.Empty(copy(m => m.Id = 0).SuperMissiles);
+        Assert.Empty(copy(m => m.Id = int.MaxValue).SuperMissiles);
+    }
+
+    [Fact]
+    public void A_hill_on_the_dive_line_stops_a_missile_before_the_aim()
+    {
+        var world = World();
+        // A plateau 16 cells high across x = 94 to 97: the dive from 17 cells starts about nine cells before the aim at (100, 100) and
+        // is below it a little later.
+        var heights = new int[161 * 161];
+        for (var y = 0; y <= 160; y++)
+        {
+            for (var x = 94; x <= 97; x++)
+                heights[y * 161 + x] = 16 * 256;
+        }
+
+        world.Heights = new TerrainHeights(161, 161, heights);
+        var (bbc, silo) = LoadedSilo(world);
+        Arm(world, silo);
+        var enemy = world.SpawnUnit("T", 2, FixVec2.CellCenter(100, 100), stats: Target);
+        world.Issue(new SuperWeaponFireCommand(1, bbc.Id, 100, 100));
+        var log = Run(world, 1 + SimWorld.SuperLaunchTicks);
+        var launch = Assert.Single(log.OfType<SuperWeaponLaunched>());
+        var missile = Assert.Single(world.SuperMissiles);
+        var duration = missile.Duration;
+        log = Run(world, duration + 1);
+        var impact = Assert.Single(log.OfType<SuperMissileImpact>());
+        Assert.True(impact.Tick - launch.Tick < duration, "it flew the whole path");
+        Assert.True((impact.At - missile.To).Length > Fix.FromInt(7), $"burst {(impact.At - missile.To).Length.ToFloat()} cells short of the aim");
+        Assert.Equal(10_000, enemy.Hp); // the area is seven cells
+    }
+
+    [Fact]
+    public void A_missile_whose_silo_was_destroyed_before_the_save_is_restored_and_flies_on()
+    {
+        var (world, copy) = MissileInFlight();
+        var silo = world.Units.Single(u => u.TypeId == "SILO");
+        world.ScriptKillUnit(silo.Id);
+        Run(world, 2);
+        Assert.DoesNotContain(world.Units, u => u.IsAlive && u.TypeId == "SILO"); // no launcher left to find the missile's rules on
+        var missile = Assert.Single(world.SuperMissiles);
+        Assert.Equal("SILO", missile.ShooterType);
+        var restored = copy(null);
+        Assert.Equal("MIS_HR4", Assert.Single(restored.SuperMissiles).Stats.Id);
+        Assert.Equal(world.StateHash(), restored.StateHash());
+        var log = new List<SimEvent>();
+        for (var i = 0; i < missile.Duration + 10; i++)
+        {
+            world.Step();
+            restored.Step();
+            log.AddRange(restored.Events);
+            Assert.Equal(world.StateHash(), restored.StateHash());
+        }
+
+        Assert.Single(log.OfType<SuperMissileImpact>());
+    }
+
+    [Fact]
+    public void A_missile_whose_aim_was_raised_after_the_launch_bursts_at_its_last_point_above_the_ground()
+    {
+        var (world, _) = MissileInFlight();
+        var missile = Assert.Single(world.SuperMissiles);
+        // A sixteenth of a cell everywhere: above the path's end (the old ground at the aim), below the point before it.
+        var last = (At: missile.At(missile.Duration - 1), Height: missile.HeightAt(missile.Duration - 1));
+        Assert.True(last.Height > Fix.FromRatio(16, 256), $"the point before the end is {last.Height.ToFloat()} high");
+        world.Heights = new TerrainHeights(161, 161, Enumerable.Repeat(16, 161 * 161).ToArray());
+        var log = Run(world, missile.Duration);
+        var impact = Assert.Single(log.OfType<SuperMissileImpact>());
+        Assert.Equal(last.At, impact.At);
+        Assert.Equal(last.Height, impact.Height);
     }
 }

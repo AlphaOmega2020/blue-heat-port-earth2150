@@ -27,10 +27,12 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - Ship platoons for the computer players (the navy is still ordered ship by ship; issue to open)
 - The advisor's message when a world cannot pay its share of research (the original's 0x4CB420, codes 4 and 5; issue to open)
 - [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor
+- Super missiles' and meteors' area hits as a wave (the rest of #80; issue to open)
 - [#42](https://github.com/N2Devil/blue-heat-port-earth2150/issues/42) Movement on cells, the rest: corners past cliffs and water, aircraft slowed by strong wind, a limit on route planning per tick, workers waiting instead of stopping short
 - [#66](https://github.com/N2Devil/blue-heat-port-earth2150/issues/66) Aircraft over bridges and tall scenery (and walls, UCS building sites): the height bands they take, as buildings' already do
 - [#68](https://github.com/N2Devil/blue-heat-port-earth2150/issues/68) Supply and harvest routes, the corners left from #6: digging only on the surface, aircraft routing around taken cells on the way to a pad, the computer player's wave staging while a member rearms, empty supply trips behind an unpaid request
 - Anti-missile weapons as in the original: SDI's hit after `TimeOfShoot`, the anti-rocket's own flight (the rest of #80; issue to open)
+- Aircraft in the line of fire: the trace meets an aircraft the line passes within half a cell of, as the original's point test does (the rest of #80; issue to open)
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 

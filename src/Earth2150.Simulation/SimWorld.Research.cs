@@ -132,9 +132,15 @@ public sealed partial class SimWorld
         return ((int)System.Math.Min(cost, int.MaxValue), (int)System.Math.Min(ticks, int.MaxValue));
     }
 
-    /// <summary>Whether a player may produce/build something with these requirements.</summary>
+    /// <summary>
+    /// Whether a player may produce/build something with these requirements. A player the world does not know has
+    /// researched nothing; asking never creates its state (the HUD asks too).
+    /// </summary>
     public bool MeetsRequirements(int player, IReadOnlyList<int> requiredResearch) =>
-        requiredResearch.Count == 0 || Player(player).Research.HasAll(requiredResearch);
+        requiredResearch.Count == 0 || (_players.TryGetValue(player, out var state) && state.Research.HasAll(requiredResearch));
+
+    /// <summary>How many topics a player has completed (0: a player the world does not know). Asking never creates its state and allocates nothing (the HUD asks every frame).</summary>
+    public int CompletedResearchCount(int player) => _players.TryGetValue(player, out var state) ? state.Research.Completed.Count : 0;
 
     /// <summary>Marks topics as researched without cost (mission setup, scripts, cheats).</summary>
     public void GrantResearch(int player, int id) => Player(player).Research.CompletedInternal.Add(id);

@@ -24,6 +24,15 @@ public sealed partial class SimWorld
     /// <summary>The phase of a shot whose area wave spreads (presentation does not draw it as a missile).</summary>
     public const byte WavePhaseOfShots = WavePhase;
 
+    /// <summary>
+    /// The most ticks a shot may have left (20 minutes), at its launch and when restored: a malformed snapshot cannot keep one in
+    /// the air for ever, and a live shot never has more than the same shot restored.
+    /// </summary>
+    private const int MaxShotTicks = 20 * 60 * TicksPerSecond;
+
+    /// <summary>The longest guidance interval (RocketType Guided50: 8 ticks; Guided75 4, Guided100 1, 0 unguided; 0x49F280).</summary>
+    private const int MaxGuidanceTicks = 8;
+
     /// <summary>Rocket phases (0x4A20D0): turning onto the aim, on the line to it, past it.</summary>
     private const byte RocketTurning = 0, RocketOnLine = 1, RocketPast = 2;
 
@@ -46,12 +55,30 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Height above sea level of where a unit is, in cells: an aircraft in flight at (band − 1) quarter cells over the
-    /// ground (Earth2150.exe 0x4AE810 and 0x4B1B70: z = ground + 64 × (band − 1)), anything else on the surface.
+    /// ground (Earth2150.exe 0x4AE810 and 0x4B1B70: z = ground + 64 × (band − 1)), an LC building in delivery at the base
+    /// of its hanging or falling hull (<see cref="DeliveryFlight.BuildingHeight"/>, above sea level), anything else on the surface.
     /// </summary>
     public Fix HeightOf(Unit unit)
     {
+        if (unit.InDelivery)
+            return DeliveryHeightOf(unit);
         var ground = SurfaceHeight(unit.Position, unit.Layer);
-        return unit.IsAirborne && !unit.InDelivery ? ground + Fix.FromRatio(System.Math.Max(unit.AirBand - 1, 0), 4) : ground;
+        return unit.IsAirborne ? ground + Fix.FromRatio(System.Math.Max(unit.AirBand - 1, 0), 4) : ground;
+    }
+
+    /// <summary>
+    /// The height of a building in delivery: its flight's building height (8.8 units above sea level, like the terrain's),
+    /// else the surface (a hull with no flight). A plain loop over the few deliveries under way: no allocation in the tick.
+    /// </summary>
+    private Fix DeliveryHeightOf(Unit hull)
+    {
+        for (var i = 0; i < _deliveryFlights.Count; i++)
+        {
+            if (_deliveryFlights[i].BuildingId == hull.Id)
+                return Fix.FromRatio(_deliveryFlights[i].BuildingHeight, 256);
+        }
+
+        return SurfaceHeight(hull.Position, hull.Layer);
     }
 
     /// <summary>The top of a unit's or building's body above the ground (cells).</summary>
@@ -89,8 +116,10 @@ public sealed partial class SimWorld
                 continue;
             var nav = NavFor(unit.Layer);
             var cells = _structureCells[unit.Layer]!; // allocated above for both layers
-            foreach (var (x, y) in unit.Footprint)
+            var footprint = unit.Footprint;
+            for (var i = 0; i < footprint.Count; i++)
             {
+                var (x, y) = footprint[i];
                 if (!nav.InBounds(x, y))
                     continue;
                 var index = y * nav.Width + x;
@@ -106,7 +135,8 @@ public sealed partial class SimWorld
         if ((uint)layer > 1 || _structureCells[layer] is not { } cells)
             return null;
         var nav = NavFor(layer);
-        return nav.InBounds(x, y) && cells.Length == nav.Width * nav.Height && cells[y * nav.Width + x] is var id and not 0 ? Find(id) : null;
+        return nav.InBounds(x, y) && cells.Length == nav.Width * nav.Height && cells[y * nav.Width + x] is var id and not 0 &&
+               Find(id) is { IsAlive: true } building ? building : null;
     }
 
     /// <summary>The building on a cell, else the ground unit holding it (not <paramref name="ignoreId"/>), and the roof over the cell.</summary>
@@ -157,7 +187,8 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// An aircraft in flight within half a cell of a point on each axis, or null: the lowest id among them (the spatial
-    /// buckets around the point, or every unit when the index is not valid).
+    /// buckets around the point, or every unit when the index is not valid). An LC building hanging in its delivery counts as
+    /// one, at the base of its hull (<see cref="HeightOf"/>): the original treats it as airborne.
     /// </summary>
     private Unit? AircraftAt(FixVec2 point, Fix height, int layer, int ignoreId)
     {
@@ -186,7 +217,7 @@ public sealed partial class SimWorld
 
     private Unit? CloserAircraft(Unit? best, Unit unit, FixVec2 point, Fix height, int layer, int ignoreId)
     {
-        if (unit.Id == ignoreId || unit.Layer != layer || !unit.IsAlive || !unit.IsAirborne || unit.InDelivery || (best != null && best.Id < unit.Id))
+        if (unit.Id == ignoreId || unit.Layer != layer || !unit.IsAlive || !unit.IsAirborne || (best != null && best.Id < unit.Id))
             return best;
         var inside = Fix.FromRaw(System.Math.Abs((unit.Position.X - point.X).Raw)) < Fix.Half &&
                      Fix.FromRaw(System.Math.Abs((unit.Position.Y - point.Y).Raw)) < Fix.Half &&
@@ -196,8 +227,11 @@ public sealed partial class SimWorld
 
     // ---------------------------------------------------------------- firing
 
-    /// <summary>A weapon fires at a unit (the target, or the enemy that stands first in the line of fire, see <see cref="FirstInLine"/>).</summary>
-    private void Fire(Unit unit, int index, WeaponState weapon, Unit target, FixVec2 aim, Fix aimHeight)
+    /// <summary>
+    /// A weapon fires at a unit (the target, or the enemy that stands first in the line of fire, see <see cref="FirstInLine"/>);
+    /// <paramref name="aimTargetId"/> is the unit the turret is aimed at (the target the shot was redirected from).
+    /// </summary>
+    private void Fire(Unit unit, int index, WeaponState weapon, Unit target, FixVec2 aim, Fix aimHeight, int aimTargetId)
     {
         var stats = weapon.Stats;
         // Ammunition weapons use up rounds that only supply refills (SimWorld.Support); the old timed refill is a tuning option.
@@ -213,7 +247,7 @@ public sealed partial class SimWorld
         var id = _nextId++;
         _events.Add(new WeaponFired(Tick, unit.Id, index, id, unit.Position, aim, unit.Layer, target.Id, aimHeight));
         var aimAt = HeightOfAim(target, aim, aimHeight);
-        Launch(unit, index, stats, ammo, damage, fired, id, target, aim, aimAt, aimHeight);
+        Launch(unit, index, stats, ammo, damage, fired, id, target, aimTargetId, aim, aimAt, aimHeight);
     }
 
     /// <summary>A weapon fires at a ground point (the unit scripts' fire at point; SimWorld.Behaviour).</summary>
@@ -221,25 +255,32 @@ public sealed partial class SimWorld
     {
         var stats = weapon.Stats;
         var fired = stats.NeedsSupply && !Combat.AmmoFallback ? ConsumeRounds(weapon) : ConsumeShot(weapon);
-        if (stats.NeedsSupply && weapon.Ammo <= 0)
+        if (stats.NeedsSupply && !Combat.AmmoFallback && weapon.Ammo <= 0)
             unit.Behaviour.AmmoRanOut = true;
         var ammo = AmmoFor(unit.Owner, stats);
+        // Experience, as in Fire: more damage per projectile, a shorter shoot delay.
+        var damage = ExperiencedDamage(unit, ammo.Damage);
+        if (unit.Bonus.ShootDelayPercent != 0 && weapon.Cooldown == stats.ShootDelay)
+            weapon.Cooldown = ExperiencedDelay(unit, stats);
         var id = _nextId++;
         _events.Add(new WeaponFired(Tick, unit.Id, index, id, unit.Position, point, unit.Layer));
         // Rockets fired at a point always fly unguided (0x49CA20 sets RocketType 1 for types 6 and 9).
-        Launch(unit, index, stats, ammo with { GuidanceTicks = 0 }, ammo.Damage, fired, id, null, point, SurfaceHeight(point, unit.Layer), Fix.Zero);
+        Launch(unit, index, stats, ammo with { GuidanceTicks = 0 }, damage, fired, id, null, 0, point, SurfaceHeight(point, unit.Layer), Fix.Zero);
     }
 
-    /// <summary>Height above sea level of a shot's aim point: an aircraft's height, else the surface there, plus the marker.</summary>
+    /// <summary>
+    /// Height above sea level of a shot's aim point: an aircraft's height (a building in delivery: its hull's), else the
+    /// surface there, plus the marker.
+    /// </summary>
     private Fix HeightOfAim(Unit target, FixVec2 aim, Fix aimHeight) =>
-        (target.IsAirborne && !target.InDelivery ? HeightOf(target) : SurfaceHeight(aim, target.Layer)) + aimHeight;
+        (target.IsAirborne ? HeightOf(target) : SurfaceHeight(aim, target.Layer)) + aimHeight;
 
-    private void Launch(Unit unit, int index, WeaponStats stats, Ammunition ammo, int damage, int fired, int id, Unit? target, FixVec2 aim,
-        Fix aimAt, Fix aimHeight)
+    private void Launch(Unit unit, int index, WeaponStats stats, Ammunition ammo, int damage, int fired, int id, Unit? target, int aimTargetId,
+        FixVec2 aim, Fix aimAt, Fix aimHeight)
     {
         var barrel = unit.Position;
         var barrelAt = HeightOf(unit) + stats.MountHeight;
-        var projectile = NewProjectile(unit, index, stats, ammo, damage, fired, id, target, aim, aimAt, aimHeight, barrel, barrelAt);
+        var projectile = NewProjectile(unit, index, stats, ammo, damage, fired, id, target, aimTargetId, aim, aimAt, aimHeight, barrel, barrelAt);
         switch (stats.Flight)
         {
             case ShotFlight.Legacy:
@@ -250,22 +291,50 @@ public sealed partial class SimWorld
                 return;
 
             case ShotFlight.Instant:
-                // Bullets and shells hit in the firing tick (0x49CD8A → 0x49D6C0): the unit fired at, or the ground at the point.
+                // Bullets and shells hit in the firing tick (0x49CD8A → 0x49D6C0): the unit fired at, or at a point the first
+                // object the line to it passes under (as FirstInLine), else the ground there. Every area hit is a wave (PAR.md): ammunition
+                // with a radius (mod data) starts its wave at that point instead, and the shot stays in the list as the wave.
+                var area = ammo.AreaRadius > Fix.Zero;
                 if (target != null)
-                    DirectHit(projectile, target, aim, aimHeight);
+                {
+                    if (area)
+                        StartWave(projectile, aim, aimAt);
+                    else
+                        DirectHit(projectile, target, aim, aimHeight);
+                }
+                else if (!unit.IsAirborne && FirstInLine(unit, stats, null, aim, TraceStart(unit, stats), aimAt) is { } first)
+                {
+                    var (struckAt, struckHeight) = AimPointOf(unit.Position, first); // where the object first in the line is struck, not the ground point beyond it
+                    if (area)
+                        StartWave(projectile, struckAt, HeightOfAim(first, struckAt, struckHeight));
+                    else
+                        DirectHit(projectile, first, struckAt, struckHeight);
+                }
+                else if (area)
+                    StartWave(projectile, aim, aimAt);
                 else
                     GroundHit(projectile, aim, aimAt);
+                if (area)
+                    _projectiles.Add(projectile);
                 return;
 
             case ShotFlight.Beam:
                 if (target == null)
                 {
-                    // At a point: the whole damage at once to the cell's object (0x49CA20 cases 1-3).
-                    GroundHit(projectile, aim, aimAt);
+                    // At a point: the whole damage at once (0x49CA20 cases 1-3), as an instant shot: to the first object the line to the
+                    // point passes under (the point may lie behind a hill, when PointInReach let the shot go for a unit standing before
+                    // it), else the ground hit (the cell's object within half a cell of its position).
+                    if (!unit.IsAirborne && FirstInLine(unit, stats, null, aim, TraceStart(unit, stats), aimAt) is { } first)
+                    {
+                        var (struckAt, struckHeight) = AimPointOf(unit.Position, first);
+                        DirectHit(projectile, first, struckAt, struckHeight);
+                    }
+                    else
+                        GroundHit(projectile, aim, aimAt);
                     return;
                 }
 
-                projectile.TicksLeft = System.Math.Max(stats.BeamTicks, 1);
+                projectile.TicksLeft = System.Math.Clamp(stats.BeamTicks, 1, MaxShotTicks); // capped as a restored beam is
                 _projectiles.Add(projectile);
                 return;
 
@@ -280,16 +349,16 @@ public sealed partial class SimWorld
     }
 
     private Projectile NewProjectile(Unit unit, int index, WeaponStats stats, Ammunition ammo, int damage, int fired, int id, Unit? target,
-        FixVec2 aim, Fix aimAt, Fix aimHeight, FixVec2 barrel, Fix barrelAt)
+        int aimTargetId, FixVec2 aim, Fix aimAt, Fix aimHeight, FixVec2 barrel, Fix barrelAt)
     {
         var speed = Fix.FromRatio(System.Math.Max(stats.MissileSpeed, 1), 256);
         var flight = stats.Flight;
         var projectile = new Projectile
         {
-            Id = id, Owner = unit.Owner, ShooterId = unit.Id, WeaponIndex = index, TargetUnitId = target?.Id ?? 0, Weapon = stats,
-            Flight = flight, Target = aim, TargetHeight = aimAt, Position = barrel, Height = barrelAt, Layer = unit.Layer, Count = fired,
+            Id = id, Owner = unit.Owner, ShooterId = unit.Id, WeaponIndex = index, TargetUnitId = target?.Id ?? 0, AimTargetId = aimTargetId,
+            Weapon = stats, Flight = flight, Target = aim, TargetHeight = aimAt, Position = barrel, Height = barrelAt, Layer = unit.Layer, Count = fired,
             Damage = damage, AreaRadius = ammo.AreaRadius, Homing = flight == ShotFlight.Legacy && ammo.Homing && target != null,
-            AimHeight = aimHeight, ShooterType = unit.TypeId, GuidanceTicks = flight == ShotFlight.Rocket ? ammo.GuidanceTicks : 0,
+            AimHeight = aimHeight, ShooterType = unit.TypeId, GuidanceTicks = flight == ShotFlight.Rocket ? System.Math.Clamp(ammo.GuidanceTicks, 0, MaxGuidanceTicks) : 0,
             Origin = barrel, OriginHeight = barrelAt,
         };
         if (flight is ShotFlight.Legacy or ShotFlight.Instant or ShotFlight.Beam or ShotFlight.Sonic)
@@ -299,7 +368,9 @@ public sealed partial class SimWorld
         var reach = RangeOf(unit, stats);
         if (flight is ShotFlight.Rocket or ShotFlight.Grenade)
             reach = reach * 3 / 2;
-        projectile.TicksLeft = System.Math.Max((reach * 4 / 3 / speed).FloorToInt(), 1);
+        // Capped as a restored shot is (MaxShotTicks): rule data with a huge range and Speed 1 would otherwise give a live shot
+        // more ticks than the same shot after a snapshot, and a save would change the game.
+        projectile.TicksLeft = System.Math.Clamp((reach * 4 / 3 / speed).FloorToInt(), 1, MaxShotTicks);
 
         var ground = aim - barrel;
         var distance = ground.Length;
@@ -325,8 +396,11 @@ public sealed partial class SimWorld
             }
 
             case ShotFlight.Rocket:
-                // Along the barrel's heading at first (0x4A20D0); guided rockets look at their target every few ticks (0x49F280).
+                // Along the barrel's heading and pitch at first (0x4A20D0; the pitch is the weapon's BarrelBetaAngle, 0 for the
+                // shipped rocket launchers: the barrel's animated pitch is not modelled); guided rockets look at their target every
+                // few ticks (0x49F280).
                 projectile.Yaw = (unit.Heading + stats.MountYaw + unit.Weapons[index].TurretYaw) & 0xFFFF;
+                projectile.Pitch = (sbyte)(stats.BarrelPitch & 0xFF) << 8;
                 projectile.PhaseTicks = projectile.GuidanceTicks;
                 break;
 
@@ -362,8 +436,24 @@ public sealed partial class SimWorld
                 _ => UpdateLegacy(projectile),
             };
             if (!keep)
+            {
+                ReturnStruck(projectile);
                 _projectiles.RemoveAt(i--);
+            }
         }
+    }
+
+    /// <summary>An emptied list for a wave's struck units, from the pool (a new one only while the pool is dry).</summary>
+    private List<int> TakeStruck() => _struckPool.Count > 0 ? _struckPool.Pop() : [];
+
+    /// <summary>Gives a wave's struck list back to the pool, emptied.</summary>
+    private void ReturnStruck(Projectile projectile)
+    {
+        if (projectile.Struck is not { } struck)
+            return;
+        struck.Clear();
+        _struckPool.Push(struck);
+        projectile.Struck = null;
     }
 
     /// <summary>The port's earlier flight: straight to the aim point, homing shots following their target.</summary>
@@ -398,6 +488,10 @@ public sealed partial class SimWorld
         var fromHeight = projectile.Height;
         projectile.Position = from + projectile.Velocity;
         projectile.Height = fromHeight + projectile.VelocityUp;
+        // A shot that has left the map is removed silently, also when its lifetime ends on that tick (a wave could reach units on the map).
+        var (cellX, cellY) = projectile.Position.Cell;
+        if (!NavFor(projectile.Layer).InBounds(cellX, cellY))
+            return false;
         if (--projectile.TicksLeft <= 0)
             return Burst(projectile, projectile.Position, projectile.Height, null);
 
@@ -449,7 +543,11 @@ public sealed partial class SimWorld
                 }
                 else
                 {
-                    projectile.TargetUnitId = 0; // flies on to the last point
+                    // Flies on unguided to the last point (PAR.md "Projectile flight"): it turns onto the aim, flies the line with its arc
+                    // and past the aim straight on, instead of steering to the point and back again.
+                    projectile.TargetUnitId = 0;
+                    projectile.GuidanceTicks = 0;
+                    projectile.Phase = RocketTurning;
                 }
             }
         }
@@ -488,14 +586,37 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>Artillery: along its <see cref="BallisticPath"/>; it bursts at the end (no object meets it on the way).</summary>
+    /// <summary>
+    /// Artillery: along its <see cref="BallisticPath"/>; it bursts at the end, or below the surface in its dive (the ground, or
+    /// the roof of a building or unit standing on a cell) at its last point above the ground (docs/formats/PAR.md "Projectile
+    /// flight"). No object meets it on the way otherwise. Port: a shell bursts under the roofs of buildings and ground units in
+    /// its dive (units raise the cell heights the original's point test reads, 0x4B21D0), where super missiles test the plain ground.
+    /// </summary>
     private bool UpdateBallistic(Projectile projectile)
     {
+        var before = projectile.Position;
+        var beforeHeight = projectile.Height;
         projectile.Age++;
         var (position, height) = projectile.Path.At(projectile.Age);
         projectile.Position = position;
         projectile.Height = height;
-        return projectile.Age < projectile.Path.Duration || Burst(projectile, projectile.Target, SurfaceHeight(projectile.Target, projectile.Layer), null);
+        // The below-surface test runs on the last tick too: ground raised at the aim since the launch takes the shell at its last
+        // point above it. Otherwise the end bursts at the aim at the path's end height (the ground there at the launch).
+        if (projectile.Path.IsDiving(projectile.Age) && IsBelowSurface(position, height, projectile.Layer, projectile.ShooterId))
+            return Burst(projectile, before, beforeHeight, null);
+        if (projectile.Age >= projectile.Path.Duration)
+            return Burst(projectile, projectile.Target, projectile.Path.ToHeight, null);
+        return true;
+    }
+
+    /// <summary>Whether a point in space lies under the surface of its cell: the ground, or the roof of the building or ground unit holding the cell (not <paramref name="ignoreId"/>).</summary>
+    private bool IsBelowSurface(FixVec2 point, Fix height, int layer, int ignoreId)
+    {
+        var (x, y) = point.Cell;
+        if (!NavFor(layer).InBounds(x, y))
+            return false;
+        HolderOf(layer, x, y, SurfaceHeight(point, layer), ignoreId, out var roof);
+        return height < roof;
     }
 
     /// <summary>Bombs fall straight down at their Speed and burst below the surface (0x4A13E0).</summary>
@@ -514,14 +635,19 @@ public sealed partial class SimWorld
     /// <summary>
     /// A beam (0x49E570): a part of Damage / (TimeOfShoot / 4) on its first tick and then every 5 ticks while less than the
     /// damage is dealt, the rest at the end if the target lives. It ends when the target dies, and breaks off with the rest
-    /// lost when the target is more than half a cell beyond range or the weapon no longer aims at it, or when its shooter
+    /// lost when the target is more than half a cell beyond range or the weapon no longer aims at it (also when the shooter takes
+    /// another target), or when its shooter
     /// is gone, disabled, without power or no longer carries the weapon (0x49E670). The line of fire is not traced again.
     /// </summary>
     private bool UpdateBeam(Projectile projectile)
     {
         projectile.Age++;
         if (Find(projectile.TargetUnitId) is not { IsAlive: true } target)
+        {
+            _events.Add(new BeamEnded(Tick, projectile.Id)); // the target is down: the beam goes out
             return false;
+        }
+
         if (BeamBroken(projectile, target))
         {
             _events.Add(new BeamEnded(Tick, projectile.Id));
@@ -554,12 +680,29 @@ public sealed partial class SimWorld
             projectile.WeaponIndex < 0 || projectile.WeaponIndex >= shooter.Weapons.Count)
             return true;
         var weapon = shooter.Weapons[projectile.WeaponIndex];
-        if (!ReferenceEquals(weapon.Stats, projectile.Weapon) || target.Layer != shooter.Layer)
+        // The weapon is the one the shot was fired from: by the shooter's type and the weapon's id (both saved), not by object,
+        // since a refit gives the unit new stats objects and a restored world has only the saved values to compare.
+        if (shooter.TypeId != projectile.ShooterType || weapon.Stats.Id != projectile.Weapon.Id || target.Layer != shooter.Layer)
             return true;
         var (aim, aimHeight) = AimPointOf(shooter.Position, target);
         if (WeaponDistance(shooter, weapon.Stats, target, aim, aimHeight) > RangeOf(shooter, weapon.Stats) + Fix.Half)
             return true;
-        var toAim = aim - shooter.Position;
+        // The beam follows its own target (the enemy that took the shot in the line, when it took one over) and ends when that one
+        // dies. It breaks when the shooter takes a target that is neither that one nor the unit the turret was aimed at when it fired.
+        // No target at all (TargetId 0: just past the nominal range, a unit moved into the line, a tick without sight, the unit aimed
+        // at is gone) is no other target: the line is not traced again during the beam, and only the half-cell margin above and the
+        // turret's aim below decide (PAR.md, "Beams"). An idle turret re-centres, so a target off the mount's centre may fail the aim
+        // check after a few ticks of that.
+        if (shooter.TargetId != 0 && shooter.TargetId != projectile.AimTargetId && shooter.TargetId != projectile.TargetUnitId)
+            return true;
+        // The turret points at the unit it was aimed at while that one lives on the shooter's layer, unless the shooter now targets the
+        // beam's own target; otherwise at the beam's target.
+        var pointedAt = aim;
+        if (projectile.AimTargetId != target.Id && shooter.TargetId != target.Id && Find(projectile.AimTargetId) is { IsAlive: true } pointed &&
+            pointed.Layer == shooter.Layer)
+            pointedAt = AimPointOf(shooter.Position, pointed).Point;
+
+        var toAim = pointedAt - shooter.Position;
         var absolute = BinaryAngle.Atan2(toAim.Y, toAim.X);
         return System.Math.Abs(BinaryAngle.Delta(shooter.Heading + weapon.Stats.MountYaw + weapon.TurretYaw, absolute)) > AimTolerance;
     }
@@ -592,14 +735,19 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// A direct missile on the ground (0x49D8B0): the building on the cell, or the unit holding it if its position is within
-    /// half a cell in space (0x498770), takes the full damage, whoever's it is.
+    /// A direct missile on the ground (0x49D8B0): the building on the cell, or the unit holding it, takes the full damage,
+    /// whoever's it is, if its position is within half a cell (0x498770). A unit is measured in space; a building on the
+    /// ground (octagonal, so a shot on a far footprint cell of a large building misses it) and, for the height, by its roof:
+    /// a shot that ends more than half a cell above the roof (a lifetime that ran out high in the air) misses it.
     /// </summary>
     private void GroundHit(Projectile projectile, FixVec2 at, Fix height)
     {
         var (x, y) = at.Cell;
         var ground = SurfaceHeight(at, projectile.Layer);
         Unit? hit = StructureAt(projectile.Layer, x, y);
+        if (hit != null && (height - (ground + RoofOf(hit)) > Fix.Half ||
+                            OctagonalDistance(hit.Position.X - at.X, hit.Position.Y - at.Y) >= Fix.Half))
+            hit = null;
         if (hit == null && UnitAt(projectile.Layer, x, y) is var id and not 0 && Find(id) is { IsAlive: true } unit &&
             OctagonalDistance(unit.Position.X - at.X, unit.Position.Y - at.Y, HeightOf(unit) - height) < Fix.Half)
             hit = unit;
@@ -616,23 +764,27 @@ public sealed partial class SimWorld
         projectile.Height = height;
         projectile.Age = 0;
         projectile.TicksLeft = System.Math.Max((projectile.AreaRadius / WaveStep).FloorToInt(), 1);
+        projectile.Struck = TakeStruck(); // once per wave; units are struck once as the edge passes them
         if (projectile.Flight != ShotFlight.Sonic)
             _events.Add(new ProjectileImpact(Tick, projectile.Id, projectile.Weapon.Id, at, projectile.Layer));
         HitMinesInArea(projectile.Owner, projectile.ShooterId, at, projectile.Layer, projectile.AreaRadius, projectile.Damage);
     }
 
     /// <summary>
-    /// One tick of an area wave (0x49DA90, 0x49E220): its edge moves out a quarter cell, and everything the edge passes takes
-    /// damage × (R − d) / R. Friend and foe on its layer are struck, the shooter too; the distance is the octagonal one in
+    /// One tick of an area wave (0x49DA90, 0x49E220): its edge moves out a quarter cell, and everything the edge has reached
+    /// takes damage × (R − d) / R once (the distance when the edge reaches it, whether it stands or moves). Friend and foe on
+    /// its layer are struck, the shooter too; the distance is the octagonal one in
     /// space with the height difference counted twice. A sonic wave measures on the ground (largest + smallest / 2) and
     /// spares the shooter's side, its allies and aircraft; a bomb's spares aircraft.
     /// </summary>
     private bool UpdateWave(Projectile projectile)
     {
         projectile.Age++;
-        var outer = WaveStep * projectile.Age;
-        var inner = outer - WaveStep;
         var radius = projectile.AreaRadius;
+        if (radius <= Fix.Zero)
+            return false; // nothing to spread (a restored shot with no radius)
+        var outer = WaveStep * projectile.Age;
+        var struck = projectile.Struck ??= TakeStruck();
         var sonic = projectile.Flight == ShotFlight.Sonic;
         var bomb = projectile.Flight == ShotFlight.Bomb;
         var shooterOwner = Find(projectile.ShooterId)?.Owner ?? projectile.Owner;
@@ -647,8 +799,9 @@ public sealed partial class SimWorld
                 continue;
             var offset = unit.Position - projectile.Position;
             var d = sonic ? OctagonalDistance(offset.X, offset.Y) : OctagonalDistance(offset.X, offset.Y, (HeightOf(unit) - projectile.Height) * 2);
-            if (d < inner || d >= outer || d >= radius)
+            if (d >= outer || d >= radius || struck.Contains(unit.Id))
                 continue;
+            struck.Add(unit.Id);
             var dealt = (int)((long)projectile.Damage * (radius - d).Raw / radius.Raw);
             if (dealt > 0)
                 Damage(unit, projectile.Weapon, dealt, projectile.Count, projectile.ShooterId);

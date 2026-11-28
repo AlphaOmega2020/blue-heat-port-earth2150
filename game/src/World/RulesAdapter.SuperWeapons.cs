@@ -72,6 +72,7 @@ public static partial class RulesAdapter
             Speed = missile.Speed > 0 ? Fix.FromRatio(missile.Speed, 64) : Fix.Zero,
             RawSpeed = Math.Max(missile.Speed, 0),
             Interceptable = missile.IsAntiRocketTarget != 0,
+            Ramp = (int)missile.Type == 7,
             Energy = ((int)missile.TypeOfDamage & 1) != 0,
             ShieldPiercing = ((int)missile.TypeOfDamage & 2) != 0,
             Cost = Math.Max(missile.Cost, 0),

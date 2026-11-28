@@ -626,19 +626,13 @@ public static partial class RulesAdapter
     /// A rocket's guidance interval (0x49F280 takes the target's aim point again every 8, 4 or 1 ticks for Guided50, 75,
     /// 100, and every tick for RocketType 0); 0 = unguided or no rocket.
     /// </summary>
-    private static int GuidanceOf(Missile? missile) => (int?)missile?.Type != 6 ? 0 : missile!.RocketType switch
+    private static int GuidanceOf(Missile? missile) => missile is { } rocket && (int)rocket.Type == 6 ? rocket.RocketType switch
     {
         RocketType.Unguided => 0,
         RocketType.Guided50 => 8,
         RocketType.Guided75 => 4,
         _ => 1,
-    };
-
-    /// <summary>Legacy flight speed: the missile's Speed in position units (1/256 cell) per tick; 0 for instant kinds.</summary>
-    private static Fix LegacySpeed(Missile? missile, ShotFlight flight) =>
-        missile == null || missile.Speed <= 0 || flight is ShotFlight.Instant or ShotFlight.Beam or ShotFlight.Sonic
-            ? Fix.Zero
-            : Fix.FromRatio(missile.Speed, 256);
+    } : 0;
 
     /// <summary>
     /// Types whose shots the original traces in a straight line from the barrel and holds when the ground is in the way
@@ -693,7 +687,8 @@ public static partial class RulesAdapter
             PlusRange = Math.Max(missile?.PlusRangeOfFire ?? 0, 0),
             GuidanceTicks = GuidanceOf(missile),
             AmmoUpgrades = AmmoUpgrades(rules, weapon.AmmoId, weapon.PlusDamage),
-            ProjectileSpeed = LegacySpeed(missile, FlightOf(missile)),
+            // The port's earlier flight (legacy shots only, also those restored from snapshots before version 9): Speed/64 cells a tick.
+            ProjectileSpeed = missile == null || missile.Speed <= 0 ? Fix.Zero : Fix.FromRatio(missile.Speed, 64),
             // HitRange is in cells: the original's area hit reaches HitRange × 256 position units (Earth2150.exe 0x49DACC).
             AreaRadius = area ? Fix.FromInt(Math.Max(missile!.HitRange, 1)) : Fix.Zero,
             // TargetType 1 (EarthTool calls it "Ground") = can also engage aircraft: chain guns, rockets, SDI.

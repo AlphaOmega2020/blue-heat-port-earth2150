@@ -96,7 +96,10 @@ public readonly struct BallisticPath
             WaitTicks = ((left - run) / Speed).FloorToInt();
         }
 
-        var dive = Earth2150.Simulation.SimWorld.OctagonalDistance(to.X - Reentry.X, to.Y - Reentry.Y, toHeight - TopHeight);
+        // The dive is flown at Speed in space (0x4A08A0 sets the velocity to Speed × the sine and cosine of the dive's pitch), so
+        // its time is the true length over Speed: the exact integer square root, not the octagonal measure of the other flights.
+        var drop = toHeight - TopHeight;
+        var dive = Fix.Sqrt((to - Reentry).LengthSquared + drop * drop);
         DiveTicks = System.Math.Max((dive / Speed).FloorToInt(), 1);
     }
 

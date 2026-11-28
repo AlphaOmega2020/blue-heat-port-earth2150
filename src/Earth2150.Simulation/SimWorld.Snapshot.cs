@@ -314,6 +314,8 @@ public sealed class ProjectileSnapshot
     /// <summary>Version 9: the shot's flight (<see cref="Units.ShotFlight"/>; 0 = the legacy flight of older snapshots) and its state (raw fixed point).</summary>
     public int Flight { get; set; }
     public int WeaponIndex { get; set; } = -1;
+    /// <summary>The unit the turret was aimed at when the shot was fired (a beam breaks when its shooter takes another target; 0: the shot's target).</summary>
+    public int AimTarget { get; set; }
     public long TargetHeight { get; set; }
     public long Height { get; set; }
     public long[] Velocity { get; set; } = [];
@@ -327,9 +329,12 @@ public sealed class ProjectileSnapshot
     public int GuidanceTicks { get; set; }
     public int Dealt { get; set; }
     public long AreaRadius { get; set; }
+    /// <summary>Raw X, Y and height of where the shot started; a ballistic shot has a fourth entry, the height of its path's end (the ground at the aim when it fired).</summary>
     public long[] Origin { get; set; } = [];
     public long Remaining { get; set; }
     public bool Near { get; set; }
+    /// <summary>Ids of the units an area wave has already struck (each is struck once).</summary>
+    public int[] Struck { get; set; } = [];
 }
 
 /// <summary>A flatten or trench order in progress (version 3): its cells, the vertices' target heights and how far it got.</summary>
@@ -1043,13 +1048,16 @@ public sealed partial class SimWorld
                 TargetUnit = projectile.TargetUnitId, TargetX = projectile.Target.X.Raw, TargetY = projectile.Target.Y.Raw,
                 X = projectile.Position.X.Raw, Y = projectile.Position.Y.Raw, Layer = projectile.Layer, Count = projectile.Count,
                 Damage = projectile.Damage, Homing = projectile.Homing, AimHeight = projectile.AimHeight.Raw,
-                Flight = (int)projectile.Flight, WeaponIndex = projectile.WeaponIndex, TargetHeight = projectile.TargetHeight.Raw,
+                Flight = (int)projectile.Flight, WeaponIndex = projectile.WeaponIndex, AimTarget = projectile.AimTargetId,
+                TargetHeight = projectile.TargetHeight.Raw,
                 Height = projectile.Height.Raw, Velocity = [projectile.Velocity.X.Raw, projectile.Velocity.Y.Raw, projectile.VelocityUp.Raw],
                 Yaw = projectile.Yaw, Pitch = projectile.Pitch, PitchStep = projectile.PitchStep, TicksLeft = projectile.TicksLeft,
                 Age = projectile.Age, Phase = projectile.Phase, PhaseTicks = projectile.PhaseTicks, GuidanceTicks = projectile.GuidanceTicks,
                 Dealt = projectile.Dealt, AreaRadius = projectile.AreaRadius.Raw,
-                Origin = [projectile.Origin.X.Raw, projectile.Origin.Y.Raw, projectile.OriginHeight.Raw], Remaining = projectile.Remaining.Raw,
-                Near = projectile.Near,
+                Origin = projectile.Flight == ShotFlight.Ballistic
+                    ? [projectile.Origin.X.Raw, projectile.Origin.Y.Raw, projectile.OriginHeight.Raw, projectile.Path.ToHeight.Raw]
+                    : [projectile.Origin.X.Raw, projectile.Origin.Y.Raw, projectile.OriginHeight.Raw],
+                Remaining = projectile.Remaining.Raw, Near = projectile.Near, Struck = projectile.Struck?.ToArray() ?? [],
             });
         }
 
@@ -1203,6 +1211,8 @@ public sealed partial class SimWorld
         _linkedEntrances.Clear();
         if (exact)
         {
+            foreach (var projectile in _projectiles)
+                ReturnStruck(projectile);
             _projectiles.Clear();
             _terraformJobs.Clear();
             _digOrders.Clear();
@@ -1367,6 +1377,7 @@ public sealed partial class SimWorld
         }
 
         RebuildUnitCells(); // who holds which cell, for whatever asks before the first step (the computer players, the HUD, scripts)
+        StampStructureCells(); // which building stands where: the line of fire reads it (SimWorld.Projectiles)
         if (beforeCells)
         {
             // A way that no longer goes on from the cell the unit was set on is planned again from there.
@@ -1380,6 +1391,53 @@ public sealed partial class SimWorld
 
         return restored;
     }
+
+    /// <summary>
+    /// The weapon of a restored shot: the object its shooter carries (the weapon at the saved index, when the shooter is still
+    /// of the saved type and the id matches), else the one the saved type has there, else the type's first with that id; null
+    /// when none is left. Nothing compares the object by reference: a beam checks the shooter's type and the weapon's id,
+    /// the missile defence reads <see cref="WeaponStats.Interceptable"/> by value.
+    /// </summary>
+    private WeaponStats? ShotWeaponOf(ProjectileSnapshot p)
+    {
+        if (Find(p.Shooter) is { } shooter && shooter.TypeId == p.ShooterType && (uint)p.WeaponIndex < (uint)shooter.Weapons.Count &&
+            shooter.Weapons[p.WeaponIndex].Stats.Id == p.Weapon)
+            return shooter.Weapons[p.WeaponIndex].Stats;
+        var weapons = Resolve(p.ShooterType).Weapons;
+        if ((uint)p.WeaponIndex < (uint)weapons.Count && weapons[p.WeaponIndex].Id == p.Weapon)
+            return weapons[p.WeaponIndex];
+        for (var i = 0; i < weapons.Count; i++)
+        {
+            if (weapons[i].Id == p.Weapon)
+                return weapons[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>The most a restored shot's or missile's height or speed may be, either way (512 cells: above the highest ground a heightmap holds, 255).</summary>
+    private const long MaxShotHeightRaw = 512L << Fix.FractionBits;
+
+    /// <summary>
+    /// The most a restored pitch or pitch step may be, either way: two full turns of binary angle. A grenade's step can reach
+    /// 2 × (barrel pitch − aim pitch) in one tick (up to 1.5 turns for a barrel at ±90°), so live values stay inside, and
+    /// Math.Abs of a difference of two such values cannot overflow.
+    /// </summary>
+    private const int MaxShotAngle = 2 * BinaryAngle.FullTurn;
+
+    /// <summary>The most damage per projectile a restored shot may carry (live values are hundreds; experience adds a few hundred percent).</summary>
+    private const int MaxShotDamage = 1_000_000;
+
+    /// <summary>The margin outside the map a restored point may lie, in cells. A shot is removed in the tick it leaves the map, so no live shot is outside it: the margin only absorbs malformed saved input.</summary>
+    private const int ShotMapMargin = 4;
+
+    /// <summary>A restored shot's or missile's point on the ground, clamped to the map and a margin of a few cells around it (a malformed snapshot cannot place it far outside).</summary>
+    private FixVec2 RestoredPoint(long x, long y) =>
+        new(Fix.FromRaw(System.Math.Clamp(x, -(long)ShotMapMargin << Fix.FractionBits, (long)(Nav.Width + ShotMapMargin) << Fix.FractionBits)),
+            Fix.FromRaw(System.Math.Clamp(y, -(long)ShotMapMargin << Fix.FractionBits, (long)(Nav.Height + ShotMapMargin) << Fix.FractionBits)));
+
+    /// <summary>A restored height or speed, clamped to ±<see cref="MaxShotHeightRaw"/> (so that no value of it reaches <c>long.MinValue</c>, whose Math.Abs throws).</summary>
+    private static Fix RestoredHeight(long raw) => Fix.FromRaw(System.Math.Clamp(raw, -MaxShotHeightRaw, MaxShotHeightRaw));
 
     /// <summary>Everything in progress of an exact snapshot (see <see cref="CaptureActivities"/>), the tick and the random state.</summary>
     private void RestoreActivities(WorldSnapshot snapshot, List<Unit> restored)
@@ -1428,28 +1486,95 @@ public sealed partial class SimWorld
 
         foreach (var p in snapshot.Projectiles)
         {
-            if (Resolve(p.ShooterType).Weapons.FirstOrDefault(w => w.Id == p.Weapon) is not { } weapon)
+            // A shot without its shooter's type (every captured shot has one) is dropped before the rules are asked for a type they do not know.
+            if (string.IsNullOrEmpty(p.ShooterType) || ShotWeaponOf(p) is not { } weapon)
                 continue;
-            // Version 9 carries the flight; older shots fly the legacy way (Flight 0) to their aim point.
-            var flight = (ShotFlight)p.Flight;
+            // Version 9 carries the flight; older shots fly the legacy way (Flight 0) to their aim point. A flight this version
+            // does not know is the legacy one too, and a legacy shot that cannot move would stay for ever: it is dropped.
+            // The value is range-checked before the cast to the byte enum (256 would wrap to the legacy flight, 257 to another one).
+            var flight = p.Flight is >= 0 and <= byte.MaxValue && Enum.IsDefined((ShotFlight)(byte)p.Flight) ? (ShotFlight)(byte)p.Flight : ShotFlight.Legacy;
+            if (flight == ShotFlight.Legacy && weapon.ProjectileSpeed <= Fix.Zero)
+                continue;
+            // Shots the flights never leave in a state like this are dropped: bullets and sonic waves exist only as a wave, a bomb
+            // falls, a radius is not negative.
+            if ((flight is ShotFlight.Instant or ShotFlight.Sonic) && p.Phase != WavePhaseOfShots)
+                continue;
+            // Beams and legacy shots never become a wave (a beam deals its parts, a legacy shot its earlier area hit).
+            if ((flight is ShotFlight.Beam or ShotFlight.Legacy) && p.Phase == WavePhaseOfShots)
+                continue;
+            if ((flight == ShotFlight.Bomb && p.Velocity is not [_, _, < 0]) || p.AreaRadius < 0)
+                continue;
+            // A layer or a phase the flights never reach (rockets: 0-2, a burst shot's wave: 255) is dropped; the byte cast would wrap a phase into a valid one.
+            if ((uint)p.Layer > 1 || (p.Phase != WavePhaseOfShots && (uint)p.Phase > RocketPast))
+                continue;
+            // An id the world never gives out (ids start at 1; int.MaxValue leaves no next id above it) is dropped too.
+            if (p.Id is < 1 or int.MaxValue)
+                continue;
+            // Positions and heights are clamped to the map and a sane range (a long.MinValue would throw in Math.Abs), ages to the lifetime.
+            // The damage and the barrels fired are clamped too (a huge count would make a hit loop for ever on weapons that do no hull damage,
+            // a negative damage would heal), and a beam has dealt no more than its damage.
+            var damage = System.Math.Clamp(p.Damage, 0, MaxShotDamage);
             var projectile = new Projectile
             {
-                Id = p.Id, Owner = p.Owner, ShooterId = p.Shooter, TargetUnitId = p.TargetUnit, Weapon = weapon,
-                Target = new FixVec2(Fix.FromRaw(p.TargetX), Fix.FromRaw(p.TargetY)), Position = new FixVec2(Fix.FromRaw(p.X), Fix.FromRaw(p.Y)),
-                Layer = p.Layer, Count = p.Count, Damage = p.Damage, Homing = p.Homing, AimHeight = Fix.FromRaw(p.AimHeight),
-                Flight = flight, WeaponIndex = p.WeaponIndex, TargetHeight = Fix.FromRaw(p.TargetHeight), Height = Fix.FromRaw(p.Height),
-                Velocity = p.Velocity is [var vx, var vy, _] ? new FixVec2(Fix.FromRaw(vx), Fix.FromRaw(vy)) : FixVec2.Zero,
-                VelocityUp = p.Velocity is [_, _, var vz] ? Fix.FromRaw(vz) : Fix.Zero, Yaw = p.Yaw, Pitch = p.Pitch, PitchStep = p.PitchStep,
-                TicksLeft = p.TicksLeft, Age = p.Age, Phase = (byte)p.Phase, PhaseTicks = p.PhaseTicks, GuidanceTicks = p.GuidanceTicks,
-                Dealt = p.Dealt, AreaRadius = Fix.FromRaw(p.AreaRadius), ShooterType = p.ShooterType,
-                Origin = p.Origin is [var ox, var oy, _] ? new FixVec2(Fix.FromRaw(ox), Fix.FromRaw(oy)) : FixVec2.Zero,
-                OriginHeight = p.Origin is [_, _, var oz] ? Fix.FromRaw(oz) : Fix.Zero, Remaining = Fix.FromRaw(p.Remaining), Near = p.Near,
+                Id = p.Id, Owner = p.Owner, ShooterId = p.Shooter, TargetUnitId = p.TargetUnit, AimTargetId = p.AimTarget != 0 ? p.AimTarget : p.TargetUnit,
+                Weapon = weapon, Target = RestoredPoint(p.TargetX, p.TargetY), Position = RestoredPoint(p.X, p.Y),
+                Layer = p.Layer, Count = System.Math.Clamp(p.Count, 1, System.Math.Max(weapon.Projectiles, 1)), Damage = damage, Homing = p.Homing,
+                AimHeight = RestoredHeight(p.AimHeight),
+                Flight = flight, WeaponIndex = p.WeaponIndex, TargetHeight = RestoredHeight(p.TargetHeight), Height = RestoredHeight(p.Height),
+                Velocity = p.Velocity is [var vx, var vy, _] ? new FixVec2(RestoredHeight(vx), RestoredHeight(vy)) : FixVec2.Zero,
+                // A bomb always falls at its speed (the live value, not the saved one).
+                VelocityUp = flight == ShotFlight.Bomb ? -Fix.FromRatio(System.Math.Max(weapon.MissileSpeed, 1), 256)
+                    : p.Velocity is [_, _, var vz] ? RestoredHeight(vz) : Fix.Zero,
+                Yaw = p.Yaw,
+                Pitch = System.Math.Clamp(p.Pitch, -MaxShotAngle, MaxShotAngle), PitchStep = System.Math.Clamp(p.PitchStep, -MaxShotAngle, MaxShotAngle),
+                // A ballistic shell in flight flies to its path's end, which may lie past MaxShotTicks (a long way at a low Speed): its age
+                // is bounded by the restored path below instead, as the live one is.
+                TicksLeft = System.Math.Clamp(p.TicksLeft, 0, MaxShotTicks),
+                Age = flight == ShotFlight.Ballistic && p.Phase != WavePhaseOfShots ? System.Math.Max(p.Age, 0) : System.Math.Clamp(p.Age, 0, MaxShotTicks),
+                Phase = (byte)p.Phase,
+                PhaseTicks = System.Math.Clamp(p.PhaseTicks, 0, MaxShotTicks), GuidanceTicks = System.Math.Clamp(p.GuidanceTicks, 0, MaxGuidanceTicks),
+                Dealt = System.Math.Clamp(p.Dealt, 0, damage), AreaRadius = Fix.FromRaw(System.Math.Min(p.AreaRadius, MaxShotHeightRaw)), ShooterType = p.ShooterType,
+                Origin = p.Origin is [var ox, var oy, ..] ? RestoredPoint(ox, oy) : FixVec2.Zero,
+                OriginHeight = p.Origin is [_, _, var oz, ..] ? RestoredHeight(oz) : Fix.Zero,
+                Remaining = RestoredHeight(p.Remaining), Near = p.Near,
             };
+            if (p.Phase == WavePhaseOfShots)
+            {
+                // A unit is struck once, and the list also keeps the ids of the units the wave has killed (they are no longer in the world),
+                // so the bound is the ids ever given out: distinct ids in [1, _nextId), in their saved order. That also caps the list.
+                var struck = TakeStruck();
+                var saved = p.Struck ?? [];
+                HashSet<int>? seen = null;
+                for (var i = 0; i < saved.Length && struck.Count < _nextId - 1; i++)
+                {
+                    var id = saved[i];
+                    if (id >= 1 && id < _nextId && (seen ??= []).Add(id))
+                        struck.Add(id);
+                }
+                projectile.Struck = struck;
+            }
+
             if (flight == ShotFlight.Ballistic)
-                projectile.Path = new BallisticPath(projectile.Origin, projectile.OriginHeight, projectile.Target, SurfaceHeight(projectile.Target, projectile.Layer),
+            {
+                // The path ends at the height the ground had when the shell was fired (the fourth entry of Origin); the ground may have changed since.
+                var toHeight = p.Origin is [_, _, _, var th, ..] ? RestoredHeight(th) : SurfaceHeight(projectile.Target, projectile.Layer);
+                projectile.Path = new BallisticPath(projectile.Origin, projectile.OriginHeight, projectile.Target, toHeight,
                     Fix.FromRatio(System.Math.Max(weapon.MissileSpeed, 1), 256), weapon.AmmoType == 7, (sbyte)(weapon.BarrelPitch & 0xFF) << 8);
+                // A shell that has flown past the end of its path is not one the flight leaves behind (it bursts the tick it gets there): dropped.
+                if (p.Phase != WavePhaseOfShots && projectile.Age > projectile.Path.Duration)
+                {
+                    ReturnStruck(projectile);
+                    continue;
+                }
+            }
+
             _projectiles.Add(projectile);
         }
+
+        // The next id lies above every restored shot's (a malformed snapshot may carry one at or above its NextId): a unit spawned
+        // later must not share a shot's id. After the loop, so that each wave's struck list is bounded by the same ids.
+        foreach (var shot in _projectiles)
+            _nextId = System.Math.Max(_nextId, shot.Id + 1);
 
         foreach (var entry in snapshot.Travelling)
         {

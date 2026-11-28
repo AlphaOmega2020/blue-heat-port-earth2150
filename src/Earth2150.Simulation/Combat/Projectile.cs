@@ -19,6 +19,8 @@ public sealed class Projectile
     public int WeaponIndex { get; init; } = -1;
     /// <summary>The unit it was fired at, or the enemy first in the line that took it over; 0 when fired at a point or when its guided target is gone.</summary>
     public int TargetUnitId { get; internal set; }
+    /// <summary>The unit the turret was aimed at when it fired: <see cref="TargetUnitId"/>, except when the shot was redirected to an enemy standing first in the line (a beam breaks when its shooter takes another target).</summary>
+    public int AimTargetId { get; init; }
     public required WeaponStats Weapon { get; init; }
     /// <summary>How the shot flies (the weapon's at launch; <see cref="ShotFlight.Legacy"/> for snapshots before version 9).</summary>
     public ShotFlight Flight { get; init; }
@@ -43,8 +45,8 @@ public sealed class Projectile
     public int Age { get; internal set; }
     /// <summary>Phase of a multi-phase flight (rockets: turning, on the line, past the aim; ballistic: climb, hidden, dive).</summary>
     public byte Phase { get; internal set; }
-    /// <summary>Ticks until a guided rocket takes its target's aim point again (0: unguided).</summary>
-    public int GuidanceTicks { get; init; }
+    /// <summary>Ticks until a guided rocket takes its target's aim point again (0: unguided, or its target is gone and it flies on unguided).</summary>
+    public int GuidanceTicks { get; internal set; }
     /// <summary>Ticks left in the current phase or until the next guidance look.</summary>
     public int PhaseTicks { get; internal set; }
     /// <summary>Layer the shot flies on (0 surface, 1 underground); it only hits units on that layer.</summary>
@@ -72,4 +74,6 @@ public sealed class Projectile
     public bool Near { get; internal set; }
     /// <summary>Height of the aim point above the ground (the target's hit-target marker; presentation of the hit only).</summary>
     public Fix AimHeight { get; init; }
+    /// <summary>The units an area wave has struck (each is struck once as the wave passes it); allocated when the wave starts, null before.</summary>
+    public List<int>? Struck { get; internal set; }
 }

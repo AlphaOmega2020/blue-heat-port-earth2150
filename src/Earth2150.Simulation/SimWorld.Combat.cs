@@ -1,4 +1,4 @@
-﻿using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 
 namespace Earth2150.Simulation;
@@ -124,8 +124,9 @@ public sealed partial class SimWorld
         var ammo = new Ammunition(weapon.Damage, weapon.Homing, weapon.GuidanceTicks, weapon.PlusRange, weapon.AreaRadius);
         if (player == NeutralOwner || weapon.AmmoUpgrades.Count == 0)
             return ammo;
-        foreach (var upgrade in weapon.AmmoUpgrades)
+        for (var i = 0; i < weapon.AmmoUpgrades.Count; i++)
         {
+            var upgrade = weapon.AmmoUpgrades[i];
             if (!MeetsRequirements(player, upgrade.RequiredResearch))
                 continue;
             ammo = new Ammunition(upgrade.Damage, ammo.Homing | upgrade.Homing, upgrade.GuidanceTicks, upgrade.PlusRange,

@@ -23,6 +23,8 @@ public sealed partial class SimWorld
     private readonly List<Unit> _units = [];
     private readonly Dictionary<int, Unit> _byId = new();
     private readonly List<Projectile> _projectiles = [];
+    /// <summary>Emptied lists of struck unit ids, for the area waves (<see cref="Projectile.Struck"/>): a wave starts in the tick without allocating.</summary>
+    private readonly Stack<List<int>> _struckPool = new();
     private readonly List<Command> _pending = [];
     private readonly List<SimEvent> _events = [];
     private readonly Pathfinder _pathfinder;
@@ -143,6 +145,7 @@ public sealed partial class SimWorld
         _events.Clear();
         FlushDeferredEvents(); // scripts' decisions between steps (SimWorld.Artefacts, SimWorld.GameRules)
         RebuildUnitCells(); // who holds which cell, for the commands' site checks and the doors (SimWorld.Cells)
+        StampStructureCells(); // the line of fire reads it in the behaviour and movement phases too (SimWorld.Projectiles)
         foreach (var command in _pending)
             Apply(command);
         _pending.Clear();
@@ -575,9 +578,11 @@ public sealed partial class SimWorld
                 {
                     Repath(unit, target.Position.Cell, target.Layer);
                     unit.RepathCountdown = RepathInterval;
-                    // In range, but the ground hides the target and no way leads any closer (up on a cliff): give up
-                    // instead of waiting there for ever.
-                    if (unit.Path.Count == 0 && target.Layer == unit.Layer && InRange(unit, target, MaxRangeOf(unit)))
+                    // In range, but the terrain hides the target and no way leads any closer (up on a cliff): give up
+                    // instead of waiting there for ever, and likewise when a building that is not hostile (own, allied, neutral) stands
+                    // first in the line (it never moves). A unit standing in the line is no reason: it moves or goes, and an enemy building takes the shot.
+                    if (unit.Path.Count == 0 && target.Layer == unit.Layer && InRange(unit, target, MaxRangeOf(unit)) &&
+                        (TerrainHides(unit, target) || OwnBuildingHolds(unit, target)))
                     {
                         EndAttack(unit);
                         return;
@@ -733,7 +738,7 @@ public sealed partial class SimWorld
 
             weapon.TurretYaw = BinaryAngle.TurnTowards(weapon.TurretYaw, desiredRelative, stats.TurnRate);
 
-            if (target == null || !IsReady(weapon) || (target.IsAirborne && !stats.CanTargetAir) || stats.NoUnitTargets)
+            if (target == null || !target.IsAlive || !IsReady(weapon) || (target.IsAirborne && !stats.CanTargetAir) || stats.NoUnitTargets)
                 continue; // (silos' missiles and anti-missile weapons never fire at units: SimWorld.SuperWeapons)
             if (System.Math.Abs(BinaryAngle.Delta(unit.Heading + stats.MountYaw + weapon.TurretYaw, absoluteAim)) > AimTolerance)
                 continue;
@@ -744,11 +749,11 @@ public sealed partial class SimWorld
             if (ShotTarget(unit, stats, target, aim, aimHeight) is not { } shotAt)
                 continue;
             if (shotAt == target)
-                Fire(unit, i, weapon, target, aim, aimHeight);
+                Fire(unit, i, weapon, target, aim, aimHeight, target.Id);
             else
             {
                 var (inLine, inLineHeight) = AimPointOf(unit.Position, shotAt);
-                Fire(unit, i, weapon, shotAt, inLine, inLineHeight);
+                Fire(unit, i, weapon, shotAt, inLine, inLineHeight, target.Id);
             }
         }
     }
@@ -1106,6 +1111,36 @@ public sealed partial class SimWorld
                 Mix(projectile.Velocity.X.Raw ^ (projectile.Velocity.Y.Raw << 1) ^ (projectile.VelocityUp.Raw << 2));
                 Mix(((long)projectile.Age << 32) | ((long)projectile.TicksLeft << 8) | projectile.Phase);
                 Mix(((long)projectile.Yaw << 32) ^ ((long)projectile.Pitch << 16) ^ projectile.Dealt ^ ((long)projectile.TargetUnitId << 40));
+                // The rest that decides what it does next or what it deals.
+                Mix(((long)projectile.Flight << 32) | (uint)projectile.PitchStep);
+                Mix(((long)projectile.PhaseTicks << 32) | (uint)projectile.GuidanceTicks);
+                Mix(((long)(projectile.Near ? 1 : 0) << 32) | (uint)projectile.WeaponIndex);
+                Mix(projectile.Remaining.Raw);
+                Mix(projectile.Target.X.Raw);
+                Mix(projectile.Target.Y.Raw);
+                Mix(projectile.TargetHeight.Raw);
+                Mix(((long)projectile.Damage << 32) | (uint)projectile.Count);
+                Mix(projectile.AreaRadius.Raw);
+                Mix(((long)projectile.Owner << 32) | (uint)projectile.ShooterId);
+                Mix(projectile.AimTargetId); // a beam ends when its shooter takes another target
+                Mix(((long)projectile.Layer << 32) | (uint)StableHash(projectile.ShooterType)); // the type decides which weapon a restored shot finds again
+                Mix(StableHash(projectile.Weapon.Id)); // and the weapon's id which of the type's weapons (a beam breaks when its shooter no longer carries it)
+                Mix(projectile.Origin.X.Raw);
+                Mix(projectile.Origin.Y.Raw);
+                Mix(projectile.OriginHeight.Raw);
+                if (projectile.Flight == ShotFlight.Ballistic)
+                {
+                    // The path is rebuilt from these when a snapshot is restored (the rest of it follows from the weapon).
+                    Mix(projectile.Path.ToHeight.Raw);
+                    Mix(((long)projectile.Path.Pitch << 1) | (projectile.Path.Ramp ? 1L : 0L));
+                }
+
+                Mix(projectile.Struck?.Count ?? 0);
+                if (projectile.Struck is { } struck)
+                {
+                    for (var i = 0; i < struck.Count; i++)
+                        Mix(struck[i]); // which units, not only how many: in the order they were struck
+                }
             }
         }
 

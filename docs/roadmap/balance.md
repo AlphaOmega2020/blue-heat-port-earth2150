@@ -111,7 +111,7 @@ temperature from the level's ambient, friendly fire of area weapons (the origina
 and bombs do not), whether the LC electro cannon's shot waits for its bolt (the original's display divides by
 `ShootDelay` + `TimeOfShoot` = 20 ticks; the remake fires every 12), the laser beam's damage spread over its 20 ticks.
 
-Open: ammunition range bonuses; supply transporter response settings; LC shield chargers/regenerators; shields on
+Open: ammunition range bonuses (done in #80, see the section below); supply transporter response settings; LC shield chargers/regenerators; shields on
 buildings; the AI's economy expansion (ED) and design mix (it values ion cannons at a tenth, which no longer fits them).
 
 ## Weapon range, line of fire and shots on screen (2026-10-22)
@@ -138,12 +138,12 @@ beam follows its target.
 
 Now (`SimWorld.LineOfFire`, `RulesAdapter.BarrelHeight/AimPointsOf`, `CombatPresenter.Shots`, `ShotGeometry`):
 
-- the original's range rule with the meshes' barrel heights and hit-target markers; aircraft are measured on the ground;
+- the original's range rule with the meshes' barrel heights and hit-target markers; aircraft are measured in space at their band's height;
 - the terrain line of fire for those five weapon types, bilinear over the deterministic vertex heights, blocking once
   the ground rises 1/8 cell above the line (bumps between two units whose barrels stand 0.1-0.4 cells high do not
   block). On four skirmish maps 22-30 % of random pairs of driveable cells 3-7 cells apart are blocked, 8-10 % by more
   than half a cell. Units with an attack close in until the line is clear and give up where no way leads closer; idle
-  units and towers take the nearest enemy they can hit. Units in the way do not block (not modelled);
+  units and towers take the nearest enemy they can hit. Units in the way do not block (not modelled; done in #80, see the section below);
 - shots on screen: from the weapon model's muzzle markers (`MI1-4`, one beam per barrel fired) on the turret as shown
   to the target's aim point on its model as shown (following hover, flight and tilt; buildings at the marker the
   simulation chose). Beams stay attached to both ends while they last and run at the game speed; projectiles fly the
@@ -167,8 +167,9 @@ building they hit). Sim cost (that PerfBench game): 0.25 → 0.28 ms per tick on
 0.014/0.015 → 0.022/0.022 ms. AI-vs-AI on Grey Valley (Hard ED against Hard UCS, seed 2150): UCS wins both before (on
 value at 20:00, kills 33/87) and now (by elimination at 12:16, kills 35/77).
 
-Not modelled yet: units in the line of fire, the rockets' own flight check and the ammunition's `PlusRangeOfFire`
-(the experience range bonus goes through the same range rule since the experience work below).
+Not modelled yet: units in the line of fire (done in #80, see the section below), the rockets' own flight check (done in
+#80, see the section below) and the ammunition's `PlusRangeOfFire` (done in #80, see the section below; the experience
+range bonus goes through the same range rule since the experience work below).
 
 ## Experience, banners and mines (2026-10-22)
 

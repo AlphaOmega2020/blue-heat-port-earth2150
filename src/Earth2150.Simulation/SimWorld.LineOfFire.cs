@@ -11,7 +11,10 @@ namespace Earth2150.Simulation;
 /// target's aim point (its hit-target marker: units HT1, buildings the marker nearest to the shooter), measured in space
 /// with the original's integer approximation: the largest of |dx|, |dy|, |dz| plus half the middle one plus a quarter of
 /// the smallest (0x453763). Bombs and sonic waves measure on the ground (largest plus half the other, 0x45384B).
-/// Aircraft are measured on the ground too (their altitude is presentation only).</item>
+/// An aircraft in flight counts at its height over the ground (<see cref="HeightOf"/>, a quarter cell per band above the
+/// first), as shooter and as unit target; units on different layers are measured on the ground. A shot at a ground point
+/// (<see cref="PointInReach"/>) is measured in space from the barrel to the ground there, also from an airborne shooter,
+/// except for bombs and sonic waves.</item>
 /// <item>Direct-fire weapons (laser, electro, chain gun and cannon, ion, plasma) need a clear line through the terrain:
 /// the original traces the shot in quarter-cell steps from the barrel to the aim point and holds fire when the ground
 /// is in the way ("inRangeBadHit", 0x44DC40, 0x453BF0); its unit scripts then move the unit until the line is clear.
@@ -86,12 +89,13 @@ public sealed partial class SimWorld
     /// Where a shot from <paramref name="from"/> at <paramref name="target"/> aims, and that point's height above the
     /// ground there: a unit at its position, at the height of its first hit-target marker; a building at the marker
     /// nearest to the shooter (the original's nearest present HT slot, 0x41D1F0), turned with the building in quarter
-    /// turns. Without markers: the position at ground height.
+    /// turns. Without markers: the position at ground height. A building hanging in its delivery is aimed at its position at the
+    /// base of its hull (<see cref="HeightOf"/>), where shots in flight meet it as an aircraft (half a cell on each axis).
     /// </summary>
     public (FixVec2 Point, Fix Height) AimPointOf(FixVec2 from, Unit target)
     {
         var points = target.Stats.AimPoints;
-        if (points.Count == 0)
+        if (points.Count == 0 || target.InDelivery)
             return (target.Position, Fix.Zero);
         if (!target.IsStructure)
             return (target.Position, points[0].Z);
@@ -100,8 +104,9 @@ public sealed partial class SimWorld
         var best = target.Position;
         var height = Fix.Zero;
         var bestDistance = Fix.MaxValue;
-        foreach (var point in points)
+        for (var i = 0; i < points.Count; i++) // an index loop: foreach over the interface would box its enumerator, and this runs per beam per tick
         {
+            var point = points[i];
             var offset = quarter switch
             {
                 1 => new FixVec2(-point.Y, point.X),
@@ -130,10 +135,11 @@ public sealed partial class SimWorld
     {
         var dx = aim.X - unit.Position.X;
         var dy = aim.Y - unit.Position.Y;
-        if (weapon is { FlatRange: true } || unit.IsAirborne || target.IsAirborne || unit.Layer != target.Layer)
+        if (weapon is { FlatRange: true } || unit.Layer != target.Layer)
             return OctagonalDistance(dx, dy);
-        var barrel = SurfaceHeight(unit.Position, unit.Layer) + (weapon?.MountHeight ?? Fix.Zero);
-        var point = SurfaceHeight(aim, target.Layer) + aimHeight;
+        // In space: an aircraft in flight counts at its height over the ground (HeightOf).
+        var barrel = HeightOf(unit) + (weapon?.MountHeight ?? Fix.Zero);
+        var point = HeightOfAim(target, aim, aimHeight);
         return OctagonalDistance(dx, dy, point - barrel);
     }
 
@@ -168,10 +174,11 @@ public sealed partial class SimWorld
     public Fix MaxRangeOf(Unit unit)
     {
         var best = Fix.Zero;
-        foreach (var weapon in unit.Stats.Weapons)
+        var weapons = unit.Stats.Weapons;
+        for (var i = 0; i < weapons.Count; i++)
         {
-            if (!weapon.NoUnitTargets)
-                best = Fix.Max(best, RangeOf(unit, weapon));
+            if (!weapons[i].NoUnitTargets)
+                best = Fix.Max(best, RangeOf(unit, weapons[i]));
         }
 
         return best;
@@ -189,7 +196,8 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Whether a shot of <paramref name="weapon"/> from <paramref name="unit"/> at <paramref name="target"/> clears the
-    /// terrain (always for weapons that do not need it, aircraft, underground and without heights).
+    /// terrain and the units and buildings in the way (always for weapons that do not need it and for aircraft; without
+    /// heights and underground only the objects are traced, see <see cref="TracesObjects"/>).
     /// </summary>
     public bool HasLineOfFire(Unit unit, WeaponStats weapon, Unit target)
     {
@@ -199,47 +207,100 @@ public sealed partial class SimWorld
 
     private bool HasLineOfFire(Unit unit, WeaponStats weapon, Unit target, FixVec2 aim, Fix aimHeight)
     {
-        if (!TracesLine(unit, weapon, target))
+        if (!TracesObjects(unit, weapon, target))
             return true;
         var from = TraceStart(unit, weapon);
-        var to = SurfaceHeight(aim) + aimHeight;
-        return LineIsClear(unit.Position, from, aim, to) && FirstInLine(unit, weapon, target, aim, from, to) == null;
+        var to = SurfaceHeight(aim, unit.Layer) + aimHeight;
+        return (!TracesTerrain(unit, target) || LineIsClear(unit.Position, from, aim, to)) && FirstInLine(unit, weapon, target, aim, from, to) == null;
     }
 
-    /// <summary>Whether a shot of the weapon at the target is traced at all (types with a line of fire, both on the surface, neither flying).</summary>
-    private bool TracesLine(Unit unit, WeaponStats weapon, Unit target) =>
-        weapon.LineOfFire && Heights != null && unit.Layer == SurfaceLayer && target.Layer == SurfaceLayer && !unit.IsAirborne && !target.IsAirborne;
+    /// <summary>
+    /// Whether the terrain blocks the line from the unit's reach weapon to the target before any unit or building standing in it
+    /// does (see <see cref="ShotTarget"/>: the trace stops at the first obstacle, so an enemy before a hill takes the shot):
+    /// what makes an attacker give up when no way leads any closer.
+    /// </summary>
+    private bool TerrainHides(Unit unit, Unit target)
+    {
+        if (unit.Stats.ReachWeapon is not { } weapon || !TracesObjects(unit, weapon, target) || !TracesTerrain(unit, target))
+            return false;
+        var (aim, height) = AimPointOf(unit.Position, target);
+        var from = TraceStart(unit, weapon);
+        var to = SurfaceHeight(aim, unit.Layer) + height;
+        var blocked = FirstBlockedStep(unit.Position, from, aim, to);
+        if (blocked == NoStep)
+            return false;
+        FirstInLine(unit, weapon, target, aim, from, to, out var objectStep);
+        return blocked <= objectStep; // no object first in the line: its step is NoStep
+    }
+
+    /// <summary>
+    /// Whether a building that is not hostile to the unit (its own side's, an ally's, a neutral one) stands first in the line
+    /// from its reach weapon to the target (see <see cref="FirstInLine"/>): it holds the shot as <see cref="ShotTarget"/> does
+    /// and, unlike a unit, will never move away; what makes an attacker give up when no way leads any closer.
+    /// </summary>
+    private bool OwnBuildingHolds(Unit unit, Unit target)
+    {
+        if (unit.Stats.ReachWeapon is not { } weapon || !TracesObjects(unit, weapon, target))
+            return false;
+        var (aim, height) = AimPointOf(unit.Position, target);
+        return FirstInLine(unit, weapon, target, aim, TraceStart(unit, weapon), SurfaceHeight(aim, unit.Layer) + height) is { IsStructure: true } first &&
+            !AreHostile(unit.Owner, first.Owner);
+    }
+
+    /// <summary>
+    /// Whether a shot of the weapon at the target has its units and buildings in the line traced at all (types with a line of
+    /// fire, both on the same layer, neither flying; also underground and on a map without heights).
+    /// </summary>
+    private static bool TracesObjects(Unit unit, WeaponStats weapon, Unit target) =>
+        weapon.LineOfFire && unit.Layer == target.Layer && !unit.IsAirborne && !target.IsAirborne;
+
+    /// <summary>Whether the terrain is traced too, once the objects are (<see cref="TracesObjects"/>): heights, on the surface.</summary>
+    private bool TracesTerrain(Unit unit, Unit target) =>
+        Heights != null && unit.Layer == SurfaceLayer && target.Layer == SurfaceLayer;
 
     /// <summary>Where the trace starts: the barrel, 80 position units higher for electro bolts, bullets and shells (AmmoType 3-5; 0x44DC40).</summary>
     private Fix TraceStart(Unit unit, WeaponStats weapon) =>
-        SurfaceHeight(unit.Position) + weapon.MountHeight + (weapon.AmmoType is >= 3 and <= 5 ? Fix.FromRatio(80, 256) : Fix.Zero);
+        SurfaceHeight(unit.Position, unit.Layer) + weapon.MountHeight + (weapon.AmmoType is >= 3 and <= 5 ? Fix.FromRatio(80, 256) : Fix.Zero);
 
     /// <summary>
     /// What a shot of <paramref name="weapon"/> at <paramref name="target"/> hits first in its line of fire (Earth2150.exe
     /// 0x4511B0 around 0x451E8C): the target when the line is clear; an enemy standing first in it, which then takes the shot;
     /// null when the ground or anything else (an own, allied or neutral unit or building) is in the way and the shot is held.
+    /// The trace stops at the first obstacle, terrain or object: an enemy standing first in the line takes the shot even when
+    /// a hill rises behind it, and a hill in front of it holds the shot.
     /// </summary>
     private Unit? ShotTarget(Unit unit, WeaponStats weapon, Unit target, FixVec2 aim, Fix aimHeight)
     {
-        if (!TracesLine(unit, weapon, target))
+        if (!TracesObjects(unit, weapon, target))
             return target;
         var from = TraceStart(unit, weapon);
-        var to = SurfaceHeight(aim) + aimHeight;
-        if (!LineIsClear(unit.Position, from, aim, to))
-            return null;
-        if (FirstInLine(unit, weapon, target, aim, from, to) is not { } first)
-            return target;
+        var to = SurfaceHeight(aim, unit.Layer) + aimHeight;
+        var blocked = TracesTerrain(unit, target) ? FirstBlockedStep(unit.Position, from, aim, to) : NoStep;
+        if (FirstInLine(unit, weapon, target, aim, from, to, out var objectStep) is not { } first)
+            return blocked == NoStep ? target : null;
+        if (blocked <= objectStep)
+            return null; // the terrain is in the way first (a unit raises the surface of its cell, so at the same step it is the ground that blocks)
         return AreHostile(unit.Owner, first.Owner) ? first : null;
     }
+
+    /// <summary>The step number of a trace that found nothing.</summary>
+    private const long NoStep = long.MaxValue;
 
     /// <summary>
     /// The first building or ground unit other than the shooter and the target whose roof the line of fire passes under, in
     /// the trace's quarter-cell steps (0x44DC40 through the point test 0x4A3020: a unit raises the surface of the cell it holds
     /// to its body's top, 0x4B21D0); null when the line reaches the target first or meets nothing. The range check reports
-    /// such a line as a bad hit too (0x453DD0), so units neither engage through it nor pick its target.
+    /// such a line as a bad hit too (0x453DD0), so units neither engage through it nor pick its target. Without a target (a
+    /// shot at a ground point) the line runs to the point and the first object holding a cell under it is returned, the one
+    /// at the point included.
     /// </summary>
-    private Unit? FirstInLine(Unit unit, WeaponStats weapon, Unit target, FixVec2 aim, Fix fromHeight, Fix toHeight)
+    private Unit? FirstInLine(Unit unit, WeaponStats weapon, Unit? target, FixVec2 aim, Fix fromHeight, Fix toHeight) =>
+        FirstInLine(unit, weapon, target, aim, fromHeight, toHeight, out _);
+
+    /// <summary><see cref="FirstInLine(Unit, WeaponStats, Unit?, FixVec2, Fix, Fix)"/> with the trace's step at which it meets the object (<see cref="NoStep"/>: none).</summary>
+    private Unit? FirstInLine(Unit unit, WeaponStats weapon, Unit? target, FixVec2 aim, Fix fromHeight, Fix toHeight, out long step)
     {
+        step = NoStep;
         var delta = aim - unit.Position;
         var length = delta.Length.Raw;
         if (length <= LineStepRaw)
@@ -250,12 +311,15 @@ public sealed partial class SimWorld
         {
             var point = new FixVec2(Fix.FromRaw(unit.Position.X.Raw + delta.X.Raw * i / steps), Fix.FromRaw(unit.Position.Y.Raw + delta.Y.Raw * i / steps));
             var (x, y) = point.Cell;
-            if (HolderOf(unit.Layer, x, y, SurfaceHeight(point), unit.Id, out var roof) is not { } holder)
+            if (HolderOf(unit.Layer, x, y, SurfaceHeight(point, unit.Layer), unit.Id, out var roof) is not { } holder)
                 continue;
-            if (holder.Id == target.Id)
+            if (holder.Id == target?.Id)
                 return null;
             if (Fix.FromRaw(fromHeight.Raw + rise * i / steps) < roof)
+            {
+                step = i;
                 return holder;
+            }
         }
 
         return null;
@@ -266,12 +330,15 @@ public sealed partial class SimWorld
     /// <paramref name="toHeight"/>) over the surface in quarter-cell steps: false where the surface rises above it by more
     /// than <see cref="LineOfFireTolerance"/> (the ends inside the shooter's and the target's bodies are skipped).
     /// </summary>
-    public bool LineIsClear(FixVec2 from, Fix fromHeight, FixVec2 to, Fix toHeight)
+    public bool LineIsClear(FixVec2 from, Fix fromHeight, FixVec2 to, Fix toHeight) => FirstBlockedStep(from, fromHeight, to, toHeight) == NoStep;
+
+    /// <summary>The step of the trace of <see cref="LineIsClear"/> at which the surface first blocks the line (<see cref="NoStep"/>: it is clear).</summary>
+    private long FirstBlockedStep(FixVec2 from, Fix fromHeight, FixVec2 to, Fix toHeight)
     {
         var delta = to - from;
         var length = delta.Length.Raw;
         if (length <= LineStartSkip.Raw + LineEndSkip.Raw)
-            return true;
+            return NoStep;
         var steps = (length + LineStepRaw - 1) / LineStepRaw;
         var rise = toHeight.Raw - fromHeight.Raw;
         for (long i = 1; i < steps; i++)
@@ -284,10 +351,10 @@ public sealed partial class SimWorld
             var point = new FixVec2(Fix.FromRaw(from.X.Raw + delta.X.Raw * i / steps), Fix.FromRaw(from.Y.Raw + delta.Y.Raw * i / steps));
             var line = fromHeight.Raw + rise * i / steps;
             if (line + LineOfFireTolerance.Raw < SurfaceHeight(point).Raw)
-                return false;
+                return i;
         }
 
-        return true;
+        return NoStep;
     }
 
     /// <summary>
@@ -301,9 +368,9 @@ public sealed partial class SimWorld
             return false;
         var (aim, height) = AimPointOf(unit.Position, target);
         var any = false;
-        foreach (var state in unit.Weapons)
+        for (var i = 0; i < unit.Weapons.Count; i++)
         {
-            var weapon = state.Stats;
+            var weapon = unit.Weapons[i].Stats;
             if (target.IsAirborne && !weapon.CanTargetAir)
                 continue;
             any = true;
