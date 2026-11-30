@@ -67,7 +67,7 @@ public partial class QaDriver
         var (sx, sy) = FreeCellNear(depotSite, 4);
         _world.SpawnUnit("EDUAS1", _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint("EDUAS1"));
         var supplied = _events.Count;
-        var ready = await FastForward(() => _world.SuperStateOf(silo)?.Phase == SuperPhase.Ready, 240, 8);
+        var ready = await ForGameTime(() => _world.SuperStateOf(silo)?.Phase == SuperPhase.Ready, 240, 8);
         var delivery = _events.Skip(supplied).OfType<UnitResupplied>().FirstOrDefault(e => e.TargetId == silo.Id);
         Check("the transporter brings the missile (5000 CR), the silo arms and is ready", ready && delivery?.Cost == 5000,
             $"{_world.SuperStateOf(silo)?.Phase}, delivery {delivery?.Rounds} round(s) for {delivery?.Cost} CR");
@@ -77,10 +77,10 @@ public partial class QaDriver
         await Shot("ed_ready");
 
         var hpBefore = targetsA.Sum(u => u.Hp);
+        var events = _events.Count;
         await FireThroughHud(bbc, campA);
         Check("the centre's shot is ordered", _orders.OfType<SuperWeaponFireCommand>().Any(o => o.BuildingId == bbc.Id), OrderNames());
-        var events = _events.Count;
-        await Until(() => _events.Skip(events).OfType<SuperWeaponLaunched>().Any(), 120);
+        await ForGameTime(() => _events.Skip(events).OfType<SuperWeaponLaunched>().Any(), 10, 2);
         Look(silo, 18);
         await Frames(10);
         await Shot("ed_launch");
@@ -88,16 +88,22 @@ public partial class QaDriver
         Check("the silo launches its missile", missile != null);
         if (missile != null)
         {
-            await Until(() => missile.Elapsed * 2 >= missile.Duration, 900);
-            _camera.LookAtPoint(new Vector3(missile.Position.X.ToFloat(), 0, missile.Position.Y.ToFloat()), 30);
+            // The flight is ballistic (Simulation.Combat.BallisticPath): a climb, a hidden wait at the top and a dive at
+            // MIS_HR4's 32/256 cell per tick, some 550 ticks over this camp's 40 cells. The flight shot is taken in the dive.
+            var dived = await DiveOf(missile, missile.Path is { } path ? path.DiveTicks / 3 : 0);
+            Check("the missile is in its dive towards the camp", dived && _world.SuperMissiles.Contains(missile),
+                $"{missile.Elapsed} of {missile.Duration} ticks");
+            var (mx, my) = missile.Position.Cell;
+            LookCell(mx, my, 30);
             await Frames(4);
             await Shot("ed_flight");
             LookCell(campA.X, campA.Y, 30);
-            await Until(() => _events.Skip(events).OfType<SuperMissileImpact>().Any(), 900);
+            await ForGameTime(() => _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == missile.Id), 30, 2);
             await Frames(8);
             await Shot("ed_impact");
-            Check("the ballistic missile hits the camp", targetsA.Sum(u => u.IsAlive ? u.Hp : 0) < hpBefore - 3000,
-                $"hp {hpBefore} → {targetsA.Sum(u => u.IsAlive ? u.Hp : 0)}");
+            var impact = _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == missile.Id && Near(e.At, campA));
+            Check("the ballistic missile hits the camp", impact && targetsA.Sum(u => u.IsAlive ? u.Hp : 0) < hpBefore - 3000,
+                $"impact {impact}, hp {hpBefore} → {targetsA.Sum(u => u.IsAlive ? u.Hp : 0)}");
         }
 
         // ---- SDI: an enemy LC SDI tower next to the second camp shoots the next missile down
@@ -106,25 +112,36 @@ public partial class QaDriver
         var sdi = _world.SpawnStructure(sdiType, QaEnemy, sdiSite, LevelLoader.SimHeading(128), RulesAdapter.ForBlueprint(sdiType),
             LevelLoader.FootprintCells(sdiType, sdiSite.X, sdiSite.Y, 128));
         Check("SDI tower with its anti-missile laser", sdi.Weapons.Any(w => w.Stats.AntiMissile), sdi.TypeId);
-        await FastForward(() => _world.SuperStateOf(silo)?.Phase == SuperPhase.Ready, 240, 8);
+        await ForGameTime(() => _world.SuperStateOf(silo)?.Phase == SuperPhase.Ready, 240, 8);
         var hpB = targetsB.Sum(u => u.Hp);
         events = _events.Count;
         await FireThroughHud(bbc, campB);
         LookCell(campB.X, campB.Y, 26);
-        var intercepted = await FastForward(() => _events.Skip(events).OfType<MissileIntercepted>().Any(), 60, 2);
+        // Anti-missile weapons take a ballistic missile only in its dive, here in its last cells over the camp next to the tower.
+        await ForGameTime(() => _events.Skip(events).OfType<SuperWeaponLaunched>().Any(), 10, 2);
+        var second = _world.SuperMissiles.FirstOrDefault(m => m.ShooterId == silo.Id);
+        if (second != null)
+            await DiveOf(second);
+        await ForGameTime(() => second == null || _events.Skip(events).Any(e => e is MissileIntercepted i && i.MissileId == second.Id ||
+                                                                              e is SuperMissileImpact m && m.MissileId == second.Id), 20, 2);
         await Frames(2);
         await Shot("sdi_intercept");
-        await FastForward(() => _world.SuperMissiles.Count == 0, 20, 2);
-        Check("the SDI laser shoots the missile down before it lands", intercepted && !_events.Skip(events).OfType<SuperMissileImpact>().Any() &&
-                                                                      targetsB.Sum(u => u.IsAlive ? u.Hp : 0) == hpB,
-            $"intercepted {intercepted}, impacts {_events.Skip(events).OfType<SuperMissileImpact>().Count()}");
+        await ForGameTime(() => _world.SuperMissiles.Count == 0, 20, 2);
+        var intercepted = second != null && !_world.SuperMissiles.Contains(second) &&
+                          _events.Skip(events).OfType<MissileIntercepted>().Any(e => e.ShooterId == sdi.Id && e.MissileId == second.Id);
+        var impacted = second != null && _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == second.Id);
+        Check("the SDI laser shoots the missile down before it lands", intercepted && !impacted && targetsB.Sum(u => u.IsAlive ? u.Hp : 0) == hpB,
+            $"launched {second != null}, intercepted {intercepted}, impact {impacted}");
 
         // ---- UCS: plasma control centre, a cannon through the HUD, 4000 ticks of charge, the shot
         var plasma = SpawnFinished("UCSBPB", (home.X - 10, home.Y - 8));
         Check("plasma control centre", plasma != null);
-        if (plasma != null && await AddOnThroughHud(plasma, "PlasmaCannon") is { } cannon)
+        var cannon = plasma != null ? await AddOnThroughHud(plasma, "PlasmaCannon") : null;
+        if (plasma != null)
+            Check("plasma cannon placed and attached through the HUD", cannon != null && cannon.AddOnOf == plasma.Id, $"{cannon?.TypeId} of {cannon?.AddOnOf}");
+        if (plasma != null && cannon != null)
         {
-            var charged = await FastForward(() => _world.SuperStateOf(cannon)?.Phase == SuperPhase.Ready, 260, 24);
+            var charged = await ForGameTime(() => _world.SuperStateOf(cannon)?.Phase == SuperPhase.Ready, 260, 24);
             Check("the cannon charges for 4000 ticks", charged, $"{_world.SuperStateOf(cannon)?.Phase} {_world.SuperStateOf(cannon)?.Charge}");
             _selection.Select([plasma.Id]);
             Look(plasma, 24);
@@ -133,15 +150,22 @@ public partial class QaDriver
             var hpA = targetsA.Sum(u => u.IsAlive ? u.Hp : 0);
             events = _events.Count;
             await FireThroughHud(plasma, campA);
-            await Until(() => _events.Skip(events).OfType<SuperWeaponLaunched>().Any(), 120);
+            await ForGameTime(() => _events.Skip(events).OfType<SuperWeaponLaunched>().Any(), 10, 2);
             Look(cannon, 16);
             await Frames(6);
             await Shot("ucs_launch");
+            // The blast flies the same ballistic way at MIS_PCP's 45/256 cell per tick, some 400 ticks to this camp.
+            var blast = _world.SuperMissiles.FirstOrDefault(m => m.ShooterId == cannon.Id);
+            Check("the cannon launches its blast", blast != null);
+            if (blast != null)
+                await DiveOf(blast);
             LookCell(campA.X, campA.Y, 26);
-            await FastForward(() => _events.Skip(events).OfType<SuperMissileImpact>().Any(), 30, 1);
+            await ForGameTime(() => blast == null || _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == blast.Id), 20, 2);
             await Frames(10);
             await Shot("ucs_impact");
-            Check("the plasma blast hits the camp", targetsA.Sum(u => u.IsAlive ? u.Hp : 0) < hpA, $"hp {hpA} → {targetsA.Sum(u => u.IsAlive ? u.Hp : 0)}");
+            var blastImpact = blast != null && _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == blast.Id && Near(e.At, campA));
+            Check("the plasma blast hits the camp", blastImpact && targetsA.Sum(u => u.IsAlive ? u.Hp : 0) < hpA,
+                $"impact {blastImpact}, hp {hpA} → {targetsA.Sum(u => u.IsAlive ? u.Hp : 0)}");
         }
 
         // ---- LC: weather control, a thunderstorm and a meteor shower over the camp
@@ -152,7 +176,7 @@ public partial class QaDriver
         var season = _world.Season;
         if (!_world.SeasonAllows(WeatherOrder.RainStorm))
             _world.Season = 3;
-        var full = await FastForward(() => _world.WeatherCharge(weather) >= SimWorld.WeatherFullCharge, 960, 48);
+        var full = await ForGameTime(() => _world.WeatherCharge(weather) >= SimWorld.WeatherFullCharge, 960, 48);
         Check("the weather control charges fully in 18,000 ticks", full, $"{_world.WeatherCharge(weather)}");
         _selection.Select([weather.Id]);
         Look(weather, 22);
@@ -163,17 +187,17 @@ public partial class QaDriver
         await WeatherThroughHud(weather, WeatherOrder.RainStorm, campC);
         Check("the thunderstorm is ordered", _orders.OfType<WeatherControlCommand>().Any(o => o.Order == WeatherOrder.RainStorm), OrderNames());
         LookCell(campC.X, campC.Y, 40);
-        await FastForward(() => _events.Skip(events).OfType<LightningStruck>().Count() >= 60, 120, 2);
+        await ForGameTime(() => _events.Skip(events).OfType<LightningStruck>().Count() >= 60, 120, 2);
         await Frames(2);
         await Shot("lc_storm");
-        await FastForward(() => _world.WeatherFronts.Count == 0, 120, 4);
+        await ForGameTime(() => _world.WeatherFronts.Count == 0, 120, 4);
         var strikes = _events.Skip(events).OfType<LightningStruck>().Count();
         Check("lightning strikes around the camp (about 220 in the storm)", strikes is >= 150 and <= 320, $"{strikes} strikes, fronts {_world.WeatherFronts.Count}, " +
                                                                   $"camp hp {hpStorm} → {targetsC.Sum(u => u.IsAlive ? u.Hp : 0)}");
 
         _world.Season = 5; // volcanic for the meteor shower (QA only)
         GD.Print($"QA NOTE superweapons: season {season} → 5 for the meteor shower");
-        await FastForward(() => _world.WeatherCharge(weather) >= SimWorld.WeatherFullCharge, 960, 48);
+        await ForGameTime(() => _world.WeatherCharge(weather) >= SimWorld.WeatherFullCharge, 960, 48);
         _selection.Select([weather.Id]);
         await Frames(4);
         events = _events.Count;
@@ -181,10 +205,10 @@ public partial class QaDriver
         var hpMeteor = targetsD.Sum(u => u.IsAlive ? u.Hp : 0);
         await WeatherThroughHud(weather, WeatherOrder.MeteorRain, campB);
         LookCell(campB.X, campB.Y, 40);
-        await FastForward(() => _events.Skip(events).OfType<SuperMissileImpact>().Count() >= 40, 120, 2);
+        await ForGameTime(() => _events.Skip(events).OfType<SuperMissileImpact>().Count() >= 40, 120, 2);
         await Frames(2);
         await Shot("lc_meteor");
-        await FastForward(() => _world.WeatherFronts.Count == 0, 120, 4);
+        await ForGameTime(() => _world.WeatherFronts.Count == 0, 120, 4);
         var meteors = _events.Skip(events).OfType<SuperMissileImpact>().Count();
         Check("meteors fall on the camp (about 160 in the shower)", meteors is >= 100 and <= 260 && targetsD.Sum(u => u.IsAlive ? u.Hp : 0) < hpMeteor,
             $"{meteors} meteors, hp {hpMeteor} → {targetsD.Sum(u => u.IsAlive ? u.Hp : 0)}");
@@ -281,6 +305,46 @@ public partial class QaDriver
         _orders.Clear();
         await Click(CellScreen(target.X, target.Y));
         await Frames(3);
+    }
+
+    /// <summary>
+    /// FastForward until <paramref name="done"/> or until <paramref name="gameSeconds"/> of game time have passed, however many
+    /// frames that takes (FastForward alone also stops at a frame cap sized for about 3 ticks a frame, which a high frame rate reaches first).
+    /// </summary>
+    private async Task<bool> ForGameTime(Func<bool> done, double gameSeconds, double scale)
+    {
+        var end = _world.Tick + (int)(gameSeconds * SimWorld.TicksPerSecond);
+        while (!done() && _world.Tick < end)
+        {
+            var tick = _world.Tick;
+            await FastForward(() => done() || _world.Tick >= end, (double)(end - _world.Tick) / SimWorld.TicksPerSecond, scale);
+            if (_world.Tick == tick)
+                break; // the game stands still (paused): no use waiting on
+        }
+
+        return done();
+    }
+
+    /// <summary>Whether a point lies in the target cell or a cell next to it (where a super missile aimed at the cell lands).</summary>
+    private static bool Near(FixVec2 at, (int X, int Y) target)
+    {
+        var (x, y) = at.Cell;
+        return Math.Max(Math.Abs(x - target.X), Math.Abs(y - target.Y)) <= 1;
+    }
+
+    /// <summary>
+    /// Fast-forwards a silo's missile or a plasma blast through its climb and the hidden wait at the top to
+    /// <paramref name="ticksIn"/> ticks into its dive (or until it is gone). Returns whether it reached the dive point; a missile
+    /// without a ballistic path (a meteor, a missile of an older snapshot) returns at once, false.
+    /// </summary>
+    private async Task<bool> DiveOf(SuperMissile missile, int ticksIn = 0)
+    {
+        if (missile.Path is not { } path)
+            return false;
+        var at = path.ClimbTicks + path.WaitTicks + 1 + ticksIn;
+        await ForGameTime(() => missile.Elapsed >= at || !_world.SuperMissiles.Contains(missile),
+            (double)(at - missile.Elapsed) / SimWorld.TicksPerSecond + 5, 8);
+        return missile.Elapsed >= at;
     }
 
     /// <summary>A weather order from the card and a click on the target cell.</summary>

@@ -70,6 +70,20 @@ public class StatisticsTests
             world.Step();
     }
 
+    /// <summary>Steps until a site of the type is up (a builder puts it up when it gets there); fails if it takes too long.</summary>
+    private static Unit RunUntilSite(SimWorld world, string typeId, int maxTicks)
+    {
+        for (var i = 0; i < maxTicks; i++)
+        {
+            world.Step();
+            var site = world.Units.FirstOrDefault(u => u.TypeId == typeId);
+            if (site != null)
+                return site;
+        }
+
+        throw new Xunit.Sdk.XunitException($"No {typeId} site went up in {maxTicks} ticks.");
+    }
+
     [Fact]
     public void Score_follows_the_original_formula()
     {
@@ -140,11 +154,14 @@ public class StatisticsTests
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
         world.Issue(new BuildCommand(1, [builder.Id], "LAB", 15, 15, 0));
         Run(world, 1);
+        // The price is paid when the builder puts the site up, not at the order.
+        Assert.Equal(0, world.StatisticsOf(1).BuildingsCost);
+
+        var lab = RunUntilSite(world, "LAB", 20 * SimWorld.TicksPerSecond);
         Assert.Equal(800, world.StatisticsOf(1).BuildingsCost);
         Assert.Equal(0, world.StatisticsOf(1).BuildingsBuilt);
 
         Run(world, 60 * SimWorld.TicksPerSecond);
-        var lab = world.Units.Single(u => u.TypeId == "LAB");
         Assert.False(lab.UnderConstruction);
         Assert.Equal(1, world.StatisticsOf(1).BuildingsBuilt);
         Assert.Equal(4, world.StatisticsOf(1).Score);

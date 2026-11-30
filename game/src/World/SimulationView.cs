@@ -362,17 +362,55 @@ public partial class SimulationView : Node3D
     private int _deliveryBeamsUsed;
     private CylinderMesh? _deliveryBeamMesh;
     private StandardMaterial3D? _deliveryBeamMaterial;
-    /// <summary>How far the three transporters of a delivery stand from the point they hold the building by (cells: 384 in 8.8 units).</summary>
+    /// <summary>The centre (slot 45, CE) of each mesh a delivery shows, in the model's own space, read once per type.</summary>
+    private readonly Dictionary<string, Vector3> _deliveryCentres = [];
+    /// <summary>
+    /// Where the transporters of each delivery stand, kept from the first frame one of them is shown until the delivery is
+    /// over: they follow a transporter through a script hand-over (its new id) and keep their places when a leader is lost,
+    /// and still hold for the climb once the building is down or gone.
+    /// </summary>
+    private readonly Dictionary<DeliveryFlight, DeliveryStands> _deliveryStands = [];
+    private readonly List<DeliveryFlight> _deliveryStandsOver = [];
+
+    /// <summary>
+    /// The three places of a delivery (slot 0 the leader, 1 escort A, 2 escort B) and the transporter each belongs to, with
+    /// the roles the flight had at the end of the last frame it was presented: they tell a role handed to a new id by a
+    /// script from a role taken over by another transporter.
+    /// </summary>
+    private sealed class DeliveryStands
+    {
+        /// <summary>Where each slot's transporter has its own centre (X, Z in this node's space), not yet less that centre.</summary>
+        public readonly Vector2[] Points = new Vector2[3];
+        /// <summary>The transporter holding each slot (0 = none was there when the places were set).</summary>
+        public readonly int[] Ids = new int[3];
+        /// <summary>The flight's leader and escorts as of the last frame (kept up to date by <see cref="ForgetDeliveryStands"/>).</summary>
+        public int LastLeader, LastEscortA, LastEscortB;
+    }
+
+    /// <summary>How far the three transporters of a delivery stand from the building's centre (cells: 384 in 8.8 units).</summary>
     private const float DeliverySpread = 1.5f;
-    /// <summary>Where the construction beams meet the building: this far above its base (cells), a stand-in for its slot 45.</summary>
-    private const float DeliveryBeamTop = 2f;
+    /// <summary>
+    /// Where the three transporters stand around the building's centre, in 256ths of a turn from the building's facing
+    /// towards its right: escort A behind it, the leader in front on its right, escort B in front on its left. The original
+    /// takes h + 64, h − 22 and h − 107 of the MIS heading h, whose native facing is 64, and moves each transporter by 384
+    /// times the cosine table (0xA69900) of that angle in x and the sine table (0xA69D00) in y (Earth2150.exe 0x555B30). That
+    /// reading of the tables is the one under which the slot turn (0x5F0030) leaves a slot as it is at the native facing.
+    /// </summary>
+    private const int LeaderStand = 42, EscortAStand = 128, EscortBStand = -43;
+    /// <summary>
+    /// Where the beams meet a building whose mesh gives no centre (no game files, a dynamic mesh, no slot 45, a type not
+    /// resolved): this far above its origin (cells).
+    /// </summary>
+    private static readonly Vector3 DefaultBuildingCentre = new(0, 1f, 0);
 
     /// <summary>
     /// A building on its way down hangs whole at its delivery height, and falls from there when the delivery broke off; the
-    /// building transporters fly at theirs, three of them a third of a turn apart around the point they hold (the original
-    /// puts them 384 from it, Earth2150.exe 0x555B30; the simulation keeps them over the building), each with a construction
-    /// beam down to the building while it is lowered (the original's LCUBULINE; a plain beam here). Heights are the
-    /// simulation's, in 8.8 units of the terrain (256 to a cell).
+    /// building transporters fly at theirs, 768 above it. The original holds the building by slot 45 (CE) of both meshes
+    /// (Earth2150.exe 0x555B30): a lone transporter has its centre straight above the building's, three stand with theirs
+    /// 384 from it a third of a turn apart (<see cref="LeaderStand"/>), and each has a construction beam (LCUBULINE, 0x416E90;
+    /// a plain beam here) from its centre to the building's while it is lowered, so the three beams meet there. The
+    /// simulation keeps the transporters over the anchor cell; only the view stands them so. Heights are the simulation's,
+    /// in 8.8 units of the terrain (256 to a cell).
     /// </summary>
     private void PresentDelivery(UnitView view)
     {
@@ -388,21 +426,195 @@ public partial class SimulationView : Node3D
             return;
         }
 
-        var slot = unit.Id == flight.LeaderId ? 0 : unit.Id == flight.EscortA ? 1 : 2;
-        var spread = flight.EscortA != 0 || flight.EscortB != 0 || (World.Find(flight.BuildingId) is { } hull && hull.Footprint.Count > 1);
-        var offset = Vector2.Zero;
-        if (spread)
+        // The building's centre from the simulation, not from its view: that may be presented after this one, or not at all
+        // under fog. Buildings stand at the middle of their anchor cell, turned as the view turns them (UnitView.Read).
+        Vector3? centre = null;
+        var hull = World.Find(flight.BuildingId);
+        if (hull != null)
         {
-            var angle = unit.Heading / 65536f * Mathf.Tau + slot * Mathf.Tau / 3;
-            offset = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * DeliverySpread;
+            var origin = new Vector3(hull.Position.X.ToFloat(), flight.BuildingHeight / 256f, hull.Position.Y.ToFloat());
+            centre = origin + Turn(hull.Heading) * DeliveryCentre(hull.TypeId, DefaultBuildingCentre);
         }
 
-        view.OffsetPosition(new Vector3(offset.X, flight.Height / 256f - position.Y, offset.Y));
-        if (flight.Phase != DeliveryPhase.Descent || flight.Falling || ViewOf(flight.BuildingId) is not { } building || !building.Visible)
+        // The stands are kept per delivery from the first frame one of its transporters is shown, by the roles they have
+        // then (the original places them once, at the start). They follow a transporter through a script hand-over (a new
+        // id) and keep their places when a leader is lost, so an escort does not move onto the leader's place.
+        if (!_deliveryStands.TryGetValue(flight, out var stands))
+        {
+            stands = new DeliveryStands();
+            if (hull != null && centre is { } built)
+                SetDeliveryStands(stands, flight, new Vector2(built.X, built.Z), hull.Heading,
+                    flight.EscortA != 0 || flight.EscortB != 0 || hull.Footprint.Count > 1);
+            else
+            {
+                // First shown after the delivery let go of the building (after touchdown) or lost it: the transporters
+                // still hold the origin and the heading the building had at the start, so stand them around the anchor
+                // cell (the building's own centre is not known any more).
+                SetDeliveryStands(stands, flight, new Vector2(unit.Position.X.ToFloat(), unit.Position.Y.ToFloat()),
+                    unit.Heading, flight.EscortA != 0 || flight.EscortB != 0);
+            }
+
+            _deliveryStands[flight] = stands;
+        }
+
+        var own = Turn(unit.Heading) * DeliveryCentre(unit.TypeId, Vector3.Zero);
+        var at = stands.Points[DeliverySlot(stands, flight, unit)] - new Vector2(own.X, own.Z);
+        view.OffsetPosition(new Vector3(at.X - position.X, flight.Height / 256f - position.Y, at.Y - position.Z));
+        // The beam needs this transporter shown and the building shown and in sight now: the building's state is read, not its
+        // view's flags, because its view may come later in this frame (one a script handed over gets a new view at the end).
+        if (flight.Phase != DeliveryPhase.Descent || flight.Falling || centre is not { } meet || hull == null || !view.Visible ||
+            !LayerView.Shows(hull.Layer) || ViewOf(hull.Id) is not { } building || !IsLive(building))
             return;
         var beam = NextDeliveryBeam();
-        Beam.Stretch(beam, view.GlobalPosition, building.GlobalPosition + Vector3.Up * DeliveryBeamTop);
+        Beam.Stretch(beam, ToGlobal(view.Position + own), ToGlobal(meet));
         beam.Visible = true;
+    }
+
+    /// <summary>
+    /// Sets the places of a delivery's three transporters (X, Z in this node's space): the centre they hold the building
+    /// by, or around it (the three of a delivery, <paramref name="around"/>) for a building turned by <paramref name="heading"/>.
+    /// </summary>
+    private static void SetDeliveryStands(DeliveryStands stands, DeliveryFlight flight, Vector2 centre, int heading, bool around)
+    {
+        stands.Ids[0] = flight.LeaderId;
+        stands.Ids[1] = flight.EscortA;
+        stands.Ids[2] = flight.EscortB;
+        stands.LastLeader = flight.LeaderId;
+        stands.LastEscortA = flight.EscortA;
+        stands.LastEscortB = flight.EscortB;
+        for (var i = 0; i < 3; i++)
+        {
+            stands.Points[i] = centre;
+            if (!around)
+                continue;
+            var stand = i == 0 ? LeaderStand : i == 1 ? EscortAStand : EscortBStand;
+            var angle = BinaryAngle.ToRadians(heading) + stand * Mathf.Tau / 256f;
+            stands.Points[i] += new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * DeliverySpread;
+        }
+    }
+
+    /// <summary>
+    /// The place of a transporter in its delivery's stands: the one it was given (a script hand-over is followed by
+    /// <see cref="RebindDeliveryStands"/>, so the new id is already there), else (a transporter that was not there at the
+    /// start, or a case the roles cannot resolve) the place of its role if that one's transporter is gone, or the first free
+    /// place. Two limits: a leader lost and the new leader handed over in the same frame cannot be told from an escort lost
+    /// and the leader handed over, so the transporter takes its role's place; and the re-binding runs only while this world
+    /// is presented (<see cref="ForgetDeliveryStands"/> runs at the start of the present loop), so a lost leader plus a
+    /// hand-over while another world is shown or a replay fast-forwards (<see cref="Hold"/>) also falls back to the role. A
+    /// hand-over alone is always kept (its old id is still there).
+    /// </summary>
+    private static int DeliverySlot(DeliveryStands stands, DeliveryFlight flight, Unit unit)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            if (stands.Ids[i] == unit.Id)
+                return i;
+        }
+
+        var role = unit.Id == flight.LeaderId ? 0 : unit.Id == flight.EscortA ? 1 : 2;
+        var slot = role;
+        if (IsDeliveryMember(flight, stands.Ids[role]))
+        {
+            slot = -1;
+            for (var i = 0; i < 3 && slot < 0; i++)
+            {
+                if (!IsDeliveryMember(flight, stands.Ids[i]))
+                    slot = i;
+            }
+
+            // No place is free (should not happen): share the one of its role.
+            if (slot < 0)
+                return role;
+        }
+
+        stands.Ids[slot] = unit.Id;
+        return slot;
+    }
+
+    /// <summary>
+    /// Drops the stands of the deliveries that are over (the flight is no longer in the world's list), follows the script
+    /// hand-overs of the others and notes their roles for the next frame. It runs at the start of the present loop, before
+    /// the views, so a hand-over is re-bound before any transporter of that frame asks for its place.
+    /// </summary>
+    private void ForgetDeliveryStands()
+    {
+        _deliveryStandsOver.Clear();
+        foreach (var (flight, stands) in _deliveryStands)
+        {
+            var found = false;
+            var flights = World.DeliveryFlights;
+            for (var i = 0; i < flights.Count && !found; i++)
+                found = ReferenceEquals(flights[i], flight);
+            if (!found)
+            {
+                _deliveryStandsOver.Add(flight);
+                continue;
+            }
+
+            RebindDeliveryStands(stands, flight);
+        }
+
+        foreach (var flight in _deliveryStandsOver)
+            _deliveryStands.Remove(flight);
+    }
+
+    /// <summary>
+    /// Follows a script hand-over: a role whose id changed since the last frame (the old one no longer a member) gives its
+    /// place to the new id, so the transporter keeps its place whether or not it was shown in between. Then notes the roles.
+    /// </summary>
+    private static void RebindDeliveryStands(DeliveryStands stands, DeliveryFlight flight)
+    {
+        RebindDeliveryRole(stands, flight, stands.LastLeader, flight.LeaderId);
+        RebindDeliveryRole(stands, flight, stands.LastEscortA, flight.EscortA);
+        RebindDeliveryRole(stands, flight, stands.LastEscortB, flight.EscortB);
+        stands.LastLeader = flight.LeaderId;
+        stands.LastEscortA = flight.EscortA;
+        stands.LastEscortB = flight.EscortB;
+    }
+
+    private static void RebindDeliveryRole(DeliveryStands stands, DeliveryFlight flight, int old, int now)
+    {
+        if (old == now || old == 0 || now == 0 || IsDeliveryMember(flight, old))
+            return;
+        for (var i = 0; i < 3; i++)
+        {
+            if (stands.Ids[i] == now)
+                return;
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            if (stands.Ids[i] != old)
+                continue;
+            stands.Ids[i] = now;
+            return;
+        }
+    }
+
+    private static bool IsDeliveryMember(DeliveryFlight flight, int id) =>
+        id != 0 && (id == flight.LeaderId || id == flight.EscortA || id == flight.EscortB);
+
+    /// <summary>The turn of a view with <paramref name="heading"/> (UnitView.Read: the game turns from +X towards +Z).</summary>
+    private static Basis Turn(int heading) => new(Vector3.Up, -BinaryAngle.ToRadians(heading));
+
+    /// <summary>The centre (slot 45, CE) of a type's mesh in the model's own space, or <paramref name="fallback"/> without one.</summary>
+    private Vector3 DeliveryCentre(string typeId, Vector3 fallback)
+    {
+        if (_deliveryCentres.TryGetValue(typeId, out var centre))
+            return centre;
+        // A plain type is usually its own mesh (as DefaultModel draws most of them), otherwise the rules name it.
+        MeshInfo? info = null;
+        if (GameAssets.Files != null)
+        {
+            if (!typeId.Contains('#'))
+                info = GameAssets.GetMeshInfo($"meshes\\{typeId}.msh");
+            if (info == null && GameAssets.Rules.Find(typeId.Split('#')[0].Trim())?.Mesh is { } mesh)
+                info = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh");
+        }
+
+        centre = info?.Attachments[MeshInfo.Center] is { } ce ? ce.Position : fallback;
+        _deliveryCentres[typeId] = centre;
+        return centre;
     }
 
     private MeshInstance3D NextDeliveryBeam()
@@ -563,6 +775,9 @@ public partial class SimulationView : Node3D
         var onScreen = 0;
         // "Nur Minikarte": the world shows everything, so the minimap remembers on its own which buildings were seen.
         var minimapMemory = Fog != null && !FogOfWar.Enabled && FogOfWar.MinimapEnabled;
+        // Before the views: a script hand-over is re-bound before any transporter of this frame asks for its place.
+        if (_deliveryStands.Count > 0)
+            ForgetDeliveryStands();
         foreach (var view in _views.Values)
         {
             if (minimapMemory && !view.MinimapSeen && Fog!.RevealsOnMinimap(view.Unit))

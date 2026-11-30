@@ -340,6 +340,7 @@ public sealed partial class SimWorld
         unit.SupplyCenterId = 0;
         unit.SupplyRequested = false;
         unit.BuildTargetId = 0;
+        unit.PlannedBuild = null;
         unit.MineWork = MineWork.None;
         unit.MinePlan = null;
         var b = unit.Behaviour;

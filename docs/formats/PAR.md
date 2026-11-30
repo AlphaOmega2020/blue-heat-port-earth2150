@@ -532,7 +532,7 @@ lasers 32, LC electro cannon 31, its upgrade 20, the hero's 20, SDI 32). A targe
 13⌉ ticks or so (the turret's turn not counted).
 
 The remake (`Simulation.Combat.WeaponPace`; `RulesAdapter` sets `RecheckTicks` 11, `ReAimsOnMove` and `HoldsBeam` from
-the rules): the same states, the counters saved with the weapon (snapshot version 10). Its own rules on top: a shot still
+the rules): the same states, the counters saved with the weapon (snapshot version 11). Its own rules on top: a shot still
 needs the turret to face the target within the remake's tolerance (`SimWorld.AimTolerance`), so a weapon without flag
 0x40 whose target moved turns before it fires. A beam's hold breaks off with its beam, as the original's state 5 checks the
 range (+0xD4, 0x4505B9-0x4505CB) and the turret's aim (+0xD8, 0x44DF20 at 0x450609) every tick and otherwise jumps to

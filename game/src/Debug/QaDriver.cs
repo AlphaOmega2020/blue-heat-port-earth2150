@@ -112,6 +112,7 @@ public partial class QaDriver : Node
                     "routes" => RoutesScenario(), // right click: a transporter's mine (and the refinery kept), a harvester's point (QaDriver.Routes.cs)
                     "rearm" => RearmScenario(), // an aircraft breaks off, rearms over the supply centre's pad, comes back; F6 (QaDriver.Rearm.cs)
                     "mouse" => MouseScenario(), // the original mouse scheme: left click orders, right click cancels and turns the camera (QaDriver.Mouse.cs)
+                    "planned" => PlannedScenario(), // buildings in a builder's Shift list planned on the ground (QaDriver.Planned.cs)
                     _ => Unknown(scenario),
                 });
             }
@@ -1656,7 +1657,13 @@ public partial class QaDriver : Node
 
     private void Look(Unit unit, float distance) => _camera.LookAtPoint(_view.ToWorld(unit.Position, unit.Layer, 0f), distance);
 
-    private void LookCell(int x, int y, float distance) => _camera.LookAtPoint(new Vector3(x + 0.5f, 0, y + 0.5f), distance);
+    /// <summary>
+    /// Looks at a cell at the height the camera settles on there (its own sampler, in the view shown: the ground or water surface, or the tunnel floor while the underground is shown). From height
+    /// 0 the camera would still glide up to the ground for a few dozen frames, and a cell projected to the screen meanwhile
+    /// (<see cref="CellScreen"/>) could lie under a panel or off the screen by the time a click reaches it.
+    /// </summary>
+    private void LookCell(int x, int y, float distance) =>
+        _camera.LookAtPoint(new Vector3(x + 0.5f, _camera.HeightSampler?.Invoke(x + 0.5f, y + 0.5f) ?? 0f, y + 0.5f), distance);
 
     private Vector2 ScreenOf(Unit unit) =>
         _camera.Camera.UnprojectPosition((_view.ViewOf(unit.Id)?.GlobalPosition ?? _view.ToWorld(unit.Position, unit.Layer, 0f)) + Vector3.Up * 0.4f);

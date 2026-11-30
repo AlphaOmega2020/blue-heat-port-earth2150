@@ -94,6 +94,7 @@ public sealed partial class SimWorld
                 {
                     builder.BuildTargetId = site.Id;
                     builder.AttackOrderTargetId = 0;
+                    builder.AttackMoving = false;
                     builder.Order = UnitOrder.Build;
                     PlanPath(builder, WorkCell(builder, site), site.Layer);
                 }
@@ -147,6 +148,26 @@ public sealed partial class SimWorld
             return;
         }
 
+        // With builders the site goes up when the first of them gets there, paid then (SimWorld.PlannedSites). [port] The order
+        // is taken without the money, so the builders set out and wait beside the site while the price is short, as the original's
+        // scaffold waits for money (0x43CBB0, state 67); what the original checks at the moment of the order was not read (the
+        // interface still refuses a click without the money).
+        // Only an order that lists no builder at all assembles itself; one whose builders are gone (captured, dead, not builders)
+        // is refused, not turned into a self-assembling site paid by its sender.
+        var builders = OwnedUnits(build.Player, build.BuilderIds).Where(u => u.Stats.CanBuild).ToList();
+        if (builders.Count > 0)
+        {
+            SendBuilders(PlanOf(build.Blueprint, stats, build.X, build.Y, heading), builders);
+            return;
+        }
+
+        if (build.BuilderIds.Count > 0)
+        {
+            Reject(build.Player, "no builder"); // the HUD's text for it: GameHud.RejectionText
+            return;
+        }
+
+        // Without builders the building is paid at once.
         var player = Player(build.Player);
         if (player.Money < stats.Cost)
         {
@@ -156,16 +177,7 @@ public sealed partial class SimWorld
 
         player.Money -= stats.Cost;
         var site = StartSite(build.Blueprint, build.Player, (build.X, build.Y), heading, stats, footprint);
-
-        var builders = OwnedUnits(build.Player, build.BuilderIds).Where(u => u.Stats.CanBuild).ToList();
-        site.SelfBuild = builders.Count == 0;
-        foreach (var builder in builders)
-        {
-            builder.BuildTargetId = site.Id;
-            builder.AttackOrderTargetId = 0;
-            builder.Order = UnitOrder.Build;
-            PlanPath(builder, WorkCell(builder, site), site.Layer);
-        }
+        site.SelfBuild = true;
     }
 
     /// <summary>
@@ -205,12 +217,22 @@ public sealed partial class SimWorld
     private void UpdateConstruction()
     {
         UpdateSelfDestruct(); // SimWorld.AddOns
-        foreach (var unit in _units)
+        // By index: a builder that puts its scaffold up adds the site to the list (SimWorld.PlannedSites).
+        for (var i = 0; i < _units.Count; i++)
         {
+            var unit = _units[i];
+            // A plan belongs to a build order whose site is not up yet; any other order ends it.
+            var livePlan = LivePlanOf(unit);
+            if (unit.PlannedBuild != null && livePlan == null)
+                unit.PlannedBuild = null;
             if (!unit.IsAlive)
                 continue;
 
-            if (unit.Order == UnitOrder.Build)
+            if (livePlan != null)
+            {
+                UpdatePlannedBuild(unit, livePlan);
+            }
+            else if (unit.Order == UnitOrder.Build)
             {
                 var site = Find(unit.BuildTargetId);
                 // A site whose owner changed in place is no longer the builder's to work on. Defensive: the game's own capture

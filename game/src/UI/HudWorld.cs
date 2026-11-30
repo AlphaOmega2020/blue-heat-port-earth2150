@@ -270,30 +270,9 @@ public partial class PlacementGhost : Node3D
     {
         if (Marks?.Invoke() is not { } marks || Design == null || !HasPosition)
             return;
-        var stats = Design.Stats;
-        var heading = LevelLoader.SimHeading(MisHeading);
-        var verdict = PlacementMarks.VerdictFrame(Valid, Power);
         _marks.Clear();
-        for (var i = 0; i < Footprint.Count; i++)
-        {
-            var (x, y) = Footprint[i];
-            _marks.Add((x, y, PlacementMarks.Mark(verdict, World.SiteCellBlocked(stats, x, y))));
-        }
-
-        Span<ServiceCell> service = stackalloc ServiceCell[SimWorld.MaxServiceCells];
-        var count = SimWorld.ServiceCells(stats, Anchor, heading, Footprint, service);
-        for (var i = 0; i < count; i++)
-        {
-            var cell = service[i];
-            // A factory's door also blocks when it opens into a pocket (SimWorld.AccessProblem); a cell whose corners the level
-            // puts out of true (SimWorld.SiteGround) blocks too.
-            var blocking = World.ServiceCellBlocked(stats, cell) || World.ServiceCellGroundBlocked(stats, Footprint, cell) ||
-                           (cell.Kind == ServiceKind.Exit && _problem == "exit blocked");
-            _marks.Add((cell.X, cell.Y, PlacementMarks.Mark(PlacementMarks.PadFrame, blocking)));
-        }
-
-        if (SimWorld.FacingArrow(Footprint, heading, service[..count], out var arrow, out var direction))
-            _marks.Add((arrow.X, arrow.Y, PlacementMarks.Mark(PlacementMarks.FirstArrowFrame + direction)));
+        PlacementMarks.AddPlan(World, Design.Stats, Footprint, Anchor, LevelLoader.SimHeading(MisHeading), PlacementMarks.VerdictFrame(Valid, Power),
+            _problem, _marks);
 
         if (_marks.Count == _shownMarks.Count)
         {
