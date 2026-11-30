@@ -93,8 +93,8 @@ public sealed class DeliveryFlight
 /// <para>
 /// The start (0x472340, 0x555B30) puts the building on its site at once, its cells taken, as a hull of 50 hit points
 /// hanging 768 below its transporters (0x41A5C0), which appear at min(ground + 4096, 7936) straight above it: one for a
-/// building on a single cell, three otherwise. In the port all three stand over the building's centre; the original
-/// puts the other two 1.5 cells away. The transporters sink by their VehicleSpeed a tick until they are 768 above the
+/// building on a single cell, three otherwise. Here all three stand over the anchor cell; the view places them around the
+/// building's centre as the original does (SimulationView.PresentDelivery). The transporters sink by their VehicleSpeed a tick until they are 768 above the
 /// ground (0x554300); on the next tick the building is finished as it is (0x41AD80: hit points scaled from the hull's
 /// 50), and the transporters climb 4096 at twice the speed and vanish (0x5543B0, 0x5543F0). A transporter or the
 /// building lost on the way down breaks the delivery off (0x555100, 0x554D60): the building drops 7 more each tick and is

@@ -362,17 +362,29 @@ public partial class SimulationView : Node3D
     private int _deliveryBeamsUsed;
     private CylinderMesh? _deliveryBeamMesh;
     private StandardMaterial3D? _deliveryBeamMaterial;
-    /// <summary>How far the three transporters of a delivery stand from the point they hold the building by (cells: 384 in 8.8 units).</summary>
+    /// <summary>The centre (slot 45, CE) of each mesh a delivery shows, in the model's own space, read once per type.</summary>
+    private readonly Dictionary<string, Vector3> _deliveryCentres = [];
+    /// <summary>Where each transporter of a delivery stands (X, Z in this node's space), kept for the climb once the building is down or gone.</summary>
+    private readonly Dictionary<int, Vector2> _deliveryStands = [];
+    /// <summary>How far the three transporters of a delivery stand from the building's centre (cells: 384 in 8.8 units).</summary>
     private const float DeliverySpread = 1.5f;
-    /// <summary>Where the construction beams meet the building: this far above its base (cells), a stand-in for its slot 45.</summary>
-    private const float DeliveryBeamTop = 2f;
+    /// <summary>
+    /// Where the three transporters stand around the building's centre, in 256ths of a turn from the building's facing
+    /// towards its right: escort A behind it, the leader in front on its right, escort B in front on its left. The original
+    /// takes h + 64, h − 22 and h − 107 of the MIS heading h, whose native facing is 64 (Earth2150.exe 0x555B30).
+    /// </summary>
+    private const int LeaderStand = 42, EscortAStand = 128, EscortBStand = -43;
+    /// <summary>Where the beams meet a building whose mesh has no centre (no game files): this far above its origin (cells).</summary>
+    private static readonly Vector3 DefaultBuildingCentre = new(0, 1f, 0);
 
     /// <summary>
     /// A building on its way down hangs whole at its delivery height, and falls from there when the delivery broke off; the
-    /// building transporters fly at theirs, three of them a third of a turn apart around the point they hold (the original
-    /// puts them 384 from it, Earth2150.exe 0x555B30; the simulation keeps them over the building), each with a construction
-    /// beam down to the building while it is lowered (the original's LCUBULINE; a plain beam here). Heights are the
-    /// simulation's, in 8.8 units of the terrain (256 to a cell).
+    /// building transporters fly at theirs, 768 above it. The original holds the building by slot 45 (CE) of both meshes
+    /// (Earth2150.exe 0x555B30): a lone transporter has its centre straight above the building's, three stand with theirs
+    /// 384 from it a third of a turn apart (<see cref="LeaderStand"/>), and each has a construction beam (LCUBULINE, 0x416E90;
+    /// a plain beam here) from its centre to the building's while it is lowered, so the three beams meet there. The
+    /// simulation keeps the transporters over the anchor cell; only the view stands them so. Heights are the simulation's,
+    /// in 8.8 units of the terrain (256 to a cell).
     /// </summary>
     private void PresentDelivery(UnitView view)
     {
@@ -388,21 +400,53 @@ public partial class SimulationView : Node3D
             return;
         }
 
-        var slot = unit.Id == flight.LeaderId ? 0 : unit.Id == flight.EscortA ? 1 : 2;
-        var spread = flight.EscortA != 0 || flight.EscortB != 0 || (World.Find(flight.BuildingId) is { } hull && hull.Footprint.Count > 1);
-        var offset = Vector2.Zero;
-        if (spread)
+        // The building's centre from the simulation, not from its view: that may be presented after this one, or not at all
+        // under fog. Buildings stand at the middle of their anchor cell, turned as the view turns them (UnitView.Read).
+        Vector3? centre = null;
+        if (World.Find(flight.BuildingId) is { } hull)
         {
-            var angle = unit.Heading / 65536f * Mathf.Tau + slot * Mathf.Tau / 3;
-            offset = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * DeliverySpread;
+            var origin = new Vector3(hull.Position.X.ToFloat(), flight.BuildingHeight / 256f, hull.Position.Y.ToFloat());
+            var target = origin + Turn(hull.Heading) * DeliveryCentre(hull.TypeId, DefaultBuildingCentre);
+            centre = target;
+            // Placed once, as the original places them at the start: a transporter that takes the lead later stays where it is.
+            if (!_deliveryStands.ContainsKey(unit.Id))
+            {
+                var stand = new Vector2(target.X, target.Z);
+                if (flight.EscortA != 0 || flight.EscortB != 0 || hull.Footprint.Count > 1)
+                {
+                    var around = unit.Id == flight.LeaderId ? LeaderStand : unit.Id == flight.EscortA ? EscortAStand : EscortBStand;
+                    var angle = BinaryAngle.ToRadians(hull.Heading) + around * Mathf.Tau / 256f;
+                    stand += new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * DeliverySpread;
+                }
+
+                var own = Turn(unit.Heading) * DeliveryCentre(unit.TypeId, Vector3.Zero);
+                _deliveryStands[unit.Id] = stand - new Vector2(own.X, own.Z);
+            }
         }
 
-        view.OffsetPosition(new Vector3(offset.X, flight.Height / 256f - position.Y, offset.Y));
-        if (flight.Phase != DeliveryPhase.Descent || flight.Falling || ViewOf(flight.BuildingId) is not { } building || !building.Visible)
+        var at = _deliveryStands.TryGetValue(unit.Id, out var kept) ? kept : new Vector2(position.X, position.Z);
+        view.OffsetPosition(new Vector3(at.X - position.X, flight.Height / 256f - position.Y, at.Y - position.Z));
+        if (flight.Phase != DeliveryPhase.Descent || flight.Falling || centre is not { } meet ||
+            ViewOf(flight.BuildingId) is not { } building || !building.Visible)
             return;
         var beam = NextDeliveryBeam();
-        Beam.Stretch(beam, view.GlobalPosition, building.GlobalPosition + Vector3.Up * DeliveryBeamTop);
-        beam.Visible = true;
+        var from = view.Position + Turn(unit.Heading) * DeliveryCentre(unit.TypeId, Vector3.Zero);
+        Beam.Stretch(beam, ToGlobal(from), ToGlobal(meet));        beam.Visible = true;
+    }
+
+    /// <summary>The turn of a view with <paramref name="heading"/> (UnitView.Read: the game turns from +X towards +Z).</summary>
+    private static Basis Turn(int heading) => new(Vector3.Up, -BinaryAngle.ToRadians(heading));
+
+    /// <summary>The centre (slot 45, CE) of a type's mesh in the model's own space, or <paramref name="fallback"/> without one.</summary>
+    private Vector3 DeliveryCentre(string typeId, Vector3 fallback)
+    {
+        if (_deliveryCentres.TryGetValue(typeId, out var centre))
+            return centre;
+        var chassis = typeId.Split('#')[0].Trim();
+        var mesh = GameAssets.Files != null ? GameAssets.Rules.Find(chassis)?.Mesh : null;
+        centre = mesh != null && GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Attachments[MeshInfo.Center] is { } ce ? ce.Position : fallback;
+        _deliveryCentres[typeId] = centre;
+        return centre;
     }
 
     private MeshInstance3D NextDeliveryBeam()
@@ -714,6 +758,7 @@ public partial class SimulationView : Node3D
         {
             _views[id].QueueFree();
             _views.Remove(id);
+            _deliveryStands.Remove(id);
         }
     }
 
