@@ -6,12 +6,13 @@ using Earth2150.World;
 namespace Earth2150.UI;
 
 /// <summary>
-/// The buildings the player's builders are still to start, planned on the ground as the original showed them: the one a
-/// builder heads for, whose site goes up only when it gets there (Unit.PlannedBuild, SimWorld.PlannedSites), and the ones in
-/// its order list (Shift, SimWorld.Behaviour) (docs/roadmap/interface.md, "Building placement"): the same plan as the building
-/// being placed (World.PlacementMarks.AddPlan), the verdict symbol on every footprint cell, the pads and the facing arrow.
+/// The buildings the player's builders are still to start, planned on the ground: the one a builder heads for, whose site
+/// goes up only when it gets there (Unit.PlannedBuild, SimWorld.PlannedSites), and the ones in its order list (Shift,
+/// SimWorld.Behaviour) (docs/roadmap/interface.md, "Building placement"): the same plan as the building being placed
+/// (World.PlacementMarks.AddPlan), the verdict symbol on every footprint cell, the pads and the facing arrow.
 /// Earth2150.exe keeps the orders of units in a list of 48-byte entries (0x53EA40, items of 108 bytes read from the unit's
-/// orders, 0x540AC0) and paints a building order (kind 0) with the placement's painter (0x5432C0 → 0x53CA20). A building
+/// orders, 0x540AC0) and paints a building order (kind 0) with the placement's painter (0x5432C0 → 0x53CA20); whether the order
+/// a builder is carrying out is among them was not read [H] (port: it is shown until its site goes up). A building
 /// another builder of the same order has placed already is a construction site and shows itself, one that stands finished
 /// needs no plan (SimWorld.BuildingFor). The
 /// verdict is read again every <see cref="RecheckTicks"/> ticks, as units, buildings and power change; the list itself every

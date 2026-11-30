@@ -411,12 +411,14 @@ public sealed class TransporterCargoSnapshot
 /// levelled and stand on the ground under their centre. Version 8 adds the vehicles' own lights and the game clock (issue
 /// #54); in an older snapshot only platoons had a lights button, and their members take its mode. Version 9 adds the shots' own
 /// flight (issue #80): kind, height, velocity, heading, lifetime, phase, a beam's damage dealt, an area wave; shots of an older
-/// snapshot finish the port's earlier straight flight, and super missiles their arc. Version 1 (without the ground)
+/// snapshot finish the port's earlier straight flight, and super missiles their arc. Version 10 adds the building a builder
+/// heads for while its site is not up yet (issue #87: an activity's PlanType, PlanCell, PlanHeading; SimWorld.PlannedSites);
+/// in an older snapshot a build order's site stands already, and a builder whose plan is missing goes idle. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -855,11 +857,12 @@ public sealed partial class SimWorld
         {
             ApplyActivity(unit, activity);
             // A builder's building whose site is not up yet (SimWorld.PlannedSites): kept only for a builder with a build order and
-            // a building type the rules know and a place (two numbers) whose cells lie on the map, derived again from the type,
-            // place and quarter turn (RestoredPlan). Without a usable place the plan is dropped and the builder goes idle on its
-            // next tick.
+            // a building type the rules know that is not delivered (a delivered type, like the LC buildings, never becomes a plan:
+            // PlaceBuilding sends it to the delivery queue, so a plan naming one would put it up around the delivery) and a place
+            // (two numbers) whose cells lie on the map, derived again from the type, place and quarter turn (RestoredPlan).
+            // Without a usable place the plan is dropped and the builder goes idle on its next tick.
             if (activity.PlanType is { } planType && unit.Stats.CanBuild && unit.Order == UnitOrder.Build && unit.BuildTargetId == 0 &&
-                Resolve(planType) is { Structure: not null } planStats &&
+                Resolve(planType) is { Structure.DeliveredBy: null, Structure: not null } planStats &&
                 RestoredPlan(planType, planStats, activity.PlanCell, FootprintShape.Quarter(activity.PlanHeading)) is { } restored)
             {
                 unit.PlannedBuild = restored;

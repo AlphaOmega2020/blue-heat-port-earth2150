@@ -25,13 +25,6 @@ public class WorkCellTests
         Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(3, 3, 1, 1) },
     };
 
-    /// <summary>A factory that assembles itself slowly, so a builder sent to it from afar still has work left (<see cref="PutUpSite"/>).</summary>
-    private static readonly UnitStats SlowFactory = new()
-    {
-        MaxHp = 2000, Cost = 100, BuildTicks = 400, Speed = Fix.Zero,
-        Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(3, 3, 1, 1) },
-    };
-
     /// <summary>Three cells of a 2×2 block, the south-east one missing: (0, 0), (1, 0), (0, 1).</summary>
     private static readonly UnitStats Notched = new()
     {
@@ -144,29 +137,6 @@ public class WorkCellTests
         }
 
         throw new Xunit.Sdk.XunitException($"No site went up in {seconds} s.");
-    }
-
-    /// <summary>
-    /// An unfinished site that is up already, for builders sent to assist it, so the tests exercise the work cell of a site
-    /// that is up (a builder ordered to put the building up treats a pocket its footprint would cut off as out of reach,
-    /// SimWorld.CellsCutOffBy). With a <paramref name="decoyCell"/> (beside the
-    /// site) a decoy builder puts the site up and is sent off before it works; without, the site is ordered without builders and
-    /// assembles itself (slowly, <see cref="SlowFactory"/>).
-    /// </summary>
-    private static Unit PutUpSite(SimWorld world, string blueprint, int x, int y, int heading, (int X, int Y)? decoyCell = null)
-    {
-        if (decoyCell is not { } cell)
-        {
-            world.Issue(new BuildCommand(1, [], blueprint, x, y, heading));
-            world.Step();
-            return world.Units.Single(u => u.UnderConstruction);
-        }
-
-        var decoy = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(cell.X, cell.Y), stats: Builder);
-        world.Issue(new BuildCommand(1, [decoy.Id], blueprint, x, y, heading));
-        var site = RunUntilSite(world, u => u.UnderConstruction);
-        world.Issue(new MoveCommand(1, [decoy.Id], 45, 45));
-        return site;
     }
 
     /// <summary>
@@ -344,8 +314,8 @@ public class WorkCellTests
         world.SpawnStructure("EDBEN2", 1, (6, 30), 0, entrance, [], SimWorld.UndergroundLayer);
         // Right under the pocket: the nearest side cell, but the lift leads to the open surface only.
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(12, 30), stats: Builder, layer: SimWorld.UndergroundLayer);
-        var site = PutUpSite(world, "DEPOT", 10, 30, 0, (10, 32));
-        world.Issue(new AssistBuildCommand(1, [builder.Id], site.Id));
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 10, 30, 0));
+        RunUntilSite(world, u => u.Stats == Depot, 60);
         var worked = RunAndCheckWorkCells(world, [builder], 60);
         Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
         Assert.Equal(SimWorld.SurfaceLayer, builder.Layer);
@@ -364,10 +334,11 @@ public class WorkCellTests
         Block(world.Nav, (20, 18), (21, 18), (22, 18));
         world.Nav.SetTerrainCost(21, 19, NavGrid.Normal);
         world.Nav.SetTerrainCost(21, 23, NavGrid.Normal);
-        world.StatsResolver = blueprint => blueprint == "FACTORY" ? SlowFactory : Builder;
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 28), stats: Builder);
-        var site = PutUpSite(world, "FACTORY", 21, 21, South);
-        world.Issue(new AssistBuildCommand(1, [builder.Id], site.Id));
+        // Before the site is up the pocket (21, 19) can be reached over the site's cells; it is out of reach all the same (the
+        // site will close it, SimWorld.CellsCutOffBy, and a builder there would keep it off), so the site goes up from the exit.
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 21, 21, South));
+        var site = RunUntilSite(world, u => u.Stats == Factory);
         Assert.Equal((21, 23), world.ExitCell(site));
         // The pocket cannot be reached, so WorkCell falls back to the site's own service cell it can reach, the exit, and the
         // check accepts it as a cell beside the site.
@@ -377,21 +348,27 @@ public class WorkCellTests
     }
 
     [Fact]
-    public void A_builder_ordered_beside_a_pocket_its_site_will_close_puts_it_up_from_the_exit()
+    public void A_builder_sent_to_help_on_a_standing_site_works_from_the_exit_when_the_only_other_side_cell_is_a_pocket()
     {
         var world = World();
-        // As above, but the builder is given the order: before the site is up the pocket (21, 19) can be reached over the
-        // site's cells. It is out of reach all the same (the site will close it, and a builder there would keep it off).
+        // As above, but the second builder comes to a site that stands already (AssistBuildCommand): its work cell is chosen for
+        // the site, whose cells close the pocket (21, 19) off, not for a plan.
         for (var i = 20; i <= 22; i++)
             Block(world.Nav, (19, i), (23, i), (i, 19), (i, 23));
         Block(world.Nav, (20, 18), (21, 18), (22, 18));
         world.Nav.SetTerrainCost(21, 19, NavGrid.Normal);
         world.Nav.SetTerrainCost(21, 23, NavGrid.Normal);
-        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 28), stats: Builder);
-        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 21, 21, South));
-        var worked = RunAndCheckWorkCells(world, [builder], 30);
-        var site = world.Units.Single(u => u.Stats == Factory);
+        var first = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 25), stats: Builder);
+        var helper = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 34), stats: Builder);
+        world.Issue(new BuildCommand(1, [first.Id], "FACTORY", 21, 21, South));
+        var site = RunUntilSite(world, u => u.Stats == Factory);
+        // The first builder leaves at once; the site does not assemble itself, so the helper has to finish it.
+        world.Issue(new MoveCommand(1, [first.Id], 21, 40));
+        world.Issue(new AssistBuildCommand(1, [helper.Id], site.Id));
+        var progress = site.BuildProgress;
+        var worked = RunAndCheckWorkCells(world, [helper], 60);
         Assert.False(site.UnderConstruction);
+        Assert.True(progress < Fix.FromInt(site.Stats.BuildTicks), "the first builder finished it before leaving");
         Assert.Equal([(21, 23)], worked.Distinct());
     }
 
@@ -408,7 +385,7 @@ public class WorkCellTests
         surface.SetTerrainCost(21, 23, NavGrid.Normal);
         var world = new SimWorld(surface, seed: 5)
         {
-            StatsResolver = blueprint => blueprint == "FACTORY" ? SlowFactory : Builder,
+            StatsResolver = blueprint => blueprint == "FACTORY" ? Factory : Builder,
         };
         world.SetUnderground(new NavGrid(48, 48));
         world.SetMoney(1, 100_000);
@@ -418,8 +395,8 @@ public class WorkCellTests
         world.SpawnStructure("EDBEN2", 1, (21, 27), 0, entrance, [], SimWorld.UndergroundLayer);
         // Right under the factory's anchor: the nearest cell to the site it can get to underground is the one it stands on.
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 21), stats: Builder, layer: SimWorld.UndergroundLayer);
-        var site = PutUpSite(world, "FACTORY", 21, 21, South);
-        world.Issue(new AssistBuildCommand(1, [builder.Id], site.Id));
+        world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 21, 21, South));
+        var site = RunUntilSite(world, u => u.Stats == Factory, 60);
         Assert.Equal((21, 23), world.ExitCell(site));
         var worked = RunAndCheckWorkCells(world, [builder], 60);
         Assert.False(site.UnderConstruction);
@@ -469,8 +446,8 @@ public class WorkCellTests
         }
 
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 30), stats: Builder, layer: SimWorld.UndergroundLayer);
-        var site = PutUpSite(world, "DEPOT", 10, 30, 0, (10, 32));
-        world.Issue(new AssistBuildCommand(1, [builder.Id], site.Id));
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 10, 30, 0));
+        RunUntilSite(world, u => u.Stats == Depot, 120);
         var worked = RunAndCheckWorkCells(world, [builder], 120);
         Assert.False(world.Units.Single(u => u.Stats == Depot).UnderConstruction);
         Assert.Equal([(10, 32)], worked.Distinct());

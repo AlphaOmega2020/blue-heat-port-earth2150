@@ -338,21 +338,16 @@ public class AccessTests
             Block(grid, (30, y));
         var world = World(grid);
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(40, 21), stats: Builder);
-        // This exercises the work cell of a site that is up (a builder ordered to put the building up would find the pocket cut
-        // off by its footprint, CellsCutOffBy): the site is put up first. A decoy builder beside the site puts it up and is sent
-        // off before it works.
-        var decoy = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 23), stats: Builder);
-        world.Issue(new BuildCommand(1, [decoy.Id], "DEPOT", 21, 21, 0));
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        // The site goes up when the builder gets to a cell it can reach beside it.
         Unit? site = null;
-        for (var i = 0; i < 200 && site == null; i++)
+        for (var i = 0; i < 40 * SimWorld.TicksPerSecond && site == null; i++)
         {
             world.Step();
             site = world.Units.FirstOrDefault(u => u.IsStructure);
         }
 
         Assert.NotNull(site);
-        world.Issue(new MoveCommand(1, [decoy.Id], 45, 45));
-        world.Issue(new AssistBuildCommand(1, [builder.Id], site.Id));
         Run(world, 40 * SimWorld.TicksPerSecond);
         Assert.False(site.UnderConstruction, $"builder stuck at {builder.Position.Cell}");
     }

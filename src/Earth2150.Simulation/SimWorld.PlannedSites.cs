@@ -45,6 +45,7 @@ public sealed partial class SimWorld
             builder.BuildTargetId = 0;
             builder.PlannedBuild = plan;
             builder.AttackOrderTargetId = 0;
+            builder.AttackMoving = false; // a stale attack-move flag would keep its Shift list from starting after the build (FreeForNextOrder)
             builder.Order = UnitOrder.Build;
             builder.RepathCountdown = RepathInterval;
             PlanPath(builder, WorkCell(builder, plan), SurfaceLayer);

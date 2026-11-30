@@ -528,16 +528,17 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The player's building of the order's type, place and turn, finished or under construction (not one still in delivery), if
-    /// one stands there: what a queued build order asked for, built meanwhile by another builder of the same order. A building
-    /// with another turn is not it (the plan's identity includes the turn, BuildPlan.Same): that order is refused at its start.
+    /// The player's building of the order's type, place and turn on the surface, finished or under construction (not one still in
+    /// delivery), if one stands there: what a queued build order asked for, built meanwhile by another builder of the same order.
+    /// Build orders are surface only, so an underground building at the same place is not it. A building with another turn is not
+    /// it either (the plan's identity includes the turn, BuildPlan.Same): that order is refused at its start.
     /// </summary>
     public Unit? BuildingFor(BuildCommand build)
     {
         var heading = FootprintShape.Quarter(build.Heading);
         foreach (var unit in _units)
         {
-            if (unit is { IsAlive: true, IsStructure: true, InDelivery: false } && unit.Owner == build.Player && unit.Position.Cell == (build.X, build.Y) &&
+            if (unit is { IsAlive: true, IsStructure: true, InDelivery: false } && unit.Layer == SurfaceLayer && unit.Owner == build.Player && unit.Position.Cell == (build.X, build.Y) &&
                 string.Equals(unit.TypeId, build.Blueprint, StringComparison.Ordinal) && FootprintShape.Quarter(unit.Heading) == heading)
                 return unit;
         }

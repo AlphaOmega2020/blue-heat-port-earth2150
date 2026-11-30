@@ -91,14 +91,18 @@ public partial class QaDriver
         _orders.Clear();
         var events = _events.Count;
         var moneyBefore = _world.Player(_player).Money;
+        // A builder within a few cells of the spot may put the site up before the check below; only then is a site already up accepted.
+        var (bx, by) = builder.Position.Cell;
+        var near = Math.Max(Math.Abs(bx - site.X), Math.Abs(by - site.Y)) <= 4;
         await Click(CellScreen(site.X, site.Y));
         await Frames(3);
         // The builder drives to the shore first; the site goes up, and is paid, only when it gets there (SimWorld.PlannedSites).
         await FastForward(() => builder.PlannedBuild != null || _events.Skip(events).OfType<ConstructionStarted>().Any(), 1);
         var planned = builder.PlannedBuild is { } held && string.Equals(held.Blueprint, yard.Blueprint, StringComparison.OrdinalIgnoreCase);
-        // Income may come in meanwhile, so the money is not lower than before. A builder already beside the spot may have put the site up.
-        Check("shipyard planned until the builder arrives", (planned && _world.Player(_player).Money >= moneyBefore) || _events.Skip(events).OfType<ConstructionStarted>().Any(),
-            $"plan {builder.PlannedBuild?.Blueprint}, money {moneyBefore} -> {_world.Player(_player).Money}");
+        var up = _events.Skip(events).OfType<ConstructionStarted>().Any();
+        // Income may come in meanwhile, so the money is not lower than before.
+        Check("shipyard planned until the builder arrives", near ? planned || up : planned && !up && _world.Player(_player).Money >= moneyBefore,
+            $"plan {builder.PlannedBuild?.Blueprint}, site up {up}, builder near {near}, money {moneyBefore} -> {_world.Player(_player).Money}");
         var started = await FastForward(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 120);
         var yardUnit = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
         Check("shipyard placed by click", _orders.OfType<BuildCommand>().Any() && started && yardUnit != null, OrderNames());

@@ -333,6 +333,79 @@ public class PlannedSiteTests
     }
 
     [Fact]
+    public void A_plan_naming_a_delivered_building_is_dropped_on_restore_not_put_up_around_the_delivery()
+    {
+        // A building of a delivered type (an LC building) goes to the delivery queue and never becomes a plan (PlaceBuilding): a
+        // tampered save naming one must not get a builder that puts it up itself.
+        var delivered = new UnitStats
+        {
+            MaxHp = 1000, Cost = 100, BuildTicks = 40, Speed = Fix.Zero,
+            Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1), DeliveredBy = "TRANSPORT" },
+        };
+        var a = World();
+        var builder = a.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
+        a.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        for (var i = 0; i < 10; i++)
+            a.Step();
+        Assert.NotNull(builder.PlannedBuild);
+
+        var snapshot = JsonSerializer.Deserialize<WorldSnapshot>(JsonSerializer.Serialize(a.CaptureSnapshot()))!; // non-null: a snapshot just written
+        var entity = snapshot.Entities.Single(e => e.Id == builder.Id);
+        Assert.NotNull(entity.Activity);
+        entity.Activity.PlanType = "LCDEPOT";
+
+        var b = World();
+        b.StatsResolver = blueprint => blueprint switch { "LCDEPOT" => delivered, "DEPOT" => Depot, _ => Builder };
+        b.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(1, 1), stats: Builder);
+        b.ApplySnapshot(snapshot);
+        var copy = b.Units.Single(u => u.TypeId == "BUILDER");
+        Assert.Null(copy.PlannedBuild);
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond; i++)
+            b.Step();
+        Assert.Equal(UnitOrder.Idle, copy.Order);
+        Assert.DoesNotContain(b.Units, u => u.IsStructure);
+        Assert.Equal(1000, b.Player(1).Money);
+    }
+
+    [Fact]
+    public void An_underground_building_of_the_same_type_and_place_is_not_the_one_a_build_order_asks_for()
+    {
+        var world = World();
+        world.SetUnderground(new NavGrid(48, 48));
+        var order = new BuildCommand(1, [], "DEPOT", 21, 21, 0);
+        world.SpawnStructure("DEPOT", 1, (21, 21), 0, Depot, [], SimWorld.UndergroundLayer);
+        Assert.Null(world.BuildingFor(order)); // build orders are surface only
+        var onSurface = world.SpawnStructure("DEPOT", 1, (21, 21), 0, Depot, []);
+        Assert.Same(onSurface, world.BuildingFor(order));
+    }
+
+    [Fact]
+    public void A_builder_that_was_attack_moving_starts_its_queued_move_after_the_site_is_finished()
+    {
+        var world = World();
+        // On a cell beside the site's north side, where an attack-move to its own cell leaves it with no way to go.
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 19), stats: Builder);
+        world.Issue(new AttackMoveCommand(1, [builder.Id], 21, 19));
+        world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
+        world.Issue(new MoveCommand(1, [builder.Id], 40, 5, Queue: OrderQueue.Append));
+        world.Step();
+        Assert.Single(builder.Behaviour.QueuedOrders);
+
+        var site = RunUntilSite(world, 10 * SimWorld.TicksPerSecond);
+        Assert.NotNull(site);
+        Assert.False(builder.AttackMoving);
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && site.UnderConstruction; i++)
+            world.Step();
+        Assert.False(site.UnderConstruction);
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && builder.Behaviour.QueuedOrders.Count > 0; i++)
+            world.Step();
+        Assert.Empty(builder.Behaviour.QueuedOrders); // the move after the build has started
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond && builder.Position.Cell != (40, 5); i++)
+            world.Step();
+        Assert.Equal((40, 5), builder.Position.Cell);
+    }
+
+    [Fact]
     public void A_captured_builder_keeps_no_building_queued_by_its_old_owner()
     {
         var world = World();

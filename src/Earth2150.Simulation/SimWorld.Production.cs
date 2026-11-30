@@ -94,6 +94,7 @@ public sealed partial class SimWorld
                 {
                     builder.BuildTargetId = site.Id;
                     builder.AttackOrderTargetId = 0;
+                    builder.AttackMoving = false;
                     builder.Order = UnitOrder.Build;
                     PlanPath(builder, WorkCell(builder, site), site.Layer);
                 }

@@ -122,7 +122,7 @@ public partial class GameHud : Control
     private Node3D _worldRoot = null!;
     private PlacementGhost _ghost = null!;
     private ShipyardSpots _shipyardSpots = null!;
-    private PlannedBuildings _plannedBuildings = null!;
+    private PlannedBuildings _plannedBuildings = null!; // made in _Ready, before the per-frame refresh (UpdateMode) and the QA driver's PlannedBuildings read, which come after it
     private RallyMarkers _rally = null!;
     private UnitDesigner _designer = null!;
     private readonly DesignerState _designerState = new();

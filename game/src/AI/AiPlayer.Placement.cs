@@ -51,8 +51,7 @@ public sealed partial class AiPlayer
         for (var i = 0; i < _pending.Count; i++)
         {
             var site = _pending[i];
-            var placed = _structures.Any(s => s.Position.Cell == site.Anchor && string.Equals(s.TypeId, site.Blueprint, StringComparison.OrdinalIgnoreCase));
-            if (placed)
+            if (StructureStands(site))
             {
                 _pending.RemoveAt(i--);
                 continue;
@@ -132,6 +131,20 @@ public sealed partial class AiPlayer
                 continue;
             _pending.Add(new PendingSite(plan.Blueprint, (plan.X, plan.Y), kind, World.Tick, plan.Footprint));
         }
+    }
+
+    /// <summary>Whether one of our structures of the pending building's type stands at its anchor (no allocation: runs per site per think).</summary>
+    private bool StructureStands(PendingSite site)
+    {
+        for (var i = 0; i < _structures.Count; i++)
+        {
+            var s = _structures[i];
+            // On the surface only, as build orders are (SimWorld.BuildingFor): a building of the type below the anchor is not the one.
+            if (s.Layer == SimWorld.SurfaceLayer && s.Position.Cell == site.Anchor && string.Equals(s.TypeId, site.Blueprint, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     private bool IsPending(string blueprint, (int X, int Y) anchor)
