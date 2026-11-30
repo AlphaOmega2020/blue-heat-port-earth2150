@@ -475,6 +475,46 @@ public sealed partial class SimWorld
         return null;
     }
 
+    private readonly List<int> _cutOffCells = [];
+
+    /// <summary>
+    /// The surface cells (indices) of the pockets a building on <paramref name="footprint"/> would cut off, found as
+    /// <see cref="AccessProblem"/> finds them (pockets there already are left out). For a builder's choice of where to stand
+    /// before its site is up (SimWorld.PlannedSites): such a cell counts as out of reach, as it will be once the site stands,
+    /// and a builder in it would keep the site off ("would trap units"). The list is reused by the next call.
+    /// </summary>
+    private List<int> CellsCutOffBy(IReadOnlyList<(int X, int Y)> footprint)
+    {
+        _cutOffCells.Clear();
+        BeginFloods();
+        var wall = NextFloodStamp();
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            var (x, y) = footprint[i];
+            if (Nav.InBounds(x, y))
+                _floodWall[y * Nav.Width + x] = wall;
+        }
+
+        var done = wall;
+        foreach (var cell in RingCells(footprint, diagonals: false, _ringCells))
+        {
+            if (!Nav.IsPassable(cell.X, cell.Y) || _floodDone[cell.Y * Nav.Width + cell.X] == done)
+                continue;
+            var size = Flood(cell, wall, OpenAreaCells);
+            foreach (var i in _floodCells)
+                _floodDone[i] = done;
+            if (size >= OpenAreaCells)
+                continue;
+            _pocketCells.Clear();
+            _pocketCells.AddRange(_floodCells);
+            if (Flood(cell, 0, OpenAreaCells) < OpenAreaCells)
+                continue; // a pocket already: the building does not make it one
+            _cutOffCells.AddRange(_pocketCells);
+        }
+
+        return _cutOffCells;
+    }
+
     /// <summary>Why a pocket (surface cell indices) may not be cut off: a ground unit or a production exit in it.</summary>
     private string? PocketProblem(List<int> pocket, List<(int X, int Y)> lanes)
     {

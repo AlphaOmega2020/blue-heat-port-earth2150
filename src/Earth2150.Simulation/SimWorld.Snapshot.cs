@@ -180,6 +180,10 @@ public sealed class EntityActivity
     /// <summary>Electronics damage (Unit.Electronics; disabled while above the unit's DisableResist).</summary>
     [JsonIgnore(Condition = Skip)] public int Disabled { get; set; }
     [JsonIgnore(Condition = Skip)] public int BuildTarget { get; set; }
+    /// <summary>The building a builder heads for whose site is not up yet (Unit.PlannedBuild): its blueprint (null: none), anchor "x,y" and heading.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PlanType { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PlanCell { get; set; }
+    [JsonIgnore(Condition = Skip)] public int PlanHeading { get; set; }
     /// <summary>Tick of the builder's last work (null: never).</summary>
     [JsonIgnore(Condition = Skip)] public int? WorkTick { get; set; }
     [JsonIgnore(Condition = Skip)] public int WorkKind { get; set; }
@@ -595,6 +599,7 @@ public sealed partial class SimWorld
         AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
+        PlanType = unit.PlannedBuild?.Blueprint, PlanCell = unit.PlannedBuild is { } plan ? $"{plan.X},{plan.Y}" : null, PlanHeading = unit.PlannedBuild?.Heading ?? 0,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
         HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), HarvestFacing = unit.HarvestFacing + 1,
         Route = unit.RouteSet || unit.RouteSource != 0 || unit.RouteDestination != 0 || unit.HarvestPointSet
@@ -820,7 +825,17 @@ public sealed partial class SimWorld
         if (unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge && at == null)
             _worksCells[unit.Position.Cell] = unit.Id;
         if (at == null && e.Activity is { } activity)
+        {
             ApplyActivity(unit, activity);
+            // A builder's building whose site is not up yet (SimWorld.PlannedSites): kept only for a builder with a build order and
+            // a building type the rules know, its cells derived again from the type, place and quarter turn.
+            if (activity.PlanType is { } planType && unit.Stats.CanBuild && unit.Order == UnitOrder.Build && unit.BuildTargetId == 0 &&
+                Resolve(planType) is { Structure: not null } planStats)
+            {
+                var (px, py) = ParseCell(activity.PlanCell);
+                unit.PlannedBuild = PlanOf(planType, planStats, px, py, FootprintShape.Quarter(activity.PlanHeading));
+            }
+        }
         if (at == null && e.Id > 0)
             RestorePower(unit, e); // power networks, headquarters (SimWorld.Power)
         RefreshEffectiveLevel(unit); // its banner marks came with the activity (SimWorld.Experience)

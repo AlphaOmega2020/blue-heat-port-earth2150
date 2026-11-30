@@ -154,18 +154,17 @@ public sealed partial class SimWorld
             return;
         }
 
+        // With builders the site goes up when the first of them gets there, paid then (SimWorld.PlannedSites).
+        var builders = OwnedUnits(build.Player, build.BuilderIds).Where(u => u.Stats.CanBuild).ToList();
+        if (builders.Count > 0)
+        {
+            SendBuilders(PlanOf(build.Blueprint, stats, build.X, build.Y, heading), builders);
+            return;
+        }
+
         player.Money -= stats.Cost;
         var site = StartSite(build.Blueprint, build.Player, (build.X, build.Y), heading, stats, footprint);
-
-        var builders = OwnedUnits(build.Player, build.BuilderIds).Where(u => u.Stats.CanBuild).ToList();
-        site.SelfBuild = builders.Count == 0;
-        foreach (var builder in builders)
-        {
-            builder.BuildTargetId = site.Id;
-            builder.AttackOrderTargetId = 0;
-            builder.Order = UnitOrder.Build;
-            PlanPath(builder, WorkCell(builder, site), site.Layer);
-        }
+        site.SelfBuild = true;
     }
 
     /// <summary>
@@ -205,12 +204,21 @@ public sealed partial class SimWorld
     private void UpdateConstruction()
     {
         UpdateSelfDestruct(); // SimWorld.AddOns
-        foreach (var unit in _units)
+        // By index: a builder that puts its scaffold up adds the site to the list (SimWorld.PlannedSites).
+        for (var i = 0; i < _units.Count; i++)
         {
+            var unit = _units[i];
+            // A plan belongs to a build order whose site is not up yet; any other order ends it.
+            if (unit.PlannedBuild != null && (unit.Order != UnitOrder.Build || unit.BuildTargetId != 0 || !unit.IsAlive))
+                unit.PlannedBuild = null;
             if (!unit.IsAlive)
                 continue;
 
-            if (unit.Order == UnitOrder.Build)
+            if (unit.Order == UnitOrder.Build && unit.BuildTargetId == 0 && unit.PlannedBuild is { } plan)
+            {
+                UpdatePlannedBuild(unit, plan);
+            }
+            else if (unit.Order == UnitOrder.Build)
             {
                 var site = Find(unit.BuildTargetId);
                 // A site whose owner changed in place is no longer the builder's to work on. Defensive: the game's own capture

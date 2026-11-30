@@ -49,7 +49,8 @@ public sealed partial class AiPlayer
                 continue;
             }
 
-            if (World.Tick > site.Tick + 3 && !InDeliveryQueue(site))
+            // A builder still on its way: the site goes up when it gets there (Simulation.SimWorld.PlannedSites).
+            if (World.Tick > site.Tick + 3 && !InDeliveryQueue(site) && !World.IsBuildPlanned(Player, site.Blueprint, site.Anchor))
             {
                 // Rejected (blocked site, missing research, credits spent elsewhere): avoid this spot for a while.
                 _blacklist[site.Anchor] = World.Tick + 60 * SimWorld.TicksPerSecond;
@@ -208,6 +209,32 @@ public sealed partial class AiPlayer
         var sum = 0;
         foreach (var order in World.Player(Player).Deliveries)
             sum += order.Paid ? 0 : order.Price;
+        return sum;
+    }
+
+    private readonly List<BuildPlan> _unpaidPlans = [];
+
+    /// <summary>
+    /// Credits the buildings our builders head for still cost: a site goes up, and is paid, only when its builder gets there
+    /// (Simulation.SimWorld.PlannedSites); kept back from what we spend. Builders given one order count it once.
+    /// </summary>
+    private int UnpaidPlans()
+    {
+        _unpaidPlans.Clear();
+        var sum = 0;
+        foreach (var unit in World.Units)
+        {
+            if (!unit.IsAlive || unit.Owner != Player || unit.PlannedBuild is not { } plan)
+                continue;
+            var seen = false;
+            foreach (var other in _unpaidPlans)
+                seen |= other.Same(plan);
+            if (seen)
+                continue;
+            _unpaidPlans.Add(plan);
+            sum += plan.Stats.Cost;
+        }
+
         return sum;
     }
 

@@ -1068,6 +1068,15 @@ public sealed partial class SimWorld
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);
             Mix(unit.BuildProgress.Raw);
+            // A builder's building whose site is not up yet (SimWorld.PlannedSites): mixed only when there is one.
+            if (unit.PlannedBuild is { } plan)
+            {
+                Mix(plan.X);
+                Mix(plan.Y);
+                Mix(plan.Heading);
+                foreach (var c in plan.Blueprint)
+                    Mix(c);
+            }
             // The ground under buildings (SimWorld.SiteGround): mixed only when levelled, so worlds without terrain hash as before.
             if (unit.GroundLevel != NoGroundLevel)
             {

@@ -326,7 +326,7 @@ public sealed partial class AiPlayer
         // elsewhere does not hold the research up (never more than there is: research alone does not put the AI in debt).
         var money = World.Player(Player).Money;
         _money = money - Math.Clamp(World.Player(Player).Research.NextPayment, 0, Math.Max(money, 0))
-            - UnpaidDeliveries(); // AiPlayer.Placement.cs
+            - UnpaidDeliveries() - UnpaidPlans(); // AiPlayer.Placement.cs
         _structures.Clear();
         _factories.Clear();
         _builders.Clear();

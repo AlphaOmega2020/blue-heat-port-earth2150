@@ -240,6 +240,12 @@ public sealed class Unit
     /// <summary>The construction site a builder works on or heads for (<see cref="UnitOrder.Build"/>), else 0 or stale (read only).</summary>
     public int BuildSiteId => BuildTargetId;
     /// <summary>
+    /// The building a builder heads for while its site is not up yet (<see cref="UnitOrder.Build"/> with no
+    /// <see cref="BuildSiteId"/>): the original's builder carries the building's type and place, and the scaffold goes up only
+    /// once it has arrived (SimWorld.PlannedSites). Null otherwise.
+    /// </summary>
+    public BuildPlan? PlannedBuild { get; internal set; }
+    /// <summary>
     /// Last tick a builder worked: on a construction site (buildings, walls, bridges), levelling or trenching ground, or
     /// digging a tunnel (presentation: the builder's work animation, see <see cref="LastWorkKind"/>).
     /// </summary>

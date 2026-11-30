@@ -381,6 +381,7 @@ public sealed partial class SimWorld
         target.SupplyCenterId = 0;
         target.SupplyRequested = false;
         target.BuildTargetId = 0;
+        target.PlannedBuild = null;
         target.SelfDestructTicks = 0;
         target.QueueInternal.Clear();
         target.ProductionProgress = Fix.Zero;

@@ -522,8 +522,11 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>The player's construction site of the order's building at its place, if one is there.</summary>
-    private Unit? SiteFor(BuildCommand build)
+    /// <summary>
+    /// The player's construction site of the order's building at its place, if one is there (a building in an order list that
+    /// another builder of the same order placed already).
+    /// </summary>
+    public Unit? SiteFor(BuildCommand build)
     {
         foreach (var unit in _units)
         {

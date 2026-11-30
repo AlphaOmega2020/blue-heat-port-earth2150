@@ -122,6 +122,7 @@ public partial class GameHud : Control
     private Node3D _worldRoot = null!;
     private PlacementGhost _ghost = null!;
     private ShipyardSpots _shipyardSpots = null!;
+    private PlannedBuildings _plannedBuildings = null!;
     private RallyMarkers _rally = null!;
     private UnitDesigner _designer = null!;
     private readonly DesignerState _designerState = new();
@@ -151,6 +152,8 @@ public partial class GameHud : Control
     public PlacementGhost Ghost => _ghost;
     /// <summary>The spots in view where the shipyard being placed fits (QA).</summary>
     public ShipyardSpots ShipyardSpots => _shipyardSpots;
+    /// <summary>The buildings in the player's builders' order lists, planned on the ground (QA).</summary>
+    public PlannedBuildings PlannedBuildings => _plannedBuildings;
 
     // ------------------------------------------------------------------ setup
 
@@ -184,6 +187,7 @@ public partial class GameHud : Control
         };
         _worldRoot.AddChild(_ghost);
         _shipyardSpots = new ShipyardSpots(World, () => View.Marks);
+        _plannedBuildings = new PlannedBuildings(World, () => View.Marks);
         _rally = new RallyMarkers { Name = "RallyMarkers", World = World, Height = View.HeightSampler, Color = HudStyle.Accent.Lightened(0.2f) };
         _worldRoot.AddChild(_rally);
         SetupWorks();
@@ -660,6 +664,7 @@ public partial class GameHud : Control
         if (Mode == HudMode.Mines)
             UpdateMinePreview(); // GameHud.Mines.cs
         UpdateShipyardSpots();
+        _plannedBuildings.Update(Player, !LayerView.IsUnderground);
     }
 
     /// <summary>The spots where the shipyard being placed fits, while the option is on and the surface is shown.</summary>

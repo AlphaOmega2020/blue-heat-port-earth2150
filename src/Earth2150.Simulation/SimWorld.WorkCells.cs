@@ -21,14 +21,18 @@ public sealed partial class SimWorld
     /// shape; for wall, bridge and tunnel pieces (0x43F570) the builder must stand beside the piece along a side. Called every
     /// tick for every builder at rest on a build order: no allocations.
     /// </summary>
-    private static bool OnWorkCell(Unit builder, Unit site)
+    private static bool OnWorkCell(Unit builder, Unit site) => OnWorkCell(builder, site.Layer, site.Footprint, site.Position.Cell);
+
+    /// <summary>The check above for a building whose site is not up yet (its plan, on the surface).</summary>
+    private static bool OnWorkCell(Unit builder, BuildPlan plan) => OnWorkCell(builder, SurfaceLayer, plan.Footprint, (plan.X, plan.Y));
+
+    private static bool OnWorkCell(Unit builder, int layer, IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) anchor)
     {
-        if (builder.StepActive || builder.Layer != site.Layer)
+        if (builder.StepActive || builder.Layer != layer)
             return false;
         var cell = builder.Position.Cell;
-        var footprint = site.Footprint;
         if (footprint.Count == 0)
-            return BesideAlongSide(cell, site.Position.Cell);
+            return BesideAlongSide(cell, anchor);
         var beside = false;
         for (var i = 0; i < footprint.Count; i++)
         {
@@ -46,11 +50,15 @@ public sealed partial class SimWorld
     /// in the shape's row order; a works piece: its own cell), less the rules' BuildObjectAnimationAngle, rounded down to an
     /// eighth of a turn (<c>&amp; 0xE0</c> on the original's byte angle, 0 = north, clockwise). No allocations: called every tick.
     /// </summary>
-    private static int WorkFacing(Unit builder, Unit site)
+    private static int WorkFacing(Unit builder, Unit site) => WorkFacing(builder, site.Footprint, site.Position.Cell);
+
+    /// <summary>The heading above towards a building whose site is not up yet (its plan).</summary>
+    private static int WorkFacing(Unit builder, BuildPlan plan) => WorkFacing(builder, plan.Footprint, (plan.X, plan.Y));
+
+    private static int WorkFacing(Unit builder, IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) anchor)
     {
         var cell = builder.Position.Cell;
-        var target = site.Position.Cell;
-        var footprint = site.Footprint;
+        var target = anchor;
         var found = false;
         for (var i = 0; i < footprint.Count; i++)
         {
@@ -90,15 +98,27 @@ public sealed partial class SimWorld
     /// original does without a cell; its way ends on the nearest cell it can get to, and it works if that is a cell beside the
     /// site along a side (the exit too: the check accepts any such cell), otherwise it waits.
     /// </summary>
-    private (int X, int Y) WorkCell(Unit builder, Unit site)
+    private (int X, int Y) WorkCell(Unit builder, Unit site) =>
+        WorkCell(builder, site.Layer, site.Footprint, site.Position.Cell, site.Stats, site.Heading, site.GroundLevel, site);
+
+    /// <summary>
+    /// The choice above for a building whose site is not up yet (its plan, on the surface): the same cells, the corners on
+    /// the site at the level its ground would get (SimWorld.SiteGround).
+    /// </summary>
+    private (int X, int Y) WorkCell(Unit builder, BuildPlan plan) =>
+        WorkCell(builder, SurfaceLayer, plan.Footprint, (plan.X, plan.Y), plan.Stats, plan.Heading,
+            SiteGroundLevel(plan.Stats, plan.Footprint, (plan.X, plan.Y), plan.Heading) ?? NoGroundLevel, null);
+
+    private (int X, int Y) WorkCell(Unit builder, int layer, IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) anchor, UnitStats stats, int heading,
+        int groundLevel, Unit? site)
     {
-        var layer = site.Layer;
         var nav = NavFor(layer);
         var movement = builder.Stats.Movement;
-        var footprint = site.Footprint;
-        var anchor = site.Position.Cell;
         Span<ServiceCell> service = stackalloc ServiceCell[MaxServiceCells];
-        var serviceCount = ServiceCells(site.Stats, anchor, site.Heading, footprint, service);
+        var serviceCount = ServiceCells(stats, anchor, heading, footprint, service);
+        // A site not up yet still lets units over its cells: a pocket the building will cut off is out of reach all the same
+        // (a builder there would keep the site off, SimWorld.Access).
+        var cutOff = site == null && layer == SurfaceLayer ? CellsCutOffBy(footprint) : null;
         // The walkable areas the builder gets to on foot and through any number of lifts. When its own area is unknown (an
         // aircraft, a builder boxed in on a blocked cell, see CollectReachableAreas) the reachability is not known (known = false):
         // it counts for none of the cells and the choice goes on by the other keys.
@@ -123,7 +143,7 @@ public sealed partial class SimWorld
 
         // The site's height for its corners: the level its ground is worked to (0x6AE180; SimWorld.SiteGround), else the anchor vertex.
         var heights = layer == SurfaceLayer ? Heights : null;
-        var siteHeight = heights == null ? 0 : site.GroundLevel != NoGroundLevel ? site.GroundLevel : heights[anchor.X, anchor.Y];
+        var siteHeight = heights == null ? 0 : groundLevel != NoGroundLevel ? groundLevel : heights[anchor.X, anchor.Y];
 
         (int X, int Y) best = anchor;
         var found = false;
@@ -146,15 +166,15 @@ public sealed partial class SimWorld
                 if (!IsWorkCellOf(footprint, anchor, x, y) || !nav.InBounds(x, y) || !nav.IsPassable(x, y, movement))
                     continue;
                 var isService = IsServiceCell(service[..serviceCount], x, y);
-                var otherWall = layer == SurfaceLayer && WorksAt(x, y) is { Stats.Works: WorksKind.Wall } wall && wall.Id != site.Id &&
-                                !SameWorksJob(wall, site);
+                var otherWall = layer == SurfaceLayer && WorksAt(x, y) is { Stats.Works: WorksKind.Wall } wall &&
+                                (site == null || (wall.Id != site.Id && !SameWorksJob(wall, site)));
                 var holderId = UnitAt(layer, x, y);
                 var free = holderId == 0 || holderId == builder.Id;
                 if (!free && Find(holderId) is { } holder && RouteKind(holder) == 3)
                     continue;
 
                 var region = PathfinderFor(layer).Region(x, y, movement, out _);
-                var reachable = known && IsReachableArea(layer, region);
+                var reachable = known && IsReachableArea(layer, region) && (cutOff == null || !cutOff.Contains(y * nav.Width + x));
                 var slope = WorkSlope(heights, nav, layer == SurfaceLayer, x, y, footprint, anchor, siteHeight);
                 var centre = FixVec2.CellCenter(x, y);
                 // In 1/256 cell, the original's unit, so that ties fall to the row order as there.

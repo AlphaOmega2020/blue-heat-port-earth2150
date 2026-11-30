@@ -32,7 +32,8 @@ Part of the [roadmap](../ROADMAP.md).
     "Bau-Register" as „Wird geliefert“; the building transporters cannot be selected and are not in the unit lists.
     The landing zone and bases no longer stand in as LC's "builders";
   - placement ghost with rotation and the original's plan on the ground: the verdict on the building's cells, the exit,
-    landing and loading pads, the facing arrow and the shipyard's spots on the coast; a tunnel entrance's plan
+    landing and loading pads, the facing arrow and the shipyard's spots on the coast; the same plan for every building
+    waiting in a builder's order list (see [Building placement](#building-placement)); a tunnel entrance's plan
     underground is still missing ([#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44), see
     [Building placement](#building-placement));
   - rally flag, floating credit gains and German feedback messages;
@@ -465,6 +466,15 @@ What the player sees while placing a building in the original, and how the port 
 - **Shipyards.** While a shipyard is being placed, every cell on the screen where one would fit at the current heading
   is marked as well, with the placeable symbols (green, lightning or battery): the player sees the stretches of coast
   where it can stand. An interface setting turns this off; it is on by default.
+- **Planned buildings.** A building in a unit's order list (given with Shift) that is not started yet shows the same
+  plan on the ground: the verdict on its cells, its pads and its arrow. Earth2150.exe gathers the orders of units into
+  a list of 48-byte entries (0x53EA40; a unit's orders are read into 108-byte items at 0x540AC0) and paints an item of
+  kind 0, a building, with the placement's own painter (0x5432C0 → 0x53CA20, which 0x53B390 also calls for the
+  building under the cursor) [V]. That list is filled while the interface's order display is on: the shortcut
+  `translateShortcutCommandSelection` (F10, command 0x94, handler case 147 → 0x53E6F0) switches it, adding the orders
+  of the units selected, and `translateShortcutExtendedCommandSelection` (F11, 0x95 → 0x53E7D0) widens it to more
+  units and buildings [V: the key table at 0x7422B0; H: what F11 adds]. The display's state is kept in saves
+  (0x538790); its default was not found [H].
 - **Not confirmed:** whether the building's model is shown at the cursor too. This section describes the ground marks
   only.
 - **In the port** (2026-10-29, [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44)):
@@ -493,5 +503,16 @@ What the player sees while placing a building in the original, and how the port 
     is marked where a shipyard fits at any heading, since the port turns it towards the water by itself. Every cell in
     view near the shore is checked, a few per frame, and again every two seconds and when the view moves; spots that
     leave the view are taken off;
+  - planned buildings (2026-11-30, `UI/PlannedBuildings.cs`, a third layer of `World/PlacementMarks.cs` between the
+    plan under the cursor and the shipyard's spots): the building a builder heads for, whose site goes up only when it
+    gets there (`Unit.PlannedBuild`, see [simulation](simulation.md), "Building sites"), and every building in the order
+    lists of the player's builders that no builder has started yet get the placement's plan (`PlacementMarks.AddPlan`, shared with `PlacementGhost`); a
+    building several builders were given once shows once, and one another builder has placed already shows as its
+    construction site (`SimWorld.SiteFor`). The lists are read every tick, the verdicts every 10 ticks (units,
+    buildings and power change); the plan goes when its site starts, when the order is dropped (a new order without
+    Shift, stop) or when the builder is lost. Port: the original shows them through its order display (F10/F11, above),
+    whose default is unknown; the port shows the planned buildings of all the player's builders, always, and only on
+    the surface (not while the tunnels are shown). Not shown: the other orders of that display (moves, repairs and
+    the like), LC buildings waiting in the delivery queue (they are not unit orders). QA scenario `planned`;
   - not shown yet: a tunnel entrance's plan underground (the port places no buildings while the tunnels are shown);
     still open in [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44).
