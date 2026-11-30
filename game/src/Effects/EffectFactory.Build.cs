@@ -33,6 +33,19 @@ public sealed class EffectOptions
     /// <summary>Emitter spawn rate override (particles per second).</summary>
     public float? EmitterRate { get; set; }
 
+    /// <summary>
+    /// Emitter particle lifetime in seconds at game speed 1 (clamped to 2 ticks up to <see cref="EffectParameters.MaxLifetimeTicks"/>);
+    /// null looks it up by the particle mesh, which finds the first Smoke entity that lists the mesh: pass the drawn entity's
+    /// own when another one may list the same mesh.
+    /// </summary>
+    public float? EmitterLifetime { get; set; }
+
+    /// <summary>
+    /// Emitter rise speed in units per second (clamped as <see cref="EffectParameters.UpSpeedToUnitsPerSecond"/>; a smoke
+    /// keeps the gentle-drift floor); null looks it up by the particle mesh as <see cref="EmitterLifetime"/>.
+    /// </summary>
+    public float? EmitterRise { get; set; }
+
     public bool SmoothFrames { get; set; } = true;
     public float SpeedScale { get; set; } = 1f;
 }
@@ -128,11 +141,11 @@ public static partial class EffectFactory
             var record = new EffectRecord(rootObject, 0);
             var frame = new EffectFrame { SmoothFrames = options.SmoothFrames, AmbientLight = instance.AmbientLight };
             var texture = EffectTextures.Get(record.TexturePath) ?? EffectTextures.SoftDot;
-            var (lifetime, rate, rise) = EmitterSettings(record, name, instance.Duration);
+            var (lifetime, rate, rise) = EmitterSettings(record, name, instance.Duration, options);
             if (options.EmitterRate.HasValue)
                 rate = options.EmitterRate.Value;
             instance.Duration = lifetime;
-            var emitter = EffectParticles.CreateEmitter(record, texture, lifetime, rate, rise, frame);
+            var emitter = EffectParticles.CreateEmitter(record, texture, lifetime, rate, rise, frame, exactRate: options.EmitterRate.HasValue);
             record.Node.Free(); // only its data was needed; the node never enters the tree
             instance.Initialize(name, asset, content, null, emitter, null, null);
             return instance;
@@ -304,21 +317,35 @@ public static partial class EffectFactory
         return record;
     }
 
-    /// <summary>Lifetime, spawn rate and rise speed for an emitted particle template.</summary>
-    private static (float Lifetime, float Rate, float Rise) EmitterSettings(EffectRecord record, string name, float duration)
+    /// <summary>
+    /// Lifetime, spawn rate and rise speed for an emitted particle template: looked up by its mesh, the lifetime and the rise
+    /// replaced by <see cref="EffectOptions.EmitterLifetime"/> and <see cref="EffectOptions.EmitterRise"/> when set.
+    /// </summary>
+    private static (float Lifetime, float Rate, float Rise) EmitterSettings(EffectRecord record, string name, float duration, EffectOptions options)
     {
+        float lifetime = duration, rate = 6f, rise = record.Type == DynamicEffectType.Smoke ? 0.3f : 0f;
         if (EffectParameters.TryGetEmitter(name, out var info))
         {
             var index = Math.Max(Array.FindIndex(info.Meshes, m => m.Equals(name, StringComparison.OrdinalIgnoreCase)), 0);
-            var lifetime = Mathf.Max(info.ParticleTicks[index], 2) / EffectTiming.TicksPerSecond;
-            var rate = EffectTiming.TicksPerSecond / Mathf.Max(info.FrequencyTicks, 1);
-            var rise = info.UpSpeedUnitsPerSecond;
+            // Clamped: a malformed SmokeTime (int.MaxValue) would keep a stopped pooled emitter waiting for years (the
+            // original's largest is 120 ticks).
+            lifetime = Math.Clamp(info.ParticleTicks[index], 2, EffectParameters.MaxLifetimeTicks) / EffectTiming.TicksPerSecond;
+            rate = Mathf.Max(EffectTiming.TicksPerSecond / Mathf.Max(info.FrequencyTicks, 1), 1.5f);
+            rise = info.UpSpeedUnitsPerSecond; // already clamped to EffectParameters.MaxUpSpeed
             if (record.Type == DynamicEffectType.Smoke)
                 rise = Mathf.Max(rise, 0.12f); // a gentle drift keeps stacked puffs from looking frozen
-            return (lifetime, Mathf.Max(rate, 1.5f), rise);
         }
 
-        return (duration, 6f, record.Type == DynamicEffectType.Smoke ? 0.3f : 0f);
+        if (options.EmitterLifetime is { } own)
+            lifetime = Mathf.Clamp(own, 2f / EffectTiming.TicksPerSecond, EffectParameters.MaxLifetimeTicks / EffectTiming.TicksPerSecond);
+        if (options.EmitterRise is { } up)
+        {
+            rise = Mathf.Clamp(up, 0f, EffectParameters.UpSpeedToUnitsPerSecond(EffectParameters.MaxUpSpeed));
+            if (record.Type == DynamicEffectType.Smoke)
+                rise = Mathf.Max(rise, 0.12f); // the same floor
+        }
+
+        return (lifetime, rate, rise);
     }
 
     /// <summary>Sparks for one-shot fiery explosions (radial lights, lifetime animation); embers for fires.</summary>

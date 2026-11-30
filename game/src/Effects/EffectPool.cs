@@ -33,7 +33,8 @@ public readonly record struct EffectPoolKey(string Mesh, bool Lights, bool Spark
 /// several hundred per 10 s. A free instance stays under <see cref="Parent"/>, hidden and not processed
 /// (<see cref="EffectInstance.Park"/>), and a finished one comes back by itself once its sparks have died out. Particle
 /// emitters (<see cref="EffectOptions.Emitter"/>) are not pooled here: their spawn rate and lifetime are built in (the
-/// combat presenter keeps its rockets' smoke trails in a pool of its own, by puff mesh).
+/// combat presenter keeps its rockets' smoke trails and its explosions' smoke in a pool of its own, the trails by puff,
+/// rate, speed, the puffs' lifetime and rise, the explosions' smoke by puff and Smoke entity).
 /// Off with <c>--no-effect-pool</c> (A/B comparisons): the owner then builds and frees every effect per spawn
 /// (the meshes and tracer materials stay shared).
 /// </summary>

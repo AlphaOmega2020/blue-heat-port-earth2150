@@ -17,10 +17,14 @@ public static class EffectParticles
 
     /// <summary>
     /// Continuous emitter that draws every particle with the record's own animation (rectangle growth, alpha ramp,
-    /// sprite-sheet frames) evaluated from the particle's age in the shader.
+    /// sprite-sheet frames) evaluated from the particle's age in the shader. With <paramref name="exactRate"/> the emitter
+    /// has <paramref name="rate"/> × lifetime particles, rounded and kept between 2 and 256, so it spawns that rate a second
+    /// (Amount / Lifetime) only when rate × lifetime is a whole number within 2..256 (SMOKE_SR: 12.5 × 0.8 s = 10), else it is
+    /// off by up to half a particle per lifetime because of the rounding (more where the 2..256 clamp applies); without it a little more (a smoke's own rate is only
+    /// an estimate).
     /// </summary>
     public static GpuParticles3D CreateEmitter(EffectRecord record, EffectTexture texture, float lifetime, float rate,
-        float riseSpeed, EffectFrame frame)
+        float riseSpeed, EffectFrame frame, bool exactRate = false)
     {
         var x = record.X;
         var flat = record.Type is DynamicEffectType.Keelwater or DynamicEffectType.FlatExplosion;
@@ -62,7 +66,7 @@ public static class EffectParticles
             EmissionSphereRadius = Mathf.Max(0.02f, extent * 0.15f),
         };
 
-        var amount = Math.Clamp((int)Mathf.Ceil(rate * lifetime) + 1, 2, 256);
+        var amount = exactRate ? Math.Clamp((int)MathF.Round(rate * lifetime), 2, 256) : Math.Clamp((int)Mathf.Ceil(rate * lifetime) + 1, 2, 256);
         var reach = extent * 2f + riseSpeed * lifetime + 1f;
         return new GpuParticles3D
         {

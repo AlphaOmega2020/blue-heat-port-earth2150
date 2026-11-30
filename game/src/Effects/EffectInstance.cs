@@ -159,6 +159,30 @@ public partial class EffectInstance : Node3D, IPooledNode
         ProcessMode = ProcessModeEnum.Inherit;
     }
 
+    /// <summary>
+    /// Follows a changing game speed while playing (0 freezes an emitter's particles with the game): sets
+    /// <see cref="SpeedScale"/> and the emitter's, only when the value changed.
+    /// </summary>
+    public void SetSpeed(float scale)
+    {
+        if (SpeedScale == scale)
+            return;
+        SpeedScale = scale;
+        if (_emitter != null)
+            _emitter.SpeedScale = scale;
+    }
+
+    /// <summary>
+    /// Grows an emitter's visibility box by <paramref name="cells"/> on every side: an emitter that moves leaves its particles
+    /// where they were spawned (<c>LocalCoords</c> off), up to its speed times their lifetime behind it, and the box follows
+    /// the node only. Call once, when building.
+    /// </summary>
+    internal void ExtendVisibility(float cells)
+    {
+        if (_emitter != null && cells > 0f)
+            _emitter.VisibilityAabb = _emitter.VisibilityAabb.Grow(cells);
+    }
+
     /// <summary>Takes a pooled instance out of play: hidden, not processed, and no longer owned by its holder.</summary>
     internal void Park()
     {

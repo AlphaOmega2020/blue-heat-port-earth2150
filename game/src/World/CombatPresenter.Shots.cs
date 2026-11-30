@@ -124,7 +124,7 @@ public partial class CombatPresenter
                 SpawnFlash(muzzle, color, size: 0.18f, life: 0.08f, light: 1.5f);
             // The endpoint is local to the effect (see ShotGeometry.LocalTarget).
             Node3D? node = EffectMeshOf(weaponRules?.AmmoId) is { } mesh
-                ? SpawnMesh(mesh, muzzle, (float)Math.Max(_view.TimeScale, 0.05), ShotGeometry.LocalTarget(GlobalBasis, muzzle, end))
+                ? SpawnMesh(mesh, muzzle, (float)Math.Max(ClockScale, MinEffectSpeed), ShotGeometry.LocalTarget(GlobalBasis, muzzle, end))
                 : null;
             node ??= SpawnPlainBeam(muzzle, end, color);
             _beams.Add(new TrackedBeam

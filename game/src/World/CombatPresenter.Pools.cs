@@ -344,8 +344,8 @@ public partial class CombatPresenter
 
             if (missile == null || missile.Speed <= 0)
                 Want(weapon?.AmmoId, ShotReserve); // instant hit: the missile's effect is the beam (SpawnBeams)
-            else
-                bodies.Add(id);
+            else if (missile.Type is not (EarthTool.PAR.Enums.MissileType.AntiRocket or EarthTool.PAR.Enums.MissileType.SdiLaser))
+                bodies.Add(id); // anti-missile weapons fly no shot: they intercept (SimWorld.SuperWeapons)
         }
 
         foreach (var type in types)
@@ -474,7 +474,10 @@ public partial class CombatPresenter
         foreach (var weapon in weapons)
         {
             var ammo = (Rules.Find(weapon)?.Model as Weapon)?.AmmoId;
-            if (string.IsNullOrEmpty(ammo) || Rules.Find(ammo)?.Mesh is not { Length: > 0 } mesh || !bodies.Add(mesh))
+            // Anti-missile weapons draw no shot (their interception is the super-weapon presenter's beam), as in WarmUp.
+            if (string.IsNullOrEmpty(ammo) || Rules.Find(ammo) is not { Mesh: { Length: > 0 } mesh } ammoEntity ||
+                ammoEntity.Model is Missile { Type: EarthTool.PAR.Enums.MissileType.AntiRocket or EarthTool.PAR.Enums.MissileType.SdiLaser } ||
+                !bodies.Add(VisualOf(weapon).Key))
                 continue;
             Node3D? body = Core.GameAssets.InstantiateMesh($"meshes\\{mesh}.msh");
             body ??= EffectFactory.Create(mesh, new EffectOptions { Loop = true, Lights = false, Sparks = false });
@@ -487,7 +490,26 @@ public partial class CombatPresenter
             if (smoke.Flame != null)
                 EffectFactory.Spawn(root, smoke.Flame, hidden, new EffectOptions { Lights = false, Sparks = false });
             if (smoke.Puff != null)
-                EffectFactory.Spawn(root, smoke.Puff, hidden, new EffectOptions { Emitter = true, EmitterRate = smoke.Rate, Lights = false, Sparks = false });
+                EffectFactory.Spawn(root, smoke.Puff, hidden,
+                    new EffectOptions { Emitter = true, EmitterRate = smoke.Rate, EmitterLifetime = smoke.Lifetime, EmitterRise = smoke.Rise, Lights = false, Sparks = false });
+        }
+
+        // The impacts' standing smoke (SMOKE_GROUND after EXP_FIRE_BIG1), one emitter of each, as the pooled warm-up reserves them.
+        var standing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var weapon in weapons)
+        {
+            var ammo = (Rules.Find(weapon)?.Model as Weapon)?.AmmoId ?? "";
+            foreach (var part in ExplosionParts.Of((Rules.Find(ammo)?.Model as Missile)?.ExplosionId))
+            {
+                if (part.Smoke is { Puff: { } puff, StandingKey: { } key, Limited: true } smoke && standing.Add(key))
+                {
+                    EffectFactory.Spawn(root, puff, hidden, new EffectOptions
+                    {
+                        Emitter = true, EmitterRate = smoke.StandingRate, EmitterLifetime = smoke.ParticleSeconds, EmitterRise = smoke.RiseUnitsPerSecond,
+                        Lights = false, Sparks = false,
+                    });
+                }
+            }
         }
 
         // Shown for a moment (shaders compile on the first frame), then gone; one-shot effects free themselves earlier.

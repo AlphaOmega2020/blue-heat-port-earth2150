@@ -21,8 +21,11 @@ public sealed record SmokeEmitterInfo(
     int UpSpeed,
     int NewSmokeDistance)
 {
-    /// <summary>Rise speed in world units per second, assuming the usual 1/256-unit fixed-point step per tick.</summary>
-    public float UpSpeedUnitsPerSecond => UpSpeed / 256f * EffectTiming.TicksPerSecond;
+    /// <summary>
+    /// Rise speed in world units per second, assuming the usual 1/256-unit fixed-point step per tick, from 0 to
+    /// <see cref="EffectParameters.MaxUpSpeed"/> (see <see cref="EffectParameters.UpSpeedToUnitsPerSecond"/>).
+    /// </summary>
+    public float UpSpeedUnitsPerSecond => EffectParameters.UpSpeedToUnitsPerSecond(UpSpeed);
 }
 
 /// <summary>
@@ -38,14 +41,47 @@ public static class EffectParameters
     private const uint ExplosionExClass = 0x01020401;
     private const uint SmokeClass = 0x00080401;
 
+    /// <summary>
+    /// The ceiling for any lifetime read from the rules, in ticks: a malformed value (int.MaxValue) would keep a one-shot
+    /// effect or a stopped pooled emitter alive for years. The original's largest SmokeTime is 120 ticks, its longest
+    /// explosion (LEJBIG1) 800.
+    /// </summary>
+    public const int MaxLifetimeTicks = 1000;
+
+    /// <summary>
+    /// The ceiling for a Smoke entity's <c>SmokeUpSpeed</c>, in the field's own unit (1/256 cell a tick, so 64 is a quarter
+    /// cell a tick): the rise times the lifetime sets an emitter's visibility box, which a malformed value would inflate to
+    /// millions of cells. The original's largest is 10.
+    /// </summary>
+    public const int MaxUpSpeed = 64;
+
+    /// <summary>
+    /// A <c>SmokeUpSpeed</c> as cells a second, assuming the field is 1/256 cell a tick [M]; clamped to 0 to
+    /// <see cref="MaxUpSpeed"/> (a negative value counts 0).
+    /// </summary>
+    public static float UpSpeedToUnitsPerSecond(int upSpeed) => Math.Clamp(upSpeed, 0, MaxUpSpeed) / 256f * EffectTiming.TicksPerSecond;
+
+    /// <summary>
+    /// The ceiling for a trail's speed in cells a tick when it sizes the emitter's visibility box (speed × lifetime): a
+    /// malformed missile <c>Speed</c> would inflate it like <see cref="MaxUpSpeed"/>. The original's fastest, the biggest
+    /// meteor, flies 2.5 cells a tick.
+    /// </summary>
+    public const float MaxTrailCellsPerTick = 8f;
+
     private static Dictionary<string, int>? _explosionTicks;
     private static Dictionary<string, SmokeEmitterInfo>? _emitterByParticle;
 
-    /// <summary>Lifetime in ticks of the explosion entity that uses <paramref name="mesh"/>, if any (largest wins).</summary>
+    /// <summary>
+    /// Lifetime in ticks of the explosion entity that uses <paramref name="mesh"/>, if any (largest wins), at most
+    /// <see cref="MaxLifetimeTicks"/>.
+    /// </summary>
     public static bool TryGetExplosionTicks(string mesh, out int ticks)
     {
         EnsureLoaded();
-        return _explosionTicks!.TryGetValue(mesh.ToUpperInvariant(), out ticks);
+        if (!_explosionTicks!.TryGetValue(mesh.ToUpperInvariant(), out ticks))
+            return false;
+        ticks = Math.Min(ticks, MaxLifetimeTicks);
+        return true;
     }
 
     /// <summary>The first smoke emitter that spawns <paramref name="particleMesh"/>, if any.</summary>
@@ -55,14 +91,14 @@ public static class EffectParameters
         return _emitterByParticle!.TryGetValue(particleMesh.ToUpperInvariant(), out info!);
     }
 
-    /// <summary>Particle lifetime in ticks for an emitted mesh (smoke puff, track print, keelwater).</summary>
+    /// <summary>Particle lifetime in ticks for an emitted mesh (smoke puff, track print, keelwater), at most <see cref="MaxLifetimeTicks"/>.</summary>
     public static bool TryGetParticleTicks(string particleMesh, out int ticks)
     {
         ticks = 0;
         if (!TryGetEmitter(particleMesh, out var info))
             return false;
         var index = Array.FindIndex(info.Meshes, m => m.Equals(particleMesh, StringComparison.OrdinalIgnoreCase));
-        ticks = info.ParticleTicks[Math.Max(index, 0)];
+        ticks = Math.Min(info.ParticleTicks[Math.Max(index, 0)], MaxLifetimeTicks);
         return ticks > 0;
     }
 

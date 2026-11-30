@@ -28,6 +28,31 @@ public partial class CombatPresenter : Node3D
     // The impacts' explosions with all their parts and smoke (ExplosionParts).
     private ExplosionPlayer Explosions => _explosions ??= new ExplosionPlayer(this);
 
+    // The game speed: a linked view (the campaign's home base) has no clock of its own, the clock sets its leader's.
+    private double ClockScale => (_view?.Leader ?? _view)?.TimeScale ?? 1;
+
+    // Whether the clock's view advanced since the previous frame: its world stepped (tick) or its interpolation moved (alpha).
+    // Trails puff only then (UpdateTrail): a frame rate does not matter, a world that stands still (a pause, a network game
+    // waiting for its peers) puffs nothing.
+    private bool _clockAdvanced;
+    private int _clockTick = -1;
+    private float _clockAlpha = -1f;
+
+    private void NoteClock()
+    {
+        var clock = _view.Leader ?? _view;
+        var tick = clock.World?.Tick ?? -1;
+        _clockAdvanced = tick != _clockTick || clock.Alpha != _clockAlpha;
+        _clockTick = tick;
+        _clockAlpha = clock.Alpha;
+    }
+
+    // A save fast-forwards (the view, or the leader of a linked one, is held): nothing is shown, no trails are built.
+    private bool Holding => _view.Hold || _view.Leader?.Hold == true;
+
+    // The slowest speed an effect gets while the game is paused: at 0 its time never runs, so a stopped trail would never finish.
+    private const float MinEffectSpeed = 0.05f;
+
     /// <summary>Plays the weapons', impacts' and explosions' sounds (off for the main menu's background battle).</summary>
     public bool Sounds { get; set; } = true;
 
@@ -37,7 +62,7 @@ public partial class CombatPresenter : Node3D
         view.BeforeTick += StorePrevious;
         view.TickEvents += OnTickEvents;
         ResetStatus();
-        _explosions?.Clear(); // parts waiting for another world's ticks
+        Explosions.Clear(); // parts waiting for another world's ticks; also builds the player here, not at the first hit
     }
 
     public override void _Process(double delta)
@@ -45,11 +70,12 @@ public partial class CombatPresenter : Node3D
         ReleaseWarm();
         if (_view?.World == null)
             return;
+        NoteClock();
         if (_status.Count > 0)
             UpdateStatus();
         if (_beams.Count > 0)
             UpdateBeams();
-        _explosions?.Advance(_view.World.Tick);
+        _explosions?.Advance(_view.World.Tick, (_view.Leader ?? _view).MaxStepsPerFrame); // later than a frame steps: not running
 
         // Sync with the simulation's live projectiles and interpolate their flight.
         var alive = _alive;
@@ -75,6 +101,12 @@ public partial class CombatPresenter : Node3D
             var shown = _view.Reveals(projectile.Position, projectile.Layer) &&
                         !(projectile.Flight == ShotFlight.Ballistic && projectile.Path.IsHidden(projectile.Age));
             visual.Node.Visible = shown;
+            if (visual.TrailPending && !Holding)
+            {
+                visual.TrailPending = false;
+                StartTrail(visual); // created while a save fast-forwarded: its trail starts once the views are shown
+            }
+
             UpdateTrail(visual, shown);
             if (visual.Bolt is { } bolt)
             {
@@ -144,8 +176,9 @@ public partial class CombatPresenter : Node3D
                     var at = ImpactPoint(impact);
                     var ammo = (Rules.Find(impact.WeaponId)?.Model as Weapon)?.AmmoId;
                     var explosion = (Rules.Find(ammo ?? "")?.Model as Missile)?.ExplosionId;
-                    // All its parts at their ticks (EXP_AT_SM1: sphere, shockwaves, mushroom) and its smoke (EXP_FIRE_BIG1).
-                    if (!Explosions.Play(explosion, at, impact.Tick))
+                    // All its parts at their ticks and its smoke (EXP_FIRE_BIG1: SMOKE_GROUND). The weapon's base ammunition: the event
+                    // does not name the researched one, so the atomic EXP_AT_SM1 of a researched MIS_BOMB4 or MIS_HR4 never shows here.
+                    if (!Explosions.Play(explosion, at, impact.Layer, _view.World.Tick))
                         SpawnFlash(at, new Color(1f, 0.65f, 0.3f), size: 0.35f, life: 0.25f, light: 2.5f);
                     PlaySound(SoundOf(ammo, e2 => (e2 as Missile)?.ExplosionId), at);
                     break;
@@ -325,7 +358,15 @@ public partial class CombatPresenter : Node3D
         visual.ShooterId = projectile.ShooterId;
         visual.WeaponIndex = shot.WeaponIndex;
         visual.Barrel = shot.Barrel;
-        StartTrail(visual); // rockets: the smoke trail, from the muzzle (CombatPresenter.Trails)
+        // Rockets: the smoke trail, from the muzzle (CombatPresenter.Trails); not while a save fast-forwards (a load would build
+        // hundreds of trails that nobody sees): a rocket still in flight when the load ends gets it in _Process.
+        visual.TrailPending = true;
+        if (!Holding)
+        {
+            visual.TrailPending = false;
+            StartTrail(visual);
+        }
+
         AddTiming(started);
         return visual;
     }
@@ -363,6 +404,8 @@ public partial class CombatPresenter : Node3D
         public EffectInstance? Trail { get; set; }
         /// <summary>The trail's <see cref="IPooledNode.Lease"/> when this shot got it.</summary>
         public int TrailLease { get; set; }
+        /// <summary>The shot was created while a save fast-forwarded, so its trail is still to start (<see cref="Holding"/>).</summary>
+        public bool TrailPending { get; set; }
         /// <summary>Shown for a shot (or the warm-up); false once given back (<see cref="ReleaseVisual"/>).</summary>
         public bool InUse { get; set; } = true;
         public Vector3 Previous { get; set; }
