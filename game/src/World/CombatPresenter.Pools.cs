@@ -30,7 +30,7 @@ public partial class CombatPresenter
     private const int BeamReserve = 4;
 
     private static readonly HashSet<CombatPresenter> Live = [];
-    private static readonly Dictionary<string, (string Key, Color Color)> Visuals = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, VisualKind> Visuals = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<Color, StandardMaterial3D> TracerMaterials = [];
     private static CapsuleMesh? _tracerMesh;
 
@@ -144,14 +144,24 @@ public partial class CombatPresenter
             beam.QueueFree();
     }
 
-    /// <summary>The pool key of a weapon's projectile visual (its missile's mesh, or "" for a tracer) and its tracer colour.</summary>
-    private static (string Key, Color Color) VisualOf(string weaponId)
+    /// <summary>
+    /// What a weapon's projectile visual is built from: its missile's mesh ("" for a tracer), the exhaust and smoke trail
+    /// puff of the missile's Smoke entity (CombatPresenter.Trails), and the tracer colour. <see cref="Key"/> is the pool key.
+    /// </summary>
+    private readonly record struct VisualKind(string Key, string Mesh, MissileSmoke Smoke, Color Color);
+
+    /// <summary>The projectile visual of a weapon's shots (<see cref="VisualKind"/>).</summary>
+    private static VisualKind VisualOf(string weaponId)
     {
         if (!Visuals.TryGetValue(weaponId, out var visual))
         {
             var missile = (Rules.Find(weaponId)?.Model as Weapon)?.AmmoId;
-            var mesh = string.IsNullOrEmpty(missile) ? null : Rules.Find(missile)?.Mesh;
-            Visuals[weaponId] = visual = (mesh ?? "", WeaponColor(weaponId));
+            var mesh = (string.IsNullOrEmpty(missile) ? null : Rules.Find(missile)?.Mesh) ?? "";
+            var smoke = mesh.Length > 0 ? SmokeOf(missile) : default;
+            // Missiles may share a model and differ in their smoke (NEMMR: the medium rockets, and the chain guns' bullets;
+            // NEMSR: the rockets, and the faster anti-rocket with a denser trail).
+            var key = smoke.Flame == null && smoke.TrailKey == null ? mesh : $"{mesh}+{smoke.Flame}+{smoke.TrailKey}";
+            Visuals[weaponId] = visual = new VisualKind(key, mesh, smoke, WeaponColor(weaponId));
         }
 
         return visual;
@@ -165,25 +175,35 @@ public partial class CombatPresenter
     }
 
     /// <summary>
-    /// A projectile visual of <paramref name="key"/> (<see cref="VisualOf"/>): the missile's original model (rockets; models
-    /// face +X, the holder looks along -Z) or its sprite effect, else a glowing tracer. A missile whose effect is a beam
-    /// (the LC electro cannons' lightning, the hero's laser) is drawn as a bolt from the shot in flight back to the muzzle
-    /// instead of a beam of the effect's default length; the bolt belongs to the visual for its whole life.
+    /// A projectile visual of <paramref name="kind"/> (<see cref="VisualOf"/>): the missile's original model (rockets; models
+    /// face +X, the holder looks along -Z) with its exhaust at the tail, or its sprite effect, else a glowing tracer. A
+    /// missile whose effect is a beam (the LC electro cannons' lightning, the hero's laser) is drawn as a bolt from the shot
+    /// in flight back to the muzzle instead of a beam of the effect's default length; the bolt belongs to the visual for
+    /// its whole life.
     /// </summary>
-    private ProjectileVisual BuildVisual(string key, Color color)
+    private ProjectileVisual BuildVisual(VisualKind kind)
     {
         var holder = new Node3D();
         Node3D? body = null;
-        EffectInstance? bolt = null, bodyEffect = null;
+        EffectInstance? bolt = null, bodyEffect = null, flame = null;
         MeshInstance3D? tracer = null;
-        if (key.Length > 0)
+        var tail = Vector3.Zero;
+        if (kind.Mesh.Length > 0)
         {
-            if (Core.GameAssets.InstantiateMesh($"meshes\\{key}.msh") is { } model)
+            if (Core.GameAssets.InstantiateMesh($"meshes\\{kind.Mesh}.msh") is { } model)
             {
                 model.RotationDegrees = new Vector3(0, 90, 0);
                 body = model;
+                tail = TailOf(model);
+                if (kind.Smoke.Flame != null && EffectFactory.Create(kind.Smoke.Flame, new EffectOptions { Loop = true, Lights = false, Sparks = false }) is { } exhaust)
+                {
+                    exhaust.LoopDelay = 0f; // a steady flicker while the rocket flies
+                    exhaust.Position = tail;
+                    holder.AddChild(exhaust);
+                    flame = exhaust;
+                }
             }
-            else if (EffectFactory.Create(key, new EffectOptions { Loop = true, Lights = false, Sparks = false }) is { } effect)
+            else if (EffectFactory.Create(kind.Mesh, new EffectOptions { Loop = true, Lights = false, Sparks = false }) is { } effect)
             {
                 if (DrawsBeam(effect))
                     bolt = effect;
@@ -207,36 +227,47 @@ public partial class CombatPresenter
                 Mesh = _tracerMesh ??= new CapsuleMesh { Radius = 0.03f, Height = 0.32f, RadialSegments = 6, Rings = 1 },
                 RotationDegrees = new Vector3(90, 0, 0),
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                MaterialOverride = TracerMaterial(color),
+                MaterialOverride = TracerMaterial(kind.Color),
             };
         }
 
         holder.AddChild(body);
         AddChild(holder);
-        return new ProjectileVisual(holder) { Key = key, Bolt = bolt, BodyEffect = bodyEffect, Tracer = tracer };
+        return new ProjectileVisual(holder)
+        {
+            Key = kind.Key, Bolt = bolt, BodyEffect = bodyEffect, Tracer = tracer, Flame = flame, Smoke = kind.Smoke, Tail = tail,
+        };
     }
 
     /// <summary>A projectile visual for a weapon: a free one of its key, else a new one.</summary>
     private ProjectileVisual RentVisual(string weaponId)
     {
-        var (key, color) = VisualOf(weaponId);
+        var kind = VisualOf(weaponId);
         if (!EffectPool.Enabled)
-            return BuildVisual(key, color);
-        if (!_visuals.TryTake(key, out var visual))
+            return BuildVisual(kind);
+        if (!_visuals.TryTake(kind.Key, out var visual))
         {
             _visuals.NoteBuilt();
-            return BuildVisual(key, color);
+            return BuildVisual(kind);
         }
 
         visual.InUse = true;
         visual.Node.Basis = Basis.Identity; // the previous shot's heading
         visual.Node.Visible = true;
         if (visual.Tracer != null)
-            visual.Tracer.MaterialOverride = TracerMaterial(color);
+            visual.Tracer.MaterialOverride = TracerMaterial(kind.Color);
         if (visual.BodyEffect is { } body)
         {
             body.Rearm(null, 1f, body.Target, loop: true);
             body.Play();
+        }
+
+        if (visual.Flame is { } flame)
+        {
+            flame.Rearm(null, 1f, flame.Target, loop: true); // Rearm resets its place: back to the tail
+            flame.Position = visual.Tail;
+            flame.LoopDelay = 0f;
+            flame.Play();
         }
 
         if (visual.Bolt is { } bolt)
@@ -256,10 +287,12 @@ public partial class CombatPresenter
         if (!visual.InUse)
             return;
         visual.InUse = false;
+        EndTrail(visual);
         if (EffectPool.Enabled)
         {
             visual.Node.Visible = false;
             visual.BodyEffect?.Park();
+            visual.Flame?.Park();
             visual.Bolt?.Park();
             if (_visuals.Return(visual.Key, visual))
                 return;
@@ -338,20 +371,26 @@ public partial class CombatPresenter
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var id in bodies)
         {
-            var (key, color) = VisualOf(id);
-            if (!keys.Add(key))
+            var kind = VisualOf(id);
+            if (!keys.Add(kind.Key))
                 continue;
-            for (var i = _visuals.IdleOf(key); i < ProjectileReserve; i++)
+            ReserveTrails(kind.Smoke);
+            for (var i = _visuals.IdleOf(kind.Key); i < ProjectileReserve; i++)
             {
-                var visual = BuildVisual(key, color);
+                var visual = BuildVisual(kind);
                 _visuals.NoteBuilt();
                 visual.Node.GlobalPosition = hidden;
                 if (visual.Bolt is { } bolt)
                     bolt.GlobalPosition = hidden;
                 if (i == 0)
+                {
+                    StartTrail(visual); // its puffs' shader compiles with the body's
                     _warmVisuals.Add(visual); // shown until a frame has been drawn
+                }
                 else
+                {
                     ReleaseVisual(visual);
+                }
             }
         }
 
@@ -436,6 +475,12 @@ public partial class CombatPresenter
                 continue;
             root.AddChild(body);
             body.Position = Vector3.Zero;
+            // Rockets: their exhaust and smoke trail (CombatPresenter.Trails).
+            var smoke = SmokeOf(ammo);
+            if (smoke.Flame != null)
+                EffectFactory.Spawn(root, smoke.Flame, hidden, new EffectOptions { Lights = false, Sparks = false });
+            if (smoke.Puff != null)
+                EffectFactory.Spawn(root, smoke.Puff, hidden, new EffectOptions { Emitter = true, EmitterRate = smoke.Rate, Lights = false, Sparks = false });
         }
 
         // Shown for a moment (shaders compile on the first frame), then gone; one-shot effects free themselves earlier.
@@ -498,9 +543,10 @@ public partial class CombatPresenter
         var idle = 0;
         foreach (var presenter in Live)
         {
-            built += presenter._effects.Free.Built + presenter._flashes.Built + presenter._plainBeams.Built + presenter._visuals.Built;
-            reused += presenter._effects.Free.Reused + presenter._flashes.Reused + presenter._plainBeams.Reused + presenter._visuals.Reused;
-            idle += presenter._effects.Free.Idle + presenter._flashes.Idle + presenter._plainBeams.Idle + presenter._visuals.Idle;
+            built += presenter._effects.Free.Built + presenter._flashes.Built + presenter._plainBeams.Built + presenter._visuals.Built + presenter._trails.Built;
+            reused += presenter._effects.Free.Reused + presenter._flashes.Reused + presenter._plainBeams.Reused + presenter._visuals.Reused +
+                      presenter._trails.Reused;
+            idle += presenter._effects.Free.Idle + presenter._flashes.Idle + presenter._plainBeams.Idle + presenter._visuals.Idle + presenter._trails.Idle;
         }
 
         var report = string.Create(CultureInfo.InvariantCulture,

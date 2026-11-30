@@ -10,7 +10,8 @@ namespace Earth2150.World;
 /// <summary>
 /// Presents combat from simulation events: projectiles follow the simulated shots (interpolated per frame), instant-hit
 /// weapons draw their beam from the muzzle to the target, and shots, impacts and destroyed units spawn the original
-/// effects (BarrelExplosionId, the missile's beam, ExplosionId, KillExplosionId) or stand-in flashes.
+/// effects (BarrelExplosionId, the missile's beam, ExplosionId, KillExplosionId) or stand-in flashes. Rockets burn their
+/// exhaust and leave their smoke trail (the missile's SmokeId): CombatPresenter.Trails.cs.
 /// Where shots start and end: CombatPresenter.Shots.cs. Combat status (see CombatPresenter.Status.cs): shield hits flash
 /// the original shield bubble, laser heat makes the target glow, disabled units crackle with the original "disable"
 /// sparks, and heat kills explode brighter.
@@ -68,6 +69,7 @@ public partial class CombatPresenter : Node3D
             var shown = _view.Reveals(projectile.Position, projectile.Layer) &&
                         !(projectile.Flight == ShotFlight.Ballistic && projectile.Path.IsHidden(projectile.Age));
             visual.Node.Visible = shown;
+            UpdateTrail(visual, shown);
             if (visual.Bolt is { } bolt)
             {
                 // A bolt reaches from the shot in flight back to the muzzle (both may move).
@@ -312,6 +314,7 @@ public partial class CombatPresenter : Node3D
         visual.ShooterId = projectile.ShooterId;
         visual.WeaponIndex = shot.WeaponIndex;
         visual.Barrel = shot.Barrel;
+        StartTrail(visual); // rockets: the smoke trail, from the muzzle (CombatPresenter.Trails)
         AddTiming(started);
         return visual;
     }
@@ -339,6 +342,16 @@ public partial class CombatPresenter : Node3D
         public EffectInstance? BodyEffect { get; init; }
         /// <summary>The glowing tracer as the body, or null (its material follows the weapon's colour).</summary>
         public MeshInstance3D? Tracer { get; init; }
+        /// <summary>A rocket's exhaust at its tail (its Smoke entity's own mesh), or null; part of the visual.</summary>
+        public EffectInstance? Flame { get; init; }
+        /// <summary>The missile's exhaust and smoke trail (see CombatPresenter.Trails); default without.</summary>
+        public MissileSmoke Smoke { get; init; }
+        /// <summary>Where the exhaust burns and the trail leaves, in the holder's space (the model's back end).</summary>
+        public Vector3 Tail { get; init; }
+        /// <summary>The trail of the current shot (a presenter child that outlives it while its puffs fade), or null.</summary>
+        public EffectInstance? Trail { get; set; }
+        /// <summary>The trail's <see cref="IPooledNode.Lease"/> when this shot got it.</summary>
+        public int TrailLease { get; set; }
         /// <summary>Shown for a shot (or the warm-up); false once given back (<see cref="ReleaseVisual"/>).</summary>
         public bool InUse { get; set; } = true;
         public Vector3 Previous { get; set; }

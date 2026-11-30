@@ -78,6 +78,20 @@ public partial class EffectInstance : Node3D, IPooledNode
     /// <summary>True when the effect is a continuous GPU particle emitter (smoke trail, keelwater).</summary>
     public bool IsEmitter => _emitter != null;
 
+    /// <summary>
+    /// Whether a playing emitter spawns particles now (its particles in flight live on either way); off for a smoke trail
+    /// while its rocket is hidden. No effect on other effects, or once <see cref="Stop"/> was called.
+    /// </summary>
+    public bool Emitting
+    {
+        get => _emitter?.Emitting == true;
+        set
+        {
+            if (_emitter != null && IsPlaying && !_stopping && _emitter.Emitting != value)
+                _emitter.Emitting = value;
+        }
+    }
+
     public EffectRecord? Root => _root;
 
     /// <summary>The owner lifetime this instance was built with (seconds), which a pooled rent restores.</summary>
@@ -180,7 +194,12 @@ public partial class EffectInstance : Node3D, IPooledNode
         if (_emitter != null)
         {
             _emitter.SpeedScale = SpeedScale;
-            _emitter.Emitting = true;
+            // A pooled emitter comes back only once its last particle has died, and is moved before it plays again: restarting
+            // keeps it from emitting along the way from where it last stood.
+            if (Recycle != null && IsInsideTree())
+                _emitter.Restart();
+            else
+                _emitter.Emitting = true;
         }
 
         if (_sparks != null)
