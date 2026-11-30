@@ -299,6 +299,12 @@ public sealed class CampaignWorldLink
         // ShareClockNow, the base's earlier set would win over a SetTime of the mission script's first tick. The script's
         // tick steps no world, so the worlds are as far apart as when the mission took the base's clock above (0 behind).
         link.ShareClock(0);
+        // The levels' units were placed at the default 09:00 before the clock was set (and the set-up's SetTime above may
+        // have moved it again): they start as warm as the air of their world's clock (SimWorld.ResetAirHeat). Units the
+        // set-up spawned already have it. A carried base keeps the heat of its snapshot.
+        setup.Mission?.ResetAirHeat();
+        if (state?.World == null)
+            setup.Base.ResetAirHeat();
         link.ShareScriptUnits();
         setup.Log?.Invoke($"Campaign worlds: home base {setup.BaseLevel} (world {setup.BaseWorldNumber}) {(setup.Mission != null ? "runs alongside" : "runs on its own (no mission area)")}, " +
                           (continued ? $"continued from the last mission ({state!.Ticks} ticks, {state.Missions} missions)" : "started from its level") +

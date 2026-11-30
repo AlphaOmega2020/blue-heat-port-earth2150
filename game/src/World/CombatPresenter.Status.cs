@@ -90,7 +90,7 @@ public partial class CombatPresenter
 
             // The glow shows what lasers added above the air's warmth (SimWorld.BaseHeat), up to the explosion.
             var capacity = unit.Stats.CalorificCapacity;
-            var floor = SimWorld.BaseHeat(capacity, _view.World.AmbientTemperature);
+            var floor = unit.UntouchedHeat;
             visual.SetHeat(capacity > floor ? Mathf.Clamp((float)(unit.Temperature - floor) / (capacity - floor), 0f, 1f) : 0f);
             visual.SetDisabled(unit.IsDisabled);
         }

@@ -674,15 +674,17 @@ public static partial class RulesAdapter
             FlatRange = weapon.AmmoType is SonicType or BombType,
             AmmoType = weapon.AmmoType, // the unit scripts' GetCannonType (idle artillery, ion targets; Simulation.SimWorld.Behaviour)
             Damage = Math.Max((missile?.Damage ?? 10) + weapon.PlusDamage, 1),
-            // ED lasers store shootDelay 0 / reload 1 / 16 charges (an energy battery); their real cadence is the beam
-            // duration (missile TimeOfShoot). Never fire faster than the beam lasts, nor faster than every 5 ticks.
+            // The port's own cooldown after a shot (ConsumeShot) and what weapon ratings read: max(ShootDelay, TimeOfShoot, 5). The
+            // pace of a shot comes from Combat.WeaponPace below (the beam's TimeOfShoot + 1 ticks, then the rules' delay, then the
+            // look every 11 ticks); ED lasers store shootDelay 0 / reload 1 / 16 charges (an energy battery).
             ShootDelay = Math.Max(Math.Max(weapon.ShootDelay, missile?.TimeOfShoot ?? 0), MinShootDelay),
             // What experience shortens: the rules' ShootDelay, never below the beam (SimWorld.ExperiencedDelay).
             BaseShootDelay = Math.Max(weapon.ShootDelay, 0),
             BeamTicks = Math.Max(missile?.TimeOfShoot ?? 0, 0),
             RatedCycle = Math.Max(weapon.ShootDelay, 0) + Math.Max(missile?.TimeOfShoot ?? 0, 0),
             // The original's pace (Simulation.Combat.WeaponPace, docs/formats/PAR.md "Weapon pace"): a look every 11 ticks,
-            // a turn after a quarter cell's move, a held beam.
+            // a turn after a quarter cell's move, a held beam. SDI is one of the original's beam weapons, but the port's
+            // anti-missile loop (SimWorld.UpdateMissileDefence, issue #84) does not use the pace or the held beam yet.
             RecheckTicks = WeaponPace.OriginalRecheckTicks,
             ReAimsOnMove = ReAimsOnMove(weapon),
             HoldsBeam = weapon.AmmoType is LaserType or SdiType or ElectroType,

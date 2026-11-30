@@ -115,6 +115,7 @@ public sealed partial class SimWorld
         // Supply transporters carry nothing of their own: they load at their centre for its requests (SimWorld.SupplyQueue).
         unit.Mines = unit.Stats.Sapper?.MaxMines ?? 0; // minelayers leave the factory full (the original's constructor, 0x532084)
         unit.Temperature = BaseHeat(unit.Stats.CalorificCapacity, AmbientTemperature); // as warm as the air (0x40C27A)
+        unit.UntouchedHeat = unit.Temperature; // the presentation's heat without lasers (Unit.UntouchedHeat)
         _units.Add(unit);
         _byId[unit.Id] = unit;
         return unit;
@@ -144,6 +145,7 @@ public sealed partial class SimWorld
         var profiler = Profiler;
         var t = profiler != null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         _events.Clear();
+        _weaponsPhaseDone = false;
         FlushDeferredEvents(); // scripts' decisions between steps (SimWorld.Artefacts, SimWorld.GameRules)
         RebuildUnitCells(); // who holds which cell, for the commands' site checks and the doors (SimWorld.Cells)
         StampStructureCells(); // the line of fire reads it in the behaviour and movement phases too (SimWorld.Projectiles)
@@ -174,6 +176,7 @@ public sealed partial class SimWorld
         StampStructureCells(); // which building stands where, for the line of fire and shots in flight (SimWorld.Projectiles)
         foreach (var unit in _units)
             UpdateWeapons(unit);
+        _weaponsPhaseDone = true;
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Weapons, t);
         UpdateMissileDefence(); // SDI and anti-rocket weapons shoot missiles down (SimWorld.SuperWeapons)
         UpdateProjectiles();
@@ -209,6 +212,7 @@ public sealed partial class SimWorld
         UpdateVictory();
         Mark(profiler, Diagnostics.SimProfiler.Phase.Victory, t);
 
+        _weaponsPhaseDone = false; // between two steps everything that happens comes before the next step's weapons
         Tick++;
     }
 
@@ -235,6 +239,14 @@ public sealed partial class SimWorld
 
     /// <summary>The unit order being applied, which aircraft rearming over a pad refuse (null: none; SimWorld.Rearm).</summary>
     private Command? _orderInApply;
+
+    /// <summary>
+    /// Whether this step's weapons phase has run: tells a held beam's cut mark apart (<see cref="WeaponPace.BeamCutEarly"/> before
+    /// the weapons, <see cref="WeaponPace.BeamCutLate"/> after them; <see cref="BeamCutMark"/>). Transient: not saved and not hashed.
+    /// It is false at the start and the end of every step, so a snapshot captured between ticks needs no value of it, and a world
+    /// restored from one steps exactly as the live one would.
+    /// </summary>
+    private bool _weaponsPhaseDone;
 
     private void ApplyCore(Command command)
     {
@@ -727,8 +739,8 @@ public sealed partial class SimWorld
                 weapon.Cooldown--;
             RechargeWeapon(weapon);
             // A held beam (lasers, electro): busy until it has lasted its time, broken off when its target is gone (Combat.WeaponPace).
-            if (weapon.BeamHold > 0 && WeaponPace.StepBeam(weapon, DelayAfterBeam(unit, stats), BeamTargetGone(weapon)))
-                continue;
+            // The turret keeps tracking while the beam is held; only the weapon's own pace is busy.
+            var busy = weapon.BeamHold > 0 && WeaponPace.StepBeam(weapon, DelayAfterBeam(unit, stats), BeamTargetGone(weapon));
             if (unit.IsDisabled)
                 continue;
             // Aim: desired yaw relative to the mount centre, limited by the mount's traverse; idle turrets re-centre.
@@ -741,6 +753,8 @@ public sealed partial class SimWorld
             }
 
             weapon.TurretYaw = BinaryAngle.TurnTowards(weapon.TurretYaw, desiredRelative, stats.TurnRate);
+            if (busy)
+                continue;
 
             if (target == null || !target.IsAlive || (target.IsAirborne && !stats.CanTargetAir) || stats.NoUnitTargets)
             {
@@ -758,7 +772,7 @@ public sealed partial class SimWorld
                 // Aiming (the original's state 4): facing the target, the weapon looks on the next tick with the original's pace.
                 if (!faces)
                     continue;
-                WeaponPace.Aim(weapon, target.Id, unit.Position, aim, HeightOfAim(target, aim, aimHeight));
+                WeaponPace.Aim(weapon, target.Id, unit.Position, HeightOf(unit), aim, HeightOfAim(target, aim, aimHeight));
                 if (stats.RecheckTicks > 1)
                     continue;
             }
@@ -767,7 +781,7 @@ public sealed partial class SimWorld
                 // Aimed (state 3): it looks only every RecheckTicks ticks, and turns again when either side moved a quarter cell.
                 if (!WeaponPace.Looks(weapon))
                     continue;
-                if (WeaponPace.Moved(weapon, unit.Position, aim, HeightOfAim(target, aim, aimHeight)) && stats.ReAimsOnMove)
+                if (WeaponPace.Moved(weapon, unit.Position, HeightOf(unit), aim, HeightOfAim(target, aim, aimHeight)) && stats.ReAimsOnMove)
                 {
                     WeaponPace.Unaim(weapon);
                     continue;
@@ -1087,7 +1101,7 @@ public sealed partial class SimWorld
                 Mix(weapon.Ammo);
                 Mix(weapon.RechargeTicks);
                 // The pace (Combat.WeaponPace): only while the weapon aims or holds a beam, so weapons at rest hash as before.
-                if (weapon is not { Wake: 0, Aimed: false, AimedAt: 0, BeamHold: 0 })
+                if (!WeaponPace.AtRest(weapon))
                 {
                     Mix(weapon.Wake);
                     Mix(weapon.Aimed ? 1 : 0);
@@ -1098,6 +1112,8 @@ public sealed partial class SimWorld
                     Mix(weapon.AimTo.Y.Raw);
                     Mix(weapon.AimToHeight.Raw);
                     Mix(weapon.BeamHold);
+                    Mix(weapon.BeamTargetId);
+                    Mix(weapon.AimFromHeight.Raw);
                 }
             }
         }
@@ -1107,6 +1123,8 @@ public sealed partial class SimWorld
         // that read it hash it already (RulesHash).
         if (!RulesReadClock && ClockOffset != 0)
             Mix(0x54454D50L + ClockOffset);
+        // The season too (issue #89): it decides the units' base laser heat, and is saved even without super weapons.
+        Mix(0x534541534FL + Season);
         if (OriginalUnitLimit)
             Mix(0x4C494D4954); // the launch setting (SimWorld.UnitLimit): a game with it differs from one without
         if (RulesHash() is var playRules and not 0)

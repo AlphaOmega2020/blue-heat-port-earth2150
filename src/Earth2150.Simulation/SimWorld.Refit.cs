@@ -655,7 +655,10 @@ public sealed partial class SimWorld
         var stats = Resolve(blueprint);
         var oldMax = System.Math.Max(unit.MaxHp, 1);
         var oldWeapons = unit.Weapons;
+        var typeChanged = !string.Equals(unit.TypeId, blueprint, System.StringComparison.Ordinal);
         unit.Retype(blueprint, stats);
+        if (typeChanged)
+            EndBeamsOf(unit);
         var newMax = System.Math.Max(unit.MaxHp, 1); // with the unit's own bonus (Unit.MaxHp)
         if (newMax != oldMax)
             unit.Hp = (int)System.Math.Clamp((long)unit.Hp * newMax / oldMax, 1, newMax);
@@ -675,6 +678,23 @@ public sealed partial class SimWorld
                     state.Cooldown = old.Cooldown;
                     state.Ammo = old.Ammo;
                     state.RechargeTicks = old.RechargeTicks;
+                    // The same weapon keeps its pace: the wait for its look, its aim and a held beam (Combat.WeaponPace).
+                    state.Wake = old.Wake;
+                    state.Aimed = old.Aimed;
+                    state.AimedAt = old.AimedAt;
+                    state.AimFrom = old.AimFrom;
+                    state.AimFromHeight = old.AimFromHeight;
+                    state.AimTo = old.AimTo;
+                    state.AimToHeight = old.AimToHeight;
+                    state.BeamHold = old.BeamHold;
+                    state.BeamTargetId = old.BeamTargetId;
+                    // A type change has just ended every beam of the unit (EndBeamsOf), and CutBeamHold would not find the weapon of such a
+                    // beam by its old index, which a removal below this hard point has shifted: a hold on a unit is cut here, and breaks off on
+                    // the weapon's next update (0x4509FB), not after its full time without a beam: in this tick's when a command applied the
+                    // refit (the mark by phase, BeamCutMark). A refit that keeps the type (a shield-only
+                    // upgrade, a weapon change under a copula) leaves the beams alive, so their holds stay too.
+                    if (typeChanged && state.BeamHold > 0 && state.BeamTargetId > 0)
+                        state.BeamTargetId = BeamCutMark;
                 }
                 else if (old.Stats.NeedsSupply && weaponStats.NeedsSupply)
                 {
@@ -690,6 +710,24 @@ public sealed partial class SimWorld
         {
             unit.ShieldGenerator = stats.ShieldOptions.FirstOrDefault(s => s.Id == generator.Id) ?? generator;
             unit.Shield = System.Math.Min(unit.Shield, unit.ShieldGenerator.Max);
+        }
+    }
+
+    /// <summary>
+    /// Ends every beam the unit has alight, at once (the beam's type check in BeamBroken would miss a type that came back to the
+    /// one the beam was fired under, so the refit that changes the type decides here). Refit never runs inside UpdateProjectiles
+    /// (it runs from commands, unit scripts and UpdateRefits, which all sit outside that loop), so removing from the list is safe.
+    /// </summary>
+    private void EndBeamsOf(Unit unit)
+    {
+        for (var i = 0; i < _projectiles.Count; i++)
+        {
+            var projectile = _projectiles[i];
+            if (projectile.ShooterId != unit.Id || projectile.Flight != ShotFlight.Beam || projectile.Phase == WavePhase)
+                continue;
+            _events.Add(new BeamEnded(Tick, projectile.Id));
+            ReturnStruck(projectile);
+            _projectiles.RemoveAt(i--);
         }
     }
 

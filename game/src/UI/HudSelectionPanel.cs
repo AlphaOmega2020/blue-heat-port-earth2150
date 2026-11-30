@@ -1,5 +1,6 @@
 using Earth2150.Core;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Combat;
 using Earth2150.Simulation.Units;
 using Godot;
 
@@ -187,7 +188,7 @@ public partial class HudSelectionPanel : PanelContainer
             var rated = WeaponRating.Damage(Hud.World, unit.Owner, w);
             chips.AddChild(HudChip.Create(UiText.F("{0}{1}  ·  {2} / RW {3:0}", count, HudCatalog.Name(w.Id), rated, Hud.World.RangeOf(unit, w).ToFloat()), HudStyle.Text,
                 UiText.F("Schaden {0}/s{1} ({2} je Treffer × {3})\nReichweite {4:0.#}\nFeuerrate {5:0.##}/s", rated, (w.Energy ? UiText.L(" (Energie)") : ""),
-                    Hud.World.AmmoFor(unit.Owner, w).Damage, Math.Max(w.Projectiles, 1), Hud.World.RangeOf(unit, w).ToFloat(), SimWorld.TicksPerSecond / (float)Math.Max(w.ShootDelay, 1)) +
+                    Hud.World.AmmoFor(unit.Owner, w).Damage, Math.Max(w.Projectiles, 1), Hud.World.RangeOf(unit, w).ToFloat(), SimWorld.TicksPerSecond / (float)Math.Max(WeaponPace.IntervalAtStillTarget(w), 1)) +
                 WeaponSupplyTooltip(w)));
             var states = unit.Weapons.Where(state => state.Stats.Id == group.Key).ToList();
             if (HasSupply(w) && states.Count > 0)

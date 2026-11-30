@@ -87,6 +87,14 @@ public sealed class Unit
     /// <summary>Laser heat; the unit explodes when it exceeds <see cref="UnitStats.CalorificCapacity"/>.</summary>
     public int Temperature { get; internal set; }
     /// <summary>
+    /// For presentation only: what the unit's heat would be without lasers. It follows the air's floor and the cooling exactly as
+    /// <see cref="Temperature"/> does (raised to the floor, one point down per cooling step while above it) but takes no laser hit,
+    /// so <see cref="Temperature"/> above it is the lasers' heat (<c>SimWorld.IsHeated</c>). The simulation never reads it. It is
+    /// saved with the entity's activity (<c>EntityActivity.Untouched</c>) but not hashed; a snapshot without it starts the unit at
+    /// the lower of its heat and the floor.
+    /// </summary>
+    public int UntouchedHeat { get; internal set; }
+    /// <summary>
     /// Electronics damage (the original's "Elektronik" status): ion hits add ten times their damage, electro hits their
     /// damage, up to <see cref="ElectronicsCap"/>. It drops by one per tick, except at the cap for units whose electronics
     /// do not recover (<see cref="UnitStats.ElectronicsRecover"/>); repair units remove it. See SimWorld.Combat.

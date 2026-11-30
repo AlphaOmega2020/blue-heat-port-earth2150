@@ -209,13 +209,20 @@ public partial class HealthBar : MeshInstance3D
 
     /// <summary>
     /// Shows the unit's shield, laser heat and disabled electronics (in 1/64 steps; only changes reach the renderer).
-    /// Presentation only: reads the unit, never changes it.
+    /// The heat row shows what lasers added above the air's warmth (SimWorld.BaseHeat), up to the explosion, and only while
+    /// the unit is heated; without a world there is no air to measure it by. Presentation only: reads the unit, never changes it.
     /// </summary>
-    public void ShowStatus(Simulation.Units.Unit unit)
+    public void ShowStatus(Simulation.Units.Unit unit, Simulation.SimWorld? world)
     {
         var shield = unit.MaxShield > 0 ? Step((float)unit.Shield / unit.MaxShield) : -1f;
         var capacity = unit.Stats.CalorificCapacity;
-        var heat = unit.Temperature > 0 && capacity > 0 ? Mathf.Max(Step((float)unit.Temperature / capacity), 1f / 64f) : 0f;
+        var heat = 0f;
+        if (world != null && world.IsHeated(unit))
+        {
+            var floor = unit.UntouchedHeat;
+            heat = capacity > floor ? Mathf.Max(Step((float)(unit.Temperature - floor) / (capacity - floor)), 1f / 64f) : 0f;
+        }
+
         var disabled = unit.IsDisabled ? 1f : 0f;
         if (shield != _shield)
         {

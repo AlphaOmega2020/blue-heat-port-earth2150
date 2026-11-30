@@ -60,7 +60,7 @@ public partial class HudSelectionPanel
         _updaters.Add(() =>
         {
             var heat = unit.Temperature;
-            var heated = heat > SimWorld.BaseHeat(unit.Stats.CalorificCapacity, Hud.World.AmbientTemperature);
+            var heated = heat > unit.UntouchedHeat; // above what the unit holds without lasers
             label.Visible = heated;
             if (heat == shown || !heated)
                 return;
@@ -101,10 +101,14 @@ public partial class HudSelectionPanel
         _updaters.Add(() =>
         {
             int ammo = 0, max = 0, pause = 0;
+            var hasSalvo = false;
             foreach (var weapon in weapons)
             {
                 ammo += weapon.Ammo;
                 max += weapon.Stats.MagazineSize;
+                // The original fires whole salvos only: rounds short of one are as good as none (SimWorld.LacksSalvo).
+                if (weapon.Stats.NeedsSupply && !SimWorld.LacksSalvo(weapon))
+                    hasSalvo = true;
                 // Timed refill (CombatTuning.AmmoFallback): an emptied magazine refills at once, the weapon held back until then.
                 if (!stats.Regenerates && weapon.Cooldown > weapon.Stats.ShootDelay)
                     pause = Math.Max(pause, weapon.Cooldown);
@@ -125,8 +129,9 @@ public partial class HudSelectionPanel
             else
             {
                 // Supply refills ammunition weapons (SimWorld.Support); an empty one cannot fire until it arrives.
-                text = ammoFormat.Replace("%d", $"{ammo}/{max}") + (ammo == 0 ? UiText.L(" – leer") : "");
-                color = ammo == 0 ? HudStyle.Bad : ammo * 4 <= max ? HudStyle.Warn : HudStyle.TextDim;
+                var empty = ammo == 0 || (stats.NeedsSupply && !hasSalvo);
+                text = ammoFormat.Replace("%d", $"{ammo}/{max}") + (empty ? UiText.L(" – leer") : "");
+                color = empty ? HudStyle.Bad : ammo * 4 <= max ? HudStyle.Warn : HudStyle.TextDim;
             }
 
             if (text == shownText)

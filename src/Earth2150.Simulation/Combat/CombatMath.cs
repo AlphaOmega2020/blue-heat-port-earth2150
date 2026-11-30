@@ -12,7 +12,9 @@ public static class CombatMath
     /// that stands still, the weapon aimed from the start (every projectile hits; armour, shields and the target's
     /// resistances ignored). Mirrors <see cref="SimWorld"/>'s cooldown, magazine, battery and pace rules (the look every
     /// <see cref="WeaponStats.RecheckTicks"/> ticks, whole salvos, a held beam: <see cref="WeaponPace"/>), starting with a
-    /// full magazine or battery. Experience is left out.
+    /// full magazine or battery. Experience is left out. An ammunition weapon counts as refilled after its
+    /// <see cref="WeaponStats.ReloadDelay"/> (the port's RulesAdapter.AmmoResupplyTicks, a typical resupply cycle for
+    /// valuations), unlike the simulation, where only supply refills it.
     /// </summary>
     public static long DamageOverTicks(WeaponStats weapon, int ticks)
     {
@@ -29,7 +31,7 @@ public static class CombatMath
             if (!WeaponPace.Looks(state) || !SimWorld.IsReady(state))
                 continue;
             damage += (long)weapon.Damage * SimWorld.ConsumeShot(state);
-            WeaponPace.Fired(state);
+            WeaponPace.Fired(state, 0);
         }
 
         return damage;

@@ -110,7 +110,15 @@ public sealed partial class SimWorld
         LeavePad(unit);
         RefundSupplyLoad(old); // the rounds its owner paid for and the copy does not carry
         unit.Hp = old.Hp;
-        unit.Weapons = old.Weapons.Select(w => new WeaponState(w.Stats) { TurretYaw = w.TurretYaw, Cooldown = w.Cooldown, Ammo = w.Ammo }).ToList();
+        // The weapons keep their battery count and pace as a refit keeps them (SimWorld.Refit): the wait for the next look, the aim and a
+        // held beam. The beam itself belonged to the old entity (its shooter id is gone), so a held one is marked cut and the hold breaks
+        // off on the weapon's next update (0x4509FB), not after its full time without a beam (the mark by phase, BeamCutMark).
+        unit.Weapons = old.Weapons.Select(w => new WeaponState(w.Stats)
+        {
+            TurretYaw = w.TurretYaw, Cooldown = w.Cooldown, Ammo = w.Ammo, RechargeTicks = w.RechargeTicks,
+            Wake = w.Wake, Aimed = w.Aimed, AimedAt = w.AimedAt, AimFrom = w.AimFrom, AimFromHeight = w.AimFromHeight,
+            AimTo = w.AimTo, AimToHeight = w.AimToHeight, BeamHold = w.BeamHold, BeamTargetId = w.BeamHold > 0 && w.BeamTargetId > 0 ? BeamCutMark : w.BeamTargetId,
+        }).ToList();
         CopyCombatStatus(old, unit);
         unit.Footprint = old.Footprint;
         unit.UnderConstruction = old.UnderConstruction;

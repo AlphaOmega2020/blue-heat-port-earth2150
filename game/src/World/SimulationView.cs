@@ -1245,7 +1245,7 @@ public partial class UnitView : Node3D
             _healthBar.Ratio = ratio;
         }
 
-        _healthBar.ShowStatus(Unit); // shield, laser heat, disabled electronics
+        _healthBar.ShowStatus(Unit, OwnerView?.World); // shield, laser heat, disabled electronics
 
         // Above the model's top, following its altitude and tilt (aircraft, hover units).
         var model = _modelShown ? _shownModel : _model?.Transform ?? Transform3D.Identity; // the pose this view wrote last

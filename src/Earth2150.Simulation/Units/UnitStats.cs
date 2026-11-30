@@ -34,9 +34,10 @@ public sealed class WeaponStats
     /// </summary>
     public bool ReAimsOnMove { get; init; }
     /// <summary>
-    /// Holds its beam for <see cref="BeamTicks"/> ticks after a shot, and only then waits its delay (the weapon state 5:
+    /// Holds its beam for <see cref="BeamTicks"/> + 1 ticks after a shot, and only then waits its delay (the weapon state 5:
     /// lasers, electro and SDI, 0x4511B0 returns 0 for them; 0x4502A6). Such a weapon fires every
-    /// <c>BeamTicks + 1 + delay</c> ticks, then waits for its next look (<see cref="RecheckTicks"/>).
+    /// <c>BeamTicks + 1 + delay</c> ticks, then waits for its next look (<see cref="RecheckTicks"/>). The port's SDI keeps its
+    /// own anti-missile loop (SimWorld.SuperWeapons, issue #84), which does not use this yet.
     /// </summary>
     public bool HoldsBeam { get; init; }
     /// <summary>
@@ -58,7 +59,7 @@ public sealed class WeaponStats
     public int Projectiles { get; init; } = 1;
     /// <summary>
     /// Energy battery: <see cref="MagazineSize"/> charges, one recharged every <see cref="ReloadDelay"/> ticks; the weapon
-    /// fires while it has charge. Otherwise the magazine refills all at once after an empty one.
+    /// fires only with charges for a whole salvo (<see cref="Projectiles"/>). Otherwise the magazine refills all at once after an empty one.
     /// </summary>
     public bool Regenerates { get; init; }
     /// <summary>What a hit does to the target (hull damage, laser heat, electronic disabling).</summary>
@@ -531,12 +532,29 @@ public sealed class WeaponState(WeaponStats stats)
     public int AimedAt { get; internal set; }
     /// <summary>Where the shooter stood when the weapon aimed (it turns again after a quarter cell, <see cref="WeaponStats.ReAimsOnMove"/>).</summary>
     public FixVec2 AimFrom { get; internal set; }
+    /// <summary>The height the shooter stood at when the weapon aimed (the original compares its full position, 0x44F850-0x44F8FC).</summary>
+    public Fix AimFromHeight { get; internal set; }
     /// <summary>The target's aim point when the weapon aimed.</summary>
     public FixVec2 AimTo { get; internal set; }
     /// <summary>The height of the target's aim point when the weapon aimed.</summary>
     public Fix AimToHeight { get; internal set; }
     /// <summary>Ticks left of a held beam plus one (0: none; see <see cref="WeaponStats.HoldsBeam"/>).</summary>
     public int BeamHold { get; internal set; }
+    /// <summary>
+    /// The unit the held beam was fired at (the enemy first in the line of fire when the shot was redirected, which may not
+    /// be <see cref="AimedAt"/>); 0 for none or a ground point. The beam breaks off when it is gone (a dead target is found by the
+    /// weapon itself, in its own tick). Negative while the hold lasts: the beam was cut, and the hold breaks off on the weapon's
+    /// next update. The original's rule (0x4509FB) is the delay less the ticks the beam still had; the two marks are the port's own
+    /// bookkeeping (not read from the executable) so that both ways of noticing a break give the same result. -1
+    /// (<see cref="Combat.WeaponPace.BeamCutLate"/>): cut after the weapons ran in this step (out of range, turret off
+    /// aim, shooter disabled or refitted in the projectile phase; SimWorld.Projectiles; the refit countdown, which runs after the
+    /// weapons): the weapon notices it a tick late and subtracts the full remaining hold to make up for it. -2
+    /// (<see cref="Combat.WeaponPace.BeamCutEarly"/>): cut before the weapons ran (a command's refit or a script's transfer): the
+    /// weapon notices it in its own tick and subtracts one tick less. A refit that changes the type ends the unit's beams at
+    /// once and sets the mark (SimWorld.Refit, on the weapons it keeps). A refit that keeps the type changes neither the beams nor
+    /// the holds.
+    /// </summary>
+    public int BeamTargetId { get; internal set; }
 }
 
 /// <summary>

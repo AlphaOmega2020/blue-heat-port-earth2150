@@ -93,6 +93,34 @@ public class RearmTests
     }
 
     [Fact]
+    public void An_aircraft_with_less_than_a_salvo_left_rearms_although_it_has_rounds()
+    {
+        // Two rounds per salvo, one round left (an old save, no ran-dry mark): the original fires whole salvos only and counts such a
+        // weapon as out of ammunition (0x450BD1), so the aircraft rearms.
+        var salvo = new UnitStats
+        {
+            MaxHp = 300, Speed = Fix.FromRatio(20, 6), MoveDelay = 6, Movement = MovementClass.Air, TurnRate = 65536, SightRadius = 12,
+            Weapons = [new WeaponStats { Id = "ROCKETS", Range = Fix.FromInt(5), Damage = 1, ShootDelay = 5, MagazineSize = 4, Projectiles = 2, NeedsSupply = true }],
+        };
+        var source = World();
+        Centre(source, 1, 8, 8);
+        var seed = SpawnHeli(source, 40, 30, salvo);
+        var snapshot = source.CaptureSnapshot();
+        snapshot.Entities.Single(e => e.Id == seed.Id).Ammo = [1];
+
+        var world = World();
+        var others = world.StatsResolver!;
+        world.StatsResolver = type => type == "EDUA11" ? salvo : others(type);
+        world.ApplySnapshot(snapshot);
+        var heli = world.Units.Single(u => u.TypeId == "EDUA11");
+        Assert.Equal(1, heli.Weapons[0].Ammo);
+        Assert.True(SimWorld.LacksSalvo(heli.Weapons[0]));
+
+        RunUntil(world, () => heli.Weapons[0].Ammo == 4, 120 * SimWorld.TicksPerSecond);
+        Assert.Equal(4, heli.Weapons[0].Ammo); // it flew to the pad and was filled
+    }
+
+    [Fact]
     public void A_second_rearm_order_on_the_way_keeps_the_attack_it_goes_back_to()
     {
         var world = World();

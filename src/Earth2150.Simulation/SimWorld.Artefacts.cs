@@ -267,6 +267,7 @@ public sealed partial class SimWorld
         if ((effects & ArtefactEffects.RegenerateTemperature) != 0 && unit.Temperature > baseHeat)
         {
             unit.Temperature = baseHeat;
+            unit.UntouchedHeat = System.Math.Min(unit.UntouchedHeat, baseHeat); // never above the heat itself (Unit.UntouchedHeat)
             taken = true;
         }
 

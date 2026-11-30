@@ -696,7 +696,7 @@ public sealed partial class SimWorld
         }
 
         _nextFrontId = System.Math.Max(snapshot.NextFrontId, 1);
-        Season = snapshot.Season;
+        // The season is restored before, in SimWorld.ApplySnapshot (the world's own, or this snapshot's of an older version).
         foreach (var s in snapshot.States)
         {
             var state = new SuperWeaponState

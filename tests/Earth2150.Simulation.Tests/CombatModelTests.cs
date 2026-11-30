@@ -168,6 +168,153 @@ public class CombatModelTests
         Assert.Equal(expected, SimWorld.AmbientOf(season, step));
 
     [Fact]
+    public void A_unit_no_laser_touched_is_not_shown_heated_when_the_air_cools_at_dusk()
+    {
+        // Summer: the air falls from 30 to 28 degrees when the clock's group changes from 180 to 184, and the floor drops with it at
+        // once, while the unit's heat cools one point per 10 ticks: the surplus is not the lasers', and the presentation must not show it.
+        var world = World();
+        var unit = world.SpawnUnit("A", 1, FixVec2.CellCenter(10, 10), stats: Target(calorific: 300));
+        world.SetClockTick(183L * 64 - SimWorld.SolarClockStartTick); // the last step of the group 180
+        Assert.Equal(183, world.ClockStep);
+        Assert.Equal(30, world.AmbientTemperature);
+        Assert.Equal(SimWorld.BaseHeat(300, 30), unit.Temperature);
+        Assert.False(world.IsHeated(unit));
+        var sawFall = false;
+        for (var i = 0; i < 80; i++)
+        {
+            world.Step();
+            if (world.ClockStep < 184)
+                continue;
+            sawFall = true;
+            Assert.Equal(28, world.AmbientTemperature);
+            Assert.False(world.IsHeated(unit), $"heated on tick {world.Tick} at {unit.Temperature}"); // heat 65 against the group's floor 63
+        }
+
+        Assert.True(sawFall);
+        Assert.True(unit.Temperature < SimWorld.BaseHeat(300, 30)); // it cooled towards the new floor meanwhile
+    }
+
+    [Fact]
+    public void Units_placed_before_the_clock_is_set_start_at_the_night_floor_after_ResetAirHeat()
+    {
+        // A level's units are placed at the default 09:00 and a campaign sets the clock afterwards (CampaignWorldLink.Create): a mission
+        // that starts at night must not start its units at the day's warmth (summer, capacity 300: 65 instead of 52).
+        var world = World();
+        var unit = world.SpawnUnit("A", 1, FixVec2.CellCenter(10, 10), stats: Target(calorific: 300));
+        var noCapacity = world.SpawnUnit("B", 1, FixVec2.CellCenter(12, 10), stats: Target());
+        Assert.Equal(SimWorld.BaseHeat(300, world.AmbientTemperature), unit.Temperature); // 09:00
+        world.SetClockTick(0L - SimWorld.SolarClockStartTick); // midnight, before the first step
+        Assert.Equal(0, world.ClockStep);
+        var day = SimWorld.BaseHeat(300, SimWorld.AmbientOf(world.Season, 128));
+        var night = SimWorld.BaseHeat(300, world.AmbientTemperature);
+        Assert.True(night < day);
+        Assert.Equal(day, unit.Temperature); // not touched by the clock alone: a running game follows the floor, setting up resets it
+
+        world.ResetAirHeat();
+        Assert.Equal(night, unit.Temperature);
+        Assert.Equal(night, unit.UntouchedHeat);
+        Assert.False(world.IsHeated(unit));
+        Assert.Equal(0, noCapacity.Temperature);
+        world.Step();
+        Assert.Equal(night, unit.Temperature);
+        Assert.Equal(night, unit.UntouchedHeat);
+    }
+
+    /// <summary>A world in the volcanic season 7 (0 °C by day, −45 °C at night) at <paramref name="step"/> of the clock.</summary>
+    private static SimWorld DuskWorld(int step)
+    {
+        var world = World();
+        world.Season = 7;
+        world.SetClockTick(step * 64L - SimWorld.SolarClockStartTick);
+        Assert.Equal(step, world.ClockStep);
+        return world;
+    }
+
+    [Fact]
+    public void A_building_no_laser_touched_is_never_shown_heated_through_the_whole_dusk_of_a_steep_season()
+    {
+        // Season 7 falls from 0 to −45 °C over steps 181-210: the floor of a 30000-capacity unit drops by about 130 points per clock
+        // group, a unit cools 25.6 per group, so for minutes the heat is above the floor without any laser. The presentation's value
+        // follows the floor and the cooling exactly.
+        var world = DuskWorld(176);
+        var building = world.SpawnUnit("A", 1, FixVec2.CellCenter(10, 10), stats: Target(calorific: 30000));
+        var lagged = false;
+        while (world.ClockStep != 216)
+        {
+            world.Step();
+            Assert.False(world.IsHeated(building), $"heated on step {world.ClockStep} at {building.Temperature} against {building.UntouchedHeat}");
+            Assert.Equal(building.Temperature, building.UntouchedHeat);
+            lagged |= building.Temperature > SimWorld.BaseHeat(30000, world.AmbientTemperature);
+        }
+
+        Assert.True(lagged, "the heat did lag the floor, the case the old look-back missed");
+    }
+
+    [Fact]
+    public void A_laser_hit_at_dusk_stays_shown_until_the_heat_has_cooled_back_to_what_the_unit_holds_without_lasers()
+    {
+        var world = DuskWorld(190);
+        var hit = Gun(damage: 500, energy: true, effect: WeaponEffect.Heat, delay: 100000);
+        world.SpawnUnit("A", 1, FixVec2.CellCenter(10, 10), stats: new UnitStats { MaxHp = 100000, Weapons = [hit] });
+        var victim = world.SpawnUnit("B", 2, FixVec2.CellCenter(13, 10), stats: Target(hp: 900, calorific: 30000));
+        Run(world, 3);
+        Assert.True(world.IsHeated(victim));
+        Assert.InRange(victim.Temperature - victim.UntouchedHeat, 498, 500);
+        for (var i = 0; i < 600; i++)
+        {
+            world.Step();
+            Assert.True(world.IsHeated(victim), $"not heated on tick {world.Tick} at {victim.Temperature} against {victim.UntouchedHeat}");
+            // The unit's heat above the laser's cools while its untouched value sits at the floor, so the surplus shrinks a little.
+            Assert.True(victim.Temperature - victim.UntouchedHeat > 400, $"tick {world.Tick}: {victim.Temperature} against {victim.UntouchedHeat}");
+        }
+
+        // At a steady night the heat cools down to what it held without the laser, and then it is not shown.
+        var (night, _, hot) = Duel(Gun(damage: 120, energy: true, effect: WeaponEffect.Heat, delay: 100000), Target(hp: 900, calorific: 300), freezing: true);
+        Run(night, 3);
+        Assert.True(night.IsHeated(hot));
+        Assert.Equal(0, hot.UntouchedHeat);
+        while (night.IsHeated(hot))
+        {
+            Assert.True(hot.Temperature > hot.UntouchedHeat);
+            Run(night, 1);
+            Assert.True(night.Tick < 5000, "it cooled down");
+        }
+
+        Assert.Equal(hot.UntouchedHeat, hot.Temperature);
+    }
+
+    [Fact]
+    public void The_heat_without_lasers_is_presentation_only_and_the_state_hash_does_not_mix_it()
+    {
+        // The live unit still lags the floor at dusk; the snapshot carries its value, so a restored copy is not shown heated.
+        var stats = Target(calorific: 30000);
+        var world = DuskWorld(190);
+        var unit = world.SpawnUnit("A", 1, FixVec2.CellCenter(10, 10), stats: stats);
+        Run(world, 700);
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<WorldSnapshot>(System.Text.Json.JsonSerializer.Serialize(world.CaptureSnapshot()))!;
+        var restored = World();
+        restored.StatsResolver = _ => stats;
+        restored.ApplySnapshot(snapshot);
+        var copy = restored.Units.Single();
+        Assert.Equal(unit.Temperature, copy.Temperature);
+        Assert.True(unit.UntouchedHeat > SimWorld.BaseHeat(30000, world.AmbientTemperature), "the live unit lags the floor");
+        Assert.Equal(unit.UntouchedHeat, copy.UntouchedHeat);
+        Assert.False(restored.IsHeated(copy));
+        Assert.Equal(world.StateHash(), restored.StateHash());
+
+        // An older snapshot has no value: the unit starts at the air's floor, or at its heat where lower. The two worlds differ in
+        // UntouchedHeat alone and hash alike.
+        foreach (var entity in snapshot.Entities)
+            entity.Activity!.Untouched = null;
+        var older = World();
+        older.StatsResolver = _ => stats;
+        older.ApplySnapshot(snapshot);
+        Assert.Equal(System.Math.Min(unit.Temperature, SimWorld.BaseHeat(30000, older.AmbientTemperature)), older.Units.Single().UntouchedHeat);
+        Assert.NotEqual(copy.UntouchedHeat, older.Units.Single().UntouchedHeat);
+        Assert.Equal(world.StateHash(), older.StateHash());
+    }
+
+    [Fact]
     public void Units_hold_the_airs_heat_and_lasers_need_less_in_the_heat_of_the_day()
     {
         // (temperature + 45) × capacity / 345, rounded down (Earth2150.exe 0x410380).
@@ -210,6 +357,29 @@ public class CombatModelTests
         world.ScriptSetTime(96);
         Run(world, 1);
         Assert.Equal(65, victim.Temperature);
+    }
+
+    [Fact]
+    public void A_laser_hit_on_the_tick_the_air_warms_adds_to_the_new_floor_not_the_old_one()
+    {
+        // Weapons run before the combat status raises the units' heat to the air's floor, so on the tick the clock warms the
+        // air a hit must lift the unit to the new floor (65 at 30 °C) first: 65 + 240 explodes a capacity-300 unit, where
+        // adding to the old floor (52 at 15 °C) would leave it alive at 292.
+        var world = World();
+        world.ScriptSetTime(0); // midnight, 15 °C: the victim is born at 52
+        world.SpawnUnit("A", 1, FixVec2.CellCenter(10, 10), stats: new UnitStats
+        {
+            MaxHp = 100000, Weapons = [Gun(damage: 240, energy: true, effect: WeaponEffect.Heat, delay: 100000)],
+        });
+        var victim = world.SpawnUnit("B", 2, FixVec2.CellCenter(13, 10), stats: Target(hp: 900, calorific: 300));
+        Assert.Equal(15, world.AmbientTemperature);
+        Assert.Equal(52, victim.Temperature);
+
+        world.ScriptSetTime(96); // the very next tick is a summer morning, 30 °C, before the first shot
+        Assert.Equal(30, world.AmbientTemperature);
+        var log = Run(world, 1);
+        Assert.Contains(log, e => e is UnitDamaged d && d.UnitId == victim.Id); // the hit came on that tick
+        Assert.Null(world.Find(victim.Id));
     }
 
     [Fact]

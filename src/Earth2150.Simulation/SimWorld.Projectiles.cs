@@ -243,7 +243,7 @@ public sealed partial class SimWorld
         var damage = ExperiencedDamage(unit, ammo.Damage);
         if (unit.Bonus.ShootDelayPercent != 0 && weapon.Cooldown == stats.ShootDelay)
             weapon.Cooldown = ExperiencedDelay(unit, stats);
-        WeaponPace.Fired(weapon); // the wait for the next look, a beam held (Combat.WeaponPace)
+        WeaponPace.Fired(weapon, target.Id); // the wait for the next look, a beam held on what was fired at (Combat.WeaponPace)
 
         var id = _nextId++;
         _events.Add(new WeaponFired(Tick, unit.Id, index, id, unit.Position, aim, unit.Layer, target.Id, aimHeight));
@@ -263,7 +263,7 @@ public sealed partial class SimWorld
         var damage = ExperiencedDamage(unit, ammo.Damage);
         if (unit.Bonus.ShootDelayPercent != 0 && weapon.Cooldown == stats.ShootDelay)
             weapon.Cooldown = ExperiencedDelay(unit, stats);
-        WeaponPace.Fired(weapon);
+        WeaponPace.Fired(weapon, 0); // a beam at a point has no target to lose
         var id = _nextId++;
         _events.Add(new WeaponFired(Tick, unit.Id, index, id, unit.Position, point, unit.Layer));
         // Rockets fired at a point always fly unguided (0x49CA20 sets RocketType 1 for types 6 and 9).
@@ -646,13 +646,16 @@ public sealed partial class SimWorld
         projectile.Age++;
         if (Find(projectile.TargetUnitId) is not { IsAlive: true } target)
         {
-            _events.Add(new BeamEnded(Tick, projectile.Id)); // the target is down: the beam goes out
+            // The target is down: the beam goes out. The weapon holding it is not marked: it finds the target dead in its own next
+            // tick (BeamTargetGone), whichever projectile or unit killed it, so the delay does not depend on the projectile order.
+            _events.Add(new BeamEnded(Tick, projectile.Id));
             return false;
         }
 
         if (BeamBroken(projectile, target))
         {
             _events.Add(new BeamEnded(Tick, projectile.Id));
+            CutBeamHold(projectile);
             return false;
         }
 
@@ -676,6 +679,23 @@ public sealed partial class SimWorld
         return false;
     }
 
+    /// <summary>
+    /// A beam breaks off before its end (range, aim, shooter; a dead target is found by the weapon itself): the weapon that holds it
+    /// is told (<see cref="WeaponState.BeamTargetId"/> <see cref="WeaponPace.BeamCutLate"/>), and breaks its hold off on its
+    /// next tick (Combat.WeaponPace.StepBeam). In the original the held beam's state checks the range and the turret's aim in the
+    /// weapon's own tick (0x4505B9-0x4505CB, 0x450609) and ends the hold through 0x4509CE; the port's weapons update before the
+    /// projectiles, so it sees the cut one tick later. Only the weapon still holding this shot is marked.
+    /// </summary>
+    private void CutBeamHold(Projectile projectile)
+    {
+        if (Find(projectile.ShooterId) is not { } shooter || projectile.WeaponIndex < 0 || projectile.WeaponIndex >= shooter.Weapons.Count)
+            return;
+        var weapon = shooter.Weapons[projectile.WeaponIndex];
+        // The weapon of the shot by its id as well: a refit may have put another one on this index (Refit cuts the holds it keeps).
+        if (weapon.Stats.Id == projectile.Weapon.Id && weapon.BeamHold > 0 && weapon.BeamTargetId > 0 && weapon.BeamTargetId == projectile.TargetUnitId)
+            weapon.BeamTargetId = WeaponPace.BeamCutLate;
+    }
+
     private bool BeamBroken(Projectile projectile, Unit target)
     {
         if (Find(projectile.ShooterId) is not { IsAlive: true } shooter || shooter.IsDisabled || !shooter.HasPower ||
@@ -683,7 +703,9 @@ public sealed partial class SimWorld
             return true;
         var weapon = shooter.Weapons[projectile.WeaponIndex];
         // The weapon is the one the shot was fired from: by the shooter's type and the weapon's id (both saved), not by object,
-        // since a refit gives the unit new stats objects and a restored world has only the saved values to compare.
+        // since a refit gives the unit new stats objects and a restored world has only the saved values to compare. In a live world
+        // a refit ends the shooter's beams itself (EndBeamsOf), so the type check matters only for a beam restored from an older
+        // save, whose shooter has been refitted since it was saved.
         if (shooter.TypeId != projectile.ShooterType || weapon.Stats.Id != projectile.Weapon.Id || target.Layer != shooter.Layer)
             return true;
         var (aim, aimHeight) = AimPointOf(shooter.Position, target);

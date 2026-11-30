@@ -716,8 +716,9 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// Fires an ammunition weapon: starts its cooldown and uses one round per barrel fired (fewer when the magazine
-    /// runs out). The magazine stays empty until supplied.
+    /// Fires an ammunition weapon: starts its cooldown and uses one round per barrel fired. A shot needs rounds for the whole
+    /// salvo (the original checks it before it fires, 0x44FD3D, 0x450BD1), and every caller is guarded by IsReady / LacksSalvo; the
+    /// clamp below is only a guard against a partial salvo. The magazine stays empty until supplied.
     /// </summary>
     internal static int ConsumeRounds(WeaponState weapon)
     {

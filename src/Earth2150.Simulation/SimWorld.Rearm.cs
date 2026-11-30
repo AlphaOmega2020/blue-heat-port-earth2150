@@ -34,9 +34,26 @@ public sealed partial class SimWorld
     private static bool RearmsAtCentres(Unit unit) =>
         unit.IsAircraft && !unit.IsStructure && unit.Stats.Supply == null && unit.DeliveryRole == DeliveryRole.None && HasCombatScript(unit);
 
-    /// <summary>The script's test (func_08ea): its first weapon takes ammunition, and a weapon ran dry or no rounds are left.</summary>
+    /// <summary>
+    /// The script's test (func_08ea): its first weapon takes ammunition, and a weapon ran dry or no rounds are left. Rounds
+    /// fewer than one salvo count as none, as the original fires whole salvos only (0x450BD1; <see cref="LacksSalvo"/>): an
+    /// aircraft left with a part of a salvo still rearms.
+    /// </summary>
     private static bool WantsRearm(Unit unit) =>
-        unit.Weapons.Count > 0 && unit.Weapons[0].Stats.NeedsSupply && (unit.Behaviour.ReloadDue || AmmoOf(unit).Rounds == 0);
+        unit.Weapons.Count > 0 && unit.Weapons[0].Stats.NeedsSupply && (unit.Behaviour.ReloadDue || NoSalvoLeft(unit));
+
+    /// <summary>Every ammunition weapon of the unit lacks a salvo (see <see cref="LacksSalvo"/>).</summary>
+    private static bool NoSalvoLeft(Unit unit)
+    {
+        for (var i = 0; i < unit.Weapons.Count; i++)
+        {
+            var weapon = unit.Weapons[i];
+            if (weapon.Stats.NeedsSupply && !LacksSalvo(weapon))
+                return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Once a script cycle, or at once when a weapon ran dry: an aircraft that is not on its way to a point or to rearm flies to rearm
@@ -215,7 +232,7 @@ public sealed partial class SimWorld
         var to = b.ReloadReturn;
         if (to == here)
             to = (to.X + RearmStepAside, to.Y);
-        if (AmmoOf(unit).Rounds == 0)
+        if (NoSalvoLeft(unit)) // still no rounds for a salvo (the whole-salvo rule, 0x450BD1)
             to = (here.X - RearmStepAside, here.Y);
         if (to == UnitBehaviour.NoReloadReturn) // no point to go back to (unset, see Resume); cell (0, 0) is a real one and is kept
             to = (here.X + RearmStepAside, here.Y);
