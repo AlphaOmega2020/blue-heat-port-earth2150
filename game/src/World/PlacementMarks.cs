@@ -47,12 +47,13 @@ public partial class PlacementMarks : Node
     /// <paramref name="problem"/> the reason the site is refused (SimWorld.SiteProblem), if it is.
     /// </summary>
     public static void AddPlan(SimWorld world, UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) anchor, int heading,
-        int verdict, string? problem, List<(int X, int Y, byte Mark)> marks)
+        int verdict, string? problem, List<(int X, int Y, byte Mark)> marks, bool checkCells = true)
     {
+        // Without the cell checks (a building whose place is taken already, an LC building on its way down) no cell is tinted.
         for (var i = 0; i < footprint.Count; i++)
         {
             var (x, y) = footprint[i];
-            marks.Add((x, y, Mark(verdict, world.SiteCellBlocked(stats, x, y))));
+            marks.Add((x, y, Mark(verdict, checkCells && world.SiteCellBlocked(stats, x, y))));
         }
 
         Span<ServiceCell> service = stackalloc ServiceCell[SimWorld.MaxServiceCells];
@@ -62,8 +63,8 @@ public partial class PlacementMarks : Node
             var cell = service[i];
             // A factory's door also blocks when it opens into a pocket (SimWorld.AccessProblem); a cell whose corners the level
             // puts out of true (SimWorld.SiteGround) blocks too.
-            var blocking = world.ServiceCellBlocked(stats, cell) || world.ServiceCellGroundBlocked(stats, footprint, cell) ||
-                           (cell.Kind == ServiceKind.Exit && problem == "exit blocked");
+            var blocking = checkCells && (world.ServiceCellBlocked(stats, cell) || world.ServiceCellGroundBlocked(stats, footprint, cell) ||
+                                          (cell.Kind == ServiceKind.Exit && problem == "exit blocked"));
             marks.Add((cell.X, cell.Y, Mark(PadFrame, blocking)));
         }
 

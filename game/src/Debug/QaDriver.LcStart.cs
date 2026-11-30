@@ -93,8 +93,23 @@ public partial class QaDriver
             return;
         }
 
+        // While it comes down under its transporters its place stays marked, placeable (UI.PlannedBuildings).
+        await Frames(3);
+        var footprint = siteUnit.Footprint;
+        bool Marked((int X, int Y) c) => _view.Marks is { } m && m.MarkAt(c.X, c.Y) is var k && k != 0 && (k & PlacementMarks.BlockingBit) == 0 &&
+                                         k - 1 != PlacementMarks.BlockedFrame;
+        if (siteUnit.InDelivery)
+        {
+            Check("its place marked while it comes down", footprint.Count > 0 && footprint.All(Marked),
+                $"marked {footprint.Count(Marked)} of {footprint.Count}, in delivery {siteUnit.InDelivery}");
+            Look(siteUnit, 18);
+            await Shot("coming_down");
+        }
         var delivered = await FastForward(() => (!siteUnit.InDelivery && !siteUnit.UnderConstruction) || !siteUnit.IsAlive, 240);
         Check($"deliver {design.Type}", delivered && siteUnit.IsAlive, $"in delivery {siteUnit.InDelivery}, progress {siteUnit.BuildProgress}");
+        await Frames(3);
+        Check("no mark once it stands", footprint.All(c => _view.Marks?.MarkAt(c.X, c.Y) is null or 0),
+            $"still marked {footprint.Count(c => _view.Marks?.MarkAt(c.X, c.Y) is not (null or 0))}");
         Look(siteUnit, 24);
         await Frames(10);
         await Shot("delivered");

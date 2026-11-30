@@ -35,6 +35,8 @@ public sealed class PlannedBuildings
         public required List<(int X, int Y)> Footprint { get; init; }
         /// <summary>An LC add-on's master building (0 = none): it draws its power through it.</summary>
         public int Parent { get; init; }
+        /// <summary>An LC building on its way down: its place was checked and taken at the launch, so no site check now.</summary>
+        public bool InFlight { get; init; }
         public bool Seen { get; set; }
     }
 
@@ -90,12 +92,12 @@ public sealed class PlannedBuildings
             var anchor = (plan.X, plan.Y);
             // An LC add-on on order: the building rules for its site (the add-on check would count its own pending cells as taken,
             // SimWorld.AddOnSiteProblem) and its power through its master, as the placement plan of an add-on shows it.
-            var problem = plan.Parent != 0 && _world.Find(plan.Parent) is not { IsAlive: true }
-                ? "not a building"
+            var problem = plan.InFlight ? null
+                : plan.Parent != 0 && _world.Find(plan.Parent) is not { IsAlive: true } ? "not a building"
                 : _world.SiteProblem(plan.Stats, plan.Footprint, plan.Heading, anchor);
             var power = plan.Parent != 0 ? SitePower.Ok : _world.PlacementPower(player, FixVec2.CellCenter(plan.X, plan.Y), plan.Stats);
             PlacementMarks.AddPlan(_world, plan.Stats, plan.Footprint, anchor, plan.Heading, PlacementMarks.VerdictFrame(problem == null, power),
-                problem, _next);
+                problem, _next, checkCells: !plan.InFlight);
         }
 
         if (_next.Count == _shown.Count)
@@ -153,6 +155,20 @@ public sealed class PlannedBuildings
             changed |= See(order.Blueprint, order.X, order.Y, FootprintShape.Quarter(order.Heading), order.Parent);
         }
 
+        // And while it hangs under its transporters and comes down, until it touches down (no longer in delivery): its place
+        // stays marked, with the verdict it had at the launch (fine, or its power) [port: whether the original marks the place of a
+        // building on its way down was not traced]. A building that falls (its delivery broke off) has no place any more.
+        var flights = _world.DeliveryFlights;
+        for (var f = 0; f < flights.Count; f++)
+        {
+            var flight = flights[f];
+            if (flight.Owner != player || flight.Falling || _world.Find(flight.BuildingId) is not { IsAlive: true, InDelivery: true } hull ||
+                hull.Stats.Works == WorksKind.LaserWall)
+                continue;
+            var (hx, hy) = hull.Position.Cell;
+            changed |= See(hull.TypeId, hx, hy, FootprintShape.Quarter(hull.Heading), flight.Parent, inFlight: true);
+        }
+
         for (var i = _plans.Count - 1; i >= 0; i--)
         {
             if (_plans[i].Seen)
@@ -165,12 +181,14 @@ public sealed class PlannedBuildings
     }
 
     /// <summary>Marks the order's plan as seen, adding it when it is new (several builders share one order); returns whether it is new.</summary>
-    private bool See(string blueprint, int x, int y, int heading, int parent = 0)
+    private bool See(string blueprint, int x, int y, int heading, int parent = 0, bool inFlight = false)
     {
         for (var i = 0; i < _plans.Count; i++)
         {
             var plan = _plans[i];
-            if (plan.X == x && plan.Y == y && plan.Heading == heading && string.Equals(plan.Blueprint, blueprint, StringComparison.Ordinal))
+            // In flight or not is part of the identity: an order that leaves the queue for its flight gets a plan without a site check.
+            if (plan.X == x && plan.Y == y && plan.Heading == heading && plan.InFlight == inFlight &&
+                string.Equals(plan.Blueprint, blueprint, StringComparison.Ordinal))
             {
                 plan.Seen = true;
                 return false;
@@ -182,7 +200,7 @@ public sealed class PlannedBuildings
         _plans.Add(new Plan
         {
             Blueprint = blueprint, X = x, Y = y, Heading = heading, Stats = stats,
-            Footprint = SimWorld.FootprintOf(stats, (x, y), heading), Parent = parent, Seen = true,
+            Footprint = SimWorld.FootprintOf(stats, (x, y), heading), Parent = parent, InFlight = inFlight, Seen = true,
         });
         return true;
     }
