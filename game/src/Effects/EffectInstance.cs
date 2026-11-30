@@ -92,6 +92,12 @@ public partial class EffectInstance : Node3D, IPooledNode
         }
     }
 
+    /// <summary>
+    /// An emitter stops by itself after this many seconds (scaled by <see cref="SpeedScale"/>), its particles in flight
+    /// living on; 0 keeps it emitting until <see cref="Stop"/> (a trail). Set after <see cref="Rearm"/>.
+    /// </summary>
+    public float EmitTime { get; set; }
+
     public EffectRecord? Root => _root;
 
     /// <summary>The owner lifetime this instance was built with (seconds), which a pooled rent restores.</summary>
@@ -147,6 +153,7 @@ public partial class EffectInstance : Node3D, IPooledNode
         LoopDelay = 0.3f;
         AmbientLight = 0.85f;
         LightEnergy = 1f;
+        EmitTime = 0f;
         InUse = true;
         Visible = true;
         ProcessMode = ProcessModeEnum.Inherit;
@@ -263,8 +270,10 @@ public partial class EffectInstance : Node3D, IPooledNode
         Elapsed += (float)delta * SpeedScale;
         if (_emitter != null)
         {
-            // Emitters run until stopped, then until their last particle has died.
-            if (_stopping && Elapsed - _stopTime >= _emitter.Lifetime)
+            // Emitters run until stopped (or for their EmitTime), then until their last particle has died.
+            if (!_stopping && EmitTime > 0f && Elapsed >= EmitTime)
+                Stop();
+            else if (_stopping && Elapsed - _stopTime >= _emitter.Lifetime)
                 Finish();
             return;
         }

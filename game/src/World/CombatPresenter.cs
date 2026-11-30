@@ -23,6 +23,10 @@ public partial class CombatPresenter : Node3D
     private readonly HashSet<int> _alive = [];
     private readonly List<int> _gone = [];
     private SimulationView _view = null!;
+    private ExplosionPlayer? _explosions;
+
+    // The impacts' explosions with all their parts and smoke (ExplosionParts).
+    private ExplosionPlayer Explosions => _explosions ??= new ExplosionPlayer(this);
 
     /// <summary>Plays the weapons', impacts' and explosions' sounds (off for the main menu's background battle).</summary>
     public bool Sounds { get; set; } = true;
@@ -33,6 +37,7 @@ public partial class CombatPresenter : Node3D
         view.BeforeTick += StorePrevious;
         view.TickEvents += OnTickEvents;
         ResetStatus();
+        _explosions?.Clear(); // parts waiting for another world's ticks
     }
 
     public override void _Process(double delta)
@@ -44,6 +49,7 @@ public partial class CombatPresenter : Node3D
             UpdateStatus();
         if (_beams.Count > 0)
             UpdateBeams();
+        _explosions?.Advance(_view.World.Tick);
 
         // Sync with the simulation's live projectiles and interpolate their flight.
         var alive = _alive;
@@ -138,7 +144,8 @@ public partial class CombatPresenter : Node3D
                     var at = ImpactPoint(impact);
                     var ammo = (Rules.Find(impact.WeaponId)?.Model as Weapon)?.AmmoId;
                     var explosion = (Rules.Find(ammo ?? "")?.Model as Missile)?.ExplosionId;
-                    if (!SpawnEffect(explosion, at))
+                    // All its parts at their ticks (EXP_AT_SM1: sphere, shockwaves, mushroom) and its smoke (EXP_FIRE_BIG1).
+                    if (!Explosions.Play(explosion, at, impact.Tick))
                         SpawnFlash(at, new Color(1f, 0.65f, 0.3f), size: 0.35f, life: 0.25f, light: 2.5f);
                     PlaySound(SoundOf(ammo, e2 => (e2 as Missile)?.ExplosionId), at);
                     break;
@@ -223,7 +230,11 @@ public partial class CombatPresenter : Node3D
             var weapon = Rules.Find(id)?.Model as Weapon;
             Add(weapon?.BarrelExplosionId);
             Add(weapon?.AmmoId);
-            Add((Rules.Find(weapon?.AmmoId ?? "")?.Model as Missile)?.ExplosionId);
+            foreach (var part in ExplosionParts.Of((Rules.Find(weapon?.AmmoId ?? "")?.Model as Missile)?.ExplosionId))
+            {
+                if (part.Mesh != null && !meshes.Contains(part.Mesh, StringComparer.OrdinalIgnoreCase))
+                    meshes.Add(part.Mesh);
+            }
         }
 
         foreach (var type in types)

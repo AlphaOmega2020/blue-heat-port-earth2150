@@ -21,18 +21,21 @@ namespace Earth2150.World;
 /// <para>
 /// The puffs come from a GPU emitter (<see cref="EffectOptions.Emitter"/>, <see cref="EffectParameters"/>) that follows the
 /// rocket's tail and leaves its particles where they were spawned; when the shot is gone it stops spawning and the last
-/// puffs fade out. Simplification: the original takes turns between the Smoke entity's three puff meshes, the port
+/// puffs fade out. The impacts' explosions (<see cref="ExplosionPlayer"/>) take their smoke from the same pool. Simplification: the original takes turns between the Smoke entity's three puff meshes, the port
 /// draws all with the first (the three have the same size, alpha and lifetime).
 /// </para>
 /// </summary>
-public partial class CombatPresenter
+public partial class CombatPresenter : IExplosionHost
 {
     // Trails linger for their puffs' lifetime after their rocket is gone, so a busy fight has more of them than rockets.
     private const int TrailReserve = 24;
+    // Explosions' smoke (SMOKE_GROUND): heavy hits only, under 2 s each.
+    private const int SmokeReserve = 4;
 
     private static readonly Dictionary<string, MissileSmoke> SmokeCache = new(StringComparer.OrdinalIgnoreCase);
 
-    // Free trails by MissileSmoke.TrailKey (the puff mesh and its rate, both built into the emitter).
+    // Free puff emitters, the rockets' trails by MissileSmoke.TrailKey and the explosions' smoke by
+    // SmokeEmitterData.StandingKey (the puff mesh and its rate are built into an emitter).
     private readonly KeyedPool<string, EffectInstance> _trails = new(EffectPool.CapPerKey, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -51,24 +54,22 @@ public partial class CombatPresenter
 
         cached = default;
         var missile = Rules.Find(missileId)?.Model as Missile;
-        if (!string.IsNullOrEmpty(missile?.SmokeId) && Rules.Find(missile.SmokeId) is { Model: Smoke smoke } entity)
+        if (missile != null && ExplosionParts.Smoke(missile.SmokeId) is { } smoke)
         {
-            var flame = entity.Mesh is { } own && EffectFactory.IsEffect(own) ? own : null;
-            string? puff = null, key = null;
+            string? key = null;
             var rate = 0f;
-            if (!string.IsNullOrEmpty(smoke.Mesh1) && EffectFactory.Load(smoke.Mesh1) is { } asset && EffectFactory.IsParticleTemplate(asset))
+            if (smoke.Puff is { } puff)
             {
-                puff = smoke.Mesh1;
                 // At most one a tick (SmokeFrequency 1); a puff every NewSmokeDistance/64 cell of flight, the missile flying
                 // Speed/256 cell a tick.
-                var perTick = 1f / Math.Max(smoke.SmokeFrequency, 1);
-                if (smoke.NewSmokeDistance > 0 && missile.Speed > 0)
-                    perTick = Math.Min(perTick, missile.Speed / (4f * smoke.NewSmokeDistance));
+                var perTick = 1f / Math.Max(smoke.FrequencyTicks, 1);
+                if (smoke.Spacing > 0 && missile.Speed > 0)
+                    perTick = Math.Min(perTick, missile.Speed / 256f / smoke.Spacing);
                 rate = perTick * EffectTiming.TicksPerSecond;
                 key = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{puff}@{rate:0.###}");
             }
 
-            cached = new MissileSmoke(flame, puff, rate, key);
+            cached = new MissileSmoke(smoke.Own, smoke.Puff, rate, key);
         }
 
         SmokeCache[missileId] = cached;
@@ -101,56 +102,57 @@ public partial class CombatPresenter
         }
     }
 
-    /// <summary>A puff emitter for a trail, not yet playing: pooled (it comes back by itself once its puffs have faded), or freed when done.</summary>
-    private EffectInstance? BuildTrail(MissileSmoke smoke)
+    /// <summary>
+    /// A puff emitter of <paramref name="puff"/> at <paramref name="rate"/> a second, not yet playing: pooled under
+    /// <paramref name="key"/> (it comes back by itself once its puffs have faded), or freed when done.
+    /// </summary>
+    private EffectInstance? BuildEmitter(string puff, float rate, string key)
     {
-        if (smoke.Puff is not { } puff || smoke.TrailKey is not { } key)
-            return null;
-        var trail = EffectFactory.Create(puff,
-            new EffectOptions { Emitter = true, EmitterRate = smoke.Rate, AutoPlay = false, Lights = false, Sparks = false });
-        if (trail == null)
+        var emitter = EffectFactory.Create(puff, new EffectOptions { Emitter = true, EmitterRate = rate, AutoPlay = false, Lights = false, Sparks = false });
+        if (emitter == null)
             return null;
         if (EffectPool.Enabled)
         {
-            trail.Recycle = t => ReturnTrail(t, key); // built once per trail, not per shot
+            emitter.Recycle = e => ReturnEmitter(e, key); // built once per emitter, not per use
             _trails.NoteBuilt();
         }
         else
         {
-            trail.AutoFree = true;
+            emitter.AutoFree = true;
         }
 
-        AddChild(trail);
-        return trail;
+        AddChild(emitter);
+        return emitter;
     }
 
-    /// <summary>Starts a trail of <paramref name="smoke"/> at <paramref name="at"/>: a free one, else a new one.</summary>
-    private EffectInstance? RentTrail(MissileSmoke smoke, Vector3 at)
+    /// <summary>Starts a puff emitter at <paramref name="at"/> (see <see cref="BuildEmitter"/>): a free one, else a new one.</summary>
+    private EffectInstance? RentEmitter(string puff, float rate, string key, Vector3 at)
     {
-        if (!EffectPool.Enabled || smoke.TrailKey == null || !_trails.TryTake(smoke.TrailKey, out var trail))
-            trail = BuildTrail(smoke);
-        if (trail == null)
+        if (!EffectPool.Enabled || !_trails.TryTake(key, out var emitter))
+            emitter = BuildEmitter(puff, rate, key);
+        if (emitter == null)
             return null;
         // The puffs' lifetime and rate are in ticks: they follow the game speed, as the beams do (SpawnBeams).
-        trail.Rearm(null, (float)Math.Max(_view?.TimeScale ?? 1, 0.05), Vector3.Zero, loop: false);
-        trail.GlobalPosition = at;
-        trail.Play();
-        return trail;
+        emitter.Rearm(null, (float)Math.Max(_view?.TimeScale ?? 1, 0.05), Vector3.Zero, loop: false);
+        emitter.GlobalPosition = at;
+        emitter.Play();
+        return emitter;
     }
 
-    private void ReturnTrail(EffectInstance trail, string key)
+    private void ReturnEmitter(EffectInstance emitter, string key)
     {
-        if (!trail.InUse)
+        if (!emitter.InUse)
             return;
-        trail.Park();
-        if (!_trails.Return(key, trail))
-            trail.QueueFree();
+        emitter.Park();
+        if (!_trails.Return(key, emitter))
+            emitter.QueueFree();
     }
 
     /// <summary>Gives <paramref name="visual"/> the trail of its weapon's missile, starting at its tail.</summary>
     private void StartTrail(ProjectileVisual visual)
     {
-        if (visual.Smoke.Puff == null || RentTrail(visual.Smoke, visual.Node.GlobalTransform * visual.Tail) is not { } trail)
+        if (visual.Smoke is not { Puff: { } puff, TrailKey: { } key } smoke ||
+            RentEmitter(puff, smoke.Rate, key, visual.Node.GlobalTransform * visual.Tail) is not { } trail)
             return;
         visual.Trail = trail;
         visual.TrailLease = trail.Lease;
@@ -179,16 +181,44 @@ public partial class CombatPresenter
         visual.Trail = null;
     }
 
+    /// <summary>
+    /// An explosion's smoke where it went off (<see cref="IExplosionHost"/>; <c>SMOKE_GROUND</c> after <c>EXP_FIRE_BIG1</c>):
+    /// a puff every <c>SmokeFrequency</c> ticks for its <c>EmitTicks</c>, then the last puffs fade.
+    /// </summary>
+    public void SpawnSmoke(SmokeEmitterData smoke, Vector3 at)
+    {
+        if (smoke is not { Puff: { } puff, StandingKey: { } key, Limited: true })
+            return;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (RentEmitter(puff, smoke.StandingRate, key, at) is { } emitter)
+            emitter.EmitTime = smoke.EmitTicks / EffectTiming.TicksPerSecond;
+        AddTiming(started);
+    }
+
+    /// <summary>An explosion part's effect mesh here (<see cref="IExplosionHost"/>).</summary>
+    public bool SpawnPart(string mesh, Vector3 at) => SpawnMesh(mesh, at) != null;
+
     /// <summary>While a level loads: free trails of <paramref name="smoke"/> up to the reserve (see <see cref="WarmUp"/>).</summary>
     private void ReserveTrails(MissileSmoke smoke)
     {
-        if (smoke.TrailKey is not { } key)
-            return;
-        for (var i = _trails.IdleOf(key); i < TrailReserve; i++)
+        if (smoke is { Puff: { } puff, TrailKey: { } key })
+            ReserveEmitters(puff, smoke.Rate, key, TrailReserve);
+    }
+
+    /// <summary>While a level loads: free standing emitters of an explosion's smoke (see <see cref="WarmUp"/>).</summary>
+    private void ReserveSmoke(SmokeEmitterData? smoke)
+    {
+        if (smoke is { Puff: { } puff, StandingKey: { } key, Limited: true })
+            ReserveEmitters(puff, smoke.StandingRate, key, SmokeReserve);
+    }
+
+    private void ReserveEmitters(string puff, float rate, string key, int count)
+    {
+        for (var i = _trails.IdleOf(key); i < count; i++)
         {
-            if (BuildTrail(smoke) is not { } trail)
+            if (BuildEmitter(puff, rate, key) is not { } emitter)
                 return;
-            ReturnTrail(trail, key);
+            ReturnEmitter(emitter, key);
         }
     }
 }

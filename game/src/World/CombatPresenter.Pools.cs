@@ -334,7 +334,14 @@ public partial class CombatPresenter
             var weapon = Rules.Find(id)?.Model as Weapon;
             var missile = Rules.Find(weapon?.AmmoId ?? "")?.Model as Missile;
             Want(weapon?.BarrelExplosionId, ShotReserve);
-            Want(missile?.ExplosionId, ShotReserve);
+            // The hit: every part of the explosion (ExplosionPlayer) and its smoke.
+            foreach (var part in ExplosionParts.Of(missile?.ExplosionId))
+            {
+                if (part.Mesh != null)
+                    reserves[part.Mesh] = Math.Max(reserves.GetValueOrDefault(part.Mesh), ShotReserve);
+                ReserveSmoke(part.Smoke);
+            }
+
             if (missile == null || missile.Speed <= 0)
                 Want(weapon?.AmmoId, ShotReserve); // instant hit: the missile's effect is the beam (SpawnBeams)
             else

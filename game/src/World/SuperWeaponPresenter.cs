@@ -14,7 +14,7 @@ namespace Earth2150.World;
 /// sounds; SDI lasers and anti-rocket launchers firing at a missile draw a beam to it. Lightning bolts themselves are
 /// the weather system's (EnvironmentController.SimWeather). Fog of war: strikes and impacts show where the player sees.
 /// </summary>
-public partial class SuperWeaponPresenter : Node3D
+public partial class SuperWeaponPresenter : Node3D, IExplosionHost
 {
     private readonly Dictionary<int, MissileVisual> _missiles = [];
     private readonly HashSet<int> _alive = [];
@@ -59,14 +59,10 @@ public partial class SuperWeaponPresenter : Node3D
             // Hidden at the top of its climb (the original's ballistic wait): not drawn.
             var shown = !missile.IsHidden && (missile.Owner == LocalPlayer || _view.Reveals(missile.Position, SimWorld.SurfaceLayer));
             visual.Node.Visible = shown;
-            // The smoke trail, a puff every few hundredths of a second.
-            visual.SinceTrail += (float)delta;
-            if (shown && visual.Trail != null && visual.SinceTrail >= 0.045f)
-            {
-                visual.SinceTrail = 0;
-                EffectFactory.Spawn(this, visual.Trail, at, new EffectOptions { Lights = false, Sparks = false });
-            }
+            LeaveTrail(visual, at, shown);
         }
+
+        _explosions?.Advance(world.Tick);
 
         if (_missiles.Count == _alive.Count)
             return;
@@ -74,6 +70,38 @@ public partial class SuperWeaponPresenter : Node3D
         {
             _missiles[id].Node.QueueFree();
             _missiles.Remove(id);
+        }
+    }
+
+    /// <summary>
+    /// The smoke trail: a puff of the Smoke entity's first mesh every <see cref="SmokeEmitterData.Spacing"/> cells of flight
+    /// (<c>NewSmokeDistance</c> / 64, as the rockets' in CombatPresenter.Trails: half a cell for <c>SMOKE_HR</c> and the first
+    /// three meteors, a cell for the big ones), laid along the way since the last one. None while the missile is hidden (it
+    /// starts again where it shows).
+    /// </summary>
+    private void LeaveTrail(MissileVisual visual, Vector3 at, bool shown)
+    {
+        if (visual.Trail is not { Puff: { } puff, Spacing: > 0f } trail)
+            return;
+        if (!shown || !visual.Trailing)
+        {
+            visual.LastPuff = at;
+            visual.Trailing = shown;
+            return;
+        }
+
+        var left = visual.LastPuff.DistanceTo(at);
+        for (var i = 0; left >= trail.Spacing; i++)
+        {
+            if (i == 4)
+            {
+                visual.LastPuff = at; // a jump (a frame hitch): no line of puffs across it
+                break;
+            }
+
+            visual.LastPuff = visual.LastPuff.MoveToward(at, trail.Spacing);
+            left -= trail.Spacing;
+            EffectFactory.Spawn(this, puff, visual.LastPuff, new EffectOptions { Lights = false, Sparks = false });
         }
     }
 
@@ -127,8 +155,7 @@ public partial class SuperWeaponPresenter : Node3D
         holder.AddChild(body);
         // A glow so the missile reads from far out (the original's are small models).
         holder.AddChild(new OmniLight3D { LightColor = GlowOf(missile.Stats.Id), LightEnergy = 2.5f, OmniRange = 4f, ShadowEnabled = false });
-        var smoke = (entity?.Model as Missile)?.SmokeId;
-        return new MissileVisual(holder) { Trail = EffectMesh(smoke) };
+        return new MissileVisual(holder) { Trail = ExplosionParts.Smoke((entity?.Model as Missile)?.SmokeId) };
     }
 
     private static Color GlowOf(string missile) =>
@@ -180,7 +207,8 @@ public partial class SuperWeaponPresenter : Node3D
         {
             // A silo has no muzzle effect of its own: the launch flash and a cloud of the missile's smoke round the silo.
             Flash.Spawn(this, at, new Color(1f, 0.75f, 0.4f), size: 1.6f, life: 0.6f, light: 12f);
-            var smoke = EffectMesh((Rules.Find(launched.MissileType)?.Model as Missile)?.SmokeId);
+            // The puff mesh: the Smoke entity's own mesh is SMOKE_NULL, an invisible dot.
+            var smoke = ExplosionParts.Smoke((Rules.Find(launched.MissileType)?.Model as Missile)?.SmokeId)?.Puff;
             for (var i = 0; smoke != null && i < 8; i++)
             {
                 var angle = i * Mathf.Tau / 8;
@@ -200,7 +228,8 @@ public partial class SuperWeaponPresenter : Node3D
         var stats = _view.World.Units.Select(u => u.Stats.Structure?.Super?.Missile).FirstOrDefault(m => m?.Id == impact.MissileType);
         var radius = stats?.AreaRadius.ToFloat() ?? Rules.Find(impact.MissileType)?.Model switch { Missile m => m.HitRange, _ => 2 };
         var explosion = Explosion(impact.MissileType);
-        if (!SpawnEffect(explosion, at))
+        // All its parts at their ticks (EXP_AT_SM1: sphere, shockwaves, mushroom) and its smoke (EXP_FIRE_BIG1: SMOKE_GROUND).
+        if (!Explosions.Play((Rules.Find(impact.MissileType)?.Model as Missile)?.ExplosionId, at, impact.Tick))
             Flash.Spawn(this, at, new Color(1f, 0.6f, 0.25f), size: radius * 1.5f, life: 1.2f, light: 14f);
         // The big ones: rings of the missile's explosions over the area and a short flash that lights the land around.
         if (radius >= 4f)
@@ -298,10 +327,33 @@ public partial class SuperWeaponPresenter : Node3D
             Audio.AudioService.Instance?.PlayAt(pack, at);
     }
 
+    // ---------------------------------------------------------------- explosions (IExplosionHost)
+
+    private ExplosionPlayer? _explosions;
+    private ExplosionPlayer Explosions => _explosions ??= new ExplosionPlayer(this);
+
+    public bool SpawnPart(string mesh, Vector3 at) => SpawnEffect(mesh, at);
+
+    /// <summary>An explosion's smoke where it went off: puffs for its time, then the emitter frees itself.</summary>
+    public void SpawnSmoke(SmokeEmitterData smoke, Vector3 at)
+    {
+        if (smoke is not { Puff: { } puff, Limited: true } ||
+            EffectFactory.Create(puff, new EffectOptions { Emitter = true, EmitterRate = smoke.StandingRate, Lights = false, Sparks = false }) is not { } emitter)
+            return;
+        emitter.AutoFree = true;
+        emitter.EmitTime = smoke.EmitTicks / EffectTiming.TicksPerSecond;
+        AddChild(emitter);
+        emitter.GlobalPosition = at;
+    }
+
     private sealed class MissileVisual(Node3D node)
     {
         public Node3D Node { get; } = node;
-        public string? Trail { get; init; }
-        public float SinceTrail { get; set; }
+        /// <summary>The missile's Smoke entity (its trail), or null.</summary>
+        public SmokeEmitterData? Trail { get; init; }
+        /// <summary>Where the last puff was left.</summary>
+        public Vector3 LastPuff { get; set; }
+        /// <summary>Shown and leaving its trail since the last frame.</summary>
+        public bool Trailing { get; set; }
     }
 }
