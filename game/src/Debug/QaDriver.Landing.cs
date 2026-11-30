@@ -50,7 +50,8 @@ public partial class QaDriver
 
         var goal = (X: row.X + 10, Y: row.Y);
         _orders.Clear();
-        LookCell(row.X + 5, row.Y, 18);
+        // The goal is framed near the screen centre: further right the click would land on the command card.
+        LookCell(goal.X, goal.Y, 18);
         await Frames(3);
         await Click(CellScreen(goal.X, goal.Y), MouseButton.Right);
         await FastForward(() => heli.AirPhase == AirPhase.Climbing, 4, 4);

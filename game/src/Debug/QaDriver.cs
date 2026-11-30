@@ -1657,7 +1657,7 @@ public partial class QaDriver : Node
     private void Look(Unit unit, float distance) => _camera.LookAtPoint(_view.ToWorld(unit.Position, unit.Layer, 0f), distance);
 
     /// <summary>
-    /// Looks at a cell at the height the camera settles on there (its own sampler: the ground or water surface). From height
+    /// Looks at a cell at the height the camera settles on there (its own sampler, in the view shown: the ground or water surface, or the tunnel floor while the underground is shown). From height
     /// 0 the camera would still glide up to the ground for a few dozen frames, and a cell projected to the screen meanwhile
     /// (<see cref="CellScreen"/>) could lie under a panel or off the screen by the time a click reaches it.
     /// </summary>
