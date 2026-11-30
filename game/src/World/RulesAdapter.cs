@@ -2,6 +2,7 @@
 using Earth2150.Formats.Par;
 using Earth2150.Rendering;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Combat;
 using Earth2150.Simulation.Economy;
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Navigation;
@@ -603,7 +604,16 @@ public static partial class RulesAdapter
     /// The weapon's missile type (its AmmoType, the engine's +0x68): 1 laser, 2 SDI laser, 3 electro, 4 chain gun and
     /// cannon, 6 rocket, 7 artillery, 8 sonic, 9 anti-rocket, 10 grenade, 11 bomb, 12 ion, 13 plasma, 14 plasma artillery.
     /// </summary>
-    private const int SonicType = 8, BombType = 11;
+    private const int SonicType = 8, BombType = 11, LaserType = 1, ElectroType = 3;
+
+    /// <summary>
+    /// Whether the weapon turns to its target again after the shooter or the target moved a quarter cell (the weapon
+    /// flag 0x40, set when the weapon is made, Earth2150.exe 0x44C9C7-0x44CA1D): for missile types 1, 3, 4, 5, 6, 9, 12
+    /// and 13 (table 0x44CA94), not for SDI, artillery, sonic, grenades and bombs, and never with an animated (1) or fixed
+    /// (2) barrel (BarrelBetaType, the weapon's +0x54).
+    /// </summary>
+    private static bool ReAimsOnMove(Weapon weapon) =>
+        weapon.AmmoType is 1 or 3 or 4 or 5 or 6 or 9 or 12 or 13 && (int)weapon.BarrelBetaType is not (1 or 2);
 
     /// <summary>
     /// How the missile flies (Earth2150.exe 0x49BDA0 picks the missile's tick by its Type; docs/formats/PAR.md "Projectile
@@ -664,13 +674,20 @@ public static partial class RulesAdapter
             FlatRange = weapon.AmmoType is SonicType or BombType,
             AmmoType = weapon.AmmoType, // the unit scripts' GetCannonType (idle artillery, ion targets; Simulation.SimWorld.Behaviour)
             Damage = Math.Max((missile?.Damage ?? 10) + weapon.PlusDamage, 1),
-            // ED lasers store shootDelay 0 / reload 1 / 16 charges (an energy battery); their real cadence is the beam
-            // duration (missile TimeOfShoot). Never fire faster than the beam lasts, nor faster than every 5 ticks.
+            // The port's own cooldown after a shot (ConsumeShot) and what weapon ratings read: max(ShootDelay, TimeOfShoot, 5). The
+            // pace of a shot comes from Combat.WeaponPace below (the beam's TimeOfShoot + 1 ticks, then the rules' delay, then the
+            // look every 11 ticks); ED lasers store shootDelay 0 / reload 1 / 16 charges (an energy battery).
             ShootDelay = Math.Max(Math.Max(weapon.ShootDelay, missile?.TimeOfShoot ?? 0), MinShootDelay),
             // What experience shortens: the rules' ShootDelay, never below the beam (SimWorld.ExperiencedDelay).
             BaseShootDelay = Math.Max(weapon.ShootDelay, 0),
             BeamTicks = Math.Max(missile?.TimeOfShoot ?? 0, 0),
             RatedCycle = Math.Max(weapon.ShootDelay, 0) + Math.Max(missile?.TimeOfShoot ?? 0, 0),
+            // The original's pace (Simulation.Combat.WeaponPace, docs/formats/PAR.md "Weapon pace"): a look every 11 ticks,
+            // a turn after a quarter cell's move, a held beam. SDI is one of the original's beam weapons, but the port's
+            // anti-missile loop (SimWorld.UpdateMissileDefence, issue #84) does not use the pace or the held beam yet.
+            RecheckTicks = WeaponPace.OriginalRecheckTicks,
+            ReAimsOnMove = ReAimsOnMove(weapon),
+            HoldsBeam = weapon.AmmoType is LaserType or SdiType or ElectroType,
             // Energy weapons (NeedExternal 0): MaxAmmo charges, one recharged per ReloadDelay ticks. Ammunition weapons:
             // MaxAmmo rounds that supply refills (SimWorld.Support).
             Regenerates = weapon.NeedExternal == 0 && weapon.MaxAmmo > 0 && weapon.ReloadDelay > 0 && EnergyAmmoModel != "magazine",

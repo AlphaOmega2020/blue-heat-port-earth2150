@@ -46,7 +46,7 @@ public partial class CombatPresenter
             _heatKills.Add(damaged.UnitId);
         if (_view.World.Find(damaged.UnitId) is not { IsAlive: true } unit || _view.ViewOf(unit.Id) is not { } view)
             return;
-        if (unit.Temperature > 0 || unit.IsDisabled)
+        if (_view.World.IsHeated(unit) || unit.IsDisabled)
             Track(unit, view);
         if (damaged.ShieldAbsorbed > 0 && _view.Reveals(unit.Position, unit.Layer))
             ShieldFlash(view, damaged.WeaponId);
@@ -81,15 +81,17 @@ public partial class CombatPresenter
             }
 
             var unit = view.Unit;
-            if (!unit.IsAlive || (unit.Temperature <= 0 && !unit.IsDisabled))
+            if (!unit.IsAlive || (!_view.World.IsHeated(unit) && !unit.IsDisabled))
             {
                 visual.Clear();
                 _statusDone.Add(id);
                 continue;
             }
 
+            // The glow shows what lasers added above the air's warmth (SimWorld.BaseHeat), up to the explosion.
             var capacity = unit.Stats.CalorificCapacity;
-            visual.SetHeat(capacity > 0 ? Mathf.Clamp((float)unit.Temperature / capacity, 0f, 1f) : 0f);
+            var floor = unit.UntouchedHeat;
+            visual.SetHeat(capacity > floor ? Mathf.Clamp((float)(unit.Temperature - floor) / (capacity - floor), 0f, 1f) : 0f);
             visual.SetDisabled(unit.IsDisabled);
         }
 

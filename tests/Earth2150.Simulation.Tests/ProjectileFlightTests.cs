@@ -989,9 +989,9 @@ public class ProjectileFlightTests
     [Fact]
     public void A_snapshot_taken_after_an_upgrade_refits_the_shooter_of_a_beam_continues_identically()
     {
-        // The upgrade finishes in the support phase, after the projectiles: the beam is still in the air in that tick's snapshot. The
-        // refit gives the vehicle new rules objects, with the same beam weapon (as the game's rules give one object set per type): the
-        // beam is broken off by the shooter's type, which a saved world knows as well as the live one, not by an object.
+        // The upgrade finishes in the support phase, after the projectiles. The refit gives the vehicle new rules objects, with the
+        // same beam weapon (as the game's rules give one object set per type), and ends the beam it had in the air at once, so
+        // the snapshot of that tick holds no beam of the old type and the copy goes on as the live world does.
         var repair = new RepairStats { Id = "REPAIR", HpPerStep = 10, TicksPerStep = 4, Upgrades = true, UpgradeTicks = 30 };
         var parts = new Dictionary<string, PartInfo>
         {
@@ -1014,19 +1014,44 @@ public class ProjectileFlightTests
         world.Issue(new SetAutoRepairCommand(1, [repairer.Id], false));
         world.SetMoney(1, 1000);
         world.Issue(new UpgradeUnitCommand(1, [repairer.Id], tank.Id));
+        ProjectileSnapshot? oldBeam = null; // the tank's beam as it stood in the tick before the refit
         for (var i = 0; i < 120 && tank.TypeId == "CH1 # W1"; i++)
+        {
+            oldBeam = world.Projectiles.Any(p => p.ShooterId == tank.Id && p.Flight == ShotFlight.Beam)
+                ? world.CaptureSnapshot().Projectiles.Single(p => p.Shooter == tank.Id)
+                : null;
             world.Step();
+        }
+
         Assert.Equal("CH2 # W1", tank.TypeId);
-        var beam = Assert.Single(world.Projectiles); // not broken yet: the refit came after the projectiles' phase
-        Assert.Equal("CH1 # W1", beam.ShooterType);
-        Assert.NotSame(beam.Weapon, tank.Weapons[0].Stats);
-        Assert.Equal(beam.Weapon.Id, tank.Weapons[0].Stats.Id);
+        Assert.NotNull(oldBeam); // a beam was in the air in the tick before the refit...
+        Assert.Equal("CH1 # W1", oldBeam.ShooterType);
+        Assert.Contains(world.Events, e => e is BeamEnded ended && ended.ProjectileId == oldBeam.Id); // ...and the refit ended it in its own tick
+        Assert.Empty(world.Projectiles); // the refit changed the type and ended the beam at once (SimWorld.Refit)
         var copy = Copy(world, resolver: Resolve);
         AssertContinuesIdentically(world, copy, 30);
-        Assert.Empty(world.Projectiles); // the beam broke off in both worlds
+        Assert.Empty(world.Projectiles); // no beam came back in either world
         Assert.Empty(copy.Projectiles);
         Assert.Equal(target.Hp, copy.Find(target.Id)!.Hp);
         Assert.True(target.Hp < 10_000);
+
+        // A beam saved before the upgrade (an older save: the type it was fired under is the old one, the shooter's is the new one)
+        // is restored with the weapon of the old type, and the check of the shooter's type breaks it in the first tick, the same in a
+        // world restored from a snapshot of that world.
+        var saved = Copy(world, s => s.Projectiles.Add(oldBeam), resolver: Resolve);
+        var restored = Assert.Single(saved.Projectiles);
+        Assert.Equal("CH1 # W1", restored.ShooterType);
+        Assert.Equal("CH2 # W1", saved.Find(tank.Id)!.TypeId);
+        var again = Copy(saved, resolver: Resolve);
+        Assert.Equal(saved.StateHash(), again.StateHash());
+        saved.Step();
+        again.Step();
+        Assert.Equal(saved.StateHash(), again.StateHash());
+        Assert.Contains(saved.Events, e => e is BeamEnded ended && ended.ProjectileId == restored.Id);
+        Assert.Contains(again.Events, e => e is BeamEnded ended && ended.ProjectileId == restored.Id);
+        Assert.DoesNotContain(saved.Projectiles, p => p.Id == restored.Id);
+        Assert.DoesNotContain(again.Projectiles, p => p.Id == restored.Id);
+        AssertContinuesIdentically(saved, again, 30);
     }
 
     [Fact]

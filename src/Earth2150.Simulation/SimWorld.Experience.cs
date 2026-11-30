@@ -1,3 +1,4 @@
+using Earth2150.Simulation.Combat;
 using Earth2150.Simulation.Units;
 
 namespace Earth2150.Simulation;
@@ -121,6 +122,17 @@ public sealed partial class SimWorld
         var raw = weapon.BaseShootDelay >= 0 ? weapon.BaseShootDelay : weapon.ShootDelay;
         var reduced = raw - raw * percent / 100;
         return System.Math.Max(System.Math.Max(reduced, weapon.BeamTicks), 1);
+    }
+
+    /// <summary>
+    /// The delay a beam weapon (<see cref="WeaponStats.HoldsBeam"/>) starts once its beam has lasted its time: the rules'
+    /// ShootDelay less the shooter's experience percent, rounded down (0x4502A6, the same sum as 0x44FE6A), 0 allowed.
+    /// </summary>
+    internal static int DelayAfterBeam(Unit shooter, WeaponStats weapon)
+    {
+        var raw = WeaponPace.RulesDelay(weapon);
+        var percent = shooter.Bonus.ShootDelayPercent;
+        return percent == 0 ? raw : raw - raw * percent / 100;
     }
 
     // ---------------------------------------------------------------- banners

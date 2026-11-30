@@ -442,14 +442,14 @@ in `CombatTuning`). Confidence **V** = read from the code of `Earth2150.exe` (2.
 | Shields | a hit with bit 4 (KillShield: every energy missile) takes shield points **one for one** and the rest goes on; bit 2 (NoShield: bullets, rockets, bombs) passes; a hit with neither is stopped completely (no missile has neither) (0x40D9BF). A shield holds its `ShieldValue`: ED/UCS 600/1200/1800, LC 1200/2400/3600 (the designer shows the same value, 0x509801). It regains **one point per `ReloadTime` ticks** while below its capacity (0x40EA55): ED/UCS small/medium/big 1/1.3/2 points per second, LC 2/2.5/3.3. The "200/400/600 PSU" in the generators' names are a third of `ShieldValue`; the code does not use them | V |
 | Shield fitting | production fits the best generator of the chassis line (`ShieldGeneratorId` SMALLGEN → MEDIUMGEN → BIGGEN of its faction, up to `MaxShieldUpgrade`) the player has researched and adds its `ShieldCost`. The original let the player choose (and upgrade shields at repair facilities); buildings get none yet | M |
 | Lasers (`Type` 1) | add the damage left after the shield as heat; the unit explodes once its heat **exceeds** `CalorificCapacity` (0x40DA6D). Heat drops by one point every **10 ticks**, starting 10 ticks after a hit (0x40E8AE). Lasers are anti-unit weapons: buildings have 5000–30000. The beam delivers its damage in parts every 5 ticks over `TimeOfShoot` (0x49E570), as in the remake (see [Projectile flight](#projectile-flight-read-2026-11-27)) | V |
-| Base temperature | the original's heat does not cool below (ambient + 45) × `CalorificCapacity` / 345, and a unit starts there (0x40C27A); the ambient is the level's temperature shown on the HUD ("Temp: %d C"). Not modelled: the remake starts at 0 | V (rule) / not modelled |
+| Base temperature | the heat does not cool below (air + 45) × `CalorificCapacity` / 345, rounded down, and a unit starts there (0x40C27A, 0x410380, 0x40E8C2). The air's temperature is what the original's screen shows as "Temp: %d C" (0x47E970): a night and a day value per season (table 0x73A8D0: winter −45/−27, 1 −5/5, 2 5/12, 3 15/30, 4 30/55, 5 55/75, 6 60/100, 7 −45/0), the day value from clock step 96 to 180, the night value before 71 and after 210, a straight climb from 71 to 95 and fall from 181 to 210 (0x568340); it is taken again whenever the clock step's group of four changes (0x56E212), and every unit then rises to the new floor if it was below it (0x5681B0 → 0x410380). At 30 °C (a summer morning) a capacity-300 unit holds 65; lasers need that much less. The remake: `SimWorld.AmbientTemperature`, `SimWorld.BaseHeat` (issue #89). Differences: it cools on its common 10-tick grid down to the current floor, while the original leaves a unit above a floor that fell at nightfall until its next hit restarts its cooling timer | V |
 | Ion (`Type` 12) | no hull damage; adds **10 × damage** to the unit's electronics damage, at most 1024 (0x40DAE5) | V |
 | Electro (`Type` 3) | adds **1 × damage** to the electronics damage, then hull damage (ignores armour); the bolt homes (cannot be dodged) | V (homing M) |
 | Disabled | while the electronics damage exceeds `DisableResist` (200-600): no movement, no fire. It drops by one point per tick; at the cap of 1024 only for entities with `StoreableFlags` bit 1 (every LC entity, 0x40C179); ED and UCS units stay disabled until a repair unit removes it (`RepairElectronicsPerTick` per step, 0x40FF6E). One small ion hit (100) disables a resist-200 unit for 40 s, a second one or a heavy ion hit (500) until repaired; an electro bolt (30-40) adds about as much as two ticks of recovery, so only fast streams jam | V (meaning of the flag M) |
-| Energy weapons (`NeedExternal` 0) | battery of `MaxAmmo` charges, one recharged every `ReloadDelay` ticks; fire while charged (0x44F5B1). E.g. `UCSWBHP1`: 50 shots every 5 ticks (12.5 s), then one per 1.5 s; ED lasers (`ReloadDelay` 1, 16 charges) never run dry | V |
-| Ammunition weapons (`NeedExternal` 1) | `MaxAmmo` rounds that only supply refills ([Repair and supply](#repair-and-supply)); the shot asks for supply at half (0x44FEF7); an empty weapon stops firing. The earlier stand-in (the magazine refills after 30 s) remains as the tuning option `CombatTuning.AmmoFallback`, off by default | V (rounds) / M (supply) |
+| Energy weapons (`NeedExternal` 0) | battery of `MaxAmmo` charges, one recharged every `ReloadDelay` ticks; fire only with charges for the whole salvo (0x44F5B1, 0x44FD3D). E.g. `UCSWBHP1`: about 78 shots every 11 ticks (the weapon's look, see [Weapon pace](#weapon-pace-read-2026-11-30); the battery of 50 recharges during the series, one charge per 30 ticks, until a look finds it empty), then a charge every 30 ticks, fired at the next look (22 or 33 ticks apart, one per 30 on average); ED lasers (`ReloadDelay` 1, 16 charges) never run dry | V |
+| Ammunition weapons (`NeedExternal` 1) | `MaxAmmo` rounds that only supply refills ([Repair and supply](#repair-and-supply)); the shot asks for supply at half (0x44FEF7); a weapon with fewer rounds than a salvo stops firing and counts as out of ammunition (0x450BD1: `UCSWSSR3` keeps 1 of its 100 rounds, 3 per salvo). The earlier stand-in (the magazine refills after 30 s) remains as the tuning option `CombatTuning.AmmoFallback`, off by default | V (rounds) / M (supply) |
 | Ammunition upgrades | a weapon's missile is the first of its PAR group (`MIS_CH1`..`MIS_CH4`, `MIS_SR1`..`4`, `MIS_G1`..`4` ...); each later member needs its own research (type Ammo) and replaces the damage of every shot its owner fires (the display looks up the player's best one, 0x52BFF0); guided rockets (`RocketType` Guided50/75/100) look at their target every 8/4/1 ticks; the member's `PlusRangeOfFire` adds to the range (see [Projectile flight](#projectile-flight-read-2026-11-27)) | V |
-| Cadence | one shot per `ShootDelay` ticks (0x44FE8E); lasers (`ShootDelay` 0) per beam (`TimeOfShoot` 20). The remake waits max(`ShootDelay`, `TimeOfShoot`, 5) ticks. The original's display divides by `ShootDelay` + `TimeOfShoot`, which differs only for the LC electro cannons (12 + 8: 20 ticks shown, 12 in the remake); whether the shot waits for the bolt was not decoded | V (display) / M (electro) |
+| Cadence | the delay is `ShootDelay` ticks (0x44FE8E), but an aimed weapon looks for its shot only every 11 ticks, turns again after a quarter cell's move, and a beam weapon holds its beam for `TimeOfShoot` + 1 ticks before its delay starts: see [Weapon pace](#weapon-pace-read-2026-11-30). At a target that stands still a chain gun (20) fires every 22 ticks, plasma (5) every 11, a laser (0 + beam 20) every 32, the LC electro cannon (12 + bolt 8) every 31. The display divides by `ShootDelay` + `TimeOfShoot` and so overstates nearly every weapon | V |
 | HP regeneration | `HpRegeneration` every **16 ticks** (the tick counter's low four bits 0, 0x40E983), × the LC regenerator's `RegenerationHPMultiple` within its reach | V |
 | Area hits (`HitType` area) | everything within **`HitRange` cells** (× 256 position units, 0x49DACC) of the impact; damage × (R − d) / R, full at the impact and nothing at the edge; the wave spreads a quarter cell per tick (0x49E220). Artillery 4-7 cells, bombs 3-6, sonic 5-10. The original's sonic wave spares its side, allies and aircraft, the others hit everyone, the shooter too, as in the remake (see [Projectile flight](#projectile-flight-read-2026-11-27)) | V |
 | Range | `RangeOfFire` cells (× 256 units) plus the experience bonus and the ammunition's `PlusRangeOfFire`; sonic weapons (`AmmoType` 8) get three quarters of it (0x4554C0). It is compared with the distance from the **barrel** (the unit's position and ground height plus the weapon's mount height, 0x452D09) to the target's **aim point**, measured **in space** with the integer approximation largest + middle / 2 + smallest / 4 of \|dx\|, \|dy\|, \|dz\| (0x453763); bombs (11) and sonic (8) measure on the ground, largest + smallest / 2 (0x45384B). The approximation is never shorter than the true distance and up to 12 % longer (diagonals: a 6-cell weapon reaches (4, 4) but not (5, 3)), and a target 3 cells up a slope 5 cells away is out of reach of a 6-cell weapon. The remake uses the same rule (`SimWorld.WeaponDistance`, the range with experience from `SimWorld.RangeOf`); aircraft are measured in space at their band's height (0x549F20), the ammunition's `PlusRangeOfFire` (MIS_CH3/4, rockets MR2-4, artillery HR2-4 +1 to +45) comes from the best researched member | V |
@@ -464,7 +464,9 @@ What the original shows (V, 0x455750, 0x455580, 0x509770): the designer's "Schad
 (`NeedExternal` 1, `MaxAmmo` 1) show one shot; the unit info adds the experience bonus. "Panzerung: %d%%" and "PZ: %d"
 show `Armor`, "Schild: %d" the generator's `ShieldValue`, "HP: %d" the hit points, "Reichweite" the longest range. The
 remake shows the same (`CombatMath.RatedDamage`, `WeaponRating`): e.g. the UCS plasma 100, the heavy laser 120, the
-two-barrel chain gun 23, the LC electro cannon 30.
+two-barrel chain gun 23, the LC electro cannon 30. The weapons fire slower than that (see
+[Weapon pace](#weapon-pace-read-2026-11-30)): the plasma's 100 is 45 a second while its battery lasts, the heavy laser's 120
+is 75, the chain gun's 23 is 18.
 
 Alternatives measured with the balance tools and not adopted: energy `MaxAmmo` as a magazine refilled in `ReloadDelay`
 ticks (the earlier conversion, `--battery=magazine`) lets plasma sustain 180–200 damage/s and makes halving `ReloadDelay`
@@ -477,8 +479,8 @@ mesh `disable` (a cloud of blue sparks, referenced by no entity) sits next to `N
 executable's interface strings, so it is most likely the disabled-electronics effect. The remake plays both
 (`CombatPresenter.Status`).
 
-Not modelled yet: the base temperature, LC shield chargers (`LCSSHR*` auras), shields on buildings, SDI's delay and the
-anti-rocket's own flight. Supply, repair and the LC regenerators: see [Repair and supply](#repair-and-supply). The super
+Not modelled yet: LC shield chargers (`LCSSHR*` auras), shields on buildings, SDI's delay and the anti-rocket's own
+flight (issue #84), the weapons' give-up timer (issue #91, see [Weapon pace](#weapon-pace-read-2026-11-30)). Supply, repair and the LC regenerators: see [Repair and supply](#repair-and-supply). The super
 weapons apply their missiles' `PlusRangeOfFire` and hit friend and foe; anti-missile weapons (SDI lasers, missile type
 2, and anti-rocket launchers, type 9) shoot down rockets and shells in flight instead of firing at units: see
 [Super weapons and weather](#super-weapons-and-weather-read-2026-10-22).
@@ -500,6 +502,62 @@ Balance measurements: `res://scenes/debug/Balance.tscn` (equal-cost duels per te
 kill against the original's rules) and `tools/balance/Run-AiSeries.ps1` (AI-vs-AI series); both take
 `--legacy-rules`/`-Legacy` for the conversion before the first review. Results are summarised in
 [roadmap/balance.md](../roadmap/balance.md).
+
+### Weapon pace (read 2026-11-30)
+
+When a weapon fires, read from its object in `Earth2150.exe` (issue #89). The weapon has a state byte (+0x70; the
+per-tick update 0x44F560, vtable slot +0xA0, switches on it through the table 0x450B1C), a delay counter (+0x88), a
+wake counter (+0x74), a give-up counter (+0x7C) and flags (+0x79). Every tick the delay counts down to 0 (0x44F57D) and an
+energy weapon's battery recharges (0x44F5B1); then:
+
+| State | What it does |
+| --- | --- |
+| 4, aiming | the turret turns every tick (0x44DF20); once it faces the target the weapon goes to state 3 with the wake counter at 0 (0x450160), so it looks on the next tick |
+| 3, aimed | only when the wake counter is 0 (0x44F6E4/0x44F6F1); otherwise the counter counts down. Each look sets it to 10 again (0x44F6FF), so looks come every 11 ticks. A look: if the shooter or the target moved 64 position units (a quarter cell) or more since the aim (X and height at 64, Y above 64; 0x44F8BC, 0x44F9B6-0x44FA61), or changed layer, the new positions are kept and a weapon with flag 0x40 aims again (state 4, 0x44FB23). Then it fires if the target is in range (+0xD4), the turret faces it (+0xD8), the delay has run out (0x44FD2F) and it has charges or rounds for the whole salvo (0x44FD3D) |
+| 5, beam held | laser (1), SDI (2) and electro (3) shots: the missile's maker 0x4511B0 (tables 0x4526C0/0x4526D4) returns 0 for them and the weapon holds the beam with its counter +0x7C at the missile's `TimeOfShoot` (params +0x70, 0x451302), one less each tick, tested before it is decremented (0x4501F2), so the hold lasts `TimeOfShoot` + 1 ticks; when it runs out it sets the delay to `ShootDelay` again (0x4502A6). A beam broken off (the target is gone, out of range or off the turret's aim) sets the delay less the ticks the beam still had (0x4509FB, at least 0). Both the hold's end and the break-off take the delay with the shooter's current experience: 0x450289 and 0x4509D9 call the experience lookup 0x410B80 again, as the shot does at 0x44FE6A, so a level gained during the hold counts |
+
+A shot sets the delay to `ShootDelay` less the experience percent (0x44FE8E). After it (0x450B40 → 0x450D41) the wake
+counter is 10 and the give-up counter 0, and the weapon is in state 3 if it still faces its target, else in state 4. A
+weapon with fewer rounds than a salvo counts as out of ammunition (0x450BD1). A repeated attack order on the same target
+(0x44E970, 0x44EA00: what the unit scripts send) only sets the give-up counter to 0 (0x44E9DD) and never wakes the weapon.
+The give-up counter counts the ticks in states 3 and 4; at a look above `ReloadDelay` + 100 (or 200) the weapon drops its
+target (state 7, 0x44F706). Flag 0x40 is set for missile types 1, 3, 4, 5, 6, 9, 12 and 13 (laser, electro, chain guns and
+cannons, rockets, anti-rocket, ion, plasma; table 0x44CA94), not for SDI, artillery, sonic, grenades and bombs, and is
+cleared for a weapon whose `BarrelBetaType` (+0x54) is 1 (animated) or 2 (fixed) (0x44C9C7-0x44CA1D).
+
+So at a target that stands still a weapon fires every 11 × ⌈`ShootDelay` / 11⌉ ticks (5 → 11, 10 → 11, 13 → 22, 20 → 22,
+26 → 33, 40 → 44, 50 → 55) and a beam weapon every `TimeOfShoot` + 1 + 11 × max(1, ⌈`ShootDelay` / 11⌉) (at least one look:
+lasers 32, LC electro cannon 31, its upgrade 20, the hero's 20, SDI 32). A target that keeps moving makes a weapon with flag
+0x40 aim again at most every look: it then fires two ticks after the look that found the move, every 13 × ⌈`ShootDelay` /
+13⌉ ticks or so (the turret's turn not counted).
+
+The remake (`Simulation.Combat.WeaponPace`; `RulesAdapter` sets `RecheckTicks` 11, `ReAimsOnMove` and `HoldsBeam` from
+the rules): the same states, the counters saved with the weapon (snapshot version 11). Its own rules on top: a shot still
+needs the turret to face the target within the remake's tolerance (`SimWorld.AimTolerance`), so a weapon without flag
+0x40 whose target moved turns before it fires. A beam's hold breaks off with its beam, as the original's state 5 checks the
+range (+0xD4, 0x4505B9-0x4505CB) and the turret's aim (+0xD8, 0x44DF20 at 0x450609) every tick and otherwise jumps to
+0x45086A, which releases the beams and ends the hold through 0x4509CE with the delay rule of 0x4509FB: the delay less
+the ticks the beam still had, at least 0. That is what the executable shows. Which tick of the break the original reads
+its counter on, and the order of its objects within a tick, are not read from it. The port's own bookkeeping (not from the
+executable) writes the same delay whichever way the break is noticed: its beam projectile finds a break of range, aim or
+shooter (disabled, gone or refitted) in the projectile phase, after the weapons, and marks the weapon (`BeamTargetId` -1),
+so the weapon notices it a tick late and subtracts the full remaining count to make up for it. A break the weapon notices
+in its own tick (a dead target, which the weapon finds itself whichever unit or projectile killed it, or a cut by a command,
+a refit or a transfer, marked -2) subtracts one less. The number written is the same, but a cut noticed in the projectile
+phase writes it a tick later than a break noticed in the weapon's own tick, so on the shared tick line the weapon is free a
+tick later after the former (the port's own lag, not the original's). A refit
+that changes the type ends every beam of the unit at once and sets the mark itself on the weapons it keeps
+(`SimWorld.Refit`; a weapon's beam is found by its old index, which a removal has shifted, and the type may come back to
+the one a beam was fired under): a refit applied by a command breaks the hold on that very tick (commands run
+before the weapons; the mark -2), one finished by the building's refit countdown on the next (it runs after them; the mark -1); a refit that keeps
+the type (a shield-only upgrade, a weapon change under a copula already there) changes neither the beams nor the holds. The
+beam's target is the unit the shot was fired at, which is the enemy first in the line of fire when the shot was
+redirected. The move check compares the shooter's position and height and the target's, and does not test a change of
+layer. The target position it compares is the target's aim point as the original's own call returns it (vtable +0x5C:
+0x549F20 for units, 0x41D1F0 for buildings, the hit-target marker nearest to the shooter; see the vtable list above), so a
+building's switch to another marker counts as a move in the original too. Not modelled: the give-up counter (issue #91),
+and SDI's own loop (issue #84): the port's SDI keeps its anti-missile loop, which fires without the pace and the held beam
+(`HoldsBeam` is set for SDI in `RulesAdapter`, but nothing reads it there yet). Hand-made weapons (tests, `RecheckTicks` 0) fire every `ShootDelay` ticks as before.
 
 ### Projectile flight (read 2026-11-27)
 

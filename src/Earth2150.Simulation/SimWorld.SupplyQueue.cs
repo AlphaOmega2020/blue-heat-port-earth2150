@@ -89,12 +89,15 @@ public sealed partial class SimWorld
     private bool AsksByScript(Unit unit) =>
         unit.IsStructure || (HasCombatScript(unit) && ScriptOf(unit) != UnitScript.Computer);
 
-    /// <summary>An ammunition weapon ran dry, or a minelayer has no mines left: the engine asks (0x4B5870, 0x5323B0).</summary>
+    /// <summary>
+    /// An ammunition weapon ran dry (fewer rounds than a salvo: the original counts that as out of ammunition, 0x450BD1),
+    /// or a minelayer has no mines left: the engine asks (0x4B5870, 0x5323B0).
+    /// </summary>
     private static bool HasDryWeapon(Unit unit)
     {
         foreach (var weapon in unit.Weapons)
         {
-            if (weapon.Stats.NeedsSupply && weapon.Ammo == 0)
+            if (weapon.Stats.NeedsSupply && LacksSalvo(weapon))
                 return true;
         }
 

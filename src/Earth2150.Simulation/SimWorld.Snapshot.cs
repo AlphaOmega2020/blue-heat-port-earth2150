@@ -177,6 +177,8 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int LiftTarget { get; set; }
     [JsonIgnore(Condition = Skip)] public int Attacker { get; set; }
     [JsonIgnore(Condition = Skip)] public int Heat { get; set; }
+    /// <summary>The heat the unit holds without lasers (Unit.UntouchedHeat; presentation only, not in the state hash). Null in older snapshots: then the air's floor, or the heat where lower.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Untouched { get; set; }
     /// <summary>Electronics damage (Unit.Electronics; disabled while above the unit's DisableResist).</summary>
     [JsonIgnore(Condition = Skip)] public int Disabled { get; set; }
     [JsonIgnore(Condition = Skip)] public int BuildTarget { get; set; }
@@ -232,7 +234,12 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int MineWork { get; set; }
     [JsonIgnore(Condition = Skip)] public int MineTicks { get; set; }
     [JsonIgnore(Condition = Skip)] public string? MinePlan { get; set; }
-    /// <summary>Per weapon "turret yaw,cooldown,recharge ticks", in weapon order, separated by ';' (null: all at rest).</summary>
+    /// <summary>
+    /// Per weapon "turret yaw,cooldown,recharge ticks", in weapon order, separated by ';' (null: all at rest); from version
+    /// 10 followed, while the weapon aims or holds a beam, by "wake,aimed,aimed at,from x,from y,to x,to y,to height,beam
+    /// hold" (12 fields in all), and later by "beam target (-1: the beam was cut),shooter height at the aim" (14 fields in all;
+    /// raw fixed point for the positions; Combat.WeaponPace). The forms are 3, 12 and 14 fields.
+    /// </summary>
     [JsonIgnore(Condition = Skip)] public string? Weapons { get; set; }
     /// <summary>What its unit script keeps track of: the fight's anchor, patrol, escort, ground fire, retreat, order lists (SimWorld.Behaviour).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ScriptActivity? Script { get; set; }
@@ -413,12 +420,14 @@ public sealed class TransporterCargoSnapshot
 /// flight (issue #80): kind, height, velocity, heading, lifetime, phase, a beam's damage dealt, an area wave; shots of an older
 /// snapshot finish the port's earlier straight flight, and super missiles their arc. Version 10 adds the building a builder
 /// heads for while its site is not up yet (issue #87: an activity's PlanType, PlanCell, PlanHeading; SimWorld.PlannedSites);
-/// in an older snapshot a build order's site stands already, and a builder whose plan is missing goes idle. Version 1 (without the ground)
+/// in an older snapshot a build order's site stands already, and a builder whose plan is missing goes idle. Version 11 adds the
+/// weapons' pace (issue #89): the wait for the next look, the aim and its reference positions (the shooter's height too), a held
+/// beam and the unit it is held on, and the season; the weapons of an older snapshot aim anew. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -474,6 +483,11 @@ public sealed class WorldSnapshot
     public int Tick { get; set; }
     /// <summary>Ticks the game's clock runs ahead of the tick (SimWorld.Rules, <c>SetTime</c>; older snapshots: 0).</summary>
     public int ClockOffset { get; set; }
+    /// <summary>
+    /// The level's season (<see cref="SimWorld.Season"/>, 0..7), which sets the air's temperature and with it the units' laser
+    /// heat (issue #89); null in a snapshot from before it was carried here (it was saved with the super weapons then).
+    /// </summary>
+    public int? Season { get; set; }
     /// <summary>The random generator's state.</summary>
     public ulong Random { get; set; }
     /// <summary>The next entity (and shot) id.</summary>
@@ -626,7 +640,7 @@ public sealed partial class SimWorld
         Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom}" : null, Wait = unit.WaitTicks,
         AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
-        Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
+        Attacker = unit.LastAttackerId, Heat = unit.Temperature, Untouched = unit.UntouchedHeat, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
         PlanType = LivePlanOf(unit)?.Blueprint, PlanCell = LivePlanOf(unit) is { } plan ? string.Create(CultureInfo.InvariantCulture, $"{plan.X},{plan.Y}") : null,
         PlanHeading = LivePlanOf(unit)?.Heading ?? 0,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
@@ -647,15 +661,21 @@ public sealed partial class SimWorld
         SuppliedTick = unit.LastSuppliedTick == NeverTick ? null : unit.LastSuppliedTick,
         Banner = unit.BannerSeen | unit.BannerLevels << 2, Stealth = PackStealth(unit), Jammed = unit.JammedWindows, MineWork = (int)unit.MineWork, MineTicks = unit.MineTicks, MinePlan = unit.MinePlan?.ToString(),
         Script = CaptureScriptActivity(unit),
-        Weapons = unit.Weapons.All(w => w is { TurretYaw: 0, Cooldown: 0, RechargeTicks: 0 }) ? null
-            : string.Join(';', unit.Weapons.Select(w => $"{w.TurretYaw},{w.Cooldown},{w.RechargeTicks}")),
+        Weapons = unit.Weapons.All(w => w is { TurretYaw: 0, Cooldown: 0, RechargeTicks: 0 } && WeaponPace.AtRest(w)) ? null
+            : string.Join(';', unit.Weapons.Select(WeaponText)),
     };
+
+    /// <summary>One weapon of <see cref="EntityActivity.Weapons"/>: the short form while it is at rest (<see cref="WeaponPace.AtRest"/>).</summary>
+    private static string WeaponText(WeaponState w) => WeaponPace.AtRest(w)
+        ? string.Create(CultureInfo.InvariantCulture, $"{w.TurretYaw},{w.Cooldown},{w.RechargeTicks}")
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{w.TurretYaw},{w.Cooldown},{w.RechargeTicks},{w.Wake},{(w.Aimed ? 1 : 0)},{w.AimedAt},{w.AimFrom.X.Raw},{w.AimFrom.Y.Raw},{w.AimTo.X.Raw},{w.AimTo.Y.Raw},{w.AimToHeight.Raw},{w.BeamHold},{w.BeamTargetId},{w.AimFromHeight.Raw}");
 
     /// <summary>The "never" value of an entity's tick stamps (last work, repair, supply, regeneration boost).</summary>
     private const int NeverTick = int.MinValue / 2;
 
     /// <summary>Gives a restored entity what it was doing (see <see cref="EntityActivity"/>).</summary>
-    private static void ApplyActivity(Unit unit, EntityActivity a)
+    private void ApplyActivity(Unit unit, EntityActivity a)
     {
         unit.Order = (UnitOrder)a.Order;
         unit.TargetId = a.Target;
@@ -688,6 +708,11 @@ public sealed partial class SimWorld
         unit.LiftTarget = a.LiftTarget;
         unit.LastAttackerId = a.Attacker;
         unit.Temperature = a.Heat;
+        // Presentation only (not in the state hash): the saved value, never above the heat itself. An older snapshot has none: the unit
+        // starts at the air's floor, or below it where its heat is lower. (A whole snapshot sets that again once its clock is restored, RestoreActivities.)
+        unit.UntouchedHeat = a.Untouched is { } untouched
+            ? System.Math.Clamp(untouched, 0, System.Math.Max(unit.Temperature, 0))
+            : System.Math.Min(unit.Temperature, BaseHeat(unit.Stats.CalorificCapacity, AmbientTemperature));
         unit.Electronics = a.Disabled;
         unit.BuildTargetId = a.BuildTarget;
         unit.LastWorkTick = a.WorkTick ?? NeverTick;
@@ -748,13 +773,58 @@ public sealed partial class SimWorld
         var weapons = a.Weapons?.Split(';') ?? [];
         for (var i = 0; i < unit.Weapons.Count && i < weapons.Length; i++)
         {
-            if (Ints(weapons[i]) is not [var yaw, var cooldown, var recharge])
+            var values = Longs(weapons[i]);
+            // 3 fields at rest; 12 before the held beam's target and the shooter's height were carried; 14 as captured now.
+            if (values.Length is not (3 or 12 or 14))
                 continue;
+            // Clamped, so that a malformed snapshot cannot wrap a count or give a position whose Math.Abs throws (WeaponPace.Moved).
             var weapon = unit.Weapons[i];
-            weapon.TurretYaw = yaw;
-            weapon.Cooldown = cooldown;
-            weapon.RechargeTicks = recharge;
+            weapon.TurretYaw = (int)System.Math.Clamp(values[0], -MaxShotAngle, MaxShotAngle);
+            weapon.Cooldown = (int)System.Math.Clamp(values[1], 0, int.MaxValue);
+            // RechargeTicks counts up (RechargeWeapon's ++): a live value never exceeds the delay, and int.MaxValue would overflow.
+            // The bound is capped below int.MaxValue, so that a delay of int.MaxValue in the rules cannot overflow it either.
+            weapon.RechargeTicks = (int)System.Math.Clamp(values[2], 0, System.Math.Max(System.Math.Min(weapon.Stats.ReloadDelay, int.MaxValue - 1), 1));
+            if (values.Length < 12)
+                continue; // at rest, or a snapshot before version 11: the weapon aims anew (Combat.WeaponPace)
+            weapon.Wake = (int)System.Math.Clamp(values[3], 0, System.Math.Max(weapon.Stats.RecheckTicks - 1, 0));
+            weapon.Aimed = values[4] != 0;
+            weapon.AimedAt = (int)System.Math.Clamp(values[5], int.MinValue, int.MaxValue);
+            weapon.AimFrom = RestoredPoint(values[6], values[7]);
+            weapon.AimTo = RestoredPoint(values[8], values[9]);
+            weapon.AimToHeight = RestoredHeight(values[10]);
+            // Only a beam weapon holds a beam: a crafted save cannot give another weapon a hold.
+            // The bound is computed in long and capped: BeamTicks + 1 would overflow at int.MaxValue and make Clamp throw.
+            weapon.BeamHold = weapon.Stats.HoldsBeam
+                ? (int)System.Math.Clamp(values[11], 0, System.Math.Min((long)System.Math.Max(weapon.Stats.BeamTicks, 0) + 1, int.MaxValue))
+                : 0;
+            if (values.Length < 14)
+            {
+                // Before the beam's own target was carried: the beam was held on what the weapon aimed at. The shooter's
+                // height at the aim was not carried either, so an aimed weapon on high ground turns once at its next look.
+                weapon.BeamTargetId = weapon.BeamHold > 0 ? System.Math.Max(weapon.AimedAt, 0) : 0;
+                continue;
+            }
+
+            // Only a held beam has one; -1 and -2 are a beam that was cut (Combat.WeaponPace.StepBeam).
+            weapon.BeamTargetId = weapon.BeamHold > 0 ? (int)System.Math.Clamp(values[12], WeaponPace.BeamCutEarly, int.MaxValue) : 0;
+            weapon.AimFromHeight = RestoredHeight(values[13]);
         }
+    }
+
+    /// <summary>A comma-separated list of numbers; empty when the text is empty or any entry is not a number (the entry is skipped).</summary>
+    private static long[] Longs(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return [];
+        var parts = text.Split(',');
+        var values = new long[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (!long.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out values[i]))
+                return [];
+        }
+
+        return values;
     }
 
     /// <summary>
@@ -781,8 +851,17 @@ public sealed partial class SimWorld
             unit.Shield = System.Math.Clamp(e.ShieldPoints, 0, shield.Max);
         }
 
-        for (var i = 0; i < unit.Weapons.Count && i < e.Ammo.Count; i++)
-            unit.Weapons[i].Ammo = e.Ammo[i];
+        var rounds = e.Ammo ?? []; // a file may say "Ammo": null
+        for (var i = 0; i < unit.Weapons.Count && i < rounds.Count; i++)
+        {
+            var weapon = unit.Weapons[i];
+            // A snapshot is read from disk: the rounds stay within the magazine. A magazine that empties by itself (ReloadDelay above
+            // 0, no battery or supply) is refilled only by the shot that leaves it short of a salvo (ConsumeShot), so one restored
+            // short of a salvo would never be ready again: it is refilled here, as that shot would.
+            weapon.Ammo = System.Math.Clamp(rounds[i], 0, System.Math.Max(weapon.Stats.MagazineSize, 0));
+            if (weapon.Stats is { Regenerates: false, NeedsSupply: false, ReloadDelay: > 0 } && LacksSalvo(weapon))
+                weapon.Ammo = weapon.Stats.MagazineSize;
+        }
         if (at == null && e.Footprint is { Count: > 0 })
         {
             // A snapshot is read from disk: a null list or entry and a short entry are skipped. Cells a little off the grid are
@@ -880,7 +959,7 @@ public sealed partial class SimWorld
     /// <summary>The world's carried state (see <see cref="WorldSnapshot"/>, version 3); entities in id order.</summary>
     public WorldSnapshot CaptureSnapshot()
     {
-        var snapshot = new WorldSnapshot { Tick = Tick, ClockOffset = ClockOffset, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
+        var snapshot = new WorldSnapshot { Tick = Tick, ClockOffset = ClockOffset, Season = Season, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
         var index = new Dictionary<int, int>();
         foreach (var unit in _units)
         {
@@ -1235,6 +1314,10 @@ public sealed partial class SimWorld
         _linkedEntrances.Clear();
         if (exact)
         {
+            // The season sets the units' base laser heat (AmbientTemperature): restored before anything reads it. An older snapshot
+            // carried it with the super weapons (which exist only then; none: the world keeps its own).
+            if ((snapshot.Season ?? snapshot.SuperWeapons?.Season) is { } season)
+                Season = System.Math.Clamp(season, 0, 7);
             foreach (var projectile in _projectiles)
                 ReturnStruck(projectile);
             _projectiles.Clear();
@@ -1468,6 +1551,13 @@ public sealed partial class SimWorld
     {
         Tick = snapshot.Tick;
         ClockOffset = (int)(((long)snapshot.ClockOffset % TicksPerDay + TicksPerDay) % TicksPerDay); // as SetClockTick: any int in a malformed snapshot
+        // The entities were restored under the clock the world had before; with the saved one the air's floor is another (see ApplyActivity).
+        // Only a unit without a saved value (an older snapshot) takes the floor again.
+        for (var i = 0; i < restored.Count && i < snapshot.Entities.Count; i++)
+        {
+            if (snapshot.Entities[i].Activity?.Untouched == null)
+                restored[i].UntouchedHeat = System.Math.Min(restored[i].Temperature, BaseHeat(restored[i].Stats.CalorificCapacity, AmbientTemperature));
+        }
         Random.Restore(snapshot.Random);
         _nextId = System.Math.Max(snapshot.NextId, restored.Count > 0 ? restored.Max(u => u.Id) + 1 : 1);
         _nextWorksJobId = System.Math.Max(snapshot.NextWorksJobId, _nextWorksJobId);

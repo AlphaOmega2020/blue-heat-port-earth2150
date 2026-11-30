@@ -1429,7 +1429,8 @@ public partial class UnitView : Node3D
         {
             Menu.HealthBarMode.Always => true,
             Menu.HealthBarMode.Selected => false,
-            _ => ratio < 0.999f || HealthBar.HasStatus(Unit), // shield down, heated or disabled count as damaged
+            // shield down, heated or disabled count as damaged
+            _ => ratio < 0.999f || (OwnerView != null ? HealthBar.HasStatus(OwnerView.World, Unit) : Unit.Shield < Unit.MaxShield || Unit.IsDisabled),
         };
         // Wall and bridge sites grow their health as they are built; a bar on each of them would only clutter the line.
         if (!Selected && Unit.UnderConstruction && Unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge)
@@ -1459,7 +1460,7 @@ public partial class UnitView : Node3D
             _healthBar.Ratio = ratio;
         }
 
-        _healthBar.ShowStatus(Unit); // shield, laser heat, disabled electronics
+        _healthBar.ShowStatus(Unit, OwnerView?.World); // shield, laser heat, disabled electronics
 
         // Above the model's top, following its altitude and tilt (aircraft, hover units).
         var model = _modelShown ? _shownModel : _model?.Transform ?? Transform3D.Identity; // the pose this view wrote last

@@ -262,9 +262,12 @@ public sealed partial class SimWorld
             taken = true;
         }
 
-        if ((effects & ArtefactEffects.RegenerateTemperature) != 0 && unit.Temperature > 0)
+        // Laser heat back down to the air's warmth (0x415310 sets the base heat, see SimWorld.BaseHeat).
+        var baseHeat = BaseHeat(unit.Stats.CalorificCapacity, AmbientTemperature);
+        if ((effects & ArtefactEffects.RegenerateTemperature) != 0 && unit.Temperature > baseHeat)
         {
-            unit.Temperature = 0;
+            unit.Temperature = baseHeat;
+            unit.UntouchedHeat = System.Math.Min(unit.UntouchedHeat, baseHeat); // never above the heat itself (Unit.UntouchedHeat)
             taken = true;
         }
 

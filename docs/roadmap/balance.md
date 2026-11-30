@@ -107,11 +107,11 @@ LC, seeds 2150 and 7), before 6 by elimination (8:45-16:08), now 5 by eliminatio
 LC 2, UCS 1 both before and after (the individual games differ). The replay self-test and the 109-level smoke test pass.
 
 Not modelled yet (see PAR.md): the base
-temperature from the level's ambient, friendly fire of area weapons (the original's sonic spares allies, artillery
-and bombs do not), whether the LC electro cannon's shot waits for its bolt (the original's display divides by
-`ShootDelay` + `TimeOfShoot` = 20 ticks; the remake fires every 12), the laser beam's damage spread over its 20 ticks.
+temperature from the level's ambient (done in #89, see below), friendly fire of area weapons (done in #80, see below; the original's sonic spares allies, artillery
+and bombs do not), whether the LC electro cannon's shot waits for its bolt (done in #89, see below; the original's display divides by
+`ShootDelay` + `TimeOfShoot` = 20 ticks; the remake fired every 12 before #89), the laser beam's damage spread over its 20 ticks (done in #80, see below: parts every 5 ticks).
 
-Open: ammunition range bonuses (done in #80, see the section below); supply transporter response settings; LC shield chargers/regenerators; shields on
+Open: supply transporter response settings; LC shield chargers/regenerators; shields on
 buildings; the AI's economy expansion (ED) and design mix (it values ion cannons at a tenth, which no longer fits them).
 
 ## Weapon range, line of fire and shots on screen (2026-10-22)
@@ -246,3 +246,66 @@ The difficulty levels keep their order and the sides come a little closer, so th
 (`FactionCatalog.Dps`, which still counts every shot as a hit) was left as it is: no measurement showed a wrong order. The
 AI's range reads take the unit's range with experience and researched ammunition (`SimWorld.MaxRangeOf`); that change
 came after the series above. The replay self-test (Summer Bay) and smoke 109/109 pass.
+
+## The original's weapon pace and the air's heat (2026-11-30, #89)
+
+What changed (PAR.md "Weapon pace", "Base temperature"): an aimed weapon looks for its shot every 11 ticks instead of every
+tick, turns again after a quarter cell's move, lasers and electro cannons hold their beam for `TimeOfShoot` + 1 ticks before
+their delay starts (the original's SDI does too, but the port's SDI keeps its own anti-missile loop until
+[#84](https://github.com/N2Devil/blue-heat-port-earth2150/issues/84)), salvos are whole or not at all, and units hold the air's laser heat ((air + 45) × capacity / 345; 30 °C
+on a summer morning is 22 % of the capacity). Damage per projectile and the ammunition were the original's already. The
+designer's "Schaden" (the original's own formula, `CombatMath.RatedDamage`) is unchanged and now overstates what a
+weapon deals, as in the original.
+
+Time to kill (`Balance.tscn --ttk`, same weapons and targets as above; "rules" is `FormulaTtk`, which now follows the
+original's pace and heat too):
+
+| Attacker → target | Before (main 7edb533) | After | Rules |
+| --- | --- | --- | --- |
+| Pamir 25 mm (`EDWCA1`) → Tiger | 39.0 s | 42.9 s | 42.9 s |
+| Lunar MG (`LCWCH1`) → Pamir | 59.0 s | 64.9 s | 64.9 s |
+| Tiger grenades (`UCSWTSG1`) → Pamir | 14.2 s | 15.4 s | 13.2 s |
+| Spider rockets (`EDWSR1`) → Tiger | 49.1 s | 53.8 s | 51.7 s |
+| ED laser (`EDWSL1`) → Panther (heat 300) | 5.0 s | 6.4 s | 6.4 s |
+| ED heavy laser → Panther with medium shield | 12.8 s | 19.5 s | 19.2 s |
+| UCS plasma (`UCSWTSP1`) → Pamir | 2.3 s | 4.4 s | 3.9 s |
+| UCS heavy plasma (`UCSWBHP1`) → Kaukasus | 4.9 s | 10.0 s | 9.4 s |
+| UCS heavy plasma → Kaukasus with medium shield | 11.2 s | 23.8 s | 23.1 s |
+| LC electro (`LCWSL1`) → Pamir | 3.3 s | 8.0 s | 7.8 s |
+| LC heavy electro (`LCWHL1`) → Kaukasus | 39.0 s | 42.4 s | 42.4 s |
+| Tiger grenades → ED power plant | 40.9 s | 44.8 s | 42.9 s |
+| UCS heavy plasma → ED power plant | 12.4 s | 26.5 s | 25.9 s |
+| ED heavy laser → UCS power plant | 254 s | over 300 s | over 300 s |
+
+The "rules" column is a separate computation of the original's rules only in the timing of the shots, the cooling and the
+shields: `FormulaTtk` takes the ambient temperature (`AmbientOf`), the base heat (`BaseHeat`) and the delay rule
+(`RulesDelay`) from the same code as the simulation, so those functions are not checked by it. The two differ by
+design in two places: `FormulaTtk` deals a beam's damage at once, the simulation spreads it over the beam (five parts over a
+laser's 20 ticks), so beam rows may differ by up to the beam's length (the heavy laser against the Panther, for one); and
+the rule computation leaves out the projectiles' flight times and the turret's turn, so the grenade and rocket rows differ
+by those too, not only the beam rows. `FormulaTtk` also times the cooling and the shield regeneration with counters of its
+own, while the simulation runs them on its common tick grid, so the laser and shield rows can differ for that reason too.
+
+Bullets, shells and rockets lose about a tenth (a 20-tick delay becomes 22), plasma and the LC electro cannons more than
+half: plasma fired every 5 ticks while its battery lasted and now every 11, the electro cannon every 12 and now every 31.
+Lasers fire every 32 ticks instead of 20 but find their targets a fifth heated already. The heavy plasma still beats the
+Kaukasus' heavy cannon one on one (10.1 s instead of 5.0 s), the ED heavy laser still beats the LC heavy electro cannon
+(2.0 s). The sonic cannon (20.8 s against a rule of 4.4 s: its wave weakens with the distance, which the rule leaves out)
+and the LC Moon's rockets (no kill in 50 rounds) are as before.
+
+AI-vs-AI on two pinned builds, main 7edb533 and the branch, with `tools/balance/Run-AiMatchups.ps1` (72 games each:
+hard:normal, normal:easy, expert:hard on `_Skirmish8` and `_Skirmish14`, all side pairs, seeds 1 and 2, 25 minutes):
+
+| Matchup and map | Before | After |
+| --- | --- | --- |
+| hard:normal `_Skirmish8` / `_Skirmish14` | 12-0 / 6-6 | 12-0 / 5-7 |
+| normal:easy `_Skirmish8` / `_Skirmish14` | 12-0 / 11-1 | 12-0 / 12-0 |
+| expert:hard `_Skirmish8` / `_Skirmish14` | 11-1 / 9-3 | 12-0 / 11-1 |
+| Wins by side (ED / LC / UCS, of 48 each) | 24 / 19 / 29 | 25 / 19 / 28 |
+| Games ended by the last building | 49 | 47 |
+
+The stronger level wins 64 of 72 (61 before); on `_Skirmish14` Hard and Normal stay even, as before (the map's long way
+round). The sides barely move: slower plasma and electro cannons cost UCS and LC about as much as slower lasers cost ED.
+The AI's valuation of designs (`FactionCatalog.Dps`, from `CombatMath.DamagePerSecond`) follows the pace on its own; its
+counter-design rating (`AiPlayer.Production.CounterPower`) still divides by `ShootDelay` and was left as it is, since no
+measurement showed a wrong order. The replay self-test (Summer Bay) and smoke 109/109 pass.

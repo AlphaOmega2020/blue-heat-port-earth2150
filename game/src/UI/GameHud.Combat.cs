@@ -138,11 +138,12 @@ public partial class GameHud
         var focus = Arg("combat-focus") ?? "";
         int Score(Unit u)
         {
-            var score = (u.IsDisabled ? 4 : 0) + (u.Temperature > 0 ? 2 : 0) + (u.Shield < u.MaxShield ? 1 : 0);
+            var heated = World.IsHeated(u); // above what the unit holds without lasers
+            var score = (u.IsDisabled ? 4 : 0) + (heated ? 2 : 0) + (u.Shield < u.MaxShield ? 1 : 0);
             var preferred = focus switch
             {
                 "disabled" => u.IsDisabled,
-                "heat" => u.Temperature > 0,
+                "heat" => heated,
                 "shield" => u.Shield < u.MaxShield,
                 _ => false,
             };

@@ -91,12 +91,12 @@ public sealed partial class SimWorld
         return MissingMines(unit) > 0 && (unit.SupplyRequested || unit.Mines == 0);
     }
 
-    /// <summary>Every weapon is an ammunition weapon and all of them are empty: idle units do not chase enemies.</summary>
+    /// <summary>Every weapon is an ammunition weapon and none has the rounds for a salvo left: idle units do not chase enemies.</summary>
     private static bool OnlyEmptyAmmunition(Unit unit)
     {
         foreach (var weapon in unit.Weapons)
         {
-            if (!weapon.Stats.NeedsSupply || weapon.Ammo > 0)
+            if (!weapon.Stats.NeedsSupply || !LacksSalvo(weapon))
                 return false;
         }
 
@@ -716,8 +716,9 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// Fires an ammunition weapon: starts its cooldown and uses one round per barrel fired (fewer when the magazine
-    /// runs out). The magazine stays empty until supplied.
+    /// Fires an ammunition weapon: starts its cooldown and uses one round per barrel fired. A shot needs rounds for the whole
+    /// salvo (the original checks it before it fires, 0x44FD3D, 0x450BD1), and every caller is guarded by IsReady / LacksSalvo; the
+    /// clamp below is only a guard against a partial salvo. The magazine stays empty until supplied.
     /// </summary>
     internal static int ConsumeRounds(WeaponState weapon)
     {

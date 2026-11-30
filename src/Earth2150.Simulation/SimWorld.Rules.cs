@@ -190,7 +190,7 @@ public sealed partial class SimWorld
     /// Ticks the game's clock is ahead of <see cref="Tick"/> (0 .. <see cref="TicksPerDay"/> − 1): the original keeps one
     /// counter for the clock and the game (dword_767A50), which a mission script's <c>SetTime</c> moves (0x469930) and a
     /// campaign starts at 12:00 instead of 09:00 (0x464530 with game mode 3); here <see cref="Tick"/> keeps counting for
-    /// timers and replays and the clock runs this far ahead of it. Part of the state while a rule reads the clock.
+    /// timers and replays and the clock runs this far ahead of it. Part of the state hash whenever it is not zero: inside the rules' hash while a rule reads the clock, otherwise directly in the state hash (it sets the air's temperature, issue #89).
     /// </summary>
     public int ClockOffset { get; private set; }
 
@@ -385,7 +385,7 @@ public sealed partial class SimWorld
                 hash = hash * 31 + player + 1;
         }
 
-        // The clock only counts while a rule reads it: a campaign's SetTime changes no hash without the rules.
+        // The clock counts here while a rule reads it; otherwise the state hash takes the offset itself (it sets the air's temperature).
         if (RulesReadClock && ClockOffset != 0)
             hash = hash * 31 + 0x434C4F434BL + ClockOffset;
         return hash;

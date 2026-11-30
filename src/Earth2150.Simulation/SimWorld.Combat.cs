@@ -1,3 +1,4 @@
+using Earth2150.Simulation.Combat;
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 
@@ -79,9 +80,43 @@ public sealed partial class SimWorld
         weapon.Ammo++;
     }
 
-    /// <summary>Ready to fire: cooled down and, for energy weapons, at least one charge left.</summary>
-    internal static bool IsReady(WeaponState weapon) =>
-        weapon.Cooldown <= 0 && (!weapon.Stats.Regenerates || weapon.Ammo > 0) && (!weapon.Stats.NeedsSupply || weapon.Ammo > 0);
+    /// <summary>
+    /// The beam a weapon holds is cut or the unit it holds it on is gone (dead or removed): the hold breaks off
+    /// (Combat.WeaponPace.StepBeam). That is the unit the shot was fired at, which is not the weapon's own target when an
+    /// enemy stood first in the line of fire. A negative BeamTargetId is the mark that the beam was cut: -1 by the beam projectile
+    /// (range, aim, shooter; SimWorld.Projectiles), seen a tick later, -2 by a command (refit, transfer), seen in the weapon's own tick
+    /// (<see cref="BeamCutMark"/>). A dead target is found here, not marked by the projectile that sees it die.
+    /// </summary>
+    private bool BeamTargetGone(WeaponState weapon) =>
+        weapon.BeamTargetId < 0 || (weapon.BeamTargetId > 0 && Find(weapon.BeamTargetId) is not { IsAlive: true });
+
+    /// <summary>
+    /// The mark of a beam hold cut now by a command or a script (refit, transfer): the weapon sees it in its own tick when the
+    /// weapons have not run yet in this step (<see cref="WeaponPace.BeamCutEarly"/>), and on the next tick when they have
+    /// (<see cref="WeaponPace.BeamCutLate"/>; the refit countdown runs after them).
+    /// </summary>
+    private int BeamCutMark => _weaponsPhaseDone ? WeaponPace.BeamCutLate : WeaponPace.BeamCutEarly;
+
+    /// <summary>Ready to fire: cooled down and, for energy and ammunition weapons, charges or rounds for the whole salvo.</summary>
+    internal static bool IsReady(WeaponState weapon) => weapon.Cooldown <= 0 && !LacksSalvo(weapon);
+
+    /// <summary>
+    /// Fewer charges or rounds than one salvo uses (the original fires only whole salvos, 0x44FD3D: charges ≥ projectiles
+    /// per shot, and counts an ammunition weapon with fewer rounds as out of ammunition, 0x450BD1). Weapons without a
+    /// battery or rounds never lack them. A weapon whose magazine empties by itself (<see cref="WeaponStats.ReloadDelay"/> above 0
+    /// without a battery or supply: the balance option RulesAdapter.EnergyAmmoModel "magazine") counts as one: a shot that leaves
+    /// fewer rounds than a salvo refills it at once (<see cref="ConsumeShot"/>), so it never stands with a part salvo.
+    /// </summary>
+    public static bool LacksSalvo(WeaponState weapon)
+    {
+        var stats = weapon.Stats;
+        if (!stats.Regenerates && !stats.NeedsSupply && stats.ReloadDelay <= 0)
+            return false;
+        // A salvo larger than the whole battery or magazine never fires: the original still wants a charge for every barrel
+        // (0x44FD3D). No shipped weapon is one: checked against the shipped rules, every weapon's MaxAmmo is at least its
+        // projectiles per shot.
+        return weapon.Ammo < System.Math.Max(stats.Projectiles, 1);
+    }
 
     /// <summary>
     /// Starts a weapon's cooldown after a shot and uses up its rounds or charges (one per barrel fired). Returns the
@@ -94,7 +129,7 @@ public sealed partial class SimWorld
         var fired = System.Math.Max(stats.Projectiles, 1);
         if (stats.Regenerates)
         {
-            fired = System.Math.Clamp(weapon.Ammo, 1, fired);
+            fired = System.Math.Clamp(weapon.Ammo, 1, fired); // a guard only: IsReady lets no partial salvo through (LacksSalvo)
             weapon.Ammo = System.Math.Max(weapon.Ammo - fired, 0);
             return fired;
         }
@@ -102,7 +137,7 @@ public sealed partial class SimWorld
         if (stats.ReloadDelay > 0)
         {
             weapon.Ammo -= fired;
-            if (weapon.Ammo <= 0)
+            if (weapon.Ammo <= 0 || LacksSalvo(weapon)) // fewer rounds than a salvo count as none (0x450BD1)
             {
                 weapon.Ammo = stats.MagazineSize;
                 weapon.Cooldown = System.Math.Max(stats.ShootDelay, stats.ReloadDelay);
@@ -168,7 +203,12 @@ public sealed partial class SimWorld
             switch (weapon.Effect)
             {
                 case WeaponEffect.Heat when unit.Stats.CalorificCapacity > 0:
-                    // Lasers leave the hull intact but heat the unit until its fuel or ammunition explodes.
+                    // Lasers leave the hull intact but heat the unit until its fuel or ammunition explodes. The air's floor holds at
+                    // every moment (docs/formats/PAR.md "Base temperature"): weapons run before UpdateCombatStatus raises it on the
+                    // tick the air warms, so a hit on that tick must not add to the old, lower floor.
+                    var floor = BaseHeat(unit.Stats.CalorificCapacity, AmbientTemperature);
+                    if (unit.Temperature < floor)
+                        unit.Temperature = floor;
                     unit.Temperature = (int)System.Math.Min((long)unit.Temperature + raw, int.MaxValue / 2);
                     if (unit.Temperature > unit.Stats.CalorificCapacity)
                         hull = unit.Hp;
@@ -208,6 +248,62 @@ public sealed partial class SimWorld
     // ---------------------------------------------------------------- status
 
     /// <summary>
+    /// The air temperature in °C by the season and the time of day (Earth2150.exe 0x568340, what the original's screen
+    /// shows as "Temp: %d C"): each season has a night and a day value (table 0x73A8D0); the day value holds from clock
+    /// step 96 to 180, the night value before step 71 and after 210, and the temperature climbs from step 71 to 95 and
+    /// falls from 181 to 210 in a straight line (rounded down). The original takes it again whenever the clock step's
+    /// group of four changes (0x56E212), so the port reads the step at the start of its group.
+    /// </summary>
+    public int AmbientTemperature => AmbientOf(Season, ClockStep & ~3);
+
+    private static readonly int[] NightAndDayTemperatures = [-45, -27, -5, 5, 5, 12, 15, 30, 30, 55, 55, 75, 60, 100, -45, 0];
+
+    /// <summary>The air temperature of a season (0..7) at a clock step (0..255); see <see cref="AmbientTemperature"/>.</summary>
+    public static int AmbientOf(int season, int step)
+    {
+        var s = System.Math.Clamp(season, 0, 7);
+        var night = NightAndDayTemperatures[s * 2];
+        var day = NightAndDayTemperatures[s * 2 + 1];
+        if (step is > 70 and <= 95)
+            return night + (day - night) * (step - 70) / 25;
+        if (step is > 180 and <= 210)
+            return night + (day - night) * (210 - step) / 30;
+        return step is > 95 and <= 180 ? day : night;
+    }
+
+    /// <summary>
+    /// The laser heat a unit holds at the air's temperature: (temperature + 45) × CalorificCapacity / 345, rounded down
+    /// (0x410380, 0x40C27A). Units start there and cool down no further (0x40E8C2), so in the heat of the day lasers need
+    /// less to make them explode (about a quarter of the capacity at 40 °C, none at −45 °C).
+    /// </summary>
+    public static int BaseHeat(int calorificCapacity, int ambient) =>
+        calorificCapacity <= 0 ? 0 : (int)((long)System.Math.Max(ambient + 45, 0) * calorificCapacity / 345);
+
+    /// <summary>
+    /// Lasers heated the unit above what it holds without them (<see cref="Unit.UntouchedHeat"/>); for presentation. When the air
+    /// cools, the floor drops faster than a unit of large capacity cools (one point per cooling interval), and that surplus is not
+    /// the lasers': the untouched heat follows it exactly, so only a hit shows. The simulation itself measures against
+    /// <see cref="BaseHeat"/> of <see cref="AmbientTemperature"/>.
+    /// </summary>
+    public bool IsHeated(Unit unit) => unit.Temperature > unit.UntouchedHeat;
+
+    /// <summary>
+    /// Brings every unit to the air's heat of the clock now, as if it had been created at this time: the original's units read
+    /// the world's air temperature when they are made (0x40C27A), while a level's units are placed before a campaign sets the
+    /// clock (<see cref="SetClockTick"/>) and <see cref="SpawnUnit"/> takes the default 09:00. Call it at set-up, after the
+    /// clock is set and before the first step; a running game never needs it (the floor is followed every tick).
+    /// </summary>
+    public void ResetAirHeat()
+    {
+        var ambient = AmbientTemperature;
+        foreach (var unit in _units)
+        {
+            unit.Temperature = BaseHeat(unit.Stats.CalorificCapacity, ambient);
+            unit.UntouchedHeat = unit.Temperature;
+        }
+    }
+
+    /// <summary>
     /// Per tick: electronics recover (one point; at the cap only where they recover by themselves), heat dissipates (one
     /// point per cooling interval), shields regenerate (one point per generator step) and regenerating entities (LC)
     /// repair their hull every <see cref="HpRegenTicks"/> ticks.
@@ -216,14 +312,27 @@ public sealed partial class SimWorld
     {
         var regenStep = (Tick + 1) % HpRegenTicks == 0;
         var coolStep = (Tick + 1) % System.Math.Max(Combat.CoolingIntervalTicks, 1) == 0;
+        var ambient = AmbientTemperature;
         foreach (var unit in _units)
         {
             if (!unit.IsAlive)
                 continue;
             if (unit.Electronics > 0 && (unit.Electronics < Unit.ElectronicsCap || unit.Stats.ElectronicsRecover))
                 unit.Electronics--;
-            if (coolStep && unit.Temperature > 0)
+            // Heat cools down to the air's warmth and never stays below it (see BaseHeat).
+            var floor = BaseHeat(unit.Stats.CalorificCapacity, ambient);
+            if (unit.Temperature < floor)
+                unit.Temperature = floor;
+            else if (coolStep && unit.Temperature > floor)
                 unit.Temperature--;
+            // The same rules for the heat without lasers, which the presentation measures the lasers' heat against: it takes no hit, so
+            // it follows the floor and the cooling exactly, however steep the air's fall and large the capacity (Unit.UntouchedHeat).
+            if (unit.UntouchedHeat < floor)
+                unit.UntouchedHeat = floor;
+            else if (coolStep && unit.UntouchedHeat > floor)
+                unit.UntouchedHeat--;
+            if (unit.UntouchedHeat > unit.Temperature)
+                unit.UntouchedHeat = unit.Temperature; // an artefact or a restore cooled the heat itself below it
             if (unit.ShieldGenerator is { } generator && unit.Shield < generator.Max && (Tick + 1) % System.Math.Max(generator.RegenTicks, 1) == 0)
             {
                 var step = Combat.ShieldRegenPercentOfMax ? generator.Max * Combat.ShieldRegenPoints / 100 : Combat.ShieldRegenPoints;
@@ -267,6 +376,7 @@ public sealed partial class SimWorld
         to.ShieldGenerator = from.ShieldGenerator;
         to.Shield = from.Shield;
         to.Temperature = from.Temperature;
+        to.UntouchedHeat = from.UntouchedHeat;
         to.Electronics = from.Electronics;
         // Experience and banner marks (SimWorld.Experience), a minelayer's mines (SimWorld.Mines).
         to.Kills = from.Kills;

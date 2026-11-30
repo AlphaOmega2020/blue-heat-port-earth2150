@@ -1133,15 +1133,53 @@ public sealed partial class SimWorld
             if (weapon.Cooldown > 0)
                 weapon.Cooldown--;
             RechargeWeapon(weapon);
+            // A held beam runs its time (Combat.WeaponPace); a beam at a point has no target to lose, but one still held on a unit
+            // from before the order (BeamTargetId > 0) breaks off when that unit dies, and one whose beam was cut (-1, -2: the port's own
+            // marks, see WeaponPace.StepBeam) breaks off on this tick, with the delay rule of 0x4509FB. The turret keeps turning meanwhile.
+            var busy = weapon.BeamHold > 0 && WeaponPace.StepBeam(weapon, DelayAfterBeam(unit, stats), BeamTargetGone(weapon));
             if (unit.IsDisabled)
                 continue;
             var desired = BinaryAngle.Delta(unit.Heading + stats.MountYaw, absolute);
             if (stats.YawHalfRange < 32768)
                 desired = System.Math.Clamp(desired, -stats.YawHalfRange, stats.YawHalfRange);
             weapon.TurretYaw = BinaryAngle.TurnTowards(weapon.TurretYaw, desired, stats.TurnRate);
-            if (i >= 30 || ((b.GroundShots >> i) & 1) == 0 || !IsReady(weapon))
+            if (busy || i >= 30)
                 continue;
-            if (System.Math.Abs(BinaryAngle.Delta(unit.Heading + stats.MountYaw + weapon.TurretYaw, absolute)) > AimTolerance || !PointInReach(unit, stats, point))
+            // The original's pace at a point too (an attack-point order, 0x44EA00): aim, look on the next tick, then every
+            // RecheckTicks ticks; the point stands, so only the shooter's own move turns the weapon again. The weapon gets the
+            // point only when the script first arms its shot (the GroundShots bit): during the approach it does nothing pace-wise,
+            // so its looks do not start on a grid of the drive. Once it has the point, the aim and the look run every tick, as the
+            // original's wake counter does (0x44F6E4), whether or not the script has the shot armed: a look while it is clear is spent.
+            var key = WeaponPace.PointKey(b.FirePoint.X, b.FirePoint.Y, b.FireLayer);
+            if (weapon.AimedAt != key)
+            {
+                if (((b.GroundShots >> i) & 1) == 0)
+                    continue;
+                WeaponPace.Retarget(weapon, key);
+            }
+            var faces = System.Math.Abs(BinaryAngle.Delta(unit.Heading + stats.MountYaw + weapon.TurretYaw, absolute)) <= AimTolerance;
+            if (!weapon.Aimed)
+            {
+                if (!faces)
+                    continue;
+                WeaponPace.Aim(weapon, key, unit.Position, HeightOf(unit), point, Fix.Zero);
+                if (stats.RecheckTicks > 1)
+                    continue;
+            }
+            else
+            {
+                if (!WeaponPace.Looks(weapon))
+                    continue;
+                if ((WeaponPace.Moved(weapon, unit.Position, HeightOf(unit), point, Fix.Zero) && stats.ReAimsOnMove) || !faces)
+                {
+                    WeaponPace.Unaim(weapon);
+                    continue;
+                }
+            }
+
+            // The shot was armed for the order's layer (UpdateGroundFire); a teleport may have put the unit on the other one since
+            // (a look can take up to 11 ticks): it does not fire there, and the script's next cycle clears the bit and drives it back.
+            if (((b.GroundShots >> i) & 1) == 0 || unit.Layer != b.FireLayer || !IsReady(weapon) || !PointInReach(unit, stats, point))
                 continue;
             FireAtGround(unit, i, weapon, point);
             b.GroundShots &= ~(1 << i);

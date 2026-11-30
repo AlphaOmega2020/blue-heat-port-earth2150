@@ -46,7 +46,10 @@ public partial class HudSelectionPanel
         return lines;
     }
 
-    /// <summary>Laser heat ("Temp: 45 C"), shown while the unit is heated; amber, then red near its calorific capacity.</summary>
+    /// <summary>
+    /// Laser heat ("Temp: 45 C"), shown while the unit is heated above the air's warmth (SimWorld.BaseHeat); amber, then
+    /// red near its calorific capacity.
+    /// </summary>
     private Control BuildHeatLabel(Unit unit)
     {
         var format = Menu.MenuText.T("translateTemperatureFormat", "Temp: %d C", raw: true);
@@ -57,8 +60,9 @@ public partial class HudSelectionPanel
         _updaters.Add(() =>
         {
             var heat = unit.Temperature;
-            label.Visible = heat > 0;
-            if (heat == shown || heat <= 0)
+            var heated = heat > unit.UntouchedHeat; // above what the unit holds without lasers
+            label.Visible = heated;
+            if (heat == shown || !heated)
                 return;
             shown = heat;
             label.Text = format.Replace("%d", heat.ToString()) + $" / {unit.Stats.CalorificCapacity}";
@@ -97,10 +101,14 @@ public partial class HudSelectionPanel
         _updaters.Add(() =>
         {
             int ammo = 0, max = 0, pause = 0;
+            var hasSalvo = false;
             foreach (var weapon in weapons)
             {
                 ammo += weapon.Ammo;
                 max += weapon.Stats.MagazineSize;
+                // The original fires whole salvos only: rounds short of one are as good as none (SimWorld.LacksSalvo).
+                if (weapon.Stats.NeedsSupply && !SimWorld.LacksSalvo(weapon))
+                    hasSalvo = true;
                 // Timed refill (CombatTuning.AmmoFallback): an emptied magazine refills at once, the weapon held back until then.
                 if (!stats.Regenerates && weapon.Cooldown > weapon.Stats.ShootDelay)
                     pause = Math.Max(pause, weapon.Cooldown);
@@ -121,8 +129,9 @@ public partial class HudSelectionPanel
             else
             {
                 // Supply refills ammunition weapons (SimWorld.Support); an empty one cannot fire until it arrives.
-                text = ammoFormat.Replace("%d", $"{ammo}/{max}") + (ammo == 0 ? UiText.L(" – leer") : "");
-                color = ammo == 0 ? HudStyle.Bad : ammo * 4 <= max ? HudStyle.Warn : HudStyle.TextDim;
+                var empty = ammo == 0 || (stats.NeedsSupply && !hasSalvo);
+                text = ammoFormat.Replace("%d", $"{ammo}/{max}") + (empty ? UiText.L(" – leer") : "");
+                color = empty ? HudStyle.Bad : ammo * 4 <= max ? HudStyle.Warn : HudStyle.TextDim;
             }
 
             if (text == shownText)

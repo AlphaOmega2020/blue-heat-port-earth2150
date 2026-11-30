@@ -21,6 +21,26 @@ public sealed class WeaponStats
     /// <summary>How long one shot lasts (the missile's TimeOfShoot: a laser beam); experience does not shorten it.</summary>
     public int BeamTicks { get; init; }
     /// <summary>
+    /// The original's pace: an aimed weapon looks for its shot only every so many ticks (its wake counter, set to 10 after
+    /// every look and every shot: Earth2150.exe 0x44F6E4, 0x44F6FF, 0x450D41), so a weapon at a target that stands still
+    /// fires every <c>11 × ⌈ShootDelay / 11⌉</c> ticks. The rules adapter sets <see cref="Combat.WeaponPace.OriginalRecheckTicks"/>;
+    /// 0 or 1 = every tick (hand-made weapons).
+    /// </summary>
+    public int RecheckTicks { get; init; }
+    /// <summary>
+    /// Turns to its target again before it fires when the shooter or the target has moved a quarter cell since it aimed
+    /// (the weapon flag 0x40, 0x44FB23): laser, electro, chain guns and cannons, rockets, anti-rocket, ion and plasma,
+    /// unless the barrel is animated or fixed (0x44C9C7-0x44CA1D). Artillery, sonic, grenades and bombs fire on.
+    /// </summary>
+    public bool ReAimsOnMove { get; init; }
+    /// <summary>
+    /// Holds its beam for <see cref="BeamTicks"/> + 1 ticks after a shot, and only then waits its delay (the weapon state 5:
+    /// lasers, electro and SDI, 0x4511B0 returns 0 for them; 0x4502A6). Such a weapon fires every
+    /// <c>BeamTicks + 1 + delay</c> ticks, then waits for its next look (<see cref="RecheckTicks"/>). The port's SDI keeps its
+    /// own anti-missile loop (SimWorld.SuperWeapons, issue #84), which does not use this yet.
+    /// </summary>
+    public bool HoldsBeam { get; init; }
+    /// <summary>
     /// The original's ShootDelay plus its missile's TimeOfShoot: the cycle the original rates damage per second by (its
     /// designer and unit info, see <see cref="Combat.CombatMath.RatedDamage"/>). Display only; 0 = use <see cref="ShootDelay"/>.
     /// </summary>
@@ -39,7 +59,7 @@ public sealed class WeaponStats
     public int Projectiles { get; init; } = 1;
     /// <summary>
     /// Energy battery: <see cref="MagazineSize"/> charges, one recharged every <see cref="ReloadDelay"/> ticks; the weapon
-    /// fires while it has charge. Otherwise the magazine refills all at once after an empty one.
+    /// fires only with charges for a whole salvo (<see cref="Projectiles"/>). Otherwise the magazine refills all at once after an empty one.
     /// </summary>
     public bool Regenerates { get; init; }
     /// <summary>What a hit does to the target (hull damage, laser heat, electronic disabling).</summary>
@@ -504,6 +524,37 @@ public sealed class WeaponState(WeaponStats stats)
     public int Ammo { get; internal set; } = stats.MagazineSize;
     /// <summary>Ticks accumulated towards the next battery charge (energy weapons).</summary>
     public int RechargeTicks { get; internal set; }
+    /// <summary>Ticks the weapon still waits before it looks for its shot again (the original's wake counter +0x74; see <see cref="WeaponStats.RecheckTicks"/>).</summary>
+    public int Wake { get; internal set; }
+    /// <summary>Turned to what it fires at (the original's +0xD8): it then looks for its shot every <see cref="WeaponStats.RecheckTicks"/> ticks.</summary>
+    public bool Aimed { get; internal set; }
+    /// <summary>What the aim belongs to: a unit's id, a ground point (<see cref="Combat.WeaponPace.PointKey"/>, negative) or 0 for nothing.</summary>
+    public int AimedAt { get; internal set; }
+    /// <summary>Where the shooter stood when the weapon aimed (it turns again after a quarter cell, <see cref="WeaponStats.ReAimsOnMove"/>).</summary>
+    public FixVec2 AimFrom { get; internal set; }
+    /// <summary>The height the shooter stood at when the weapon aimed (the original compares its full position, 0x44F850-0x44F8FC).</summary>
+    public Fix AimFromHeight { get; internal set; }
+    /// <summary>The target's aim point when the weapon aimed.</summary>
+    public FixVec2 AimTo { get; internal set; }
+    /// <summary>The height of the target's aim point when the weapon aimed.</summary>
+    public Fix AimToHeight { get; internal set; }
+    /// <summary>Ticks left of a held beam plus one (0: none; see <see cref="WeaponStats.HoldsBeam"/>).</summary>
+    public int BeamHold { get; internal set; }
+    /// <summary>
+    /// The unit the held beam was fired at (the enemy first in the line of fire when the shot was redirected, which may not
+    /// be <see cref="AimedAt"/>); 0 for none or a ground point. The beam breaks off when it is gone (a dead target is found by the
+    /// weapon itself, in its own tick). Negative while the hold lasts: the beam was cut, and the hold breaks off on the weapon's
+    /// next update. The original's rule (0x4509FB) is the delay less the ticks the beam still had; the two marks are the port's own
+    /// bookkeeping (not read from the executable) so that both ways of noticing a break give the same result. -1
+    /// (<see cref="Combat.WeaponPace.BeamCutLate"/>): cut after the weapons ran in this step (out of range, turret off
+    /// aim, shooter disabled or refitted in the projectile phase; SimWorld.Projectiles; the refit countdown, which runs after the
+    /// weapons): the weapon notices it a tick late and subtracts the full remaining hold to make up for it. -2
+    /// (<see cref="Combat.WeaponPace.BeamCutEarly"/>): cut before the weapons ran (a command's refit or a script's transfer): the
+    /// weapon notices it in its own tick and subtracts one tick less. A refit that changes the type ends the unit's beams at
+    /// once and sets the mark (SimWorld.Refit, on the weapons it keeps). A refit that keeps the type changes neither the beams nor
+    /// the holds.
+    /// </summary>
+    public int BeamTargetId { get; internal set; }
 }
 
 /// <summary>
