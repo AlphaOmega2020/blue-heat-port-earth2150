@@ -32,7 +32,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#66](https://github.com/N2Devil/blue-heat-port-earth2150/issues/66) Aircraft over bridges and tall scenery (and walls, UCS building sites): the height bands they take, as buildings' already do
 - [#68](https://github.com/N2Devil/blue-heat-port-earth2150/issues/68) Supply and harvest routes, the corners left from #6: digging only on the surface, aircraft routing around taken cells on the way to a pad, the computer player's wave staging while a member rearms, empty supply trips behind an unpaid request
 - [#84](https://github.com/N2Devil/blue-heat-port-earth2150/issues/84) Anti-missile weapons as in the original: SDI's hit after `TimeOfShoot`, the anti-rocket's own flight (the rest of #80)
-- The weapons' give-up timer: a weapon that has not fired for its `ReloadDelay` + 100–200 ticks drops its target (0x44F706; the rest of #89, issue to open)
+- [#91](https://github.com/N2Devil/blue-heat-port-earth2150/issues/91) The weapons' give-up timer: a weapon that has not fired for its `ReloadDelay` + 100–200 ticks drops its target (0x44F706; the rest of #89)
 - [#85](https://github.com/N2Devil/blue-heat-port-earth2150/issues/85) Aircraft in the line of fire: the trace meets an aircraft the line passes within half a cell of, as the original's point test does (the rest of #80)
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)

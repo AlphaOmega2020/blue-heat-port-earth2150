@@ -480,7 +480,7 @@ executable's interface strings, so it is most likely the disabled-electronics ef
 (`CombatPresenter.Status`).
 
 Not modelled yet: LC shield chargers (`LCSSHR*` auras), shields on buildings, SDI's delay and the anti-rocket's own
-flight (issue #84), the weapons' give-up timer (see [Weapon pace](#weapon-pace-read-2026-11-30)). Supply, repair and the LC regenerators: see [Repair and supply](#repair-and-supply). The super
+flight (issue #84), the weapons' give-up timer (issue #91, see [Weapon pace](#weapon-pace-read-2026-11-30)). Supply, repair and the LC regenerators: see [Repair and supply](#repair-and-supply). The super
 weapons apply their missiles' `PlusRangeOfFire` and hit friend and foe; anti-missile weapons (SDI lasers, missile type
 2, and anti-rocket launchers, type 9) shoot down rockets and shells in flight instead of firing at units: see
 [Super weapons and weather](#super-weapons-and-weather-read-2026-10-22).
@@ -535,7 +535,7 @@ The remake (`Simulation.Combat.WeaponPace`; `RulesAdapter` sets `RecheckTicks` 1
 the rules): the same states, the counters saved with the weapon (snapshot version 10). Its own rules on top: a shot still
 needs the turret to face the target within the remake's tolerance (`SimWorld.AimTolerance`), so a weapon without flag
 0x40 whose target moved turns before it fires; a beam's hold is not broken off by the shooter's own move (the original
-keeps tracking and reaims after the beam). Not modelled: the give-up counter, SDI's own loop (issue #84), which fires
+keeps tracking and reaims after the beam). Not modelled: the give-up counter (issue #91), SDI's own loop (issue #84), which fires
 without the pace. Hand-made weapons (tests, `RecheckTicks` 0) fire every `ShootDelay` ticks as before.
 
 ### Projectile flight (read 2026-11-27)
