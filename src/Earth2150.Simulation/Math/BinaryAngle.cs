@@ -46,4 +46,30 @@ public static class BinaryAngle
     }
 
     public static float ToRadians(int angle) => angle * (MathF.PI * 2f / FullTurn);
+
+    /// <summary>
+    /// Sine of a binary angle at the original's resolution of 256 steps per turn (Earth2150.exe steers its missiles by
+    /// sine and cosine tables of 256 entries, 0xA69D00 and 0xA69900): the step is the angle's top eight bits. The values
+    /// are sin(2πi/256) × 65536 rounded, written out so that no peer computes them.
+    /// </summary>
+    public static Fix Sin(int angle)
+    {
+        var step = (angle >> 8) & 255;
+        var quarter = step & 63;
+        var value = (step & 64) == 0 ? QuarterSine[quarter] : QuarterSine[64 - quarter];
+        return Fix.FromRaw(step < 128 ? value : -value);
+    }
+
+    /// <summary>Cosine at the same resolution as <see cref="Sin"/>.</summary>
+    public static Fix Cos(int angle) => Sin(angle + FullTurn / 4);
+
+    /// <summary>sin(2πi/256) × 65536 for i = 0..64, rounded.</summary>
+    private static readonly int[] QuarterSine =
+    [
+        0, 1608, 3216, 4821, 6424, 8022, 9616, 11204, 12785, 14359, 15924, 17479, 19024,
+        20557, 22078, 23586, 25080, 26558, 28020, 29466, 30893, 32303, 33692, 35062, 36410, 37736,
+        39040, 40320, 41576, 42806, 44011, 45190, 46341, 47464, 48559, 49624, 50660, 51665, 52639,
+        53581, 54491, 55368, 56212, 57022, 57798, 58538, 59244, 59914, 60547, 61145, 61705, 62228,
+        62714, 63162, 63572, 63944, 64277, 64571, 64827, 65043, 65220, 65358, 65457, 65516, 65536,
+    ];
 }

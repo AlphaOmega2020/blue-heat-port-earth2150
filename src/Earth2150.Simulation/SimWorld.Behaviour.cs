@@ -1087,18 +1087,33 @@ public sealed partial class SimWorld
         b.GroundShots = (int)((1L << System.Math.Min(unit.Weapons.Count, 30)) - 1);
     }
 
-    /// <summary>Whether <paramref name="weapon"/> reaches a ground point from where the unit stands, the line of fire clear.</summary>
+    /// <summary>
+    /// Whether <paramref name="weapon"/> reaches a ground point from where the unit stands, the line of fire clear. The range is
+    /// measured in space from the barrel (an aircraft's at its height, <see cref="HeightOf"/>) to the ground there, except for
+    /// bombs and sonic waves (<see cref="WeaponStats.FlatRange"/>) and underground, which measure on the ground; the line is
+    /// traced for units on the ground only, and the terrain blocks it only when it comes before any unit or building in it.
+    /// </summary>
     private bool PointInReach(Unit unit, WeaponStats weapon, FixVec2 point)
     {
         var dx = point.X - unit.Position.X;
         var dy = point.Y - unit.Position.Y;
-        var surface = unit.Layer == SurfaceLayer && !unit.IsAirborne;
-        var barrel = surface ? SurfaceHeight(unit.Position) + weapon.MountHeight : Fix.Zero;
-        var ground = surface ? SurfaceHeight(point) : Fix.Zero;
-        var distance = weapon.FlatRange || !surface ? OctagonalDistance(dx, dy) : OctagonalDistance(dx, dy, ground - barrel);
-        if (distance > weapon.Range)
+        var onSurface = unit.Layer == SurfaceLayer;
+        var surface = onSurface && !unit.IsAirborne;
+        var barrel = onSurface ? HeightOf(unit) + weapon.MountHeight : Fix.Zero;
+        var ground = onSurface ? SurfaceHeight(point) : Fix.Zero;
+        var distance = weapon.FlatRange || !onSurface ? OctagonalDistance(dx, dy) : OctagonalDistance(dx, dy, ground - barrel);
+        if (distance > RangeOf(unit, weapon))
             return false;
-        return !weapon.LineOfFire || Heights == null || !surface || LineIsClear(unit.Position, barrel, point, ground);
+        if (!weapon.LineOfFire || Heights == null || !surface)
+            return true;
+        // The trace stops at the first obstacle: a unit or building before the terrain block takes the shot, which then hits it
+        // (the instant shot at a point, see Launch), and the terrain holds the shot only when it comes first.
+        var from = TraceStart(unit, weapon);
+        var blocked = FirstBlockedStep(unit.Position, from, point, ground);
+        if (blocked == NoStep)
+            return true;
+        FirstInLine(unit, weapon, null, point, from, ground, out var objectStep);
+        return objectStep < blocked; // no object in the line: its step is NoStep
     }
 
     /// <summary>The weapons phase of a unit firing at a ground point (see <see cref="UpdateGroundFire"/>).</summary>
@@ -1142,26 +1157,6 @@ public sealed partial class SimWorld
         }
 
         unit.Heading = BinaryAngle.TurnTowards(unit.Heading, absolute - unit.Weapons[0].Stats.MountYaw, unit.TurnRate / TicksPerSecond);
-    }
-
-    private void FireAtGround(Unit unit, int index, WeaponState weapon, FixVec2 point)
-    {
-        var stats = weapon.Stats;
-        var fired = stats.NeedsSupply && !Combat.AmmoFallback ? ConsumeRounds(weapon) : ConsumeShot(weapon);
-        if (stats.NeedsSupply && weapon.Ammo <= 0)
-            unit.Behaviour.AmmoRanOut = true;
-        var (damage, _) = AmmoFor(unit.Owner, stats);
-        var projectile = new Projectile
-        {
-            Id = _nextId++, Owner = unit.Owner, ShooterId = unit.Id, TargetUnitId = 0, Weapon = stats, Target = point, Layer = unit.Layer,
-            Count = fired, Damage = damage,
-        };
-        projectile.Position = unit.Position;
-        _events.Add(new WeaponFired(Tick, unit.Id, index, projectile.Id, unit.Position, point, unit.Layer));
-        if (stats.ProjectileSpeed <= Fix.Zero)
-            Impact(projectile);
-        else
-            _projectiles.Add(projectile);
     }
 
     /// <summary>

@@ -19,6 +19,9 @@ public sealed record WeaponFired(int Tick, int UnitId, int WeaponIndex, int Proj
 public sealed record ProjectileImpact(int Tick, int ProjectileId, string WeaponId, FixVec2 At, int Layer = 0, int TargetId = 0, Fix Height = default)
     : SimEvent(Tick);
 
+/// <summary>A beam ended or broke off before its time (presentation stops drawing it).</summary>
+public sealed record BeamEnded(int Tick, int ProjectileId) : SimEvent(Tick);
+
 /// <param name="Amount">Hull damage dealt.</param>
 /// <param name="ShieldAbsorbed">Damage the unit's shield absorbed (0 = the hit did not touch a shield).</param>
 /// <param name="Effect">What the hit did besides hull damage (laser heat, disabling), for presentation.</param>

@@ -312,7 +312,7 @@ public sealed partial class AiPlayer
         var approach = new List<int>();
         foreach (var u in group.OrderBy(u => u.Id))
         {
-            var reach = u.Stats.MaxRange.ToFloat() + 3;
+            var reach = World.MaxRangeOf(u).ToFloat() + 3; // with experience and researched ammunition
             var distance = Math.Sqrt(AiMap.DistanceSquared(u.Position.Cell, target.Position.Cell));
             // Units without anti-air weapons do not chase aircraft: they sweep the area for ground targets instead.
             var canHit = !target.IsAirborne || u.Weapons.Any(w => w.Stats.CanTargetAir);

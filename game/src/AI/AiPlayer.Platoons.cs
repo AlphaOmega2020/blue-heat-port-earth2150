@@ -408,7 +408,7 @@ public sealed partial class AiPlayer
         var ids = members.Select(u => u.Id).ToList();
         var leader = members[0];
         var inReach = members.Any(u => (!target.IsAirborne || u.Weapons.Any(w => w.Stats.CanTargetAir)) &&
-                                       Math.Sqrt(AiMap.DistanceSquared(u.Position.Cell, target.Position.Cell)) <= u.Stats.MaxRange.ToFloat() + 3);
+                                       Math.Sqrt(AiMap.DistanceSquared(u.Position.Cell, target.Position.Cell)) <= World.MaxRangeOf(u).ToFloat() + 3);
         var ordered = platoon.Order == PlatoonOrder.Attack && platoon.Engagement == PlatoonEngagement.Ordered;
         if (inReach || target.Layer == SimWorld.UndergroundLayer)
         {
@@ -418,7 +418,7 @@ public sealed partial class AiPlayer
         }
 
         // Busy with another visible enemy nearby: keeps fighting it.
-        if (ordered && enemies.Any(e => e.Id == platoon.TargetUnitId && AiMap.Distance(e.Position.Cell, leader.Position.Cell) <= leader.Stats.MaxRange.ToFloat() + 3))
+        if (ordered && enemies.Any(e => e.Id == platoon.TargetUnitId && AiMap.Distance(e.Position.Cell, leader.Position.Cell) <= World.MaxRangeOf(leader).ToFloat() + 3))
             return;
         var (x, y) = target.Position.Cell;
         if (platoon.Order == PlatoonOrder.AttackMove && AiMap.Distance(platoon.TargetCell, (x, y)) <= 4)

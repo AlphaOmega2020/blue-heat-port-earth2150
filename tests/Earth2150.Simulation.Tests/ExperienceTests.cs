@@ -132,20 +132,20 @@ public class ExperienceTests
     public void Experience_adds_range_through_the_line_of_fire_rule()
     {
         var gun = Gun(range: 6);
-        var veteran = new Unit { Id = 1, TypeId = "TANK", Stats = Tank(gun) };
-        Assert.Equal(Fix.FromInt(6), SimWorld.RangeOf(veteran, gun));
         var world = World();
+        var veteran = new Unit { Id = 1, TypeId = "TANK", Stats = Tank(gun) };
+        Assert.Equal(Fix.FromInt(6), world.RangeOf(veteran, gun));
         var shooter = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(10, 10), stats: Tank(gun));
         var far = world.SpawnUnit("TARGET", 2, FixVec2.CellCenter(17, 10), stats: Target(1_000_000));
         Assert.False(world.InWeaponRange(shooter, gun, far)); // 7 cells: out of a 6-cell weapon's reach
         world.SetExperienceLevel(shooter, 5); // +2 cells
-        Assert.Equal(Fix.FromInt(8), SimWorld.RangeOf(shooter, gun));
-        Assert.Equal(Fix.FromInt(8), SimWorld.MaxRangeOf(shooter));
+        Assert.Equal(Fix.FromInt(8), world.RangeOf(shooter, gun));
+        Assert.Equal(Fix.FromInt(8), world.MaxRangeOf(shooter));
         Assert.True(world.InWeaponRange(shooter, gun, far));
 
         // Sonic weapons get three quarters of RangeOfFire plus the bonus (Earth2150.exe 0x4554C0).
         var sonic = Gun(range: 6, ammoType: 8);
-        Assert.Equal(Fix.FromInt(6) + Fix.FromRatio(6, 4), SimWorld.RangeOf(shooter, sonic));
+        Assert.Equal(Fix.FromInt(6) + Fix.FromRatio(6, 4), world.RangeOf(shooter, sonic));
     }
 
     [Fact]

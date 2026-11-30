@@ -442,7 +442,7 @@ public sealed partial class AiPlayer
         {
             if (u.IsDisabled)
                 continue;
-            var reach = u.Stats.MaxRange.FloorToInt() + 2;
+            var reach = World.MaxRangeOf(u).FloorToInt() + 2;
             if (AiMap.DistanceSquared(u.Position.Cell, (tx, ty)) <= reach * reach)
             {
                 if (u.AttackOrderTargetId != target.Id || u.Order == UnitOrder.Idle)

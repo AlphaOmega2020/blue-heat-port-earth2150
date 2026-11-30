@@ -320,9 +320,9 @@ public class CombatModelTests
             }
             : null!;
         var (world, _, victim) = Duel(gun, Target());
-        Assert.Equal((15, false), world.AmmoFor(1, gun));
+        Assert.Equal(15, world.AmmoFor(1, gun).Damage);
         world.GrantResearch(1, 3);
-        Assert.Equal((17, false), world.AmmoFor(1, gun));
+        Assert.Equal(17, world.AmmoFor(1, gun).Damage);
         Run(world, 3);
         Assert.Equal(983, victim.Hp);
     }

@@ -54,7 +54,10 @@ public partial class HudSelectionPanel : PanelContainer
             var view = Hud.ResearchView;
             var research = HudCatalog.IsResearchCenter(u) ? string.Join(",", view.Queue.Select(id => view.IsPaused(id) ? $"p{id}" : $"{id}")) + $"@{view.Current}" : "";
             // The blueprint too: a refit (SimWorld.Refit) changes weapons and rules of the same unit.
-            return $"1:{u.Id}:{u.TypeId}:{u.UnderConstruction}:{string.Join(",", u.ProductionQueue)}:{research}";
+            // The owner's completed research too, for a unit with weapons: an ammunition research changes the range and damage shown (SimWorld.AmmoFor).
+            // (A lookup that neither allocates nor creates the player's state, unlike SimWorld.Player.)
+            var ammunition = u.Weapons.Count > 0 ? Hud.World.CompletedResearchCount(u.Owner) : 0;
+            return $"1:{u.Id}:{u.TypeId}:{u.UnderConstruction}:{string.Join(",", u.ProductionQueue)}:{research}:{ammunition}";
         }
 
         return "n:" + string.Join(";", s.Units.Where(u => u.PlatoonId == 0).GroupBy(u => u.TypeId).Select(g => $"{g.Key}={g.Count()}")) +
@@ -182,9 +185,9 @@ public partial class HudSelectionPanel : PanelContainer
             var count = group.Count() > 1 ? $"{group.Count()}× " : "";
             // Damage as the original's unit info shows it: per second, all barrels, the owner's ammunition (WeaponRating).
             var rated = WeaponRating.Damage(Hud.World, unit.Owner, w);
-            chips.AddChild(HudChip.Create(UiText.F("{0}{1}  ·  {2} / RW {3:0}", count, HudCatalog.Name(w.Id), rated, SimWorld.RangeOf(unit, w).ToFloat()), HudStyle.Text,
+            chips.AddChild(HudChip.Create(UiText.F("{0}{1}  ·  {2} / RW {3:0}", count, HudCatalog.Name(w.Id), rated, Hud.World.RangeOf(unit, w).ToFloat()), HudStyle.Text,
                 UiText.F("Schaden {0}/s{1} ({2} je Treffer × {3})\nReichweite {4:0.#}\nFeuerrate {5:0.##}/s", rated, (w.Energy ? UiText.L(" (Energie)") : ""),
-                    Hud.World.AmmoFor(unit.Owner, w).Damage, Math.Max(w.Projectiles, 1), SimWorld.RangeOf(unit, w).ToFloat(), SimWorld.TicksPerSecond / (float)Math.Max(w.ShootDelay, 1)) +
+                    Hud.World.AmmoFor(unit.Owner, w).Damage, Math.Max(w.Projectiles, 1), Hud.World.RangeOf(unit, w).ToFloat(), SimWorld.TicksPerSecond / (float)Math.Max(w.ShootDelay, 1)) +
                 WeaponSupplyTooltip(w)));
             var states = unit.Weapons.Where(state => state.Stats.Id == group.Key).ToList();
             if (HasSupply(w) && states.Count > 0)
