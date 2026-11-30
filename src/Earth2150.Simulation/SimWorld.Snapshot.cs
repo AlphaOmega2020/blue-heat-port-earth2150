@@ -599,7 +599,8 @@ public sealed partial class SimWorld
         AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
-        PlanType = unit.PlannedBuild?.Blueprint, PlanCell = unit.PlannedBuild is { } plan ? $"{plan.X},{plan.Y}" : null, PlanHeading = unit.PlannedBuild?.Heading ?? 0,
+        PlanType = LivePlanOf(unit)?.Blueprint, PlanCell = LivePlanOf(unit) is { } plan ? string.Create(CultureInfo.InvariantCulture, $"{plan.X},{plan.Y}") : null,
+        PlanHeading = LivePlanOf(unit)?.Heading ?? 0,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
         HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), HarvestFacing = unit.HarvestFacing + 1,
         Route = unit.RouteSet || unit.RouteSource != 0 || unit.RouteDestination != 0 || unit.HarvestPointSet
@@ -828,12 +829,17 @@ public sealed partial class SimWorld
         {
             ApplyActivity(unit, activity);
             // A builder's building whose site is not up yet (SimWorld.PlannedSites): kept only for a builder with a build order and
-            // a building type the rules know, its cells derived again from the type, place and quarter turn.
+            // a building type the rules know and a place (two numbers) whose cells lie on the map, derived again from the type,
+            // place and quarter turn (RestoredPlan). Without a usable place the plan is dropped and the builder goes idle on its
+            // next tick.
             if (activity.PlanType is { } planType && unit.Stats.CanBuild && unit.Order == UnitOrder.Build && unit.BuildTargetId == 0 &&
-                Resolve(planType) is { Structure: not null } planStats)
+                Resolve(planType) is { Structure: not null } planStats &&
+                RestoredPlan(planType, planStats, activity.PlanCell, FootprintShape.Quarter(activity.PlanHeading)) is { } restored)
             {
-                var (px, py) = ParseCell(activity.PlanCell);
-                unit.PlannedBuild = PlanOf(planType, planStats, px, py, FootprintShape.Quarter(activity.PlanHeading));
+                unit.PlannedBuild = restored;
+                // The countdown came raw from the file: a builder on its way holds at most the money wait's value (SimWorld.PlannedSites),
+                // a larger one would keep it from ever putting the site up.
+                unit.RepathCountdown = System.Math.Clamp(unit.RepathCountdown, 0, RepathInterval + ScriptCycleTicks);
             }
         }
         if (at == null && e.Id > 0)
@@ -1574,6 +1580,33 @@ public sealed partial class SimWorld
         }
 
         return cells;
+    }
+
+    /// <summary>
+    /// A builder's plan from the saved type, place ("x,y": exactly two whole numbers) and quarter turn, or null when it cannot
+    /// stand: a malformed place, or a cell of its footprint off the map. The order itself refuses a site with a cell off the
+    /// grid (SiteProblem: NavGrid.Cost is Blocked there, so SiteCellBlocked answers "site blocked"), so any live plan passes this
+    /// and the restored world keeps what the saved one had; it is the cells that count, not the anchor (a shape's cells may lie
+    /// away from it).
+    /// </summary>
+    private BuildPlan? RestoredPlan(string blueprint, UnitStats stats, string? cell, int heading)
+    {
+        var parts = (cell ?? "").Split(',');
+        if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var x) ||
+            !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var y))
+            return null;
+        // The anchor is any number the file holds: keep it near the grid before the shape's offsets are added to it (no overflow).
+        const int Margin = 64;
+        if (x < -Margin || x >= Nav.Width + Margin || y < -Margin || y >= Nav.Height + Margin)
+            return null;
+        var plan = PlanOf(blueprint, stats, x, y, heading);
+        foreach (var (cx, cy) in plan.Footprint)
+        {
+            if (!Nav.InBounds(cx, cy))
+                return null;
+        }
+
+        return plan;
     }
 
     private static int[] Ints(string? text) =>

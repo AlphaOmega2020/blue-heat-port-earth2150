@@ -466,7 +466,7 @@ What the player sees while placing a building in the original, and how the port 
 - **Shipyards.** While a shipyard is being placed, every cell on the screen where one would fit at the current heading
   is marked as well, with the placeable symbols (green, lightning or battery): the player sees the stretches of coast
   where it can stand. An interface setting turns this off; it is on by default.
-- **Planned buildings.** A building in a unit's order list (given with Shift) that is not started yet shows the same
+- **Planned buildings.** A building in a unit's order list that is not started yet shows the same
   plan on the ground: the verdict on its cells, its pads and its arrow. Earth2150.exe gathers the orders of units into
   a list of 48-byte entries (0x53EA40; a unit's orders are read into 108-byte items at 0x540AC0) and paints an item of
   kind 0, a building, with the placement's own painter (0x5432C0 → 0x53CA20, which 0x53B390 also calls for the
@@ -506,9 +506,9 @@ What the player sees while placing a building in the original, and how the port 
   - planned buildings (2026-11-30, `UI/PlannedBuildings.cs`, a third layer of `World/PlacementMarks.cs` between the
     plan under the cursor and the shipyard's spots): the building a builder heads for, whose site goes up only when it
     gets there (`Unit.PlannedBuild`, see [simulation](simulation.md), "Building sites"), and every building in the order
-    lists of the player's builders that no builder has started yet get the placement's plan (`PlacementMarks.AddPlan`, shared with `PlacementGhost`); a
+    lists (given with Shift) of the player's builders that no builder has started yet get the placement's plan (`PlacementMarks.AddPlan`, shared with `PlacementGhost`); a
     building several builders were given once shows once, and one another builder has placed already shows as its
-    construction site (`SimWorld.SiteFor`). The lists are read every tick, the verdicts every 10 ticks (units,
+    construction site, or needs no plan once finished (`SimWorld.BuildingFor`). The lists are read every tick, the verdicts every 10 ticks (units,
     buildings and power change); the plan goes when its site starts, when the order is dropped (a new order without
     Shift, stop) or when the builder is lost. Port: the original shows them through its order display (F10/F11, above),
     whose default is unknown; the port shows the planned buildings of all the player's builders, always, and only on

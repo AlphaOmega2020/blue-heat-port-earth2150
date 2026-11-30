@@ -242,7 +242,8 @@ public sealed class Unit
     /// <summary>
     /// The building a builder heads for while its site is not up yet (<see cref="UnitOrder.Build"/> with no
     /// <see cref="BuildSiteId"/>): the original's builder carries the building's type and place, and the scaffold goes up only
-    /// once it has arrived (SimWorld.PlannedSites). Null otherwise.
+    /// once it has arrived (SimWorld.PlannedSites). Null otherwise, but cleared lazily: it may still hold a stale plan for a tick
+    /// after the unit was given another order, so readers use <see cref="SimWorld.LivePlanOf"/>.
     /// </summary>
     public BuildPlan? PlannedBuild { get; internal set; }
     /// <summary>

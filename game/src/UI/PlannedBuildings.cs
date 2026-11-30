@@ -12,7 +12,8 @@ namespace Earth2150.UI;
 /// being placed (World.PlacementMarks.AddPlan), the verdict symbol on every footprint cell, the pads and the facing arrow.
 /// Earth2150.exe keeps the orders of units in a list of 48-byte entries (0x53EA40, items of 108 bytes read from the unit's
 /// orders, 0x540AC0) and paints a building order (kind 0) with the placement's painter (0x5432C0 → 0x53CA20). A building
-/// another builder of the same order has placed already is a construction site and shows itself (SimWorld.SiteFor). The
+/// another builder of the same order has placed already is a construction site and shows itself, one that stands finished
+/// needs no plan (SimWorld.BuildingFor). The
 /// verdict is read again every <see cref="RecheckTicks"/> ticks, as units, buildings and power change; the list itself every
 /// tick. Port: the original shows the order lists of the units selected while its "CommandSelection" display (F10, command
 /// 0x94; F11 0x95 adds more) is on [H: the default state of that display was not found]; the port shows the planned buildings
@@ -65,8 +66,9 @@ public sealed class PlannedBuildings
             if (_shown.Count > 0)
                 marks.ClearPlanned();
             _shown.Clear();
-            _plans.Clear();
+            // The plans are kept (the next Collect reconciles them through Seen): going back to the surface allocates none again.
             _tick = -1;
+            _checkTick = -RecheckTicks; // the marks are cleared, so the first update after is a full one
             return;
         }
 
@@ -121,12 +123,12 @@ public sealed class PlannedBuildings
             if (!unit.IsAlive || unit.Owner != player || !unit.Stats.CanBuild)
                 continue;
             // The building it heads for now (its site goes up when it gets there, SimWorld.PlannedSites), then its order list.
-            if (unit.PlannedBuild is { } plan)
+            if (SimWorld.LivePlanOf(unit) is { } plan)
                 changed |= See(plan.Blueprint, plan.X, plan.Y, plan.Heading);
             var orders = unit.Behaviour.QueuedOrders;
             for (var o = 0; o < orders.Count; o++)
             {
-                if (orders[o] is BuildCommand build && _world.SiteFor(build) == null)
+                if (orders[o] is BuildCommand build && _world.BuildingFor(build) == null)
                     changed |= See(build.Blueprint, build.X, build.Y, FootprintShape.Quarter(build.Heading));
             }
         }

@@ -28,10 +28,12 @@ public sealed class BuildPlan
 /// place is checked again then (0x428600): a site refused (a unit or a building on it meanwhile) drops the order (and tells a
 /// computer player, 0x4CC8E0). While the player has no money the scaffold waits (0x43CBB0 returns 1 while the side's money,
 /// +72, is 0, and state 67 tries again every 20 ticks). Builders given the same order (or a copy of it from their order lists)
-/// help on the site the first of them put up. A building ordered without builders still assembles itself at once.
-/// Port: the price is paid in full when the scaffold goes up, and the builder waits while the money is short of it (the
-/// original pays a site in parts as it is built, SimWorld.SiteGround's notes); the start-of-work animation before the scaffold
-/// is not timed (the scaffold goes up once the builder has turned).
+/// help on the site the first of them put up. A building ordered without builders still assembles itself at once (and needs
+/// the money then). Port: an order with builders is taken without the money (SimWorld.Production PlaceBuilding; what the
+/// original checks at the order was not read), the price is paid in full when the scaffold goes up, and the builder waits while
+/// the money is short of it, checking the place and the money again every 20 ticks (the first try is at once on arrival; the
+/// original waits only while the money is 0 and pays a site in parts as it is built, SimWorld.SiteGround's notes); the
+/// start-of-work animation before the scaffold is not timed (the scaffold goes up once the builder has turned).
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -72,6 +74,11 @@ public sealed partial class SimWorld
                 return;
             }
 
+            // Waiting for money (below): the scaffold is tried again every ScriptCycleTicks only. The wait is a countdown above
+            // RepathInterval in RepathCountdown, which a builder on its way never holds, so the path's own countdown is unchanged.
+            if (unit.RepathCountdown > RepathInterval && --unit.RepathCountdown > RepathInterval)
+                return;
+
             var anchor = (plan.X, plan.Y);
             if (SiteProblem(plan.Stats, plan.Footprint, plan.Heading, anchor) is { } problem)
             {
@@ -82,22 +89,48 @@ public sealed partial class SimWorld
 
             var player = Player(unit.Owner);
             if (player.Money < plan.Stats.Cost)
-                return; // waits by the site until the price can be paid (port, see the class summary)
+            {
+                // Waits by the site until the price can be paid, trying again every 20 ticks as state 67 does (port, see the class summary).
+                unit.RepathCountdown = RepathInterval + ScriptCycleTicks;
+                return;
+            }
 
             player.Money -= plan.Stats.Cost;
             var site = StartSite(plan.Blueprint, unit.Owner, anchor, plan.Heading, plan.Stats, plan.Footprint);
             foreach (var other in _units)
             {
-                if (other.IsAlive && other.Owner == unit.Owner && other.PlannedBuild is { } held && held.Same(plan))
+                if (other.Owner == unit.Owner && HasLivePlan(other) && other.PlannedBuild is { } held && held.Same(plan))
                     Adopt(other, site);
             }
         }
-        else if (unit.Path.Count == 0 && --unit.RepathCountdown <= 0)
+        else if (unit.Path.Count == 0 && PathCountdownElapsed(unit))
         {
             // As on a site: a way given up or ended short is planned again a second later at the soonest.
             PlanPath(unit, WorkCell(unit, plan), SurfaceLayer);
             unit.RepathCountdown = RepathInterval;
         }
+    }
+
+    /// <summary>
+    /// Whether the unit's <see cref="Unit.PlannedBuild"/> is still its order: it is alive and on a build order with no site yet.
+    /// A plan is cleared lazily (SimWorld.Production UpdateConstruction), so a unit given another order in the commands phase
+    /// still holds a stale one until its turn; the plan counts only while it is live (the snapshot and the hash agree).
+    /// </summary>
+    private static bool HasLivePlan(Unit unit) => LivePlanOf(unit) != null;
+
+    /// <summary>
+    /// The unit's plan while it is live (<see cref="HasLivePlan"/>), else null. Everything that decides on plans reads them
+    /// through this (computer players too: a stale plan is not carried by snapshots).
+    /// </summary>
+    public static BuildPlan? LivePlanOf(Unit unit) =>
+        unit.IsAlive && unit.Order == UnitOrder.Build && unit.BuildTargetId == 0 ? unit.PlannedBuild : null;
+
+    /// <summary>One tick of the builder's repath countdown; a money wait left over from the work cell (above RepathInterval) ends with it.</summary>
+    private static bool PathCountdownElapsed(Unit unit)
+    {
+        if (unit.RepathCountdown > RepathInterval)
+            unit.RepathCountdown = RepathInterval;
+        return --unit.RepathCountdown <= 0;
     }
 
     /// <summary>A builder of a planned building works on its site from now on (it looks for its cell beside it next tick).</summary>
@@ -113,7 +146,7 @@ public sealed partial class SimWorld
     {
         foreach (var unit in _units)
         {
-            if (unit.Owner != owner || unit.PlannedBuild is not { } held || !held.Same(plan))
+            if (unit.Owner != owner || !HasLivePlan(unit) || unit.PlannedBuild is not { } held || !held.Same(plan))
                 continue;
             unit.PlannedBuild = null;
             unit.Order = UnitOrder.Idle;
@@ -135,7 +168,7 @@ public sealed partial class SimWorld
     {
         foreach (var unit in _units)
         {
-            if (unit.IsAlive && unit.Owner == player && unit.PlannedBuild is { } plan && plan.X == anchor.X && plan.Y == anchor.Y &&
+            if (unit.Owner == player && HasLivePlan(unit) && unit.PlannedBuild is { } plan && plan.X == anchor.X && plan.Y == anchor.Y &&
                 string.Equals(plan.Blueprint, blueprint, StringComparison.OrdinalIgnoreCase))
                 return true;
         }

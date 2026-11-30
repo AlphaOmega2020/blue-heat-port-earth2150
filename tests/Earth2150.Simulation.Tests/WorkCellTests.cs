@@ -147,9 +147,9 @@ public class WorkCellTests
     }
 
     /// <summary>
-    /// An unfinished site that is up already, for builders sent to assist it. A builder ordered to put up a building drives
-    /// over the cells it will take (they are open until the site stands), so a pocket whose only way in is through them counts as
-    /// reachable for it; a builder sent to a site that is up does not reach it. With a <paramref name="decoyCell"/> (beside the
+    /// An unfinished site that is up already, for builders sent to assist it, so the tests exercise the work cell of a site
+    /// that is up (a builder ordered to put the building up treats a pocket its footprint would cut off as out of reach,
+    /// SimWorld.CellsCutOffBy). With a <paramref name="decoyCell"/> (beside the
     /// site) a decoy builder puts the site up and is sent off before it works; without, the site is ordered without builders and
     /// assembles itself (slowly, <see cref="SlowFactory"/>).
     /// </summary>

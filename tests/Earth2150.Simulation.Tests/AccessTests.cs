@@ -338,9 +338,9 @@ public class AccessTests
             Block(grid, (30, y));
         var world = World(grid);
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(40, 21), stats: Builder);
-        // A builder ordered to put a building up drives over the cells it will take (open until the site stands), so a pocket whose
-        // only way in is through them would count as reachable: the builder is sent to a site that is up. A decoy builder beside
-        // the site puts it up and is sent off before it works.
+        // This exercises the work cell of a site that is up (a builder ordered to put the building up would find the pocket cut
+        // off by its footprint, CellsCutOffBy): the site is put up first. A decoy builder beside the site puts it up and is sent
+        // off before it works.
         var decoy = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(21, 23), stats: Builder);
         world.Issue(new BuildCommand(1, [decoy.Id], "DEPOT", 21, 21, 0));
         Unit? site = null;
