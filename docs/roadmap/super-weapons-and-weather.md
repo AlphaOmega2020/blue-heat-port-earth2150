@@ -40,6 +40,23 @@ tags as above.
   its smoke `SMOKE_HR`, the plasma blast `NEMPLB` after the cannon's `SHT_PL_BIG`, meteors `NEMMETEOR*` with their
   trails, the explosions `EXP_AT_SM1`, `EXP_PL_BIG1`, `EXP_FIRE_BIG1` (a ring of them over the big areas), lightning
   bolts with flash and thunder (`EXP_EL1` where they hit), SDI beams to the missile. Sounds from the rules' packs.
+  Trails and explosions as the rules give them (2026-11-30, `World/ExplosionParts.cs`): the trail is one GPU puff
+  emitter per missile (as the rockets', see [rendering.md](rendering.md)), built once when the missile appears (not while the world is not shown or fast-forwards a save: then no visual is built, the missile gets it on its first live frame and starts mid-flight there), moved with
+  it and freeing itself after its last puffs have faded. It puffs the Smoke entity's first mesh (`SMOKE_HR1`,
+  `SMOKE_METEOR1-4`) once per `NewSmokeDistance` / 64 cells of flight [M] at the missile's speed (the ballistic path's, the
+  rules' `Speed` / 256 cell a tick; a meteor's own `Speed` / 64), half a cell for the missile and the first three meteors,
+  a cell for the big ones, at most one puff a tick (the spacing is the target: a missile that flies more than that
+  spacing a tick leaves its puffs one tick's flight apart instead). The port does not apply `SmokeFrequency` to these moving trails (100 for
+  these entities: read as ticks, one puff every 5 s); which field the original uses for them was not read [M]. The puffs live and rise as the drawn entity says (`SmokeTime1`, `SmokeUpSpeed`; `SMOKE_METEOR5` has its own 50
+  ticks, not the 40 of `SMOKE_METEOR4`, whose mesh it lists). None are puffed while the missile is hidden (its wait at the
+  top of the climb), while the world is not shown or fast-forwards a save, or while the game is paused (the puffs freeze
+  with the missile; the speed is the clock's view's), nor while the world stands still at a speed above 0 (a network
+  game waiting for its peers: puffs only while the world advances, whatever the frame rate). Before, it was a puff every 0.045 s of the entity's own mesh, `SMOKE_NULL`, the
+  original's invisible "no mesh" dot, so no trail showed; the silo's launch cloud had the same fault. The atomic hit
+  `EXP_AT_SM1` plays all four parts at their ticks (sphere and first shockwave at once, mushroom after 20, second
+  shockwave after 25; before, the sphere only), and `EXP_FIRE_BIG1` leaves its `SMOKE_GROUND` (a puff every 4 ticks for
+  17 ticks [M: the fields' meanings are EarthTool's, from their names and values, not read from the executable]; the explosion smoke runs at the game speed it started with, so it does not freeze on a later pause; the
+  super weapons' other effects play at normal speed).
 - **Computer players [V, timing: port].** With the „super attack“ bit (on for every computer player; the skirmish
   scripts `Easy` and `medium` switch it off, `hard` for odd IFF numbers, so in a skirmish every other Hard player and
   every Expert; the campaign's `single*` keep it) ED and UCS build one centre and fill it with 4 add-ons, LC up to 4

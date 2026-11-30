@@ -14,11 +14,15 @@ namespace Earth2150.World;
 /// sounds; SDI lasers and anti-rocket launchers firing at a missile draw a beam to it. Lightning bolts themselves are
 /// the weather system's (EnvironmentController.SimWeather). Fog of war: strikes and impacts show where the player sees.
 /// </summary>
-public partial class SuperWeaponPresenter : Node3D
+public partial class SuperWeaponPresenter : Node3D, IExplosionHost
 {
     private readonly Dictionary<int, MissileVisual> _missiles = [];
     private readonly HashSet<int> _alive = [];
+    private readonly List<int> _gone = [];
     private SimulationView _view = null!;
+
+    /// <summary>The slowest game speed an effect is run at (as CombatPresenter's): a paused clock must not stretch it endlessly.</summary>
+    private const float MinEffectSpeed = 0.05f;
 
     /// <summary>Plays sounds (off for the menu's background battle).</summary>
     public bool Sounds { get; set; } = true;
@@ -32,7 +36,14 @@ public partial class SuperWeaponPresenter : Node3D
     {
         _view = view;
         view.TickEvents += OnTickEvents;
+        Explosions.Clear(); // parts waiting for another world's ticks; also builds the player here, not at the first hit
     }
+
+    /// <summary>
+    /// Whether the world is shown and running live: not hidden (a campaign home base while the mission is shown) and not
+    /// fast-forwarding a save (the view's own or its leader's).
+    /// </summary>
+    private bool Live => _view.Presenting && !_view.Hold && _view.Leader?.Hold != true;
 
     public override void _ExitTree()
     {
@@ -40,16 +51,42 @@ public partial class SuperWeaponPresenter : Node3D
             _view.TickEvents -= OnTickEvents;
     }
 
+    // Whether the clock's view advanced since the previous frame: its world stepped (tick) or its interpolation moved (alpha).
+    private bool _clockAdvanced;
+    private int _clockTick = -1;
+    private float _clockAlpha = -1f;
+
+    private void NoteClock()
+    {
+        var clock = _view.Leader ?? _view;
+        var tick = clock.World?.Tick ?? -1;
+        _clockAdvanced = tick != _clockTick || clock.Alpha != _clockAlpha;
+        _clockTick = tick;
+        _clockAlpha = clock.Alpha;
+    }
+
     public override void _Process(double delta)
     {
         if (_view?.World is not { } world)
             return;
+        NoteClock();
         _alive.Clear();
+        var live = Live;
+        var drawn = 0; // the missiles in flight that have a visual
         foreach (var missile in world.SuperMissiles)
         {
             _alive.Add(missile.Id);
             if (!_missiles.TryGetValue(missile.Id, out var visual))
+            {
+                // Not built while the world is not Live (a save's fast-forward, the hidden mission world): a meteor shower would
+                // build and free dozens of invisible models and trail emitters. It gets its visual on its first Live frame and
+                // starts mid-flight there, its trail from there.
+                if (!live)
+                    continue;
                 _missiles[missile.Id] = visual = CreateMissile(missile);
+            }
+
+            drawn++;
             var t = Mathf.Clamp(missile.Elapsed - 1 + _view.Alpha, 0f, missile.Duration);
             var at = PointAt(missile, t);
             var ahead = PointAt(missile, Mathf.Min(t + 0.5f, missile.Duration + 0.5f));
@@ -59,22 +96,124 @@ public partial class SuperWeaponPresenter : Node3D
             // Hidden at the top of its climb (the original's ballistic wait): not drawn.
             var shown = !missile.IsHidden && (missile.Owner == LocalPlayer || _view.Reveals(missile.Position, SimWorld.SurfaceLayer));
             visual.Node.Visible = shown;
-            // The smoke trail, a puff every few hundredths of a second.
-            visual.SinceTrail += (float)delta;
-            if (shown && visual.Trail != null && visual.SinceTrail >= 0.045f)
-            {
-                visual.SinceTrail = 0;
-                EffectFactory.Spawn(this, visual.Trail, at, new EffectOptions { Lights = false, Sparks = false });
-            }
+            UpdateTrail(visual, at, shown);
         }
 
-        if (_missiles.Count == _alive.Count)
+        // While not Live (a save fast-forwards, or the hidden mission world, whose presenter keeps processing; SimulationView
+        // does not skip this presenter's tick handler then, see OnTickEvents) the queued parts are dropped, the ones not yet
+        // due too, so none plays late after a switch back or after the loading screen. The hidden home base is not processed
+        // at all: ExplosionPlayer drops its overdue parts when it runs again.
+        if (live)
+            _explosions?.Advance(world.Tick, (_view.Leader ?? _view).MaxStepsPerFrame);
+        else
+            _explosions?.Clear();
+
+        // Every visual belongs to a missile in flight: nothing to remove (a missile without a visual yet is in _alive only).
+        if (_missiles.Count == drawn)
             return;
-        foreach (var id in _missiles.Keys.Where(id => !_alive.Contains(id)).ToList())
+        // Collected into a reused list (no allocation per frame), then removed.
+        _gone.Clear();
+        foreach (var id in _missiles.Keys)
         {
-            _missiles[id].Node.QueueFree();
+            if (!_alive.Contains(id))
+                _gone.Add(id);
+        }
+
+        foreach (var id in _gone)
+        {
+            var gone = _missiles[id];
+            gone.Node.QueueFree();
+            EndTrail(gone);
             _missiles.Remove(id);
         }
+    }
+
+    /// <summary>
+    /// The smoke trail's emitter of a missile whose Smoke entity is <paramref name="smoke"/>: one GPU puff emitter for the
+    /// missile's whole flight, as the rockets' in CombatPresenter.Trails, built once here and moved with the missile
+    /// (<see cref="UpdateTrail"/>), not an effect per puff. It puffs once per <see cref="SmokeEmitterData.Spacing"/> cells of
+    /// flight (<c>NewSmokeDistance</c> / 64 [M]: half a cell for <c>SMOKE_HR</c> and the first three meteors, a cell for the
+    /// big ones) at the missile's speed (the ballistic path's, 1/256 cell a tick of the rules' <c>Speed</c>; a meteor's own
+    /// <c>Speed</c> / 64, the simulation's fallback 2 without one), at most one puff a tick. The port does not apply
+    /// <c>SmokeFrequency</c> to these moving trails (100 for these Smoke entities: read as ticks, one puff every 5 s); which
+    /// field the original uses for them was not read [M]. The spacing is the target: a missile that flies more than
+    /// <see cref="SmokeEmitterData.Spacing"/> a tick (one puff a tick at most) leaves its puffs one tick's flight apart
+    /// instead. A missile that flies slower than its top speed (the silo missile's first 30 ticks) puffs closer together. The
+    /// puffs live and rise as this entity says (a Smoke record's rise has a floor of 0.12 cells a second, see
+    /// CombatPresenter.Trails). Null without a puff mesh or
+    /// spacing, or when the puff mesh is no particle template.
+    /// </summary>
+    private EffectInstance? BuildTrail(SuperMissile missile, SmokeEmitterData? smoke)
+    {
+        if (smoke is not { Puff: { } puff, Spacing: > 0f })
+            return null;
+        var perTick = CellsPerTick(missile);
+        var rate = Math.Min(perTick / smoke.Spacing, 1f) * EffectTiming.TicksPerSecond;
+        var trail = EffectFactory.Create(puff, new EffectOptions
+        {
+            Emitter = true, EmitterRate = rate, EmitterLifetime = smoke.ParticleSeconds, EmitterRise = smoke.RiseUnitsPerSecond,
+            Lights = false, Sparks = false,
+        });
+        if (trail == null)
+            return null;
+        if (!trail.IsEmitter)
+        {
+            // Not a particle template (a modded Smoke entity): a plain effect would play once and never free itself here.
+            trail.Free();
+            return null;
+        }
+
+        // The puffs stay where they were left (the emitter's particles are in world space), up to speed × lifetime behind it.
+        trail.ExtendVisibility(perTick * EffectTiming.TicksPerSecond * trail.Duration);
+        AddChild(trail);
+        return trail;
+    }
+
+    /// <summary>
+    /// A missile's top speed in cells a tick: the ballistic path's, else a meteor's own (the simulation's fallback 2 without
+    /// one); bounded by <see cref="EffectParameters.MaxTrailCellsPerTick"/> against malformed rules.
+    /// </summary>
+    private static float CellsPerTick(SuperMissile missile)
+    {
+        var perTick = missile.Path is { } path ? path.Speed.ToFloat() : missile.Stats.Speed > Fix.Zero ? missile.Stats.Speed.ToFloat() : 2f;
+        return Math.Clamp(perTick, 0f, EffectParameters.MaxTrailCellsPerTick);
+    }
+
+    /// <summary>
+    /// Keeps a missile's trail emitter on the missile, puffing only while the missile is shown (it starts again where it
+    /// shows, after its hidden wait) and the world is <see cref="Live"/>, at the game speed of the clock's view (the
+    /// leader's of a linked one such as the home base): a pause freezes the puffs with the missile.
+    /// </summary>
+    private void UpdateTrail(MissileVisual visual, Vector3 at, bool shown)
+    {
+        if (visual.Trail is not { } trail)
+            return;
+        var clock = _view.Leader ?? _view;
+        var scale = (float)clock.TimeScale;
+        // A jump longer than the missile can fly in a frame (a home base processed again after a while): no puffs this frame,
+        // so none is laid along the jump.
+        var reach = visual.TrailStep * clock.MaxStepsPerFrame + 1f;
+        var jumped = trail.GlobalPosition.DistanceSquaredTo(at) > reach * reach;
+        // Puffs only while the clock's world advanced this frame (its tick or its interpolation changed, whatever the frame
+        // rate): a world that does not step while the speed is above 0 (a network game's wait for the peers, the end of a
+        // replay) must not puff in one place.
+        trail.GlobalPosition = at;
+        trail.SetSpeed(scale);
+        trail.Emitting = _clockAdvanced && shown && Live && scale > 0f && !jumped;
+    }
+
+    /// <summary>The missile is gone: its trail stops puffing, its last puffs fade where they are, then it frees itself.</summary>
+    private void EndTrail(MissileVisual visual)
+    {
+        if (visual.Trail is not { } trail)
+            return;
+        visual.Trail = null;
+        if (!IsInstanceValid(trail))
+            return;
+        // The last puffs fade by the emitter's own time, which a speed of 0 (a pause) would never advance.
+        trail.SetSpeed(Math.Max((float)(_view.Leader ?? _view).TimeScale, MinEffectSpeed));
+        trail.AutoFree = true;
+        trail.Stop();
     }
 
     /// <summary>Where a missile is at a fractional tick of its flight (Godot space; heights are cells).</summary>
@@ -127,8 +266,10 @@ public partial class SuperWeaponPresenter : Node3D
         holder.AddChild(body);
         // A glow so the missile reads from far out (the original's are small models).
         holder.AddChild(new OmniLight3D { LightColor = GlowOf(missile.Stats.Id), LightEnergy = 2.5f, OmniRange = 4f, ShadowEnabled = false });
-        var smoke = (entity?.Model as Missile)?.SmokeId;
-        return new MissileVisual(holder) { Trail = EffectMesh(smoke) };
+        return new MissileVisual(holder)
+        {
+            Trail = BuildTrail(missile, ExplosionParts.Smoke((entity?.Model as Missile)?.SmokeId)), TrailStep = CellsPerTick(missile),
+        };
     }
 
     private static Color GlowOf(string missile) =>
@@ -136,6 +277,10 @@ public partial class SuperWeaponPresenter : Node3D
 
     private void OnTickEvents(IReadOnlyList<SimEvent> events)
     {
+        // SimulationView.IsSimulationSide does not exclude this handler, so it also runs for a save's fast-forward and for a
+        // world that is not shown; everything it does is presentation (effects, sounds, queued explosion parts), for nobody.
+        if (!Live)
+            return;
         foreach (var e in events)
         {
             switch (e)
@@ -180,11 +325,15 @@ public partial class SuperWeaponPresenter : Node3D
         {
             // A silo has no muzzle effect of its own: the launch flash and a cloud of the missile's smoke round the silo.
             Flash.Spawn(this, at, new Color(1f, 0.75f, 0.4f), size: 1.6f, life: 0.6f, light: 12f);
-            var smoke = EffectMesh((Rules.Find(launched.MissileType)?.Model as Missile)?.SmokeId);
-            for (var i = 0; smoke != null && i < 8; i++)
+            // The puff mesh: the Smoke entity's own mesh is SMOKE_NULL, an invisible dot. Each puff lives as that entity says.
+            if (ExplosionParts.Smoke((Rules.Find(launched.MissileType)?.Model as Missile)?.SmokeId) is { Puff: { } puff } smoke)
             {
-                var angle = i * Mathf.Tau / 8;
-                SpawnEffect(smoke, at + new Vector3(Mathf.Cos(angle) * 0.9f, 0.2f * (i % 3), Mathf.Sin(angle) * 0.9f));
+                for (var i = 0; i < 8; i++)
+                {
+                    var angle = i * Mathf.Tau / 8;
+                    var cloud = at + new Vector3(Mathf.Cos(angle) * 0.9f, 0.2f * (i % 3), Mathf.Sin(angle) * 0.9f);
+                    EffectFactory.Spawn(this, puff, cloud, new EffectOptions { Duration = smoke.ParticleSeconds });
+                }
             }
         }
 
@@ -200,7 +349,8 @@ public partial class SuperWeaponPresenter : Node3D
         var stats = _view.World.Units.Select(u => u.Stats.Structure?.Super?.Missile).FirstOrDefault(m => m?.Id == impact.MissileType);
         var radius = stats?.AreaRadius.ToFloat() ?? Rules.Find(impact.MissileType)?.Model switch { Missile m => m.HitRange, _ => 2 };
         var explosion = Explosion(impact.MissileType);
-        if (!SpawnEffect(explosion, at))
+        // All its parts at their ticks (EXP_AT_SM1: sphere, shockwaves, mushroom) and its smoke (EXP_FIRE_BIG1: SMOKE_GROUND).
+        if (!Explosions.Play((Rules.Find(impact.MissileType)?.Model as Missile)?.ExplosionId, at, SimWorld.SurfaceLayer, _view.World.Tick))
             Flash.Spawn(this, at, new Color(1f, 0.6f, 0.25f), size: radius * 1.5f, life: 1.2f, light: 14f);
         // The big ones: rings of the missile's explosions over the area and a short flash that lights the land around.
         if (radius >= 4f)
@@ -298,10 +448,42 @@ public partial class SuperWeaponPresenter : Node3D
             Audio.AudioService.Instance?.PlayAt(pack, at);
     }
 
+    // ---------------------------------------------------------------- explosions (IExplosionHost)
+
+    private ExplosionPlayer? _explosions;
+    private ExplosionPlayer Explosions => _explosions ??= new ExplosionPlayer(this);
+
+    public bool SpawnPart(string mesh, Vector3 at) => SpawnEffect(mesh, at);
+
+    public bool Shows(int layer) => LayerView.Shows(layer);
+
+    /// <summary>
+    /// An explosion's smoke where it went off: puffs for its time, then the emitter frees itself. It runs at the game
+    /// speed it started with (as CombatPresenter's, floored so a pause does not make it last forever); its puffs live and
+    /// rise as the drawn Smoke entity says.
+    /// </summary>
+    public void SpawnSmoke(SmokeEmitterData smoke, Vector3 at)
+    {
+        var speed = (float)Math.Max((_view.Leader ?? _view).TimeScale, MinEffectSpeed);
+        if (smoke is not { Puff: { } puff, Limited: true } ||
+            EffectFactory.Create(puff, new EffectOptions
+            {
+                Emitter = true, EmitterRate = smoke.StandingRate, EmitterLifetime = smoke.ParticleSeconds, EmitterRise = smoke.RiseUnitsPerSecond,
+                Lights = false, Sparks = false, SpeedScale = speed,
+            }) is not { } emitter)
+            return;
+        emitter.AutoFree = true;
+        emitter.EmitTime = smoke.EmitTicks / EffectTiming.TicksPerSecond;
+        AddChild(emitter);
+        emitter.GlobalPosition = at;
+    }
+
     private sealed class MissileVisual(Node3D node)
     {
         public Node3D Node { get; } = node;
-        public string? Trail { get; init; }
-        public float SinceTrail { get; set; }
+        /// <summary>The missile's smoke trail emitter (a child of the presenter, not of <see cref="Node"/>), or null; null once ended.</summary>
+        public EffectInstance? Trail { get; set; }
+        /// <summary>The missile's top speed in cells a tick (a move longer than a frame can fly is a jump, see UpdateTrail).</summary>
+        public float TrailStep { get; init; }
     }
 }

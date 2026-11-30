@@ -71,6 +71,13 @@ public partial class SimulationView : Node3D
     /// <summary>Game speed factor for replays (1, 2, 4, 8); 0 pauses the simulation.</summary>
     public double TimeScale { get; set; } = 1;
 
+    /// <summary>
+    /// The most ticks one frame steps at the current <see cref="TimeScale"/> (5 × its ceiling, at least 5): a frame that needs
+    /// more drops the time instead. A linked world steps with its leader's clock, so read this on the leader. Presenters bound
+    /// how late a queued effect can be in a running frame by it (ExplosionPlayer.Advance).
+    /// </summary>
+    public int MaxStepsPerFrame => 5 * Math.Max(1, (int)Math.Ceiling(TimeScale));
+
     /// <summary>The view stops advancing the world at this tick (the end of a replay), or null.</summary>
     public int? StopAtTick { get; set; }
 
@@ -718,7 +725,7 @@ public partial class SimulationView : Node3D
         {
             _accumulator += delta * TimeScale; // replay speed
             var steps = 0;
-            var maxSteps = 5 * Math.Max(1, (int)Math.Ceiling(TimeScale));
+            var maxSteps = MaxStepsPerFrame;
             while (_accumulator >= tickLength && steps++ < maxSteps && (StopAtTick is not { } stop || World.Tick < stop))
             {
                 InTick = true;

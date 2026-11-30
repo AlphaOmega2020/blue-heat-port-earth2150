@@ -78,6 +78,26 @@ public partial class EffectInstance : Node3D, IPooledNode
     /// <summary>True when the effect is a continuous GPU particle emitter (smoke trail, keelwater).</summary>
     public bool IsEmitter => _emitter != null;
 
+    /// <summary>
+    /// Whether a playing emitter spawns particles now (its particles in flight live on either way); off for a smoke trail
+    /// while its rocket is hidden. No effect on other effects, or once <see cref="Stop"/> was called.
+    /// </summary>
+    public bool Emitting
+    {
+        get => _emitter?.Emitting == true;
+        set
+        {
+            if (_emitter != null && IsPlaying && !_stopping && _emitter.Emitting != value)
+                _emitter.Emitting = value;
+        }
+    }
+
+    /// <summary>
+    /// An emitter stops by itself after this many seconds (scaled by <see cref="SpeedScale"/>), its particles in flight
+    /// living on; 0 keeps it emitting until <see cref="Stop"/> (a trail). Set after <see cref="Rearm"/>.
+    /// </summary>
+    public float EmitTime { get; set; }
+
     public EffectRecord? Root => _root;
 
     /// <summary>The owner lifetime this instance was built with (seconds), which a pooled rent restores.</summary>
@@ -133,9 +153,34 @@ public partial class EffectInstance : Node3D, IPooledNode
         LoopDelay = 0.3f;
         AmbientLight = 0.85f;
         LightEnergy = 1f;
+        EmitTime = 0f;
         InUse = true;
         Visible = true;
         ProcessMode = ProcessModeEnum.Inherit;
+    }
+
+    /// <summary>
+    /// Follows a changing game speed while playing (0 freezes an emitter's particles with the game): sets
+    /// <see cref="SpeedScale"/> and the emitter's, only when the value changed.
+    /// </summary>
+    public void SetSpeed(float scale)
+    {
+        if (SpeedScale == scale)
+            return;
+        SpeedScale = scale;
+        if (_emitter != null)
+            _emitter.SpeedScale = scale;
+    }
+
+    /// <summary>
+    /// Grows an emitter's visibility box by <paramref name="cells"/> on every side: an emitter that moves leaves its particles
+    /// where they were spawned (<c>LocalCoords</c> off), up to its speed times their lifetime behind it, and the box follows
+    /// the node only. Call once, when building.
+    /// </summary>
+    internal void ExtendVisibility(float cells)
+    {
+        if (_emitter != null && cells > 0f)
+            _emitter.VisibilityAabb = _emitter.VisibilityAabb.Grow(cells);
     }
 
     /// <summary>Takes a pooled instance out of play: hidden, not processed, and no longer owned by its holder.</summary>
@@ -180,7 +225,12 @@ public partial class EffectInstance : Node3D, IPooledNode
         if (_emitter != null)
         {
             _emitter.SpeedScale = SpeedScale;
-            _emitter.Emitting = true;
+            // A pooled emitter comes back only once its last particle has died, and is moved before it plays again: restarting
+            // keeps it from emitting along the way from where it last stood.
+            if (Recycle != null && IsInsideTree())
+                _emitter.Restart();
+            else
+                _emitter.Emitting = true;
         }
 
         if (_sparks != null)
@@ -244,8 +294,10 @@ public partial class EffectInstance : Node3D, IPooledNode
         Elapsed += (float)delta * SpeedScale;
         if (_emitter != null)
         {
-            // Emitters run until stopped, then until their last particle has died.
-            if (_stopping && Elapsed - _stopTime >= _emitter.Lifetime)
+            // Emitters run until stopped (or for their EmitTime), then until their last particle has died.
+            if (!_stopping && EmitTime > 0f && Elapsed >= EmitTime)
+                Stop();
+            else if (_stopping && Elapsed - _stopTime >= _emitter.Lifetime)
                 Finish();
             return;
         }

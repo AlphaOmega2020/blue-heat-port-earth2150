@@ -34,6 +34,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#84](https://github.com/N2Devil/blue-heat-port-earth2150/issues/84) Anti-missile weapons as in the original: SDI's hit after `TimeOfShoot`, the anti-rocket's own flight (the rest of #80)
 - [#91](https://github.com/N2Devil/blue-heat-port-earth2150/issues/91) The weapons' give-up timer: a weapon that has not fired for its `ReloadDelay` + 100–200 ticks drops its target (0x44F706; the rest of #89)
 - [#85](https://github.com/N2Devil/blue-heat-port-earth2150/issues/85) Aircraft in the line of fire: the trace meets an aircraft the line passes within half a cell of, as the original's point test does (the rest of #80)
+- [#94](https://github.com/N2Devil/blue-heat-port-earth2150/issues/94) Units and buildings destroyed as in the original: the destruction effect's parts with their delays, directions and distances, flying debris with smoke trails, fires and smoke columns through their phases, the building sinking (the rest of #93)
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 
