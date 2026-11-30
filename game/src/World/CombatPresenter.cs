@@ -49,6 +49,9 @@ public partial class CombatPresenter : Node3D
         alive.Clear();
         foreach (var projectile in _view.World.Projectiles)
         {
+            // Beams are drawn from their WeaponFired event (CombatPresenter.Shots); a burst shot's area wave is not a missile.
+            if (projectile.Flight is ShotFlight.Beam or ShotFlight.Sonic || projectile.Phase == SimWorld.WavePhaseOfShots)
+                continue;
             alive.Add(projectile.Id);
             if (!_projectiles.TryGetValue(projectile.Id, out var visual))
             {
@@ -61,7 +64,9 @@ public partial class CombatPresenter : Node3D
             if (p.DistanceSquaredTo(visual.Node.GlobalPosition) > 1e-6f)
                 visual.Node.LookAt(p + (p - visual.Node.GlobalPosition), Vector3.Up);
             visual.Node.GlobalPosition = p;
-            var shown = _view.Reveals(projectile.Position, projectile.Layer); // fog of war, layer shown
+            // Fog of war, layer shown; a ballistic shell is not seen while it waits hidden at the top of its climb.
+            var shown = _view.Reveals(projectile.Position, projectile.Layer) &&
+                        !(projectile.Flight == ShotFlight.Ballistic && projectile.Path.IsHidden(projectile.Age));
             visual.Node.Visible = shown;
             if (visual.Bolt is { } bolt)
             {
@@ -113,7 +118,9 @@ public partial class CombatPresenter : Node3D
 
                     // Instant-hit weapons (lasers, sonic): the missile is a beam from the muzzle to the target's aim point
                     // (CombatPresenter.Shots); the others fly from the muzzle as projectiles.
-                    if (weapon != null && weapon.ProjectileSpeed == Simulation.Math.Fix.Zero)
+                    // Bullets and shells hit at once (SimWorld.Projectiles): the muzzle flash and the hit show them.
+                    if (weapon != null && (weapon.Flight is ShotFlight.Beam or ShotFlight.Sonic ||
+                                           (weapon.Flight == ShotFlight.Legacy && weapon.ProjectileSpeed == Simulation.Math.Fix.Zero)))
                         SpawnBeams(fired, weapon, weaponRules, color);
                     else
                         StartProjectile(fired, weapon, weaponRules, color);
@@ -137,6 +144,10 @@ public partial class CombatPresenter : Node3D
 
                 case UnitDamaged damaged:
                     OnUnitDamaged(damaged);
+                    break;
+
+                case BeamEnded ended:
+                    EndBeams(ended.ProjectileId);
                     break;
 
                 case MineExploded mine:

@@ -23,6 +23,8 @@ public sealed partial class SimWorld
     private readonly List<Unit> _units = [];
     private readonly Dictionary<int, Unit> _byId = new();
     private readonly List<Projectile> _projectiles = [];
+    /// <summary>Emptied lists of struck unit ids, for the area waves (<see cref="Projectile.Struck"/>): a wave starts in the tick without allocating.</summary>
+    private readonly Stack<List<int>> _struckPool = new();
     private readonly List<Command> _pending = [];
     private readonly List<SimEvent> _events = [];
     private readonly Pathfinder _pathfinder;
@@ -143,6 +145,7 @@ public sealed partial class SimWorld
         _events.Clear();
         FlushDeferredEvents(); // scripts' decisions between steps (SimWorld.Artefacts, SimWorld.GameRules)
         RebuildUnitCells(); // who holds which cell, for the commands' site checks and the doors (SimWorld.Cells)
+        StampStructureCells(); // the line of fire reads it in the behaviour and movement phases too (SimWorld.Projectiles)
         foreach (var command in _pending)
             Apply(command);
         _pending.Clear();
@@ -167,6 +170,7 @@ public sealed partial class SimWorld
         UpdateTeleporters(); // vehicles on a connected teleporter's pad come out at the other end (SimWorld.Teleport)
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Collisions, t);
         BuildSpatialIndex(); // positions are fixed through weapons and projectiles
+        StampStructureCells(); // which building stands where, for the line of fire and shots in flight (SimWorld.Projectiles)
         foreach (var unit in _units)
             UpdateWeapons(unit);
         t = Mark(profiler, Diagnostics.SimProfiler.Phase.Weapons, t);
@@ -574,9 +578,11 @@ public sealed partial class SimWorld
                 {
                     Repath(unit, target.Position.Cell, target.Layer);
                     unit.RepathCountdown = RepathInterval;
-                    // In range, but the ground hides the target and no way leads any closer (up on a cliff): give up
-                    // instead of waiting there for ever.
-                    if (unit.Path.Count == 0 && target.Layer == unit.Layer && InRange(unit, target, MaxRangeOf(unit)))
+                    // In range, but the terrain hides the target and no way leads any closer (up on a cliff): give up
+                    // instead of waiting there for ever, and likewise when a building that is not hostile (own, allied, neutral) stands
+                    // first in the line (it never moves). A unit standing in the line is no reason: it moves or goes, and an enemy building takes the shot.
+                    if (unit.Path.Count == 0 && target.Layer == unit.Layer && InRange(unit, target, MaxRangeOf(unit)) &&
+                        (TerrainHides(unit, target) || OwnBuildingHolds(unit, target)))
                     {
                         EndAttack(unit);
                         return;
@@ -732,15 +738,23 @@ public sealed partial class SimWorld
 
             weapon.TurretYaw = BinaryAngle.TurnTowards(weapon.TurretYaw, desiredRelative, stats.TurnRate);
 
-            if (target == null || !IsReady(weapon) || (target.IsAirborne && !stats.CanTargetAir) || stats.NoUnitTargets)
+            if (target == null || !target.IsAlive || !IsReady(weapon) || (target.IsAirborne && !stats.CanTargetAir) || stats.NoUnitTargets)
                 continue; // (silos' missiles and anti-missile weapons never fire at units: SimWorld.SuperWeapons)
             if (System.Math.Abs(BinaryAngle.Delta(unit.Heading + stats.MountYaw + weapon.TurretYaw, absoluteAim)) > AimTolerance)
                 continue;
             // In range from the barrel, and the ground leaves the line of fire clear (SimWorld.LineOfFire).
-            if (WeaponDistance(unit, stats, target, aim, aimHeight) > RangeOf(unit, stats) || !HasLineOfFire(unit, stats, target, aim, aimHeight))
+            if (WeaponDistance(unit, stats, target, aim, aimHeight) > RangeOf(unit, stats))
                 continue;
-
-            Fire(unit, i, weapon, target, aim, aimHeight);
+            // The line of fire: clear, or an enemy standing first in it takes the shot; anything else holds it (SimWorld.LineOfFire).
+            if (ShotTarget(unit, stats, target, aim, aimHeight) is not { } shotAt)
+                continue;
+            if (shotAt == target)
+                Fire(unit, i, weapon, target, aim, aimHeight, target.Id);
+            else
+            {
+                var (inLine, inLineHeight) = AimPointOf(unit.Position, shotAt);
+                Fire(unit, i, weapon, shotAt, inLine, inLineHeight, target.Id);
+            }
         }
     }
 
@@ -770,88 +784,6 @@ public sealed partial class SimWorld
     }
 
     // InRange, WeaponDistance and the line of fire: see SimWorld.LineOfFire.
-
-    private void Fire(Unit unit, int index, WeaponState weapon, Unit target, FixVec2 aim, Fix aimHeight)
-    {
-        var stats = weapon.Stats;
-        // Ammunition weapons use up rounds that only supply refills (SimWorld.Support); the old timed refill is a tuning option.
-        var fired = stats.NeedsSupply && !Combat.AmmoFallback ? ConsumeRounds(weapon) : ConsumeShot(weapon);
-        if (stats.NeedsSupply && !Combat.AmmoFallback && weapon.Ammo <= 0)
-            unit.Behaviour.AmmoRanOut = true; // the unit scripts' OnCannonNoAmmo (SimWorld.Behaviour)
-        var (damage, homing) = AmmoFor(unit.Owner, stats);
-        // Experience: more damage per projectile, a shorter shoot delay (SimWorld.Experience).
-        damage = ExperiencedDamage(unit, damage);
-        if (unit.Bonus.ShootDelayPercent != 0 && weapon.Cooldown == stats.ShootDelay)
-            weapon.Cooldown = ExperiencedDelay(unit, stats);
-
-        var projectile = new Projectile
-        {
-            Id = _nextId++, Owner = unit.Owner, ShooterId = unit.Id, TargetUnitId = target.Id, Weapon = stats, Target = aim, Layer = unit.Layer,
-            Count = fired, Damage = damage, Homing = homing, AimHeight = aimHeight,
-        };
-        projectile.Position = unit.Position;
-        _events.Add(new WeaponFired(Tick, unit.Id, index, projectile.Id, unit.Position, aim, unit.Layer, target.Id, aimHeight));
-
-        if (stats.ProjectileSpeed <= Fix.Zero)
-            Impact(projectile);
-        else
-            _projectiles.Add(projectile);
-    }
-
-    private void UpdateProjectiles()
-    {
-        for (var i = 0; i < _projectiles.Count; i++)
-        {
-            var projectile = _projectiles[i];
-            // Homing shots follow a unit (buildings, aimed at a hit-target marker, do not move).
-            if (projectile.Homing && Find(projectile.TargetUnitId) is { IsAlive: true, IsStructure: false } followed && followed.Layer == projectile.Layer)
-                projectile.Target = followed.Position;
-            projectile.Position = projectile.Position.MoveTowards(projectile.Target, projectile.Weapon.ProjectileSpeed, out var reached);
-            if (!reached)
-                continue;
-            Impact(projectile);
-            _projectiles.RemoveAt(i--);
-        }
-    }
-
-    private void Impact(Projectile projectile)
-    {
-        var stats = projectile.Weapon;
-        if (stats.AreaRadius > Fix.Zero)
-        {
-            _events.Add(new ProjectileImpact(Tick, projectile.Id, stats.Id, projectile.Target, projectile.Layer));
-            // Area hits fall off linearly with the distance from the impact point, as in the original (damage × (R − d) / R
-            // within HitRange cells).
-            var radiusSquared = stats.AreaRadius * stats.AreaRadius;
-            foreach (var unit in _units)
-            {
-                if (!unit.IsAlive || unit.Layer != projectile.Layer || !AreHostile(projectile.Owner, unit.Owner))
-                    continue;
-                var offset = unit.Position - projectile.Target;
-                if (offset.LengthSquared > radiusSquared)
-                    continue;
-                var dealt = (int)((long)projectile.Damage * (stats.AreaRadius - offset.Length).Raw / stats.AreaRadius.Raw);
-                if (dealt > 0)
-                    Damage(unit, stats, dealt, projectile.Count, projectile.ShooterId);
-            }
-
-            // Enemy mines in the blast go off too (SimWorld.Mines).
-            HitMinesInArea(projectile.Owner, projectile.ShooterId, projectile.Target, projectile.Layer, stats.AreaRadius, projectile.Damage);
-            return;
-        }
-
-        // Direct hit: the target must still be within half a cell of the aim point (moving units can dodge slow shots;
-        // buildings, aimed at a hit-target marker, cannot). A miss ends on the ground.
-        if (Find(projectile.TargetUnitId) is { IsAlive: true } target && target.Layer == projectile.Layer &&
-            (target.IsStructure || (target.Position - projectile.Target).LengthSquared <= Fix.Half * Fix.Half))
-        {
-            _events.Add(new ProjectileImpact(Tick, projectile.Id, stats.Id, projectile.Target, projectile.Layer, target.Id, projectile.AimHeight));
-            Damage(target, stats, projectile.Damage, projectile.Count, projectile.ShooterId);
-            return;
-        }
-
-        _events.Add(new ProjectileImpact(Tick, projectile.Id, stats.Id, projectile.Target, projectile.Layer));
-    }
 
     private void RemoveDestroyed()
     {
@@ -1172,6 +1104,44 @@ public sealed partial class SimWorld
             Mix(projectile.Id);
             Mix(projectile.Position.X.Raw);
             Mix(projectile.Position.Y.Raw);
+            if (projectile.Flight != ShotFlight.Legacy)
+            {
+                // The original's flights (SimWorld.Projectiles): only where they are, so legacy shots keep their old hashes.
+                Mix(projectile.Height.Raw);
+                Mix(projectile.Velocity.X.Raw ^ (projectile.Velocity.Y.Raw << 1) ^ (projectile.VelocityUp.Raw << 2));
+                Mix(((long)projectile.Age << 32) | ((long)projectile.TicksLeft << 8) | projectile.Phase);
+                Mix(((long)projectile.Yaw << 32) ^ ((long)projectile.Pitch << 16) ^ projectile.Dealt ^ ((long)projectile.TargetUnitId << 40));
+                // The rest that decides what it does next or what it deals.
+                Mix(((long)projectile.Flight << 32) | (uint)projectile.PitchStep);
+                Mix(((long)projectile.PhaseTicks << 32) | (uint)projectile.GuidanceTicks);
+                Mix(((long)(projectile.Near ? 1 : 0) << 32) | (uint)projectile.WeaponIndex);
+                Mix(projectile.Remaining.Raw);
+                Mix(projectile.Target.X.Raw);
+                Mix(projectile.Target.Y.Raw);
+                Mix(projectile.TargetHeight.Raw);
+                Mix(((long)projectile.Damage << 32) | (uint)projectile.Count);
+                Mix(projectile.AreaRadius.Raw);
+                Mix(((long)projectile.Owner << 32) | (uint)projectile.ShooterId);
+                Mix(projectile.AimTargetId); // a beam ends when its shooter takes another target
+                Mix(((long)projectile.Layer << 32) | (uint)StableHash(projectile.ShooterType)); // the type decides which weapon a restored shot finds again
+                Mix(StableHash(projectile.Weapon.Id)); // and the weapon's id which of the type's weapons (a beam breaks when its shooter no longer carries it)
+                Mix(projectile.Origin.X.Raw);
+                Mix(projectile.Origin.Y.Raw);
+                Mix(projectile.OriginHeight.Raw);
+                if (projectile.Flight == ShotFlight.Ballistic)
+                {
+                    // The path is rebuilt from these when a snapshot is restored (the rest of it follows from the weapon).
+                    Mix(projectile.Path.ToHeight.Raw);
+                    Mix(((long)projectile.Path.Pitch << 1) | (projectile.Path.Ramp ? 1L : 0L));
+                }
+
+                Mix(projectile.Struck?.Count ?? 0);
+                if (projectile.Struck is { } struck)
+                {
+                    for (var i = 0; i < struck.Count; i++)
+                        Mix(struck[i]); // which units, not only how many: in the order they were struck
+                }
+            }
         }
 
         if (LinkedHash is { } linked)

@@ -1,3 +1,4 @@
+using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 
 namespace Earth2150.Simulation;
@@ -114,24 +115,25 @@ public sealed partial class SimWorld
     // ---------------------------------------------------------------- hits
 
     /// <summary>
-    /// Damage per projectile and guidance of a shot by <paramref name="player"/>: the best ammunition of the weapon's
-    /// line the player has researched.
+    /// The ammunition a shot by <paramref name="player"/> uses: the best of the weapon's line the player has researched
+    /// (its damage per projectile, guidance, extra range and blast radius). Walked anew on every call, without a cache:
+    /// research also arrives from scripts, snapshots and the campaign's shared research, without a completion event.
     /// </summary>
-    public (int Damage, bool Homing) AmmoFor(int player, WeaponStats weapon)
+    public Ammunition AmmoFor(int player, WeaponStats weapon)
     {
-        var damage = weapon.Damage;
-        var homing = weapon.Homing;
+        var ammo = new Ammunition(weapon.Damage, weapon.Homing, weapon.GuidanceTicks, weapon.PlusRange, weapon.AreaRadius);
         if (player == NeutralOwner || weapon.AmmoUpgrades.Count == 0)
-            return (damage, homing);
-        foreach (var ammo in weapon.AmmoUpgrades)
+            return ammo;
+        for (var i = 0; i < weapon.AmmoUpgrades.Count; i++)
         {
-            if (!MeetsRequirements(player, ammo.RequiredResearch))
+            var upgrade = weapon.AmmoUpgrades[i];
+            if (!MeetsRequirements(player, upgrade.RequiredResearch))
                 continue;
-            damage = ammo.Damage;
-            homing |= ammo.Homing;
+            ammo = new Ammunition(upgrade.Damage, ammo.Homing | upgrade.Homing, upgrade.GuidanceTicks, upgrade.PlusRange,
+                upgrade.AreaRadius > Fix.Zero ? upgrade.AreaRadius : weapon.AreaRadius);
         }
 
-        return (damage, homing);
+        return ammo;
     }
 
     /// <summary>

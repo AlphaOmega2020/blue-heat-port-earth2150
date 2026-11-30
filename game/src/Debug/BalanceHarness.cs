@@ -140,11 +140,19 @@ public partial class BalanceHarness : Node
                 var sustained = (WeaponOutput(stats, 70 * SimWorld.TicksPerSecond) - WeaponOutput(stats, 10 * SimWorld.TicksPerSecond)) / 60.0;
                 GD.Print(($"WEAPON {faction,-3} {entity.Name,-10} cost {entity.Cost,4} dmg {stats.Damage,4}x{stats.Projectiles} {(stats.Energy ? "energy" : "phys  ")} {stats.Effect,-16} " +
                                    $"{(stats.ShieldPiercing ? "pierces" : "shields")} {(stats.Regenerates ? "battery" : "rounds ")} range {stats.Range.ToFloat(),4:0.#} delay {stats.ShootDelay,3} reload {stats.ReloadDelay,3} ammo {stats.MagazineSize,3} " +
-                                   $"speed {stats.ProjectileSpeed.ToFloat() * SimWorld.TicksPerSecond,5:0.0} c/s area {stats.AreaRadius.ToFloat(),4:0.##} | " +
+                                   $"speed {FlightSpeed(stats),6:0.000} c/tick area {stats.AreaRadius.ToFloat(),4:0.##} | " +
                                    $"first 10 s {burst / 10.0,6:0.0}/s, then {sustained,6:0.0}/s"));
             }
         }
     }
+
+    /// <summary>A shot's speed in cells per tick: the original's missile speed (units of 1/256 cell) for its flights, 0 for instant bullets, beams and sonic waves; legacy shots: ProjectileSpeed per tick.</summary>
+    private static double FlightSpeed(WeaponStats w) => w.Flight switch
+    {
+        ShotFlight.Legacy => w.ProjectileSpeed.ToFloat(),
+        ShotFlight.Instant or ShotFlight.Beam or ShotFlight.Sonic => 0,
+        _ => w.MissileSpeed / 256.0,
+    };
 
     /// <summary>Damage one weapon deals in <paramref name="ticks"/> of continuous fire at a target in range (shields/armour ignored).</summary>
     private static double WeaponOutput(WeaponStats w, int ticks) => CombatMath.DamageOverTicks(w, ticks);
