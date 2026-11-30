@@ -70,6 +70,17 @@ public partial class QaDriver
                 var events = _events.Count;
                 await Click(CellScreen(s.X, s.Y));
                 await Frames(3);
+                // While LC's solar cell waits in the delivery queue its plan lies on the ground, placeable (UI.PlannedBuildings).
+                if (_world.Player(_player).Deliveries.Any(d => d.Parent == plant.Id) && _view.Marks is { } marks)
+                {
+                    var cells = World.LevelLoader.FootprintCells(_hud.Ghost.Design?.Blueprint ?? plant.Stats.Structure!.AddOn!, s.X, s.Y, _hud.Ghost.MisHeading);
+                    var placeable = cells.Count(c => marks.MarkAt(c.X, c.Y) is var m && m != 0 && (m & World.PlacementMarks.BlockingBit) == 0 &&
+                                                     m - 1 != World.PlacementMarks.BlockedFrame);
+                    Check("add-on on order planned on the ground", _hud.PlannedBuildings.Count >= 1 && placeable == cells.Count,
+                        $"planned {_hud.PlannedBuildings.Count}, placeable marks {placeable} of {cells.Count}");
+                    await Shot("addon_planned");
+                }
+
                 // LC's solar cell starts on the delivery queue's next look (21 ticks) and joins the plant when it touches down.
                 var started = await Until(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 90);
                 var addOn = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);

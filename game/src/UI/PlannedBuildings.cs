@@ -33,6 +33,8 @@ public sealed class PlannedBuildings
         public required int Heading { get; init; }
         public required UnitStats Stats { get; init; }
         public required List<(int X, int Y)> Footprint { get; init; }
+        /// <summary>An LC add-on's master building (0 = none): it draws its power through it.</summary>
+        public int Parent { get; init; }
         public bool Seen { get; set; }
     }
 
@@ -86,8 +88,12 @@ public sealed class PlannedBuildings
         {
             var plan = _plans[i];
             var anchor = (plan.X, plan.Y);
-            var problem = _world.SiteProblem(plan.Stats, plan.Footprint, plan.Heading, anchor);
-            var power = _world.PlacementPower(player, FixVec2.CellCenter(plan.X, plan.Y), plan.Stats);
+            // An LC add-on on order: the building rules for its site (the add-on check would count its own pending cells as taken,
+            // SimWorld.AddOnSiteProblem) and its power through its master, as the placement plan of an add-on shows it.
+            var problem = plan.Parent != 0 && _world.Find(plan.Parent) is not { IsAlive: true }
+                ? "not a building"
+                : _world.SiteProblem(plan.Stats, plan.Footprint, plan.Heading, anchor);
+            var power = plan.Parent != 0 ? SitePower.Ok : _world.PlacementPower(player, FixVec2.CellCenter(plan.X, plan.Y), plan.Stats);
             PlacementMarks.AddPlan(_world, plan.Stats, plan.Footprint, anchor, plan.Heading, PlacementMarks.VerdictFrame(problem == null, power),
                 problem, _next);
         }
@@ -134,6 +140,19 @@ public sealed class PlannedBuildings
             }
         }
 
+        // LC's buildings waiting in the player's delivery queue (SimWorld.LcDelivery), add-ons included: the original shows them
+        // on the ground the same way (a screenshot of its LC interface: solar cells on order around their plant, H: the code that
+        // draws them was not traced). Laser fence posts are left out (their line has its own tool). One on its way down is no
+        // longer in the queue: it shows as the building under its transporters.
+        var deliveries = _world.Player(player).Deliveries;
+        for (var d = 0; d < deliveries.Count; d++)
+        {
+            var order = deliveries[d];
+            if (_world.StatsResolver?.Invoke(order.Blueprint) is { Works: WorksKind.LaserWall })
+                continue;
+            changed |= See(order.Blueprint, order.X, order.Y, FootprintShape.Quarter(order.Heading), order.Parent);
+        }
+
         for (var i = _plans.Count - 1; i >= 0; i--)
         {
             if (_plans[i].Seen)
@@ -146,7 +165,7 @@ public sealed class PlannedBuildings
     }
 
     /// <summary>Marks the order's plan as seen, adding it when it is new (several builders share one order); returns whether it is new.</summary>
-    private bool See(string blueprint, int x, int y, int heading)
+    private bool See(string blueprint, int x, int y, int heading, int parent = 0)
     {
         for (var i = 0; i < _plans.Count; i++)
         {
@@ -163,7 +182,7 @@ public sealed class PlannedBuildings
         _plans.Add(new Plan
         {
             Blueprint = blueprint, X = x, Y = y, Heading = heading, Stats = stats,
-            Footprint = SimWorld.FootprintOf(stats, (x, y), heading), Seen = true,
+            Footprint = SimWorld.FootprintOf(stats, (x, y), heading), Parent = parent, Seen = true,
         });
         return true;
     }

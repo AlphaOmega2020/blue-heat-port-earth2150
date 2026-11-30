@@ -513,6 +513,9 @@ What the player sees while placing a building in the original, and how the port 
     Shift, stop) or when the builder is lost. Port: the original shows them through its order display (F10/F11, above),
     whose default is unknown; the port shows the planned buildings of all the player's builders, always, and only on
     the surface (not while the tunnels are shown). Not shown: the other orders of that display (moves, repairs and
-    the like), LC buildings waiting in the delivery queue (they are not unit orders). QA scenario `planned`;
+    the like). LC's buildings waiting in the player's delivery queue show the same way, add-ons (solar cells) included,
+    their verdict by the building rules and an add-on's power through its master (a screenshot of the original's LC
+    interface shows solar cells on order around their plant [H: the code that draws them was not traced]); laser fence
+    posts are left out. QA scenarios `planned`, `lcstart` and `economy` (as LC);
   - not shown yet: a tunnel entrance's plan underground (the port places no buildings while the tunnels are shown);
     still open in [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44).

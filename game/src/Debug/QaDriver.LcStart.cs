@@ -3,6 +3,7 @@ using Earth2150.Formats.Par;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
+using Earth2150.World;
 
 namespace Earth2150.Debug;
 
@@ -70,6 +71,17 @@ public partial class QaDriver
         await Click(CellScreen(site.X, site.Y));
         await Frames(3);
         var order = _orders.OfType<BuildCommand>().FirstOrDefault();
+        // While it waits in the delivery queue its plan lies on the ground (UI.PlannedBuildings), as the original shows LC's orders.
+        if (order != null && !_events.Skip(events).OfType<ConstructionStarted>().Any())
+        {
+            var queued = _world.Player(_player).Deliveries.Any(d => d.X == order.X && d.Y == order.Y);
+            var marks = _view.Marks;
+            var cells = LevelLoader.FootprintCells(design.Blueprint, order.X, order.Y, _hud.Ghost.MisHeading);
+            var onGround = marks != null && cells.All(c => marks.MarkAt(c.X, c.Y) != 0);
+            Check("ordered building planned on the ground while it waits", !queued || (_hud.PlannedBuildings.Count >= 1 && onGround),
+                $"queued {queued}, planned {_hud.PlannedBuildings.Count}, marked {cells.Count(c => marks?.MarkAt(c.X, c.Y) != 0)} of {cells.Count}");
+        }
+
         // On the delivery queue's next look (21 ticks).
         var started = await FastForward(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 60);
         var siteUnit = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
