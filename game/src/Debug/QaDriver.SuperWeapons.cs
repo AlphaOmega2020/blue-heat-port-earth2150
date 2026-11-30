@@ -88,12 +88,15 @@ public partial class QaDriver
         Check("the silo launches its missile", missile != null);
         if (missile != null)
         {
-            await Until(() => missile.Elapsed * 2 >= missile.Duration, 900);
-            _camera.LookAtPoint(new Vector3(missile.Position.X.ToFloat(), 0, missile.Position.Y.ToFloat()), 30);
+            // The flight is ballistic (Simulation.Combat.BallisticPath): a climb, a hidden wait at the top and a dive at
+            // MIS_HR4's 32/256 cell per tick, some 550 ticks over this camp's 40 cells. The flight shot is taken in the dive.
+            await DiveOf(missile, missile.Path is { } path ? path.DiveTicks / 3 : 0);
+            var (mx, my) = missile.Position.Cell;
+            LookCell(mx, my, 30);
             await Frames(4);
             await Shot("ed_flight");
             LookCell(campA.X, campA.Y, 30);
-            await Until(() => _events.Skip(events).OfType<SuperMissileImpact>().Any(), 900);
+            await FastForward(() => _events.Skip(events).OfType<SuperMissileImpact>().Any(), 30, 2);
             await Frames(8);
             await Shot("ed_impact");
             Check("the ballistic missile hits the camp", targetsA.Sum(u => u.IsAlive ? u.Hp : 0) < hpBefore - 3000,
@@ -111,7 +114,12 @@ public partial class QaDriver
         events = _events.Count;
         await FireThroughHud(bbc, campB);
         LookCell(campB.X, campB.Y, 26);
-        var intercepted = await FastForward(() => _events.Skip(events).OfType<MissileIntercepted>().Any(), 60, 2);
+        // Anti-missile weapons take a ballistic missile only in its dive, the last 9 cells or so for a tower at the aim.
+        await FastForward(() => _events.Skip(events).OfType<SuperWeaponLaunched>().Any(), 10, 2);
+        if (_world.SuperMissiles.FirstOrDefault(m => m.ShooterId == silo.Id) is { } second)
+            await DiveOf(second);
+        var intercepted = await FastForward(() => _events.Skip(events).Any(e => e is MissileIntercepted or SuperMissileImpact), 20, 2) &&
+                          _events.Skip(events).OfType<MissileIntercepted>().Any();
         await Frames(2);
         await Shot("sdi_intercept");
         await FastForward(() => _world.SuperMissiles.Count == 0, 20, 2);
@@ -137,8 +145,11 @@ public partial class QaDriver
             Look(cannon, 16);
             await Frames(6);
             await Shot("ucs_launch");
+            // The blast flies the same ballistic way at MIS_PCP's 45/256 cell per tick, some 400 ticks to this camp.
+            if (_world.SuperMissiles.FirstOrDefault(m => m.ShooterId == cannon.Id) is { } blast)
+                await DiveOf(blast);
             LookCell(campA.X, campA.Y, 26);
-            await FastForward(() => _events.Skip(events).OfType<SuperMissileImpact>().Any(), 30, 1);
+            await FastForward(() => _events.Skip(events).OfType<SuperMissileImpact>().Any(), 20, 1);
             await Frames(10);
             await Shot("ucs_impact");
             Check("the plasma blast hits the camp", targetsA.Sum(u => u.IsAlive ? u.Hp : 0) < hpA, $"hp {hpA} → {targetsA.Sum(u => u.IsAlive ? u.Hp : 0)}");
@@ -281,6 +292,19 @@ public partial class QaDriver
         _orders.Clear();
         await Click(CellScreen(target.X, target.Y));
         await Frames(3);
+    }
+
+    /// <summary>
+    /// Fast-forwards a silo's missile or a plasma blast through its climb and the hidden wait at the top to
+    /// <paramref name="ticksIn"/> ticks into its dive (or until it is gone).
+    /// </summary>
+    private async Task DiveOf(SuperMissile missile, int ticksIn = 0)
+    {
+        if (missile.Path is not { } path)
+            return;
+        var at = path.ClimbTicks + path.WaitTicks + 1 + ticksIn;
+        await FastForward(() => missile.Elapsed >= at || !_world.SuperMissiles.Contains(missile),
+            (double)(at - missile.Elapsed) / SimWorld.TicksPerSecond + 5, 8);
     }
 
     /// <summary>A weather order from the card and a click on the target cell.</summary>
