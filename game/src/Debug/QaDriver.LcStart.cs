@@ -3,6 +3,7 @@ using Earth2150.Formats.Par;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
+using Earth2150.World;
 
 namespace Earth2150.Debug;
 
@@ -70,6 +71,17 @@ public partial class QaDriver
         await Click(CellScreen(site.X, site.Y));
         await Frames(3);
         var order = _orders.OfType<BuildCommand>().FirstOrDefault();
+        // While it waits in the delivery queue its plan lies on the ground (UI.PlannedBuildings), as the original shows LC's orders.
+        if (order != null && !_events.Skip(events).OfType<ConstructionStarted>().Any())
+        {
+            var queued = _world.Player(_player).Deliveries.Any(d => d.X == order.X && d.Y == order.Y);
+            var marks = _view.Marks;
+            var cells = LevelLoader.FootprintCells(design.Blueprint, order.X, order.Y, _hud.Ghost.MisHeading);
+            var onGround = marks != null && cells.All(c => marks.MarkAt(c.X, c.Y) != 0);
+            Check("ordered building planned on the ground while it waits", !queued || (_hud.PlannedBuildings.Count >= 1 && onGround),
+                $"queued {queued}, planned {_hud.PlannedBuildings.Count}, marked {cells.Count(c => marks?.MarkAt(c.X, c.Y) != 0)} of {cells.Count}");
+        }
+
         // On the delivery queue's next look (21 ticks).
         var started = await FastForward(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 60);
         var siteUnit = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
@@ -81,8 +93,23 @@ public partial class QaDriver
             return;
         }
 
+        // While it comes down under its transporters its place stays marked, placeable (UI.PlannedBuildings).
+        await Frames(3);
+        var footprint = siteUnit.Footprint;
+        bool Marked((int X, int Y) c) => _view.Marks is { } m && m.MarkAt(c.X, c.Y) is var k && k != 0 && (k & PlacementMarks.BlockingBit) == 0 &&
+                                         k - 1 != PlacementMarks.BlockedFrame;
+        if (siteUnit.InDelivery)
+        {
+            Check("its place marked while it comes down", footprint.Count > 0 && footprint.All(Marked),
+                $"marked {footprint.Count(Marked)} of {footprint.Count}, in delivery {siteUnit.InDelivery}");
+            Look(siteUnit, 18);
+            await Shot("coming_down");
+        }
         var delivered = await FastForward(() => (!siteUnit.InDelivery && !siteUnit.UnderConstruction) || !siteUnit.IsAlive, 240);
         Check($"deliver {design.Type}", delivered && siteUnit.IsAlive, $"in delivery {siteUnit.InDelivery}, progress {siteUnit.BuildProgress}");
+        await Frames(3);
+        Check("no mark once it stands", footprint.All(c => _view.Marks?.MarkAt(c.X, c.Y) is null or 0),
+            $"still marked {footprint.Count(c => _view.Marks?.MarkAt(c.X, c.Y) is not (null or 0))}");
         Look(siteUnit, 24);
         await Frames(10);
         await Shot("delivered");

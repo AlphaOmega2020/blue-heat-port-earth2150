@@ -180,6 +180,10 @@ public sealed class EntityActivity
     /// <summary>Electronics damage (Unit.Electronics; disabled while above the unit's DisableResist).</summary>
     [JsonIgnore(Condition = Skip)] public int Disabled { get; set; }
     [JsonIgnore(Condition = Skip)] public int BuildTarget { get; set; }
+    /// <summary>The building a builder heads for whose site is not up yet (Unit.PlannedBuild): its blueprint (null: none), anchor "x,y" and heading.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PlanType { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PlanCell { get; set; }
+    [JsonIgnore(Condition = Skip)] public int PlanHeading { get; set; }
     /// <summary>Tick of the builder's last work (null: never).</summary>
     [JsonIgnore(Condition = Skip)] public int? WorkTick { get; set; }
     [JsonIgnore(Condition = Skip)] public int WorkKind { get; set; }
@@ -407,12 +411,14 @@ public sealed class TransporterCargoSnapshot
 /// levelled and stand on the ground under their centre. Version 8 adds the vehicles' own lights and the game clock (issue
 /// #54); in an older snapshot only platoons had a lights button, and their members take its mode. Version 9 adds the shots' own
 /// flight (issue #80): kind, height, velocity, heading, lifetime, phase, a beam's damage dealt, an area wave; shots of an older
-/// snapshot finish the port's earlier straight flight, and super missiles their arc. Version 1 (without the ground)
+/// snapshot finish the port's earlier straight flight, and super missiles their arc. Version 10 adds the building a builder
+/// heads for while its site is not up yet (issue #87: an activity's PlanType, PlanCell, PlanHeading; SimWorld.PlannedSites);
+/// in an older snapshot a build order's site stands already, and a builder whose plan is missing goes idle. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -621,6 +627,8 @@ public sealed partial class SimWorld
         AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
+        PlanType = LivePlanOf(unit)?.Blueprint, PlanCell = LivePlanOf(unit) is { } plan ? string.Create(CultureInfo.InvariantCulture, $"{plan.X},{plan.Y}") : null,
+        PlanHeading = LivePlanOf(unit)?.Heading ?? 0,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
         HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), HarvestFacing = unit.HarvestFacing + 1,
         Route = unit.RouteSet || unit.RouteSource != 0 || unit.RouteDestination != 0 || unit.HarvestPointSet
@@ -846,7 +854,23 @@ public sealed partial class SimWorld
         if (unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge && at == null)
             _worksCells[unit.Position.Cell] = unit.Id;
         if (at == null && e.Activity is { } activity)
+        {
             ApplyActivity(unit, activity);
+            // A builder's building whose site is not up yet (SimWorld.PlannedSites): kept only for a builder with a build order and
+            // a building type the rules know that is not delivered (a delivered type, like the LC buildings, never becomes a plan:
+            // PlaceBuilding sends it to the delivery queue, so a plan naming one would put it up around the delivery) and a place
+            // (two numbers) whose cells lie on the map, derived again from the type, place and quarter turn (RestoredPlan).
+            // Without a usable place the plan is dropped and the builder goes idle on its next tick.
+            if (activity.PlanType is { } planType && unit.Stats.CanBuild && unit.Order == UnitOrder.Build && unit.BuildTargetId == 0 &&
+                Resolve(planType) is { Structure.DeliveredBy: null, Structure: not null } planStats &&
+                RestoredPlan(planType, planStats, activity.PlanCell, FootprintShape.Quarter(activity.PlanHeading)) is { } restored)
+            {
+                unit.PlannedBuild = restored;
+                // The countdown came raw from the file: a builder on its way holds at most the money wait's value (SimWorld.PlannedSites),
+                // a larger one would keep it from ever putting the site up.
+                unit.RepathCountdown = System.Math.Clamp(unit.RepathCountdown, 0, RepathInterval + ScriptCycleTicks);
+            }
+        }
         if (at == null && e.Id > 0)
             RestorePower(unit, e); // power networks, headquarters (SimWorld.Power)
         RefreshEffectiveLevel(unit); // its banner marks came with the activity (SimWorld.Experience)
@@ -1725,6 +1749,33 @@ public sealed partial class SimWorld
         }
 
         return cells;
+    }
+
+    /// <summary>
+    /// A builder's plan from the saved type, place ("x,y": exactly two whole numbers) and quarter turn, or null when it cannot
+    /// stand: a malformed place, or a cell of its footprint off the map. The order itself refuses a site with a cell off the
+    /// grid (SiteProblem: NavGrid.Cost is Blocked there, so SiteCellBlocked answers "site blocked"), so any live plan passes this
+    /// and the restored world keeps what the saved one had; it is the cells that count, not the anchor (a shape's cells may lie
+    /// away from it).
+    /// </summary>
+    private BuildPlan? RestoredPlan(string blueprint, UnitStats stats, string? cell, int heading)
+    {
+        var parts = (cell ?? "").Split(',');
+        if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var x) ||
+            !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var y))
+            return null;
+        // The anchor is any number the file holds: keep it near the grid before the shape's offsets are added to it (no overflow).
+        const int Margin = 64;
+        if (x < -Margin || x >= Nav.Width + Margin || y < -Margin || y >= Nav.Height + Margin)
+            return null;
+        var plan = PlanOf(blueprint, stats, x, y, heading);
+        foreach (var (cx, cy) in plan.Footprint)
+        {
+            if (!Nav.InBounds(cx, cy))
+                return null;
+        }
+
+        return plan;
     }
 
     private static int[] Ints(string? text) =>

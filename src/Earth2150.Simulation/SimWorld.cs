@@ -1000,6 +1000,18 @@ public sealed partial class SimWorld
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);
             Mix(unit.BuildProgress.Raw);
+            // A builder's building whose site is not up yet (SimWorld.PlannedSites): mixed only while the plan is live (as captured).
+            if (LivePlanOf(unit) is { } plan)
+            {
+                Mix(plan.X);
+                Mix(plan.Y);
+                Mix(plan.Heading);
+                foreach (var c in plan.Blueprint)
+                    Mix(c);
+                // Its countdown decides the tick the site goes up (the path's own while it drives, the money wait beside the site), so
+                // two worlds that differ in it would part later.
+                Mix(unit.RepathCountdown);
+            }
             // The ground under buildings (SimWorld.SiteGround): mixed only when levelled, so worlds without terrain hash as before.
             if (unit.GroundLevel != NoGroundLevel)
             {

@@ -507,9 +507,14 @@ public sealed partial class SimWorld
         b.Queue.RemoveAt(0);
         if (b.Repeat)
             b.Queue.Add(next);
-        // A building from the list that another builder of the same order (or a repeat) has placed already: help build it.
-        if (next is BuildCommand build && SiteFor(build) is { } site)
-            next = new AssistBuildCommand(build.Player, build.BuilderIds, site.Id);
+        // A building from the list that another builder of the same order (or a repeat) has placed already: help build it. One that
+        // stands finished is dropped (the building the order asked for is there; PlaceBuilding would only refuse its site).
+        if (next is BuildCommand build && BuildingFor(build) is { } standing)
+        {
+            if (!standing.UnderConstruction)
+                return;
+            next = new AssistBuildCommand(build.Player, build.BuilderIds, standing.Id);
+        }
         var outer = _startingQueued;
         _startingQueued = true;
         try
@@ -522,13 +527,19 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>The player's construction site of the order's building at its place, if one is there.</summary>
-    private Unit? SiteFor(BuildCommand build)
+    /// <summary>
+    /// The player's building of the order's type, place and turn on the surface, finished or under construction (not one still in
+    /// delivery), if one stands there: what a queued build order asked for, built meanwhile by another builder of the same order.
+    /// Build orders are surface only, so an underground building at the same place is not it. A building with another turn is not
+    /// it either (the plan's identity includes the turn, BuildPlan.Same): that order is refused at its start.
+    /// </summary>
+    public Unit? BuildingFor(BuildCommand build)
     {
+        var heading = FootprintShape.Quarter(build.Heading);
         foreach (var unit in _units)
         {
-            if (unit is { IsAlive: true, IsStructure: true, UnderConstruction: true } && unit.Owner == build.Player && unit.Position.Cell == (build.X, build.Y) &&
-                string.Equals(unit.TypeId, build.Blueprint, StringComparison.Ordinal))
+            if (unit is { IsAlive: true, IsStructure: true, InDelivery: false } && unit.Layer == SurfaceLayer && unit.Owner == build.Player && unit.Position.Cell == (build.X, build.Y) &&
+                string.Equals(unit.TypeId, build.Blueprint, StringComparison.Ordinal) && FootprintShape.Quarter(unit.Heading) == heading)
                 return unit;
         }
 

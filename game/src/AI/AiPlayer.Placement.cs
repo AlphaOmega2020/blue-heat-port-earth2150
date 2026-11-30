@@ -7,8 +7,13 @@ namespace Earth2150.AI;
 /// <summary>Building placement: valid footprints near an anchor that keep lanes free and never cut the base apart.</summary>
 public sealed partial class AiPlayer
 {
-    /// <summary>A build order sent but not yet seen in the world (commands apply on the next tick).</summary>
-    private sealed record PendingSite(string Blueprint, (int X, int Y) Anchor, AiBuildingKind Kind, int Tick, IReadOnlyList<(int X, int Y)> Cells);
+    /// <summary>
+    /// A build order sent but not yet seen in the world (commands apply on the next tick). <paramref name="GivenUp"/>: a site
+    /// still planned after <see cref="PlanTimeoutTicks"/>, whose builders were told to stop (counted as failed then); it stays
+    /// until no builder heads for it any more, as a builder that could not obey (jammed) keeps its plan and the reserve.
+    /// </summary>
+    private sealed record PendingSite(string Blueprint, (int X, int Y) Anchor, AiBuildingKind Kind, int Tick, IReadOnlyList<(int X, int Y)> Cells,
+        bool GivenUp = false);
 
     private readonly List<PendingSite> _pending = [];
     private readonly Dictionary<(int X, int Y), int> _blacklist = [];
@@ -19,6 +24,13 @@ public sealed partial class AiPlayer
     private readonly Dictionary<int, int> _builderBusyUntil = [];
 
     private const int StallTicks = 15 * SimWorld.TicksPerSecond;
+
+    /// <summary>
+    /// How long a building may stay planned (a builder on its way, no scaffold up) before it is given up [port]: a builder that
+    /// never reaches its cell beside the site (cut off, stuck, waiting for money for good) would keep the site's cells and its
+    /// price reserved for ever.
+    /// </summary>
+    private const int PlanTimeoutTicks = 120 * SimWorld.TicksPerSecond;
 
     /// <summary>Building kind and anchor where no site was found recently → tick until which it is not searched again.</summary>
     private readonly Dictionary<(AiBuildingKind Kind, (int X, int Y) Anchor), int> _noSiteUntil = [];
@@ -31,13 +43,35 @@ public sealed partial class AiPlayer
                 _noSiteUntil.Remove(key);
         }
 
+        // A human player's assistant places no buildings: the plans of that player's builders are the player's own, and adopting
+        // them would let the 120 s give-up stop the player's build. Its pending list stays empty (nothing else adds to it
+        // without a build order of its own), so the loop below does nothing for it.
+        if (!Assistant)
+            AdoptPlans();
         for (var i = 0; i < _pending.Count; i++)
         {
             var site = _pending[i];
-            var placed = _structures.Any(s => s.Position.Cell == site.Anchor && string.Equals(s.TypeId, site.Blueprint, StringComparison.OrdinalIgnoreCase));
-            if (placed)
+            if (StructureStands(site))
             {
                 _pending.RemoveAt(i--);
+                continue;
+            }
+
+            // Given up already: gone once no builder heads for it any more (nothing is counted again); a builder that did not
+            // obey the Stop (jammed units take no order) is told again every 5 s, its cells and price stay reserved meanwhile.
+            if (site.GivenUp)
+            {
+                if (!World.IsBuildPlanned(Player, site.Blueprint, site.Anchor))
+                {
+                    _pending.RemoveAt(i--);
+                    continue;
+                }
+
+                if (World.Tick - site.Tick > 5 * SimWorld.TicksPerSecond && GiveUpPlan(site))
+                    _pending[i] = site with { Tick = World.Tick };
+                foreach (var c in site.Cells)
+                    _reserved.Add(c);
+                AddExpanded(_keepClear, site.Cells, 2);
                 continue;
             }
 
@@ -49,13 +83,27 @@ public sealed partial class AiPlayer
                 continue;
             }
 
-            if (World.Tick > site.Tick + 3 && !InDeliveryQueue(site))
+            // A builder still on its way: the site goes up when it gets there (Simulation.SimWorld.PlannedSites).
+            if (World.Tick > site.Tick + 3 && !InDeliveryQueue(site) && !World.IsBuildPlanned(Player, site.Blueprint, site.Anchor))
             {
                 // Rejected (blocked site, missing research, credits spent elsewhere): avoid this spot for a while.
                 _blacklist[site.Anchor] = World.Tick + 60 * SimWorld.TicksPerSecond;
                 Counters.PlacementFailures++;
                 Log?.Invoke($"P{Player} build {site.Blueprint} at {site.Anchor} was rejected");
                 _pending.RemoveAt(i--);
+            }
+            else if (World.Tick - site.Tick > PlanTimeoutTicks && World.IsBuildPlanned(Player, site.Blueprint, site.Anchor) && GiveUpPlan(site))
+            {
+                // Still only planned after PlanTimeoutTicks: its builders are told to stop (their plan ends with it), and the spot
+                // is avoided for a while like a rejected one. Without command budget left it stays pending and is tried next think.
+                // The site stays pending (GivenUp) until the plans are gone: a jammed builder ignores the Stop (see above).
+                _blacklist[site.Anchor] = World.Tick + 60 * SimWorld.TicksPerSecond;
+                Counters.PlacementFailures++;
+                Log?.Invoke($"P{Player} build {site.Blueprint} at {site.Anchor} was given up (no scaffold after {PlanTimeoutTicks / SimWorld.TicksPerSecond} s)");
+                _pending[i] = site with { GivenUp = true, Tick = World.Tick };
+                foreach (var c in site.Cells)
+                    _reserved.Add(c);
+                AddExpanded(_keepClear, site.Cells, 2);
             }
             else
             {
@@ -64,6 +112,69 @@ public sealed partial class AiPlayer
                 AddExpanded(_keepClear, site.Cells, 2);
             }
         }
+    }
+
+    /// <summary>
+    /// Takes the building plans of our builders that no pending site stands for into the pending list: a loaded game's computer
+    /// player is created anew and knows nothing of builders already on their way, whose buildings would not be counted
+    /// (<see cref="CountKind"/>), whose cells not reserved and whose give-up timeout (<see cref="PlanTimeoutTicks"/>, counted
+    /// from now) never applied. Allocates only for a plan that is adopted.
+    /// </summary>
+    private void AdoptPlans()
+    {
+        var units = World.Units;
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            if (unit.Owner != Player || SimWorld.LivePlanOf(unit) is not { } plan || IsPending(plan.Blueprint, (plan.X, plan.Y)) ||
+                KindOf(plan.Stats) is not { } kind)
+                continue;
+            _pending.Add(new PendingSite(plan.Blueprint, (plan.X, plan.Y), kind, World.Tick, plan.Footprint));
+        }
+    }
+
+    /// <summary>Whether one of our structures of the pending building's type stands at its anchor (no allocation: runs per site per think).</summary>
+    private bool StructureStands(PendingSite site)
+    {
+        for (var i = 0; i < _structures.Count; i++)
+        {
+            var s = _structures[i];
+            // On the surface only, as build orders are (SimWorld.BuildingFor): a building of the type below the anchor is not the one.
+            if (s.Layer == SimWorld.SurfaceLayer && s.Position.Cell == site.Anchor && string.Equals(s.TypeId, site.Blueprint, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool IsPending(string blueprint, (int X, int Y) anchor)
+    {
+        for (var i = 0; i < _pending.Count; i++)
+        {
+            if (_pending[i].Anchor == anchor && string.Equals(_pending[i].Blueprint, blueprint, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Stops our builders that still head for the pending building (their plan matches it). False when the order could not be given
+    /// (no command budget left).
+    /// </summary>
+    private bool GiveUpPlan(PendingSite site)
+    {
+        List<int>? builders = null;
+        var units = World.Units;
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            if (unit.Owner == Player && SimWorld.LivePlanOf(unit) is { } plan && plan.X == site.Anchor.X && plan.Y == site.Anchor.Y &&
+                string.Equals(plan.Blueprint, site.Blueprint, StringComparison.OrdinalIgnoreCase))
+                (builders ??= []).Add(unit.Id);
+        }
+
+        return builders == null || Order(new StopCommand(Player, builders));
     }
 
     /// <summary>Whether a build order waits in our delivery queue (an LC building not started yet).</summary>
@@ -211,6 +322,34 @@ public sealed partial class AiPlayer
         return sum;
     }
 
+    private readonly List<BuildPlan> _unpaidPlans = [];
+
+    /// <summary>
+    /// Credits the buildings our builders head for still cost: a site goes up, and is paid, only when its builder gets there
+    /// (Simulation.SimWorld.PlannedSites); kept back from what we spend. Builders given one order count it once.
+    /// </summary>
+    private int UnpaidPlans()
+    {
+        _unpaidPlans.Clear();
+        var sum = 0;
+        var units = World.Units;
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            if (unit.Owner != Player || SimWorld.LivePlanOf(unit) is not { } plan)
+                continue;
+            var seen = false;
+            foreach (var other in _unpaidPlans)
+                seen |= other.Same(plan);
+            if (seen)
+                continue;
+            _unpaidPlans.Add(plan);
+            sum += plan.Stats.Cost;
+        }
+
+        return sum;
+    }
+
     private void UpdateStalledSites()
     {
         if (Catalog.SelfAssembling)
@@ -236,9 +375,12 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>Kind of one of our buildings (null for HQs, decorations and the like).</summary>
-    private static AiBuildingKind? KindOf(Unit structure)
+    private static AiBuildingKind? KindOf(Unit structure) => KindOf(structure.Stats);
+
+    /// <summary>Kind of a building type (null for HQs, decorations and the like): also for one a builder only heads for.</summary>
+    private static AiBuildingKind? KindOf(UnitStats stats)
     {
-        var s = structure.Stats.Structure;
+        var s = stats.Structure;
         if (s == null)
             return null;
         return s.Role switch
@@ -253,7 +395,7 @@ public sealed partial class AiPlayer
             StructureRole.PowerPlant => AiBuildingKind.Power,
             _ when s.IsAddOn => null, // solar cells, reactors: part of their plant
             _ when s.PowerProduced > 0 => AiBuildingKind.Power,
-            _ when structure.Weapons.Count > 0 => AiBuildingKind.Tower,
+            _ when stats.Weapons.Count > 0 => AiBuildingKind.Tower,
             _ => null,
         };
     }

@@ -1,6 +1,7 @@
 using Earth2150.Core;
 using Earth2150.Effects;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Units;
 using Godot;
 
 namespace Earth2150.World;
@@ -10,7 +11,8 @@ namespace Earth2150.World;
 /// placement"): one symbol of <c>Textures\Symbolic.tex</c> (read from the install) on each marked cell, drawn by the
 /// terrain shader itself like the ore glints (<c>shaders/placement_marks.gdshaderinc</c>), so it follows the ground and is
 /// lit like it; over the water the water shaders draw it on the surface, where it would otherwise fade with the depth
-/// (port: the original's water was not deep enough to hide it). Two layers: the plan of the building under the cursor (UI.PlacementGhost) over the spots where a shipyard
+/// (port: the original's water was not deep enough to hide it). Three layers: the plan of the building under the cursor (UI.PlacementGhost) over the
+/// plans of the buildings in the player's builders' order lists (UI.PlannedBuildings) over the spots where a shipyard
 /// fits (UI.ShipyardSpots). This node keeps the shader's map of marks (one byte per cell) and uploads it only when a
 /// mark changed. Surface only. Presentation only.
 /// </summary>
@@ -37,11 +39,44 @@ public partial class PlacementMarks : Node
     public static int VerdictFrame(bool valid, SitePower power) =>
         !valid ? BlockedFrame : power switch { SitePower.NoNetwork => NoNetworkFrame, SitePower.NoRoom => NoRoomFrame, _ => OkFrame };
 
+    /// <summary>
+    /// A building's plan on its site, as Earth2150.exe paints it both for the building being placed (0x53B390) and for one
+    /// in a unit's order list (0x5432C0, kind 0) with the same painter (0x53CA20): the verdict symbol on every footprint
+    /// cell, a pad on each exit, landing or loading cell (SimWorld.ServiceCells), the facing arrow. Port: a cell that keeps
+    /// the building off the site carries the blocking bit. <paramref name="heading"/> is the simulation's binary angle,
+    /// <paramref name="problem"/> the reason the site is refused (SimWorld.SiteProblem), if it is.
+    /// </summary>
+    public static void AddPlan(SimWorld world, UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) anchor, int heading,
+        int verdict, string? problem, List<(int X, int Y, byte Mark)> marks, bool checkCells = true)
+    {
+        // Without the cell checks (a building whose place is taken already, an LC building on its way down) no cell is tinted.
+        for (var i = 0; i < footprint.Count; i++)
+        {
+            var (x, y) = footprint[i];
+            marks.Add((x, y, Mark(verdict, checkCells && world.SiteCellBlocked(stats, x, y))));
+        }
+
+        Span<ServiceCell> service = stackalloc ServiceCell[SimWorld.MaxServiceCells];
+        var count = SimWorld.ServiceCells(stats, anchor, heading, footprint, service);
+        for (var i = 0; i < count; i++)
+        {
+            var cell = service[i];
+            // A factory's door also blocks when it opens into a pocket (SimWorld.AccessProblem); a cell whose corners the level
+            // puts out of true (SimWorld.SiteGround) blocks too.
+            var blocking = checkCells && (world.ServiceCellBlocked(stats, cell) || world.ServiceCellGroundBlocked(stats, footprint, cell) ||
+                                          (cell.Kind == ServiceKind.Exit && problem == "exit blocked"));
+            marks.Add((cell.X, cell.Y, Mark(PadFrame, blocking)));
+        }
+
+        if (SimWorld.FacingArrow(footprint, heading, service[..count], out var arrow, out var direction))
+            marks.Add((arrow.X, arrow.Y, Mark(FirstArrowFrame + direction)));
+    }
+
     public SimWorld World { get; init; } = null!;
 
     private int _width, _height;
-    private byte[] _plan = [], _spots = [], _cells = [];
-    private readonly List<int> _planCells = [], _spotCells = [], _changed = [];
+    private byte[] _plan = [], _planned = [], _spots = [], _cells = [];
+    private readonly List<int> _planCells = [], _plannedCells = [], _spotCells = [], _changed = [];
     private Image? _image;
     private ImageTexture? _texture;
     private EffectTexture? _symbols;
@@ -50,11 +85,14 @@ public partial class PlacementMarks : Node
     private ShaderMaterial? _material, _liquid;
     private float _appliedStrength = -1f;
 
-    /// <summary>The mark shown on a cell (0: none): the plan's, else the shipyard spot's (QA).</summary>
+    /// <summary>The mark shown on a cell (0: none): the plan's, else a planned building's, else the shipyard spot's (QA).</summary>
     public byte MarkAt(int x, int y) => (uint)x < (uint)_width && (uint)y < (uint)_height ? _cells[y * _width + x] : (byte)0;
 
     /// <summary>Cells marked by the plan and by the shipyard spots (QA).</summary>
     public (int Plan, int Spots) Counts => (_planCells.Count, _spotCells.Count);
+
+    /// <summary>Cells marked by the planned buildings (QA).</summary>
+    public int PlannedCount => _plannedCells.Count;
 
     /// <summary>Whether the marks are on the terrain now (symbols found, terrain material set, something marked).</summary>
     public bool OnTerrain => _material != null && _symbols != null && _appliedStrength > 0f;
@@ -64,6 +102,7 @@ public partial class PlacementMarks : Node
         _width = World.Nav.Width;
         _height = World.Nav.Height;
         _plan = new byte[_width * _height];
+        _planned = new byte[_width * _height];
         _spots = new byte[_width * _height];
         _cells = new byte[_width * _height];
         _image = Image.CreateFromData(_width, _height, false, Image.Format.R8, _cells);
@@ -75,6 +114,12 @@ public partial class PlacementMarks : Node
 
     /// <summary>Marks a cell of the plan (cells off the map are left out).</summary>
     public void SetPlan(int x, int y, byte mark) => Set(_plan, _planCells, x, y, mark);
+
+    /// <summary>Removes the planned buildings' marks.</summary>
+    public void ClearPlanned() => Clear(_planned, _plannedCells);
+
+    /// <summary>Marks a cell of a planned building (cells off the map are left out).</summary>
+    public void SetPlanned(int x, int y, byte mark) => Set(_planned, _plannedCells, x, y, mark);
 
     /// <summary>Removes every shipyard spot.</summary>
     public void ClearSpots() => Clear(_spots, _spotCells);
@@ -146,7 +191,7 @@ public partial class PlacementMarks : Node
             var changed = false;
             foreach (var i in _changed)
             {
-                var mark = _plan[i] != 0 ? _plan[i] : _spots[i];
+                var mark = _plan[i] != 0 ? _plan[i] : _planned[i] != 0 ? _planned[i] : _spots[i];
                 changed |= _cells[i] != mark;
                 _cells[i] = mark;
             }
@@ -169,7 +214,7 @@ public partial class PlacementMarks : Node
     /// </summary>
     private void ApplyMaterial()
     {
-        var strength = _planCells.Count + _spotCells.Count > 0 ? 1f : 0f;
+        var strength = _planCells.Count + _plannedCells.Count + _spotCells.Count > 0 ? 1f : 0f;
         if (strength == 0f && _appliedStrength <= 0f)
             return;
         if (_terrain == null || !IsInstanceValid(_terrain))

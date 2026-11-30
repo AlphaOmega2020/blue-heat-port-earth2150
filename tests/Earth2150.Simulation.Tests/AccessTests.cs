@@ -339,8 +339,15 @@ public class AccessTests
         var world = World(grid);
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(40, 21), stats: Builder);
         world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
-        world.Step();
-        var site = world.Units.Single(u => u.IsStructure);
+        // The site goes up when the builder gets to a cell it can reach beside it.
+        Unit? site = null;
+        for (var i = 0; i < 40 * SimWorld.TicksPerSecond && site == null; i++)
+        {
+            world.Step();
+            site = world.Units.FirstOrDefault(u => u.IsStructure);
+        }
+
+        Assert.NotNull(site);
         Run(world, 40 * SimWorld.TicksPerSecond);
         Assert.False(site.UnderConstruction, $"builder stuck at {builder.Position.Cell}");
     }

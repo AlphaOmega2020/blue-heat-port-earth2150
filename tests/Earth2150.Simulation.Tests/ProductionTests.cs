@@ -48,6 +48,20 @@ public class ProductionTests
             world.Step();
     }
 
+    /// <summary>Steps until a site of the type is up (a builder puts it up when it gets there); fails if it takes too long.</summary>
+    private static Unit RunUntilSite(SimWorld world, string typeId, int maxTicks = 800)
+    {
+        for (var i = 0; i < maxTicks; i++)
+        {
+            world.Step();
+            var site = world.Units.FirstOrDefault(u => u.TypeId == typeId);
+            if (site != null)
+                return site;
+        }
+
+        throw new Xunit.Sdk.XunitException($"No {typeId} site went up in {maxTicks} ticks.");
+    }
+
     [Fact]
     public void Factory_produces_queued_units_and_charges_for_them()
     {
@@ -92,9 +106,15 @@ public class ProductionTests
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
         world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0));
         Run(world, 1);
-        var site = world.Units.Single(u => u.TypeId == "FACTORY");
+        // The site goes up when the builder gets there, and the price is paid then, not at the order.
+        Assert.DoesNotContain(world.Units, u => u.TypeId == "FACTORY");
+        Assert.Equal(2000, world.Player(1).Money);
+        Assert.NotNull(builder.PlannedBuild);
+
+        var site = RunUntilSite(world, "FACTORY");
         Assert.True(site.UnderConstruction);
         Assert.Equal(1000, world.Player(1).Money);
+        Assert.Null(builder.PlannedBuild);
         Assert.False(world.Nav.IsPassable(16, 16));
 
         Run(world, 400);
@@ -183,8 +203,10 @@ public class ProductionTests
 
         world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 20, 20, 0));
         Run(world, 1200);
-        var site = world.Units.Single(u => u.TypeId == "FACTORY");
-        Assert.True(site.UnderConstruction);
+        // The builder never gets to a work cell, so the site is never put up (and never paid): it keeps the plan.
+        Assert.DoesNotContain(world.Units, u => u.TypeId == "FACTORY");
+        Assert.NotNull(builder.PlannedBuild);
+        Assert.Equal(2000, world.Player(1).Money);
         Assert.Equal(UnitOrder.Build, builder.Order);
         Assert.InRange(world.Profiler.PathSearches, 1, 70); // about one a second (57), not one a tick (949)
     }
@@ -210,7 +232,8 @@ public class ProductionTests
         world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 20, 20, 0));
         Run(world, 600);
         Assert.Equal(UnitOrder.Build, builder.Order);
-        Assert.True(world.Units.Single(u => u.TypeId == "FACTORY").UnderConstruction);
+        Assert.NotNull(builder.PlannedBuild); // the site is not up: the builder never gets to its work cell
+        Assert.DoesNotContain(world.Units, u => u.TypeId == "FACTORY");
         Assert.InRange(world.Profiler.PathSearches, 1, 40); // one a second (30 in 600 ticks), not one a tick
     }
 
@@ -220,10 +243,10 @@ public class ProductionTests
         var world = World();
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(5, 5), stats: Builder);
         world.Issue(new BuildCommand(1, [builder.Id], "FACTORY", 15, 15, 0));
-        Run(world, 60);
+        var site = RunUntilSite(world, "FACTORY");
+        Run(world, 20);
         world.Issue(new MoveCommand(1, [builder.Id], 2, 2)); // abandon
         Run(world, 120);
-        var site = world.Units.Single(u => u.TypeId == "FACTORY");
         Assert.True(site.UnderConstruction);
 
         world.Issue(new AssistBuildCommand(1, [builder.Id], site.Id));
