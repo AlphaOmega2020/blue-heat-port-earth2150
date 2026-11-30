@@ -91,12 +91,12 @@ public sealed partial class SimWorld
         return MissingMines(unit) > 0 && (unit.SupplyRequested || unit.Mines == 0);
     }
 
-    /// <summary>Every weapon is an ammunition weapon and all of them are empty: idle units do not chase enemies.</summary>
+    /// <summary>Every weapon is an ammunition weapon and none has the rounds for a salvo left: idle units do not chase enemies.</summary>
     private static bool OnlyEmptyAmmunition(Unit unit)
     {
         foreach (var weapon in unit.Weapons)
         {
-            if (!weapon.Stats.NeedsSupply || weapon.Ammo > 0)
+            if (!weapon.Stats.NeedsSupply || !LacksSalvo(weapon))
                 return false;
         }
 

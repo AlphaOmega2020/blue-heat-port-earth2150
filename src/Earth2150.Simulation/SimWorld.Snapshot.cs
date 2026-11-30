@@ -228,7 +228,11 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = Skip)] public int MineWork { get; set; }
     [JsonIgnore(Condition = Skip)] public int MineTicks { get; set; }
     [JsonIgnore(Condition = Skip)] public string? MinePlan { get; set; }
-    /// <summary>Per weapon "turret yaw,cooldown,recharge ticks", in weapon order, separated by ';' (null: all at rest).</summary>
+    /// <summary>
+    /// Per weapon "turret yaw,cooldown,recharge ticks", in weapon order, separated by ';' (null: all at rest); from version
+    /// 10 followed, while the weapon aims or holds a beam, by "wake,aimed,aimed at,from x,from y,to x,to y,to height,beam
+    /// hold" (raw fixed point for the positions; Combat.WeaponPace).
+    /// </summary>
     [JsonIgnore(Condition = Skip)] public string? Weapons { get; set; }
     /// <summary>What its unit script keeps track of: the fight's anchor, patrol, escort, ground fire, retreat, order lists (SimWorld.Behaviour).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ScriptActivity? Script { get; set; }
@@ -407,12 +411,14 @@ public sealed class TransporterCargoSnapshot
 /// levelled and stand on the ground under their centre. Version 8 adds the vehicles' own lights and the game clock (issue
 /// #54); in an older snapshot only platoons had a lights button, and their members take its mode. Version 9 adds the shots' own
 /// flight (issue #80): kind, height, velocity, heading, lifetime, phase, a beam's damage dealt, an area wave; shots of an older
-/// snapshot finish the port's earlier straight flight, and super missiles their arc. Version 1 (without the ground)
+/// snapshot finish the port's earlier straight flight, and super missiles their arc. Version 10 adds the weapons' pace
+/// (issue #89): the wait for the next look, the aim and its reference positions, a held beam; the weapons of an older
+/// snapshot aim anew. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -639,9 +645,18 @@ public sealed partial class SimWorld
         SuppliedTick = unit.LastSuppliedTick == NeverTick ? null : unit.LastSuppliedTick,
         Banner = unit.BannerSeen | unit.BannerLevels << 2, Stealth = PackStealth(unit), Jammed = unit.JammedWindows, MineWork = (int)unit.MineWork, MineTicks = unit.MineTicks, MinePlan = unit.MinePlan?.ToString(),
         Script = CaptureScriptActivity(unit),
-        Weapons = unit.Weapons.All(w => w is { TurretYaw: 0, Cooldown: 0, RechargeTicks: 0 }) ? null
-            : string.Join(';', unit.Weapons.Select(w => $"{w.TurretYaw},{w.Cooldown},{w.RechargeTicks}")),
+        Weapons = unit.Weapons.All(w => w is { TurretYaw: 0, Cooldown: 0, RechargeTicks: 0 } && AtRest(w)) ? null
+            : string.Join(';', unit.Weapons.Select(WeaponText)),
     };
+
+    /// <summary>Neither aiming at anything nor holding a beam (Combat.WeaponPace): the short form of <see cref="WeaponText"/>.</summary>
+    private static bool AtRest(WeaponState w) => w is { Wake: 0, Aimed: false, AimedAt: 0, BeamHold: 0 };
+
+    /// <summary>One weapon of <see cref="EntityActivity.Weapons"/>.</summary>
+    private static string WeaponText(WeaponState w) => AtRest(w)
+        ? string.Create(CultureInfo.InvariantCulture, $"{w.TurretYaw},{w.Cooldown},{w.RechargeTicks}")
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{w.TurretYaw},{w.Cooldown},{w.RechargeTicks},{w.Wake},{(w.Aimed ? 1 : 0)},{w.AimedAt},{w.AimFrom.X.Raw},{w.AimFrom.Y.Raw},{w.AimTo.X.Raw},{w.AimTo.Y.Raw},{w.AimToHeight.Raw},{w.BeamHold}");
 
     /// <summary>The "never" value of an entity's tick stamps (last work, repair, supply, regeneration boost).</summary>
     private const int NeverTick = int.MinValue / 2;
@@ -740,14 +755,27 @@ public sealed partial class SimWorld
         var weapons = a.Weapons?.Split(';') ?? [];
         for (var i = 0; i < unit.Weapons.Count && i < weapons.Length; i++)
         {
-            if (Ints(weapons[i]) is not [var yaw, var cooldown, var recharge])
+            var values = Longs(weapons[i]);
+            if (values.Length is not (3 or 12))
                 continue;
             var weapon = unit.Weapons[i];
-            weapon.TurretYaw = yaw;
-            weapon.Cooldown = cooldown;
-            weapon.RechargeTicks = recharge;
+            weapon.TurretYaw = (int)values[0];
+            weapon.Cooldown = (int)values[1];
+            weapon.RechargeTicks = (int)values[2];
+            if (values.Length < 12)
+                continue; // at rest, or a snapshot before version 10: the weapon aims anew (Combat.WeaponPace)
+            weapon.Wake = (int)values[3];
+            weapon.Aimed = values[4] != 0;
+            weapon.AimedAt = (int)values[5];
+            weapon.AimFrom = new FixVec2(Fix.FromRaw(values[6]), Fix.FromRaw(values[7]));
+            weapon.AimTo = new FixVec2(Fix.FromRaw(values[8]), Fix.FromRaw(values[9]));
+            weapon.AimToHeight = Fix.FromRaw(values[10]);
+            weapon.BeamHold = (int)values[11];
         }
     }
+
+    private static long[] Longs(string text) =>
+        text.Split(',').Select(s => long.Parse(s, NumberStyles.Integer, CultureInfo.InvariantCulture)).ToArray();
 
     /// <summary>
     /// Creates an entity from its carried state (stats from <see cref="StatsResolver"/>), at <paramref name="at"/> when

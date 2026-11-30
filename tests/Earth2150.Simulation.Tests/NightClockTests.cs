@@ -84,12 +84,14 @@ public class NightClockTests
     private static readonly UnitStats SolarCell = new() { MaxHp = 600, Speed = Fix.Zero, Structure = new StructureStats { PowerProduced = 100, Solar = true } };
 
     [Fact]
-    public void The_clock_counts_in_the_state_hash_only_while_a_rule_reads_it()
+    public void The_clock_counts_in_the_state_hash()
     {
+        // The clock sets the air's temperature and with it the units' laser heat (SimWorld.AmbientTemperature, issue #89),
+        // so a campaign's SetTime counts without the rules too.
         var plain = World(PlayRules.None);
         var moved = World(PlayRules.None);
         moved.ScriptSetTime(0);
-        Assert.Equal(plain.StateHash(), moved.StateHash()); // a campaign's SetTime(100) changes nothing without the rules
+        Assert.NotEqual(plain.StateHash(), moved.StateHash());
 
         var night = World();
         var nightMoved = World();

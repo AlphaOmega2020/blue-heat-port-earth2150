@@ -236,13 +236,14 @@ public sealed partial class SimWorld
         var stats = weapon.Stats;
         // Ammunition weapons use up rounds that only supply refills (SimWorld.Support); the old timed refill is a tuning option.
         var fired = stats.NeedsSupply && !Combat.AmmoFallback ? ConsumeRounds(weapon) : ConsumeShot(weapon);
-        if (stats.NeedsSupply && !Combat.AmmoFallback && weapon.Ammo <= 0)
-            unit.Behaviour.AmmoRanOut = true; // the unit scripts' OnCannonNoAmmo (SimWorld.Behaviour)
+        if (stats.NeedsSupply && !Combat.AmmoFallback && LacksSalvo(weapon))
+            unit.Behaviour.AmmoRanOut = true; // the unit scripts' OnCannonNoAmmo (SimWorld.Behaviour): no salvo left (0x450BD1)
         var ammo = AmmoFor(unit.Owner, stats);
         // Experience: more damage per projectile, a shorter shoot delay (SimWorld.Experience).
         var damage = ExperiencedDamage(unit, ammo.Damage);
         if (unit.Bonus.ShootDelayPercent != 0 && weapon.Cooldown == stats.ShootDelay)
             weapon.Cooldown = ExperiencedDelay(unit, stats);
+        WeaponPace.Fired(weapon); // the wait for the next look, a beam held (Combat.WeaponPace)
 
         var id = _nextId++;
         _events.Add(new WeaponFired(Tick, unit.Id, index, id, unit.Position, aim, unit.Layer, target.Id, aimHeight));
@@ -255,13 +256,14 @@ public sealed partial class SimWorld
     {
         var stats = weapon.Stats;
         var fired = stats.NeedsSupply && !Combat.AmmoFallback ? ConsumeRounds(weapon) : ConsumeShot(weapon);
-        if (stats.NeedsSupply && !Combat.AmmoFallback && weapon.Ammo <= 0)
+        if (stats.NeedsSupply && !Combat.AmmoFallback && LacksSalvo(weapon))
             unit.Behaviour.AmmoRanOut = true;
         var ammo = AmmoFor(unit.Owner, stats);
         // Experience, as in Fire: more damage per projectile, a shorter shoot delay.
         var damage = ExperiencedDamage(unit, ammo.Damage);
         if (unit.Bonus.ShootDelayPercent != 0 && weapon.Cooldown == stats.ShootDelay)
             weapon.Cooldown = ExperiencedDelay(unit, stats);
+        WeaponPace.Fired(weapon);
         var id = _nextId++;
         _events.Add(new WeaponFired(Tick, unit.Id, index, id, unit.Position, point, unit.Layer));
         // Rockets fired at a point always fly unguided (0x49CA20 sets RocketType 1 for types 6 and 9).

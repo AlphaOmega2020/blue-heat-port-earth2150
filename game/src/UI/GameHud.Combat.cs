@@ -136,13 +136,15 @@ public partial class GameHud
         if (CombatArena() != null)
             return; // the arena's camera stays where --camera put it
         var focus = Arg("combat-focus") ?? "";
+        var ambient = World.AmbientTemperature;
         int Score(Unit u)
         {
-            var score = (u.IsDisabled ? 4 : 0) + (u.Temperature > 0 ? 2 : 0) + (u.Shield < u.MaxShield ? 1 : 0);
+            var heated = u.Temperature > SimWorld.BaseHeat(u.Stats.CalorificCapacity, ambient); // above the air's warmth
+            var score = (u.IsDisabled ? 4 : 0) + (heated ? 2 : 0) + (u.Shield < u.MaxShield ? 1 : 0);
             var preferred = focus switch
             {
                 "disabled" => u.IsDisabled,
-                "heat" => u.Temperature > 0,
+                "heat" => heated,
                 "shield" => u.Shield < u.MaxShield,
                 _ => false,
             };

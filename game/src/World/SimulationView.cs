@@ -1214,7 +1214,8 @@ public partial class UnitView : Node3D
         {
             Menu.HealthBarMode.Always => true,
             Menu.HealthBarMode.Selected => false,
-            _ => ratio < 0.999f || HealthBar.HasStatus(Unit), // shield down, heated or disabled count as damaged
+            // shield down, heated or disabled count as damaged
+            _ => ratio < 0.999f || (OwnerView != null ? HealthBar.HasStatus(OwnerView.World, Unit) : Unit.Shield < Unit.MaxShield || Unit.IsDisabled),
         };
         // Wall and bridge sites grow their health as they are built; a bar on each of them would only clutter the line.
         if (!Selected && Unit.UnderConstruction && Unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge)

@@ -79,9 +79,26 @@ public sealed partial class SimWorld
         weapon.Ammo++;
     }
 
-    /// <summary>Ready to fire: cooled down and, for energy weapons, at least one charge left.</summary>
-    internal static bool IsReady(WeaponState weapon) =>
-        weapon.Cooldown <= 0 && (!weapon.Stats.Regenerates || weapon.Ammo > 0) && (!weapon.Stats.NeedsSupply || weapon.Ammo > 0);
+    /// <summary>The unit a weapon holds its beam on is gone (dead or removed): the beam breaks off (Combat.WeaponPace.StepBeam).</summary>
+    private bool BeamTargetGone(WeaponState weapon) => weapon.AimedAt > 0 && Find(weapon.AimedAt) is not { IsAlive: true };
+
+    /// <summary>Ready to fire: cooled down and, for energy and ammunition weapons, charges or rounds for the whole salvo.</summary>
+    internal static bool IsReady(WeaponState weapon) => weapon.Cooldown <= 0 && !LacksSalvo(weapon);
+
+    /// <summary>
+    /// Fewer charges or rounds than one salvo uses (the original fires only whole salvos, 0x44FD3D: charges ≥ projectiles
+    /// per shot, and counts an ammunition weapon with fewer rounds as out of ammunition, 0x450BD1). Weapons without a
+    /// battery or rounds never lack them.
+    /// </summary>
+    public static bool LacksSalvo(WeaponState weapon)
+    {
+        var stats = weapon.Stats;
+        if (!stats.Regenerates && !stats.NeedsSupply)
+            return false;
+        // A salvo larger than the whole battery or magazine (no shipped weapon) fires what it holds.
+        var salvo = System.Math.Min(System.Math.Max(stats.Projectiles, 1), System.Math.Max(stats.MagazineSize, 1));
+        return weapon.Ammo < salvo;
+    }
 
     /// <summary>
     /// Starts a weapon's cooldown after a shot and uses up its rounds or charges (one per barrel fired). Returns the
@@ -208,6 +225,41 @@ public sealed partial class SimWorld
     // ---------------------------------------------------------------- status
 
     /// <summary>
+    /// The air temperature in °C by the season and the time of day (Earth2150.exe 0x568340, what the original's screen
+    /// shows as "Temp: %d C"): each season has a night and a day value (table 0x73A8D0); the day value holds from clock
+    /// step 96 to 180, the night value before step 71 and after 210, and the temperature climbs from step 71 to 95 and
+    /// falls from 181 to 210 in a straight line (rounded down). The original takes it again whenever the clock step's
+    /// group of four changes (0x56E212), so the port reads the step at the start of its group.
+    /// </summary>
+    public int AmbientTemperature => AmbientOf(Season, ClockStep & ~3);
+
+    private static readonly int[] NightAndDayTemperatures = [-45, -27, -5, 5, 5, 12, 15, 30, 30, 55, 55, 75, 60, 100, -45, 0];
+
+    /// <summary>The air temperature of a season (0..7) at a clock step (0..255); see <see cref="AmbientTemperature"/>.</summary>
+    public static int AmbientOf(int season, int step)
+    {
+        var s = System.Math.Clamp(season, 0, 7);
+        var night = NightAndDayTemperatures[s * 2];
+        var day = NightAndDayTemperatures[s * 2 + 1];
+        if (step is > 70 and <= 95)
+            return night + (day - night) * (step - 70) / 25;
+        if (step is > 180 and <= 210)
+            return night + (day - night) * (210 - step) / 30;
+        return step is > 95 and <= 180 ? day : night;
+    }
+
+    /// <summary>
+    /// The laser heat a unit holds at the air's temperature: (temperature + 45) × CalorificCapacity / 345, rounded down
+    /// (0x410380, 0x40C27A). Units start there and cool down no further (0x40E8C2), so in the heat of the day lasers need
+    /// less to make them explode (about a quarter of the capacity at 40 °C, none at −45 °C).
+    /// </summary>
+    public static int BaseHeat(int calorificCapacity, int ambient) =>
+        calorificCapacity <= 0 ? 0 : (int)((long)System.Math.Max(ambient + 45, 0) * calorificCapacity / 345);
+
+    /// <summary>Lasers heated the unit above the air's warmth (<see cref="BaseHeat"/>); for presentation.</summary>
+    public bool IsHeated(Unit unit) => unit.Temperature > BaseHeat(unit.Stats.CalorificCapacity, AmbientTemperature);
+
+    /// <summary>
     /// Per tick: electronics recover (one point; at the cap only where they recover by themselves), heat dissipates (one
     /// point per cooling interval), shields regenerate (one point per generator step) and regenerating entities (LC)
     /// repair their hull every <see cref="HpRegenTicks"/> ticks.
@@ -216,13 +268,18 @@ public sealed partial class SimWorld
     {
         var regenStep = (Tick + 1) % HpRegenTicks == 0;
         var coolStep = (Tick + 1) % System.Math.Max(Combat.CoolingIntervalTicks, 1) == 0;
+        var ambient = AmbientTemperature;
         foreach (var unit in _units)
         {
             if (!unit.IsAlive)
                 continue;
             if (unit.Electronics > 0 && (unit.Electronics < Unit.ElectronicsCap || unit.Stats.ElectronicsRecover))
                 unit.Electronics--;
-            if (coolStep && unit.Temperature > 0)
+            // Heat cools down to the air's warmth and never stays below it (see BaseHeat).
+            var floor = BaseHeat(unit.Stats.CalorificCapacity, ambient);
+            if (unit.Temperature < floor)
+                unit.Temperature = floor;
+            else if (coolStep && unit.Temperature > floor)
                 unit.Temperature--;
             if (unit.ShieldGenerator is { } generator && unit.Shield < generator.Max && (Tick + 1) % System.Math.Max(generator.RegenTicks, 1) == 0)
             {

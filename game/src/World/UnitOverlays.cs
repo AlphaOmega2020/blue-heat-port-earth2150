@@ -204,7 +204,8 @@ public partial class HealthBar : MeshInstance3D
     /// A combat status worth a bar on its own, like a damaged hull: the shield is below full, lasers heated the unit or
     /// its electronics are disabled.
     /// </summary>
-    public static bool HasStatus(Simulation.Units.Unit unit) => unit.Shield < unit.MaxShield || unit.Temperature > 0 || unit.IsDisabled;
+    public static bool HasStatus(Simulation.SimWorld world, Simulation.Units.Unit unit) =>
+        unit.Shield < unit.MaxShield || world.IsHeated(unit) || unit.IsDisabled;
 
     /// <summary>
     /// Shows the unit's shield, laser heat and disabled electronics (in 1/64 steps; only changes reach the renderer).

@@ -46,7 +46,10 @@ public partial class HudSelectionPanel
         return lines;
     }
 
-    /// <summary>Laser heat ("Temp: 45 C"), shown while the unit is heated; amber, then red near its calorific capacity.</summary>
+    /// <summary>
+    /// Laser heat ("Temp: 45 C"), shown while the unit is heated above the air's warmth (SimWorld.BaseHeat); amber, then
+    /// red near its calorific capacity.
+    /// </summary>
     private Control BuildHeatLabel(Unit unit)
     {
         var format = Menu.MenuText.T("translateTemperatureFormat", "Temp: %d C", raw: true);
@@ -57,8 +60,9 @@ public partial class HudSelectionPanel
         _updaters.Add(() =>
         {
             var heat = unit.Temperature;
-            label.Visible = heat > 0;
-            if (heat == shown || heat <= 0)
+            var heated = heat > SimWorld.BaseHeat(unit.Stats.CalorificCapacity, Hud.World.AmbientTemperature);
+            label.Visible = heated;
+            if (heat == shown || !heated)
                 return;
             shown = heat;
             label.Text = format.Replace("%d", heat.ToString()) + $" / {unit.Stats.CalorificCapacity}";

@@ -1122,15 +1122,43 @@ public sealed partial class SimWorld
             if (weapon.Cooldown > 0)
                 weapon.Cooldown--;
             RechargeWeapon(weapon);
+            // A held beam runs its time (Combat.WeaponPace); a beam at a point has no target to lose.
+            if (weapon.BeamHold > 0 && WeaponPace.StepBeam(weapon, DelayAfterBeam(unit, stats), false))
+                continue;
             if (unit.IsDisabled)
                 continue;
             var desired = BinaryAngle.Delta(unit.Heading + stats.MountYaw, absolute);
             if (stats.YawHalfRange < 32768)
                 desired = System.Math.Clamp(desired, -stats.YawHalfRange, stats.YawHalfRange);
             weapon.TurretYaw = BinaryAngle.TurnTowards(weapon.TurretYaw, desired, stats.TurnRate);
-            if (i >= 30 || ((b.GroundShots >> i) & 1) == 0 || !IsReady(weapon))
+            if (i >= 30 || ((b.GroundShots >> i) & 1) == 0)
                 continue;
-            if (System.Math.Abs(BinaryAngle.Delta(unit.Heading + stats.MountYaw + weapon.TurretYaw, absolute)) > AimTolerance || !PointInReach(unit, stats, point))
+            // The original's pace at a point too (an attack-point order, 0x44EA00): aim, look on the next tick, then every
+            // RecheckTicks ticks; the point stands, so only the shooter's own move turns the weapon again.
+            var key = WeaponPace.PointKey(b.FirePoint.X, b.FirePoint.Y);
+            if (weapon.AimedAt != key)
+                WeaponPace.Retarget(weapon, key);
+            var faces = System.Math.Abs(BinaryAngle.Delta(unit.Heading + stats.MountYaw + weapon.TurretYaw, absolute)) <= AimTolerance;
+            if (!weapon.Aimed)
+            {
+                if (!faces)
+                    continue;
+                WeaponPace.Aim(weapon, key, unit.Position, point, Fix.Zero);
+                if (stats.RecheckTicks > 1)
+                    continue;
+            }
+            else
+            {
+                if (!WeaponPace.Looks(weapon))
+                    continue;
+                if ((WeaponPace.Moved(weapon, unit.Position, point, Fix.Zero) && stats.ReAimsOnMove) || !faces)
+                {
+                    WeaponPace.Unaim(weapon);
+                    continue;
+                }
+            }
+
+            if (!IsReady(weapon) || !PointInReach(unit, stats, point))
                 continue;
             FireAtGround(unit, i, weapon, point);
             b.GroundShots &= ~(1 << i);

@@ -186,20 +186,25 @@ public partial class BalanceHarness
     }
 
     /// <summary>
-    /// Time to kill under the original's hit rules as read from Earth2150.exe (docs/formats/PAR.md, "Combat model"),
-    /// independent of the simulation: the weapon fires whenever its cooldown has run out and it has a round or charge
-    /// (one charge back every ReloadDelay ticks); each projectile is a hit. Shields take energy hits point for point and
-    /// regain one point per ReloadTime ticks; hull damage loses Armor percent per projectile (rounded down) unless the
-    /// damage ignores armour; laser heat cools by one every 10 ticks, starting 10 ticks after a hit, and the target
-    /// explodes once its heat exceeds CalorificCapacity; LC hulls regain HpRegeneration every 16 ticks. Experience and
-    /// projectile flight times are left out. Returns TtkMaxTicks when the target survives.
+    /// Time to kill under the original's hit rules as read from Earth2150.exe (docs/formats/PAR.md, "Combat model" and
+    /// "Weapon pace"), independent of the simulation: the aimed weapon looks for its shot every 11 ticks and fires when
+    /// its delay has run out and it has rounds or charges for the whole salvo (one charge back every ReloadDelay ticks);
+    /// a beam weapon holds its beam for TimeOfShoot ticks before its delay starts; each projectile is a hit. Shields take
+    /// energy hits point for point and regain one point per ReloadTime ticks; hull damage loses Armor percent per
+    /// projectile (rounded down) unless the damage ignores armour; the target holds the air's laser heat (a summer day
+    /// from 09:00, the harness world's), heat cools by one every 10 ticks, starting 10 ticks after a hit, and the target
+    /// explodes once its heat exceeds CalorificCapacity; LC hulls regain HpRegeneration every 16 ticks. Experience, the
+    /// turret's turn and projectile flight times are left out. Returns TtkMaxTicks when the target survives.
     /// </summary>
     private static int FormulaTtk(WeaponStats w, UnitStats t, ShieldStats? shield)
     {
         int hp = t.MaxHp, heat = 0, coolWait = 0, shieldPoints = shield?.Max ?? 0, shieldWait = 0;
-        int cooldown = 0, charges = w.MagazineSize, recharge = 0;
+        int cooldown = 0, charges = w.MagazineSize, recharge = 0, wake = 0, beam = -1;
+        var salvo = System.Math.Max(w.Projectiles, 1);
         for (var tick = 0; tick < TtkMaxTicks; tick++)
         {
+            var floor = SimWorld.BaseHeat(t.CalorificCapacity, SimWorld.AmbientOf(3, SimWorld.SolarClockStep(tick) & ~3));
+            heat = System.Math.Max(heat, floor);
             if (cooldown > 0)
                 cooldown--;
             if (w.Regenerates && charges < w.MagazineSize && ++recharge >= System.Math.Max(w.ReloadDelay, 1))
@@ -208,16 +213,33 @@ public partial class BalanceHarness
                 charges++;
             }
 
-            var ready = cooldown <= 0 && (!w.Regenerates || charges > 0) && (!w.NeedsSupply || charges > 0);
+            // The beam held (state 5, 0x4501F2): at its end the delay starts (0x4502A6) and the next look is 11 ticks away.
+            var looks = false;
+            if (beam >= 0)
+            {
+                if (beam-- == 0)
+                {
+                    cooldown = Simulation.Combat.WeaponPace.RulesDelay(w);
+                    wake = 10;
+                }
+            }
+            else if (wake > 0)
+                wake--; // waiting for the next look (state 3, 0x44F6E4)
+            else
+            {
+                looks = true;
+                wake = 10; // 0x44F6FF
+            }
+
+            var ready = looks && cooldown <= 0 && (!(w.Regenerates || w.NeedsSupply) || charges >= salvo);
             if (ready)
             {
                 cooldown = w.ShootDelay;
-                var count = System.Math.Max(w.Projectiles, 1);
+                if (w.HoldsBeam)
+                    beam = System.Math.Max(w.BeamTicks, 0);
+                var count = salvo;
                 if (w.Regenerates || w.NeedsSupply)
-                {
-                    count = System.Math.Min(count, charges);
                     charges -= count;
-                }
 
                 for (var p = 0; p < count; p++)
                 {
@@ -249,10 +271,10 @@ public partial class BalanceHarness
                 }
             }
 
-            if (coolWait > 0 && --coolWait == 0 && heat > 0)
+            if (coolWait > 0 && --coolWait == 0 && heat > floor)
             {
                 heat--;
-                if (heat > 0)
+                if (heat > floor)
                     coolWait = 10;
             }
 

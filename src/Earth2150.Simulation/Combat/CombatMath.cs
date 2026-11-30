@@ -9,21 +9,27 @@ public static class CombatMath
 {
     /// <summary>
     /// Raw damage one weapon deals in <paramref name="ticks"/> ticks of uninterrupted fire at a target always in range
-    /// (every projectile hits; armour, shields and the target's resistances ignored). Mirrors
-    /// <see cref="SimWorld"/>'s cooldown, magazine and battery rules, starting with a full magazine or battery.
+    /// that stands still, the weapon aimed from the start (every projectile hits; armour, shields and the target's
+    /// resistances ignored). Mirrors <see cref="SimWorld"/>'s cooldown, magazine, battery and pace rules (the look every
+    /// <see cref="WeaponStats.RecheckTicks"/> ticks, whole salvos, a held beam: <see cref="WeaponPace"/>), starting with a
+    /// full magazine or battery. Experience is left out.
     /// </summary>
     public static long DamageOverTicks(WeaponStats weapon, int ticks)
     {
-        var state = new WeaponState(weapon);
+        var state = new WeaponState(weapon) { Aimed = true };
+        var beamDelay = WeaponPace.RulesDelay(weapon);
         long damage = 0;
         for (var tick = 0; tick < ticks; tick++)
         {
             if (state.Cooldown > 0)
                 state.Cooldown--;
             SimWorld.RechargeWeapon(state);
-            if (!SimWorld.IsReady(state))
+            if (state.BeamHold > 0 && WeaponPace.StepBeam(state, beamDelay, false))
+                continue;
+            if (!WeaponPace.Looks(state) || !SimWorld.IsReady(state))
                 continue;
             damage += (long)weapon.Damage * SimWorld.ConsumeShot(state);
+            WeaponPace.Fired(state);
         }
 
         return damage;

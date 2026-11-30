@@ -37,9 +37,19 @@ public class CombatModelTests
         return log;
     }
 
-    private static (SimWorld World, Unit Shooter, Unit Victim) Duel(WeaponStats weapon, UnitStats victim)
+    /// <summary>
+    /// A duel; <paramref name="freezing"/> sets a winter midnight (−45 °C), where units hold no laser heat of the air's
+    /// (SimWorld.BaseHeat), for the tests of the heat's own rules.
+    /// </summary>
+    private static (SimWorld World, Unit Shooter, Unit Victim) Duel(WeaponStats weapon, UnitStats victim, bool freezing = false)
     {
         var world = World();
+        if (freezing)
+        {
+            world.Season = 0;
+            world.ScriptSetTime(0);
+        }
+
         var shooter = world.SpawnUnit("A", 1, FixVec2.CellCenter(10, 10), stats: new UnitStats { MaxHp = 100000, Weapons = [weapon] });
         var target = world.SpawnUnit("B", 2, FixVec2.CellCenter(13, 10), stats: victim);
         return (world, shooter, target);
@@ -109,7 +119,7 @@ public class CombatModelTests
     [Fact]
     public void Lasers_heat_units_until_they_explode_and_leave_the_hull_intact()
     {
-        var (world, shooter, victim) = Duel(Gun(damage: 120, energy: true, effect: WeaponEffect.Heat, delay: 20), Target(hp: 900, calorific: 300));
+        var (world, shooter, victim) = Duel(Gun(damage: 120, energy: true, effect: WeaponEffect.Heat, delay: 20), Target(hp: 900, calorific: 300), freezing: true);
         var log = Run(world, 15);
         Assert.Equal(900, victim.Hp);
         Assert.InRange(victim.Temperature, 118, 120); // one beam, cooling one point per 10 ticks since
@@ -121,7 +131,7 @@ public class CombatModelTests
     [Fact]
     public void Heat_dissipates_one_point_every_ten_ticks()
     {
-        var (world, _, victim) = Duel(Gun(damage: 120, energy: true, effect: WeaponEffect.Heat, delay: 100000), Target(hp: 900, calorific: 300));
+        var (world, _, victim) = Duel(Gun(damage: 120, energy: true, effect: WeaponEffect.Heat, delay: 100000), Target(hp: 900, calorific: 300), freezing: true);
         Run(world, 2);
         var hot = victim.Temperature;
         Assert.InRange(hot, 119, 120);
@@ -135,11 +145,71 @@ public class CombatModelTests
     [Fact]
     public void A_unit_explodes_only_once_its_heat_exceeds_the_capacity()
     {
-        var (world, _, victim) = Duel(Gun(damage: 120, energy: true, effect: WeaponEffect.Heat, delay: 100000), Target(hp: 900, calorific: 120));
+        var (world, _, victim) = Duel(Gun(damage: 120, energy: true, effect: WeaponEffect.Heat, delay: 100000), Target(hp: 900, calorific: 120), freezing: true);
         world.Combat = world.Combat with { CoolingIntervalTicks = 100000 };
         Run(world, 3);
         Assert.Equal(120, victim.Temperature);
         Assert.True(victim.IsAlive); // at the capacity, not above it
+    }
+
+    [Theory]
+    [InlineData(3, 96, 30)] // summer day (09:00, the skirmish start)
+    [InlineData(3, 180, 30)]
+    [InlineData(3, 0, 15)] // summer night
+    [InlineData(3, 70, 15)]
+    [InlineData(3, 83, 22)] // warming: 15 + 15 × 13 / 25
+    [InlineData(3, 195, 22)] // cooling: 15 + 15 × 15 / 30
+    [InlineData(3, 211, 15)]
+    [InlineData(0, 128, -27)] // winter noon
+    [InlineData(0, 0, -45)]
+    [InlineData(6, 128, 100)] // volcanic noon
+    [InlineData(9, 128, 0)] // seasons past 7 count as 7 (city ruins)
+    public void The_air_temperature_follows_the_season_and_the_time_of_day(int season, int step, int expected) =>
+        Assert.Equal(expected, SimWorld.AmbientOf(season, step));
+
+    [Fact]
+    public void Units_hold_the_airs_heat_and_lasers_need_less_in_the_heat_of_the_day()
+    {
+        // (temperature + 45) × capacity / 345, rounded down (Earth2150.exe 0x410380).
+        Assert.Equal(65, SimWorld.BaseHeat(300, 30));
+        Assert.Equal(0, SimWorld.BaseHeat(300, -45));
+        Assert.Equal(0, SimWorld.BaseHeat(0, 30));
+
+        // A summer morning (30 °C): a capacity-300 unit starts at 65 and a 240-heat burst makes it explode.
+        var (world, _, victim) = Duel(Gun(damage: 240, energy: true, effect: WeaponEffect.Heat, delay: 100000), Target(hp: 900, calorific: 300));
+        Assert.Equal(30, world.AmbientTemperature);
+        Assert.Equal(65, victim.Temperature);
+        Run(world, 3);
+        Assert.Null(world.Find(victim.Id));
+
+        // The same burst in winter at night leaves it alive at 240, and it cools back down to the air's 0.
+        var (cold, _, survivor) = Duel(Gun(damage: 240, energy: true, effect: WeaponEffect.Heat, delay: 100000), Target(hp: 900, calorific: 300), freezing: true);
+        Run(cold, 3);
+        Assert.True(survivor.IsAlive);
+        Assert.InRange(survivor.Temperature, 239, 240);
+        cold.Issue(new MoveCommand(2, [survivor.Id], 35, 35));
+        Run(cold, 3000);
+        Assert.Equal(0, survivor.Temperature);
+    }
+
+    [Fact]
+    public void Heat_cools_no_further_than_the_airs_and_rises_with_it()
+    {
+        var (world, _, victim) = Duel(Gun(damage: 120, energy: true, effect: WeaponEffect.Heat, delay: 100000), Target(hp: 900, calorific: 300));
+        Run(world, 2);
+        Assert.InRange(victim.Temperature, 184, 185); // 65 of the air and one beam
+        world.Issue(new MoveCommand(2, [victim.Id], 35, 35));
+        Run(world, 2000);
+        Assert.Equal(65, victim.Temperature); // back to the air's warmth, no lower
+
+        // Night falls (15 °C): the unit keeps its heat until it cools down to the new floor of 52.
+        world.ScriptSetTime(0);
+        Run(world, 200);
+        Assert.Equal(52, victim.Temperature);
+        // The morning warms it again with the air (30 °C at 09:00).
+        world.ScriptSetTime(96);
+        Run(world, 1);
+        Assert.Equal(65, victim.Temperature);
     }
 
     [Fact]

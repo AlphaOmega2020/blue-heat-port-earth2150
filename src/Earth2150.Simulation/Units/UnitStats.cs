@@ -21,6 +21,25 @@ public sealed class WeaponStats
     /// <summary>How long one shot lasts (the missile's TimeOfShoot: a laser beam); experience does not shorten it.</summary>
     public int BeamTicks { get; init; }
     /// <summary>
+    /// The original's pace: an aimed weapon looks for its shot only every so many ticks (its wake counter, set to 10 after
+    /// every look and every shot: Earth2150.exe 0x44F6E4, 0x44F6FF, 0x450D41), so a weapon at a target that stands still
+    /// fires every <c>11 × ⌈ShootDelay / 11⌉</c> ticks. The rules adapter sets <see cref="Combat.WeaponPace.OriginalRecheckTicks"/>;
+    /// 0 or 1 = every tick (hand-made weapons).
+    /// </summary>
+    public int RecheckTicks { get; init; }
+    /// <summary>
+    /// Turns to its target again before it fires when the shooter or the target has moved a quarter cell since it aimed
+    /// (the weapon flag 0x40, 0x44FB23): laser, electro, chain guns and cannons, rockets, anti-rocket, ion and plasma,
+    /// unless the barrel is animated or fixed (0x44C9C7-0x44CA1D). Artillery, sonic, grenades and bombs fire on.
+    /// </summary>
+    public bool ReAimsOnMove { get; init; }
+    /// <summary>
+    /// Holds its beam for <see cref="BeamTicks"/> ticks after a shot, and only then waits its delay (the weapon state 5:
+    /// lasers, electro and SDI, 0x4511B0 returns 0 for them; 0x4502A6). Such a weapon fires every
+    /// <c>BeamTicks + 1 + delay</c> ticks, then waits for its next look (<see cref="RecheckTicks"/>).
+    /// </summary>
+    public bool HoldsBeam { get; init; }
+    /// <summary>
     /// The original's ShootDelay plus its missile's TimeOfShoot: the cycle the original rates damage per second by (its
     /// designer and unit info, see <see cref="Combat.CombatMath.RatedDamage"/>). Display only; 0 = use <see cref="ShootDelay"/>.
     /// </summary>
@@ -504,6 +523,20 @@ public sealed class WeaponState(WeaponStats stats)
     public int Ammo { get; internal set; } = stats.MagazineSize;
     /// <summary>Ticks accumulated towards the next battery charge (energy weapons).</summary>
     public int RechargeTicks { get; internal set; }
+    /// <summary>Ticks the weapon still waits before it looks for its shot again (the original's wake counter +0x74; see <see cref="WeaponStats.RecheckTicks"/>).</summary>
+    public int Wake { get; internal set; }
+    /// <summary>Turned to what it fires at (the original's +0xD8): it then looks for its shot every <see cref="WeaponStats.RecheckTicks"/> ticks.</summary>
+    public bool Aimed { get; internal set; }
+    /// <summary>What the aim belongs to: a unit's id, a ground point (<see cref="Combat.WeaponPace.PointKey"/>, negative) or 0 for nothing.</summary>
+    public int AimedAt { get; internal set; }
+    /// <summary>Where the shooter stood when the weapon aimed (it turns again after a quarter cell, <see cref="WeaponStats.ReAimsOnMove"/>).</summary>
+    public FixVec2 AimFrom { get; internal set; }
+    /// <summary>The target's aim point when the weapon aimed.</summary>
+    public FixVec2 AimTo { get; internal set; }
+    /// <summary>The height of the target's aim point when the weapon aimed.</summary>
+    public Fix AimToHeight { get; internal set; }
+    /// <summary>Ticks left of a held beam plus one (0: none; see <see cref="WeaponStats.HoldsBeam"/>).</summary>
+    public int BeamHold { get; internal set; }
 }
 
 /// <summary>

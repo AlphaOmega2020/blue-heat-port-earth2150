@@ -114,6 +114,7 @@ public sealed partial class SimWorld
         unit.Weapons = unit.Stats.Weapons.Select(w => new WeaponState(w)).ToList();
         // Supply transporters carry nothing of their own: they load at their centre for its requests (SimWorld.SupplyQueue).
         unit.Mines = unit.Stats.Sapper?.MaxMines ?? 0; // minelayers leave the factory full (the original's constructor, 0x532084)
+        unit.Temperature = BaseHeat(unit.Stats.CalorificCapacity, AmbientTemperature); // as warm as the air (0x40C27A)
         _units.Add(unit);
         _byId[unit.Id] = unit;
         return unit;
@@ -725,6 +726,9 @@ public sealed partial class SimWorld
             if (weapon.Cooldown > 0)
                 weapon.Cooldown--;
             RechargeWeapon(weapon);
+            // A held beam (lasers, electro): busy until it has lasted its time, broken off when its target is gone (Combat.WeaponPace).
+            if (weapon.BeamHold > 0 && WeaponPace.StepBeam(weapon, DelayAfterBeam(unit, stats), BeamTargetGone(weapon)))
+                continue;
             if (unit.IsDisabled)
                 continue;
             // Aim: desired yaw relative to the mount centre, limited by the mount's traverse; idle turrets re-centre.
@@ -738,9 +742,45 @@ public sealed partial class SimWorld
 
             weapon.TurretYaw = BinaryAngle.TurnTowards(weapon.TurretYaw, desiredRelative, stats.TurnRate);
 
-            if (target == null || !target.IsAlive || !IsReady(weapon) || (target.IsAirborne && !stats.CanTargetAir) || stats.NoUnitTargets)
-                continue; // (silos' missiles and anti-missile weapons never fire at units: SimWorld.SuperWeapons)
-            if (System.Math.Abs(BinaryAngle.Delta(unit.Heading + stats.MountYaw + weapon.TurretYaw, absoluteAim)) > AimTolerance)
+            if (target == null || !target.IsAlive || (target.IsAirborne && !stats.CanTargetAir) || stats.NoUnitTargets)
+            {
+                // (silos' missiles and anti-missile weapons never fire at units: SimWorld.SuperWeapons)
+                if (weapon.AimedAt != 0)
+                    WeaponPace.Retarget(weapon, 0);
+                continue;
+            }
+
+            if (weapon.AimedAt != target.Id)
+                WeaponPace.Retarget(weapon, target.Id); // a new target: aim anew (Combat.WeaponPace)
+            var faces = System.Math.Abs(BinaryAngle.Delta(unit.Heading + stats.MountYaw + weapon.TurretYaw, absoluteAim)) <= AimTolerance;
+            if (!weapon.Aimed)
+            {
+                // Aiming (the original's state 4): facing the target, the weapon looks on the next tick with the original's pace.
+                if (!faces)
+                    continue;
+                WeaponPace.Aim(weapon, target.Id, unit.Position, aim, HeightOfAim(target, aim, aimHeight));
+                if (stats.RecheckTicks > 1)
+                    continue;
+            }
+            else
+            {
+                // Aimed (state 3): it looks only every RecheckTicks ticks, and turns again when either side moved a quarter cell.
+                if (!WeaponPace.Looks(weapon))
+                    continue;
+                if (WeaponPace.Moved(weapon, unit.Position, aim, HeightOfAim(target, aim, aimHeight)) && stats.ReAimsOnMove)
+                {
+                    WeaponPace.Unaim(weapon);
+                    continue;
+                }
+
+                if (!faces)
+                {
+                    WeaponPace.Unaim(weapon); // the port's own check: never a shot where the barrel does not point
+                    continue;
+                }
+            }
+
+            if (!IsReady(weapon))
                 continue;
             // In range from the barrel, and the ground leaves the line of fire clear (SimWorld.LineOfFire).
             if (WeaponDistance(unit, stats, target, aim, aimHeight) > RangeOf(unit, stats))
@@ -1046,10 +1086,27 @@ public sealed partial class SimWorld
                 Mix(weapon.Cooldown);
                 Mix(weapon.Ammo);
                 Mix(weapon.RechargeTicks);
+                // The pace (Combat.WeaponPace): only while the weapon aims or holds a beam, so weapons at rest hash as before.
+                if (weapon is not { Wake: 0, Aimed: false, AimedAt: 0, BeamHold: 0 })
+                {
+                    Mix(weapon.Wake);
+                    Mix(weapon.Aimed ? 1 : 0);
+                    Mix(weapon.AimedAt);
+                    Mix(weapon.AimFrom.X.Raw);
+                    Mix(weapon.AimFrom.Y.Raw);
+                    Mix(weapon.AimTo.X.Raw);
+                    Mix(weapon.AimTo.Y.Raw);
+                    Mix(weapon.AimToHeight.Raw);
+                    Mix(weapon.BeamHold);
+                }
             }
         }
 
         Mix(Resources.Hash());
+        // The clock sets the air's temperature and with it the units' laser heat (SimWorld.AmbientTemperature); the rules
+        // that read it hash it already (RulesHash).
+        if (!RulesReadClock && ClockOffset != 0)
+            Mix(0x54454D50L + ClockOffset);
         if (OriginalUnitLimit)
             Mix(0x4C494D4954); // the launch setting (SimWorld.UnitLimit): a game with it differs from one without
         if (RulesHash() is var playRules and not 0)
