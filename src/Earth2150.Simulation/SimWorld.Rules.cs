@@ -180,6 +180,28 @@ public sealed partial class SimWorld
         return t is > 95 and <= 180 ? 100 : 0;
     }
 
+    /// <summary>
+    /// The energy (power × world ticks) a base needs from its batteries over one day of <paramref name="dayLengthTicks"/> world
+    /// ticks: its buildings need <paramref name="needed"/> power, its solar cells give <paramref name="solarPower"/> (nominal sum)
+    /// × <see cref="DaylightOf"/> / 100 at each of the clock's 256 steps (<c>dayLengthTicks / 256</c> world ticks each), so it is
+    /// short through the dark steps and the dawn and dusk ramps. Integer arithmetic only [port: the computer players plan their
+    /// batteries with it, the original's did not]; 0 for a stopped clock (<paramref name="dayLengthTicks"/> 0) or no need.
+    /// </summary>
+    public static long SolarShortfall(int needed, int solarPower, int dayLengthTicks)
+    {
+        if (needed <= 0 || dayLengthTicks <= 0)
+            return 0;
+        long steps = 0; // Σ power short over the 256 steps; × the day's ticks, ÷ 256 once at the end (one truncation, not one per step)
+        for (var t = 0; t < 256; t++)
+        {
+            var missing = needed - (long)solarPower * DaylightOf(t) / 100;
+            if (missing > 0)
+                steps += missing;
+        }
+
+        return steps * dayLengthTicks / 256;
+    }
+
     /// <summary>The clock step of a tick: <c>((tick + 0x1800) &gt;&gt; 6) &amp; 255</c> (the original's 0x4C898E).</summary>
     public static int SolarClockStep(int tick) => (int)(((long)tick + SolarClockStartTick) >> 6) & 255;
 
@@ -197,8 +219,9 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// World ticks a day of the game's clock lasts (<see cref="SetDayLength"/>): the original's <see cref="TicksPerDay"/>
-    /// (13 min 39 s at normal speed), or the length of day the player chose (the port's option "Tageslänge", the host's in a
-    /// network game: issued as <see cref="SetDayClockCommand"/>, so replays and every peer follow it); 0 stops the clock
+    /// (13 min 39 s at normal speed), or the length of day the player chose (the port's option "Tageslänge": a single player
+    /// changes it live as a <see cref="SetDayClockCommand"/>, so replays follow it; a network game fixes the host's at the
+    /// start, see <see cref="DayClockLocked"/>); 0 stops the clock
     /// ("Tag-und-Nacht-Wechsel" off). The clock still counts the original's 16,384 ticks a day, 64 to a step: a longer day
     /// only makes its ticks come slower, so solar power, night sight, the movement's night and the air's temperature keep the
     /// original's hours. Part of the state hash and of snapshots when it is not the original's.
@@ -212,16 +235,51 @@ public sealed partial class SimWorld
     public const int MaxDayLengthTicks = 4 * 60 * 60 * TicksPerSecond;
 
     /// <summary>
+    /// Whether <see cref="SetDayClockCommand"/> is refused: a network game's length of day is a launch setting (the setup's
+    /// <c>daylength=</c>, set on every peer before the first tick), because a client option must not change the shared rules
+    /// mid-match. Not state and not in snapshots: replays and loaded saves relaunch from the same setup string and set it again.
+    /// </summary>
+    public bool DayClockLocked { get; set; }
+
+    /// <summary>
     /// Clock ticks the world ticks up to <paramref name="tick"/> come to at <see cref="DayLengthTicks"/>: the tick itself at
-    /// the original's length, <c>tick × 16384 / DayLengthTicks</c> (rounded down) at another, none with the clock stopped.
-    /// Counted from tick 0, so two worlds with the same length of day step their clocks on the same ticks (a campaign's).
+    /// the original's length, <c>(tick + <see cref="ClockTickOrigin"/>) × 16384 / DayLengthTicks</c> (rounded toward zero) at another,
+    /// none with the clock stopped. Counted from the origin: two worlds with the same length of day whose ticks differ (a
+    /// campaign's carried base and its mission) would step their clocks within one clock tick of each other (1/64 of a clock
+    /// step) when each counted from its own tick 0, so the campaign's link gives the mission world the origin that makes the
+    /// same logical tick the same number in both (CampaignWorldLink.ShareClock) and the two worlds read one clock in every step.
     /// </summary>
     public long ScaledTicks(long tick) => DayLengthTicks switch
     {
         TicksPerDay => tick,
         0 => 0,
-        var length => tick * TicksPerDay / length,
+        var length => (tick + ClockTickOrigin) * TicksPerDay / length,
     };
+
+    /// <summary>
+    /// The world tick count the scaled clock (<see cref="ScaledTicks"/>) counts from, added to a tick before it is scaled; used
+    /// only at a length of day other than the original's (at the original's the tick is the clock tick: the origin changes no
+    /// clock value). 0 for a world on its own. In snapshots (null when 0), as
+    /// <see cref="ClockOffset"/> is saved relative to it and a restored world must go on tick for tick; in the state hash only
+    /// at a length of day other than the original's (and not stopped), where it decides when the next clock tick comes (the
+    /// campaign's mission world has one also at the original's length, where it changes nothing, so its hash is unchanged
+    /// there); the campaign's link sets it on the mission world on every sharing.
+    /// </summary>
+    public long ClockTickOrigin { get; private set; }
+
+    /// <summary>
+    /// Sets the <see cref="ClockTickOrigin"/>. The clock the world shows stays as it is (as <see cref="SetDayLength"/>): only
+    /// the way it goes on from here changes. The origin is part of a snapshot, and of the state hash at a length of day other
+    /// than the original's.
+    /// </summary>
+    public void SetClockTickOrigin(long origin)
+    {
+        if (origin == ClockTickOrigin)
+            return;
+        var clock = ClockTick;
+        ClockTickOrigin = origin;
+        ClockOffset = DayPhase(clock - ScaledTicks(Tick));
+    }
 
     /// <summary>The clock step now (0..255): <see cref="SolarClockStep"/> of <see cref="ClockTick"/>.</summary>
     public int ClockStep => SolarClockStep((int)(ClockTick % TicksPerDay));
@@ -244,17 +302,24 @@ public sealed partial class SimWorld
         {
             foreach (var unit in _units)
             {
-                if (unit.StoredEnergy > 0 && unit.Stats.Structure is { BatteryCapacity: > 0 })
-                    unit.StoredEnergy = (int)System.Math.Min((long)unit.StoredEnergy * BatteryDayTicks / batteryDay, int.MaxValue);
+                // Clamped to the capacity at the new length: it is rounded (and at least 1), so the ratio alone may overshoot it,
+                // and a snapshot restore clips stored energy to the capacity (SimWorld.Snapshot).
+                if (unit.StoredEnergy > 0 && unit.Stats.Structure is { BatteryCapacity: > 0 } structure)
+                    unit.StoredEnergy = (int)System.Math.Min((long)unit.StoredEnergy * BatteryDayTicks / batteryDay, BatteryCapacityOf(structure));
             }
         }
     }
 
     /// <summary>
     /// Sets the time of day: <paramref name="dayTick"/> ticks of the original's 16,384-tick day after midnight (the test
-    /// argument <c>--time</c>, as <see cref="SetDayClockCommand"/>).
+    /// argument <c>--time</c>, as <see cref="SetDayClockCommand"/>). Counts as a set of the clock like a script's
+    /// <see cref="ScriptSetTime"/>: a campaign's other world takes the time over (<see cref="ClockSets"/>).
     /// </summary>
-    public void SetTimeOfDay(int dayTick) => SetClockTick((long)DayPhase(dayTick) - SolarClockStartTick);
+    public void SetTimeOfDay(int dayTick)
+    {
+        SetClockTick((long)DayPhase(dayTick) - SolarClockStartTick);
+        ClockSets++;
+    }
 
     /// <summary>A clock tick count within one day (0 .. <see cref="TicksPerDay"/> − 1).</summary>
     private static int DayPhase(long clockTicks) => (int)((clockTicks % TicksPerDay + TicksPerDay) % TicksPerDay);
@@ -273,7 +338,7 @@ public sealed partial class SimWorld
     public int BatteryCapacityOf(StructureStats structure) =>
         structure.BatteryCapacity <= 0 || BatteryDayTicks == TicksPerDay
             ? structure.BatteryCapacity
-            : (int)System.Math.Min((long)structure.BatteryCapacity * BatteryDayTicks / TicksPerDay, int.MaxValue);
+            : (int)System.Math.Clamp((long)structure.BatteryCapacity * BatteryDayTicks / TicksPerDay, 1, int.MaxValue); // at least 1: callers divide by it
 
     /// <summary>
     /// A mission script's <c>SetTime(dayTick)</c>: the clock goes forward to the next <c>dayTick × 64</c> of the day, a whole
@@ -295,7 +360,7 @@ public sealed partial class SimWorld
             _visionDirty = true; // night may have begun or ended: the next vision pass reads the new clock
     }
 
-    /// <summary>How often a script set the clock in this run (not state: a campaign's other world takes the clock over when it changes).</summary>
+    /// <summary>How often a script or the day clock command set the clock in this run (not state: a campaign's other world takes the clock over when it changes).</summary>
     public int ClockSets { get; private set; }
 
     /// <summary>Sets the clock to <paramref name="clockTick"/> (the game clock's tick, <see cref="ClockTick"/> of another world).</summary>
@@ -340,12 +405,6 @@ public sealed partial class SimWorld
     /// a rule no launch set).
     /// </summary>
     public int SolarDaylight => DaylightOf(ClockStep);
-
-    /// <summary>A solar building's power at the time of day; other buildings unchanged.</summary>
-    private int DaylightPower(Unit building, int power) =>
-        building.Stats.Structure is { Solar: true } && power > 0
-            ? (int)((long)power * DaylightOf(ClockStep) / 100)
-            : power;
 
     // ---------------------------------------------------------------- repair steps
 

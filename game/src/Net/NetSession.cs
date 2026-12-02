@@ -513,8 +513,14 @@ public partial class NetSession : Node
     {
         if (CanStart() != null)
             return false;
-        // The game seed travels in the setup (every peer loads the level with it).
-        var spec = (Settings! with { Seed = Settings!.Seed != 0 ? Settings.Seed : SkirmishSettings.NewSeed() }).Serialize();
+        // The game seed travels in the setup (every peer loads the level with it). So does the length of day: a setup without
+        // one (a custom --net-spec) would leave the clock unlocked and a guest's SetDayClockCommand would apply, so the
+        // original's length goes in (and with it into the replay and the saves of the game).
+        var spec = (Settings! with
+        {
+            Seed = Settings!.Seed != 0 ? Settings.Seed : SkirmishSettings.NewSeed(),
+            DayLengthTicks = Settings.DayLengthTicks ?? Simulation.SimWorld.TicksPerDay,
+        }).Serialize();
         var start = new StartMessage(spec, DefaultSeed, LockstepScheduler.DefaultTurnTicks, delay, new Dictionary<int, int>(Owners));
         Send(start, 0);
         _peer.RefuseNewConnections = true;

@@ -284,6 +284,8 @@ public partial class LobbyPage : Control
         var settings = new SkirmishSettings(map.Id, slots[0].Player, slots, previous?.StartingMoney ?? SkirmishSettings.DefaultMoney, previous?.Fog ?? true)
         {
             UnitLimit = GameSettings.OriginalUnitLimit, // the host's option; the start message carries it to every peer
+            // The host's length of day, fixed for the match (a client option must not change shared rules mid-match): Main applies and locks it.
+            DayLengthTicks = GameSettings.WantedDayLengthTicks,
             // The game type stays when the map changes (default: Kill'em all, Scripts\Gametypes\HarvestAndKill).
             GameType = previous?.GameType ?? SkirmishPage.Last?.GameType, GameOptions = previous?.GameType != null ? previous.GameOptions : SkirmishPage.Last?.GameOptions,
         };

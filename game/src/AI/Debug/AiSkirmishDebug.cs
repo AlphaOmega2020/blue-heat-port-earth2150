@@ -133,8 +133,8 @@ public partial class AiSkirmishDebug : Node3D
         };
         // --day-length=MIN: the game's clock as the option "Tageslänge" sets it in games (World.DayClockSync); default the original's day.
         if (_args.TryGetValue("day-length", out var dayLength) &&
-            double.TryParse(dayLength, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dayMinutes))
-            _world.SetDayLength((int)Math.Round(dayMinutes * 60 * SimWorld.TicksPerSecond));
+            double.TryParse(dayLength, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dayMinutes) && !double.IsNaN(dayMinutes))
+            _world.SetDayLength((int)Math.Round(Math.Clamp(dayMinutes, 0, 240) * 60 * SimWorld.TicksPerSecond)); // within four hours: no overflow
         _visual = _args.ContainsKey("visual");
         _endTick = (int)(double.Parse(_args.GetValueOrDefault("ai-minutes", "20"), System.Globalization.CultureInfo.InvariantCulture) * 60 * SimWorld.TicksPerSecond);
         _reportTicks = int.Parse(_args.GetValueOrDefault("report-every", "60")) * SimWorld.TicksPerSecond;

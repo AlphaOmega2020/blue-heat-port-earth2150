@@ -550,14 +550,20 @@ public sealed partial class SimWorld
         return radius - System.Math.Min(levels, spare) * Earth2150.Simulation.Vision.VisionGrid.CellsPerSightLevel;
     }
 
-    /// <summary>Power of a solar building under the clouds: 40 % + 60 % × (255 − density) / 255 of its output (0x423020).</summary>
-    public int SolarPower(Unit building, int power)
+    /// <summary>
+    /// Power of a solar building at <paramref name="daylight"/> percent (<see cref="SolarDaylight"/>), under the clouds 40 % +
+    /// 60 % × (255 − density) / 255 of its output (0x423020): one division of power × cloud factor × daylight, as the original
+    /// does (PAR.md "Clouds"), not one rounding per factor; other buildings unchanged.
+    /// </summary>
+    public int SolarPower(Unit building, int power, int daylight = 100)
     {
-        if (_clouds == null || building.Stats.Structure is not { Solar: true })
+        if (building.Stats.Structure is not { Solar: true })
             return power;
+        if (_clouds == null)
+            return (int)((long)power * daylight / 100);
         var (x, y) = building.Position.Cell;
         var c = CloudDensity(x, y);
-        return (int)((long)power * (40 * 255 + 60 * (255 - c)) / (100 * 255));
+        return (int)((long)power * daylight * (40 * 255 + 60 * (255 - c)) / (100 * 100 * 255));
     }
 
     // ---------------------------------------------------------------- strikes

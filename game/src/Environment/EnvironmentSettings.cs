@@ -10,7 +10,11 @@ namespace Earth2150.Atmosphere;
 /// </summary>
 public static class EnvironmentSettings
 {
-    /// <summary>Time of day advances with the simulation. Off: the clock stays at <see cref="StartHour"/> (or --time).</summary>
+    /// <summary>
+    /// Time of day advances with the simulation. Off: the game's clock stops at the time it shows (SimWorld.SetDayLength(0),
+    /// sent by World.DayClockSync; <c>--time</c> sets that time at the start), and so does the solar power's daylight; scenes
+    /// without a world keep the sky at <see cref="StartHour"/>.
+    /// </summary>
     public static bool DayNightCycle { get; set; } = true;
 
     /// <summary>Real minutes for a full 24-hour day at normal game speed (pause and speed follow the simulation).</summary>

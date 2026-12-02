@@ -27,7 +27,7 @@ namespace Earth2150.Net;
 /// </summary>
 public static class NetSelfTest
 {
-    private const string DefaultSpec = "_Skirmish8;money=20000;p0=human/ED/0/1;p1=normal/UCS/1/2;p2=normal/LC/2/1;p3=easy/ED/3/2";
+    private const string DefaultSpec = "_Skirmish8;money=20000;p0=human/ED/0/1;p1=normal/UCS/1/2;p2=normal/LC/2/1;p3=easy/ED/3/2;daylength=24576"; // not the default length (16384): a value lost on the way would show
 
     private sealed class State
     {
@@ -53,7 +53,14 @@ public static class NetSelfTest
         public int DesyncAt = -1;
         /// <summary>How far the diplomacy script got: 1 offered / accepted, 2 gifts and the allies' chat line, 3 neutral.</summary>
         public int Diplomacy;
+        /// <summary>Whether the guest has tried to change the length of day (the locked clock must refuse it on every peer).</summary>
+        public bool DayClockTried;
+        /// <summary>How many times this peer's simulation refused a day clock command (a <see cref="CommandRejected"/> of the locked clock).</summary>
+        public int DayClockRefusals;
     }
+
+    /// <summary>The reason SimWorld gives a <see cref="SetDayClockCommand"/> it refuses while the clock is locked.</summary>
+    private const string DayClockRefusal = "the length of day is fixed for this game";
 
     private static State? _state;
     private static Godot.Timer? _watchdog;
@@ -125,6 +132,16 @@ public static class NetSelfTest
         return true;
     }
 
+    /// <summary>Counts the simulation's refusals of the day clock command (the command reaches every peer through the lockstep).</summary>
+    private static void CountDayClockRefusals(IReadOnlyList<SimEvent> events)
+    {
+        foreach (var e in events)
+        {
+            if (e is CommandRejected { Reason: DayClockRefusal } && _state != null)
+                _state.DayClockRefusals++;
+        }
+    }
+
     /// <summary>Host: start as soon as a second player is in the lobby.</summary>
     private static void OnLobby(NetSession session)
     {
@@ -144,6 +161,7 @@ public static class NetSelfTest
         game.BaseSpeed = _state.Speed;
         game.StopAt = _state.EndTick;
         game.FrameHook = Frame;
+        game.View.TickEvents += CountDayClockRefusals;
         Line($"game: player {game.LocalPlayer}, humans {string.Join(", ", game.Lockstep.Players)}, end tick {_state.EndTick}");
     }
 
@@ -184,6 +202,7 @@ public static class NetSelfTest
 
         if (world.Tick < state.EndTick)
         {
+            ScriptedDayClock(game);
             ScriptedDiplomacy(game);
             ScriptedInput(game);
             return;
@@ -199,6 +218,26 @@ public static class NetSelfTest
         }
 
         var hash = world.StateHash();
+        // The setup's length of day must be the world's on every peer, whatever the guest's command asked for.
+        if (NetSession.Current?.Settings?.DayLengthTicks is { } setupLength && world.DayLengthTicks != setupLength)
+        {
+            Finish(game, $"the length of day is {world.DayLengthTicks} ticks, the setup's is {setupLength} (final hash {CommandLog.Hex(hash)})", failed: true);
+            return;
+        }
+
+        // The refusal itself must have been seen, not only the unchanged length (a command lost before the simulation would pass
+        // that): the guest issued the command, so its simulation refused it, and so did every other peer's, as the command
+        // reaches them through the lockstep. The host only knows a guest was there, not that it got as far as tick 100, so it
+        // expects the refusal in a game of two humans that both stayed to the end.
+        var expectRefusal = state.Role == "join"
+            ? state.DayClockTried
+            : state.EndTick >= 400 && game.Lockstep.Players.Count >= 2 && !game.Lockstep.Players.Any(game.Lockstep.HasLeft);
+        if (expectRefusal && state.DayClockRefusals == 0)
+        {
+            Finish(game, $"the day clock command of the guest was never refused here (final hash {CommandLog.Hex(hash)})", failed: true);
+            return;
+        }
+
         // A game long enough for the diplomacy script must have run it through the gifts.
         if (state.EndTick >= 1600 && state.Diplomacy < 2 && game.Lockstep.Players.Count(p => !game.Lockstep.HasLeft(p)) >= 2)
         {
@@ -223,6 +262,7 @@ public static class NetSelfTest
              $"packets {game.Session.PacketsSent} out / {game.Session.PacketsReceived} in; {state.Clock.Elapsed.TotalSeconds:0.0} s real time; " +
              DiplomacySummary(game) +
              string.Concat(game.Lockstep.Players.Where(game.Lockstep.HasLeft).Select(p => $"; player {p} left from turn {game.Lockstep.LeftFrom(p)} (tick {game.Lockstep.LeftFrom(p) * game.Lockstep.TurnTicks})")));
+        Line($"day length {world.DayLengthTicks} ticks ({state.Role}, clock {(world.DayClockLocked ? "locked" : "open")}, step {world.ClockStep}, day clock commands refused {state.DayClockRefusals})");
         if (GameSession.Current is { } session)
         {
             var path = session.Save($"net-selftest-{state.Role}", SaveStore.PathForName($"net-selftest-{state.Role}"));
@@ -231,6 +271,20 @@ public static class NetSelfTest
 
         GD.Print($"NET SELFTEST {(failed ? "FAIL" : "PASS")} {state.Role}: {result}");
         state.QuitAt = state.Clock.Elapsed.TotalSeconds + 1.5; // keep polling a moment: the last hash reaches the other peer
+    }
+
+    /// <summary>
+    /// The joining peer asks once, at tick 100, for the original's length of day (as a client option would): the setup's
+    /// length is locked (SimWorld.DayClockLocked), so every peer must refuse the command alike, and the final hashes still match.
+    /// </summary>
+    private static void ScriptedDayClock(NetGame game)
+    {
+        var state = _state!;
+        if (state.Role != "join" || state.DayClockTried || game.World.Tick < 100)
+            return;
+        state.DayClockTried = true;
+        game.World.Issue(new SetDayClockCommand(game.LocalPlayer, SimWorld.TicksPerDay));
+        Line($"{state.Role}: tick {game.World.Tick} asked for a day of {SimWorld.TicksPerDay} ticks (the world's is {game.World.DayLengthTicks}, the command must be refused)");
     }
 
     /// <summary>

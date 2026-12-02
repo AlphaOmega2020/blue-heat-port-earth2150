@@ -266,8 +266,9 @@ public sealed record SetProductionLoopCommand(int Player, int FactoryId, bool On
 /// <summary>
 /// The game's clock for every player (SimWorld.Rules): the length of a day in world ticks (<see cref="SimWorld.SetDayLength"/>,
 /// 0 stops the clock), and with <paramref name="TimeOfDay"/> ≥ 0 the time of day in ticks of the original's day after
-/// midnight (<see cref="SimWorld.SetTimeOfDay"/>). The single player's or the network host's options ("Tageslänge",
-/// "Tag-und-Nacht-Wechsel") send it at the start and whenever they change (World.DayClockSync).
+/// midnight (<see cref="SimWorld.SetTimeOfDay"/>). A single player's options ("Tageslänge", "Tag-und-Nacht-Wechsel") send it
+/// at the start and whenever they change (World.DayClockSync). A network game fixes the host's length of day at the start
+/// (the setup's <c>daylength=</c>) and refuses the command (<see cref="SimWorld.DayClockLocked"/>).
 /// </summary>
 public sealed record SetDayClockCommand(int Player, int DayLengthTicks, int TimeOfDay = -1) : Command(Player);
 

@@ -354,7 +354,7 @@ public static partial class RulesAdapter
                 : null,
             BodyHeight = mesh?.Footprint is { } boxes ? boxes.Heights.Max() : 0,
             // Add-ons (SimWorld.AddOns): what a master takes, and whether this is one; LC's battery (LCBBA) stores
-            // FullEnergyPowerInDay for one day of the original clock.
+            // FullEnergyPowerInDay for one day at the set length of day (the stat is for the original's day, SimWorld.BatteryCapacityOf).
             AddOn = AddOnOf(b),
             MaxAddOns = AddOnOf(b) != null ? b.MaxSubBuildingCount : 0,
             IsAddOn = IsAddOnType(entity.Name),

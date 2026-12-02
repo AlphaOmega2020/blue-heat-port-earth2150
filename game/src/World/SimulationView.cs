@@ -1082,7 +1082,8 @@ public partial class UnitView : Node3D
 
         _motion = new UnitMotion(unit, model);
         _animator = new UnitAnimator(unit, model);
-        _panelTurnRate = !IsConstructionSite && SolarPanelPose.Has(unit) ? SolarPanelPose.TurnRateOf(unit.TypeId) : 0;        Containers = ContainerAnimator.For(unit, model); // after the far model's meshes: the container is not one of them
+        _panelTurnRate = !IsConstructionSite && SolarPanelPose.Has(unit) ? SolarPanelPose.TurnRateOf(unit.TypeId) : 0;
+        Containers = ContainerAnimator.For(unit, model); // after the far model's meshes: the container is not one of them
     }
 
     /// <summary>A weapon of this unit fired this tick (plays its recoil animation).</summary>

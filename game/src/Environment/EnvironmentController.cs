@@ -51,6 +51,8 @@ public partial class EnvironmentController : Node3D
     private float _fogLift = -1f;
     private string? _forcedWeather;
     private float? _dayLengthOverride;
+    /// <summary>The longest <c>--day-length</c> in real minutes (SimWorld.MaxDayLengthTicks).</summary>
+    private const float MaxDayLengthMinutes = 240f;
     // Weather systems, the local weather textures and the full-screen weather pass (clouds, ground fog, haze).
     private WeatherField? _field;
     private WeatherMap _map = new(new Vector2(64, 64));
@@ -90,7 +92,7 @@ public partial class EnvironmentController : Node3D
         _hour = _args.TryGetValue("time", out var time) && ParseHour(time) is { } start ? start : EnvironmentSettings.StartHour;
         _frozen = _args.GetValueOrDefault("daynight", "on").Equals("off", StringComparison.OrdinalIgnoreCase);
         if (_args.TryGetValue("day-length", out var length) && float.TryParse(length, NumberStyles.Float, CultureInfo.InvariantCulture, out var minutes) && minutes > 0)
-            _dayLengthOverride = minutes;
+            _dayLengthOverride = Mathf.Min(minutes, MaxDayLengthMinutes); // bounded: the conversion to world ticks must not overflow
         _forcedWeather = _args.GetValueOrDefault("weather");
         // Debug: the weather clock runs this many times faster than the game (captures of passing systems).
         if (_args.TryGetValue("weather-speed", out var speed) && float.TryParse(speed, NumberStyles.Float, CultureInfo.InvariantCulture, out var factor) && factor > 0)
@@ -212,10 +214,12 @@ public partial class EnvironmentController : Node3D
     public bool OnGameClock => _view?.World != null;
 
     /// <summary>
-    /// The length of day the options ask for, in world ticks (SimWorld.DayLengthTicks, sent by World.DayClockSync): "Tageslänge"
+    /// The length of day the options ask for, in world ticks (SimWorld.DayLengthTicks, sent by World.DayClockSync in a
+    /// single-player game; a network game takes the host's from its setup at the start instead): "Tageslänge"
     /// or <c>--day-length</c> (the original's exactly 16,384 ticks for "Original"); 0, the clock stopped, with
     /// "Tag-und-Nacht-Wechsel" off or <c>--daynight=off</c>.
     /// </summary>
+    /// <remarks>The longest <c>--day-length</c> is <see cref="MaxDayLengthMinutes"/> (the simulation keeps a day within four hours anyway).</remarks>
     public int WantedDayLengthTicks
     {
         get
@@ -240,10 +244,13 @@ public partial class EnvironmentController : Node3D
         ? world.DayLengthTicks / (float)SimWorld.TicksPerSecond / 60f
         : _dayLengthOverride ?? Mathf.Max(EnvironmentSettings.DayLengthMinutes, 0.1f);
 
-    /// <summary>The hour of the simulation's clock, interpolated within the current tick (a longer day's ticks bring less of the clock).</summary>
+    /// <summary>
+    /// The hour of the simulation's clock, interpolated within the current tick toward the clock tick the next world tick
+    /// brings (a longer day's world ticks bring 0 or 1 clock tick), so the hour never steps back between ticks.
+    /// </summary>
     private float GameClockHour(SimWorld world)
     {
-        var within = world.DayLengthTicks > 0 ? (_view?.Alpha ?? 0f) * (double)SimWorld.TicksPerDay / world.DayLengthTicks : 0d;
+        var within = (_view?.Alpha ?? 0f) * (double)(world.ClockTickAt(world.Tick + 1) - world.ClockTick);
         var tick = (world.ClockTick + SimWorld.SolarClockStartTick) % SimWorld.TicksPerDay + within;
         return (float)(tick * 24.0 / SimWorld.TicksPerDay) % 24f;
     }

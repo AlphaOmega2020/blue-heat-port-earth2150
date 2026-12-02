@@ -191,6 +191,7 @@ public sealed class UnitAnimator
     private MeshAnimation? _panel;
     private bool _panelResolved;
     private int _shownPanelFrame = -1;
+    private int _panelLastFrame = -1;
 
     /// <summary>The equipment on the first cannon slot (an LC solar cell's panel, a part of no weapon): the mesh under Turret1.</summary>
     private MeshAnimation? Panel()
@@ -198,11 +199,18 @@ public sealed class UnitAnimator
         if (_panelResolved)
             return _panel;
         _panelResolved = true;
-        return _panel = _model.GetNodeOrNull<Node3D>("Turret1")?.GetChildren().OfType<Node3D>().FirstOrDefault() is { } mesh ? MeshAnimation.Of(mesh) : null;
+        _panel = _model.GetNodeOrNull<Node3D>("Turret1")?.GetChildren().OfType<Node3D>().FirstOrDefault() is { } mesh ? MeshAnimation.Of(mesh) : null;
+        // Looked up once: HasTracks allocates, and this is asked every frame.
+        _panelLastFrame = _panel != null && _panel.HasTracks(ClassC) ? _panel.Length(ClassC) - 1 : -1;
+        return _panel;
     }
 
-    /// <summary>The last frame of the panel's class C (unfolded), -1 without one (World.SolarPanelPose).</summary>
-    public int PanelLastFrame() => Panel() is { } panel && panel.HasTracks(ClassC) ? panel.Length(ClassC) - 1 : -1;
+    /// <summary>The last frame of the panel's class C (unfolded), -1 without one (World.SolarPanelPose); resolved once, then a field read.</summary>
+    public int PanelLastFrame()
+    {
+        Panel();
+        return _panelLastFrame;
+    }
 
     /// <summary>Holds the panel's class C at <paramref name="frame"/> (0 folded; World.SolarPanelPose).</summary>
     public void HoldPanel(int frame)

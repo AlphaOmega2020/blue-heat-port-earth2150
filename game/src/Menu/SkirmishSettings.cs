@@ -62,7 +62,16 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
     public bool UnitLimit { get; init; }
 
     /// <summary>
-    /// The rules of "Spielweise" (Original or Blue Heat Port, Simulation.PlayRules: solar clock, repair step, Profi
+    /// The length of day of a network game in world ticks (the host's "Tageslänge", SimWorld.DayLengthTicks, 0 = no day and
+    /// night cycle, else <see cref="SimWorld.MinDayLengthTicks"/>..<see cref="SimWorld.MaxDayLengthTicks"/>: a setup text with
+    /// another value is refused), carried as <c>daylength=</c> so every peer starts with it and the clock is locked (SimWorld.DayClockLocked):
+    /// a client option must not change the shared rules mid-match. Null: none carried, the game's own option sets the clock
+    /// (a single player's, live).
+    /// </summary>
+    public int? DayLengthTicks { get; init; }
+
+    /// <summary>
+    /// The rules of "Spielweise" (Original or Blue Heat Port, Simulation.PlayRules: repair step, Profi
     /// default, neutral computer players, their alliance answers, the network pause limit, night sight), the host's in
     /// network games.
     /// Carried with the setup (<c>rules=</c>), so saves, replays and every peer agree; none for older setups.
@@ -131,7 +140,8 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
     /// <c>_Skirmish8;money=20000;local=1;p0=normal/ED/0/0;p1=human/UCS/1/0;p2=hard/ED/2/1;p3=open</c>
     /// (controller human|easy|normal|hard|expert|open / faction / colour / team; <c>fog=0</c> turns fog of war off; <c>seed=N</c>
     /// is the game seed, see <see cref="Seed"/>; <c>unitlimit=1</c> applies the original's unit limit, see <see cref="UnitLimit"/>;
-    /// <c>rules=solar+repair+neutral+pauselimit+night</c> the play style's rules, see <see cref="Rules"/>;
+    /// <c>daylength=16384</c> the network game's length of day in world ticks (0: no day and night), see <see cref="DayLengthTicks"/>;
+    /// <c>rules=repair+neutral+pauselimit+night</c> the play style's rules, see <see cref="Rules"/>;
     /// <c>type=Single/HarvestAndKill</c> is the game type and <c>opts=0,1,1,1,2,1</c> its choices, see <see cref="GameType"/>).
     /// </summary>
     public string Serialize()
@@ -143,6 +153,8 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
             parts.Add($"seed={Seed.ToString(CultureInfo.InvariantCulture)}");
         if (UnitLimit)
             parts.Add("unitlimit=1");
+        if (DayLengthTicks is { } dayLength)
+            parts.Add($"daylength={dayLength.ToString(CultureInfo.InvariantCulture)}");
         if (Rules != PlayRules.None)
             parts.Add($"rules={PlayRuleSet.Format(Rules)}");
         if (GameType != null)
@@ -176,6 +188,7 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
         var fog = true;
         ulong seed = 0;
         var unitLimit = false;
+        int? dayLength = null;
         var rules = PlayRules.None;
         string? gameType = null;
         int[]? gameOptions = null;
@@ -204,6 +217,14 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
             else if (key == "unitlimit")
             {
                 unitLimit = value is "1" or "on" or "true" or "yes";
+            }
+            else if (key == "daylength")
+            {
+                // A length the world plays (SimWorld.SetDayLength clamps anything else): 0, or one minute to four hours.
+                if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ticks) ||
+                    (ticks != 0 && (ticks < SimWorld.MinDayLengthTicks || ticks > SimWorld.MaxDayLengthTicks)))
+                    return false;
+                dayLength = ticks;
             }
             else if (key == "rules")
             {
@@ -260,7 +281,7 @@ public sealed record SkirmishSettings(string LevelId, int LocalPlayer, IReadOnly
             local = slots.FirstOrDefault(s => s.IsHuman)?.Player ?? slots.FirstOrDefault()?.Player ?? 0;
         settings = new SkirmishSettings(parts[0], local, slots, money, fog)
         {
-            Seed = seed, UnitLimit = unitLimit, Rules = rules, GameType = gameType, GameOptions = gameType != null ? gameOptions : null,
+            Seed = seed, UnitLimit = unitLimit, DayLengthTicks = dayLength, Rules = rules, GameType = gameType, GameOptions = gameType != null ? gameOptions : null,
         };
         return true;
     }

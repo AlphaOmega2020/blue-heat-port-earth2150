@@ -250,13 +250,12 @@ public class PowerNetworkTests
 
     private static readonly UnitStats SolarCell = Building(new StructureStats { PowerProduced = 100, IsAddOn = true, Solar = true }, hp: 600);
 
+    private static UnitStats SolarResolve(string type) => type switch { "LCBPP" => LcPlant, "SOLARCELL" => SolarCell, _ => Resolve(type) };
+
     /// <summary>An LC base: the plant with two solar cells (200), a battery (1000) and a consumer (150), at 09:00 with the battery full.</summary>
     private static (SimWorld World, Unit Plant, Unit Battery, Unit User) SolarBase()
     {
-        var world = new SimWorld(new NavGrid(80, 80), seed: 21)
-        {
-            StatsResolver = type => type switch { "LCBPP" => LcPlant, "SOLARCELL" => SolarCell, _ => Resolve(type) },
-        };
+        var world = new SimWorld(new NavGrid(80, 80), seed: 21) { StatsResolver = SolarResolve };
         var plant = world.SpawnStructure("LCBPP", 1, (10, 10), 0, LcPlant, [(10, 10)]);
         foreach (var x in new[] { 11, 12 })
             Assert.True(world.AttachAddOn(world.SpawnStructure("SOLARCELL", 1, (x, 11), 0, SolarCell, [(x, 11)]).Id, plant.Id));
@@ -307,6 +306,59 @@ public class PowerNetworkTests
         world.SetDayLength(SimWorld.TicksPerDay);
         Assert.Equal(1000, world.BatteryCapacityOf(battery.Stats.Structure!));
         Assert.Equal(925, battery.StoredEnergy);
+    }
+
+    [Fact]
+    public void A_battery_charged_above_the_original_days_capacity_survives_a_snapshot()
+    {
+        var (world, _, battery, _) = SolarBase();
+        world.Issue(new SetDayClockCommand(1, 2 * SimWorld.TicksPerDay)); // twice the original's day: the capacity doubles
+        Run(world, 60); // by day: the surplus fills the battery up to the new capacity
+        Assert.Equal(2000, world.BatteryCapacityOf(battery.Stats.Structure!));
+        Assert.True(battery.StoredEnergy > battery.Stats.Structure!.BatteryCapacity); // above what the original's day holds
+
+        var copy = new SimWorld(new NavGrid(80, 80), seed: 21) { StatsResolver = SolarResolve };
+        copy.ApplySnapshot(world.CaptureSnapshot());
+        var copied = copy.Find(battery.Id)!; // the same unit id: a snapshot keeps ids
+        Assert.Equal(battery.StoredEnergy, copied.StoredEnergy);
+        Assert.Equal(world.DayLengthTicks, copy.DayLengthTicks);
+        Assert.Equal(world.StateHash(), copy.StateHash());
+        Run(world, 100);
+        Run(copy, 100);
+        Assert.Equal(battery.StoredEnergy, copied.StoredEnergy);
+        Assert.Equal(world.StateHash(), copy.StateHash());
+    }
+
+    [Fact]
+    public void A_battery_charge_rescaled_by_the_day_never_exceeds_the_rounded_capacity()
+    {
+        // A battery of 10: at the shortest day (1200 ticks) its capacity is 10 × 1200 / 16384 = 0, clamped to 1, and a charge of 1
+        // goes back to the original's day as 1 × 16384 / 1200 = 13, above the capacity of 10. It is clamped to it, so a snapshot
+        // (which clips the charge to the capacity) restores the same stored energy and hash.
+        var small = Building(new StructureStats { BatteryCapacity = 10 });
+        UnitStats Resolver(string type) => type == "BATTERY" ? small : SolarResolve(type);
+        var world = new SimWorld(new NavGrid(80, 80), seed: 21) { StatsResolver = Resolver };
+        var plant = world.SpawnStructure("LCBPP", 1, (10, 10), 0, LcPlant, [(10, 10)]);
+        foreach (var x in new[] { 11, 12 })
+            Assert.True(world.AttachAddOn(world.SpawnStructure("SOLARCELL", 1, (x, 11), 0, SolarCell, [(x, 11)]).Id, plant.Id));
+        var battery = world.SpawnStructure("BATTERY", 1, (14, 10), 0, small, [(14, 10)]);
+        Run(world, 20); // 09:00, the cells give 200 and nothing is needed: the battery fills up
+        Assert.Equal(10, battery.StoredEnergy);
+
+        world.SetDayLength(SimWorld.MinDayLengthTicks);
+        Assert.Equal(1, world.BatteryCapacityOf(small.Structure!));
+        Run(world, 5); // by day: it fills up to the clamped capacity
+        Assert.Equal(1, battery.StoredEnergy);
+
+        world.SetDayLength(SimWorld.TicksPerDay);
+        Assert.Equal(10, world.BatteryCapacityOf(small.Structure!));
+        Assert.True(battery.StoredEnergy <= world.BatteryCapacityOf(small.Structure!)); // not 13
+
+        var copy = new SimWorld(new NavGrid(80, 80), seed: 21) { StatsResolver = Resolver };
+        copy.ApplySnapshot(world.CaptureSnapshot());
+        var copied = copy.Find(battery.Id)!;
+        Assert.Equal(battery.StoredEnergy, copied.StoredEnergy);
+        Assert.Equal(world.StateHash(), copy.StateHash());
     }
 
     [Fact]
@@ -555,5 +607,38 @@ public class PowerNetworkTests
         world.ScriptKillUnit(second.Id);
         Run(world, 2);
         Assert.Equal(HeadquartersMode.None, world.HeadquartersModes(1));
+    }
+
+    // ---------------------------------------------------------------- the batteries a solar base needs (SimWorld.SolarShortfall)
+
+    [Fact]
+    public void The_solar_shortfall_counts_the_dawn_and_dusk_ramps_as_well_as_the_dark_steps()
+    {
+        // 26 cells of 100 against a need of 1050: 117 dark steps of 1050 (122,850), the dawn ramp (steps 71-80: 4,780) and the
+        // dusk ramp (steps 198-209: 5,944) where the cells give less; 133,574 power-steps × 64 ticks of a step.
+        var shortfall = SimWorld.SolarShortfall(1050, 2600, SimWorld.TicksPerDay);
+        Assert.Equal(8_548_736, shortfall);
+        // The dark steps alone fall short of one battery's 8,192,000 (500 × the original's day), the ramps take it over.
+        Assert.True(117L * 1050 * 64 < 500L * SimWorld.TicksPerDay);
+        Assert.True(shortfall > 500L * SimWorld.TicksPerDay);
+    }
+
+    [Fact]
+    public void The_solar_shortfall_is_nothing_without_a_need_or_with_the_clock_stopped_and_all_of_it_without_cells()
+    {
+        Assert.Equal(0, SimWorld.SolarShortfall(0, 2600, SimWorld.TicksPerDay));
+        Assert.Equal(0, SimWorld.SolarShortfall(-5, 2600, SimWorld.TicksPerDay));
+        Assert.Equal(0, SimWorld.SolarShortfall(1050, 2600, 0));
+        Assert.Equal(1050L * SimWorld.TicksPerDay, SimWorld.SolarShortfall(1050, 0, SimWorld.TicksPerDay)); // need × L
+        // Cells so large that the first step of the dawn covers the need: only the 117 dark steps are short.
+        Assert.Equal(117L * 1050 * 64, SimWorld.SolarShortfall(1050, 1_000_000, SimWorld.TicksPerDay));
+    }
+
+    [Fact]
+    public void The_solar_shortfall_grows_with_the_length_of_day()
+    {
+        var one = SimWorld.SolarShortfall(1050, 2600, SimWorld.TicksPerDay);
+        Assert.Equal(2 * one, SimWorld.SolarShortfall(1050, 2600, 2 * SimWorld.TicksPerDay));
+        Assert.Equal(3 * one, SimWorld.SolarShortfall(1050, 2600, 3 * SimWorld.TicksPerDay));
     }
 }

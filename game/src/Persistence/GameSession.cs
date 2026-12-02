@@ -96,6 +96,8 @@ public partial class GameSession : Node
 
     public bool IsReplay => _mode == Mode.Replay;
     public bool IsLoading => _mode == Mode.Loading;
+    /// <summary>The game began from a save or a replay (also once it is loaded and live): start-only test arguments do not apply.</summary>
+    public bool StartedFromSave => _source != null;
     public SimWorld World => _world;
     public SimulationView View => _view;
     public SaveLaunch Launch => _launch;

@@ -104,12 +104,29 @@ public partial class HudSelectionPanel
         return (text, HudStyle.Power);
     }
 
+    // The add-on's "Strom: %d", formatted once per power value: the status runs on every HUD update (all night long for a solar
+    // cell at 0), and the format is a Regex replace and string building. A language change rebuilds the panels (GameHud.OnBindingsChanged
+    // on UiText.Changed), so a panel never outlives the language its text is in.
+    private int _addOnPowerValue = int.MinValue;
+    private string _addOnPowerText = "";
+
+    private string AddOnPowerText(int power)
+    {
+        if (power != _addOnPowerValue)
+        {
+            _addOnPowerText = Original("translateBuildingGeneratorPowerLong", "Strom: %d", power);
+            _addOnPowerValue = power;
+        }
+
+        return _addOnPowerText;
+    }
+
     /// <summary>Add-ons (solar cells, reactors) and batteries; null for other buildings.</summary>
     private (string Text, Color Color)? AddOnStatus(Unit u, StructureStats s)
     {
         if (s.BatteryCapacity > 0)
         {
-            var percent = (int)((long)u.StoredEnergy * 100 / s.BatteryCapacity);
+            var percent = (int)((long)u.StoredEnergy * 100 / Math.Max(Hud.World.BatteryCapacityOf(s), 1)); // the capacity at the set length of day
             var text = Original("translateBuildingAccumulatorEnergyLong", "%d%% aufgeladen", percent);
             if (u.BatteryFlow > 0)
                 text += "   ·   " + Menu.MenuText.T("translateBuildingAccumulatorChargingLong", "Status: lade auf...");
@@ -123,7 +140,7 @@ public partial class HudSelectionPanel
         // A solar cell on its finished plant shows its power at night too (0 by the solar clock, SimWorld.SolarDaylight).
         if (Hud.World.PowerOutput(u) is var power && (power > 0 ||
                                                       (s.Solar && u.AddOnOf != 0 && Hud.World.Find(u.AddOnOf) is { IsAlive: true, UnderConstruction: false })))
-            return (Original("translateBuildingGeneratorPowerLong", "Strom: %d", power), HudStyle.Power);
+            return (AddOnPowerText(power), HudStyle.Power);
         return (u.AddOnOf == 0 || Hud.World.Find(u.AddOnOf) is not { IsAlive: true } ? UiText.L("Ohne Kraftwerk – liefert keinen Strom") : UiText.L("Bereit"), HudStyle.TextDim);
     }
 }

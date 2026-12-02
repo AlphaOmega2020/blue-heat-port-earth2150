@@ -347,6 +347,12 @@ public sealed partial class SimWorld
                 break;
 
             case SetDayClockCommand clock:
+                if (DayClockLocked)
+                {
+                    Reject(clock.Player, "the length of day is fixed for this game");
+                    break;
+                }
+
                 SetDayLength(clock.DayLengthTicks); // SimWorld.Rules
                 if (clock.TimeOfDay >= 0)
                     SetTimeOfDay(clock.TimeOfDay);
@@ -1143,6 +1149,11 @@ public sealed partial class SimWorld
             Mix(0x54454D50L + ClockOffset);
         if (DayLengthTicks != TicksPerDay)
             Mix(0x4441594CL + DayLengthTicks);
+        // The tick origin decides when the next clock tick comes, but only at a length of day other than the original's and
+        // with the clock running (at the original's length the tick is the clock tick, SimWorld.ScaledTicks): the campaign's
+        // mission world has an origin there too, so its hash stays as it was.
+        if (DayLengthTicks is not (TicksPerDay or 0) && ClockTickOrigin != 0)
+            Mix(0x4F52494720L + ClockTickOrigin);
         // The season too (issue #89): it decides the units' base laser heat, and is saved even without super weapons.
         Mix(0x534541534FL + Season);
         if (OriginalUnitLimit)

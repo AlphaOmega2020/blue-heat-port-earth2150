@@ -21,9 +21,9 @@ namespace Earth2150.World;
 /// </list>
 /// The panel decides nothing: the power is daylight × PowerLevel × clouds (0x423020). So the port derives the pose from
 /// the clock alone, without state: the time since the day began or the night fell, counted in world ticks (a longer
-/// "Tageslänge" leaves the panel's speeds as they are). [port] A cell attached by day stands open at once (the original's
-/// starts closed and opens on the next step), a clock moved by <c>SetTime</c> shows the pose of its new time, and a stopped
-/// clock shows the pose of its hour.
+/// "Tageslänge" leaves the panel's speeds as they are). [port] A cell attached during the day takes the pose of the hour at
+/// once (the original's starts closed and opens on the next step), a clock moved by <c>SetTime</c> shows the pose of its new
+/// time, and a stopped clock shows the pose of its hour.
 /// </summary>
 public static class SolarPanelPose
 {
@@ -52,12 +52,14 @@ public static class SolarPanelPose
 
     /// <summary>
     /// The panel's yaw against the building (simulation binary angle, 65,536 to a turn) and its class C frame, for a cell
-    /// on its finished plant; a cell not attached (or not finished) stays folded at its mount. <paramref name="turnRate"/>:
-    /// <see cref="TurnRateOf"/>.
+    /// on its finished plant; a cell not attached (or not finished), or whose plant is gone, still building or of another owner
+    /// (the cell's power counts only while attached to a finished plant, SimWorld.PowerOutput), stays folded at its mount.
+    /// <paramref name="turnRate"/>: <see cref="TurnRateOf"/>.
     /// </summary>
     public static (int Yaw, int Frame) Of(SimWorld world, Unit cell, int lastFrame, int turnRate)
     {
-        if (cell.UnderConstruction || cell.AddOnOf == 0)
+        if (cell.UnderConstruction || cell.AddOnOf == 0 ||
+            world.Find(cell.AddOnOf) is not { IsAlive: true, UnderConstruction: false } master || master.Owner != cell.Owner)
             return (0, 0);
         var heading = ((cell.Heading >> 8) + 64) & 255; // the MIS heading byte (LevelLoader.SimHeading: (h − 64) × 256)
         turnRate = Math.Max(turnRate, 1);

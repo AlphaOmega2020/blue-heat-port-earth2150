@@ -214,7 +214,7 @@ public sealed class Unit
     // ---- add-ons, batteries, self-destruction (see SimWorld.AddOns)
     /// <summary>The master building this add-on is attached to (a solar cell's power plant, a reactor's plant), or 0.</summary>
     public int AddOnOf { get; internal set; }
-    /// <summary>Energy batteries: energy stored (power units times ticks, up to UnitStats.Structure.BatteryCapacity).</summary>
+    /// <summary>Energy batteries: energy stored (power units times ticks, up to SimWorld.BatteryCapacityOf of UnitStats.Structure).</summary>
     public int StoredEnergy { get; internal set; }
     /// <summary>Energy batteries: power flowing in this tick (positive: charging, negative: covering a shortfall).</summary>
     public int BatteryFlow { get; internal set; }

@@ -207,8 +207,8 @@ public sealed class CampaignWorldLink
         TransportMode = setup.TransportMode;
         BaseTickAtStart = setup.Base.Tick;
         // The sets already made (StartClock's SetTime, the mission world's clock taken from the base) are shared: only a
-        // SetTime from here on moves the other world, so a mission script's first tick is not overwritten. Create shares the
-        // base script's set-up once more, before the mission's first step.
+        // SetTime or a day clock command's time from here on moves the other world, so a mission script's first tick is not
+        // overwritten. Create shares the base script's set-up once more, before the mission's first step.
         _baseClockSets = setup.Base.ClockSets;
         _missionClockSets = setup.Mission?.ClockSets ?? 0;
     }
@@ -254,7 +254,14 @@ public sealed class CampaignWorldLink
         if (state?.World == null)
             StartClock(setup.Base, setup.CarryOver?.StartTime);
 
-        setup.Mission?.SetClockTick(setup.Base.ClockTick);
+        // The mission world takes the base's length of day (a snapshot's or the carried base's) and the tick origin of its scaled
+        // clock (the two worlds' tick counts differ) before its clock.
+        if (setup.Mission is { } clockMission)
+        {
+            clockMission.SetClockTickOrigin(setup.Base.Tick - clockMission.Tick);
+            clockMission.SetDayLength(setup.Base.DayLengthTicks);
+            clockMission.SetClockTick(setup.Base.ClockTick);
+        }
         var link = new CampaignWorldLink(setup, baseRuntime, continued);
         baseRuntime.Link = link;
         if (setup.MissionRuntime != null)
@@ -483,12 +490,13 @@ public sealed class CampaignWorldLink
     private int _missionClockSets, _baseClockSets;
 
     /// <summary>
-    /// Keeps the worlds on one clock: a script's <c>SetTime</c> in either world (SimWorld.ScriptSetTime) moves the other's
-    /// too. The game calls this between the mission world's step and the base world's (<see cref="ShareClockNow"/>), so the
+    /// Keeps the worlds on one clock: a script's <c>SetTime</c> in either world (SimWorld.ScriptSetTime) or a time of day from
+    /// the day clock command (SimWorld.SetTimeOfDay) moves the other's too. The game calls this between the mission world's step and the base world's (<see cref="ShareClockNow"/>), so the
     /// base ends its tick on the clock the mission's script just set (during that one step it reads the tick before the set,
     /// a port choice: the original's order within a tick is not known); <see cref="Tick"/> calls it again, so a <c>SetTime</c>
     /// of the base reaches the mission world one tick later (the base's wins when both set it in one tick: its scripts run
-    /// after the mission's). A call with nothing set since the last one changes nothing.
+    /// after the mission's). A call with nothing set since the last one and no change of the length of day changes nothing
+    /// (see the static <c>ShareClock</c>).
     /// </summary>
     private void ShareClock(int baseBehind)
     {
@@ -510,15 +518,29 @@ public sealed class CampaignWorldLink
     /// <paramref name="baseSets"/> count the sets already shared) moves the other's clock; the base's wins when both did.
     /// <paramref name="baseBehind"/> is how many steps the base world still has to run to reach the mission world's tick (1
     /// between the mission's step and the base's, 0 after both stepped): the base takes the mission's clock tick minus that,
-    /// the mission the base's plus that, so both read the same clock once the base has stepped.
+    /// the mission the base's plus that, so both read the same clock once the base has stepped. At the original's length of
+    /// day that is exact (one world tick is one clock tick). At another length the worlds' ticks differ (the carried base
+    /// keeps its own count), so the mission world counts its scaled clock from an origin
+    /// (<see cref="SimWorld.ClockTickOrigin"/>, set on every call): the base's tick at the same logical point minus its own.
+    /// The same logical tick then scales to the same clock tick in both worlds, the shares above are exact at every length and
+    /// both worlds' steps read one clock. A change of the length of day is copied to the mission world together with the
+    /// base's clock once (the worlds change length at different ticks), unless a SetTime of either world moves the clock in
+    /// the same call (a script's SetTime of either world is shared the same way, the base's length decides).
     /// </summary>
     public static void ShareClock(SimWorld mission, SimWorld homeBase, ref int missionSets, ref int baseSets, int baseBehind = 0)
     {
+        mission.SetClockTickOrigin(homeBase.Tick + baseBehind - mission.Tick);
+        // The mission follows the base's length of day (the game sends a live change to the base only, DayClockSync).
+        var lengthChanged = mission.DayLengthTicks != homeBase.DayLengthTicks;
+        if (lengthChanged)
+            mission.SetDayLength(homeBase.DayLengthTicks);
         // The clock of the tick the other world is at: one world tick need not be one clock tick (SimWorld.DayLengthTicks).
         if (homeBase.ClockSets != baseSets)
             mission.SetClockTick(homeBase.ClockTickAt(homeBase.Tick + baseBehind));
         else if (mission.ClockSets != missionSets)
             homeBase.SetClockTick(mission.ClockTickAt(mission.Tick - baseBehind));
+        else if (lengthChanged)
+            mission.SetClockTick(homeBase.ClockTickAt(homeBase.Tick + baseBehind)); // the two worlds changed length at different ticks
         missionSets = mission.ClockSets;
         baseSets = homeBase.ClockSets;
     }

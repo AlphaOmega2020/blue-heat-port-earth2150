@@ -485,6 +485,8 @@ public sealed class WorldSnapshot
     public int ClockOffset { get; set; }
     /// <summary>World ticks a day of the clock lasts (SimWorld.DayLengthTicks, 0: stopped); null: the original's 16,384 (also in older snapshots).</summary>
     public int? DayLengthTicks { get; set; }
+    /// <summary>The tick count the scaled clock counts from (SimWorld.ClockTickOrigin, saved with <see cref="ClockOffset"/>, which is relative to it); null: 0 (also in older snapshots).</summary>
+    public long? ClockTickOrigin { get; set; }
     /// <summary>
     /// The level's season (<see cref="SimWorld.Season"/>, 0..7), which sets the air's temperature and with it the units' laser
     /// heat (issue #89); null in a snapshot from before it was carried here (it was saved with the super weapons then).
@@ -961,7 +963,7 @@ public sealed partial class SimWorld
     /// <summary>The world's carried state (see <see cref="WorldSnapshot"/>, version 3); entities in id order.</summary>
     public WorldSnapshot CaptureSnapshot()
     {
-        var snapshot = new WorldSnapshot { Tick = Tick, ClockOffset = ClockOffset, DayLengthTicks = DayLengthTicks == TicksPerDay ? null : DayLengthTicks, Season = Season, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
+        var snapshot = new WorldSnapshot { Tick = Tick, ClockOffset = ClockOffset, DayLengthTicks = DayLengthTicks == TicksPerDay ? null : DayLengthTicks, ClockTickOrigin = ClockTickOrigin == 0 ? null : ClockTickOrigin, Season = Season, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
         var index = new Dictionary<int, int>();
         foreach (var unit in _units)
         {
@@ -1324,6 +1326,9 @@ public sealed partial class SimWorld
             DayLengthTicks = snapshot.DayLengthTicks is not { } length ? TicksPerDay
                 : length <= 0 ? 0
                 : System.Math.Clamp(length, MinDayLengthTicks, MaxDayLengthTicks);
+            // The origin ClockOffset is relative to (restored before RestoreActivities applies it). Kept within ±int.MaxValue: a
+            // tick is an int, so (tick + origin) × 16384 stays far from a long's overflow whatever a malformed snapshot holds.
+            ClockTickOrigin = snapshot.ClockTickOrigin is { } origin ? System.Math.Clamp(origin, -(long)int.MaxValue, int.MaxValue) : 0;
             foreach (var projectile in _projectiles)
                 ReturnStruck(projectile);
             _projectiles.Clear();

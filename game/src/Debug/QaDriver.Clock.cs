@@ -274,13 +274,20 @@ public partial class QaDriver
         if (director == null || music == null || environment == null)
             return;
 
-        environment.SetHour(23f);
-        await Frames(2);
+        // The sky and the music follow the simulation's clock in a game (EnvironmentController.OnGameClock): move that clock, not the sky.
+        async Task SetClockHour(int hour)
+        {
+            var dayTick = hour * SimWorld.TicksPerDay / 24;
+            _world.Issue(new SetDayClockCommand(_player, _world.DayLengthTicks, TimeOfDay: dayTick));
+            await Until(() => _world.ClockStep == dayTick >> 6, 300);
+            await Frames(2);
+        }
+
+        await SetClockHour(23);
         music.Advance();
         Check("night by the clock: night music", director.Situation == MusicMood.Night && music.Mood == MusicMood.Night,
             $"{director.Situation}, playing {music.Mood} {music.CurrentTrack?.FilePath}");
-        environment.SetHour(10f);
-        await Frames(2);
+        await SetClockHour(10);
         music.Advance();
         Check("day again: day music", music.Mood == MusicMood.Day, $"{music.Mood} {music.CurrentTrack?.FilePath}");
 
