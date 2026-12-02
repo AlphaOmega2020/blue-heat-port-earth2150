@@ -232,12 +232,14 @@ public static partial class RulesAdapter
 
     /// <summary>
     /// Blueprint of a building as placed by a level: explicit add-ons (banners, turrets) if given, otherwise its
-    /// built-in tower weapons (InitCannonId1-4) on cannon slots 1-4.
+    /// built-in tower weapons (InitCannonId1-4) on cannon slots 1-4. A blueprint already given (with '#') stays as it is.
     /// </summary>
     public static string BuildingBlueprint(string type, IReadOnlyList<string> addons)
     {
         if (addons.Count > 0)
             return $"{type} # {string.Join(' ', addons)}";
+        if (type.Contains('#'))
+            return type;
         if (GameAssets.Rules.Find(type)?.Model is not Building b)
             return type;
         var cannons = new[] { b.InitCannonId1, b.InitCannonId2, b.InitCannonId3, b.InitCannonId4 }.TakeWhile(c => !string.IsNullOrEmpty(c)).ToList();
@@ -352,7 +354,7 @@ public static partial class RulesAdapter
                 : null,
             BodyHeight = mesh?.Footprint is { } boxes ? boxes.Heights.Max() : 0,
             // Add-ons (SimWorld.AddOns): what a master takes, and whether this is one; LC's battery (LCBBA) stores
-            // FullEnergyPowerInDay for one day of the original clock.
+            // FullEnergyPowerInDay for one day at the set length of day (the stat is for the original's day, SimWorld.BatteryCapacityOf).
             AddOn = AddOnOf(b),
             MaxAddOns = AddOnOf(b) != null ? b.MaxSubBuildingCount : 0,
             IsAddOn = IsAddOnType(entity.Name),
@@ -371,10 +373,15 @@ public static partial class RulesAdapter
         };
     }
 
-    /// <summary>The add-on a master building takes (its SlaveBuildingId, when MaxSubBuildingCount allows any and the rules have it).</summary>
+    /// <summary>
+    /// The add-on a master building takes (its SlaveBuildingId, when MaxSubBuildingCount allows any and the rules have it),
+    /// as a blueprint with its built-in equipment: LC's solar cell LCBSB carries its panel LCCSB (InitCannonId1), which the
+    /// simulation's AddOnCommand places with it like a level's or the starting kit's cells (before 2026-12-02 the command
+    /// placed the bare LCBSB, its stands without the panel).
+    /// </summary>
     private static string? AddOnOf(Building b) =>
         b.MaxSubBuildingCount > 0 && !string.IsNullOrWhiteSpace(b.SlaveBuildingId) && GameAssets.Rules.Find(b.SlaveBuildingId.Trim())?.Model is Building
-            ? b.SlaveBuildingId.Trim()
+            ? BuildingBlueprint(b.SlaveBuildingId.Trim(), [])
             : null;
 
     private static HashSet<string>? _addOnTypes;
@@ -382,8 +389,9 @@ public static partial class RulesAdapter
     /// <summary>Whether some master building takes this type as its add-on (LCBSB, UCSBPR, EDBSI, UCSBPC).</summary>
     public static bool IsAddOnType(string type)
     {
+        // AddOnOf gives the blueprint with its equipment ("LCBSB # LCCSB"): the set holds the type alone.
         _addOnTypes ??= GameAssets.Rules.Entities.Select(e => e.Model as Building).OfType<Building>().Select(AddOnOf).OfType<string>()
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Select(a => a.Split('#')[0].Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return _addOnTypes.Contains(type.Split('#')[0].Trim());
     }
 

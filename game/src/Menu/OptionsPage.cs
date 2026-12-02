@@ -273,7 +273,7 @@ public partial class OptionsPage : Control
         var lengthIndex = Array.FindIndex(DayLengths, d => Mathf.IsEqualApprox(d, GameSettings.DayLengthMinutes));
         column.AddChild(MenuWidgets.Row(UiText.L("Tageslänge"), MenuWidgets.Options(DayLengths.Select(d => Mathf.IsEqualApprox(d, GameSettings.OriginalDayMinutes)
             ? UiText.L("Original (13 Min. 39 s)")
-            : UiText.P("{0:0} Minute", "{0:0} Minuten", Mathf.RoundToInt(d), d)), lengthIndex < 0 ? 2 : lengthIndex, i =>
+            : UiText.P("{0:0} Minute", "{0:0} Minuten", Mathf.RoundToInt(d), d)), lengthIndex < 0 ? 0 : lengthIndex, i =>
         {
             GameSettings.DayLengthMinutes = DayLengths[i];
             GameSettings.ApplyWorld();

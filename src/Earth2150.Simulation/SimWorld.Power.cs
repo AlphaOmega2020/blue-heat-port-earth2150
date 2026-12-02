@@ -410,14 +410,14 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Whether a network can take a consumer of <paramref name="need"/> (0x41F9E0).</summary>
-    private static bool HasRoom(PowerNet net, int need)
+    private bool HasRoom(PowerNet net, int need)
     {
         if (need <= 0 || net.Production + net.Discharge >= net.Consumption + net.Charge + need || net.Charge >= need)
             return true;
         foreach (var node in net.Nodes)
         {
             if (node.Stats.Structure is { BatteryCapacity: > 0 } b && !node.IsDisabled && node.StoredEnergy > 0 &&
-                (long)node.StoredEnergy * 100 / b.BatteryCapacity >= 1)
+                (long)node.StoredEnergy * 100 / BatteryCapacityOf(b) >= 1)
                 return true;
         }
 
@@ -468,6 +468,10 @@ public sealed partial class SimWorld
         target.Discharge += other.Discharge;
     }
 
+    private readonly List<Unit> _balanceBatteries = [];
+    private readonly List<Unit> _balanceDelivering = [];
+    private readonly List<Unit> _balanceCharging = [];
+
     /// <summary>
     /// A network's balance (0x41F170 with the batteries' own steps, 0x4255D0): a shortfall is covered by batteries holding
     /// energy, shared out evenly (the first takes the remainder), or else the earliest consumers are cut off until the
@@ -475,10 +479,25 @@ public sealed partial class SimWorld
     /// </summary>
     private void Balance(PowerNet net)
     {
-        var batteries = net.Nodes.Where(n => n.Stats.Structure!.BatteryCapacity > 0).ToList();
+        // Plain loops over reused lists, in the network's order: this runs per network per tick.
+        var batteries = _balanceBatteries;
+        var delivering = _balanceDelivering;
+        batteries.Clear();
+        delivering.Clear();
+        foreach (var node in net.Nodes)
+        {
+            if (node.Stats.Structure!.BatteryCapacity > 0)
+                batteries.Add(node);
+        }
+
         // Batteries that can deliver: some energy, and 1 % or more unless they were delivering already (0x41F920).
-        var delivering = batteries.Where(b => !b.IsDisabled && b.StoredEnergy > 0 &&
-                                              ((long)b.StoredEnergy * 100 / b.Stats.Structure!.BatteryCapacity >= 1 || b.BatteryFlow < 0)).ToList();
+        foreach (var b in batteries)
+        {
+            if (!b.IsDisabled && b.StoredEnergy > 0 &&
+                ((long)b.StoredEnergy * 100 / BatteryCapacityOf(b.Stats.Structure!) >= 1 || b.BatteryFlow < 0))
+                delivering.Add(b);
+        }
+
         foreach (var battery in batteries)
             battery.BatteryFlow = 0;
         net.Charge = net.Discharge = 0;
@@ -518,7 +537,14 @@ public sealed partial class SimWorld
         }
 
         // A surplus charges the batteries that are not full (0x41F6A5); the network counts all of it as charging.
-        var charging = batteries.Where(b => !b.IsDisabled && b.StoredEnergy < b.Stats.Structure!.BatteryCapacity).ToList();
+        var charging = _balanceCharging;
+        charging.Clear();
+        foreach (var b in batteries)
+        {
+            if (!b.IsDisabled && b.StoredEnergy < BatteryCapacityOf(b.Stats.Structure!))
+                charging.Add(b);
+        }
+
         if (charging.Count == 0)
             return;
         var surplus = net.Production - net.Consumption;
@@ -528,7 +554,7 @@ public sealed partial class SimWorld
         for (var i = 0; i < charging.Count; i++)
         {
             var battery = charging[i];
-            var add = System.Math.Min(each + (i == 0 ? rest : 0), battery.Stats.Structure!.BatteryCapacity - battery.StoredEnergy);
+            var add = System.Math.Min(each + (i == 0 ? rest : 0), BatteryCapacityOf(battery.Stats.Structure!) - battery.StoredEnergy);
             battery.StoredEnergy += add;
             battery.BatteryFlow = add;
         }

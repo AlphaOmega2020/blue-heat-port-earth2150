@@ -79,7 +79,7 @@ public sealed partial class AiPlayer
     {
         if (World.Tick - _lastSellTick < 60 * SimWorld.TicksPerSecond || _commandsLeft <= 0 || !CanBuildBase || Minutes < 3)
             return;
-        var (produced, needed) = ProjectedPower();
+        var (produced, needed, _, _) = ProjectedPower();
         var power = Option(AiBuildingKind.Power);
         var unpowered = produced < needed && _money < (power?.Cost ?? 500);
         var harvesterCost = Catalog.Harvesters.Count > 0 ? Catalog.Stats(Catalog.Harvesters[0]).Cost : 0;
@@ -147,7 +147,7 @@ public sealed partial class AiPlayer
     {
         if (_commandsLeft <= 0)
             return;
-        var (produced, needed) = ProjectedPower();
+        var (produced, needed, daily, solar) = ProjectedPower();
         var hasMines = Catalog.OfKind(AiBuildingKind.Mine).Any();
         var hasMiningRefineries = Catalog.OfKind(AiBuildingKind.MiningRefinery).Any();
         var activeOreSites = ActiveOreSites();
@@ -164,8 +164,16 @@ public sealed partial class AiPlayer
         var power = CanBuildPower;
         var factoriesAllowed = CanBuildFactories;
         var wants = new List<Func<BuildResult>>();
-        if (produced < needed + 50 && power)
+        // With the clock stopped, the solar cells give what the frozen daylight lets them (a dawn's half), not their nominal power.
+        var supply = SolarPlanning.SupplyToPlanWith(produced, daily, World.DayLengthTicks);
+        if (supply < needed + 50 && power)
             wants.Add(BuildPower);
+        // Solar power gives none at night (Simulation.SimWorld.SolarDaylight): a base on it needs batteries for the night
+        // (right after the power itself: without them everything stops at dusk) and enough cells that a day's sun also
+        // fills them (below, after the first factory; AiPlayer.Power.cs). With the clock stopped there is no day to average
+        // and by a frozen night no solar power helps: BuildPower orders none (SolarPlanning.GivesPower).
+        if (power && Catalog.Battery != null && daily < produced && CountKind(AiBuildingKind.Battery) < BatteriesWanted(needed, produced, solar))
+            wants.Add(BuildBattery);
         if (hasMines && activeOreSites == 0 && economy)
             wants.Add(() => BuildOreSite(AiBuildingKind.Mine));
         if (hasMiningRefineries && activeOreSites == 0 && economy)
@@ -204,7 +212,9 @@ public sealed partial class AiPlayer
             wants.Add(() => BuildOutpostRefinery());
         if (factories == 0 && factoriesAllowed)
             wants.Add(() => BuildNearHome(AiBuildingKind.Factory));
-        if (produced >= needed + 50 && produced < needed + 50 + Profile.PowerMargin && power)
+        if (power && SolarPlanning.WantsDailyPower(produced, daily, needed, World.DayLengthTicks) && Catalog.Battery != null)
+            wants.Add(BuildPower);
+        if (supply >= needed + 50 && supply < needed + 50 + Profile.PowerMargin && power)
             wants.Add(BuildPower);
         if (research < Profile.MaxResearchCenters && minutes >= Profile.ResearchStartMinutes && factories > 0 && _money >= 2500 + 4000 * research &&
             CanBuildResearchCentres && CanResearch)
@@ -247,36 +257,59 @@ public sealed partial class AiPlayer
     /// Power balance including buildings under construction and add-ons just ordered (add-ons count only on their plant,
     /// Simulation.SimWorld.AddOns).
     /// </summary>
-    private (int Produced, int Needed) ProjectedPower()
+    private (int Produced, int Needed, int Daily, int Solar) ProjectedPower()
     {
-        int produced = 0, needed = 0;
+        int produced = 0, needed = 0, daily = 0, solar = 0;
         foreach (var s in _structures)
         {
             var structure = s.Stats.Structure!;
             // An LC add-on on its way down joins its plant on touchdown (Simulation.SimWorld.LcDelivery).
             var master = s.AddOnOf != 0 ? s.AddOnOf : World.DeliveryOf(s.Id)?.Parent ?? 0;
             if (!structure.IsAddOn || (master != 0 && World.Find(master) is { IsAlive: true }))
-                produced += structure.PowerProduced;
+                Produce(structure, ref produced, ref daily, ref solar);
             needed += structure.PowerNeeded;
         }
 
         // An LC add-on just ordered shows in the delivery queue or on its way down at once (counted below and above).
         foreach (var (master, power, _) in _pendingAddOns)
-            produced += World.PendingAddOns(master) > 0 ? 0 : power;
+        {
+            if (World.PendingAddOns(master) != 0)
+                continue;
+            if (World.Find(master)?.Stats.Structure?.AddOn is { } addOn &&
+                Catalog.Stats(Earth2150.World.RulesAdapter.BuildingBlueprint(addOn, [])).Structure is { } cell)
+                Produce(cell, ref produced, ref daily, ref solar); // a solar cell or a reactor
+            else
+                produced += power;
+        }
+
         foreach (var order in World.Player(Player).Deliveries)
         {
-            if (order.Parent != 0) // LC add-ons waiting in the queue
-                produced += Catalog.Stats(order.Blueprint).Structure?.PowerProduced ?? 0;
+            if (order.Parent != 0 && Catalog.Stats(order.Blueprint).Structure is { } cell) // LC add-ons waiting in the queue
+                Produce(cell, ref produced, ref daily, ref solar);
         }
 
         foreach (var p in _pending)
         {
-            var stats = Catalog.Stats(p.Blueprint).Structure;
-            produced += stats?.PowerProduced ?? 0;
-            needed += stats?.PowerNeeded ?? 0;
+            if (Catalog.Stats(p.Blueprint).Structure is not { } stats)
+                continue;
+            Produce(stats, ref produced, ref daily, ref solar);
+            needed += stats.PowerNeeded;
         }
 
-        return (produced, needed);
+        return (produced, needed, daily, solar);
+    }
+
+    /// <summary>
+    /// Adds a building's power: <paramref name="produced"/> by full day, <paramref name="daily"/> over a whole day (solar:
+    /// <see cref="SolarPlanning.ExpectedShare"/>: the day's average, or the daylight now with the clock stopped),
+    /// <paramref name="solar"/> the part of <paramref name="produced"/> that is solar (nominal).
+    /// </summary>
+    private void Produce(StructureStats structure, ref int produced, ref int daily, ref int solar)
+    {
+        produced += structure.PowerProduced;
+        daily += structure.Solar ? SolarPlanning.ExpectedShare(structure.PowerProduced, World.DayLengthTicks, World.SolarDaylight) : structure.PowerProduced;
+        if (structure.Solar)
+            solar += structure.PowerProduced;
     }
 
     private BuildResult Result(bool built, AiBuildingOption option) =>
@@ -306,13 +339,20 @@ public sealed partial class AiPlayer
         return (_home.X + (int)Math.Round(dx / length * cells), _home.Y + (int)Math.Round(dy / length * cells));
     }
 
+    /// <summary>
+    /// Whether a building of <paramref name="stats"/> gives power from now on: solar power gives none by a frozen night (the
+    /// clock stopped at night, <see cref="SolarPlanning.GivesPower"/>), and building more of it would only spend the money.
+    /// </summary>
+    private bool GivesPower(UnitStats stats) =>
+        SolarPlanning.GivesPower(stats.Structure is { Solar: true }, World.DayLengthTicks, World.SolarDaylight);
+
     private BuildResult BuildPower()
     {
         // A free slot on a plant first: a solar cell (100 CR for 100) or a reactor (500 CR for 200) is cheaper power than
         // a new plant, and an LC solar power plant gives none without cells.
         if (AddPowerAddOn() is { } added)
             return added;
-        if (Option(AiBuildingKind.Power) is not { } option)
+        if (Option(AiBuildingKind.Power) is not { } option || !GivesPower(option.Stats))
             return BuildResult.Skipped;
         // Where it joins the base's power network (AiPlayer.Power.cs), else near home as before.
         var (x, y, filter) = PlantSite();
@@ -340,7 +380,7 @@ public sealed partial class AiPlayer
             var stats = Catalog.Stats(blueprint);
             // One at a time per plant: none being built, ordered just now, or (LC) waiting in the queue or on its way down.
             if (stats.Structure is not { PowerProduced: > 0 } addOn || World.AddOnsOf(plant).Any(a => a.UnderConstruction) ||
-                _pendingAddOns.Any(p => p.Master == plant.Id) || World.PendingAddOns(plant.Id) > 0)
+                _pendingAddOns.Any(p => p.Master == plant.Id) || World.PendingAddOns(plant.Id) > 0 || !GivesPower(stats))
                 continue;
             if (_money < stats.Cost)
             {

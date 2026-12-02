@@ -30,6 +30,8 @@
     <Compile Include="../../game/src/UI/ResearchTreeLayout.cs" Link="Linked/ResearchTreeLayout.cs" />
     <!-- Combat presentation: where beams and projectiles start and end (World/ShotGeometry, vector maths only). -->
     <Compile Include="../../game/src/World/ShotGeometry.cs" Link="Linked/ShotGeometry.cs" />
+    <!-- An LC solar cell's panel pose at the clock (World/SolarPanelPose); its rules lookup goes through GameAssetsStub.cs. -->
+    <Compile Include="../../game/src/World/SolarPanelPose.cs" Link="Linked/SolarPanelPose.cs" />
     <!-- Game speed and pause, the autosave's slots and the in-game music rules (engine-free parts). -->
     <Compile Include="../../game/src/World/GameSpeed.cs" Link="Linked/GameSpeed.cs" />
     <Compile Include="../../game/src/Persistence/AutosaveSlots.cs" Link="Linked/AutosaveSlots.cs" />

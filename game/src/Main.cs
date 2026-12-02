@@ -144,6 +144,14 @@ public partial class Main : Node3D
             level = LevelLoader.Load(id, statics, skirmish: launch?.Skirmish, undergroundRoot: undergroundStatics);
             // The original's military unit limit: a launch setting (option "Einheitenlimit wie im Original"; --unit-limit for tests).
             level.World.OriginalUnitLimit = launch?.UnitLimit ?? _args.ContainsKey("unit-limit");
+            // A network game's length of day is a launch setting too (setup's daylength=, the host's option): set before the first
+            // tick on every peer, replay and loaded save, and locked so no command changes it mid-match (SimWorld.DayClockLocked).
+            if (launch?.Skirmish?.DayLengthTicks is { } dayLength)
+            {
+                level.World.SetDayLength(dayLength);
+                level.World.DayClockLocked = true;
+            }
+
             // Menu launches decide fog of war per game (skirmish setup; campaign always on); otherwise --fog applies.
             if (launch != null)
                 FogOfWar.Enabled = launch.Skirmish?.Fog ?? true;
@@ -240,6 +248,8 @@ public partial class Main : Node3D
             Net.NetSelfTest.AttachGame(netGame);
         // Game speed and the pause in which orders can still be given (single player; after the session and the lockstep).
         GameClock.Attach(this);
+        // The options' length of day for the game's clock, which the solar power follows (single player; a network game has the host's from its setup, see above).
+        DayClockSync.Attach(this, localPlayer);
     }
 
     /// <summary>
@@ -288,6 +298,8 @@ public partial class Main : Node3D
         SetupGameplay(animator, terrain, grid, world, localPlayer: 1);
         _camera.LookAtPoint(new Vector3(26, 0, 34), 22);
         _levelName = "Sandbox";
+        // The options' length of day, --daynight and --time reach the sandbox's clock too (the sky shows the clock of the world it is attached to).
+        DayClockSync.Attach(this, 1);
 
         if (_args.ContainsKey("sandbox-demo"))
             world.Issue(new MoveCommand(1, world.Units.Where(u => u.Owner == 1).Select(u => u.Id).ToList(), 62, 55));

@@ -393,6 +393,7 @@ public sealed partial class AiPlayer
             StructureRole.ResearchCenter => AiBuildingKind.ResearchCenter,
             StructureRole.SupplyCenter => AiBuildingKind.SupplyCenter, // repair/supply hook (AiPlayer.Support.cs)
             StructureRole.PowerPlant => AiBuildingKind.Power,
+            _ when s.BatteryCapacity > 0 => AiBuildingKind.Battery, // the night's power (AiPlayer.Power.cs)
             _ when s.IsAddOn => null, // solar cells, reactors: part of their plant
             _ when s.PowerProduced > 0 => AiBuildingKind.Power,
             _ when stats.Weapons.Count > 0 => AiBuildingKind.Tower,

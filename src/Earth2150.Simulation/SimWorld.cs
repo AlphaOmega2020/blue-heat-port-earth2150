@@ -346,6 +346,18 @@ public sealed partial class SimWorld
                 ApplyAddOns(command); // SimWorld.AddOns
                 break;
 
+            case SetDayClockCommand clock:
+                if (DayClockLocked)
+                {
+                    Reject(clock.Player, "the length of day is fixed for this game");
+                    break;
+                }
+
+                SetDayLength(clock.DayLengthTicks); // SimWorld.Rules
+                if (clock.TimeOfDay >= 0)
+                    SetTimeOfDay(clock.TimeOfDay);
+                break;
+
             case SuperWeaponFireCommand or WeatherControlCommand:
                 ApplySuperWeapons(command); // SimWorld.SuperWeapons, SimWorld.Weather
                 break;
@@ -1131,10 +1143,17 @@ public sealed partial class SimWorld
         }
 
         Mix(Resources.Hash());
-        // The clock sets the air's temperature and with it the units' laser heat (SimWorld.AmbientTemperature); the rules
-        // that read it hash it already (RulesHash).
-        if (!RulesReadClock && ClockOffset != 0)
+        // The clock sets the solar power, night sight and the air's temperature (with it the units' laser heat,
+        // SimWorld.AmbientTemperature); its length of day too, when it is not the original's (SimWorld.Rules).
+        if (ClockOffset != 0)
             Mix(0x54454D50L + ClockOffset);
+        if (DayLengthTicks != TicksPerDay)
+            Mix(0x4441594CL + DayLengthTicks);
+        // The tick origin decides when the next clock tick comes, but only at a length of day other than the original's and
+        // with the clock running (at the original's length the tick is the clock tick, SimWorld.ScaledTicks): the campaign's
+        // mission world has an origin there too, so its hash stays as it was.
+        if (DayLengthTicks is not (TicksPerDay or 0) && ClockTickOrigin != 0)
+            Mix(0x4F52494720L + ClockTickOrigin);
         // The season too (issue #89): it decides the units' base laser heat, and is saved even without super weapons.
         Mix(0x534541534FL + Season);
         if (OriginalUnitLimit)

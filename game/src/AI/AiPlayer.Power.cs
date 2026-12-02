@@ -1,4 +1,5 @@
 using Earth2150.Simulation;
+using Earth2150.Simulation.Economy;
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 
@@ -158,5 +159,52 @@ public sealed partial class AiPlayer
             ExtendPower(s.Position.Cell);
             return;
         }
+    }
+
+    /// <summary>
+    /// Batteries a base on solar power wants for the night [port; the original's computer players were not read for it]: the
+    /// energy its buildings need beyond its other plants' power (<paramref name="needed"/> against <paramref name="produced"/>,
+    /// of which <paramref name="solar"/> is the cells' nominal power) over a day at the length of day set, through the dark
+    /// steps and the dawn and dusk ramps where the cells give less than the need (Simulation.SimWorld.SolarShortfall), in
+    /// batteries of the catalog's (each holds a day's worth of its power, Simulation.SimWorld.BatteryCapacityOf), at most 8. A
+    /// stopped clock (the day/night cycle off) wants none. The arithmetic is
+    /// <see cref="SolarPlanning.BatteriesWanted"/>.
+    /// </summary>
+    private int BatteriesWanted(int needed, int produced, int solar) =>
+        Catalog.Battery?.Stats.Structure is { } battery
+            ? SolarPlanning.BatteriesWanted(needed, produced, solar, World.BatteryCapacityOf(battery), World.DayLengthTicks)
+            : 0;
+
+    /// <summary>
+    /// Places an energy battery (<see cref="FactionCatalog.Battery"/>) where it joins the base's network, one at a time: a
+    /// solar base keeps its buildings running at night on what its cells stored by day.
+    /// </summary>
+    private BuildResult BuildBattery()
+    {
+        if (Catalog.Battery is not { } battery || !Meets(battery.Stats) || !BuildingPermitted(battery.Name))
+            return BuildResult.Skipped;
+        if (_pending.Any(p => p.Kind == AiBuildingKind.Battery) || _structures.Any(s => s.UnderConstruction && KindOf(s) == AiBuildingKind.Battery))
+            return BuildResult.Skipped; // one at a time
+        if (_money < battery.Cost)
+        {
+            // As TryBuild would find (and keep the money for it): the site is not worked out while the battery cannot be paid.
+            _reserve = Math.Max(_reserve, battery.Cost);
+            Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s power: battery for the night: False");
+            return BuildResult.NoMoney;
+        }
+
+        var (x, y, filter) = PlantSite();
+        if (filter != null && TryBuild(battery, (x, y), 12, cellFilter: filter))
+        {
+            Counters.BatteriesPlaced++;
+            Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s power: battery for the night: True");
+            return BuildResult.Built;
+        }
+
+        var built = TryBuild(battery, HomeOffset(-4), 16);
+        if (built)
+            Counters.BatteriesPlaced++;
+        Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s power: battery for the night: {built}");
+        return Result(built, battery);
     }
 }

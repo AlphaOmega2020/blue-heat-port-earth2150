@@ -19,6 +19,7 @@ namespace Earth2150.AI.Debug;
 ///   godot --path game --headless res://scenes/debug/AiSkirmish.tscn -- --no-save --ai-minutes=20 [--level=_Skirmish8]
 ///     [--difficulty=Normal | --difficulty=Hard,Normal,Easy,Expert (per player in id order)] [--seed=N]
 ///     [--report-every=60 (seconds)] [--ai-log] [--map-png=DIR (top-down snapshots at each report)]
+///     [--day-length=MIN (the game's day, as the option "Tageslänge"; default the original's 13.65; 0 stops the clock at 09:00)]
 ///     [--catalog-debug (building roles/research and weapon conversions per faction)]
 ///     [--skirmish=SPEC (slot setup as in Main, e.g. "_Skirmish8;money=20000;p0=normal/ED/0/0;p1=normal/UCS/1/0;p2=open;p3=open";
 ///      every active slot, human or computer, gets an AI; used by tools/balance/Run-AiSeries.ps1; with type=... the game
@@ -130,6 +131,10 @@ public partial class AiSkirmishDebug : Node3D
             // --legacy-behaviour=1: idle units as before the unit scripts (SimWorld.Behaviour), for comparisons.
             LegacyIdleEngage = Tuning("legacy-behaviour", _world.Combat.LegacyIdleEngage ? 1 : 0) != 0,
         };
+        // --day-length=MIN: the game's clock as the option "Tageslänge" sets it in games (World.DayClockSync); default the original's day.
+        if (_args.TryGetValue("day-length", out var dayLength) &&
+            double.TryParse(dayLength, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dayMinutes) && !double.IsNaN(dayMinutes))
+            _world.SetDayLength((int)Math.Round(Math.Clamp(dayMinutes, 0, 240) * 60 * SimWorld.TicksPerSecond)); // within four hours: no overflow
         _visual = _args.ContainsKey("visual");
         _endTick = (int)(double.Parse(_args.GetValueOrDefault("ai-minutes", "20"), System.Globalization.CultureInfo.InvariantCulture) * 60 * SimWorld.TicksPerSecond);
         _reportTicks = int.Parse(_args.GetValueOrDefault("report-every", "60")) * SimWorld.TicksPerSecond;

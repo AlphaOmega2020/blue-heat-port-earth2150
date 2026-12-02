@@ -136,10 +136,20 @@ public static class GameSettings
 
     // ---- world (day/night, weather, lights: applied to Atmosphere.EnvironmentSettings)
     public static bool DayNightCycle { get; set; } = true;
-    /// <summary>Real minutes per in-game day, 6..120.</summary>
-    public static float DayLengthMinutes { get; set; } = 24f;
+    /// <summary>Real minutes per in-game day, 6..120; the original's by default (since 2026-12-02; before, 24).</summary>
+    public static float DayLengthMinutes { get; set; } = OriginalDayMinutes;
     /// <summary>The original's day: 16,384 ticks at 20 per second, 13 min 39 s (its campaign countdown counts these days).</summary>
     public const float OriginalDayMinutes = 16384f / 20f / 60f;
+    /// <summary>The port's former default day (real minutes), migrated to the original's once in settings saved before the change.</summary>
+    private const float OldDefaultDayMinutes = 24f;
+
+    /// <summary>
+    /// The length of day the options ask for, in world ticks (SimWorld.DayLengthTicks): 0 with "Tag-und-Nacht-Wechsel" off,
+    /// else "Tageslänge" within 6..120 minutes (the same as Atmosphere.EnvironmentController.WantedDayLengthTicks without
+    /// test arguments). The host's value goes into a network game's setup (<c>daylength=</c>).
+    /// </summary>
+    public static int WantedDayLengthTicks =>
+        DayNightCycle ? Mathf.RoundToInt(Mathf.Clamp(DayLengthMinutes, 6f, 120f) * 60f * Simulation.SimWorld.TicksPerSecond) : 0;
     public static bool RandomWeather { get; set; } = true;
     public static bool WeatherParticles { get; set; } = true;
     public static bool WeatherSystems { get; set; } = true;
@@ -301,6 +311,10 @@ public static class GameSettings
 
         DayNightCycle = Get(config, "world", "day_night", DayNightCycle);
         DayLengthMinutes = Get(config, "world", "day_length", DayLengthMinutes);
+        // Migration (2026-12-02): the default became the original's day, and the length now sets the simulation's clock. Settings
+        // saved before wrote 24 for everybody who never changed it; without the version key that 24 is the old default, not a choice.
+        if (!config.HasSectionKey("world", "day_length_v2") && Mathf.IsEqualApprox(DayLengthMinutes, OldDefaultDayMinutes))
+            DayLengthMinutes = OriginalDayMinutes;
         RandomWeather = Get(config, "world", "random_weather", RandomWeather);
         WeatherParticles = Get(config, "world", "weather_particles", WeatherParticles);
         WeatherSystems = Get(config, "world", "weather_systems", WeatherSystems);
@@ -405,6 +419,7 @@ public static class GameSettings
         config.SetValue("interface", "shipyard_spots", ShipyardSpots);
         config.SetValue("world", "day_night", DayNightCycle);
         config.SetValue("world", "day_length", DayLengthMinutes);
+        config.SetValue("world", "day_length_v2", true); // marks the length as chosen under the new default (see Load)
         config.SetValue("world", "random_weather", RandomWeather);
         config.SetValue("world", "weather_particles", WeatherParticles);
         config.SetValue("world", "weather_systems", WeatherSystems);
@@ -473,7 +488,7 @@ public static class GameSettings
         PauseInResearch = false;
         AutosaveMinutes = DefaultAutosaveMinutes;
         DayNightCycle = true;
-        DayLengthMinutes = 24f;
+        DayLengthMinutes = OriginalDayMinutes;
         RandomWeather = true;
         WeatherParticles = true;
         WeatherSystems = true;

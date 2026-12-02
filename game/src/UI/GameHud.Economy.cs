@@ -64,7 +64,7 @@ public partial class GameHud
         if (!OnSurfaceView() || AddOnMaster(Current, addOnBuildingType) is not { } master || master.Stats.Structure?.AddOn is not { } addOnType)
             return;
         var blueprint = RulesAdapter.BuildingBlueprint(addOnType, []);
-        var design = new BuildingDesign(addOnType, blueprint, HudCatalog.DisplayName(blueprint), BuildingGroup.Production, RulesAdapter.ForBlueprint(blueprint));
+        var design = new BuildingDesign(HudCatalog.ChassisOf(addOnType), blueprint, HudCatalog.DisplayName(blueprint), BuildingGroup.Production, RulesAdapter.ForBlueprint(blueprint));
         EnterMode(HudMode.Place);
         _ghost.Begin(design, Player);
         _ghost.AddOnMaster = master;

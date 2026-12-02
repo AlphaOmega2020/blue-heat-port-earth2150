@@ -201,7 +201,7 @@ public sealed partial class AiPlayer
 
     /// <summary>LC's solar power plant (its power comes from its cells).</summary>
     private static bool HudSolarPlant(Unit s) =>
-        s.Stats.Structure is { Role: StructureRole.PowerPlant, AddOn: { } addOn } && GameAssets.Rules.Find(addOn)?.Model is EarthTool.PAR.Models.Building
+        s.Stats.Structure is { Role: StructureRole.PowerPlant, AddOn: { } addOn } && GameAssets.Rules.Find(addOn.Split('#')[0].Trim())?.Model is EarthTool.PAR.Models.Building
         {
             BuildingType: var type,
         } && type.ToString() == "SolarBattery";

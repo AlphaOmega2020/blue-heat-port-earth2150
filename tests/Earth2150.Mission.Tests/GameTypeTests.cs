@@ -381,4 +381,32 @@ public class GameTypeTests(ITestOutputHelper output)
         Assert.True(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0", out var legacy));
         Assert.Null(legacy.GameType);
     }
+
+    [Fact]
+    public void Setup_text_carries_a_network_games_length_of_day()
+    {
+        var settings = new SkirmishSettings("_Skirmish8", 1, [new SkirmishSlot(1, SlotController.Human, ParFaction.ED, 1, 0, AI.AiDifficulty.Normal)], 20000)
+        {
+            DayLengthTicks = 28800,
+        };
+        var text = settings.Serialize();
+        Assert.Contains("daylength=28800", text);
+        Assert.True(SkirmishSettings.TryParse(text, out var parsed));
+        Assert.Equal(28800, parsed.DayLengthTicks);
+        // The day/night cycle off: a stopped clock.
+        Assert.True(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0;daylength=0", out var stopped));
+        Assert.Equal(0, stopped.DayLengthTicks);
+        Assert.True(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0", out var legacy));
+        Assert.Null(legacy.DayLengthTicks);
+        Assert.False(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0;daylength=-1", out _));
+        Assert.False(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0;daylength=x", out _));
+        // Only a length the world plays (SimWorld.SetDayLength clamps the rest): 0, or one minute to four hours.
+        Assert.True(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0;daylength=1200", out var shortest));
+        Assert.Equal(SimWorld.MinDayLengthTicks, shortest.DayLengthTicks);
+        Assert.True(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0;daylength=288000", out var longest));
+        Assert.Equal(SimWorld.MaxDayLengthTicks, longest.DayLengthTicks);
+        Assert.False(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0;daylength=1199", out _));
+        Assert.False(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0;daylength=1", out _));
+        Assert.False(SkirmishSettings.TryParse("_Skirmish8;money=20000;p1=human/ED/1/0;daylength=288001", out _));
+    }
 }

@@ -121,6 +121,163 @@ public class CampaignClockTests
         Assert.NotEqual(10, lateMission.ClockStep);
     }
 
+    [Theory]
+    [InlineData(32768)]
+    [InlineData(40960)]
+    [InlineData(24576 + 7)] // a length that divides nothing evenly
+    public void At_a_longer_day_the_link_keeps_both_worlds_on_one_clock_every_tick(int length)
+    {
+        // The carried base keeps its own tick count while the mission starts at 0, so floor(tick × 16384 / length) from each
+        // world's own tick 0 would put the clocks one clock tick apart across a step boundary (length 32768: step 71 against
+        // step 70, 4 % against 0 %). The link gives the mission world the tick origin of the base's count (SimWorld.ClockTickOrigin)
+        // and shares the sets (the game's order: mission step, share 1 behind, base step, share 0 behind), so the clocks agree
+        // inside the mission's own step too, also after a script's SetTime of either world.
+        var homeBase = World();
+        var mission = World();
+        homeBase.SetDayLength(length);
+        Run(homeBase, 1001);
+        CampaignWorldLink.StartClock(homeBase, 60);
+        int missionSets = mission.ClockSets, baseSets = homeBase.ClockSets;
+        CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 0);
+        Assert.Equal(length, mission.DayLengthTicks); // the mission takes the base's length of day
+        Assert.Equal(homeBase.ClockTick, mission.ClockTick);
+
+        for (var i = 0; i < 600; i++)
+        {
+            mission.Step();
+            // The clock the mission's step just read (it reads the tick before its own increment) is the one the base's step
+            // is about to read: the base has not stepped yet, so its clock now is that of the same logical tick.
+            Assert.Equal(homeBase.ClockTick, mission.ClockTickAt(mission.Tick - 1));
+            if (i == 150)
+                mission.ScriptSetTime(66); // the mission script's SetTime: moves the base's clock
+            if (i == 400)
+                homeBase.ScriptSetTime(176); // the base script's SetTime: moves the mission's
+            CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 1);
+            homeBase.Step();
+            CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 0);
+            Assert.Equal(homeBase.ClockTick, mission.ClockTick);
+            Assert.Equal(homeBase.ClockStep, mission.ClockStep);
+            Assert.Equal(SimWorld.DaylightOf(homeBase.ClockStep), SimWorld.DaylightOf(mission.ClockStep));
+        }
+    }
+
+    /// <summary>
+    /// One tick of two linked worlds in the game's order (mission step, share 1 behind, base step, share 0 behind): the clock
+    /// the mission's step read is the one the base's step reads (the base has not stepped yet), and after the tick both worlds
+    /// show one clock.
+    /// </summary>
+    private static void LinkedTick(SimWorld mission, SimWorld homeBase, ref int missionSets, ref int baseSets)
+    {
+        mission.Step();
+        Assert.Equal(homeBase.ClockTick, mission.ClockTickAt(mission.Tick - 1));
+        CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 1);
+        homeBase.Step();
+        CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 0);
+        Assert.Equal(homeBase.ClockTick, mission.ClockTick);
+        Assert.Equal(homeBase.ClockStep, mission.ClockStep);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void At_a_longer_day_a_mission_SetTime_leaves_both_worlds_on_the_set_step(int extraTicks)
+    {
+        // Length 32768: a world's clock goes up by one on every second tick, and the base (1001 ticks ahead of the mission, an
+        // odd number) counts its odd ticks where the mission counts its even ones. A mission SetTime(71) lands on the first
+        // clock tick of step 71 (4 % daylight); the base takes the mission's clock of the tick before and its own step adds
+        // that tick's increment. With each world scaling its own tick count, one of the two parities (extraTicks 0 or 1) took
+        // one clock tick off at the boundary and both worlds ended on step 70 (0 %), as the worlds only compared with each other.
+        const int length = 32768;
+        var homeBase = World();
+        var mission = World();
+        homeBase.SetDayLength(length);
+        Run(homeBase, 1001);
+        CampaignWorldLink.StartClock(homeBase, null);
+        int missionSets = mission.ClockSets, baseSets = homeBase.ClockSets;
+        CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 0);
+        for (var i = 0; i < 20 + extraTicks; i++)
+            LinkedTick(mission, homeBase, ref missionSets, ref baseSets);
+
+        mission.Step();
+        mission.ScriptSetTime(71);
+        Assert.Equal(71, mission.ClockStep);
+        CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 1);
+        homeBase.Step();
+        CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 0);
+        Assert.Equal(71, homeBase.ClockStep);
+        Assert.Equal(71, mission.ClockStep);
+        Assert.Equal(4, SimWorld.DaylightOf(homeBase.ClockStep));
+        Assert.Equal(4, SimWorld.DaylightOf(mission.ClockStep));
+        Assert.Equal(homeBase.ClockTick, mission.ClockTick);
+
+        for (var i = 0; i < 100; i++)
+            LinkedTick(mission, homeBase, ref missionSets, ref baseSets);
+    }
+
+    [Fact]
+    public void Returning_to_the_original_length_after_a_stopped_clock_leaves_the_worlds_on_one_clock()
+    {
+        // The day clock command runs in the base's step: the base's tick goes up after the length changed, so at the original's
+        // length its clock has gone one tick on, while the mission world takes the length at the share after (its clock kept
+        // its phase while stopped). The link copies the base's clock with the changed length, and no later SetTime is needed.
+        var homeBase = World();
+        var mission = World();
+        homeBase.SetDayLength(32768);
+        Run(homeBase, 1001);
+        CampaignWorldLink.StartClock(homeBase, null);
+        int missionSets = mission.ClockSets, baseSets = homeBase.ClockSets;
+        CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 0);
+        for (var i = 0; i < 30; i++)
+            LinkedTick(mission, homeBase, ref missionSets, ref baseSets);
+
+        homeBase.Issue(new SetDayClockCommand(1, 0)); // the clock stops
+        LinkedTick(mission, homeBase, ref missionSets, ref baseSets);
+        Assert.Equal(0, mission.DayLengthTicks);
+        var frozen = homeBase.ClockTick;
+        for (var i = 0; i < 50; i++)
+        {
+            LinkedTick(mission, homeBase, ref missionSets, ref baseSets);
+            Assert.Equal(frozen, mission.ClockTick);
+        }
+
+        homeBase.Issue(new SetDayClockCommand(1, SimWorld.TicksPerDay)); // back to the original's length
+        LinkedTick(mission, homeBase, ref missionSets, ref baseSets);
+        Assert.Equal(SimWorld.TicksPerDay, mission.DayLengthTicks);
+        Assert.Equal((frozen + 1) % SimWorld.TicksPerDay, homeBase.ClockTick % SimWorld.TicksPerDay); // the base's clock went one tick on in that step
+        for (var i = 0; i < 100; i++)
+            LinkedTick(mission, homeBase, ref missionSets, ref baseSets);
+        Assert.Equal((frozen + 101) % SimWorld.TicksPerDay, mission.ClockTick % SimWorld.TicksPerDay);
+    }
+
+    [Fact]
+    public void A_day_clock_command_with_a_time_to_the_base_reaches_the_mission_at_the_original_length()
+    {
+        // The game (DayClockSync) sends the command to the home base only; at the original's length of day nothing else would
+        // carry the time to the mission world, so the command's time counts as a clock set (SimWorld.SetTimeOfDay).
+        var homeBase = World();
+        var mission = World();
+        CampaignWorldLink.StartClock(homeBase, null);
+        mission.SetClockTick(homeBase.ClockTick);
+        int missionSets = mission.ClockSets, baseSets = homeBase.ClockSets;
+        CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 0);
+        Assert.Equal(128, mission.ClockStep);
+
+        const int time = 5 * 64; // the start of clock step 5, in ticks of the original's day
+        homeBase.Issue(new SetDayClockCommand(1, SimWorld.TicksPerDay, time));
+        for (var i = 0; i < 3; i++)
+        {
+            mission.Step();
+            CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 1);
+            homeBase.Step();
+            CampaignWorldLink.ShareClock(mission, homeBase, ref missionSets, ref baseSets, 0);
+            Assert.Equal(homeBase.ClockTick, mission.ClockTick);
+            Assert.Equal(homeBase.ClockStep, mission.ClockStep);
+        }
+
+        Assert.Equal(5, homeBase.ClockStep);
+        Assert.Equal(5, mission.ClockStep);
+    }
+
     [Fact]
     public void When_both_worlds_set_the_time_in_one_tick_the_bases_wins()
     {

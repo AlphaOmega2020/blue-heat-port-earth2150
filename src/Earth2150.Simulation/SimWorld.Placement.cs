@@ -376,7 +376,7 @@ public sealed partial class SimWorld
         foreach (var node in _units)
         {
             if (node.PowerNetwork == masterId && node.IsAlive && node.Stats.Structure is { BatteryCapacity: > 0 } b && !node.IsDisabled &&
-                node.StoredEnergy > 0 && (long)node.StoredEnergy * 100 / b.BatteryCapacity >= 1)
+                node.StoredEnergy > 0 && (long)node.StoredEnergy * 100 / BatteryCapacityOf(b) >= 1)
                 return true;
         }
 

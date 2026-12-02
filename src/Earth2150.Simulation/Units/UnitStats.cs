@@ -295,7 +295,8 @@ public sealed class StructureStats
     /// <summary>
     /// Add-on buildings this one takes (the rules' SlaveBuildingId with MaxSubBuildingCount): LC solar power plants
     /// solar cells (LCBSB, 10), UCS nuclear plants reactors (UCSBPR, 4), ED ballistic control silos (EDBSI), UCS plasma
-    /// control cannons (UCSBPC). Null: none. See SimWorld.AddOns.
+    /// control cannons (UCSBPC). The blueprint the add-on is placed with, its built-in equipment included (LC's solar cell:
+    /// "LCBSB # LCCSB", the panel). Null: none. See SimWorld.AddOns.
     /// </summary>
     public string? AddOn { get; init; }
     /// <summary>How many add-ons it takes at most (MaxSubBuildingCount).</summary>

@@ -16,8 +16,8 @@ namespace Earth2150.Simulation;
 /// like other LC buildings (SimWorld.LcDelivery).
 /// </para>
 /// <para>
-/// Batteries (LC LCBBA): each holds the rules' FullEnergyPowerInDay for one day of the original clock (500 power for
-/// 16,384 ticks); they charge and cover shortfalls within their power network (SimWorld.Power).
+/// Batteries (LC LCBBA): each holds the rules' FullEnergyPowerInDay for one day at the length of day set (500 power for
+/// 16,384 ticks at the original's, SimWorld.BatteryCapacityOf); they charge and cover shortfalls within their power network (SimWorld.Power).
 /// </para>
 /// <para>
 /// Self-destruction (original Autodestruction): a countdown of 10 seconds, cancelled by the same command; then the
@@ -169,7 +169,7 @@ public sealed partial class SimWorld
     public int PowerOutput(Unit building) =>
         building.Stats.Structure is not { } s || !building.IsAlive || building.UnderConstruction || (s.IsAddOn && !AddOnPowered(building))
             ? 0
-            : SolarPower(building, DaylightPower(building, s.PowerProduced)); // the original's solar clock (SimWorld.Rules), less under clouds (SimWorld.Weather)
+            : SolarPower(building, s.PowerProduced, SolarDaylight); // the original's solar clock (SimWorld.Rules), less under clouds, divided once (SimWorld.Weather)
 
     /// <summary>A master's power: its own and that of its attached, finished add-ons.</summary>
     public int PlantOutput(Unit master) => PowerOutput(master) + AddOnsOf(master).Sum(PowerOutput);
