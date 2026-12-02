@@ -281,8 +281,8 @@ public sealed partial class SimWorld
                 continue;
             var first = unit.StepActive ? unit.StepFrom : unit.Position.Cell;
             var clash = !seen.Add((unit.Layer, first.X, first.Y));
-            if (unit.StepActive)
-                clash |= !seen.Add((unit.Layer, unit.StepTo.X, unit.StepTo.Y));
+            if (unit.StepActive && unit.StepTo != first)
+                clash |= !seen.Add((unit.Layer, unit.StepTo.X, unit.StepTo.Y)); // a stop holds one cell
             if (clash)
                 shared.Add(unit.Id);
         }
@@ -309,6 +309,7 @@ public sealed partial class SimWorld
     {
         unit.Position = FixVec2.CellCenter(cell.X, cell.Y);
         unit.StepActive = false;
+        unit.Rolling = false;
     }
 
     // ---------------------------------------------------------------- steps
@@ -351,8 +352,8 @@ public sealed partial class SimWorld
     private static int StepTime(int straight, int factor) => System.Math.Max(straight * factor / StraightFactor, StepUnit / 4);
 
     /// <summary>
-    /// A ground unit at rest on a cell centre follows its path: it turns towards the next cell, then reserves it and steps.
-    /// A taken cell makes it wait.
+    /// A ground unit at rest on a cell centre follows its path: it turns towards the next cell, then reserves it and starts.
+    /// A taken cell makes it wait. A unit under way on a cell's entry point goes on across the cell or stops (<see cref="RollOn"/>).
     /// </summary>
     private void StepGround(Unit unit)
     {
@@ -364,6 +365,14 @@ public sealed partial class SimWorld
         {
             var here = unit.Position.Cell;
             var (tx, ty) = unit.Path[unit.PathIndex];
+            if (unit.Rolling)
+            {
+                unit.Rolling = false;
+                if (!RollOn(unit, nav, layer, here, (tx, ty)))
+                    BeginStop(unit);
+                return;
+            }
+
             if ((tx, ty) == here)
             {
                 unit.PathIndex++; // already there (a lift's second cell, a path planned from where the unit stands)
@@ -413,31 +422,11 @@ public sealed partial class SimWorld
                 continue;
             }
 
-            // A step the pathfinders would not take (a diagonal past a corner closed after the way was planned, or a way laid out from
-            // another cell) is not made where they know another way between the two cells: the way is planned again from here. A unit
-            // getting out of a pocket that way, or from where it cannot stand, is let go (it has no other way out).
-            if (nav.IsPassable(here.X, here.Y, unit.Stats.Movement) && !CanStepTo(nav, unit.Stats.Movement, here, tx, ty))
+            // A step the pathfinders would not take: the way is planned again from here.
+            if (StepRefused(unit, nav, here, (tx, ty)))
             {
-                var regions = PathfinderFor(unit.Layer);
-                if (regions.Region(here.X, here.Y, unit.Stats.Movement, out _) == regions.Region(tx, ty, unit.Stats.Movement, out _))
-                {
-                    ReplanToPathEnd(unit);
-                    return;
-                }
-            }
-
-            // The eight directions are an octant apart. A unit at rest turns on the spot to face the next cell, 45° in 3/8 of a straight
-            // step; one that keeps going turns into it on the way (a curve: 45° and 90° from a diagonal take 10/8 of a straight step, 90°
-            // from a straight heading 15/8, 135° 17/8) and only reversing stops it to turn (Earth2150.exe 0x4A96C0, 0x745DB2).
-            var desired = (BinaryAngle.Atan2(Fix.FromInt(ty - here.Y), Fix.FromInt(tx - here.X)) + Octant / 2) / Octant * Octant & 0xFFFF;
-            var straight = StraightStepTime(unit, here);
-            var octants = (System.Math.Abs(BinaryAngle.Delta(unit.Heading, desired)) + Octant / 2) / Octant;
-            var chained = unit.StepCarryTick == Tick && octants < 4;
-            if (!chained && unit.Heading != desired)
-            {
-                unit.Heading = BinaryAngle.TurnTowards(unit.Heading, desired, System.Math.Max(Octant * StepUnit / System.Math.Max(straight * 3 / 8, 1), 1));
-                if (unit.Heading != desired)
-                    return; // still turning on the spot (tracked and wheeled vehicles do not step sideways)
+                ReplanToPathEnd(unit);
+                return;
             }
 
             if (holder != 0 && holder != unit.Id)
@@ -446,20 +435,195 @@ public sealed partial class SimWorld
                 return;
             }
 
-            var factor = tx != here.X && ty != here.Y ? DiagonalFactor : StraightFactor;
-            if (chained && octants > 0)
-                factor = octants == 1 ? 10 : octants == 2 ? ((unit.Heading / Octant & 1) == 0 ? 15 : 10) : 17;
+            // The unit reserves the next cell, turns on the spot to face it (45° in 3/8 of a straight step; the eight directions are an
+            // octant apart) and starts only then (Earth2150.exe 0x4AAB10 reserves before 0x4A96C0 turns; tracked and wheeled vehicles do
+            // not drive sideways). The turn begins this tick and goes on in AdvanceStep. Under way it turns inside the cells, along arcs
+            // (RollOn).
+            var straight = StraightStepTime(unit, here);
             unit.WaitTicks = 0;
             ClaimCell(unit, layer, tx, ty);
-            unit.StepActive = true;
-            unit.StepFrom = here;
-            unit.StepTo = (tx, ty);
-            unit.StepDuration = StepTime(straight, factor);
-            // What the last step overshot (it ended between two ticks) shortens this one.
-            // The step is staged on this tick and counts down from the next, as the original's segments do (0x4A90D0: the commit that
-            // ends one stages the next in the same call), so a segment lasts exactly its length in ticks.
-            unit.StepRemaining = StagedRemaining(unit);
+            BeginStep(unit, StepKind.Start, here, (tx, ty), StepTime(straight, tx != here.X && ty != here.Y ? DiagonalFactor : StraightFactor));
+            var desired = OctantOf(here, (tx, ty)) * Octant;
+            if (unit.Heading != desired)
+                unit.Heading = BinaryAngle.TurnTowards(unit.Heading, desired, SpotTurnStep(straight));
         }
+    }
+
+    /// <summary>
+    /// Whether a step the pathfinders would not take (a diagonal past a corner closed after the way was planned, or a way laid out
+    /// from another cell) is refused where they know another way between the two cells. A unit getting out of a pocket that way, or
+    /// from where it cannot stand, is let go (it has no other way out).
+    /// </summary>
+    private bool StepRefused(Unit unit, NavGrid nav, (int X, int Y) here, (int X, int Y) next)
+    {
+        var movement = unit.Stats.Movement;
+        if (!nav.IsPassable(here.X, here.Y, movement) || CanStepTo(nav, movement, here, next.X, next.Y))
+            return false;
+        var regions = PathfinderFor(unit.Layer);
+        return regions.Region(here.X, here.Y, movement, out _) == regions.Region(next.X, next.Y, movement, out _);
+    }
+
+    /// <summary>
+    /// A unit under way on the entry point of its cell (<see cref="Unit.Rolling"/>) goes on across it to <paramref name="next"/> when
+    /// that is a free neighbour it may step to and no reversal: straight on, or along an arc into the new direction, without
+    /// stopping. False otherwise: it then stops at the centre (<see cref="BeginStop"/>) and the step code takes over from there
+    /// (waits, pushes, turns on the spot, ways planned again). The original takes the arc for the pair of directions from a table
+    /// at the cell edge (Earth2150.exe 0x4A96C0, kinds at 0x745D18), which has one for every turn of 45°, 90° and 135° and none for a
+    /// reversal; a next cell it cannot reserve stops it too (0x4AAB10 fails).
+    /// </summary>
+    private bool RollOn(Unit unit, NavGrid nav, int layer, (int X, int Y) here, (int X, int Y) next)
+    {
+        if (next == here || !NextToOrOn(here, next) || !CanStepTo(nav, unit.Stats.Movement, here, next.X, next.Y))
+            return false;
+        var holder = UnitAt(unit.Layer, next.X, next.Y);
+        if (holder != 0 && holder != unit.Id)
+            return false;
+        var octant = OctantOf(here, next);
+        var turn = TurnOctants(unit.StepEntryOctant, octant);
+        if (turn == 4)
+            return false;
+        // A cell straight on takes a step (11/8 diagonally); an arc of 45° and one of 90° between two diagonals 10/8, 90° from a
+        // straight direction 15/8 and 135° 17/8 (the factors of the curve kinds, 0x745DB2).
+        var factor = turn switch
+        {
+            0 => (octant & 1) != 0 ? DiagonalFactor : StraightFactor,
+            1 => 10,
+            2 => (unit.StepEntryOctant & 1) != 0 ? 10 : 15,
+            _ => 17,
+        };
+        unit.WaitTicks = 0;
+        ClaimCell(unit, layer, next.X, next.Y);
+        BeginStep(unit, StepKind.Cross, here, next, StepTime(StraightStepTime(unit, here), factor));
+        return true;
+    }
+
+    /// <summary>
+    /// A unit under way stops: from the entry point of its cell to the centre, in the time of a straight step (also after a diagonal
+    /// one: the original's stop curves all take the straight factor, 0x745D58, 0x745DB2). It holds that cell alone.
+    /// </summary>
+    private void BeginStop(Unit unit)
+    {
+        unit.Rolling = false;
+        var cell = unit.Position.Cell;
+        BeginStep(unit, StepKind.Stop, cell, cell, StepTime(StraightStepTime(unit, cell), StraightFactor));
+    }
+
+    /// <summary>
+    /// Stages a step (its cells claimed by the caller). It is staged on this tick and counts down from the next, as the original's
+    /// segments do (0x4A90D0: the commit that ends one stages the next in the same call), so a segment lasts exactly its length in
+    /// ticks; what the last step overshot (it ended between two ticks) shortens this one.
+    /// </summary>
+    private void BeginStep(Unit unit, StepKind kind, (int X, int Y) from, (int X, int Y) to, int duration)
+    {
+        unit.StepActive = true;
+        unit.StepKind = kind;
+        unit.StepFrom = from;
+        unit.StepTo = to;
+        unit.StepDuration = duration;
+        unit.StepRemaining = StagedRemaining(unit);
+        if (kind == StepKind.Start)
+            unit.StepEntryOctant = OctantOf(from, to); // saved and hashed with the step: not what an earlier move left there
+    }
+
+    /// <summary>The binary angle a unit at rest turns on the spot in a tick: 45° in 3/8 of a straight step (<paramref name="straight"/>, 1/64 tick).</summary>
+    private static int SpotTurnStep(int straight) => System.Math.Max(Octant * StepUnit / System.Math.Max(straight * 3 / 8, 1), 1);
+
+    // The eight directions by eighths of a turn from east towards south (binary angle octant × 8192), and back from an offset.
+    private static readonly int[] OctantX = [1, 1, 0, -1, -1, -1, 0, 1];
+    private static readonly int[] OctantY = [0, 1, 1, 1, 0, -1, -1, -1];
+    private static readonly int[] OctantByOffset = [5, 6, 7, 4, 0, 0, 3, 2, 1];
+
+    /// <summary>The direction (0 to 7) from a cell towards another (east for the same cell).</summary>
+    private static int OctantOf((int X, int Y) from, (int X, int Y) to) =>
+        OctantByOffset[(System.Math.Sign(to.Y - from.Y) + 1) * 3 + System.Math.Sign(to.X - from.X) + 1];
+
+    /// <summary>Eighths of a turn between two directions, 0 to 4.</summary>
+    private static int TurnOctants(int a, int b) => System.Math.Abs(((b - a + 4) & 7) - 4);
+
+    /// <summary>How far inside its cell the entry point lies from the centre: half a cell less 1/256 (the original's places 0x00 and 0xFF, 0x745CF4).</summary>
+    private static readonly Fix EntryReach = Fix.FromRaw(Fix.OneRaw / 2 - Fix.OneRaw / 256);
+    /// <summary>cos 45°, for the diagonal directions of an arc.</summary>
+    private static readonly Fix Diagonal = Fix.FromRaw(46341);
+
+    /// <summary>Where a unit going in direction <paramref name="octant"/> enters a cell: the middle of the edge it crossed, or the corner after a diagonal step.</summary>
+    private static FixVec2 EntryPoint((int X, int Y) cell, int octant) =>
+        FixVec2.CellCenter(cell.X, cell.Y) - new FixVec2(EntryReach * OctantX[octant], EntryReach * OctantY[octant]);
+
+    /// <summary>The unit vector of a direction.</summary>
+    private static FixVec2 Direction(int octant) =>
+        (octant & 1) == 0 ? new FixVec2(Fix.FromInt(OctantX[octant]), Fix.FromInt(OctantY[octant])) : new FixVec2(Diagonal * OctantX[octant], Diagonal * OctantY[octant]);
+
+    /// <summary>
+    /// Puts a unit on its step, <paramref name="t"/> of the way along (0 to 1): position and heading. A unit under way faces where it
+    /// goes; on an arc the heading follows the arc, as the original's curves carry the heading with every point (0x4A9330).
+    /// </summary>
+    private void PlaceOnStep(Unit unit, Fix t)
+    {
+        var (from, to) = (unit.StepFrom, unit.StepTo);
+        FixVec2 start, end;
+        switch (unit.StepKind)
+        {
+            case StepKind.Start:
+            {
+                var octant = OctantOf(from, to);
+                start = FixVec2.CellCenter(from.X, from.Y);
+                end = EntryPoint(to, octant);
+                unit.Heading = octant * Octant;
+                break;
+            }
+            case StepKind.Stop:
+                start = EntryPoint(to, unit.StepEntryOctant);
+                end = FixVec2.CellCenter(to.X, to.Y);
+                unit.Heading = unit.StepEntryOctant * Octant;
+                break;
+            case StepKind.Cross:
+            {
+                var octant = OctantOf(from, to);
+                start = EntryPoint(from, unit.StepEntryOctant);
+                end = EntryPoint(to, octant);
+                var turn = TurnOctants(unit.StepEntryOctant, octant);
+                if (turn != 0 && t < Fix.One)
+                {
+                    PlaceOnArc(unit, start, end, unit.StepEntryOctant, octant, turn, t);
+                    return;
+                }
+
+                unit.Heading = octant * Octant;
+                break;
+            }
+            default:
+                start = FixVec2.CellCenter(from.X, from.Y);
+                end = FixVec2.CellCenter(to.X, to.Y);
+                break;
+        }
+
+        unit.Position = start + (end - start) * t;
+    }
+
+    /// <summary>
+    /// The arc across a cell from its entry point (going in direction <paramref name="entry"/>) to the next cell's (going in
+    /// <paramref name="exit"/>): a cubic Bézier curve whose tangents at its ends are the two directions, the unit facing along it. The
+    /// port's own shapes, close to the original's curves (0x745E04): a quarter circle round the corner for 90° from a straight
+    /// direction, a run on before the bend for 45°, a tight hook back to the corner for 135°.
+    /// </summary>
+    private static void PlaceOnArc(Unit unit, FixVec2 start, FixVec2 end, int entry, int exit, int turn, Fix t)
+    {
+        // How far the control points reach along the directions in and out (cells); a 45° arc from a diagonal one is the one from a
+        // straight one run backwards.
+        var diagonalIn = (entry & 1) != 0;
+        var (reachIn, reachOut) = turn switch
+        {
+            1 => diagonalIn ? (Fix.FromRatio(3, 10), Fix.FromRatio(5, 10)) : (Fix.FromRatio(5, 10), Fix.FromRatio(3, 10)),
+            2 => diagonalIn ? (Fix.FromRatio(3, 10), Fix.FromRatio(3, 10)) : (Fix.FromRatio(276, 1000), Fix.FromRatio(276, 1000)),
+            _ => (Fix.FromRatio(1, 4), Fix.FromRatio(1, 4)),
+        };
+        var control0 = Direction(entry) * reachIn; // relative to the start
+        var control1 = end - start - Direction(exit) * reachOut;
+        var chord = end - start;
+        var s = Fix.One - t;
+        unit.Position = start + control0 * (s * s * t * 3) + control1 * (s * t * t * 3) + chord * (t * t * t);
+        var tangent = control0 * (s * s) + (control1 - control0) * (s * t * 2) + (chord - control1) * (t * t);
+        unit.Heading = BinaryAngle.Atan2(tangent.Y, tangent.X);
     }
 
     /// <summary>
@@ -472,30 +636,73 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// One tick of a step: the unit moves along it and turns, and on arrival frees the cell it left. Returns whether it is
-    /// still under way; when it arrived, <see cref="Unit.StepCarry"/> holds the part of the tick it did not need.
+    /// still under way; when it arrived, <see cref="Unit.StepCarry"/> holds the part of the tick it did not need. A start or a
+    /// crossing ends on the entry point of the next cell with the unit still under way (<see cref="Unit.Rolling"/>); a stop or a
+    /// plain step ends on the centre, at rest.
     /// </summary>
     private bool AdvanceStep(Unit unit)
     {
         var (fx, fy) = unit.StepFrom;
         var (tx, ty) = unit.StepTo;
-        // The unit turns to face where it goes by the end of the step (a curve at a cell edge, or the push that sent it sideways).
-        var heading = (BinaryAngle.Atan2(Fix.FromInt(ty - fy), Fix.FromInt(tx - fx)) + Octant / 2) / Octant * Octant & 0xFFFF;
-        var turn = System.Math.Abs(BinaryAngle.Delta(unit.Heading, heading));
-        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, heading, System.Math.Max((turn * StepUnit + unit.StepRemaining - 1) / System.Math.Max(unit.StepRemaining, 1), 1));
-        unit.StepRemaining -= StepUnit;
-        if (unit.StepRemaining > 0)
+        var kind = unit.StepKind;
+        if (kind == StepKind.Plain)
         {
-            var from = FixVec2.CellCenter(fx, fy);
-            unit.Position = from + (FixVec2.CellCenter(tx, ty) - from) * Fix.FromRatio(unit.StepDuration - unit.StepRemaining, unit.StepDuration);
+            // The unit turns to face where it goes by the end of the step.
+            var heading = OctantOf(unit.StepFrom, unit.StepTo) * Octant;
+            var turn = System.Math.Abs(BinaryAngle.Delta(unit.Heading, heading));
+            unit.Heading = BinaryAngle.TurnTowards(unit.Heading, heading, System.Math.Max((turn * StepUnit + unit.StepRemaining - 1) / System.Math.Max(unit.StepRemaining, 1), 1));
+        }
+        else if (kind == StepKind.Start && unit.Heading != OctantOf(unit.StepFrom, unit.StepTo) * Octant)
+        {
+            // Before it starts the unit turns on the spot to face the cell it goes to (a pushed one too: none drives sideways),
+            // holding that cell meanwhile, as the original reserves the cell before it turns (0x4AAB10). The original looks at the
+            // step again after every 45° (each turn is a segment of its own, 0x4A96C0): a corner closed meanwhile ends the start, and
+            // the unit, at rest, plans its way again (StepGround).
+            if (StepRefused(unit, NavFor(unit.Layer), unit.StepFrom, unit.StepTo))
+            {
+                ReleaseCell(unit, unit.Layer & 1, tx, ty);
+                unit.StepActive = false;
+                return false;
+            }
+
+            unit.Heading = BinaryAngle.TurnTowards(unit.Heading, OctantOf(unit.StepFrom, unit.StepTo) * Octant, SpotTurnStep(StraightStepTime(unit, unit.StepFrom)));
             return true;
         }
 
-        unit.Position = FixVec2.CellCenter(tx, ty);
-        ReleaseCell(unit, unit.Layer & 1, fx, fy);
+        unit.StepRemaining -= StepUnit;
+        if (unit.StepRemaining > 0)
+        {
+            PlaceOnStep(unit, Fix.FromRatio(unit.StepDuration - unit.StepRemaining, unit.StepDuration));
+            return true;
+        }
+
+        PlaceOnStep(unit, Fix.One);
+        if (unit.StepFrom != unit.StepTo)
+            ReleaseCell(unit, unit.Layer & 1, fx, fy);
         unit.StepActive = false;
         unit.StepCarry = unit.StepRemaining;
         unit.StepCarryTick = Tick;
         unit.StepRemaining = 0;
+        if (kind is StepKind.Start or StepKind.Cross)
+        {
+            // Under way on the entry point: it goes on across the cell or stops at its centre this tick (StepGround, UpdateMovement).
+            // A waypoint the way goes on from is passed here; the last one, and a lift's (the same cell twice), is reached at the
+            // centre, after the stop, so the unit counts as moving until it rests.
+            unit.Rolling = true;
+            unit.StepEntryOctant = OctantOf(unit.StepFrom, unit.StepTo);
+            if (unit.PathIndex < unit.Path.Count && unit.Path[unit.PathIndex] == (tx, ty))
+            {
+                if (unit.PathIndex + 1 < unit.Path.Count && unit.Path[unit.PathIndex + 1] != (tx, ty))
+                    unit.PathIndex++;
+            }
+            else if (unit.Path.Count > 0 && unit.PathIndex < unit.Path.Count && !NextToOrOn(unit.Position.Cell, unit.Path[unit.PathIndex]))
+            {
+                ReplanToPathEnd(unit); // pushed off its way: the way on starts from here
+            }
+
+            return false;
+        }
+
         if (unit.PathIndex < unit.Path.Count && unit.Path[unit.PathIndex] == (tx, ty))
         {
             unit.PathIndex++;
@@ -663,12 +870,17 @@ public sealed partial class SimWorld
         return false;
     }
 
-    /// <summary>A pushed unit steps to the cell, whatever its order; it keeps the order (a way it had is planned again where it arrives).</summary>
+    /// <summary>
+    /// A pushed unit steps to the cell, whatever its order; it keeps the order (a way it had is planned again where it arrives). It
+    /// turns towards the cell first, starts, and stops there or goes on along its way (AdvanceStep, StepGround).
+    /// </summary>
     private void BeginForcedStep(Unit unit, (int X, int Y) cell)
     {
         var from = unit.Position.Cell;
         ClaimCell(unit, unit.Layer & 1, cell.X, cell.Y);
         unit.StepActive = true;
+        unit.StepKind = StepKind.Start;
+        unit.StepEntryOctant = OctantOf(from, cell);
         unit.StepFrom = from;
         unit.StepTo = cell;
         unit.StepDuration = StepTime(StraightStepTime(unit, from), cell.X != from.X && cell.Y != from.Y ? DiagonalFactor : StraightFactor);

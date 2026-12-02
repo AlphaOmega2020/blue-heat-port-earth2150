@@ -147,6 +147,18 @@ public sealed class Unit
     /// <summary>What the last step overshot (zero or less, 1/64 tick) and the tick it ended; the next step of that tick starts that much ahead (not saved).</summary>
     internal int StepCarry { get; set; }
     internal int StepCarryTick { get; set; } = int.MinValue;
+    /// <summary>The step's segment: a start, a crossing, a stop, or a plain step from centre to centre (aircraft; SimWorld.Cells).</summary>
+    internal StepKind StepKind { get; set; }
+    /// <summary>
+    /// The direction (0 to 7, eighths of a turn from east towards south) the unit went when it reached the cell where a crossing or a
+    /// stop begins: its entry point, and the direction an arc turns from.
+    /// </summary>
+    internal int StepEntryOctant { get; set; }
+    /// <summary>
+    /// A start or a crossing ended this tick: the unit stands on the entry point of its cell and goes on across it or stops at its
+    /// centre (not saved: settled before the unit's movement of the tick ends, SimWorld.UpdateMovement).
+    /// </summary>
+    internal bool Rolling { get; set; }
     /// <summary>
     /// Aircraft: the height band (0 to 14) it flies in; it holds that band and the ones next to it above the cell it is over (SimWorld.Air).
     /// </summary>

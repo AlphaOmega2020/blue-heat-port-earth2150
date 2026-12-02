@@ -17,9 +17,9 @@ public class CellMovementTests
     private static Unit Spawn(SimWorld world, int x, int y, UnitStats? stats = null) =>
         world.SpawnUnit("TANK", 1, FixVec2.CellCenter(x, y), stats: stats ?? Tank);
 
-    /// <summary>The cells a unit holds: where it stands, or both ends of the step it makes.</summary>
+    /// <summary>The cells a unit holds: where it stands, both ends of the step it makes, or the cell it stops in.</summary>
     private static IEnumerable<(int X, int Y)> Held(Unit u) =>
-        u.StepActive ? [u.StepFrom, u.StepTo] : [u.Position.Cell];
+        u.StepActive && u.StepFrom != u.StepTo ? [u.StepFrom, u.StepTo] : [u.StepActive ? u.StepTo : u.Position.Cell];
 
     private static void AssertOneUnitToACell(SimWorld world)
     {
@@ -49,14 +49,16 @@ public class CellMovementTests
     }
 
     [Fact]
-    public void A_straight_step_takes_the_movement_delay_and_a_diagonal_one_eleven_eighths_of_it()
+    public void A_move_of_one_cell_is_a_start_and_a_stop_of_the_movement_delay_each()
     {
+        // As in the original: a start from the centre to the entry point of the next cell, then a stop at its centre, each in the time of
+        // a straight step; a diagonal start takes 11/8 of it, a stop never more.
         var world = World();
         var straight = Spawn(world, 5, 5);
         world.Issue(new MoveCommand(1, [straight.Id], 6, 5));
         var ticks = RunWhileMoving(world, 100);
 
-        Assert.Equal(13, ticks); // staged on the tick of the order, then 12 ticks
+        Assert.Equal(1 + 12 + 12, ticks); // staged on the tick of the order, then 12 ticks to the edge and 12 to the centre
         Assert.Equal((6, 5), straight.Position.Cell);
         Assert.Equal(FixVec2.CellCenter(6, 5), straight.Position);
 
@@ -64,44 +66,141 @@ public class CellMovementTests
         world.Issue(new MoveCommand(1, [diagonal.Id], 21, 21));
         ticks = RunWhileMoving(world, 100);
 
-        Assert.Equal(18, ticks); // 12 × 11 / 8 = 16.5 ticks, rounded up
+        Assert.Equal(1 + 17 + 12, ticks); // 12 × 11 / 8 = 16.5 ticks; the stop starts within the 17th and goes on its half tick ahead
         Assert.Equal(FixVec2.CellCenter(21, 21), diagonal.Position);
     }
 
     [Fact]
     public void A_unit_at_rest_turns_on_the_spot_a_quarter_of_a_straight_step_per_45_degrees()
     {
-        // 45° take 3/8 of a straight step (4.5 of 12 ticks) before the step starts: the turn ends within the fifth tick, which stages the step.
+        // 45° take 3/8 of a straight step (4.5 of 12 ticks) before the start: the unit reserves the cell, the turn ends within the fifth
+        // tick and the start counts from the next.
         var world = World();
         var tank = Spawn(world, 20, 20); // facing east
         world.Issue(new MoveCommand(1, [tank.Id], 21, 21));
-        Assert.Equal(5 + 17, RunWhileMoving(world, 100));
+        world.Step();
+        Assert.True(tank.StepActive); // the cell is held while it turns
+        Assert.Equal(new[] { (20, 20), (21, 21) }, Held(tank));
+        Assert.Equal(FixVec2.CellCenter(20, 20), tank.Position);
+        Assert.Equal(4 + 17 + 12, RunWhileMoving(world, 100));
 
-        // A reversal (180°) is four turns of 4.5 ticks (19 ticks in all), then the step.
+        // A reversal (180°) is four turns of 4.5 ticks (19 ticks in all), then the start and the stop.
         var back = Spawn(world, 5, 5);
         world.Issue(new MoveCommand(1, [back.Id], 4, 5));
-        Assert.Equal(19 + 12, RunWhileMoving(world, 100));
+        Assert.Equal(19 + 12 + 12, RunWhileMoving(world, 100));
     }
 
     [Fact]
-    public void A_unit_that_keeps_going_turns_into_the_next_step_on_the_way_as_a_curve()
+    public void A_unit_that_keeps_going_turns_inside_the_cell_along_an_arc()
     {
-        // A way east and then south-east (the only open cells, the corner rule needs both neighbours of a diagonal open): the second step
-        // is a 45° curve of 10/8 of a straight step (15 ticks), with no stop to turn.
+        // A way east and then south-east (the only open cells, the corner rule needs both neighbours of a diagonal open): the unit starts,
+        // crosses (6, 20) along a 45° arc of 10/8 of a straight step (15 ticks) without stopping, and stops in (7, 21).
         var nav = new NavGrid(40, 40, NavGrid.Blocked);
         foreach (var (x, y) in new[] { (5, 20), (6, 20), (7, 20), (6, 21), (7, 21) })
             nav.SetTerrainCost(x, y, NavGrid.Normal);
         var world = new SimWorld(nav, seed: 3) { StatsResolver = _ => Tank };
         var tank = Spawn(world, 5, 20);
         world.Issue(new MoveCommand(1, [tank.Id], 7, 21));
-        Assert.Equal(1 + 12 + 15, RunWhileMoving(world, 100));
-        Assert.Equal((7, 21), tank.Position.Cell);
+        Assert.Equal(1 + 12 + 15 + 12, RunWhileMoving(world, 100));
+        Assert.Equal(FixVec2.CellCenter(7, 21), tank.Position);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 1, 1, 10)] // 45° from a straight direction (10/8 of a straight step)
+    [InlineData(1, 0, 0, 1, 15)] // 90° from a straight direction (15/8)
+    [InlineData(1, 1, 1, -1, 10)] // 90° between two diagonals (10/8)
+    [InlineData(1, 1, 0, 1, 10)] // 45° from a diagonal direction (10/8)
+    public void A_unit_under_way_faces_where_it_goes_also_on_an_arc(int inX, int inY, int outX, int outY, int arcEighths)
+    {
+        // Two cells one way, then two the other: the unit does not stop at the bend, faces the way it moves on every tick and turns
+        // gradually there (DriveFacingTheWay). The ground is closed but for the way; the cells beside its diagonal steps are open but
+        // dear, so the way is the shortest.
+        var start = (X: 15, Y: 15);
+        var bend = (X: start.X + 2 * inX, Y: start.Y + 2 * inY);
+        var goal = (X: bend.X + 2 * outX, Y: bend.Y + 2 * outY);
+        var nav = new NavGrid(40, 40, NavGrid.Blocked);
+        (int X, int Y)[] way = [start, (start.X + inX, start.Y + inY), bend, (bend.X + outX, bend.Y + outY), goal];
+        for (var i = 1; i < way.Length; i++)
+        {
+            var (a, b) = (way[i - 1], way[i]);
+            if (a.X != b.X && a.Y != b.Y)
+            {
+                nav.SetTerrainCost(b.X, a.Y, 200);
+                nav.SetTerrainCost(a.X, b.Y, 200);
+            }
+        }
+
+        foreach (var (x, y) in way)
+            nav.SetTerrainCost(x, y, NavGrid.Normal);
+        var world = new SimWorld(nav, seed: 9) { StatsResolver = _ => Tank };
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(start.X, start.Y), heading: BinaryAngle.Atan2(Fix.FromInt(inY), Fix.FromInt(inX)), stats: Tank);
+        world.Issue(new MoveCommand(1, [tank.Id], goal.X, goal.Y));
+        world.Step();
+        Assert.Equal(new[] { (start.X + inX, start.Y + inY), bend, (bend.X + outX, bend.Y + outY), goal }, tank.CurrentPath);
+        var (ticks, turning) = DriveFacingTheWay(world, tank);
+
+        // The start and the crossing before the bend, the arc, the crossing after it and the stop (12 ticks a straight step).
+        var before = inX != 0 && inY != 0 ? 16.5 : 12;
+        var after = outX != 0 && outY != 0 ? 16.5 : 12;
+        var arc = 12.0 * arcEighths / 8;
+        Assert.Equal(FixVec2.CellCenter(goal.X, goal.Y), tank.Position);
+        Assert.InRange(turning, (int)arc - 2, (int)arc + 1);
+        Assert.Equal((int)System.Math.Ceiling(1 + 2 * before + arc + after + 12), 1 + ticks);
+    }
+
+    [Fact]
+    public void A_unit_sent_back_at_a_sharp_angle_under_way_takes_the_135_degree_arc()
+    {
+        // No way planned from a standing unit turns by 135° (the cell before the bend is next to the one after it), but a new order
+        // under way can: going east, sent south-west from (18, 15), the unit crosses that cell along an arc of 17/8 of a straight step
+        // back towards (17, 16), facing the way it moves, without stopping.
+        var world = World();
+        var tank = Spawn(world, 15, 15); // facing east
+        world.Issue(new MoveCommand(1, [tank.Id], 30, 15));
+        while (!(tank.StepActive && tank.StepTo == (18, 15)))
+            world.Step();
+        world.Issue(new MoveCommand(1, [tank.Id], 16, 17));
+        world.Step();
+        Assert.Equal(new[] { (17, 16), (16, 17) }, tank.CurrentPath);
+        var (_, turning) = DriveFacingTheWay(world, tank);
+        Assert.Equal(FixVec2.CellCenter(16, 17), tank.Position);
+        Assert.InRange(turning, 25 - 2, 25 + 1); // 17/8 × 12 = 25.5 ticks
+    }
+
+    /// <summary>
+    /// Steps a moving unit until it rests, checking on every tick that it moved (it does not stop under way), that it faces the way it
+    /// moved (it never drives sideways, as it did when it turned while stepping from centre to centre) and that it turns by at most
+    /// 45° a tick. Returns the ticks and how many of them it turned in.
+    /// </summary>
+    private static (int Ticks, int Turning) DriveFacingTheWay(SimWorld world, Unit tank)
+    {
+        var previous = tank.Position;
+        var previousHeading = tank.Heading;
+        var ticks = 0;
+        var turning = 0;
+        while (tank.IsMoving && ticks < 200)
+        {
+            world.Step();
+            ticks++;
+            var moved = tank.Position - previous;
+            Assert.True(moved != new FixVec2(Fix.Zero, Fix.Zero), $"tick {world.Tick}: stood still under way");
+            var towards = BinaryAngle.Atan2(moved.Y, moved.X);
+            Assert.True(System.Math.Abs(BinaryAngle.Delta(towards, tank.Heading)) <= 1024, $"tick {world.Tick}: faces {tank.Heading}, moved towards {towards}");
+            var turn = System.Math.Abs(BinaryAngle.Delta(previousHeading, tank.Heading));
+            Assert.True(turn <= 2048, $"tick {world.Tick}: turned {turn} at once");
+            if (turn != 0)
+                turning++;
+            previous = tank.Position;
+            previousHeading = tank.Heading;
+        }
+
+        return (ticks, turning);
     }
 
     [Fact]
     public void A_step_takes_the_delay_of_the_terrain_it_starts_on()
     {
-        // Soil 12, road 8, sand 20, bank 16 ticks per cell.
+        // Soil 12, road 8, sand 20, bank 16 ticks per cell: the start takes the delay of the cell it leaves, the stop of the one it ends in.
         var stats = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 8), MoveDelay = 8, MoveDelays = [12, 8, 20, 16, 0, 0], TurnRate = 65536 };
         var world = new SimWorld(new NavGrid(40, 40), seed: 2) { StatsResolver = _ => stats };
         world.Nav.SetClass(11, 5, NavGrid.ClassSand);
@@ -115,10 +214,10 @@ public class CellMovementTests
             return RunWhileMoving(world, 100);
         }
 
-        Assert.Equal(1 + 12, Ticks(1, 2)); // soil (the step is staged on the tick of the order)
-        Assert.Equal(1 + 20, Ticks(11, 5)); // sand
-        Assert.Equal(1 + 16, Ticks(11, 8)); // bank
-        Assert.Equal(1 + 8, Ticks(11, 11)); // a bridge is road
+        Assert.Equal(1 + 12 + 12, Ticks(1, 2)); // soil (the start is staged on the tick of the order)
+        Assert.Equal(1 + 20 + 12, Ticks(11, 5)); // sand, the stop on soil
+        Assert.Equal(1 + 16 + 12, Ticks(11, 8)); // bank
+        Assert.Equal(1 + 8 + 12, Ticks(11, 11)); // a bridge is road
     }
 
     [Fact]
@@ -707,13 +806,14 @@ public class CellMovementTests
     public void A_way_past_a_corner_closed_after_it_was_planned_is_planned_again()
     {
         // The way leads diagonally from (10, 10) to (11, 11); a building put on (11, 10) while the unit turns closes that corner. The
-        // pathfinders would not step past it, nor does the unit: it plans its way again.
+        // pathfinders would not step past it, nor does the unit: it gives the start up (the original looks at the step again after
+        // every 45° it turns) and plans its way again.
         var world = World();
         var unit = Spawn(world, 10, 10);
         world.Issue(new MoveCommand(1, [unit.Id], 14, 14));
         world.Step();
         Assert.Equal((11, 11), unit.CurrentPath[0]);
-        Assert.False(unit.StepActive); // still turning towards it
+        Assert.NotEqual(8192, unit.Heading); // still turning towards it
         world.SpawnStructure("WALL", 2, (11, 10), 0, new UnitStats { MaxHp = 100, Structure = new StructureStats() }, [(11, 10)]);
         RunWhileMoving(world, 20 * SimWorld.TicksPerSecond, () =>
             Assert.False(unit.StepActive && unit.StepFrom == (10, 10) && unit.StepTo == (11, 11), $"tick {world.Tick}: stepped past the closed corner"));

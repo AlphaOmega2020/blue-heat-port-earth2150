@@ -422,12 +422,14 @@ public sealed class TransporterCargoSnapshot
 /// heads for while its site is not up yet (issue #87: an activity's PlanType, PlanCell, PlanHeading; SimWorld.PlannedSites);
 /// in an older snapshot a build order's site stands already, and a builder whose plan is missing goes idle. Version 11 adds the
 /// weapons' pace (issue #89): the wait for the next look, the aim and its reference positions (the shooter's height too), a held
-/// beam and the unit it is held on, and the season; the weapons of an older snapshot aim anew. Version 1 (without the ground)
+/// beam and the unit it is held on, and the season; the weapons of an older snapshot aim anew. Version 12 adds the segments of
+/// the ground units' steps (a start, a crossing along an arc, a stop: their kind and the direction a unit entered its cell); a
+/// step of an older snapshot finishes the way it began, from centre to centre. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -641,7 +643,7 @@ public sealed partial class SimWorld
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
         Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Band = unit.AirBand == CruiseBand ? null : unit.AirBand,
         Air = unit.AirPhase == AirPhase.Flying ? null : (int)unit.AirPhase, AirTimer = unit.AirTimer,
-        Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom}" : null, Wait = unit.WaitTicks,
+        Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom},{(int)unit.StepKind},{unit.StepEntryOctant}" : null, Wait = unit.WaitTicks,
         AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Untouched = unit.UntouchedHeat, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
@@ -703,6 +705,12 @@ public sealed partial class SimWorld
             unit.StepTo = (int.Parse(step[2], CultureInfo.InvariantCulture), int.Parse(step[3], CultureInfo.InvariantCulture));
             unit.StepDuration = int.Parse(step[4], CultureInfo.InvariantCulture);
             unit.StepRemaining = int.Parse(step[5], CultureInfo.InvariantCulture);
+            // Version 12: the segment and the direction the unit entered its cell; a step of an older snapshot goes from centre to centre.
+            var kind = step.Length > 8 ? int.Parse(step[7], CultureInfo.InvariantCulture) : (int)StepKind.Plain;
+            unit.StepKind = Enum.IsDefined((StepKind)kind) && !unit.IsAircraft ? (StepKind)kind : StepKind.Plain;
+            unit.StepEntryOctant = step.Length > 8 ? int.Parse(step[8], CultureInfo.InvariantCulture) & 7 : 0;
+            if (unit.StepKind == StepKind.Stop)
+                unit.StepFrom = unit.StepTo; // a stop holds one cell
         }
 
         unit.AttackMoving = a.AttackMove;

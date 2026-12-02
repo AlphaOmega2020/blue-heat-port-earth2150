@@ -537,6 +537,16 @@ public sealed partial class SimWorld
 
     private void UpdateMovement(Unit unit)
     {
+        UpdateMovementCore(unit);
+        // A unit that reached the entry point of a cell under way and was not sent on across it (its way ended or turned back, a
+        // fight, a platoon's wait, a lift) stops at the cell's centre: it never comes to rest on an edge (SimWorld.Cells).
+        if (unit.Rolling && !unit.StepActive)
+            BeginStop(unit);
+        unit.Rolling = false;
+    }
+
+    private void UpdateMovementCore(Unit unit)
+    {
         if (!unit.IsAlive)
             return; // killed earlier this tick (a script's kill): removed at the end of the step, it neither moves nor orders anything
         if (unit.IsStructure || unit.DeliveryRole != DeliveryRole.None)
@@ -1037,6 +1047,11 @@ public sealed partial class SimWorld
                 Mix(unit.StepTo.X);
                 Mix(unit.StepTo.Y);
                 Mix(unit.StepRemaining);
+                if (unit.StepKind != StepKind.Plain)
+                {
+                    Mix((int)unit.StepKind);
+                    Mix(unit.StepEntryOctant);
+                }
             }
 
             if (unit.WaitTicks != 0)

@@ -370,6 +370,7 @@ public sealed partial class SimWorld
             unit.AirBand = band;
             MarkBands(band, next.X, next.Y);
             unit.StepActive = true;
+            unit.StepKind = StepKind.Plain; // aircraft fly from centre to centre
             unit.StepFrom = here;
             unit.StepTo = next;
             unit.StepDuration = StepTime(StraightStepTime(unit, here), next.X != here.X && next.Y != here.Y ? DiagonalFactor : StraightFactor);

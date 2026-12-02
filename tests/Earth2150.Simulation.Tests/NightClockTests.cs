@@ -821,7 +821,7 @@ public class NightClockTests
 
     // ---------------------------------------------------------------- slower with the lights off
 
-    /// <summary>The ticks a straight step east takes (staged on the tick of the order, then the step).</summary>
+    /// <summary>The ticks a move one cell east takes: staged on the tick of the order, then the start and the stop, each a straight step.</summary>
     private static int StepTicks(SimWorld world, Unit unit)
     {
         var to = unit.Position.Cell.X + 1;
@@ -842,16 +842,16 @@ public class NightClockTests
         var world = World();
         var tank = Spawn(world, 1, 10, 10);
         SwitchLights(world, tank, PlatoonLights.Off);
-        Assert.Equal(13, StepTicks(world, tank)); // 09:00: day
+        Assert.Equal(25, StepTicks(world, tank)); // 09:00: day
 
         world.ScriptSetTime(60); // below 70: the movement's night
-        Assert.Equal(25, StepTicks(world, tank));
+        Assert.Equal(49, StepTicks(world, tank));
         world.ScriptSetTime(75); // night for sight (up to 80), day for movement (from 70)
-        Assert.Equal(13, StepTicks(world, tank));
+        Assert.Equal(25, StepTicks(world, tank));
 
         SwitchLights(world, tank, PlatoonLights.On);
         world.ScriptSetTime(60);
-        Assert.Equal(13, StepTicks(world, tank));
+        Assert.Equal(25, StepTicks(world, tank));
     }
 
     [Fact]
@@ -861,7 +861,7 @@ public class NightClockTests
         var tank = Spawn(world, 1, 10, 10);
         SwitchLights(world, tank, PlatoonLights.Off);
         world.ScriptSetTime(0);
-        Assert.Equal(13, StepTicks(world, tank));
+        Assert.Equal(25, StepTicks(world, tank));
     }
 
     [Fact]
@@ -871,11 +871,11 @@ public class NightClockTests
         world.SetUnderground(new NavGrid(60, 60));
         var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(10, 10), stats: Tank, layer: SimWorld.UndergroundLayer);
         Assert.False(world.IsSightNight); // 09:00
-        Assert.Equal(13, StepTicks(world, tank));
-        SwitchLights(world, tank, PlatoonLights.Off);
         Assert.Equal(25, StepTicks(world, tank));
+        SwitchLights(world, tank, PlatoonLights.Off);
+        Assert.Equal(49, StepTicks(world, tank));
         SwitchLights(world, tank, PlatoonLights.On);
-        Assert.Equal(13, StepTicks(world, tank));
+        Assert.Equal(25, StepTicks(world, tank));
     }
 
     [Fact]
@@ -886,17 +886,17 @@ public class NightClockTests
         world.ScriptPrecipitation(snow: false, 10, 10, 30, 1, 5000, 1, 10);
         Run(world, 5);
         Assert.True(world.IsRainingAt(10, 10));
-        Assert.Equal(25, StepTicks(world, tank)); // rain by day: twice
+        Assert.Equal(49, StepTicks(world, tank)); // rain by day: twice
 
         SwitchLights(world, tank, PlatoonLights.Off);
-        Assert.Equal(25, StepTicks(world, tank)); // lights off by day: no darker
+        Assert.Equal(49, StepTicks(world, tank)); // lights off by day: no darker
 
         world.ScriptSetTime(60); // the movement's night
         Assert.True(world.IsRainingAt(tank.Position.Cell.X, tank.Position.Cell.Y));
-        Assert.Equal(37, StepTicks(world, tank)); // (factor > 1) + 2 = three times: 36 ticks and the order's
+        Assert.Equal(73, StepTicks(world, tank)); // (factor > 1) + 2 = three times: 36 ticks to the edge, 36 to the centre and the order's
 
         SwitchLights(world, tank, PlatoonLights.Auto);
-        Assert.Equal(25, StepTicks(world, tank)); // rain alone
+        Assert.Equal(49, StepTicks(world, tank)); // rain alone
     }
 
     [Fact]
