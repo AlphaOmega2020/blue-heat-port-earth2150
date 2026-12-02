@@ -483,6 +483,8 @@ public sealed class WorldSnapshot
     public int Tick { get; set; }
     /// <summary>Ticks the game's clock runs ahead of the tick (SimWorld.Rules, <c>SetTime</c>; older snapshots: 0).</summary>
     public int ClockOffset { get; set; }
+    /// <summary>World ticks a day of the clock lasts (SimWorld.DayLengthTicks, 0: stopped); null: the original's 16,384 (also in older snapshots).</summary>
+    public int? DayLengthTicks { get; set; }
     /// <summary>
     /// The level's season (<see cref="SimWorld.Season"/>, 0..7), which sets the air's temperature and with it the units' laser
     /// heat (issue #89); null in a snapshot from before it was carried here (it was saved with the super weapons then).
@@ -911,7 +913,7 @@ public sealed partial class SimWorld
         unit.SupplyStock = e.SupplyStock;
         if (e.Mines is { } mines && stats.Sapper is { } sapper)
             unit.Mines = System.Math.Clamp(mines, 0, sapper.MaxMines);
-        unit.StoredEnergy = System.Math.Clamp(e.Energy, 0, System.Math.Max(stats.Structure?.BatteryCapacity ?? 0, 0));
+        unit.StoredEnergy = System.Math.Clamp(e.Energy, 0, System.Math.Max(stats.Structure is { } structure ? BatteryCapacityOf(structure) : 0, 0));
         unit.SelfDestructTicks = System.Math.Max(e.SelfDestruct, 0);
         unit.ProductionLoop = e.Loop;
         unit.LimitValue = System.Math.Max(e.LimitValue, 0);
@@ -959,7 +961,7 @@ public sealed partial class SimWorld
     /// <summary>The world's carried state (see <see cref="WorldSnapshot"/>, version 3); entities in id order.</summary>
     public WorldSnapshot CaptureSnapshot()
     {
-        var snapshot = new WorldSnapshot { Tick = Tick, ClockOffset = ClockOffset, Season = Season, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
+        var snapshot = new WorldSnapshot { Tick = Tick, ClockOffset = ClockOffset, DayLengthTicks = DayLengthTicks == TicksPerDay ? null : DayLengthTicks, Season = Season, Random = Random.State, NextId = _nextId, NextWorksJobId = _nextWorksJobId, PowerSequence = _powerSequence };
         var index = new Dictionary<int, int>();
         foreach (var unit in _units)
         {
@@ -1318,6 +1320,10 @@ public sealed partial class SimWorld
             // carried it with the super weapons (which exist only then; none: the world keeps its own).
             if ((snapshot.Season ?? snapshot.SuperWeapons?.Season) is { } season)
                 Season = System.Math.Clamp(season, 0, 7);
+            // The length of day before the batteries (their capacity follows it, BatteryCapacityOf); none saved: the original's.
+            DayLengthTicks = snapshot.DayLengthTicks is not { } length ? TicksPerDay
+                : length <= 0 ? 0
+                : System.Math.Clamp(length, MinDayLengthTicks, MaxDayLengthTicks);
             foreach (var projectile in _projectiles)
                 ReturnStruck(projectile);
             _projectiles.Clear();

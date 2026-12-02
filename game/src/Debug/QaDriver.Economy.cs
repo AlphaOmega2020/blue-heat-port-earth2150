@@ -85,6 +85,9 @@ public partial class QaDriver
                 var started = await Until(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 90);
                 var addOn = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
                 Check("add-on placed", _orders.OfType<AddOnCommand>().Any() && started && addOn != null, $"{OrderNames()}, add-on {addOn?.TypeId}");
+                // With its built-in equipment, as a level places it (LC's solar cell: its panel LCCSB, RulesAdapter.AddOnOf).
+                Check("add-on with its built-in equipment", addOn?.TypeId == World.RulesAdapter.BuildingBlueprint(HudCatalog.ChassisOf(plant.Stats.Structure!.AddOn!), []),
+                    $"{addOn?.TypeId}");
                 if (addOn != null)
                 {
                     await FastForward(() => !addOn.UnderConstruction || !addOn.IsAlive, 120);

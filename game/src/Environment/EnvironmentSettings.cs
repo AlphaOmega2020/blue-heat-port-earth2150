@@ -14,7 +14,7 @@ public static class EnvironmentSettings
     public static bool DayNightCycle { get; set; } = true;
 
     /// <summary>Real minutes for a full 24-hour day at normal game speed (pause and speed follow the simulation).</summary>
-    public static float DayLengthMinutes { get; set; } = 24f;
+    public static float DayLengthMinutes { get; set; } = 16384f / 20f / 60f; // the original's day (Menu.GameSettings.OriginalDayMinutes)
 
     /// <summary>Clock time (hours, 0..24) when a game starts: mid-morning, so a typical match reaches dusk and night.</summary>
     public static float StartHour { get; set; } = 10f;

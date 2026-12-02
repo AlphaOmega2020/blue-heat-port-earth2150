@@ -79,7 +79,7 @@ public sealed partial class AiPlayer
     {
         if (World.Tick - _lastSellTick < 60 * SimWorld.TicksPerSecond || _commandsLeft <= 0 || !CanBuildBase || Minutes < 3)
             return;
-        var (produced, needed) = ProjectedPower();
+        var (produced, needed, _) = ProjectedPower();
         var power = Option(AiBuildingKind.Power);
         var unpowered = produced < needed && _money < (power?.Cost ?? 500);
         var harvesterCost = Catalog.Harvesters.Count > 0 ? Catalog.Stats(Catalog.Harvesters[0]).Cost : 0;
@@ -147,7 +147,7 @@ public sealed partial class AiPlayer
     {
         if (_commandsLeft <= 0)
             return;
-        var (produced, needed) = ProjectedPower();
+        var (produced, needed, daily) = ProjectedPower();
         var hasMines = Catalog.OfKind(AiBuildingKind.Mine).Any();
         var hasMiningRefineries = Catalog.OfKind(AiBuildingKind.MiningRefinery).Any();
         var activeOreSites = ActiveOreSites();
@@ -166,6 +166,11 @@ public sealed partial class AiPlayer
         var wants = new List<Func<BuildResult>>();
         if (produced < needed + 50 && power)
             wants.Add(BuildPower);
+        // Solar power gives none at night (Simulation.SimWorld.SolarDaylight): a base on it needs batteries for the night
+        // (right after the power itself: without them everything stops at dusk) and enough cells that a day's sun also
+        // fills them (below, after the first factory; AiPlayer.Power.cs).
+        if (power && Catalog.Battery != null && daily < produced && CountKind(AiBuildingKind.Battery) < BatteriesWanted(needed))
+            wants.Add(BuildBattery);
         if (hasMines && activeOreSites == 0 && economy)
             wants.Add(() => BuildOreSite(AiBuildingKind.Mine));
         if (hasMiningRefineries && activeOreSites == 0 && economy)
@@ -204,6 +209,8 @@ public sealed partial class AiPlayer
             wants.Add(() => BuildOutpostRefinery());
         if (factories == 0 && factoriesAllowed)
             wants.Add(() => BuildNearHome(AiBuildingKind.Factory));
+        if (power && produced >= needed + 50 && daily < needed + 50 && Catalog.Battery != null)
+            wants.Add(BuildPower);
         if (produced >= needed + 50 && produced < needed + 50 + Profile.PowerMargin && power)
             wants.Add(BuildPower);
         if (research < Profile.MaxResearchCenters && minutes >= Profile.ResearchStartMinutes && factories > 0 && _money >= 2500 + 4000 * research &&
@@ -247,37 +254,64 @@ public sealed partial class AiPlayer
     /// Power balance including buildings under construction and add-ons just ordered (add-ons count only on their plant,
     /// Simulation.SimWorld.AddOns).
     /// </summary>
-    private (int Produced, int Needed) ProjectedPower()
+    private (int Produced, int Needed, int Daily) ProjectedPower()
     {
-        int produced = 0, needed = 0;
+        int produced = 0, needed = 0, daily = 0;
         foreach (var s in _structures)
         {
             var structure = s.Stats.Structure!;
             // An LC add-on on its way down joins its plant on touchdown (Simulation.SimWorld.LcDelivery).
             var master = s.AddOnOf != 0 ? s.AddOnOf : World.DeliveryOf(s.Id)?.Parent ?? 0;
             if (!structure.IsAddOn || (master != 0 && World.Find(master) is { IsAlive: true }))
-                produced += structure.PowerProduced;
+                Produce(structure, ref produced, ref daily);
             needed += structure.PowerNeeded;
         }
 
         // An LC add-on just ordered shows in the delivery queue or on its way down at once (counted below and above).
         foreach (var (master, power, _) in _pendingAddOns)
-            produced += World.PendingAddOns(master) > 0 ? 0 : power;
+        {
+            if (World.PendingAddOns(master) != 0)
+                continue;
+            if (World.Find(master)?.Stats.Structure?.AddOn is { } addOn &&
+                Catalog.Stats(Earth2150.World.RulesAdapter.BuildingBlueprint(addOn, [])).Structure is { } cell)
+                Produce(cell, ref produced, ref daily); // a solar cell or a reactor
+            else
+                produced += power;
+        }
+
         foreach (var order in World.Player(Player).Deliveries)
         {
-            if (order.Parent != 0) // LC add-ons waiting in the queue
-                produced += Catalog.Stats(order.Blueprint).Structure?.PowerProduced ?? 0;
+            if (order.Parent != 0 && Catalog.Stats(order.Blueprint).Structure is { } cell) // LC add-ons waiting in the queue
+                Produce(cell, ref produced, ref daily);
         }
 
         foreach (var p in _pending)
         {
-            var stats = Catalog.Stats(p.Blueprint).Structure;
-            produced += stats?.PowerProduced ?? 0;
-            needed += stats?.PowerNeeded ?? 0;
+            if (Catalog.Stats(p.Blueprint).Structure is not { } stats)
+                continue;
+            Produce(stats, ref produced, ref daily);
+            needed += stats.PowerNeeded;
         }
 
-        return (produced, needed);
+        return (produced, needed, daily);
     }
+
+    /// <summary>Adds a building's power: <paramref name="produced"/> by full day, <paramref name="daily"/> over a whole day (solar: <see cref="DailyShare"/>).</summary>
+    private static void Produce(StructureStats structure, ref int produced, ref int daily)
+    {
+        produced += structure.PowerProduced;
+        daily += structure.Solar ? DailyShare(structure.PowerProduced) : structure.PowerProduced;
+    }
+
+    /// <summary>
+    /// What solar power gives on average over a day: the original's daylight table summed over its 256 steps
+    /// (Simulation.SimWorld.DaylightOf: 112.5 full steps of 256, 44 %). Solar power gives none at night, so a base on it
+    /// needs that much more by day to fill its batteries (AiPlayer.Power.cs).
+    /// </summary>
+    private static int DailyShare(int power) => (int)((long)power * SolarDaySum / (256 * 100));
+
+    /// <summary>Σ DaylightOf(t) over the day's 256 clock steps.</summary>
+    private static readonly int SolarDaySum = Enumerable.Range(0, 256).Sum(SimWorld.DaylightOf);
 
     private BuildResult Result(bool built, AiBuildingOption option) =>
         built ? BuildResult.Built : _money < option.Cost && Meets(option.Stats) ? BuildResult.NoMoney : BuildResult.Skipped;

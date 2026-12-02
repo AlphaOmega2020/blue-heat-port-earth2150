@@ -301,7 +301,7 @@ The remake (`game/src/UI/HudClock.cs`) shows this in the top bar after the credi
 - **Game time** since the start of the level.
 - **Countdown:** in campaign missions started from the campaign page, the home base's line with the same formula, counting the campaign time as the missions played before plus this one.
 
-The remake's day keeps its own length (option Tageslänge, default 24 min) and starts at 10:00. Mission-script `SetTime(n)` sets the clock to n / 256 of a day.
+The remake's day lasts as long as the option Tageslänge says (default since 2026-12-02: the original's 13 min 39 s; before, 24 min) and starts at the original's 09:00 (a campaign's at 12:00). Mission-script `SetTime(n)` sets the clock to n / 256 of a day.
 
 ## Music (`Music\`, loose files)
 

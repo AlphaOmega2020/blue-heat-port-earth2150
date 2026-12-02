@@ -120,7 +120,9 @@ public partial class HudSelectionPanel
 
         if (!s.IsAddOn)
             return null;
-        if (Hud.World.PowerOutput(u) is var power and > 0)
+        // A solar cell on its finished plant shows its power at night too (0 by the solar clock, SimWorld.SolarDaylight).
+        if (Hud.World.PowerOutput(u) is var power && (power > 0 ||
+                                                      (s.Solar && u.AddOnOf != 0 && Hud.World.Find(u.AddOnOf) is { IsAlive: true, UnderConstruction: false })))
             return (Original("translateBuildingGeneratorPowerLong", "Strom: %d", power), HudStyle.Power);
         return (u.AddOnOf == 0 || Hud.World.Find(u.AddOnOf) is not { IsAlive: true } ? UiText.L("Ohne Kraftwerk – liefert keinen Strom") : UiText.L("Bereit"), HudStyle.TextDim);
     }

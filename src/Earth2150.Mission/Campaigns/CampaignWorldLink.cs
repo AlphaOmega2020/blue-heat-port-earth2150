@@ -514,10 +514,11 @@ public sealed class CampaignWorldLink
     /// </summary>
     public static void ShareClock(SimWorld mission, SimWorld homeBase, ref int missionSets, ref int baseSets, int baseBehind = 0)
     {
+        // The clock of the tick the other world is at: one world tick need not be one clock tick (SimWorld.DayLengthTicks).
         if (homeBase.ClockSets != baseSets)
-            mission.SetClockTick(homeBase.ClockTick + baseBehind);
+            mission.SetClockTick(homeBase.ClockTickAt(homeBase.Tick + baseBehind));
         else if (mission.ClockSets != missionSets)
-            homeBase.SetClockTick(mission.ClockTick - baseBehind);
+            homeBase.SetClockTick(mission.ClockTickAt(mission.Tick - baseBehind));
         missionSets = mission.ClockSets;
         baseSets = homeBase.ClockSets;
     }

@@ -346,6 +346,12 @@ public sealed partial class SimWorld
                 ApplyAddOns(command); // SimWorld.AddOns
                 break;
 
+            case SetDayClockCommand clock:
+                SetDayLength(clock.DayLengthTicks); // SimWorld.Rules
+                if (clock.TimeOfDay >= 0)
+                    SetTimeOfDay(clock.TimeOfDay);
+                break;
+
             case SuperWeaponFireCommand or WeatherControlCommand:
                 ApplySuperWeapons(command); // SimWorld.SuperWeapons, SimWorld.Weather
                 break;
@@ -1131,10 +1137,12 @@ public sealed partial class SimWorld
         }
 
         Mix(Resources.Hash());
-        // The clock sets the air's temperature and with it the units' laser heat (SimWorld.AmbientTemperature); the rules
-        // that read it hash it already (RulesHash).
-        if (!RulesReadClock && ClockOffset != 0)
+        // The clock sets the solar power, night sight and the air's temperature (with it the units' laser heat,
+        // SimWorld.AmbientTemperature); its length of day too, when it is not the original's (SimWorld.Rules).
+        if (ClockOffset != 0)
             Mix(0x54454D50L + ClockOffset);
+        if (DayLengthTicks != TicksPerDay)
+            Mix(0x4441594CL + DayLengthTicks);
         // The season too (issue #89): it decides the units' base laser heat, and is saved even without super weapons.
         Mix(0x534541534FL + Season);
         if (OriginalUnitLimit)

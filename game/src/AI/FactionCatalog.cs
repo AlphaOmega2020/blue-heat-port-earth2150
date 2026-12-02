@@ -22,6 +22,8 @@ public enum AiBuildingKind
     Shipyard,
     /// <summary>Energy transmitter (power networks, AiPlayer.Power.cs; <see cref="FactionCatalog.Transmitter"/>, not in the generic lists).</summary>
     Transmitter,
+    /// <summary>Energy battery for the night (AiPlayer.Power.cs; <see cref="FactionCatalog.Battery"/>, not in the generic lists).</summary>
+    Battery,
 }
 
 /// <summary>A building the AI may place: blueprint as used in <c>BuildCommand</c> plus its simulation stats.</summary>
@@ -73,6 +75,8 @@ public sealed class FactionCatalog
     public IReadOnlyList<AiUnitDesign> Naval { get; init; } = [];
     /// <summary>Energy transmitter that carries a power network on (UCS UCSBET), or null (ED and LC have none). AiPlayer.Power.</summary>
     public AiBuildingOption? Transmitter { get; init; }
+    /// <summary>Energy battery that carries the base through the night (LC LCBBA), or null (ED and UCS have none). AiPlayer.Power.</summary>
+    public AiBuildingOption? Battery { get; init; }
 
     /// <summary>Absolute footprint cells of a building blueprint at (x, y) with a MIS heading.</summary>
     public required Func<string, int, int, int, IReadOnlyList<(int X, int Y)>> Footprint { get; init; }
@@ -123,7 +127,7 @@ public sealed class FactionCatalog
         bool Buildable(ParEntity e) => e.RequiredResearch.All(ResearchReachable);
 
         var buildings = new List<AiBuildingOption>();
-        AiBuildingOption? shipyard = null, transmitter = null;
+        AiBuildingOption? shipyard = null, transmitter = null, battery = null;
         foreach (var entity in rules.OfCategory(ParCategory.Building, faction))
         {
             if (entity.Model is not EarthTool.PAR.Models.Building model || (entity.Cost ?? 0) <= 0 || !Buildable(entity))
@@ -135,6 +139,9 @@ public sealed class FactionCatalog
             if (type == "WaterBase" && shipyard == null && RulesAdapter.BuildingBlueprint(entity.Name, []) is var yard &&
                 RulesAdapter.ForBlueprint(yard) is { Structure.Shipyard: true } yardStats && yardStats.RequiredResearch.All(ResearchReachable))
                 shipyard = new AiBuildingOption(entity.Name, yard, yardStats, AiBuildingKind.Shipyard, type);
+            if (type == "EnergyBattery" && battery == null && RulesAdapter.BuildingBlueprint(entity.Name, []) is var store &&
+                RulesAdapter.ForBlueprint(store) is { Structure.BatteryCapacity: > 0 } storeStats && storeStats.RequiredResearch.All(ResearchReachable))
+                battery = new AiBuildingOption(entity.Name, store, storeStats, AiBuildingKind.Battery, type);
             if (IgnoredBuildingTypes.Contains(type))
                 continue;
             var blueprint = RulesAdapter.BuildingBlueprint(entity.Name, []);
@@ -228,6 +235,7 @@ public sealed class FactionCatalog
             Harvesters = harvesters,
             Shipyard = shipyard,
             Transmitter = transmitter,
+            Battery = battery,
             Naval = naval.OrderBy(c => c.Cost).ThenBy(c => c.Blueprint, StringComparer.Ordinal).ToList(),
             Footprint = (blueprint, x, y, heading) => LevelLoader.FootprintCells(blueprint, x, y, heading),
             SimHeading = LevelLoader.SimHeading,

@@ -41,6 +41,9 @@ public partial class NetGame : Node
     /// <summary>A multiplayer game is running (the pause menu then keeps the game going).</summary>
     public static bool Active => Current != null;
 
+    /// <summary>Whether this peer hosts the game (its options set what every peer shares, such as the length of day).</summary>
+    public bool IsHost => _net.IsHost;
+
     /// <summary>True while a turn's commands are issued into the world (they are recorded as live input).</summary>
     public static bool Feeding { get; private set; }
 

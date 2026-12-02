@@ -66,7 +66,7 @@ public class NightClockTests
     [Fact]
     public void Night_sight_and_solar_power_follow_the_clock_SetTime_moved()
     {
-        var world = World(PlayRules.NightSight | PlayRules.SolarDayNight);
+        var world = World(PlayRules.NightSight);
         var solar = world.SpawnStructure("SOLAR", 1, (30, 30), 0, SolarCell);
         Assert.False(world.IsSightNight); // 09:00
         Assert.Equal(100, world.SolarDaylight);
@@ -97,6 +97,87 @@ public class NightClockTests
         var nightMoved = World();
         nightMoved.ScriptSetTime(0);
         Assert.NotEqual(night.StateHash(), nightMoved.StateHash());
+    }
+
+    [Fact]
+    public void A_longer_day_runs_the_clock_slower_and_keeps_its_time_when_set()
+    {
+        var world = World();
+        Run(world, 640); // 10 steps of the original's day: 09:00 is step 96
+        Assert.Equal(106, world.ClockStep);
+        world.Issue(new SetDayClockCommand(1, 3 * SimWorld.TicksPerDay));
+        Run(world, 1);
+        Assert.Equal(3 * SimWorld.TicksPerDay, world.DayLengthTicks);
+        Assert.Equal(106, world.ClockStep); // the clock goes on from where it was
+        Run(world, 3 * 64 * 10); // ten steps take three times as long
+        Assert.Equal(116, world.ClockStep);
+
+        // A whole day takes the length set, and the clock is back at its time.
+        var start = world.ClockStep;
+        Run(world, 3 * SimWorld.TicksPerDay);
+        Assert.Equal(start, world.ClockStep);
+    }
+
+    [Fact]
+    public void A_stopped_clock_holds_its_time_and_the_start_time_can_be_set()
+    {
+        var world = World();
+        world.Issue(new SetDayClockCommand(1, 0, TimeOfDay: 22 * SimWorld.TicksPerDay / 24)); // --daynight=off --time=22
+        Run(world, 1);
+        Assert.Equal(0, world.DayLengthTicks);
+        Assert.Equal(234, world.ClockStep); // 22:00 = step 234.67
+        Assert.True(world.IsSightNight);
+        Run(world, 5000);
+        Assert.Equal(234, world.ClockStep);
+        world.SetDayLength(SimWorld.TicksPerDay); // on again
+        Assert.Equal(234, world.ClockStep);
+        Run(world, 64);
+        Assert.Equal(235, world.ClockStep);
+    }
+
+    [Fact]
+    public void The_length_of_day_counts_in_the_state_hash_and_survives_a_snapshot()
+    {
+        var plain = World();
+        var longer = World();
+        longer.SetDayLength(2 * SimWorld.TicksPerDay);
+        Assert.NotEqual(plain.StateHash(), longer.StateHash());
+        Run(longer, 333);
+
+        var copy = World();
+        copy.ApplySnapshot(longer.CaptureSnapshot());
+        Assert.Equal(longer.DayLengthTicks, copy.DayLengthTicks);
+        Assert.Equal(longer.ClockTick, copy.ClockTick);
+        Assert.Equal(longer.StateHash(), copy.StateHash());
+        Run(longer, 500);
+        Run(copy, 500);
+        Assert.Equal(longer.ClockStep, copy.ClockStep);
+        Assert.Equal(longer.StateHash(), copy.StateHash());
+
+        var original = World();
+        original.ApplySnapshot(World().CaptureSnapshot()); // no length saved: the original's
+        Assert.Equal(SimWorld.TicksPerDay, original.DayLengthTicks);
+    }
+
+    [Fact]
+    public void Worlds_on_one_clock_keep_it_at_a_longer_day()
+    {
+        // A campaign's two worlds (CampaignWorldLink.ShareClock): the same length of day, and a SetTime in one reaches the other.
+        var mission = World();
+        var homeBase = World();
+        mission.SetDayLength(5 * SimWorld.TicksPerDay / 2);
+        homeBase.SetDayLength(5 * SimWorld.TicksPerDay / 2);
+        Run(homeBase, 700);
+        Run(mission, 700);
+        homeBase.ScriptSetTime(150);
+        mission.SetClockTick(homeBase.ClockTickAt(homeBase.Tick));
+        Assert.Equal(homeBase.ClockTick, mission.ClockTick);
+        for (var i = 0; i < 20; i++)
+        {
+            Run(mission, 97);
+            Run(homeBase, 97);
+            Assert.Equal(homeBase.ClockTick, mission.ClockTick);
+        }
     }
 
     [Fact]

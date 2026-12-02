@@ -159,4 +159,48 @@ public sealed partial class AiPlayer
             return;
         }
     }
+
+    /// <summary>Clock steps of the original's day without any sun (Simulation.SimWorld.DaylightOf: up to 70 and from 210, 117 of 256).</summary>
+    private static readonly int DarkSteps = Enumerable.Range(0, 256).Count(t => SimWorld.DaylightOf(t) == 0);
+
+    /// <summary>
+    /// Batteries a base on solar power wants for the night [port; the original's computer players were not read for it]: what
+    /// its buildings need (<paramref name="needed"/>) through the dark steps of a day at the length of day set, in batteries
+    /// of the catalog's (each holds a day's worth of its power, Simulation.SimWorld.BatteryCapacityOf), at most 8. A stopped
+    /// clock (the day/night cycle off) wants none by day and one at night.
+    /// </summary>
+    private int BatteriesWanted(int needed)
+    {
+        if (Catalog.Battery?.Stats.Structure is not { } battery || needed <= 0)
+            return 0;
+        if (World.DayLengthTicks == 0)
+            return World.SolarDaylight > 0 ? 0 : 1;
+        var capacity = (long)Math.Max(World.BatteryCapacityOf(battery), 1);
+        var energy = (long)needed * DarkSteps * World.DayLengthTicks / 256;
+        return (int)Math.Min((energy + capacity - 1) / capacity, 8);
+    }
+
+    /// <summary>
+    /// Places an energy battery (<see cref="FactionCatalog.Battery"/>) where it joins the base's network, one at a time: a
+    /// solar base keeps its buildings running at night on what its cells stored by day.
+    /// </summary>
+    private BuildResult BuildBattery()
+    {
+        if (Catalog.Battery is not { } battery || !Meets(battery.Stats) || !BuildingPermitted(battery.Name))
+            return BuildResult.Skipped;
+        if (_pending.Any(p => p.Kind == AiBuildingKind.Battery) || _structures.Any(s => s.UnderConstruction && KindOf(s) == AiBuildingKind.Battery))
+            return BuildResult.Skipped; // one at a time
+        var (x, y, filter) = PlantSite();
+        if (filter != null && TryBuild(battery, (x, y), 12, cellFilter: filter))
+        {
+            Counters.BatteriesPlaced++;
+            return BuildResult.Built;
+        }
+
+        var built = TryBuild(battery, HomeOffset(-4), 16);
+        if (built)
+            Counters.BatteriesPlaced++;
+        Log?.Invoke($"P{Player} t={World.Tick / SimWorld.TicksPerSecond}s power: battery for the night: {built}");
+        return Result(built, battery);
+    }
 }

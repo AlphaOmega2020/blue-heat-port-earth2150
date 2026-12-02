@@ -1082,7 +1082,7 @@ public partial class UnitView : Node3D
 
         _motion = new UnitMotion(unit, model);
         _animator = new UnitAnimator(unit, model);
-        Containers = ContainerAnimator.For(unit, model); // after the far model's meshes: the container is not one of them
+        _panelTurnRate = !IsConstructionSite && SolarPanelPose.Has(unit) ? SolarPanelPose.TurnRateOf(unit.TypeId) : 0;        Containers = ContainerAnimator.For(unit, model); // after the far model's meshes: the container is not one of them
     }
 
     /// <summary>A weapon of this unit fired this tick (plays its recoil animation).</summary>
@@ -1426,7 +1426,18 @@ public partial class UnitView : Node3D
             if (slot is >= 0 and < 4)
                 _currentTurretYaw[slot] = -BinaryAngle.ToRadians(weapon.TurretYaw);
         }
+
+        // An LC solar cell's panel follows the game's clock: folded at night, turned to the sun and unfolded by day.
+        if (_panelTurnRate > 0 && OwnerView?.World is { } world && _animator?.PanelLastFrame() is >= 0 and var last)
+        {
+            var (yaw, frame) = SolarPanelPose.Of(world, Unit, last, _panelTurnRate);
+            _currentTurretYaw[0] = -BinaryAngle.ToRadians(yaw);
+            _animator.HoldPanel(frame);
+        }
     }
+
+    /// <summary>An LC solar cell: how fast its panel turns (<see cref="SolarPanelPose.TurnRateOf"/>), 0 for other units; set at creation.</summary>
+    private readonly int _panelTurnRate;
 
     private void UpdateHealthBar()
     {

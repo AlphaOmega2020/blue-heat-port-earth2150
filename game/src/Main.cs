@@ -240,6 +240,8 @@ public partial class Main : Node3D
             Net.NetSelfTest.AttachGame(netGame);
         // Game speed and the pause in which orders can still be given (single player; after the session and the lockstep).
         GameClock.Attach(this);
+        // The options' length of day for the game's clock, which the solar power follows (single player or the host).
+        DayClockSync.Attach(this, localPlayer);
     }
 
     /// <summary>

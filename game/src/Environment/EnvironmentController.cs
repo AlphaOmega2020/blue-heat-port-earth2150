@@ -14,11 +14,12 @@ namespace Earth2150.Atmosphere;
 /// The clock runs on simulation ticks (<see cref="SimulationView"/>), so pause and game speed apply; one game day takes
 /// <see cref="EnvironmentSettings.DayLengthMinutes"/>. The level's tile set picks the <see cref="Climate"/>; mission
 /// scripts add weather through <see cref="OnMissionRequest"/>. Reachable as <see cref="Instance"/>.
-/// <para>On the game's clock (<see cref="OnGameClock"/>: a rule of the world shown reads the clock, "Original"): the sky
-/// shows the simulation's clock (SimWorld.Rules, moved by scripts' <c>SetTime</c>) instead of its own, a day lasts the
-/// original's 16,384 ticks, and the sun rises and sets where night sight ends and begins (clock steps 81 and 195, 07:35 and
-/// 18:17); the options' day length, start hour and cycle switch, <c>--time</c>, <c>--daynight</c> and the campaign's
-/// <see cref="ContinueDay"/> do not apply.</para>
+/// <para>On the game's clock (<see cref="OnGameClock"/>: every game): the sky shows the simulation's clock (SimWorld.Rules,
+/// moved by scripts' <c>SetTime</c>) instead of its own, and the sun rises and sets where night sight ends and begins (clock
+/// steps 81 and 195, 07:35 and 18:17). The options' day length and cycle switch, <c>--day-length</c>, <c>--daynight</c> and
+/// <c>--time</c> reach that clock as a command (<see cref="WantedDayLengthTicks"/>, World.DayClockSync), so the solar
+/// power follows the sky; the start hour and the campaign's <see cref="ContinueDay"/> do not apply (the clock starts at
+/// the original's 09:00, a campaign's at 12:00, and the campaign's worlds carry it).</para>
 /// <para>Test arguments (after "--"): <c>--time=HH[:MM]</c> start time, <c>--daynight=off</c> freezes the clock,
 /// <c>--day-length=MIN</c>, <c>--weather=clear|rain|snow|storm|ash|random</c> (map-wide) or
 /// <c>--weather=front|thunder|squall|dust|plume|fog</c> (one weather system that reaches the camera's focus after
@@ -204,22 +205,46 @@ public partial class EnvironmentController : Node3D
                  $"{(_forcedWeather is { Length: > 0 } ? $", weather {_forcedWeather}" : "")}.");
     }
 
-    /// <summary>Whether the sky shows the simulation's clock: a rule of the world shown reads it (SimWorld.RulesReadClock).</summary>
-    public bool OnGameClock => _view?.World is { RulesReadClock: true };
+    /// <summary>
+    /// Whether the sky shows the simulation's clock: in every game (since 2026-12-02 solar power follows it in every game,
+    /// SimWorld.SolarDaylight); the menus' scenes without a world keep the sky's own clock.
+    /// </summary>
+    public bool OnGameClock => _view?.World != null;
 
-    /// <summary>Real minutes of the original's day at normal speed: 16,384 ticks (13:39).</summary>
-    private const float GameDayMinutes = SimWorld.TicksPerDay / (float)SimWorld.TicksPerSecond / 60f;
+    /// <summary>
+    /// The length of day the options ask for, in world ticks (SimWorld.DayLengthTicks, sent by World.DayClockSync): "Tageslänge"
+    /// or <c>--day-length</c> (the original's exactly 16,384 ticks for "Original"); 0, the clock stopped, with
+    /// "Tag-und-Nacht-Wechsel" off or <c>--daynight=off</c>.
+    /// </summary>
+    public int WantedDayLengthTicks
+    {
+        get
+        {
+            if (_frozen || !EnvironmentSettings.DayNightCycle)
+                return 0;
+            var minutes = _dayLengthOverride ?? Mathf.Max(EnvironmentSettings.DayLengthMinutes, 0.1f);
+            return Mathf.RoundToInt(minutes * 60f * SimWorld.TicksPerSecond); // "Original" (13.65 min) rounds to 16,384
+        }
+    }
+
+    /// <summary>The time of day <c>--time</c> asks for at the start, in ticks of the original's day after midnight; null without it.</summary>
+    public int? WantedStartTimeOfDay =>
+        _args.TryGetValue("time", out var time) && ParseHour(time) is { } hour ? Mathf.RoundToInt(hour / 24f * SimWorld.TicksPerDay) % SimWorld.TicksPerDay : null;
 
     /// <summary>The level's climate with sunrise and sunset where night sight ends and begins (clock steps 81 and 195), for <see cref="OnGameClock"/>.</summary>
     private Climate _gameClockClimate = Climate.Summer with { SunriseHour = 81 * 24f / 256f, SunsetHour = 195 * 24f / 256f };
 
-    private bool Frozen => !OnGameClock && (_frozen || !EnvironmentSettings.DayNightCycle);
-    private float DayLengthMinutes => OnGameClock ? GameDayMinutes : _dayLengthOverride ?? Mathf.Max(EnvironmentSettings.DayLengthMinutes, 0.1f);
+    private bool Frozen => _view?.World is { } world ? world.DayLengthTicks == 0 : _frozen || !EnvironmentSettings.DayNightCycle;
 
-    /// <summary>The hour of the simulation's clock, interpolated within the current tick.</summary>
+    private float DayLengthMinutes => _view?.World is { DayLengthTicks: > 0 } world
+        ? world.DayLengthTicks / (float)SimWorld.TicksPerSecond / 60f
+        : _dayLengthOverride ?? Mathf.Max(EnvironmentSettings.DayLengthMinutes, 0.1f);
+
+    /// <summary>The hour of the simulation's clock, interpolated within the current tick (a longer day's ticks bring less of the clock).</summary>
     private float GameClockHour(SimWorld world)
     {
-        var tick = (world.ClockTick + SimWorld.SolarClockStartTick) % SimWorld.TicksPerDay + (double)(_view?.Alpha ?? 0f);
+        var within = world.DayLengthTicks > 0 ? (_view?.Alpha ?? 0f) * (double)SimWorld.TicksPerDay / world.DayLengthTicks : 0d;
+        var tick = (world.ClockTick + SimWorld.SolarClockStartTick) % SimWorld.TicksPerDay + within;
         return (float)(tick * 24.0 / SimWorld.TicksPerDay) % 24f;
     }
 
@@ -387,7 +412,7 @@ public partial class EnvironmentController : Node3D
         var now = GameSeconds();
         var elapsed = Math.Max(now - _lastGameSeconds, 0);
         _lastGameSeconds = now;
-        if (_view?.World is { RulesReadClock: true } clockWorld)
+        if (_view?.World is { } clockWorld)
             _hour = GameClockHour(clockWorld);
         else if (!Frozen && elapsed > 0)
             _hour = Mathf.PosMod(_hour + (float)(elapsed / (DayLengthMinutes * 60.0) * 24.0), 24f);

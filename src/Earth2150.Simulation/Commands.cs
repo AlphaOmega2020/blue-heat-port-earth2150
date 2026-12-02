@@ -264,6 +264,14 @@ public sealed record SelfDestructCommand(int Player, int StructureId, bool On) :
 public sealed record SetProductionLoopCommand(int Player, int FactoryId, bool On) : Command(Player);
 
 /// <summary>
+/// The game's clock for every player (SimWorld.Rules): the length of a day in world ticks (<see cref="SimWorld.SetDayLength"/>,
+/// 0 stops the clock), and with <paramref name="TimeOfDay"/> ≥ 0 the time of day in ticks of the original's day after
+/// midnight (<see cref="SimWorld.SetTimeOfDay"/>). The single player's or the network host's options ("Tageslänge",
+/// "Tag-und-Nacht-Wechsel") send it at the start and whenever they change (World.DayClockSync).
+/// </summary>
+public sealed record SetDayClockCommand(int Player, int DayLengthTicks, int TimeOfDay = -1) : Command(Player);
+
+/// <summary>
 /// Fires a super weapon at a cell (original building command 0xF8, "Angreifen" on the missile or plasma control centre
 /// or one of its silos or cannons): a control centre hands the shot to its first add-on and moves that one to the back;
 /// the add-on fires as soon as it is ready. See SimWorld.SuperWeapons.

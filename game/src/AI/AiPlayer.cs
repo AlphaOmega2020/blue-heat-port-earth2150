@@ -612,6 +612,8 @@ public sealed class AiCounters
     public int TransmittersPlaced { get; set; }
     /// <summary>Power plants placed next to a site no network reached (AiPlayer.Power).</summary>
     public int RemotePlants { get; set; }
+    /// <summary>Energy batteries placed for the night (AiPlayer.Power).</summary>
+    public int BatteriesPlaced { get; set; }
     public int WallsOrdered { get; set; }
     public int AllyAssists { get; set; }
     /// <summary>Super weapon shots and weather made (AiPlayer.SuperWeapons).</summary>

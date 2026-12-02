@@ -410,14 +410,14 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Whether a network can take a consumer of <paramref name="need"/> (0x41F9E0).</summary>
-    private static bool HasRoom(PowerNet net, int need)
+    private bool HasRoom(PowerNet net, int need)
     {
         if (need <= 0 || net.Production + net.Discharge >= net.Consumption + net.Charge + need || net.Charge >= need)
             return true;
         foreach (var node in net.Nodes)
         {
             if (node.Stats.Structure is { BatteryCapacity: > 0 } b && !node.IsDisabled && node.StoredEnergy > 0 &&
-                (long)node.StoredEnergy * 100 / b.BatteryCapacity >= 1)
+                (long)node.StoredEnergy * 100 / BatteryCapacityOf(b) >= 1)
                 return true;
         }
 
@@ -478,7 +478,7 @@ public sealed partial class SimWorld
         var batteries = net.Nodes.Where(n => n.Stats.Structure!.BatteryCapacity > 0).ToList();
         // Batteries that can deliver: some energy, and 1 % or more unless they were delivering already (0x41F920).
         var delivering = batteries.Where(b => !b.IsDisabled && b.StoredEnergy > 0 &&
-                                              ((long)b.StoredEnergy * 100 / b.Stats.Structure!.BatteryCapacity >= 1 || b.BatteryFlow < 0)).ToList();
+                                              ((long)b.StoredEnergy * 100 / BatteryCapacityOf(b.Stats.Structure!) >= 1 || b.BatteryFlow < 0)).ToList();
         foreach (var battery in batteries)
             battery.BatteryFlow = 0;
         net.Charge = net.Discharge = 0;
@@ -518,7 +518,7 @@ public sealed partial class SimWorld
         }
 
         // A surplus charges the batteries that are not full (0x41F6A5); the network counts all of it as charging.
-        var charging = batteries.Where(b => !b.IsDisabled && b.StoredEnergy < b.Stats.Structure!.BatteryCapacity).ToList();
+        var charging = batteries.Where(b => !b.IsDisabled && b.StoredEnergy < BatteryCapacityOf(b.Stats.Structure!)).ToList();
         if (charging.Count == 0)
             return;
         var surplus = net.Production - net.Consumption;
@@ -528,7 +528,7 @@ public sealed partial class SimWorld
         for (var i = 0; i < charging.Count; i++)
         {
             var battery = charging[i];
-            var add = System.Math.Min(each + (i == 0 ? rest : 0), battery.Stats.Structure!.BatteryCapacity - battery.StoredEnergy);
+            var add = System.Math.Min(each + (i == 0 ? rest : 0), BatteryCapacityOf(battery.Stats.Structure!) - battery.StoredEnergy);
             battery.StoredEnergy += add;
             battery.BatteryFlow = add;
         }

@@ -36,7 +36,9 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   `AddOnCommand` (generic: ED silos and UCS plasma cannons use the same mechanism once their buildings work), paid when
   placed, self-assembling (LC solar cells come down under the building transporter, `SimWorld.LcDelivery`); the HUD's command card offers „Solarzelle“ / „Atomreaktor“ on slot 2 for a selected plant with
   room, placed like a building (the ghost checks the touching rule). Levels attach their solar cells and reactors by
-  the MIS link (540 of 611 cells, 200 of 203 reactors; the others stay without power, as in the original). Before
+  the MIS link (540 of 611 cells, 200 of 203 reactors; the others stay without power, as in the original). The add-on
+  is placed with its built-in equipment (`InitCannonId1`): LC's solar cell `LCBSB` carries its panel `LCCSB`, as a level's
+  and the starting kit's cells do (until 2026-12-02 the command placed the bare stand). Before
   (until 2026-10-22) every `LCBPP` counted a full field of 1,000 for free and the level's cells counted again, and UCS
   plants were stuck at 400.
   - **Batteries [V, per player: port].** LC's battery `LCBBA` stores `FullEnergyPowerInDay` for one day (500 × 16,384
@@ -54,10 +56,34 @@ tags: **[V]** read from the code, **[H]** consistent evidence, **[M]** inferred,
   income in the 1v1s ED 61,000 → 56,500, UCS 87,300 → 83,000, LC 62,800 → 70,600 CR. ED mirrors are identical (ED
   has no add-ons). LC plays: its computer players add solar cells as the base grows (one at a time per plant) and
   win more than before; UCS spends 500 CR per 200 power instead of 1,500 per 400 on new plants.
-- **Night and clouds [V, a rule].** Since then implemented as `PlayRules.SolarDayNight` (part of „Original“; it reaches
-  games with the play-style switch, #5): the simulation's clock (the tick plus `ClockOffset`), which a script's `SetTime` moves
-  (issue #54, [Simulation](simulation.md): "The rest of the night"), the table below in integer percent; with the rule the
-  sky follows that clock ([World and rendering](rendering.md)). The account as first written:
+- **Night and clouds [V; length of day: port].** Always on since 2026-12-02 (before, it was the rule
+  `PlayRules.SolarDayNight`, which no game set, so solar cells gave full power at any hour and batteries never
+  discharged; a saved or typed `solar` rule is now ignored): solar plants and cells scale their power by
+  `SimWorld.DaylightOf` of the simulation's clock (`ClockStep`), which a script's `SetTime` moves (issue #54,
+  [Simulation](simulation.md): "The rest of the night"), and the sky shows that clock in every game
+  ([World and rendering](rendering.md)).
+  - **Length of day [port].** The options' „Tageslänge“ (and the cycle switch: off stops the clock) sets how many ticks
+    the clock's day lasts, live: `SetDayClockCommand` from the single player or the host (`World.DayClockSync`, also
+    `--day-length`, `--daynight=off` and `--time`), so replays, saves (`DayLengthTicks`) and network games carry it. The
+    original's day is 16,384 ticks (13 min 39 s); the option's default since 2026-12-02 too (before, 24 min). A battery holds `FullEnergyPowerInDay`
+    for one day at that length (`SimWorld.BatteryCapacityOf`: × the length, the original's × 16,384) and its charge is
+    scaled with a change, so a night costs a battery the same share at any length.
+  - **Computer players [port; the original's AI scripts were not read for it].** They plan with the power their cells give
+    over a day (`AiPlayer.ProjectedPower`: nominal × Σ daylight / 256, 44 %) and build batteries (`FactionCatalog.Battery`,
+    `AiPlayer.BuildBattery`) right after the first power plant when the day's share is short of the nominal: enough to
+    carry what the base needs through the 117 dark steps of a day at the set length, at most 8, one at a time, beside the
+    network; and more cells when the day's share falls short of the need. AI runs (`_Skirmish8`, LC vs ED, 25 min) show
+    the second battery once the base grows; no balance series has been run with the night yet.
+  - **The panels [V].** A cell's panel (`LCCSB`, the cell's equipment on Turret1) moves as in the original
+    (`World.SolarPanelPose`, Earth2150.exe 0x4C86B0 → 0x423250 → 0x4233C0 on each clock step, 0x4272A0 every tick): at
+    night (t ≤ 70 or t > 210) it folds (class C backwards a frame a tick to 0) without turning; at dawn (t = 71) it turns
+    to `t − h` (h: the building's heading) at its `MaxAlphaPerTick` (1/256 of a turn a tick, the shortest way), then
+    unfolds over its 39 frames; open, its yaw is `t − h` on every step, so all panels point the same way and follow the
+    sun. Only the picture: the power does not depend on it (0x423020). The port derives the pose from the clock alone
+    (no state; a cell attached by day stands open at once).
+  - Tests: `PowerNetworkTests.At_night_solar_cells_give_nothing_and_the_battery_covers_the_base`,
+    `A_longer_day_gives_the_battery_a_longer_night_to_bridge`; `NightClockTests` for the clock's length.
+  The account as first written:
   In the original a solar plant's output follows the game clock:
   `t = (tick >> 6) & 255` (a day of 16,384 ticks = 13 min 39 s, starting at 09:00) gives 0 % until t = 70 (06:34), rising to 100 %
   at 95 (08:54), 100 % until 180 (16:52), 0 % again from 210 (19:41); on average 44 % of the nominal power, none for 45 %

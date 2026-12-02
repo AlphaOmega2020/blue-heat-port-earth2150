@@ -136,8 +136,8 @@ public static class GameSettings
 
     // ---- world (day/night, weather, lights: applied to Atmosphere.EnvironmentSettings)
     public static bool DayNightCycle { get; set; } = true;
-    /// <summary>Real minutes per in-game day, 6..120.</summary>
-    public static float DayLengthMinutes { get; set; } = 24f;
+    /// <summary>Real minutes per in-game day, 6..120; the original's by default (since 2026-12-02; before, 24).</summary>
+    public static float DayLengthMinutes { get; set; } = OriginalDayMinutes;
     /// <summary>The original's day: 16,384 ticks at 20 per second, 13 min 39 s (its campaign countdown counts these days).</summary>
     public const float OriginalDayMinutes = 16384f / 20f / 60f;
     public static bool RandomWeather { get; set; } = true;
@@ -473,7 +473,7 @@ public static class GameSettings
         PauseInResearch = false;
         AutosaveMinutes = DefaultAutosaveMinutes;
         DayNightCycle = true;
-        DayLengthMinutes = 24f;
+        DayLengthMinutes = OriginalDayMinutes;
         RandomWeather = true;
         WeatherParticles = true;
         WeatherSystems = true;

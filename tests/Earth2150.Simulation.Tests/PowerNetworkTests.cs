@@ -242,6 +242,73 @@ public class PowerNetworkTests
         Assert.Equal(east.Id, eastUser.PowerNetwork);
     }
 
+    /// <summary>LCBPP: no power of its own, reach 10, its solar cells as add-ons.</summary>
+    private static readonly UnitStats LcPlant = Building(new StructureStats
+    {
+        Role = StructureRole.PowerPlant, PowerRange = 10, ConnectRange = 10, AddOn = "SOLARCELL", MaxAddOns = 10,
+    });
+
+    private static readonly UnitStats SolarCell = Building(new StructureStats { PowerProduced = 100, IsAddOn = true, Solar = true }, hp: 600);
+
+    /// <summary>An LC base: the plant with two solar cells (200), a battery (1000) and a consumer (150), at 09:00 with the battery full.</summary>
+    private static (SimWorld World, Unit Plant, Unit Battery, Unit User) SolarBase()
+    {
+        var world = new SimWorld(new NavGrid(80, 80), seed: 21)
+        {
+            StatsResolver = type => type switch { "LCBPP" => LcPlant, "SOLARCELL" => SolarCell, _ => Resolve(type) },
+        };
+        var plant = world.SpawnStructure("LCBPP", 1, (10, 10), 0, LcPlant, [(10, 10)]);
+        foreach (var x in new[] { 11, 12 })
+            Assert.True(world.AttachAddOn(world.SpawnStructure("SOLARCELL", 1, (x, 11), 0, SolarCell, [(x, 11)]).Id, plant.Id));
+        var battery = Place(world, "BATTERY", 14, 10);
+        var user = Place(world, "CONSUMER", 16, 10);
+
+        // 09:00: both cells give 200, the base needs 150, the battery takes the 50 left.
+        Run(world, 1);
+        Assert.Equal(200, world.PlantOutput(plant));
+        Assert.Equal(50, battery.BatteryFlow);
+        Run(world, 19);
+        Assert.Equal(1000, battery.StoredEnergy);
+        return (world, plant, battery, user);
+    }
+
+    [Fact]
+    public void At_night_solar_cells_give_nothing_and_the_battery_covers_the_base()
+    {
+        var (world, plant, battery, user) = SolarBase();
+
+        // Midnight (a script's SetTime moves the clock the solar power reads).
+        world.ScriptSetTime(0);
+        Run(world, 1);
+        Assert.True(user.HasPower);
+        Assert.Equal(0, world.PlantOutput(plant));
+        Assert.Equal(-150, battery.BatteryFlow); // the battery carries the base
+        Assert.Equal(850, battery.StoredEnergy);
+        Assert.Equal(150, world.Player(1).BatteryPower);
+        Run(world, 6); // 150 a tick: empty after 6 more ticks (850 = 5 × 150 + 100)
+        Assert.Equal(0, battery.StoredEnergy);
+        Run(world, 1); // nothing left: the consumer is cut off
+        Assert.False(user.HasPower);
+    }
+
+    [Fact]
+    public void A_longer_day_gives_the_battery_a_longer_night_to_bridge()
+    {
+        var (world, plant, battery, user) = SolarBase();
+        world.Issue(new SetDayClockCommand(1, 2 * SimWorld.TicksPerDay, TimeOfDay: 0)); // twice the original's day, midnight
+        Run(world, 1);
+        Assert.Equal(2 * SimWorld.TicksPerDay, world.DayLengthTicks);
+        Assert.Equal(2000, world.BatteryCapacityOf(battery.Stats.Structure!)); // a day's worth: twice as much
+        Assert.Equal(0, world.PlantOutput(plant));
+        Assert.Equal(2000 - 150, battery.StoredEnergy); // as full as before (2000), then the first tick of the night
+        Assert.True(user.HasPower);
+
+        // Back to the original's day: the battery keeps how full it is.
+        world.SetDayLength(SimWorld.TicksPerDay);
+        Assert.Equal(1000, world.BatteryCapacityOf(battery.Stats.Structure!));
+        Assert.Equal(925, battery.StoredEnergy);
+    }
+
     [Fact]
     public void A_tower_without_power_does_not_fire()
     {
