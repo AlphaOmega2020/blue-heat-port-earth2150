@@ -4,7 +4,7 @@
 
 **Legend:** ✅ done · 🚧 started, not finished · ⬜ missing. Every 🚧 and ⬜ links to its issue; the open work is listed in [TODO.md](TODO.md).
 
-Status: pre-alpha, build 0.2.0. Features dated 2026-10-21 and later are in the current build and land in the repository with the next code push.
+Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the current build and land in the repository with the next code push.
 
 ## Original content
 - ✅ All 109 levels: the ED, UCS and LC campaigns, the three tutorials, every skirmish map.

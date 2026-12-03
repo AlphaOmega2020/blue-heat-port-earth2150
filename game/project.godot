@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Blue Heat Port"
 config/description="Blue Heat Port: an open-source engine port of Earth 2150: Escape from the Blue Planet, built with Godot 4 and C#. Requires the original game (GOG or Steam)."
-config/version="0.2.0"
+config/version="0.3.0"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.png"
