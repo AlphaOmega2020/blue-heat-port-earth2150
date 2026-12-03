@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.3.0] — 2026-12-03
+
+### Gameplay and simulation
+- Every kind of shot flies and hits by the original's rules. Machine guns and cannons hit at once; rockets leave along the barrel and turn towards their target, guided ones looking at it again every few ticks; grenades arc; ion and plasma fly straight at the original's speed. A shot that misses flies on and can hit whoever stands where it comes down. Lasers and electro weapons deal their damage in parts and break off when the target is lost. Area hits spread as a wave and strike friend and foe. Artillery and the super missiles climb, wait high above and dive, and anti-missile weapons can only take them in the dive. Units and buildings stand in the line of fire, and aircraft are ranged in space. Older saves still load. (#82, closes #80)
+- Weapons fire at the original's pace: an aimed weapon looks for its shot every 11 ticks, re-aims after the shooter or the target has moved, holds its beam to the end and fires only whole salvos. The air has a temperature by season and time of day, so lasers overheat units sooner in the heat of the day. (#90, closes #89)
+- Ground units turn and move along the original's segments: they turn on the spot, start, cross each cell along an arc into the new direction and stop at the centre. The hull always faces the way the unit goes, and units no longer slide sideways between cells. (#97)
+- LC solar power follows the day and night: full power by day, nothing at night, when the base runs on its batteries. The default length of a day is now the original's, 13 min 39 s. In a network game the host's day length is fixed for the match. (#96, related to #5)
+
+### Buildings and construction
+- A building ordered with a builder goes up when the builder gets there and has turned to work, not at the click. The site is checked again at that moment, and the price is paid when it goes up. Several builders given the same order put up one site together. Until then the planned building shows its plan on the ground, also for buildings in a builder's Shift list and in LC's delivery queue. (#88, closes #87)
+- LC deliveries: the building transporters hang where the original puts them, one above a small building and three around a larger one, and the construction beams meet near the building's middle. (#86, related to #14)
+- The panels on LC's solar cells fold at nightfall, turn towards the sun at dawn and follow it through the day. (#96)
+
+### Effects
+- Rockets have a flickering flame at the tail and leave a row of grey puffs from the game's data that grow and fade. The ballistic missile, the meteors and the silo's launch now show their smoke. Explosions play all their parts in order, so the atomic missile shows its fireball, shockwaves and mushroom cloud, and heavy hits leave smoke on the ground. (#93)
+
+### Computer players
+- The computer players build energy batteries for a solar base, enough to bridge the night at the set length of day, and plan their power over a whole day. (#96)
+
+### Interface
+- The mouse works as in the original by default: the left button selects and gives orders, a short right click cancels or clears the selection, and holding the right button turns and tilts the camera. The port's earlier controls stay available as "Modern". (#77, closes #76)
+- The options are split into five tabs — game, gameplay, graphics, sound and controls — in the main menu and in the pause menu. No setting changes. (#79, closes #78)
+
+### Development
+- Documentation of how the original's projectiles fly and hit, kind by kind. (#81, related to #80)
+- The QA scenario for the super weapons waits in game time and clicks where the camera has settled. (#92)
+
 ## [0.2.0] — 2026-11-22
 
 ### Gameplay and simulation
