@@ -319,6 +319,7 @@ public sealed partial class SimWorld
                     unit.AutoHarvest = false;
                     unit.Harvest = HarvestState.Idle;
                     unit.Path.Clear();
+                    TryBreakOffTurn(unit); // a start the unit has not begun to drive is given up: it stops where it stands (SimWorld.Cells)
                 }
 
                 BeginFormingOrdered(); // a platoon stopped as a whole steps into shape around its leader
@@ -450,6 +451,9 @@ public sealed partial class SimWorld
             return;
         }
 
+        // The same attack ordered again (a script's or a player's repeated order) keeps its way, like a repeated move: dropping it on every
+        // order would give the start up each tick and the unit would never leave its cell.
+        var again = unit.Order == UnitOrder.Attack && unit.AttackOrderTargetId == target.Id;
         unit.AttackOrderTargetId = target.Id;
         // The order itself tells where the target is; out of sight the unit heads there (see UpdateMovement).
         unit.AttackLastSeen = target.Position.Cell;
@@ -459,6 +463,14 @@ public sealed partial class SimWorld
         unit.Harvest = HarvestState.Idle;
         unit.Order = UnitOrder.Attack;
         unit.RepathCountdown = 0;
+        // Another order's way is dropped: a start the unit has not begun to drive is given up by the rule of AdvanceStep (KeepOrGiveUpStart),
+        // and the attack plans its own way on this tick, or on the one its turn segment under way ends (UpdateMovementCore). An
+        // aircraft's attack run is left alone: it is never on a start, and an attack ordered again must not turn its run back.
+        if (!again && unit.Stats.Movement != MovementClass.Air)
+        {
+            unit.Path.Clear();
+            unit.PathIndex = 0;
+        }
     }
 
     private List<Unit> OwnedUnits(int player, IReadOnlyList<int>? ids) =>
@@ -507,13 +519,15 @@ public sealed partial class SimWorld
     {
         unit.Path.Clear();
         unit.WaitTicks = 0;
-        var start = unit.StepActive ? unit.StepTo : unit.Position.Cell; // a step in progress is finished first
+        var turning = SuspendTurn(unit);
+        var start = WayStart(unit); // a step under way is finished first; a unit still turning for its start plans from its own cell (a pushed one from the cell it is pushed to)
         if (unit.Stats.Movement == MovementClass.Air)
         {
             // Aircraft fly straight over everything: the cells of the straight line to the goal (SimWorld.Air).
             if (Nav.InBounds(goal.X, goal.Y) && goal != start)
                 AddStraightLine(unit.Path, start, goal);
             unit.PathIndex = 0;
+            KeepOrBreakOffTurn(unit, turning); // no aircraft is ever on a start; kept paired with SuspendTurn all the same
             return;
         }
 
@@ -531,6 +545,7 @@ public sealed partial class SimWorld
             PlanLayeredPath(unit, goal, layer ?? unit.Layer, start);
         PriceUnitsFor(null);
         unit.PathIndex = 0;
+        KeepOrBreakOffTurn(unit, turning);
     }
 
     // ---------------------------------------------------------------- movement
@@ -551,6 +566,14 @@ public sealed partial class SimWorld
             return; // killed earlier this tick (a script's kill): removed at the end of the step, it neither moves nor orders anything
         if (unit.IsStructure || unit.DeliveryRole != DeliveryRole.None)
             return; // LC building transporters only go up and down (SimWorld.LcDelivery)
+        // A unit turning on the spot for an attack target that is gone ends the attack first, so its start is given up before the step
+        // advances when the attack ends with no way on (a push's start is kept; the target check below only looks after the step).
+        if (unit.Order == UnitOrder.Attack && !unit.IsDisabled && TurningForStart(unit) && Find(unit.AttackOrderTargetId) is not { IsAlive: true })
+            EndAttack(unit);
+        // A start the unit has not begun to drive whose way no longer leads through its cell is given up whether the unit is disabled
+        // or not (AdvanceStep, which a disabled unit skips, applies the same rule).
+        if (unit.StepActive && unit.IsDisabled)
+            KeepOrGiveUpStart(unit);
         // A step under way is finished first, whatever the unit is ordered meanwhile (it cannot stop between two cells).
         if (unit.StepActive && !unit.IsDisabled && AdvanceStep(unit))
             return;
@@ -1044,14 +1067,25 @@ public sealed partial class SimWorld
             Mix(unit.PathIndex);
             if (unit.StepActive)
             {
+                Mix(unit.StepFrom.X); // where a segment starts (its curve, the cell held) and how long it lasts decide the next ticks too
+                Mix(unit.StepFrom.Y);
                 Mix(unit.StepTo.X);
                 Mix(unit.StepTo.Y);
+                Mix(unit.StepDuration);
                 Mix(unit.StepRemaining);
                 if (unit.StepKind != StepKind.Plain)
                 {
                     Mix((int)unit.StepKind);
                     Mix(unit.StepEntryOctant);
+                    if (unit.StepForced)
+                        Mix(-1); // a pushed unit's start (needs no way through its cell)
                 }
+            }
+
+            if (unit.TurnTicks > 0)
+            {
+                Mix(unit.TurnTicks); // the segment of a turn on the spot under way: it decides the next ticks, also after the start was given up
+                Mix(unit.TurnHeading);
             }
 
             if (unit.WaitTicks != 0)

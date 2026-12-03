@@ -855,6 +855,44 @@ public class NightClockTests
     }
 
     [Fact]
+    public void A_cost_that_changes_during_the_turn_holds_the_segment_under_way_and_slows_what_follows()
+    {
+        // Sent south from (10, 10) facing east, the unit turns 90° in two 45° segments, each fixed in whole ticks by the cost when it
+        // begins (⌊3 × 12 / 8⌋ = 4 ticks by day), and then starts. The night falls (lights off, straight step 12 → 24) in the middle of
+        // the first segment: that one ends as it was fixed, on the 4th tick after the order's (tick 5). The second begins on tick 5 at
+        // the new cost (⌊3 × 24 / 8⌋ = 9 ticks: 6 to 14), and so do the start (24 ticks: 15 to 38, its time fixed when it begins to
+        // drive, not when the cell was reserved) and the stop (24: 39 to 62).
+        var world = World();
+        var tank = Spawn(world, 1, 10, 10);
+        SwitchLights(world, tank, PlatoonLights.Off);
+        world.Issue(new MoveCommand(1, [tank.Id], 10, 11));
+        var ticks = 0;
+
+        void StepTo(int tick)
+        {
+            while (ticks < tick)
+            {
+                world.Step();
+                ticks++;
+            }
+        }
+
+        StepTo(3);
+        world.ScriptSetTime(60); // the movement's night
+        StepTo(5);
+        Assert.Equal(8192, tank.Heading); // the first segment: 4 ticks of 2048, as fixed by day
+        StepTo(14);
+        Assert.Equal(16384, tank.Heading); // the second: 9 ticks
+        Assert.Equal(FixVec2.CellCenter(10, 10), tank.Position); // still on its centre
+        StepTo(15);
+        Assert.NotEqual(FixVec2.CellCenter(10, 10), tank.Position); // the start counts from tick 15
+        while (ticks < 200 && tank.IsMoving)
+            StepTo(ticks + 1);
+        Assert.Equal(62, ticks);
+        Assert.Equal(FixVec2.CellCenter(10, 11), tank.Position);
+    }
+
+    [Fact]
     public void Without_night_sight_the_lights_slow_nobody()
     {
         var world = World(PlayRules.None);

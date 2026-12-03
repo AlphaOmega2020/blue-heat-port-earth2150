@@ -14,6 +14,9 @@ public enum StepKind : byte
     Start,
     /// <summary>Across a cell, from its entry point to the next cell's: straight on, or along an arc into the new direction.</summary>
     Cross,
-    /// <summary>From the entry point of a cell to its centre, where the unit comes to rest (<see cref="Unit.StepFrom"/> is <see cref="Unit.StepTo"/>).</summary>
+    /// <summary>
+    /// From the entry point of a cell to its centre, where the unit comes to rest (<see cref="Unit.StepFrom"/> is <see cref="Unit.StepTo"/>).
+    /// A start given up while its unit turns on the spot becomes one on the centre itself, until the turn segment under way ends.
+    /// </summary>
     Stop,
 }

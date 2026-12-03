@@ -111,6 +111,9 @@ public sealed partial class SimWorld
         unit.StepDuration = old.StepDuration;
         unit.StepRemaining = old.StepRemaining;
         unit.StepEntryOctant = old.StepEntryOctant;
+        unit.StepForced = old.StepForced;
+        unit.TurnTicks = old.TurnTicks; // a segment of a turn on the spot is finished too
+        unit.TurnHeading = old.TurnHeading;
         unit.AirBandFrom = old.AirBandFrom;
         // A landed aircraft stays landed (SimWorld.Landing). The pad phases belong to an order (Supply or a harvest) that the copy
         // does not take, so over a pad it flies on from the band it is in and climbs back to the cruising band by itself.

@@ -20,6 +20,13 @@ public sealed partial class SimWorld
     /// <summary>A diagonal step takes 11/8 of a straight one (the original's 8 and 11).</summary>
     private const int DiagonalFactor = 11, StraightFactor = 8;
     /// <summary>
+    /// The longest segment the rules can make in 1/64 tick: a movement delay of 255 ticks (a byte, 0x4B50C0), tripled by rain and
+    /// darkness together, at the 17/8 of the sharpest curve. A step of a snapshot is bounded by it (<see cref="TryRestoreStep"/>), and
+    /// so is every step staged live (a unit with a speed only and no movement delay may have a longer one): a valid snapshot is never
+    /// altered by its restore.
+    /// </summary>
+    private const int MaxStepDuration = 255 * 3 * 17 / 8 * StepUnit;
+    /// <summary>
     /// Ticks a unit waits for a taken cell before it gives its way up (while nobody in its way steps, see <see cref="BlockedBy"/>).
     /// The port's own rule: the original waits for a moving unit as long as it takes and has no such limit.
     /// </summary>
@@ -215,6 +222,7 @@ public sealed partial class SimWorld
             }
 
             unit.StepActive = false;
+            unit.TurnTicks = 0;
             if (NearestFreeCell(unit, unit.Position.Cell) is { } free)
             {
                 PlaceUnit(unit, free);
@@ -304,11 +312,12 @@ public sealed partial class SimWorld
         return text;
     }
 
-    /// <summary>Puts a unit at the centre of a cell, ending a step it was making.</summary>
+    /// <summary>Puts a unit at the centre of a cell, ending a step it was making (and the turn it was in).</summary>
     private void PlaceUnit(Unit unit, (int X, int Y) cell)
     {
         unit.Position = FixVec2.CellCenter(cell.X, cell.Y);
         unit.StepActive = false;
+        unit.TurnTicks = 0;
         unit.Rolling = false;
     }
 
@@ -352,8 +361,8 @@ public sealed partial class SimWorld
     private static int StepTime(int straight, int factor) => System.Math.Max(straight * factor / StraightFactor, StepUnit / 4);
 
     /// <summary>
-    /// A ground unit at rest on a cell centre follows its path: it turns towards the next cell, then reserves it and starts.
-    /// A taken cell makes it wait. A unit under way on a cell's entry point goes on across the cell or stops (<see cref="RollOn"/>).
+    /// A ground unit at rest on a cell centre follows its path: it reserves the next cell, turns towards it on the spot and starts
+    /// (Earth2150.exe 0x4AAB10 reserves before 0x4A96C0 turns). A taken cell makes it wait. A unit under way on a cell's entry point goes on across the cell or stops (<see cref="RollOn"/>).
     /// </summary>
     private void StepGround(Unit unit)
     {
@@ -435,17 +444,15 @@ public sealed partial class SimWorld
                 return;
             }
 
-            // The unit reserves the next cell, turns on the spot to face it (45° in 3/8 of a straight step; the eight directions are an
-            // octant apart) and starts only then (Earth2150.exe 0x4AAB10 reserves before 0x4A96C0 turns; tracked and wheeled vehicles do
-            // not drive sideways). The turn begins this tick and goes on in AdvanceStep. Under way it turns inside the cells, along arcs
-            // (RollOn).
+            // The unit reserves the next cell, turns on the spot to face it (a chain of 45° segments, each in 3/8 of a straight step;
+            // the eight directions are an octant apart) and starts only then (Earth2150.exe 0x4AAB10 reserves before 0x4A96C0 turns;
+            // tracked and wheeled vehicles do not drive sideways). The first segment is staged this tick and counts from the next; the
+            // rest of the turn and the start go on in AdvanceStep. Under way it turns inside the cells, along arcs (RollOn).
             var straight = StraightStepTime(unit, here);
             unit.WaitTicks = 0;
             ClaimCell(unit, layer, tx, ty);
             BeginStep(unit, StepKind.Start, here, (tx, ty), StepTime(straight, tx != here.X && ty != here.Y ? DiagonalFactor : StraightFactor));
-            var desired = OctantOf(here, (tx, ty)) * Octant;
-            if (unit.Heading != desired)
-                unit.Heading = BinaryAngle.TurnTowards(unit.Heading, desired, SpotTurnStep(straight));
+            BeginTurnSegment(unit, straight, OctantOf(here, (tx, ty)) * Octant);
         }
     }
 
@@ -509,9 +516,10 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// Stages a step (its cells claimed by the caller). It is staged on this tick and counts down from the next, as the original's
-    /// segments do (0x4A90D0: the commit that ends one stages the next in the same call), so a segment lasts exactly its length in
-    /// ticks; what the last step overshot (it ended between two ticks) shortens this one.
+    /// Stages a ground segment (its cells claimed by the caller). It is staged on this tick and counts down from the next, as the
+    /// original's segments do (0x4A90D0: the commit that ends one stages the next in the same call). It lasts whole ticks, rounded
+    /// down and fixed now (<see cref="GroundSegment"/>), and nothing carries over from the segment before: the original counts
+    /// ticks, not fractions of them (0x4AA3CB). A start's time is fixed again when its unit begins to drive, after the turn.
     /// </summary>
     private void BeginStep(Unit unit, StepKind kind, (int X, int Y) from, (int X, int Y) to, int duration)
     {
@@ -519,14 +527,45 @@ public sealed partial class SimWorld
         unit.StepKind = kind;
         unit.StepFrom = from;
         unit.StepTo = to;
-        unit.StepDuration = duration;
-        unit.StepRemaining = StagedRemaining(unit);
+        unit.StepDuration = GroundSegment(duration);
+        unit.StepRemaining = unit.StepDuration;
+        unit.StepForced = false;
         if (kind == StepKind.Start)
             unit.StepEntryOctant = OctantOf(from, to); // saved and hashed with the step: not what an earlier move left there
     }
 
-    /// <summary>The binary angle a unit at rest turns on the spot in a tick: 45° in 3/8 of a straight step (<paramref name="straight"/>, 1/64 tick).</summary>
-    private static int SpotTurnStep(int straight) => System.Math.Max(Octant * StepUnit / System.Math.Max(straight * 3 / 8, 1), 1);
+    /// <summary>
+    /// A ground segment's length in 1/64 tick: the time rounded down to whole ticks (Earth2150.exe 0x4AA3CB fixes its ticks when it
+    /// starts). The minimum of one tick is the port's: the original leaves a segment of 0 ticks unstarted. The most is
+    /// <see cref="MaxStepDuration"/>.
+    /// </summary>
+    private static int GroundSegment(int time) => System.Math.Min(System.Math.Max(time / StepUnit, 1) * StepUnit, MaxStepDuration);
+
+    /// <summary>
+    /// Begins the next segment of a turn on the spot, if the unit is not facing <paramref name="desired"/> yet: 45° in 3/8 of a
+    /// straight step (<paramref name="straight"/>, 1/64 tick) rounded down to whole ticks, from the cost now (0x4AA3CB): 4 ticks for
+    /// a straight step of 12. The original always turns by full 45° segments; what is left of the turn when the heading is not on an
+    /// octant (a segment of that size, taking a full segment's time) and the minimum of one tick are the port's choices [port]. The
+    /// heading moves evenly over the segment and ends on the heading it was begun for (<see cref="TurnOnSpot"/>).
+    /// </summary>
+    private static bool BeginTurnSegment(Unit unit, int straight, int desired)
+    {
+        if (unit.Heading == desired)
+            return false;
+        unit.TurnHeading = BinaryAngle.TurnTowards(unit.Heading, desired, Octant);
+        unit.TurnTicks = System.Math.Clamp(straight * 3 / 8 / StepUnit, 1, MaxStepDuration / StepUnit); // at most what a snapshot restores (RestoreTurn)
+        return true;
+    }
+
+    /// <summary>One tick of the turn segment under way: the heading moves an even share of what is left. True while the segment goes on.</summary>
+    private static bool TurnOnSpot(Unit unit)
+    {
+        var left = unit.TurnTicks;
+        var delta = System.Math.Abs(BinaryAngle.Delta(unit.Heading, unit.TurnHeading));
+        unit.Heading = BinaryAngle.TurnTowards(unit.Heading, unit.TurnHeading, System.Math.Max((delta + left - 1) / left, 1)); // the last tick takes all that is left
+        unit.TurnTicks--;
+        return unit.TurnTicks > 0;
+    }
 
     // The eight directions by eighths of a turn from east towards south (binary angle octant × 8192), and back from an offset.
     private static readonly int[] OctantX = [1, 1, 0, -1, -1, -1, 0, 1];
@@ -540,14 +579,35 @@ public sealed partial class SimWorld
     /// <summary>Eighths of a turn between two directions, 0 to 4.</summary>
     private static int TurnOctants(int a, int b) => System.Math.Abs(((b - a + 4) & 7) - 4);
 
-    /// <summary>How far inside its cell the entry point lies from the centre: half a cell less 1/256 (the original's places 0x00 and 0xFF, 0x745CF4).</summary>
-    private static readonly Fix EntryReach = Fix.FromRaw(Fix.OneRaw / 2 - Fix.OneRaw / 256);
+    /// <summary>
+    /// Where along one axis a unit going <paramref name="direction"/> (the sign) enters a cell, from its centre: the low edge exactly
+    /// going east or south (the original's place 0x00), the high edge less 1/256 going west or north (place 0xFF; 0x745CF4), the
+    /// centre on the axis it does not move along. A place is 1/256 of a cell, 256 in the original's low byte.
+    /// </summary>
+    private static Fix EntryOffset(int direction) =>
+        direction > 0 ? Fix.FromRaw(-Fix.OneRaw / 2) : direction < 0 ? Fix.FromRaw(Fix.OneRaw / 2 - Fix.OneRaw / 256) : Fix.Zero;
     /// <summary>cos 45°, for the diagonal directions of an arc.</summary>
     private static readonly Fix Diagonal = Fix.FromRaw(46341);
 
     /// <summary>Where a unit going in direction <paramref name="octant"/> enters a cell: the middle of the edge it crossed, or the corner after a diagonal step.</summary>
     private static FixVec2 EntryPoint((int X, int Y) cell, int octant) =>
-        FixVec2.CellCenter(cell.X, cell.Y) - new FixVec2(EntryReach * OctantX[octant], EntryReach * OctantY[octant]);
+        FixVec2.CellCenter(cell.X, cell.Y) + new FixVec2(EntryOffset(OctantX[octant]), EntryOffset(OctantY[octant]));
+
+    /// <summary>
+    /// A point put into the cells of the segment: the one it lies in when that is the cell the unit leaves or the one it enters,
+    /// otherwise the nearest point of the cell it is closer to along the segment (<paramref name="t"/> before or after the half). The
+    /// straight lines and the curves touch a third cell next to the corner of a diagonal step (the entry point lies on a corner), which
+    /// the grid does not hold for the unit.
+    /// </summary>
+    private static FixVec2 InsideStepCells(FixVec2 point, (int X, int Y) from, (int X, int Y) to, Fix t)
+    {
+        var cell = point.Cell;
+        if (cell == from || cell == to)
+            return point;
+        var (x, y) = t < Fix.Half ? from : to;
+        var last = Fix.FromRaw(Fix.OneRaw - 1); // the highest point of a cell
+        return new FixVec2(Fix.Clamp(point.X, Fix.FromInt(x), Fix.FromInt(x) + last), Fix.Clamp(point.Y, Fix.FromInt(y), Fix.FromInt(y) + last));
+    }
 
     /// <summary>The unit vector of a direction.</summary>
     private static FixVec2 Direction(int octant) =>
@@ -585,6 +645,7 @@ public sealed partial class SimWorld
                 if (turn != 0 && t < Fix.One)
                 {
                     PlaceOnArc(unit, start, end, unit.StepEntryOctant, octant, turn, t);
+                    unit.Position = InsideStepCells(unit.Position, from, to, t);
                     return;
                 }
 
@@ -597,7 +658,7 @@ public sealed partial class SimWorld
                 break;
         }
 
-        unit.Position = start + (end - start) * t;
+        unit.Position = unit.StepKind == StepKind.Plain ? start + (end - start) * t : InsideStepCells(start + (end - start) * t, from, to, t);
     }
 
     /// <summary>
@@ -627,18 +688,19 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// What is left of a step staged this tick: its length, less what the last step overshot when it ended this tick. A step ends
-    /// on a later tick at the earliest, so a step shorter than a tick (no unit in the rules has one) does not carry an ever larger
-    /// overshoot into the next.
+    /// What is left of a plain step (aircraft) staged this tick: its length, less what the last step overshot when it ended this
+    /// tick. A step ends on a later tick at the earliest, so a step shorter than a tick (no unit in the rules has one) does not carry
+    /// an ever larger overshoot into the next. Ground segments last whole ticks and carry nothing (<see cref="BeginStep"/>).
     /// </summary>
     private int StagedRemaining(Unit unit) =>
         System.Math.Max(unit.StepDuration + (unit.StepCarryTick == Tick ? unit.StepCarry : 0), 1);
 
     /// <summary>
     /// One tick of a step: the unit moves along it and turns, and on arrival frees the cell it left. Returns whether it is
-    /// still under way; when it arrived, <see cref="Unit.StepCarry"/> holds the part of the tick it did not need. A start or a
-    /// crossing ends on the entry point of the next cell with the unit still under way (<see cref="Unit.Rolling"/>); a stop or a
-    /// plain step ends on the centre, at rest.
+    /// still under way; a plain step's arrival leaves the part of the tick it did not need in <see cref="Unit.StepCarry"/>. A start
+    /// or a crossing ends on the entry point of the next cell with the unit still under way (<see cref="Unit.Rolling"/>); a stop or
+    /// a plain step ends on the centre, at rest. A start first turns on the spot, segment by segment (a start given up meanwhile
+    /// finishes its segment as a stop on the unit's cell), and fixes its own time when the turn is over.
     /// </summary>
     private bool AdvanceStep(Unit unit)
     {
@@ -652,21 +714,57 @@ public sealed partial class SimWorld
             var turn = System.Math.Abs(BinaryAngle.Delta(unit.Heading, heading));
             unit.Heading = BinaryAngle.TurnTowards(unit.Heading, heading, System.Math.Max((turn * StepUnit + unit.StepRemaining - 1) / System.Math.Max(unit.StepRemaining, 1), 1));
         }
-        else if (kind == StepKind.Start && unit.Heading != OctantOf(unit.StepFrom, unit.StepTo) * Octant)
+        else if (unit.TurnTicks > 0 || (kind == StepKind.Start && TurningForStart(unit)))
         {
             // Before it starts the unit turns on the spot to face the cell it goes to (a pushed one too: none drives sideways),
-            // holding that cell meanwhile, as the original reserves the cell before it turns (0x4AAB10). The original looks at the
-            // step again after every 45° (each turn is a segment of its own, 0x4A96C0): a corner closed meanwhile ends the start, and
-            // the unit, at rest, plans its way again (StepGround).
-            if (StepRefused(unit, NavFor(unit.Layer), unit.StepFrom, unit.StepTo))
-            {
-                ReleaseCell(unit, unit.Layer & 1, tx, ty);
-                unit.StepActive = false;
+            // holding that cell meanwhile, as the original reserves the cell before it turns (0x4AAB10). The turn is a chain of 45°
+            // segments, each fixed in ticks when it begins; the original looks at the step again after each (0x4A96C0 runs the choice
+            // of the next direction again, 0x4AAB10): a corner or the cell itself closed meanwhile ends the start (BreakOffStart), and
+            // the unit, at rest, plans its way again.
+            // A start the unit has not begun to drive is kept only while its way leads on through the reserved cell (a pushed unit's
+            // needs none); any other order or way gives it up, and the segment under way is finished all the same (TryBreakOffTurn).
+            KeepOrGiveUpStart(unit);
+            if (!unit.StepActive)
                 return false;
+            var ended = false;
+            if (unit.TurnTicks > 0)
+            {
+                if (TurnOnSpot(unit))
+                    return true;
+                ended = true;
+                if (unit.StepKind != StepKind.Start)
+                {
+                    unit.StepActive = false; // the segment of a start given up is over: the unit is at rest on its cell
+                    return false;
+                }
+
+                // A segment ended: the step is looked at again.
+                if (StartClosed(unit))
+                {
+                    BreakOffStart(unit);
+                    return false;
+                }
             }
 
-            unit.Heading = BinaryAngle.TurnTowards(unit.Heading, OctantOf(unit.StepFrom, unit.StepTo) * Octant, SpotTurnStep(StraightStepTime(unit, unit.StepFrom)));
-            return true;
+            // The next segment of the turn is staged on the tick the one before ends and counts from the next; so is the drive, whose
+            // time is fixed by the cost then, not by the one when the cell was reserved.
+            var straight = StraightStepTime(unit, unit.StepFrom);
+            if (BeginTurnSegment(unit, straight, OctantOf(unit.StepFrom, unit.StepTo) * Octant))
+                return true;
+            if (ended)
+            {
+                unit.StepDuration = GroundSegment(StepTime(straight, unit.StepFrom.X != tx && unit.StepFrom.Y != ty ? DiagonalFactor : StraightFactor));
+                unit.StepRemaining = unit.StepDuration;
+                return true;
+            }
+
+            // The first tick of the drive (a start that needed no turn, or the tick after the last segment): the step is looked at once
+            // more, a corner or the cell closed since the cell was reserved ends it, a push's too.
+            if (StartClosed(unit))
+            {
+                BreakOffStart(unit);
+                return false;
+            }
         }
 
         unit.StepRemaining -= StepUnit;
@@ -680,8 +778,12 @@ public sealed partial class SimWorld
         if (unit.StepFrom != unit.StepTo)
             ReleaseCell(unit, unit.Layer & 1, fx, fy);
         unit.StepActive = false;
-        unit.StepCarry = unit.StepRemaining;
-        unit.StepCarryTick = Tick;
+        if (kind == StepKind.Plain)
+        {
+            unit.StepCarry = unit.StepRemaining; // aircraft and the steps of older snapshots keep their fractions of a tick
+            unit.StepCarryTick = Tick;
+        }
+
         unit.StepRemaining = 0;
         if (kind is StepKind.Start or StepKind.Cross)
         {
@@ -715,6 +817,125 @@ public sealed partial class SimWorld
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether a unit is on a ground segment (a start, a crossing or a stop): it faces the way it goes, and nothing else turns its
+    /// hull meanwhile (a gun's bearing, a builder's work, a pushed unit's own turn would hold it on its cell for ever).
+    /// </summary>
+    private static bool OnGroundSegment(Unit unit) => unit.StepActive && unit.StepKind != StepKind.Plain;
+
+    /// <summary>
+    /// Whether a unit is on a start it has not begun to drive: still turning on the spot for it, or turned and about to go, on the
+    /// centre of its cell (the first tick of the start moves it off).
+    /// </summary>
+    private static bool TurningForStart(Unit unit) =>
+        unit.StepActive && unit.StepKind == StepKind.Start && unit.Position == FixVec2.CellCenter(unit.StepFrom.X, unit.StepFrom.Y);
+
+    /// <summary>
+    /// The cell a new way is planned from: the end of a step under way, which is finished first, or the unit's own cell while it is
+    /// still turning for a start (<see cref="KeepOrBreakOffTurn"/>), except a pushed unit's, which goes where it is pushed whatever
+    /// its way (<see cref="Unit.StepForced"/>).
+    /// </summary>
+    private static (int X, int Y) WayStart(Unit unit) =>
+        unit.StepActive && (!TurningForStart(unit) || unit.StepForced) ? unit.StepTo : unit.Position.Cell;
+
+    /// <summary>
+    /// Before a way is planned for a unit still turning for its start: the cell it reserved is let go for the search (the route search
+    /// prices the cells units hold, its own too), and whether it was is returned for <see cref="KeepOrBreakOffTurn"/>. A pushed unit
+    /// keeps its start and its cell: its way is planned from that cell (<see cref="WayStart"/>).
+    /// </summary>
+    private bool SuspendTurn(Unit unit)
+    {
+        if (!TurningForStart(unit) || unit.StepForced)
+            return false;
+        ReleaseCell(unit, unit.Layer & 1, unit.StepTo.X, unit.StepTo.Y);
+        return true;
+    }
+
+    /// <summary>
+    /// After a way was planned from the cell of a unit still turning for its start (<see cref="SuspendTurn"/>): a way on through the
+    /// cell it reserved takes that cell again and keeps the start, and the turn goes on; any other way (or none) ends it, the unit on
+    /// its cell with its heading as far as the turn got (the 45° segment under way is finished, <see cref="GiveUpStart"/>). The original looks at its way again after every 45° of a turn
+    /// (0x4A96C0 runs the choice of the next direction again), so a new way takes over before the unit moves, and the unit neither
+    /// finishes the old start and a stop one cell the wrong way nor, followed by a way that keeps changing (an escort's), gives up a
+    /// turn that still leads the right way. Nothing claims cells between the two calls.
+    /// </summary>
+    private void KeepOrBreakOffTurn(Unit unit, bool suspended)
+    {
+        if (!suspended)
+            return;
+        if (unit.PathIndex < unit.Path.Count && unit.Path[unit.PathIndex] == unit.StepTo)
+            ClaimCell(unit, unit.Layer & 1, unit.StepTo.X, unit.StepTo.Y);
+        else
+            GiveUpStart(unit);
+    }
+
+    /// <summary>
+    /// Ends a start that is not driving, its cell already freed: the unit is at rest on its own cell, its heading as far as the turn
+    /// got. A 45° segment once begun is finished [H: 0x4AA3CB fixes a segment's ticks; it does not show what an order does to a
+    /// running segment]: the unit then holds its cell on a stop that lasts as long, which keeps every other rule from treating it as
+    /// at rest, staging a step or turning its hull.
+    /// </summary>
+    private static void GiveUpStart(Unit unit)
+    {
+        if (unit.TurnTicks == 0)
+        {
+            unit.StepActive = false;
+            return;
+        }
+
+        unit.StepKind = StepKind.Stop;
+        unit.StepTo = unit.StepFrom;
+        unit.StepDuration = StepUnit;
+        unit.StepRemaining = StepUnit;
+        unit.StepForced = false;
+    }
+
+    /// <summary>
+    /// Ends a start whose unit has not begun to drive (turning on the spot for it, or turned and about to go): the cell it reserved
+    /// is freed at once (<see cref="GiveUpStart"/> for the rest). A pushed unit's start (<see cref="Unit.StepForced"/>) is left alone:
+    /// it is another unit's demand for the cell, not an order of its own. No order and no new way gives it up (a new way is planned
+    /// from the cell it is pushed to, <see cref="WayStart"/>, <see cref="SuspendTurn"/>); only a corner or its cell closed ends it
+    /// (<see cref="BreakOffStart"/>). False when the unit is on no such start.
+    /// </summary>
+    private bool TryBreakOffTurn(Unit unit) => !unit.StepForced && EndStart(unit);
+
+    /// <summary>
+    /// The rule of a start the unit has not begun to drive: kept only while its way leads on through the reserved cell (a pushed unit's
+    /// needs none), otherwise given up (<see cref="TryBreakOffTurn"/>). It runs before the step advances, also for a unit that is
+    /// disabled and so does not advance it: a frozen unit holds no cell it has no way through, its segment under way just waits.
+    /// </summary>
+    private void KeepOrGiveUpStart(Unit unit)
+    {
+        if (unit.StepKind == StepKind.Start && !unit.StepForced && !(unit.PathIndex < unit.Path.Count && unit.Path[unit.PathIndex] == unit.StepTo))
+            TryBreakOffTurn(unit);
+    }
+
+    /// <summary>Whether the cell of a start is closed, or a corner of its diagonal (<see cref="StepRefused"/>): looked at where a segment ends and where the drive begins.</summary>
+    private bool StartClosed(Unit unit) =>
+        StepRefused(unit, NavFor(unit.Layer), unit.StepFrom, unit.StepTo) || !NavFor(unit.Layer).IsPassable(unit.StepTo.X, unit.StepTo.Y, unit.Stats.Movement);
+
+    /// <summary>The start of <see cref="TryBreakOffTurn"/> whoever began it: its cell freed, the rest given up (<see cref="GiveUpStart"/>).</summary>
+    private bool EndStart(Unit unit)
+    {
+        if (!TurningForStart(unit))
+            return false;
+        ReleaseCell(unit, unit.Layer & 1, unit.StepTo.X, unit.StepTo.Y);
+        GiveUpStart(unit);
+        return true;
+    }
+
+    /// <summary>
+    /// A start broken off by a corner or its cell closed during the turn: the unit rests on its cell, and a way that was planned from
+    /// the cell it was to reach (PlanPathCore plans from the end of a step) is planned again from where it stands, not left for
+    /// StepGround to set the unit down two cells away. The live path for a push, whose way is planned from the cell it is pushed to;
+    /// a safety net for any other start, whose way every planner plans from the unit's own cell (<see cref="WayStart"/>).
+    /// </summary>
+    private void BreakOffStart(Unit unit)
+    {
+        if (EndStart(unit) && unit.PathIndex < unit.Path.Count && !NextToOrOn(unit.StepFrom, unit.Path[unit.PathIndex]))
+            ReplanToPathEnd(unit);
     }
 
     private static bool NextToOrOn((int X, int Y) a, (int X, int Y) b) => System.Math.Abs(a.X - b.X) <= 1 && System.Math.Abs(a.Y - b.Y) <= 1;
@@ -872,19 +1093,15 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// A pushed unit steps to the cell, whatever its order; it keeps the order (a way it had is planned again where it arrives). It
-    /// turns towards the cell first, starts, and stops there or goes on along its way (AdvanceStep, StepGround).
+    /// turns towards the cell first, starts, and stops there or goes on along its way (AdvanceStep, StepGround). Its start is the one
+    /// kind that needs no way through its cell to be kept (<see cref="Unit.StepForced"/>); its turn begins on its own next tick.
     /// </summary>
     private void BeginForcedStep(Unit unit, (int X, int Y) cell)
     {
         var from = unit.Position.Cell;
         ClaimCell(unit, unit.Layer & 1, cell.X, cell.Y);
-        unit.StepActive = true;
-        unit.StepKind = StepKind.Start;
-        unit.StepEntryOctant = OctantOf(from, cell);
-        unit.StepFrom = from;
-        unit.StepTo = cell;
-        unit.StepDuration = StepTime(StraightStepTime(unit, from), cell.X != from.X && cell.Y != from.Y ? DiagonalFactor : StraightFactor);
-        unit.StepRemaining = unit.StepDuration;
+        BeginStep(unit, StepKind.Start, from, cell, StepTime(StraightStepTime(unit, from), cell.X != from.X && cell.Y != from.Y ? DiagonalFactor : StraightFactor));
+        unit.StepForced = true;
         unit.WaitTicks = 0;
     }
 

@@ -276,7 +276,7 @@ public sealed partial class SimWorld
                 for (var i = 0; i < units.Count; i++)
                 {
                     var unit = units[i];
-                    HaltUnit(unit);
+                    DropOrder(unit); // not HaltUnit: the way is planned below, which keeps a start through the same cell or ends it (PlanPathCore)
                     var b = unit.Behaviour;
                     b.PatrolA = unit.Position.Cell;
                     b.PatrolB = goals[i];
@@ -295,7 +295,7 @@ public sealed partial class SimWorld
                 {
                     if (unit.Id == escorted.Id || AreHostile(unit.Owner, escorted.Owner))
                         continue;
-                    HaltUnit(unit);
+                    DropOrder(unit); // not HaltUnit: the escort's cycle (CycleTicks = 0, this tick) plans its own way, which keeps or ends an unbegun start (UpdateEscort)
                     var b = unit.Behaviour;
                     b.EscortId = escorted.Id;
                     var (ux, uy) = unit.Position.Cell;
@@ -363,6 +363,13 @@ public sealed partial class SimWorld
 
     /// <summary>Stops what the unit does, as the scripts' Stop and the start of their other orders do.</summary>
     private void HaltUnit(Unit unit)
+    {
+        DropOrder(unit);
+        TryBreakOffTurn(unit); // a start the unit has not begun to drive is given up: it stops where it stands (SimWorld.Cells)
+    }
+
+    /// <summary>Drops the unit's order and way; a start it has not begun is left to the caller (<see cref="HaltUnit"/>, <see cref="StartRetreat"/>).</summary>
+    private void DropOrder(Unit unit)
     {
         unit.Order = UnitOrder.Idle;
         unit.AttackOrderTargetId = 0;
@@ -684,7 +691,7 @@ public sealed partial class SimWorld
 
     private void StartRetreat(Unit unit)
     {
-        HaltUnit(unit);
+        DropOrder(unit); // an unbegun start stays: the flight's own way keeps or ends it (PlanPath), a hit must not cost the turn
         var b = unit.Behaviour;
         b.Engagement = Engagement.Ordered;
         b.Anchor = null;
@@ -815,6 +822,7 @@ public sealed partial class SimWorld
 
         unit.Order = UnitOrder.Idle;
         unit.Path.Clear();
+        TryBreakOffTurn(unit); // no way left: an unbegun start is given up (SimWorld.Cells)
         b.Engagement = Engagement.Ordered;
         b.Anchor = null;
         return true;
@@ -1001,6 +1009,7 @@ public sealed partial class SimWorld
         if (ClosestEnemyUnit(unit) is not { } enemy)
         {
             unit.Path.Clear();
+            TryBreakOffTurn(unit); // no way to flee: an unbegun start is given up
             unit.Order = UnitOrder.Idle;
             b.RetreatFrom = 0;
             return false;
@@ -1041,6 +1050,7 @@ public sealed partial class SimWorld
         {
             b.EscortId = 0;
             unit.Path.Clear();
+            TryBreakOffTurn(unit); // no way left: an unbegun start is given up (SimWorld.Cells)
             unit.Order = UnitOrder.Idle;
             return;
         }
@@ -1058,6 +1068,7 @@ public sealed partial class SimWorld
         if (unit.Layer == escorted.Layer && ScriptDistance(goal, unit.Position.Cell) <= 0)
         {
             unit.Path.Clear();
+            TryBreakOffTurn(unit); // no way left: an unbegun start is given up (SimWorld.Cells)
             return;
         }
 
@@ -1085,6 +1096,7 @@ public sealed partial class SimWorld
         }
 
         unit.Path.Clear();
+        TryBreakOffTurn(unit); // in reach: an unbegun start is given up (SimWorld.Cells)
         b.GroundShots = (int)((1L << System.Math.Min(unit.Weapons.Count, 30)) - 1);
     }
 
@@ -1124,7 +1136,7 @@ public sealed partial class SimWorld
         var point = FixVec2.CellCenter(b.FirePoint.X, b.FirePoint.Y);
         var to = point - unit.Position;
         var absolute = BinaryAngle.Atan2(to.Y, to.X);
-        if (b.GroundShots != 0 && !unit.IsMoving && !unit.IsDisabled)
+        if (b.GroundShots != 0 && !unit.IsMoving && !OnGroundSegment(unit) && !unit.IsDisabled)
             TurnHullToBear(unit, absolute); // CallTurnToAngle when no weapon traverses that far
         for (var i = 0; i < unit.Weapons.Count; i++)
         {

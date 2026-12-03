@@ -373,7 +373,7 @@ public sealed partial class SimWorld
             unit.StepKind = StepKind.Plain; // aircraft fly from centre to centre
             unit.StepFrom = here;
             unit.StepTo = next;
-            unit.StepDuration = StepTime(StraightStepTime(unit, here), next.X != here.X && next.Y != here.Y ? DiagonalFactor : StraightFactor);
+            unit.StepDuration = System.Math.Min(StepTime(StraightStepTime(unit, here), next.X != here.X && next.Y != here.Y ? DiagonalFactor : StraightFactor), MaxStepDuration);
             unit.StepRemaining = StagedRemaining(unit);
         }
     }
