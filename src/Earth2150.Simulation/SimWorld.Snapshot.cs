@@ -166,8 +166,13 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Air { get; set; }
     /// <summary>Ticks to an aircraft's next step down or up, or until its rotor has spun up.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int AirTimer { get; set; }
-    /// <summary>A step in progress as "fromX,fromY,toX,toY,duration,remaining" (null: none; SimWorld.Cells).</summary>
+    /// <summary>
+    /// A step in progress as "fromX,fromY,toX,toY,duration,remaining,airBandFrom" (null: none; SimWorld.Cells); version 12 adds
+    /// fields 8 to 10: its segment kind, the direction the unit entered its cell and whether a push began it (0 or 1).
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Step { get; set; }
+    /// <summary>The 45° segment of a turn on the spot under way as "ticksLeft,endHeading" (null: none; version 12, SimWorld.Cells).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Turn { get; set; }
     /// <summary>Ticks waited for the next cell.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Wait { get; set; }
     [JsonIgnore(Condition = Skip)] public bool AttackMove { get; set; }
@@ -422,12 +427,15 @@ public sealed class TransporterCargoSnapshot
 /// heads for while its site is not up yet (issue #87: an activity's PlanType, PlanCell, PlanHeading; SimWorld.PlannedSites);
 /// in an older snapshot a build order's site stands already, and a builder whose plan is missing goes idle. Version 11 adds the
 /// weapons' pace (issue #89): the wait for the next look, the aim and its reference positions (the shooter's height too), a held
-/// beam and the unit it is held on, and the season; the weapons of an older snapshot aim anew. Version 1 (without the ground)
+/// beam and the unit it is held on, and the season; the weapons of an older snapshot aim anew. Version 12 adds the segments of
+/// the ground units' steps (a start, a crossing along an arc, a stop: their kind and the direction a unit entered its cell, whether
+/// a push began a start) and the 45° segment of a turn on the spot under way; a step of an older snapshot finishes the way it
+/// began, from centre to centre. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -436,6 +444,8 @@ public sealed class WorldSnapshot
     public const int CellsVersion = 4;
     /// <summary>The first version whose refineries pay while they smelt (issue #38); older ones smelt the container in hand again, unpaid.</summary>
     public const int SmeltPayVersion = 5;
+    /// <summary>The first version whose ground steps are segments (kind, entry direction and push in the step's fields 8 to 10); older steps go from centre to centre.</summary>
+    public const int SegmentsVersion = 12;
 
     public int Version { get; set; } = CurrentVersion;
     public List<EntitySnapshot> Entities { get; set; } = [];
@@ -641,7 +651,8 @@ public sealed partial class SimWorld
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
         Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Band = unit.AirBand == CruiseBand ? null : unit.AirBand,
         Air = unit.AirPhase == AirPhase.Flying ? null : (int)unit.AirPhase, AirTimer = unit.AirTimer,
-        Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom}" : null, Wait = unit.WaitTicks,
+        Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom},{(int)unit.StepKind},{unit.StepEntryOctant},{(unit.StepForced ? 1 : 0)}" : null,
+        Turn = unit.TurnTicks > 0 ? $"{unit.TurnTicks},{unit.TurnHeading}" : null, Wait = unit.WaitTicks,
         AttackMove = unit.AttackMoving,
         MoveGoal = CellText(unit.AttackMoveGoal), MoveLayer = unit.AttackMoveLayer, LiftTicks = unit.LiftTicks, LiftTarget = unit.LiftTarget,
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Untouched = unit.UntouchedHeat, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
@@ -678,8 +689,100 @@ public sealed partial class SimWorld
     /// <summary>The "never" value of an entity's tick stamps (last work, repair, supply, regeneration boost).</summary>
     private const int NeverTick = int.MinValue / 2;
 
+    /// <summary>
+    /// Restores a unit's step from its fields (<see cref="EntityActivity.Step"/>); false, the unit untouched but for the step, when a
+    /// field is not a number or the step does not fit what the rules can make: both cells on the map, a start or a crossing between
+    /// two neighbouring cells with the unit on one of them (a start entered in its own direction, a crossing without a reversal), a
+    /// stop on the cell the unit is in (it holds one cell: both its cells are that one). A step lasts a tick at the least and
+    /// <see cref="MaxStepDuration"/> at most, and has between 1 and its length left (a step staged with an overshoot has less than
+    /// its length, never less than 1). The segment's fields are read from <see cref="WorldSnapshot.SegmentsVersion"/> on, and are
+    /// then all there (a kind outside the known ones, a direction outside 0 to 7, or a push mark other than 0 or 1, or 1 on anything but
+    /// a start, is no step); an older snapshot's step is plain.
+    /// </summary>
+    private bool TryRestoreStep(Unit unit, string[] step, int version)
+    {
+        // A unit that cannot move (StepGround stages nothing for it) has no step: the times of its segments would divide by its speed.
+        if (unit.Speed <= Fix.Zero)
+            return false;
+        var culture = CultureInfo.InvariantCulture;
+        if (!int.TryParse(step[0], culture, out var fromX) || !int.TryParse(step[1], culture, out var fromY) ||
+            !int.TryParse(step[2], culture, out var toX) || !int.TryParse(step[3], culture, out var toY) ||
+            !int.TryParse(step[4], culture, out var duration) || !int.TryParse(step[5], culture, out var remaining))
+            return false;
+        var band = unit.AirBand;
+        if (step.Length > 6 && !int.TryParse(step[6], culture, out band))
+            return false;
+        // Version 12: the segment, the direction the unit entered its cell and whether a push began it; a step of an older snapshot
+        // goes from centre to centre.
+        var kind = (int)StepKind.Plain;
+        var octant = 0;
+        var forced = 0;
+        if (version >= WorldSnapshot.SegmentsVersion)
+        {
+            if (step.Length < 10 || !int.TryParse(step[7], culture, out kind) || !int.TryParse(step[8], culture, out octant) ||
+                !int.TryParse(step[9], culture, out forced))
+                return false;
+            if (kind is < (int)StepKind.Plain or > (int)StepKind.Stop || octant is < 0 or > 7)
+                return false; // checked on the ints: a byte cast would wrap 256 and more into range
+            if (forced is < 0 or > 1 || (forced == 1 && kind != (int)StepKind.Start))
+                return false; // the push mark is 0 or 1, and only a start is begun by a push
+        }
+
+        var stepKind = unit.IsAircraft ? StepKind.Plain : (StepKind)kind; // an aircraft's step is always plain
+        (int X, int Y) from = (fromX, fromY);
+        (int X, int Y) to = (toX, toY);
+        if (stepKind == StepKind.Stop && from != to)
+            return false; // a stop holds one cell
+        var nav = NavFor(unit.Layer);
+        if (!nav.InBounds(from.X, from.Y) || !nav.InBounds(to.X, to.Y))
+            return false;
+        var cell = unit.Position.Cell;
+        if (stepKind == StepKind.Stop)
+        {
+            if (cell != to)
+                return false;
+        }
+        else
+        {
+            if (from == to || !NextToOrOn(from, to))
+                return false;
+            if (stepKind != StepKind.Plain)
+            {
+                var direction = OctantOf(from, to);
+                if ((cell != from && cell != to) || (stepKind == StepKind.Start ? octant != direction : TurnOctants(octant, direction) == 4))
+                    return false;
+            }
+        }
+
+        unit.AirBandFrom = System.Math.Clamp(band, 0, AirBandCount - 1);
+        unit.StepActive = true;
+        unit.StepKind = stepKind;
+        unit.StepEntryOctant = octant;
+        unit.StepForced = forced == 1 && stepKind == StepKind.Start;
+        unit.StepFrom = from;
+        unit.StepTo = to;
+        unit.StepDuration = System.Math.Clamp(duration, 1, MaxStepDuration);
+        unit.StepRemaining = System.Math.Clamp(remaining, 1, unit.StepDuration);
+        return true;
+    }
+
+    /// <summary>
+    /// Restores the 45° segment of a turn on the spot (<see cref="EntityActivity.Turn"/>) of a unit whose step is restored: only on
+    /// a start or a stop at the centre of its cell, with between 1 and the most a segment can last ticks left. Anything else is dropped.
+    /// </summary>
+    private static void RestoreTurn(Unit unit, string? text)
+    {
+        if (text?.Split(',') is not [var ticks, var heading] || !int.TryParse(ticks, CultureInfo.InvariantCulture, out var left) ||
+            !int.TryParse(heading, CultureInfo.InvariantCulture, out var end))
+            return;
+        if (unit.StepKind is not (StepKind.Start or StepKind.Stop) || unit.Position != FixVec2.CellCenter(unit.StepFrom.X, unit.StepFrom.Y))
+            return;
+        unit.TurnTicks = System.Math.Clamp(left, 1, MaxStepDuration / StepUnit);
+        unit.TurnHeading = end & 0xFFFF;
+    }
+
     /// <summary>Gives a restored entity what it was doing (see <see cref="EntityActivity"/>).</summary>
-    private void ApplyActivity(Unit unit, EntityActivity a)
+    private void ApplyActivity(Unit unit, EntityActivity a, int version)
     {
         unit.Order = (UnitOrder)a.Order;
         unit.TargetId = a.Target;
@@ -695,14 +798,16 @@ public sealed partial class SimWorld
         unit.AirTimer = System.Math.Max(a.AirTimer, 0);
         unit.WaitTicks = a.Wait;
         unit.StepActive = false;
-        if (a.Step != null && a.Step.Split(',') is { Length: >= 6 } step)
+        unit.StepForced = false;
+        unit.TurnTicks = 0;
+        if (a.Step != null)
         {
-            unit.AirBandFrom = step.Length > 6 ? System.Math.Clamp(int.Parse(step[6], CultureInfo.InvariantCulture), 0, AirBandCount - 1) : unit.AirBand;
-            unit.StepActive = true;
-            unit.StepFrom = (int.Parse(step[0], CultureInfo.InvariantCulture), int.Parse(step[1], CultureInfo.InvariantCulture));
-            unit.StepTo = (int.Parse(step[2], CultureInfo.InvariantCulture), int.Parse(step[3], CultureInfo.InvariantCulture));
-            unit.StepDuration = int.Parse(step[4], CultureInfo.InvariantCulture);
-            unit.StepRemaining = int.Parse(step[5], CultureInfo.InvariantCulture);
+            // A step that cannot be read or does not fit is dropped: the unit is set down on the centre of its cell, as an older
+            // snapshot's units are.
+            if (a.Step.Split(',') is { Length: >= 6 } step && TryRestoreStep(unit, step, version))
+                RestoreTurn(unit, a.Turn);
+            else if (NavFor(unit.Layer).InBounds(unit.Position.Cell.X, unit.Position.Cell.Y))
+                PlaceUnit(unit, unit.Position.Cell);
         }
 
         unit.AttackMoving = a.AttackMove;
@@ -710,6 +815,16 @@ public sealed partial class SimWorld
         unit.AttackMoveLayer = a.MoveLayer;
         unit.LiftTicks = a.LiftTicks;
         unit.LiftTarget = a.LiftTarget;
+        // A way on is followed from PathIndex, which lies within it (past its end only for a unit riding a lift, whose way the lift's
+        // end clears; with no way the index left by the last one is kept, as the state hash takes it): any other index would be read
+        // out of range by the first step, so the way is dropped. A negative index is set back to 0 with no way too: a start's rule
+        // compares the way at the index with the reserved cell (KeepOrGiveUpStart), and a negative one would pass its bound.
+        if (unit.PathIndex < 0 || (unit.Path.Count > 0 && (unit.PathIndex > unit.Path.Count || (unit.PathIndex == unit.Path.Count && unit.LiftTicks <= 0))))
+        {
+            unit.Path.Clear();
+            unit.PathIndex = 0;
+        }
+
         unit.LastAttackerId = a.Attacker;
         unit.Temperature = a.Heat;
         // Presentation only (not in the state hash): the saved value, never above the heat itself. An older snapshot has none: the unit
@@ -834,9 +949,10 @@ public sealed partial class SimWorld
     /// <summary>
     /// Creates an entity from its carried state (stats from <see cref="StatsResolver"/>), at <paramref name="at"/> when
     /// given (a unit arriving at a landing zone: a new id, idle) or where it stood: then with its id and what it was doing,
-    /// when the snapshot has them (version 3). Buildings occupy their footprint again.
+    /// when the snapshot has them (version 3). Buildings occupy their footprint again. <paramref name="version"/> is the snapshot's
+    /// (<see cref="WorldSnapshot.Version"/>), which decides how its steps are read.
     /// </summary>
-    public Unit RestoreEntity(EntitySnapshot e, FixVec2? at = null, int? layer = null)
+    public Unit RestoreEntity(EntitySnapshot e, FixVec2? at = null, int? layer = null, int version = WorldSnapshot.CurrentVersion)
     {
         var stats = Resolve(e.Type);
         var position = at ?? new FixVec2(Fix.FromRaw(e.X), Fix.FromRaw(e.Y));
@@ -938,7 +1054,7 @@ public sealed partial class SimWorld
             _worksCells[unit.Position.Cell] = unit.Id;
         if (at == null && e.Activity is { } activity)
         {
-            ApplyActivity(unit, activity);
+            ApplyActivity(unit, activity, version);
             // A builder's building whose site is not up yet (SimWorld.PlannedSites): kept only for a builder with a build order and
             // a building type the rules know that is not delivered (a delivered type, like the LC buildings, never becomes a plan:
             // PlaceBuilding sends it to the delivery queue, so a plan naming one would put it up around the delivery) and a place
@@ -1344,7 +1460,7 @@ public sealed partial class SimWorld
 
         RestoreGround(snapshot);
 
-        var restored = snapshot.Entities.Select(e => RestoreEntity(e)).ToList();
+        var restored = snapshot.Entities.Select(e => RestoreEntity(e, version: snapshot.Version)).ToList();
 
         Unit? Restored(int i) => i >= 0 && i < restored.Count ? restored[i] : null;
         // Works: the orders' pieces (a bridge's pieces share one deck), the finished bridges' decks, connected entrances.

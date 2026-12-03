@@ -202,6 +202,8 @@ public sealed partial class SimWorld
         if (near)
         {
             builder.Path.Clear();
+            if (builder.StepActive)
+                return; // it finishes its last segment (a stop at the centre) and works once at rest
             if ((bx, by) != cell)
                 builder.Heading = BinaryAngle.Atan2(Fix.FromInt(cell.Y - by), Fix.FromInt(cell.X - bx));
             MarkWorked(builder, UnitOrder.Terraform);

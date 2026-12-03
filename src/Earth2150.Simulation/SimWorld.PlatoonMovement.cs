@@ -457,7 +457,7 @@ public sealed partial class SimWorld
     {
         unit.Path.Clear();
         unit.PathIndex = 0;
-        var cell = unit.StepActive ? unit.StepTo : unit.Position.Cell; // a step in progress is finished first, as for any way (PlanPathCore)
+        var cell = WayStart(unit); // as for any way (PlanPathCore)
         if (unit.Layer != SurfaceLayer || platoon.GoalLayer != SurfaceLayer ||
             System.Math.Abs(cell.X - (platoon.ChunkStart.X + member.Dx)) > PlatoonSyncCells ||
             System.Math.Abs(cell.Y - (platoon.ChunkStart.Y + member.Dy)) > PlatoonSyncCells ||
@@ -476,6 +476,11 @@ public sealed partial class SimWorld
             unit.Path.Add(cell);
         }
 
+        // A unit still turning for its start keeps it when the chunk leads on through the cell it reserved (SimWorld.Cells,
+        // KeepOrBreakOffTurn); the chunk is walked without pricing cells, so the reservation can stay meanwhile. A pushed member keeps
+        // its start whatever the chunk, which is walked from the cell it is pushed to (WayStart).
+        if (TurningForStart(unit) && (unit.Path.Count == 0 || unit.Path[0] != unit.StepTo))
+            TryBreakOffTurn(unit);
         return true;
     }
 

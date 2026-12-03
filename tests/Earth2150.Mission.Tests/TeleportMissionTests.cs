@@ -100,7 +100,9 @@ public class TeleportMissionTests(ITestOutputHelper output)
         var entrance = s.World.Units.First(u => u.IsAlive && u.Stats.Structure?.Role == StructureRole.TunnelEntrance && u.Layer == 0).Position.Cell;
         Assert.True(s.Drive(mech, entrance, SimWorld.UndergroundLayer), "the mech goes underground");
         s.StepUntil(() => false, 200); // the script polls every 80 ticks
-        Assert.True(s.Drive(mech, (entrance.X + 2, entrance.Y), SimWorld.SurfaceLayer), "and comes back up");
+        // Up again is what the script checks; it may give the mech away (a new entity) before it has driven on beside the entrance.
+        s.World.Issue(new MoveCommand(mech.Owner, [mech.Id], entrance.X + 2, entrance.Y, SimWorld.SurfaceLayer));
+        Assert.True(s.StepUntil(() => s.Events.OfType<UnitLayerChanged>().Any(e => e.UnitId == mech.Id && e.Layer == SimWorld.SurfaceLayer), 6000), "and comes back up");
         Assert.True(s.StepUntil(() => s.Goal(0) == GoalState.Achieved, 1200), "the tunnel test is done");
     }
 

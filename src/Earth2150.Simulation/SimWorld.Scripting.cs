@@ -102,6 +102,19 @@ public sealed partial class SimWorld
         unit.Position = old.Position;
         unit.Layer = old.Layer;
         unit.Heading = old.Heading;
+        // A step under way is finished (SimWorld.Cells): without a way on, the copy comes to rest on the centre of its cell, not on
+        // the edge or between two cells where the old one was.
+        unit.StepActive = old.StepActive;
+        unit.StepKind = old.StepKind;
+        unit.StepFrom = old.StepFrom;
+        unit.StepTo = old.StepTo;
+        unit.StepDuration = old.StepDuration;
+        unit.StepRemaining = old.StepRemaining;
+        unit.StepEntryOctant = old.StepEntryOctant;
+        unit.StepForced = old.StepForced;
+        unit.TurnTicks = old.TurnTicks; // a segment of a turn on the spot is finished too
+        unit.TurnHeading = old.TurnHeading;
+        unit.AirBandFrom = old.AirBandFrom;
         // A landed aircraft stays landed (SimWorld.Landing). The pad phases belong to an order (Supply or a harvest) that the copy
         // does not take, so over a pad it flies on from the band it is in and climbs back to the cruising band by itself.
         unit.AirPhase = old.AirPhase;

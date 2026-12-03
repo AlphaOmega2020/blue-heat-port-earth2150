@@ -134,19 +134,46 @@ public sealed class Unit
     internal int PathIndex { get; set; }
     internal int RepathCountdown { get; set; }
     // ---- cell-by-cell movement (ground, hover and naval units; see SimWorld.Cells)
-    /// <summary>A step to a neighbouring cell is under way: the unit holds <see cref="StepFrom"/> and <see cref="StepTo"/> until it arrives.</summary>
+    /// <summary>
+    /// A ground segment or a step to a neighbouring cell is under way: the unit holds <see cref="StepFrom"/> and <see cref="StepTo"/>
+    /// until it arrives. Also true for a start still turning on the spot, and for a given-up start finishing its turn segment on a stop.
+    /// </summary>
     public bool StepActive { get; internal set; }
     /// <summary>The cell the step started on.</summary>
     public (int X, int Y) StepFrom { get; internal set; }
-    /// <summary>The neighbouring cell the step goes to.</summary>
+    /// <summary>The neighbouring cell the step goes to (the unit's own cell on a stop, where it equals <see cref="StepFrom"/>).</summary>
     public (int X, int Y) StepTo { get; internal set; }
     /// <summary>Length of the step in 1/64 tick.</summary>
     internal int StepDuration { get; set; }
     /// <summary>What is left of the step in 1/64 tick.</summary>
     internal int StepRemaining { get; set; }
-    /// <summary>What the last step overshot (zero or less, 1/64 tick) and the tick it ended; the next step of that tick starts that much ahead (not saved).</summary>
+    /// <summary>What the last plain step overshot (zero or less, 1/64 tick) and the tick it ended; the next plain step of that tick starts that much ahead (aircraft; ground segments last whole ticks and carry nothing; not saved).</summary>
     internal int StepCarry { get; set; }
     internal int StepCarryTick { get; set; } = int.MinValue;
+    /// <summary>The step's segment: a start, a crossing, a stop, or a plain step from centre to centre (aircraft; SimWorld.Cells).</summary>
+    internal StepKind StepKind { get; set; }
+    /// <summary>
+    /// The direction (0 to 7, eighths of a turn from east towards south) the unit went when it reached the cell where a crossing or a
+    /// stop begins: its entry point, and the direction an arc turns from.
+    /// </summary>
+    internal int StepEntryOctant { get; set; }
+    /// <summary>
+    /// A start that was begun by a push (SimWorld.Cells.BeginForcedStep): it needs no way through its cell to be kept (saved and
+    /// hashed with the step).
+    /// </summary>
+    internal bool StepForced { get; set; }
+    /// <summary>
+    /// Ticks left of the 45° segment the unit is turning on the spot in (0: none; SimWorld.Cells). A segment once begun is finished
+    /// also when the start it was made for is given up: the unit then holds its cell on a stop until it ends (saved and hashed).
+    /// </summary>
+    internal int TurnTicks { get; set; }
+    /// <summary>The heading the turn segment under way ends on (binary angle).</summary>
+    internal int TurnHeading { get; set; }
+    /// <summary>
+    /// A start or a crossing ended this tick: the unit stands on the entry point of its cell and goes on across it or stops at its
+    /// centre (not saved: settled before the unit's movement of the tick ends, SimWorld.UpdateMovement).
+    /// </summary>
+    internal bool Rolling { get; set; }
     /// <summary>
     /// Aircraft: the height band (0 to 14) it flies in; it holds that band and the ones next to it above the cell it is over (SimWorld.Air).
     /// </summary>

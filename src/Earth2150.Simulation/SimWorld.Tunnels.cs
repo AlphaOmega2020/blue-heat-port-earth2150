@@ -176,6 +176,8 @@ public sealed partial class SimWorld
 
             var (bx, by) = builder.Position.Cell;
             var beside = builder.Layer == UndergroundLayer && System.Math.Abs(bx - target.X) + System.Math.Abs(by - target.Y) == 1;
+            if (builder.StepActive && !builder.IsMoving)
+                continue; // it finishes its last segment (a stop at the centre) and digs, or looks for its spot, once at rest
             if (beside && !builder.IsMoving && builder.LiftTicks == 0)
             {
                 // Every builder working next to the cell adds its share.

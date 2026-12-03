@@ -124,8 +124,10 @@ public class PlatoonTests
         // What the code gives (without platoons) for this game. Recorded again with the cell-by-cell movement (issue #36, which
         // broke compatibility on purpose; before that main gave 2362041349430163714) and with the weapons' pace and the air's
         // heat (issue #89: the aim is part of the state; before that 10118704468458375266), and the season (issue #89: it sets the
-        // units' base laser heat, so it is part of the state too).
-        Assert.Equal(11295354443137659667UL, world.StateHash());
+        // units' base laser heat, so it is part of the state too), and with the original's movement segments (starts, arcs and
+        // stops, whose start and length are hashed with the step; before that 11295354443137659667), and with their whole-tick times,
+        // turn segments and entry places (2565133358688186475 before).
+        Assert.Equal(11221795692443929806UL, world.StateHash());
         var json = JsonSerializer.Serialize(world.CaptureSnapshot());
         Assert.DoesNotContain("Platoons", json);
         Assert.DoesNotContain("NextPlatoonId", json);

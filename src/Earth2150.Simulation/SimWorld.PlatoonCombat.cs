@@ -240,6 +240,7 @@ public sealed partial class SimWorld
             unit.AttackMoving = false;
             unit.Path.Clear();
             unit.PathIndex = 0;
+            TryBreakOffTurn(unit); // an unbegun start is given up (SimWorld.Cells): forming plans a way only for a member off its slot (SimWorld.PlatoonMovement)
         }
 
         BeginForming(platoon, keepDetached: true);
@@ -282,6 +283,7 @@ public sealed partial class SimWorld
             unit.AttackMoving = false;
             unit.Path.Clear();
             unit.PathIndex = 0;
+            TryBreakOffTurn(unit); // an unbegun start is given up (SimWorld.Cells): forming plans a way only for a member off its slot (SimWorld.PlatoonMovement)
         }
 
         BeginForming(platoon, keepDetached: true);
