@@ -6950,3 +6950,19 @@ msgstr "Son"
 #: game/src/Menu/OptionsPage.Tabs.cs
 msgid "Bedienung"
 msgstr "Commandes"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Befahrbares Gelände zeigen"
+msgstr "Afficher le terrain praticable"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Solange die Taste gehalten wird, zeigen Pfeile auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."
+msgstr "Tant que la touche est maintenue, des flèches sur chaque case montrent où les unités terrestres peuvent aller depuis cette case. L’interrupteur « Chemins » de la minicarte les laisse affichées."
+
+#: game/src/UI/GameHud.EdgeGrid.cs
+msgid "Wege"
+msgstr "Chemins"
+
+#: game/src/UI/GameHud.EdgeGrid.cs
+msgid "Gedrückt halten: {0}"
+msgstr "Maintenir : {0}"

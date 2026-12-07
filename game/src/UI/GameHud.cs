@@ -361,6 +361,7 @@ public partial class GameHud : Control
         _rally.ShowRoutes(Current.Harvesters); // GameHud.Routes.cs
         UpdateMode();
         UpdatePowerOverlay(); // the power networks' reach, the building upgrade window (GameHud.Power.cs)
+        UpdateEdgeGrid(); // the original's edge grid: held key or the minimap's switch (GameHud.EdgeGrid.cs)
         Layout();
     }
 

@@ -154,6 +154,38 @@ public static class HudStyle
         return $"{seconds / 60}:{seconds % 60:00}";
     }
 
+    /// <summary>
+    /// A switch on the minimap (the tunnel view, the edge grid): dark box, accent border on hover, gold while on. The tooltip is
+    /// read again whenever the mouse enters, so it follows rebinding.
+    /// </summary>
+    public static Button MinimapToggle(string name, string text, Func<string> tooltip)
+    {
+        var button = new Button
+        {
+            Name = name,
+            ToggleMode = true,
+            FocusMode = Control.FocusModeEnum.None,
+            Text = text,
+            TooltipText = tooltip(),
+        };
+        button.MouseEntered += () => button.TooltipText = tooltip();
+        button.AddThemeFontSizeOverride("font_size", Px(13));
+        button.AddThemeFontOverride("font", Medium);
+        var normal = Box(new Color(0.06f, 0.07f, 0.08f, 0.88f), new Color(0.35f, 0.42f, 0.46f, 0.8f), 1, 3, 4);
+        normal.ContentMarginLeft = normal.ContentMarginRight = Pxf(8);
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BorderColor = Accent;
+        var pressed = (StyleBoxFlat)normal.Duplicate();
+        pressed.BgColor = new Color(0.16f, 0.13f, 0.06f, 0.95f);
+        pressed.BorderColor = Credits;
+        button.AddThemeStyleboxOverride("normal", normal);
+        button.AddThemeStyleboxOverride("hover", hover);
+        button.AddThemeStyleboxOverride("pressed", pressed);
+        button.AddThemeStyleboxOverride("hover_pressed", pressed);
+        button.AddThemeColorOverride("font_pressed_color", Credits);
+        return button;
+    }
+
     /// <summary>Whole number with the UI language's thousands separator (German 20.000, English 20,000).</summary>
     public static string Number(int value) => Core.UiText.Number(value);
 }
