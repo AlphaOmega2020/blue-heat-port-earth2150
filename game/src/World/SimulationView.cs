@@ -1173,8 +1173,11 @@ public partial class UnitView : Node3D
             (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand, Unit.IsGrounded);
             posesModel = _motion.Kind != MovementKind.Structure;
             _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
-            // A builder that worked within the last few ticks plays its work animation (UnitAnimator.Work).
-            _animator.UpdateWork(context.Tick - Unit.LastWorkTick is >= 0 and <= 3 ? Unit.LastWorkKind : UnitOrder.Idle);
+            // A builder that worked within the last few ticks plays its work animation (UnitAnimator.UpdateWork), and so does a
+            // harvester digging at its ore cell (SimWorld.Economy, HarvestState.Loading) on the ground: the original lands its air
+            // harvesters to dig (docs/roadmap/simulation.md, "Landen"), which the port does not do yet (issue #109).
+            _animator.UpdateWork(Unit is { Order: UnitOrder.Harvest, Harvest: HarvestState.Loading, IsAirborne: false } ? UnitOrder.Harvest
+                : context.Tick - Unit.LastWorkTick is >= 0 and <= 3 ? Unit.LastWorkKind : UnitOrder.Idle);
         }
 
         // A building stands at the level of its ground (SimWorld.SiteGround), also while a site is still levelling it, as the

@@ -100,17 +100,18 @@ public sealed class UnitAnimator
     }
 
     /// <summary>
-    /// A builder's work animation (class C) as the rules define it per builder (<c>Builder.AnimBuildObject*</c> for
-    /// construction sites, walls and bridges; <c>AnimDigNormal*</c> for levelling and trenches; <c>AnimDigLow*</c> for
-    /// tunnels): the start range once, then the work range (looped, or held when it is a single frame), and the end
-    /// range (which runs backwards, e.g. 120 → 101) when the builder stops. Brief pauses between cells don't end it.
+    /// A builder's or harvester's work animation (class C) as the rules define it per chassis (<c>Builder.AnimBuildObject*</c>
+    /// for construction sites, walls and bridges; <c>AnimDigNormal*</c> for levelling and trenches; <c>AnimDigLow*</c> for
+    /// tunnels; <c>Harvester.AnimHarvest*</c> for digging ore): the start range once, then the work range (looped, or held
+    /// when it is a single frame), and the end range (which runs backwards, e.g. 120 → 101) when the unit stops. Brief
+    /// pauses between cells don't end it.
     /// </summary>
     public void UpdateWork(UnitOrder work)
     {
         Resolve();
         if (_chassis == null || !_chassis.HasTracks(ClassC))
             return;
-        var want = work is UnitOrder.Build or UnitOrder.Terraform or UnitOrder.Dig ? WorkClips(work) : null;
+        var want = work is UnitOrder.Build or UnitOrder.Terraform or UnitOrder.Dig or UnitOrder.Harvest ? WorkClips(work) : null;
         var dt = (float)_chassis.GetProcessDeltaTime();
         _workIdle = want == null ? _workIdle + dt : 0f;
 
@@ -157,15 +158,24 @@ public sealed class UnitAnimator
             _chassis!.PlayBackwards(ClassC, range.From, range.To);
     }
 
-    /// <summary>The builder's frame ranges for a kind of work, from the rules (null when the chassis is no builder).</summary>
+    /// <summary>
+    /// The chassis' frame ranges for a kind of work, from the rules (null when the chassis does no such work: digging ore is a
+    /// harvester's, the rest a builder's).
+    /// </summary>
     private WorkClip? WorkClips(UnitOrder work)
     {
         _workClips ??= [];
         if (_workClips.TryGetValue(work, out var cached))
             return cached;
         WorkClip? clip = null;
-        var chassis = Core.GameAssets.Rules.Find(_unit.TypeId.Split('#')[0].Trim())?.Model as EarthTool.PAR.Models.Builder;
-        if (chassis != null)
+        var model = Core.GameAssets.Rules.Find(_unit.TypeId.Split('#')[0].Trim())?.Model;
+        if (work == UnitOrder.Harvest)
+        {
+            if (model is EarthTool.PAR.Models.Harvester harvester)
+                clip = new WorkClip(new(harvester.AnimHarvestStartStart, harvester.AnimHarvestStartEnd),
+                    new(harvester.AnimHarvestWorkStart, harvester.AnimHarvestWorkEnd), new(harvester.AnimHarvestEndStart, harvester.AnimHarvestEndEnd));
+        }
+        else if (model is EarthTool.PAR.Models.Builder chassis)
         {
             clip = work switch
             {
