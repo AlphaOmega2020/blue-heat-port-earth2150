@@ -38,7 +38,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - [#99](https://github.com/N2Devil/blue-heat-port-earth2150/issues/99) UCS builders: a started site goes on building after the builder leaves (players' report; the original's rule to check first)
 - [#100](https://github.com/N2Devil/blue-heat-port-earth2150/issues/100) UCS buildings go up with the original's construction look instead of growing out of the ground
-- [#101](https://github.com/N2Devil/blue-heat-port-earth2150/issues/101) Harvesters play their drilling animation while they mine (UCS and ED)
+- [#101](https://github.com/N2Devil/blue-heat-port-earth2150/issues/101) UCS ground harvesters play their drilling animation while they dig
+- [#109](https://github.com/N2Devil/blue-heat-port-earth2150/issues/109) UCS air harvesters land to dig, as in the original, and then play their drilling animation
 - [#102](https://github.com/N2Devil/blue-heat-port-earth2150/issues/102) UCS plasma cannon: the shot drawn as in the original
 - [#103](https://github.com/N2Devil/blue-heat-port-earth2150/issues/103) Aircraft fly at the original's speed, turning and climbing
 - [#105](https://github.com/N2Devil/blue-heat-port-earth2150/issues/105) Enemy units can be clicked to see their information
