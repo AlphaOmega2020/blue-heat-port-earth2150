@@ -359,6 +359,9 @@ public partial class LaserTowerModel : Node3D
     private readonly List<int> _gone = new();
     private SimWorld? _world;
     private SimulationView? _view;
+    /// <summary>This tower's view (the model's ancestor), and whether its fog state was frozen at the last frame.</summary>
+    private UnitView? _ownView;
+    private bool _wasFrozen, _fogNoted;
     private double _recheck;
 
     public LaserTowerModel(Unit unit)
@@ -378,17 +381,73 @@ public partial class LaserTowerModel : Node3D
     {
         _world = WorksVisuals.WorldOf(this);
         for (var parent = GetParent(); parent != null && _view == null; parent = parent.GetParent())
+        {
+            _ownView ??= parent as UnitView;
             _view = parent as SimulationView;
+        }
     }
 
     public override void _Process(double delta)
     {
-        if (_world == null || _view == null || _unit.UnderConstruction)
+        if (_world == null || _view == null)
+            return;
+        // When this tower goes out of sight or comes back (seen here in the frame the presenter froze or thawed its view, or
+        // the next), its beams and those of the towers that open a link to it are brought up to the fence's state at once,
+        // so that out of sight they keep what was last seen, not a state of up to 0.2 s before (the check's interval).
+        // A new model only notes its view's state: a post built or linked out of sight shows no beam until it is seen.
+        var frozen = _ownView is { FogFrozen: true };
+        if (!_fogNoted)
+            (_fogNoted, _wasFrozen) = (true, frozen);
+        else if (frozen != _wasFrozen)
+        {
+            _wasFrozen = frozen;
+            SyncWithPartners();
+        }
+
+        if (_unit.UnderConstruction)
             return;
         _recheck -= delta;
         if (_recheck > 0)
             return;
         _recheck = 0.2;
+        Recheck(livePartner: NoPartner);
+    }
+
+    private const int NoPartner = -1;
+
+    /// <summary>Whether this tower draws beams to a partner (QA).</summary>
+    internal bool HasBeamTo(int partner) => _beams.ContainsKey(partner);
+
+    /// <summary>This tower's sight changed: brings its own beams and its partners' beams to it to the fence's live state.</summary>
+    private void SyncWithPartners()
+    {
+        if (_world == null || _view == null)
+            return;
+        Recheck(livePartner: _unit.Id);
+        var links = _world.LaserLinks;
+        for (var i = 0; i < links.Count; i++)
+        {
+            if (links[i].TowerB == _unit.Id && _view.ViewOf(links[i].TowerA)?.Model is LaserTowerModel opener)
+                opener.Recheck(livePartner: _unit.Id);
+        }
+    }
+
+    /// <summary>
+    /// Fog of war: whether the beam to a partner stays as the local player last saw it, because both towers are out of
+    /// sight (hidden or remembered as last seen, <see cref="UnitView.FogFrozen"/>). A beam with one end in sight follows
+    /// the fence, so a beam switched on or off out of sight neither shows nor vanishes (it changes when an end is seen
+    /// again). A partner whose view is gone was seen to go (or never seen), so its beam follows the fence too. Without
+    /// fog no view is frozen. <paramref name="livePartner"/> is a tower whose sight just changed: its beams follow the
+    /// fence once (this tower's own id: all of them).
+    /// </summary>
+    private bool KeepsLastSeen(int partner, int livePartner) =>
+        livePartner != _unit.Id && partner != livePartner && _ownView is { FogFrozen: true }
+        && _view?.ViewOf(partner) is { FogFrozen: true };
+
+    private void Recheck(int livePartner)
+    {
+        if (_world == null || _view == null || _unit.UnderConstruction)
+            return;
 
         // This tower draws the beams of links it opens (TowerA); each beam runs to the partner's emitters.
         // Index loop and reused sets: a foreach over the IReadOnlyList would box its enumerator every check.
@@ -400,7 +459,7 @@ public partial class LaserTowerModel : Node3D
             if (link.TowerA != _unit.Id || !link.Active || _view.ViewOf(link.TowerB) is not { } partner)
                 continue;
             _active.Add(link.TowerB);
-            if (_beams.ContainsKey(link.TowerB))
+            if (_beams.ContainsKey(link.TowerB) || KeepsLastSeen(link.TowerB, livePartner))
                 continue;
             var beams = new List<EffectInstance>();
             foreach (var height in Emitters())
@@ -421,7 +480,7 @@ public partial class LaserTowerModel : Node3D
         _gone.Clear();
         foreach (var partner in _beams.Keys)
         {
-            if (!_active.Contains(partner))
+            if (!_active.Contains(partner) && !KeepsLastSeen(partner, livePartner))
                 _gone.Add(partner);
         }
 

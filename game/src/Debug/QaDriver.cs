@@ -1156,6 +1156,12 @@ public partial class QaDriver : Node
         var type = CombatBlueprints(_hud.Faction).First();
         var (sx, sy) = FreeCellNear(enemyBuilding.Position.Cell, 4);
         var scout = _world.SpawnUnit(type, _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint(type));
+        // An enemy laser fence (two linked posts) beside the scout's cell, seen with the base (FenceBeamsOutOfSight).
+        var (ax, ay) = FreeCellNear((sx + 2, sy), 2);
+        var towerA = _world.SpawnUnit("LCLASERWALL", enemyBuilding.Owner, FixVec2.CellCenter(ax, ay), 0, RulesAdapter.ForBlueprint("LCLASERWALL"));
+        var (bx, by) = FreeCellNear((ax + 3, ay), 1);
+        var towerB = _world.SpawnUnit("LCLASERWALL", enemyBuilding.Owner, FixVec2.CellCenter(bx, by), 0, RulesAdapter.ForBlueprint("LCLASERWALL"));
+        _world.LinkLaserTowers(towerA.Id, towerB.Id);
         Look(enemyBuilding, 30);
         await FastForward(() => _view.ViewOf(enemyBuilding.Id)?.Visible == true, 5);
         Check("enemy building revealed by a unit", _view.ViewOf(enemyBuilding.Id)?.Visible == true,
@@ -1168,6 +1174,44 @@ public partial class QaDriver : Node
         Check("unseen enemy unit hidden", enemyUnit == null || _view.ViewOf(enemyUnit.Id)?.Visible != true);
         await Frames(20);
         await Shot("ghost");
+        await FenceBeamsOutOfSight(towerA, towerB, type);
+    }
+
+    /// <summary>
+    /// Fog: an enemy laser fence's beams stay as last seen while both posts are out of sight. A post destroyed out of sight
+    /// keeps its beam (and its ghost), a post linked out of sight gets none; both change when the fence is seen again.
+    /// </summary>
+    private async Task FenceBeamsOutOfSight(Unit towerA, Unit towerB, string scoutType)
+    {
+        LaserTowerModel? Model() => _view.ViewOf(towerA.Id)?.Model as LaserTowerModel;
+        await Frames(20); // the 0.2 s beam check
+        var seenBeam = Model()?.HasBeamTo(towerB.Id) == true;
+        Check("fence beam seen with the base", seenBeam && _world.LaserLinks.Any(l => l.TowerA == towerA.Id && l.TowerB == towerB.Id && l.Active),
+            $"posts {towerA.Id} at {towerA.Position.Cell}, {towerB.Id} at {towerB.Position.Cell}, A in sight {_world.IsVisibleTo(_player, towerA)}");
+        if (!seenBeam || _world.IsVisibleTo(_player, towerA) || _world.IsVisibleTo(_player, towerB))
+            return;
+
+        // Out of sight: one post destroyed, a new one linked to the other.
+        _world.ScriptKillUnit(towerB.Id);
+        var (cx, cy) = FreeCellNear((towerA.Position.Cell.X, towerA.Position.Cell.Y + 3), 1);
+        var towerC = _world.SpawnUnit("LCLASERWALL", towerA.Owner, FixVec2.CellCenter(cx, cy), 0, RulesAdapter.ForBlueprint("LCLASERWALL"));
+        _world.LinkLaserTowers(towerA.Id, towerC.Id);
+        await FastForward(() => _world.Find(towerB.Id) == null && _world.LaserLinks.Any(l => l.TowerB == towerC.Id && l.Active), 5);
+        await Frames(30);
+        Check("beam of a post destroyed out of sight stays as last seen",
+            _world.Find(towerB.Id) == null && Model()?.HasBeamTo(towerB.Id) == true && _view.ViewOf(towerB.Id) is { Ghost: true, Visible: true });
+        Check("beam linked out of sight not shown", Model() is { } model && !model.HasBeamTo(towerC.Id) && !_world.IsVisibleTo(_player, towerC),
+            $"post {towerC.Id} at {towerC.Position.Cell}, beam {Model()?.HasBeamTo(towerC.Id)}, in sight {_world.IsVisibleTo(_player, towerC)}");
+        await Shot("fence_out_of_sight");
+
+        // Seen again: the fence as it is.
+        var (sx, sy) = FreeCellNear(towerA.Position.Cell, 3);
+        var scout = _world.SpawnUnit(scoutType, _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint(scoutType));
+        await FastForward(() => _world.IsVisibleTo(_player, towerA) && _view.ViewOf(towerB.Id) == null, 5);
+        await Frames(30);
+        Check("fence seen again shows its beams as they are", Model() is { } seen && !seen.HasBeamTo(towerB.Id) && seen.HasBeamTo(towerC.Id),
+            $"A in sight {_world.IsVisibleTo(_player, towerA)}, B's ghost {_view.ViewOf(towerB.Id) != null}");
+        _world.ScriptRemoveUnit(scout.Id);
     }
 
     /// <summary>Night and a storm (run with --time=22 --weather=storm): lights on, no errors.</summary>
