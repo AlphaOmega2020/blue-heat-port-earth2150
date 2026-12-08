@@ -91,7 +91,8 @@ public partial class StealthPresenter : Node3D
         {
             if (e is not UnitTeleported jump)
                 continue;
-            _view.ViewOf(jump.UnitId)?.Snap();
+            // Its work animation is current while presented; a hidden unit settles when shown again (SimulationView.ApplyFog).
+            _view.ViewOf(jump.UnitId)?.Snap(settleWork: false);
             foreach (var (x, y) in new[] { (jump.FromX, jump.FromY), (jump.ToX, jump.ToY) })
             {
                 var cell = FixVec2.CellCenter(x, y);
