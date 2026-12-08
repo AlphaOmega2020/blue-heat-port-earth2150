@@ -1,6 +1,7 @@
 # Campaign and mission scripts
 
-Part of the [roadmap](../ROADMAP.md).
+Part of the [roadmap](../ROADMAP.md). What holds for every campaign; each faction's own data and missions are in
+[ED campaign](campaign-ed.md), [UCS campaign](campaign-ucs.md) and [LC campaign](campaign-lc.md).
 
 ## Status
 
@@ -18,12 +19,11 @@ Part of the [roadmap](../ROADMAP.md).
   - debriefing after every campaign mission: goals, statistics (units built/lost/destroyed, buildings, research, credits, time, the score) with „Statistik …“ opening the original's statistics window over it (every player of the mission, all five tabs, see [End-of-game statistics](interface.md#end-of-game-statistics)), newly available missions, back to the home base, retry or accept a defeat, outro;
   - campaign intro, chapter, mission and outro videos play when converted (skipped otherwise);
   - all three campaigns play through to their victory outro in tests (15 campaign tests); `--mission-end=won|lost[@S]` and `--debrief-auto=ACTION[@FRAMES]` drive hidden test runs;
-  - the home base runs for the whole campaign: on its own between missions and as a second world next to every campaign mission (see [Two-world campaign](#two-world-campaign)): its base script, mining, research, transporters between the worlds and the space port's launches to orbit. Only without it (direct `--level` starts) does the stand-in remain that mission money counts as launched to orbit. The base script's verdict (evacuation paid, deadline, the LC hero) ends the campaign at once between missions and at the end of a mission during one; when no mission is left, the campaign is won if a mission of the final chapter was accomplished.
+  - the home base runs for the whole campaign: on its own between missions and as a second world next to every campaign mission (see [Two-world campaign](#two-world-campaign)): its base script, mining, research, transporters between the worlds and the space port's launches to orbit. Only without it (direct `--level` starts) does the stand-in remain that mission money counts as launched to orbit. The base script's verdict (evacuation paid, deadline, the LC hero; for the LC deadline the port differs from the original, see [LC campaign](campaign-lc.md#end-of-the-campaign)) ends the campaign at once between missions and at the end of a mission during one; when no mission is left, the campaign is won if a mission of the final chapter was accomplished.
 - Every campaign mission can be won (audit and table in [ECO.md](../formats/ECO.md#mission-playability)). Of the 76 missions, 21 could not be won before; now:
-  - home-base delivery (direct `--level` starts only; campaign missions fly units in from the running base): a mission that starts with an empty landing zone gets the home base level's starting units at the zone, one without a builder gets a builder (UCS, ED), and an LC landing zone orders buildings (also in campaign play);
-  - the LC hero (script unit 0) lands with them in the 11 missions that ask for him and is flown home from a landing zone while "Fang muß zurück zur Hauptbasis" is open (direct starts; in campaign play he flies by transporter);
+  - home-base delivery (direct `--level` starts only; campaign missions fly units in from the running base): a mission that starts with an empty landing zone gets the home base level's starting units at the zone, with the faction's own additions (a builder, LC's building orders, the LC hero; see the faction files);
   - artefacts are shown with their original meshes (`NEALOC`, `NEAALIEN1`) on their layer, glow, and vanish when taken. Since 2026-10-22 they are the simulation's (see the bonus artefacts below): any player's vehicle on the cell asks the script's Artefact event, which takes it only for the right player, as in the original;
-  - `GetAttacker` answers from the sim's attacker tracking (ED 253, 261), `SetAlly` is mutual (ED 264, LC 312, 323, 341), and `!244` starts with the UCS units in the tunnels neutral (`MissionRuntime.Fixups.cs`);
+  - `GetAttacker` answers from the sim's attacker tracking, `SetAlly` is mutual, and a mission's start can be fixed up (`MissionRuntime.Fixups.cs`); the missions concerned are in the faction files;
   - in-mission videos play over the paused game when converted and are skipped otherwise;
   - `MissionPlayabilityTests` (14 tests) play the first two missions of each campaign and the fixed ones through their goals headless, check that every underground artefact is reachable, and print the per-mission audit; debug `--mission-camera=off` keeps `--camera` for captures.
 - Sim support for scripts:
@@ -32,6 +32,14 @@ Part of the [roadmap](../ROADMAP.md).
   - economy calibrated to the mission data (12.5 CR per ore unit).
   - 42 mission tests pass.
 - Script runtime (`src/Earth2150.Scripting`): a C# interpreter for the ECO x86 subset. All 279 original scripts run fault-free against a stub host; 72 tests.
+
+## Faction campaigns
+
+| File | Contents |
+|---|---|
+| [ED campaign](campaign-ed.md) | `!baseED`, its buildings and evacuation, the end of the campaign, ED 211, 233, 271/272 and the playability fixes |
+| [UCS campaign](campaign-ucs.md) | `!baseUCS`, its buildings and evacuation, the end of the campaign |
+| [LC campaign](campaign-lc.md) | `!baseLC`, its buildings and evacuation, the hero, the deadline the original never applies, the landing-zone-only missions |
 
 ## Two-world campaign
 
@@ -43,17 +51,18 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   2 = `!baseED`, 3 = `!baseLC`) and every mission into world 0 (`LoadMission(0, n)`). `SetAvailableWorlds` is a bit
   mask of the worlds the player may visit: UCS 3, ED 5, LC 9 (the mission world plus the own base); codes 2/3 of
   `EnableNextMission` would open an enemy base, but no script sends them (see enemy bases below). Mission scripts ask `GetWorldNum()` and
-  `unit.IsInWorld(n)` (the 11 LC hero missions 312-354). The home base script keeps running in its world for the whole
-  campaign: phase goals, the 125-minute reports, the deadline after 20 reports, and every 600 ticks the evacuation check
-  (`GetMoneySentToOrbit`, `GetMoneyFromFinishedMissions`, `GetNumberOfBuildings(28)` = space port; LC: the hero alive).
+  `unit.IsInWorld(n)` (the LC hero missions, see [LC campaign](campaign-lc.md#the-hero)). The home base script keeps
+  running in its world for the whole campaign: phase goals, the 125-minute reports, the deadline after 20 reports (which
+  the LC script never applies), and every 600 ticks the evacuation check (`GetMoneySentToOrbit`,
+  `GetMoneyFromFinishedMissions`, `GetNumberOfBuildings(28)` = space port; LC: the hero alive).
 - **Switching [H].** "Mit der Q-Taste oder dem Pfeilsymbol auf dem Spielinterface wechseln Sie die Ansicht zwischen
   Hauptbasis und Einsatzgebiet" (briefings); the key is `translateShortcutNextWorld` and the interface button
   `translateInterfaceBarNextLand`, both "Basis / Einsatzgebiet". `translateStartFirstMission`: the campaign starts in the
   main base, the globe chooses the mission, and after a successful mission the player is ordered back to the base.
 - **The flow between missions [V for the code read, H for the texts].** Read from the campaign scripts and the executable
   (`Earth2150.exe` 2.9, reference only; the worlds are an array of four at `0x767AAC`, world 0 the mission area):
-  - the base runs from the campaign's start; the campaign script opens the choice after 240 ticks (LC 700,
-    `EnableChooseMissionButton(1)`), and the base script's opening briefings say "Bitte auf den rotierenden Globus
+  - the base runs from the campaign's start; the campaign script opens the choice after a few hundred ticks
+    (`EnableChooseMissionButton(1)`; the delay per faction in the faction files), and the base script's opening briefings say "Bitte auf den rotierenden Globus
     klicken, um das erste Einsatzgebiet zu wählen. Sobald eine Mission erfolgreich abgeschlossen wurde, erscheint der
     Globus wieder" (`translateStartFirstMission`). The globe's button is "Einsatzgebiet wählen" (`translateChooseMission`)
     and, at the end of a mission, "Mission beenden" (`translateEndMission`; the same dialog, `0x66BBFA`);
@@ -75,9 +84,9 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
     (`translateRestartBaseMessage`), in a single-world game "Spiel wiederholen?"; yes loads the restart point
     (`0x465910`). So a lost mission was simply lost (failed, its world gone, the player back in the base; the campaign
     script decides what follows), unless an earlier save was loaded.
-- **Landing zones and transporters [V].** Every faction has a landing zone (`EDBLZ`, `UCSBLZ`, `LCBLZ`, building type
-  29 `TransportCenter`, 500 CR) whose rules name the transporter, a `UnitTransporter` (`EDUTA1` "Ukraine", `UCSUTA1`,
-  `LCUTA1`: 10 units, speed 10, 1500 hit points). The base levels place a landing zone; "Der über der Landezone schwebende
+- **Landing zones and transporters [V].** Every faction has a landing zone (building type 29 `TransportCenter`, 500 CR)
+  whose rules name the transporter, a `UnitTransporter` (10 units, speed 10, 1500 hit points; the names per faction in
+  the faction files). The base levels place a landing zone; "Der über der Landezone schwebende
   Transporter kann sowohl Kampf- als auch Zivileinheiten in die Missionsgebiete befördern … auch für den Rücktransport von
   Einheiten und Ressourcen … immer VOR Beendigung einer Mission". Read from the executable (`Earth2150.exe` 2.9: the
   code that fills the command buttons, the info lines, the command handlers and the state machine; reference only):
@@ -102,13 +111,12 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   - units board with the units' hidden script command `Enter` (a right click on the transporter: `GetEntranceX/Y/Z`,
     `CallMoveInsideObject`) while it is docked or resting and has room. The editor manual's tips: "Es können auch
     Flugeinheiten zwischen Hauptbasis und Einsatzgebiet hin und her transportiert werden. Wählen Sie immer (!) nur eine
-    Einheit an, und klicken Sie zur Beladung auf den Transporter". ED 211's briefing: "beladen Sie den
-    Transport-Hubschrauber in der Hauptbasis mit Einheiten … Sobald der Hubschrauber beladen ist, wählen Sie ihn an und
-    erteilen den Befehl "Zur Mission"";
+    Einheit an, und klicken Sie zur Beladung auf den Transporter"; ED 211's briefing describes the same (see
+    [ED campaign](campaign-ed.md#missions));
   - "Landen" (`translateCommandLand`, "Sofort hier landen!") is the helicopters' and supply transporters' script command,
     not the transporter's (no `transporter` class script ships). No script reads the transporter: they only see units
-    leave and appear (`IsInWorld`), and ED 211's optional goals "Landezone bauen" and "Zwei Erz-Transporter zum
-    Einsatzgebiet fliegen" count `GetNumberOfBuildings(29)` and two ore carriers in the mission;
+    leave and appear (`IsInWorld`), and ED 211's optional goals count the landing zones and the ore carriers in the
+    mission;
   - shot down, it takes what is on board with it (`0x557840`, the transporter's `OnKilled`, vtable `0x7398F0`): the
     units on board only leave the unit count (`0x4734F0`), its load is let go (`0x56CEE0`), nothing falls onto the map,
     and the credits on board (+0x150) are gone. Between the worlds it is off every map (`0x55A2B0`, the flight list
@@ -119,24 +127,22 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
     active landing zone at the own base it is lost with everything on board. Units left in the mission area are lost.
 
   `RegisterMission`'s `dist1..3` are the flight distances from the three bases. Missions that start with a landing zone
-  only (ED 271/272, LC 312, 314, 331, 342, 344, 353, 354) expect the player to fly units in.
+  only (listed in the faction files) expect the player to fly units in.
 - **Resources [H].** "In fast allen Einsatzgebieten kann eine Transportbasis errichtet werden. Die Transportbasis sorgt
-  für die automatische Versendung der Ressourcen zum Raumhafen … in der Hauptbasis". Rules: `EDBTC` "Transportbasis"
-  and `UCSBTB` "Erztransportbasis" (`ResourceTransportBase`, input container/sluice, output transport sluice, 2000 CR per
-  transport, transporters `EDUTO1`/`UCSUTO1`), LC's mining refinery `LCBSR` (output transport sluice, 2000, `LCUTO1`)
-  with the LC main base `LCBBF` as its local receiver. The space port (`EDBSS` "Raumhafen", `UCSBSS` "Kosmodrom",
-  `LCBSS`, building type 28) launches 10,000 CR per shuttle (`EDUSS`, `UCSUSS`, `LCUSS`, `TotalOrbitalMoney` 1,000,000,
-  LC 500,000, an evacuation news clip every 20 launches, LC 10), shows "CR aus Mission: %d", and "5000 ein/aus" moves
-  base credits into or out of its store. Money is per world: every mission sets its own credits, and transporters carry
+  für die automatische Versendung der Ressourcen zum Raumhafen … in der Hauptbasis". Rules: the ED and UCS transport
+  bases (`ResourceTransportBase`, input container/sluice, output transport sluice, 2000 CR per transport, each with its
+  resource transporter) and LC's mining refinery (output transport sluice, 2000) ship; the buildings per faction are in
+  the faction files. The space port (building type 28) launches 10,000 CR per shuttle up to the faction's
+  `TotalOrbitalMoney`, with an evacuation news clip every few launches (both per faction in the faction files), shows "CR
+  aus Mission: %d", and "5000 ein/aus" moves base credits into or out of its store. Money is per world: every mission sets its own credits, and transporters carry
   credits ("5000 Credits speichern / auszahlen") [M].
 - **Shared players [V].** The campaign's players exist in every world: research and permissions persist (the base
   script disables 34-42 topics that missions enable later), and the LC hero is the base's script unit 0 in every world.
 - **Enemy bases [V].** The campaign scripts' `EnableNextMission` handler opens the other factions' bases with codes 2
-  and 3 (`SetAvailableWorlds(… | bit)`; ED: 2 the UCS base, 3 the LC base), and language.lan has the transporter's "Zur
-  ED/UCS/LC Basis" for flights there. But none of the 100 campaign, mission, base and tutorial scripts sends 2 or 3
-  (missions pass 0/1, the base scripts 4/5 and LC 6), and ED 233, whose next-mission list names the UCS base world
-  (mission 30), is the only ED mission with such a list that never calls `EnableNextMission`, so the UCS base stayed
-  locked after it. The enemy base scripts only give the base's owner 10,000 CR, switch off AI features and forbid
+  and 3 (`SetAvailableWorlds(… | bit)`; which base each code opens is in the faction files), and language.lan has the
+  transporter's "Zur ED/UCS/LC Basis" for flights there. But none of the 100 campaign, mission, base and tutorial scripts
+  sends 2 or 3 (missions pass 0/1, the base scripts 4/5 and LC 6); the one mission whose next-mission list names an
+  enemy base world never calls `EnableNextMission` (ED 233, see [ED campaign](campaign-ed.md#missions)). The enemy base scripts only give the base's owner 10,000 CR, switch off AI features and forbid
   research. The shipped campaigns therefore never offered an enemy base as a destination, and the port does not either
   (details in [ECO.md](../formats/ECO.md#the-campaign-script-v)).
 
@@ -194,8 +200,7 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   and tunnels are drawn (`CampaignWorlds.CarryGround`, also for the base on its own: `CampaignWorlds.PrepareHome` runs
   before Main draws the level). Units in a transporter at the end of a mission land at the base, and credits in the air
   or on board a transporter go back on board the base's; units left in the mission are lost ("immer VOR Beendigung einer
-  Mission"; the LC hero too, whose loss the LC base script answers with `CSKilled` and the end of the campaign, as in the
-  original). Research permissions travel with the base (version 6, issue #12: they are the shared player's, see below)
+  Mission"; the LC hero too, see [LC campaign](campaign-lc.md#the-hero)). Research permissions travel with the base (version 6, issue #12: they are the shared player's, see below)
   and win over the base script's replayed decisions; a base carried before that takes them from the campaign's
   carry-over. Not carried: building permissions and script data (the campaign's carry-over and the base script's own
   state decide them, as before), the computer players' directives (the base has none). Version 1 snapshots
@@ -256,7 +261,7 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   between missions it ends the campaign at once (`CampaignRuntime.EndFromBase`).
 - **The original's transporter** (the default, `TransportMode.Original`; `src/Earth2150.Simulation/SimWorld.Transporter.cs`
   and `TransporterRoutes.cs`): the player has one transporter, a unit of the world it is in (the landing zone's
-  `EDUTA1`/`UCSUTA1`/`LCUTA1` with the rules' 1500 hit points and capacity: selectable, shown, attackable; it takes no
+  transporter unit with the rules' 1500 hit points and capacity: selectable, shown, attackable; it takes no
   movement or combat orders, and the scripts do not count it among the player's units [port]). It hovers over the active
   landing zone's pad (the meshes' `LN` slot, one cell ahead of the building, turned with it; the active zone is the one
   set "Aktiv" while it stands, else the first finished one in id order [port for the fallback]; over a zone that is
@@ -300,9 +305,8 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   cells of it they board. A transporter waits 5 s for more (up to 30 s while more are on the way, at most 10 units),
   then flies for the mission's `RegisterMission` distance in seconds (60 s for ED 211, 360 s for the last missions [M]:
   distance / speed × 10) and lands them on free cells around the landing zone there. Without a landing zone here or
-  there the order is refused; another order on the way calls the trip off. ED 211's optional goals ("Landezone bauen",
-  "Zwei Erz-Transporter zum Einsatzgebiet fliegen") and the landing-zone-only missions (ED 271/272, LC 312, 314, 331,
-  342, 344, 353, 354) are played this way; the home-base stand-ins are off in campaign play. Once a transporter has
+  there the order is refused; another order on the way calls the trip off. ED 211's optional goals and the
+  landing-zone-only missions (listed in the faction files) are played this way; the home-base stand-ins are off in campaign play. Once a transporter has
   taken off it takes no more units on (before, units heading for the zone could hold back one already in the air).
 - **Credits on the transporter** ("5000 ein" / "5000 aus", `translateCommandGetMoneyToTransporter` "5000 Credits
   speichern" and `…PutMoneyFromTransporter` "5000 Credits auszahlen"; `TransporterCreditsCommand`): with a landing zone
@@ -336,14 +340,14 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   unterwegs", "Restzeit", what is on board) and "Transporter rufen", plus "Aktiv" / "Inaktiv" with more than one landing
   zone; with units selected "✈ n Einheiten einsteigen"; the transporter between the worlds is listed with its cargo and
   time. HUD lines tell of boarding, take-off, landing, unloading done, a new transporter and a lost one.
-- **Resources and the evacuation**: in a campaign mission the transport bases (`EDBTC`, `UCSBTB`) and LC's mining
-  refinery (`LCBSR`, the buildings whose output goes to a transport sluice) no longer credit the player: their output
-  collects until a resource transporter's load (2000 CR) is full, which flies to the base in half the unit flight time
-  and lands in the space port's store ("CR aus Mission"); "2000 ein" sends mission credits the same way. Refineries
-  (`EDBRE`, `UCSBRF`) and LC's recyclers keep crediting the player. The base's space port launches 10,000 CR per shuttle
-  (at most one every 15 s [port]) to orbit, which is `GetMoneySentToOrbit`: the base script's goal and phases follow it
-  live; "5000 ein / 5000 aus" move credits between the base's money and the store; every 20th launch (LC 10th) plays
-  the evacuation news (CS101-105, CS201-205, CS301-305) when converted.
+- **Resources and the evacuation**: in a campaign mission the transport bases and LC's mining refinery (the buildings
+  whose output goes to a transport sluice) no longer credit the player: their output collects until a resource
+  transporter's load (2000 CR) is full, which flies to the base in half the unit flight time and lands in the space
+  port's store ("CR aus Mission"); "2000 ein" sends mission credits the same way. Refineries and LC's recyclers keep
+  crediting the player. The base's space port launches 10,000 CR per shuttle (at most one every 15 s [port]) to orbit,
+  which is `GetMoneySentToOrbit`: the base script's goal and phases follow it live; "5000 ein / 5000 aus" move credits
+  between the base's money and the store; every few launches, as the shuttle's rules say, the faction's evacuation news
+  plays when converted (the buildings, clips and counts per faction are in the faction files).
 - **Presentation and controls:** the base world has its own scene stack under `BaseWorld` (terrain and outskirts,
   scenery, units, effects, fog of war, minimap, command HUD, selection, mission panel with the evacuation goals, voices,
   tunnels and the surface / underground switch), hidden and not processed while the mission is shown; the mission's is
