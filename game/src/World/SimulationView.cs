@@ -970,7 +970,8 @@ public partial class SimulationView : Node3D
 
         if (view.FogFrozen)
         {
-            // Back in sight: jump to the current state instead of interpolating from where it was last seen.
+            // Back in sight: jump to the current state (position, work animation) instead of interpolating from where it was
+            // last seen.
             view.FogFrozen = false;
             view.Snap();
         }
@@ -1140,13 +1141,35 @@ public partial class UnitView : Node3D
         Array.Copy(_currentTurretYaw, _previousTurretYaw, 4);
     }
 
-    public void Snap()
+    /// <summary>
+    /// Jumps to the unit's current state instead of interpolating from where it was last presented. With
+    /// <paramref name="settleWork"/> (a new view, a load, back in sight, a world shown again) its work state machine, not
+    /// updated while the unit was not presented (UpdateWork runs in Present), is set as it is now too: looping its work range
+    /// if the unit still works. A presented unit that only jumps (a teleport) keeps its machine, so its start and end ranges
+    /// play out.
+    /// </summary>
+    public void Snap(bool settleWork = true)
     {
         Read();
         _previous = _current;
         _previousYaw = _currentYaw;
         Array.Copy(_currentTurretYaw, _previousTurretYaw, 4);
+        if (settleWork && OwnerView != null)
+            _animator?.SettleWork(WorkNow(OwnerView.World.Tick));
     }
+
+    /// <summary>
+    /// The kind of work the unit does at this tick (UnitAnimator.UpdateWork): a builder that worked within the last few
+    /// ticks, and a harvester digging at its ore cell on the ground, by the simulation's own digging condition
+    /// (SimWorld.Economy: the AutoHarvest and Order gate of UpdateHarvester, HarvestState.Loading of a Dig-mode harvester):
+    /// the original lands its air harvesters to dig (docs/roadmap/simulation.md, "Landen"), which the port does not do yet
+    /// (issue #109).
+    /// </summary>
+    private UnitOrder WorkNow(int tick) =>
+        Unit is { Stats.Harvest.Mode: HarvestMode.Dig, AutoHarvest: true, Order: UnitOrder.Harvest or UnitOrder.Idle,
+            Harvest: HarvestState.Loading, IsAirborne: false }
+            ? UnitOrder.Harvest
+            : tick - Unit.LastWorkTick is >= 0 and <= 3 ? Unit.LastWorkKind : UnitOrder.Idle;
 
     public void Present(float alpha, Func<float, float, float> height, Func<float, float, float>? water = null) =>
         Present(alpha, height, water, new PresentContext(null, 1, 0, (float)GetProcessDeltaTime()));
@@ -1173,8 +1196,7 @@ public partial class UnitView : Node3D
             (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand, Unit.IsGrounded);
             posesModel = _motion.Kind != MovementKind.Structure;
             _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
-            // A builder that worked within the last few ticks plays its work animation (UnitAnimator.Work).
-            _animator.UpdateWork(context.Tick - Unit.LastWorkTick is >= 0 and <= 3 ? Unit.LastWorkKind : UnitOrder.Idle);
+            _animator.UpdateWork(WorkNow(context.Tick));
         }
 
         // A building stands at the level of its ground (SimWorld.SiteGround), also while a site is still levelling it, as the
