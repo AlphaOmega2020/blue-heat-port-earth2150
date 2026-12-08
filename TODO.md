@@ -62,6 +62,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#72](https://github.com/N2Devil/blue-heat-port-earth2150/issues/72) Repair units take vehicles of neutral players, not only own and allied ones (the original's rule to check first)
 - [#73](https://github.com/N2Devil/blue-heat-port-earth2150/issues/73) Vehicle lights on automatic stay off underground by day
 - [#74](https://github.com/N2Devil/blue-heat-port-earth2150/issues/74) A unit given to another player by a script loses its behaviour settings (lights, modes)
+- [#112](https://github.com/N2Devil/blue-heat-port-earth2150/issues/112) Mesh animations (work, recoil, radar loops, rotors) go on during the game's pause and ignore its speed; the original runs them on game ticks
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later
