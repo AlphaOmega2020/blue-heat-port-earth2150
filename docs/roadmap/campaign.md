@@ -82,9 +82,12 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   Einheiten und Ressourcen … immer VOR Beendigung einer Mission". Read from the executable (`Earth2150.exe` 2.9: the
   code that fills the command buttons, the info lines, the command handlers and the state machine; reference only):
   - every campaign player has **one** transporter for all worlds (one pointer in the player object the worlds share),
-    not one per landing zone. It is made when a landing zone of the player's is finished and the player has none, and
-    again at once when it is destroyed: over the active landing zone of the first world that has one (the mission area
-    before the bases), apparently free;
+    not one per landing zone. It is made when a landing zone of the player's is finished and the player has none. When
+    it is destroyed, a new one comes at once, free, but only in the player's **own base** world: the shared player's
+    removal handler (`0x4709E0`) looks through the worlds for the one whose per-world player is marked as that player's
+    base (byte +38 = 1, set by `0x46D030` when a world is loaded: 1 for the base's owner, 2 for other players' bases, 0
+    in the mission area) and has an active landing zone (`0x4CF3D0`), and puts it there (`0x4CF8A0`). With no active zone
+    at the own base, no new one comes then; a mission area's zone never gets one;
   - each world has one **active** landing zone (the first; with more than one, every zone shows "Aktiv" / "Inaktiv",
     `translateCommandTransportCenterActive/Inactive`); the transporter lands there. Only the active zone of a world the
     transporter is not in offers "Transporter rufen" (`translateCommandCallTransporter`), which orders it there (not
@@ -106,8 +109,14 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
     not the transporter's (no `transporter` class script ships). No script reads the transporter: they only see units
     leave and appear (`IsInWorld`), and ED 211's optional goals "Landezone bauen" and "Zwei Erz-Transporter zum
     Einsatzgebiet fliegen" count `GetNumberOfBuildings(29)` and two ore carriers in the mission;
-  - not found in the code read: what becomes of units on board when the transporter is shot down, or when a mission
-    ends with it in the mission area [M: lost with it].
+  - shot down, it takes what is on board with it (`0x557840`, the transporter's `OnKilled`, vtable `0x7398F0`): the
+    units on board only leave the unit count (`0x4734F0`), its load is let go (`0x56CEE0`), nothing falls onto the map,
+    and the credits on board (+0x150) are gone. Between the worlds it is off every map (`0x55A2B0`, the flight list
+    `0x46DF20`) and cannot be hit;
+  - when a mission ends (world unload `0x4691D0` → the shared player's `0x46D0D0`), a transporter in the mission area,
+    or flying to or from it, moves to the player's own base world (`0x55A0A0`) and appears over its active landing zone
+    coming down at once (`0x558B70`), with its units and credits on board; a flight in progress is cut short. With no
+    active landing zone at the own base it is lost with everything on board. Units left in the mission area are lost.
 
   `RegisterMission`'s `dist1..3` are the flight distances from the three bases. Missions that start with a landing zone
   only (ED 271/272, LC 312, 314, 331, 342, 344, 353, 354) expect the player to fly units in.
@@ -262,8 +271,9 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   its own world, it turns back), `TransporterUnloadCommand` "Entladen", `TransporterMoneyCommand` "5000 ein" (fills up
   to 5000 CR on board, as much as the player has) / "5000 aus" (pays all out), `CallTransporterCommand` "Transporter
   rufen" (on the active landing zone; the routes order the transporter there from the other world) and
-  `ActivateLandingZoneCommand` "Aktiv". Shot down, it is lost with what is on board and a new one comes down over the
-  first active landing zone, the mission area's first [V for the new one, M for the loss]. Each world's state hash
+  `ActivateLandingZoneCommand` "Aktiv". Shot down, it is lost with what is on board [V] and a new one comes down over the
+  first active landing zone, the mission area's first [port, differs: the original makes the new one only over the active
+  landing zone of the player's own base, see above]. Each world's state hash
   covers its transporter (phase, units and credits on board, the landing zone set "Aktiv"), the link's hash the flight
   between the worlds and the mode. At the base when the base is left, the transporter goes on with the base: its unit,
   phase and what is on board are in the snapshot (version 3, with the zones set "Aktiv"), so one coming down, waiting,
@@ -271,8 +281,10 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   fly to a mission area that is over comes back down, and nothing waits to fly there after unloading. Elsewhere,
   `CampaignBaseWorldState.Transporter` carries it with its hit points, units and credits on board: flying to the base it
   flies on and lands when it is due (`ArrivesIn`), flying to the mission area it turns back (as long as it had flown),
-  and from the mission area it waits open over the base's active landing zone at once [port] (a new campaign: a new one
-  there). Scripts see units on board as
+  and from the mission area it waits open over the base's active landing zone at once (a new campaign: a new one
+  there) [port, differs: the original puts it over the base's active landing zone coming down at once in all three
+  cases, cutting a flight short, and loses it with its load when the base has no active landing zone; see above].
+  Scripts see units on board as
   between the worlds (`IsInWorld` 0 everywhere) until they are set down; the LC hero goes in and out like any unit. A
   transporter carried by one mode is converted when the next game uses the other (its units come down at the base, its
   credits stay on board).
