@@ -354,6 +354,9 @@ public partial class LaserTowerModel : Node3D
 
     private readonly Unit _unit;
     private readonly Dictionary<int, List<EffectInstance>> _beams = new();
+    /// <summary>Partners with an active link, and partners whose beams go: rebuilt at every check, kept to avoid allocating.</summary>
+    private readonly HashSet<int> _active = new();
+    private readonly List<int> _gone = new();
     private SimWorld? _world;
     private SimulationView? _view;
     private double _recheck;
@@ -388,12 +391,15 @@ public partial class LaserTowerModel : Node3D
         _recheck = 0.2;
 
         // This tower draws the beams of links it opens (TowerA); each beam runs to the partner's emitters.
-        var active = new HashSet<int>();
-        foreach (var link in _world.LaserLinks)
+        // Index loop and reused sets: a foreach over the IReadOnlyList would box its enumerator every check.
+        _active.Clear();
+        var links = _world.LaserLinks;
+        for (var i = 0; i < links.Count; i++)
         {
+            var link = links[i];
             if (link.TowerA != _unit.Id || !link.Active || _view.ViewOf(link.TowerB) is not { } partner)
                 continue;
-            active.Add(link.TowerB);
+            _active.Add(link.TowerB);
             if (_beams.ContainsKey(link.TowerB))
                 continue;
             var beams = new List<EffectInstance>();
@@ -412,11 +418,18 @@ public partial class LaserTowerModel : Node3D
             _beams[link.TowerB] = beams;
         }
 
-        foreach (var partner in _beams.Keys.Where(id => !active.Contains(id)).ToList())
+        _gone.Clear();
+        foreach (var partner in _beams.Keys)
         {
-            foreach (var beam in _beams[partner])
+            if (!_active.Contains(partner))
+                _gone.Add(partner);
+        }
+
+        for (var i = 0; i < _gone.Count; i++)
+        {
+            foreach (var beam in _beams[_gone[i]])
                 beam.QueueFree();
-            _beams.Remove(partner);
+            _beams.Remove(_gone[i]);
         }
     }
 
