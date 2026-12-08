@@ -5,7 +5,7 @@ using Xunit;
 namespace Earth2150.Controls.Tests;
 
 /// <summary>
-/// The research window and the interface tabs: their default keys against the original's table (Earth2150.exe 0x742454:
+/// The research window and the interface tabs: their default keys against the original's table (Earth2150.exe 0x7422A8:
 /// Research F2, SelectSelectedTab Alt+Z, SelectBuildTab Alt+B, SelectBuildingsTab Alt+X, SelectUnitsTab Alt+V,
 /// NextPanelTab Num 7) without clashes, and the research tree's layout.
 /// </summary>

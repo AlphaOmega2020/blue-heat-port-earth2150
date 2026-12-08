@@ -594,17 +594,24 @@ order to the first of them; it sends it (`0x4C2820`, each member's order handler
 platoon type "Defensive" therefore means "reacts to threats at the base"; "Normal" does not. The script's `Initialize`
 clears the bit, so a new platoon is Normal (and starts with KeepFormation on and movement mode "hold position").
 
-**Shortcuts** (the table at `0x7422B0`: type, name, key, modifier, id; keys are DirectInput scancodes, modifier `0x1D` Ctrl,
-`0x38` Alt, `0x2A` Shift) [H for key and modifier, M for which action the id selects]:
+**Shortcuts** (the default key table: 170 rows of 20 bytes from `0x7422A8` up to `0x742FF0`; a row is command id, type,
+name, key, modifier; keys are DirectInput scancodes, modifier `0x1D` Ctrl, `0x38` Alt, `0x2A` Shift) [H for key and
+modifier, M for which action the id selects]. The row layout is seen in the code [V]: `0x458AE2` walks the rows from
+`0x7422A8` to `0x742FF0` in steps of 20 and indexes them by their first field, the command id, and the interface's command
+switch (`0x483E22`) sends the ids of F10 and F11 (0x93, 0x94) to their handlers. `0x7422B0` is the name field of the
+first row, where a loop over the names starts (`0x4087AA`), not the table's start; the citations elsewhere give the
+table's start, `0x7422A8`, and a row's own address where they mean one key. The type groups the rows: `0x3D` the camera,
+`0x11` the unit orders, `0x25` the editor, `0x15` most of the interface. The platoon keys:
 `CreatePlatoon` **P**, `KeepFormation` **K**, `PlatoonAddUnit` **=**, `PlatoonRemoveUnit` **-**, `PlatoonDispose` **Shift+\\**,
 `PlatoonRotateLeft` **[**, `PlatoonRotateRight` **]**, `SelectPlatoon1-10` **Alt+1..0**, `SelectPlatoonsTab` **Alt+C**.
-For comparison `CreateGroup1-10` is Ctrl+1..0, `SelectGroup1-10` is 1..0 (no modifier), `Attack` A, `Stop` S. The ids of
-`CreatePlatoon` (`0x25`) and `KeepFormation` (`0x115`, the same as the form-platoon command) suggest the two names may be
-crossed over; not settled. **Port:** keeps the table as read: **P** forms a platoon (the form-platoon command), **K** cycles the
+For comparison `CreateGroup1-10` is Ctrl+1..0, `SelectGroup1-10` is 1..0 (no modifier), `Attack` A, `Stop` S. The id of
+`CreatePlatoon` (row `0x742A14`) is `0x115`, the form-platoon command, so P forms a platoon in the original too;
+`KeepFormation` (row `0x742A00`) has `0x2B`. (An earlier reading took the rows to start 4 bytes later, so each name got
+the next row's id, and the two names looked crossed over.) **Port:** keeps the table as read: **P** forms a platoon (the form-platoon command), **K** cycles the
 formation (line / square); the tray tiles that sat on P and K moved to Alt+P and Alt+K.
 
-**Not found / open:** a platoon count limit; any speed synchronisation; which action the `KeepFormation` shortcut really
-triggers (see above).
+**Not found / open:** a platoon count limit; any speed synchronisation; what command `0x2B`, the `KeepFormation`
+shortcut's, does (see above).
 
 **In the port** (issue #10; the rules above are followed, these are the deviations): the shared path goes in chunks of 32 steps
 (the original keeps 19) and is searched with Weighted A* (weight 150 %); a member's order of its own sets it apart until the
@@ -616,7 +623,7 @@ building of its player and only while it is idle; a unit that changes hands leav
 second ring; `OutOnAttack` (0x10) is kept in snapshots but never set (the computer player's roster knows which platoons are
 out); the script `Platoon.eco` is not run, its states are native (`SimWorld.PlatoonCombat`); the computer players' ship
 platoons are not formed (the navy is ordered ship by ship). K cycles line and square: what the original's `KeepFormation`
-key does is not settled, the id of the key and of the form-platoon command coincide. Details and tests: docs/roadmap/simulation.md,
+key (command `0x2B`) does was not read. Details and tests: docs/roadmap/simulation.md,
 interface.md and ai.md.
 
 ## Is EarthC source available?
@@ -1269,7 +1276,7 @@ computer player's `units\Ai\Tank`; aircraft run `units\Helicopter` / `units\Ai\H
 Orders of the human tank scripts: Stop, Move, Attack, `AttackOnPoint` (hidden: the attack button on the ground),
 `HoldPosition` (H: Stop plus "Feste Position", `ChangedCommandValue`), Patrol, Escort, Enter, SendSupplyRequest.
 `Ai\Tank` has Stop, Move, Attack, AttackOnPoint, Enter and SendSupplyRequest only; the helicopters have no patrol or
-escort. The default key table (`0x7422B0`) binds HoldPosition H, Escort E, Record R, QuickRecord Caps Lock, Repeat Z,
+escort. The default key table (`0x7422A8`) binds HoldPosition H, Escort E, Record R, QuickRecord Caps Lock, Repeat Z,
 Execute X, SetLights L, ChangeUnitsScript Alt+S (DIK codes, physical keys); Patrol and Retreat have none.
 
 ### Rules [V unless marked]

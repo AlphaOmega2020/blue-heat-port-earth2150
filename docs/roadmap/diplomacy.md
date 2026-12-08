@@ -53,7 +53,7 @@ Alliances during a game, gifts to allies and chat targets (2026-10-22). What the
 - **Chat targets [V].** „An alle“, „An Verbündete“, „An Neutrale“, then „An %s“ for each other human player still in
   (0x656B57: computer players and the defeated skipped); the readers are a player mask.
 - **Keys [V].** „Allianzen zeigen“ F5 (DIK 0x3F) and „Verbündeten Credits geben“ F6 (DIK 0x40) in the default key table
-  (0x742454); the in-game menu has „Verbündete“ (`translateMenuGameAlliance`).
+  (rows 0x7423E8 and 0x7423FC of the table at 0x7422A8); the in-game menu has „Verbündete“ (`translateMenuGameAlliance`).
 
 **In the port** (`src/Earth2150.Simulation/SimWorld.Diplomacy.cs`, `game/src/UI/DiplomacyPanel.cs`, `game/src/Net`):
 
