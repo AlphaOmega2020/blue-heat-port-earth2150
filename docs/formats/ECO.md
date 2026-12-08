@@ -947,7 +947,8 @@ surface.
 
 | Native | Layer argument |
 | --- | --- |
-| `GetUnit(x, y, z)`, `IsPointLocated(x, y, z)` | `z`; only entities on that layer count |
+| `GetUnit(x, y, z)` | `z`; only entities on that layer count |
+| `IsPointLocated(x, y, z)` | `z`; the layer's explored blocks (any other value answers 0) |
 | `CommandMove/Patrol/AttackOnPoint/SetHarvestPoint(x, y, z)` | `z` is the target layer; the unit plans its way through tunnel entrances |
 | `CommandEscort/Enter(unit)` | the target's layer |
 | `CreateUnit(x, y, z, …)`, `CreateDefaultUnit(x, y, z)` | spawn layer |
@@ -970,13 +971,25 @@ The game switches its view (`LayerView.RequestLayer`) when a script's camera ask
 
 ### Known gaps
 
-* **Economy scale:** `ResourcesLeftInMoney` uses the sim's refinery rate of 4 CR per ore unit. The mission data needs
-  at least 12.5 CR per LND resource unit:
+* **Economy scale** (resolved): `ResourcesLeftInMoney` uses the sim's refinery rate, 500 CR per container of 40 ore
+  units by default (`SimWorld.CreditsForOre`), i.e. 12.5 CR per LND resource unit, which the mission data needs:
   * `!342` requires exactly 3,200 units × 12.5 + 10,000 starting money = 50,000;
   * `!211` needs 10,000 from 1,235 units.
 
-  Until the sim is calibrated, the "send N CR" goals of `!211`, `!311` and others fail early, because the scripts
-  check `ResourcesLeftInMoney() + GetMoney() + GetMoneySentToBase() < N`.
+  The "send N CR" goals of `!211`, `!311` and others check `ResourcesLeftInMoney() + GetMoney() + GetMoneySentToBase() < N`.
+* **Money counters** [V]: `GetMoneySentToBase` (native 441, `0x5869A0`) reads the player's +364, which only
+  `0x423BC0` raises: the resource transporter's state machine (`0x556690`, state 6) calls it when it takes a load from a
+  transport base or `LCBSR`. `GetMoneyCollectedByNow` (442, `0x586970`) reads +308, which every refined credit raises
+  (`0x423850`, `0x423F10`), also those kept for the transporter. The host answers `MissionRuntime.MoneySentToBase`
+  (what was shipped, in a world that ships to its home base; every refined credit in direct starts) and the refined
+  credits (`CreditsEarned` plus `CreditsCollectedForShipment`). Until 2026-12-08 both answered the credits paid to
+  the player, so in the two-world campaign a shipping mission's "send N CR" goal saw 0.
+* **`IsPointLocated`** [V]: natives 449/450 (`0x588130`, `0x5880A0`) test the player's bit in the explored mask of
+  4 × 4 cell blocks per layer (`word_767F70`, 64 blocks per row, layer 1 from row 64). Sight clears the bits for good
+  (`0x40ED90`), and only `HideArea` sets them again; a layer other than 0 and 1 answers 0. The host asks
+  `SimWorld.IsPointExplored` (any explored cell of the block). Until 2026-12-08 it asked whether a unit of the player
+  was within 8 cells now, which made a point "forgotten" once the unit moved on (LC `!333`'s prototype stopped at its
+  third point). Gap: the port's `HideArea` ends script reveals but does not un-explore.
 * **AI directives** are recorded in `AiDirectives`; the native AI (`game/src/AI`) follows them (see ROADMAP.md,
   skirmish computer players). Building permissions and unit limits are stored; the computer players respect them,
   production does not enforce them for the human player.

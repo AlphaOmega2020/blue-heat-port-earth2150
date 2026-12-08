@@ -341,6 +341,9 @@ public sealed partial class MissionRuntime
                 case CreditsEarned c:
                     _earned[c.Owner] = _earned.GetValueOrDefault(c.Owner) + c.Amount;
                     break;
+                case CreditsCollectedForShipment collected:
+                    _earned[collected.Owner] = _earned.GetValueOrDefault(collected.Owner) + collected.Amount;
+                    break;
                 case ResourcesShipped shipped:
                     _shipped[shipped.Owner] = _shipped.GetValueOrDefault(shipped.Owner) + shipped.Amount;
                     break;
@@ -492,10 +495,13 @@ public sealed partial class MissionRuntime
         _researchPermissions.TryGetValue(player, out var map) ? map : new SortedDictionary<string, bool>();
 
     /// <summary>
-    /// Credits a player sent to base during this mission (GetMoneySentToBase): with the home base running alongside, what
-    /// its transport bases shipped; otherwise (direct starts) every refined credit counts, as a stand-in.
+    /// Credits a player sent to base during this mission (GetMoneySentToBase): with the home base running alongside (the world
+    /// ships its resources, <see cref="SimWorld.ShipsResources"/>), what its transport bases shipped; otherwise (direct starts)
+    /// every refined credit counts, as a stand-in. The original counts what its resource transporters loaded (player +364,
+    /// raised only by 0x423BC0, which the transporter's state machine 0x556690 calls when it takes a load; native 441
+    /// 0x5869A0 reads it).
     /// </summary>
-    public int MoneySentToBase(int player) => Link != null ? _shipped.GetValueOrDefault(player) : EarnedBy(player);
+    public int MoneySentToBase(int player) => World.ShipsResources ? _shipped.GetValueOrDefault(player) : EarnedBy(player);
 
     /// <summary>GetMoneySentToOrbit: the campaign's evacuation money, launches from the running base included (0 outside a campaign).</summary>
     internal int MoneySentToOrbit => (int)Math.Min(int.MaxValue, Link?.MoneySentToOrbit ?? Context.CarryOver?.MoneySentToOrbit ?? 0);
@@ -635,6 +641,10 @@ public sealed partial class MissionRuntime
     /// <summary>GetAttacker of a unit destroyed this tick: its killer (from <see cref="UnitDestroyed.KillerId"/>), or 0.</summary>
     internal int DestroyedKiller(int handle) => _killers.GetValueOrDefault(handle);
 
+    /// <summary>
+    /// Credits a player's refineries made during this mission (GetMoneyCollectedByNow): those for the player's money and
+    /// those kept for a resource transporter to the home base alike, as the original's player +308 (Earth2150.exe 0x586970).
+    /// </summary>
     internal int EarnedBy(int player) => _earned.GetValueOrDefault(player);
 
     internal string PlayerName(int player)

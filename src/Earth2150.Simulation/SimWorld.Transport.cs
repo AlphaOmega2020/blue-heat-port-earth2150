@@ -50,6 +50,13 @@ public sealed record UnitsLanded(int Tick, int Owner, int ZoneId, int Source, IR
 /// <summary>A transport base (or LC mining refinery) sent a resource transporter with credits to the home base.</summary>
 public sealed record ResourcesShipped(int Tick, int StructureId, int Owner, int Amount) : SimEvent(Tick);
 
+/// <summary>
+/// A structure that ships its credits to the home base refined some: they go to its store for the next resource transporter
+/// instead of the player's money (no <see cref="CreditsEarned"/>). The original counts them as collected all the same
+/// (player +308, read by GetMoneyCollectedByNow: Earth2150.exe 0x423850, 0x423F10).
+/// </summary>
+public sealed record CreditsCollectedForShipment(int Tick, int StructureId, int Owner, int Amount) : SimEvent(Tick);
+
 /// <summary>Credits shipped from another world arrived at the player's space port store.</summary>
 public sealed record ResourcesReceived(int Tick, int Owner, int Amount) : SimEvent(Tick);
 
@@ -515,6 +522,7 @@ public sealed partial class SimWorld
         if (!ShipsResources || building.Stats.Structure is not { ShipsResources: true } s)
             return false;
         var size = s.ShipmentSize > 0 ? s.ShipmentSize : DefaultShipmentSize;
+        _events.Add(new CreditsCollectedForShipment(Tick, building.Id, building.Owner, credits));
         var store = _shipStores.GetValueOrDefault(building.Id) + credits;
         while (store >= size)
         {
