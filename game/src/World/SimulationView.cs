@@ -666,6 +666,14 @@ public partial class SimulationView : Node3D
 
     public UnitView? ViewOf(int unitId) => _views.GetValueOrDefault(unitId);
 
+    /// <summary>
+    /// Counts the changes of what <see cref="IsShown"/> answers: a view shown or hidden, made, replaced or removed. An overlay that reads
+    /// IsShown compares this number (the fog's sight, radar detection and the layer in view change it on their own times).
+    /// </summary>
+    public int ShownVersion { get; private set; }
+
+    internal void MarkShownChanged() => ShownVersion++;
+
     /// <summary>Whether the unit is on screen for the local player (in sight, own/allied, or a remembered building).</summary>
     public bool IsShown(int unitId) => _views.TryGetValue(unitId, out var view) ? view.Visible : Fog is null || !FogOfWar.Enabled;
 
@@ -899,6 +907,7 @@ public partial class SimulationView : Node3D
                     LayerView.SetRenderLayer(replacement, underground: true);
                 Animator?.Register(replacement.Model ?? replacement);
                 _views[id] = replacement;
+                ShownVersion++;
                 replacement.Snap();
                 replacement.Selected = old.Selected;
                 replacement.Seen = old.Seen;
@@ -918,6 +927,7 @@ public partial class SimulationView : Node3D
                 LayerView.SetRenderLayer(view, underground: true); // tunnels have their own lights, not the sun
             Animator?.Register(model);
             _views[unit.Id] = view;
+            ShownVersion++;
             view.Snap();
         }
 
@@ -936,6 +946,7 @@ public partial class SimulationView : Node3D
         {
             _views[id].QueueFree();
             _views.Remove(id);
+            ShownVersion++;
         }
     }
 
@@ -1270,6 +1281,7 @@ public partial class UnitView : Node3D
             return;
         _shown = shown;
         Visible = shown;
+        OwnerView?.MarkShownChanged();
     }
 
     private bool _wasOnScreen, _posed;

@@ -398,23 +398,28 @@ public sealed class KeyBindingMap
 		{
 			if (chord.Key != physical || chord.IsEmpty)
 				continue;
-			if (chord.IsModifierKey)
-				return true;
-			const KeyMods strict = KeyMods.Ctrl | KeyMods.Alt;
-			if ((pressed & strict) != (chord.Mods & strict))
-				continue;
-			if (chord.Mods.HasFlag(KeyMods.Shift))
-			{
-				if (pressed.HasFlag(KeyMods.Shift))
-					return true;
-				continue;
-			}
-
-			if (!pressed.HasFlag(KeyMods.Shift) || !_bound.Contains(chord with { Mods = chord.Mods | KeyMods.Shift }))
+			if (ModsMatch(chord, pressed))
 				return true;
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// The modifier rule of <see cref="Matches"/> for one chord whose key is down: Ctrl and Alt exactly as the chord has them; Shift
+	/// required when the chord has it, and otherwise ignored unless another action is bound to the same key with Shift. A chord that
+	/// is a modifier key itself always matches. Pure and allocation-free (the held edge grid reads it every frame).
+	/// </summary>
+	public bool ModsMatch(KeyChord chord, KeyMods pressed)
+	{
+		if (chord.IsModifierKey)
+			return true;
+		const KeyMods strict = KeyMods.Ctrl | KeyMods.Alt;
+		if ((pressed & strict) != (chord.Mods & strict))
+			return false;
+		if (chord.Mods.HasFlag(KeyMods.Shift))
+			return pressed.HasFlag(KeyMods.Shift);
+		return !pressed.HasFlag(KeyMods.Shift) || !_bound.Contains(chord with { Mods = chord.Mods | KeyMods.Shift });
 	}
 
 	/// <summary>Whether the key is bound to the action at all, whatever the modifiers (control groups).</summary>

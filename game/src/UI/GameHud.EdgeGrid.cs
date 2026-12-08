@@ -30,12 +30,28 @@ public partial class GameHud
     /// <summary>The grid is shown this frame.</summary>
     public bool EdgeGridShown { get; private set; }
 
+    /// <summary>
+    /// The player whose vision limits the grid: the one the fog of war shows, while the fog is on (the grid then shows only what that
+    /// player sees now); -1 while it is off, or there is no fog presenter. With the fog on and no valid player to show (<see cref="FogOfWar.Player"/>
+    /// outside the players' range) there is no knowledge to draw: <see cref="EdgeGridNothingKnown"/>.
+    /// </summary>
+    public int EdgeGridFogPlayer => View.Fog is { } fog && FogOfWar.Enabled && Simulation.Vision.VisionGrid.IsPlayer(fog.Player) ? fog.Player : -1;
+
+    /// <summary>The fog is on but shows no valid player: the grid draws nothing rather than all of it.</summary>
+    public bool EdgeGridNothingKnown => View.Fog is { } fog && FogOfWar.Enabled && !Simulation.Vision.VisionGrid.IsPlayer(fog.Player);
+
     /// <summary>Per frame: the grid follows the key, the switch, the layer in view and the camera. No allocation unless it changes.</summary>
     private void UpdateEdgeGrid()
     {
         if (_edgeGrid == null)
         {
-            _edgeGrid = new EdgeGridOverlay { Name = "EdgeGrid", World = World, Terrain = Terrain, Height = View.HeightSampler };
+            // The quads split as the terrain's mesh splits its cells (the view's terrain, the sibling of the view; without one the stored or flatter diagonal).
+            Func<int, int, bool>? split = WorksVisuals.TerrainOf(View) is { } terrain ? terrain.SplitsNorthwestSoutheast : null;
+            _edgeGrid = new EdgeGridOverlay
+            {
+                Name = "EdgeGrid", World = World, Terrain = Terrain, Height = View.HeightSampler, UnitShown = View.IsShown, TerrainSplit = split,
+                ShownVersion = () => View.ShownVersion,
+            };
             _worldRoot.AddChild(_edgeGrid);
         }
 
@@ -45,17 +61,25 @@ public partial class GameHud
             Minimap.AddChild(_edgeGridButton);
         }
 
+        // At the minimap's bottom left: its top row is the tunnel view's switch and, beside it, the tunnel orders' buttons.
         if (_edgeGridButton != null && Minimap != null)
-            _edgeGridButton.Position = new Vector2(Minimap.Size.X - _edgeGridButton.Size.X - HudStyle.Px(8), HudStyle.Px(8));
+            _edgeGridButton.Position = new Vector2(HudStyle.Px(8), Minimap.Size.Y - _edgeGridButton.Size.Y - HudStyle.Px(8));
 
-        EdgeGridShown = _edgeGridButton is { ButtonPressed: true } || EdgeGridKeyHeld();
-        _edgeGrid.Show(EdgeGridShown, LayerView.ActiveLayer, Camera.SaveView().Focus);
+        EdgeGridShown = (_edgeGridButton is { ButtonPressed: true } || EdgeGridKeyHeld()) && !EdgeGridNothingKnown;
+        _edgeGrid.Show(EdgeGridShown, LayerView.ActiveLayer, Camera.Focus, EdgeGridFogPlayer);
+    }
+
+    /// <summary>A new UI language: the switch sits on the minimap, outside the panels that are rebuilt, so its label is set again.</summary>
+    private void RelabelEdgeGrid()
+    {
+        if (_edgeGridButton != null)
+            _edgeGridButton.Text = UiText.L("Wege");
     }
 
     private static string EdgeGridTooltip() => Menu.MenuText.T("translateShortcutShowEdgeGrid", "Befahrbares Gelände zeigen") +
                                                (InputBindings.Label(KeyActions.EdgeGrid) is { Length: > 0 } key ? "\n" + UiText.F("Gedrückt halten: {0}", key) : "");
 
-    /// <summary>Whether one of the action's chords is held now: its key and exactly its Ctrl and Alt (Shift if it has it), not while typing.</summary>
+    /// <summary>Whether one of the action's chords is held now: its key and the modifiers <see cref="KeyBindingMap.ModsMatch"/> asks for, not while typing.</summary>
     private bool EdgeGridKeyHeld()
     {
         if (_edgeGridKeysVersion != InputBindings.Map.Version)
@@ -72,7 +96,7 @@ public partial class GameHud
             }
         }
 
-        if (GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
+        if (RunFlags.IgnoreInput || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
             return false;
         return Held(_edgeGridKey) || Held(_edgeGridKey2);
     }
@@ -81,9 +105,9 @@ public partial class GameHud
     {
         if (chord.IsEmpty || !Input.IsPhysicalKeyPressed(chord.Key))
             return false;
-        var ctrl = Input.IsKeyPressed(Key.Ctrl);
-        var alt = Input.IsKeyPressed(Key.Alt);
-        return ctrl == chord.Mods.HasFlag(KeyMods.Ctrl) && alt == chord.Mods.HasFlag(KeyMods.Alt) &&
-               (!chord.Mods.HasFlag(KeyMods.Shift) || Input.IsKeyPressed(Key.Shift));
+        // The modifier rule of a key press (KeyBindingMap.Matches), Shift priority for another action's Shift chord included.
+        var pressed = (Input.IsKeyPressed(Key.Shift) ? KeyMods.Shift : 0) | (Input.IsKeyPressed(Key.Ctrl) ? KeyMods.Ctrl : 0) |
+                      (Input.IsKeyPressed(Key.Alt) ? KeyMods.Alt : 0);
+        return InputBindings.Map.ModsMatch(chord, pressed);
     }
 }

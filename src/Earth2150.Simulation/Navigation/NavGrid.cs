@@ -203,6 +203,9 @@ public sealed class NavGrid
 
     public bool IsOccupied(int x, int y) => InBounds(x, y) && _occupancy[y * Width + x] > 0;
 
+    /// <summary>How many buildings, walls and beams occupy the cell now (the count <see cref="Occupy"/> keeps; 0 outside the map).</summary>
+    public int OccupancyCount(int x, int y) => InBounds(x, y) ? _occupancy[y * Width + x] : 0;
+
     /// <summary>Ground movement cost of entering the cell, or 0 if it cannot be entered.</summary>
     public byte Cost(int x, int y) =>
         !InBounds(x, y) || _occupancy[y * Width + x] > 0 ? Blocked : _terrainCost[y * Width + x];

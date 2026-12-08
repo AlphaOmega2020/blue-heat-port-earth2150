@@ -229,6 +229,7 @@ public partial class GameHud : Control
     private void OnBindingsChanged()
     {
         _laidOutFor = default;
+        RelabelEdgeGrid();
         if (Mode != HudMode.None)
             UpdateHint();
     }
