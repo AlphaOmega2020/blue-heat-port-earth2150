@@ -103,6 +103,52 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>
+    /// Frees the cells of a building's footprint (destroyed, sold, removed by a script, a tunnel entrance once linked) and takes the
+    /// corners its mesh kept open there with it, whatever else still blocks those cells (a laser beam, a wall). The original keeps
+    /// no count of what blocks a cell: a building that goes away has the rectangle around it baked again from the terrain alone
+    /// (0x420860 → 0x561180 → 0x6ABD00 → 0x6AEC60), then every building, wall, fence and bridge left there stamps itself again
+    /// (0x54B730 calls each object's stamp: 0x41A220 → `Footprint_Stamp` 0x547570, and a fence post's beam 0x42CBA0, which closes
+    /// edges and opens no corner). So only the corners of what is left stay open: another building on the same cells marks its own
+    /// again here. Rare (a building going away), so the scan of the units does not weigh on the tick.
+    /// </summary>
+    internal void ReleaseFootprint(Unit unit)
+    {
+        var nav = NavFor(unit.Layer);
+        var cleared = false;
+        if (unit.Stats.Structure?.Footprint?.Corners(FootprintShape.Bucket(unit.Heading)) is { } corners)
+        {
+            var cells = FootprintOf(unit.Stats, unit.Position.Cell, unit.Heading);
+            for (var i = 0; i < cells.Count; i++)
+            {
+                var (x, y) = cells[i];
+                if (corners[i] != 0 && unit.Footprint.Contains(cells[i]) && nav.OpenCornersAt(x, y) != 0)
+                {
+                    nav.SetOpenCorners(x, y, 0);
+                    cleared = true;
+                }
+            }
+        }
+
+        foreach (var (x, y) in unit.Footprint)
+            nav.Occupy(x, y, false);
+        if (!cleared)
+            return;
+        foreach (var other in _units)
+        {
+            if (other == unit || !other.IsAlive || other.Layer != unit.Layer || other.Footprint.Count == 0)
+                continue;
+            foreach (var cell in other.Footprint)
+            {
+                if (unit.Footprint.Contains(cell))
+                {
+                    SetOpenCorners(other);
+                    break;
+                }
+            }
+        }
+    }
+
     /// <summary>Spawns a unit on <paramref name="layer"/> (0 surface, 1 underground).</summary>
     public Unit SpawnUnit(string typeId, int owner, FixVec2 position, int heading = 0, UnitStats? stats = null, int layer = SurfaceLayer)
     {
@@ -895,8 +941,7 @@ public sealed partial class SimWorld
                 LeavePlatoon(unit, died: !unit.Sold, silent: false);
             if (!unit.Sold)
                 _events.Add(new UnitDestroyed(Tick, unit.Id, unit.TypeId, unit.Owner, unit.Position, unit.LastAttackerId, unit.Layer));
-            foreach (var (x, y) in unit.Footprint)
-                NavFor(unit.Layer).Occupy(x, y, false);
+            ReleaseFootprint(unit);
             // A building gone leaves its ground (a site as far as it got) and the costs around it are derived again (SimWorld.SiteGround); after the footprint is free, so units replan through it.
             ReleaseBuildingGround(unit);
             _byId.Remove(unit.Id);
