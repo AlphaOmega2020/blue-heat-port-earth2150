@@ -157,9 +157,6 @@ public partial class RtsCamera : Node3D
     /// <summary>The view as it is now (focus, distance, turn and tilt), e.g. to come back to it after another world was shown.</summary>
     public (Vector3 Focus, float Distance, float Yaw, float Tilt) SaveView() => (_targetFocus, _targetDistance, _targetYaw, _targetTilt);
 
-    /// <summary>The point the camera looks at now, as drawn (smoothed); <see cref="SaveView"/> gives the target focus it moves to.</summary>
-    public Vector3 Focus => _focus;
-
     /// <summary>Jumps to a view taken with <see cref="SaveView"/> (the focus is clamped to the current <see cref="Bounds"/>).</summary>
     public void RestoreView((Vector3 Focus, float Distance, float Yaw, float Tilt) view)
     {

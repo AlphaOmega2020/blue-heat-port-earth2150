@@ -3,7 +3,6 @@ using Earth2150.Formats.Lnd;
 using Earth2150.Rendering;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Navigation;
-using Earth2150.Simulation.Vision;
 using Earth2150.World;
 using Godot;
 
@@ -11,57 +10,77 @@ namespace Earth2150.UI;
 
 /// <summary>
 /// The original's edge grid ("translateShortcutShowEdgeGrid"): while its key is held (or the minimap's „Wege“ switch is on) every
-/// cell around the camera shows lines from its centre towards the neighbours a ground unit standing there can step to, drawn
-/// with the install's Textures\Arrows.tex as the original draws them (two quads a cell, <see cref="EdgeGridMasks"/>), on the
-/// layer in view. With the fog of war on it shows only what the player sees now (<see cref="EdgeGridMasks"/>). Presentation only:
-/// reads the world.
-/// <para>The masks of the window are worked out again when the layer, the cells around the camera, the layer's grid, the ground's
-/// heights (<see cref="TerrainGrid.HeightsRevision"/>, on the surface), the player's vision (the simulation rebuilds it about five
-/// times a second) or, with laser links on the map, what the screen shows of the units (<see cref="ShownVersion"/>) change; the
-/// mesh is built again only when the window's arrows or the ground's heights came out different, into the same <see cref="ArrayMesh"/>. A change of the grid elsewhere on the map is followed by the masks (which come out the same) and builds
-/// no mesh. The heights' revision is one counter for the whole map, so any height change on it rebuilds the surface's mesh (at most
-/// as often as building sites level the ground).</para>
-/// <para>A cell's quads are drawn only where the cell is in sight, so a bridge deck there is shown: the quads of a deck cell lie flat at
-/// the deck's height (the terrain draws a deck over its own cell only). Each quad is split along the diagonal the terrain's mesh
-/// splits its cell by, so the arrows' centre does not sink under the ground on a cell split the other way.</para>
+/// cell of the layer in view shows lines from its centre towards the neighbours a ground unit standing there can step to, drawn
+/// with the install's Textures\Arrows.tex as the original draws them (two quads a cell, <see cref="EdgeGridMasks"/>). The original
+/// draws the cells its camera shows; here the whole layer is drawn in chunks of <see cref="ChunkCells"/>² cells and the renderer leaves
+/// out the chunks off screen. With the fog of war on it shows the player's copy of the grid (<see cref="EdgeGridMemory"/>): every cell
+/// the player has seen since the map was loaded, as it was when last seen (the copy is not kept in saves); nothing on cells never seen.
+/// Presentation only: reads the world.
+/// <para>The masks are worked out again where the player's copy changed (without the fog: everywhere, when the layer's grid changes),
+/// and for the whole layer when the layer or the player changes; a chunk's mesh is built again only when its arrows came out different
+/// or the ground's heights changed in it (<see cref="TerrainGrid.BlockHeightsRevision"/>, on the surface). The copy is followed every
+/// frame, shown or not (<see cref="Remember"/>), so the grid knows what the player saw while it was hidden. A switch of the layer (U), a
+/// change of the player or of the textures builds every chunk of the layer again: tens of milliseconds, once.</para>
+/// <para>The ground's heights are not part of the copy: the arrows lie on the terrain as drawn, whose mesh follows the live heights
+/// everywhere, fog or not (HudWorks.RedrawGround hands every change of the ground to TerrainRenderer.SetHeights), so a change of the ground
+/// shows nothing the terrain does not show already. A bridge deck is laid by the presentation for every finished piece whatever the fog,
+/// so a deck's height is part of the copy: a deck cell is drawn flat at the deck's height as the player last saw it, and a deck built or
+/// destroyed out of sight moves no arrow.</para>
+/// <para>The quads of a bridge deck cell lie flat at the deck's height (the terrain draws a deck over its own cell only). Each quad is
+/// split along the diagonal the terrain's mesh splits its cell by, so the arrows' centre does not sink under the ground on a cell
+/// split the other way.</para>
 /// </summary>
 public partial class EdgeGridOverlay : Node3D
 {
     public const string TexturePath = @"Textures\Arrows.tex";
     private const int FrameCount = 16;
-    /// <summary>Cells shown on each side of the camera's focus; the window moves in steps of <see cref="Snap"/> cells.</summary>
-    private const int Reach = 40, Snap = 8;
-    private const int MaxSide = 2 * Reach + Snap;
+    /// <summary>Cells on each side of a chunk: the terrain's blocks of heights, so a change of the ground rebuilds the chunks it touched.</summary>
+    public const int ChunkCells = TerrainGrid.RevisionBlock;
     /// <summary>How far above the ground the quads float (QA).</summary>
     public const float Lift = 0.07f;
     /// <summary>How far inside its cell a corner's height is sampled (see <see cref="CornerHeight"/>; QA).</summary>
     public const float CornerInset = 0.001f;
     /// <summary>The original's texture coordinates: two texels in from the edges (1/32 and 31/32 of the 64-texel frame).</summary>
     public const float Lo = 1f / 32f, Hi = 31f / 32f;
-    /// <summary>Vertices a frame's arrays grow by (2048 quads: about 150 KB of positions); at most 12 × 88² vertices a frame are ever needed.</summary>
-    private const int ArrayChunk = 6 * 2048;
+    /// <summary>Vertices the pooled arrays grow by (64 quads): a surface is padded with at most this many degenerate vertices.</summary>
+    private const int PadStep = 6 * 64;
+    /// <summary>The most vertices a frame needs in one chunk: two quads on every cell.</summary>
+    private const int MaxChunkVertices = 6 * 2 * ChunkCells * ChunkCells;
 
+    // The quads of the chunk being built, by frame.
     private readonly List<Vector3>[] _vertices = new List<Vector3>[FrameCount];
     private readonly List<Vector2>[] _uvs = new List<Vector2>[FrameCount];
-    private readonly Vector3[]?[] _vertexArrays = new Vector3[FrameCount][];
-    private readonly Vector2[]?[] _uvArrays = new Vector2[FrameCount][];
+    // Arrays handed to Godot (it copies them into the surface), one of each size in steps of PadStep, made once and shared by all chunks.
+    private readonly Vector3[]?[] _positionPool = new Vector3[MaxChunkVertices / PadStep + 1][];
+    private readonly Vector2[]?[] _uvPool = new Vector2[MaxChunkVertices / PadStep + 1][];
     private readonly StandardMaterial3D?[] _materials = new StandardMaterial3D?[FrameCount];
-    private readonly MeshInstance3D _mesh = new() { Name = "Arrows", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-    private readonly ArrayMesh _arrayMesh = new();
     private readonly Godot.Collections.Array _arrays = new();
-    // The masks of the window drawn (row-major, one byte a cell) and the ones just worked out, swapped when they differ.
-    private byte[] _north = new byte[MaxSide * MaxSide], _south = new byte[MaxSide * MaxSide];
-    private byte[] _nextNorth = new byte[MaxSide * MaxSide], _nextSouth = new byte[MaxSide * MaxSide];
-    // What the masks were last worked out from, and what the mesh was built from.
-    private int _layer = -1, _version = -1, _x0 = -1, _y0 = -1, _heights = -1, _fogPlayer = -2, _visionVersion = -1, _shownVersion = -1;
+    private readonly EdgeGridMemory _surfaceMemory = new(SimWorld.SurfaceLayer), _undergroundMemory = new(SimWorld.UndergroundLayer);
+    private Chunk?[] _chunks = [];
+    private bool[] _dirty = [];
+    private int _chunksX, _chunksY, _width, _height;
+    // The masks drawn (row-major, one byte a cell, the layer's size).
+    private byte[] _north = [], _south = [];
+    // The deck each cell was drawn with from the player's copy (NaN: not a deck; -infinity: a deck whose height the copy lacks, drawn at
+    // the ground), so a change of the copy's deck marks the chunk although the masks are the same.
+    private float[] _decks = [];
+    // TerrainGrid.HeightsRevision as a delegate for the copy, made once.
+    private Func<int>? _decksVersion;
+    // What the masks were last worked out from.
+    private int _layer = -1, _fogPlayer = -2, _source = -1, _heights = -1;
     private bool _forced;
-    private int _builtLayer = -1, _builtHeights = -1;
     // The TextureUpscale.Generation the materials' textures were taken at (a live texture switch gives them the new frames).
     private int _textureGeneration = -1;
-    // One byte a cell: the laser beams over it the player does not see (EdgeGridMasks.MarkHiddenBeams), worked out with the masks while the fog is on.
-    private byte[] _hiddenBeams = [];
-    // The frame each surface of the mesh was built for, in surface order (QA reads the mesh back against it).
-    private readonly int[] _surfaceFrames = new int[FrameCount];
+
+    /// <summary>One chunk's mesh, made when it first has quads.</summary>
+    private sealed class Chunk(MeshInstance3D instance, ArrayMesh mesh)
+    {
+        public readonly MeshInstance3D Instance = instance;
+        public readonly ArrayMesh Mesh = mesh;
+        // The frame each surface draws, in surface order (QA reads the mesh back against it).
+        public readonly int[] SurfaceFrames = new int[FrameCount];
+        public int Heights = -1, Quads;
+    }
 
     public required SimWorld World { get; init; }
     public required TerrainGrid Terrain { get; init; }
@@ -69,17 +88,31 @@ public partial class EdgeGridOverlay : Node3D
     public required Func<float, float, float> Height { get; init; }
 
     /// <summary>
-    /// Whether the presentation shows the unit now (SimulationView.IsShown: in sight, or a building remembered from before). A laser
+    /// Ground height of the surface without the bridge decks (TerrainRenderer.SampleGround), which a remembered cell is drawn at: its deck
+    /// is the copy's own (<see cref="DeckHeight"/>), so a deck laid out of sight moves nothing. Null: <see cref="Height"/> (no terrain
+    /// renderer, so no decks either). Set once.
+    /// </summary>
+    public Func<float, float, float>? Ground { get; init; }
+
+    /// <summary>
+    /// The height of the deck the presentation has laid over a cell (TerrainRenderer.DeckAt, NaN where none), which the player's copy reads
+    /// for the cells in sight (<see cref="EdgeGridMemory.DeckHeights"/>). Null: no deck heights known. Set once.
+    /// </summary>
+    public Func<int, int, float>? DeckHeight { get; init; }
+
+    /// <summary>
+    /// Whether the presentation would show the unit if its layer were in view (SimulationView.IsShownOnItsLayer: in sight, or a
+    /// building remembered from before; not IsShown, which a layer switch changes for every unit of the other layer). A laser
     /// beam is hidden from the player when the tower that draws it, or the partner it aims at, is not shown
     /// (<see cref="EdgeGridMasks.MarkHiddenBeams"/>). Without it a tower counts as shown when it is in sight. Set once, so no delegate
-    /// is made per rebuild.
+    /// is made per refresh.
     /// </summary>
     public Func<int, bool>? UnitShown { get; init; }
 
     /// <summary>
-    /// Counts the changes of <see cref="UnitShown"/>'s answers (SimulationView.ShownVersion): radar detection and the layer in view
-    /// change them off the vision's times, so the hidden beams are worked out again when it moves (with the fog on and laser links on
-    /// the map: nothing else reads it). Set once.
+    /// Counts the changes of <see cref="UnitShown"/>'s answers (SimulationView.ShownVersion): radar detection changes them off the
+    /// vision's times, so the player's copy reads the cells in sight again when it moves (with laser links on the map: nothing else
+    /// reads it). The layer in view does not change them. Set once.
     /// </summary>
     public Func<int>? ShownVersion { get; init; }
 
@@ -93,29 +126,32 @@ public partial class EdgeGridOverlay : Node3D
     /// <summary>Quads drawn (QA).</summary>
     public int QuadCount { get; private set; }
 
-    /// <summary>The cells drawn, from (X0, Y0) to (X1, Y1) exclusive (QA).</summary>
-    public (int X0, int Y0, int X1, int Y1) Window { get; private set; }
-
     /// <summary>The layer drawn (QA).</summary>
     public int Layer => _layer;
 
-    /// <summary>Times the mesh was built (QA).</summary>
+    /// <summary>The player whose copy is drawn, -1 for the live grid (QA).</summary>
+    public int FogPlayer => _fogPlayer;
+
+    /// <summary>Chunk meshes built (QA).</summary>
     public int Builds { get; private set; }
 
-    /// <summary>The laser beams the last rebuild kept from the player's sight (<see cref="EdgeGridMasks.MarkHiddenBeams"/>), one byte a cell; empty until a rebuild with the fog on (QA).</summary>
-    public byte[] HiddenBeams => _hiddenBeams;
+    /// <summary>Vertices of the quads drawn, without the degenerate padding of the pooled arrays (QA).</summary>
+    public int DrawnVertices => 6 * QuadCount;
 
-    /// <summary>The version of the player's vision the masks drawn were last worked out from, 0 without fog; the HUD's own per-frame path brings it up to date (QA).</summary>
-    public int VisionVersion => _visionVersion;
+    /// <summary>Chunks the layer is cut into (QA: <see cref="ChunkMesh"/>).</summary>
+    public int ChunkCount => _chunks.Length;
 
-    /// <summary>Vertices of the quads drawn, without the degenerate padding that keeps the mesh's arrays from being reallocated (QA).</summary>
-    public int DrawnVertices { get; private set; }
+    /// <summary>The mesh of a chunk (row-major by chunk), null while it has never had quads (QA).</summary>
+    public ArrayMesh? ChunkMesh(int chunk) => _chunks[chunk]?.Mesh;
 
-    /// <summary>The arrows' frame (1 to 15 of Arrows.tex) the mesh's surface <paramref name="surface"/> draws (QA).</summary>
-    public int SurfaceFrame(int surface) => _surfaceFrames[surface];
+    /// <summary>The arrows' frame (1 to 15 of Arrows.tex) the chunk mesh's surface <paramref name="surface"/> draws (QA).</summary>
+    public int SurfaceFrame(int chunk, int surface) => _chunks[chunk]?.SurfaceFrames[surface] ?? 0;
 
     /// <summary>The material this overlay made for the frame, which the mesh's surface of that frame must carry; null before it was needed (QA).</summary>
     public StandardMaterial3D? FrameMaterial(int frame) => _materials[frame];
+
+    /// <summary>The player's copy of a layer's grid (QA, and the HUD's <see cref="Remember"/>).</summary>
+    public EdgeGridMemory MemoryFor(int layer) => layer == SimWorld.UndergroundLayer ? _undergroundMemory : _surfaceMemory;
 
     public override void _Ready()
     {
@@ -126,8 +162,6 @@ public partial class EdgeGridOverlay : Node3D
         }
 
         _arrays.Resize((int)Mesh.ArrayType.Max);
-        _mesh.Mesh = _arrayMesh;
-        AddChild(_mesh);
         Visible = false;
     }
 
@@ -149,9 +183,8 @@ public partial class EdgeGridOverlay : Node3D
         if (_textureGeneration == TextureUpscale.Generation)
             return;
         _textureGeneration = TextureUpscale.Generation;
-        // The mesh is built again at the next Show, whatever the old source had: a frame it lacked has no material and was left out of the
-        // mesh, so the new source's frame is looked up again (Material) only by a build.
-        _builtLayer = -1;
+        // Every chunk is built again at the next Show, whatever the old source had: a frame it lacked has no material and was left out of
+        // the mesh, so the new source's frame is looked up again (Material) only by a build.
         _forced = true;
         for (var frame = 1; frame < FrameCount; frame++)
         {
@@ -170,72 +203,143 @@ public partial class EdgeGridOverlay : Node3D
     }
 
     /// <summary>
-    /// Shows the grid of <paramref name="layer"/> around <paramref name="focus"/> or hides it. <paramref name="fogPlayer"/> is the player
-    /// whose vision limits it (fog of war on), or -1 for all of it. No allocation unless something changed.
+    /// Per frame, shown or not: the player's copy of both layers follows what <paramref name="player"/> sees now (-1: nobody, the copy is
+    /// left as it is). No allocation unless the map's size changes.
     /// </summary>
-    public void Show(bool shown, int layer, Vector3 focus, int fogPlayer = -1)
+    public void Remember(int player)
+    {
+        if (player < 0)
+            return;
+        Follow(_surfaceMemory, player);
+        if (World.HasUnderground) // a level without one has nothing to remember there (its grid is all rock)
+            Follow(_undergroundMemory, player);
+    }
+
+    /// <summary>Forgets what the copies hold (<see cref="EdgeGridMemory.Forget"/>): the world is stepped behind a loading screen.</summary>
+    public void Forget()
+    {
+        _surfaceMemory.Forget();
+        _undergroundMemory.Forget();
+    }
+
+    // Decks lie on the surface only: the underground's copy takes no deck heights (and is not read again for the ground's changes).
+    private void Follow(EdgeGridMemory memory, int player)
+    {
+        var surface = memory.Layer == SimWorld.SurfaceLayer;
+        memory.Follow(World, player, UnitShown, ShownVersion, surface ? DeckHeight : null, surface ? _decksVersion ??= () => Terrain.HeightsRevision : null);
+    }
+
+    /// <summary>
+    /// Shows the grid of <paramref name="layer"/> or hides it. <paramref name="fogPlayer"/> is the player whose copy it draws (fog of war
+    /// on), or -1 for the live grid. No allocation unless something changed.
+    /// </summary>
+    public void Show(bool shown, int layer, int fogPlayer = -1)
     {
         Visible = shown;
         if (!shown)
             return;
         var nav = World.NavFor(layer);
-        var vision = fogPlayer >= 0 ? World.VisionFor(layer) : null;
-        int x0 = Math.Max(0, ((int)focus.X - Reach) / Snap * Snap), y0 = Math.Max(0, ((int)focus.Z - Reach) / Snap * Snap);
+        var memory = fogPlayer >= 0 ? MemoryFor(layer) : null;
+        if (memory != null && memory.Player != fogPlayer)
+            Follow(memory, fogPlayer); // a caller that did not follow it (Remember) for this player
         // Underground the quads lie on the tunnel floor: the surface's heights change nothing there.
-        int heights = layer == SimWorld.UndergroundLayer ? 0 : Terrain.HeightsRevision, visionVersion = vision?.Version ?? 0;
-        // The vision is read at its every change (the simulation rebuilds it about five times a second): a cell that left sight loses its
-        // arrows at once, and when they go does not depend on anything else that changed on the map.
-        // What the screen shows of the laser towers changes on its own times too (radar, a layer switch): the hidden beams follow it.
-        var unitsShown = vision != null && World.LaserLinks.Count > 0 && ShownVersion != null ? ShownVersion() : 0;
-        if (layer == _layer && nav.Version == _version && x0 == _x0 && y0 == _y0 && heights == _heights && fogPlayer == _fogPlayer &&
-            visionVersion == _visionVersion && unitsShown == _shownVersion && !_forced)
+        int source = memory?.Revision ?? nav.Version, heights = layer == SimWorld.UndergroundLayer ? 0 : Terrain.HeightsRevision;
+        if (layer == _layer && fogPlayer == _fogPlayer && source == _source && heights == _heights && !_forced)
             return;
-        _shownVersion = unitsShown;
-        _forced = false;
-        _layer = layer;
-        _version = nav.Version;
-        _x0 = x0;
-        _y0 = y0;
-        _heights = heights;
-        _fogPlayer = fogPlayer;
-        _visionVersion = visionVersion;
-        Rebuild(nav, vision);
+        var all = _forced || layer != _layer || fogPlayer != _fogPlayer || nav.Width != _width || nav.Height != _height;
+        var sourceChanged = source != _source;
+        (_layer, _fogPlayer, _source, _heights, _forced) = (layer, fogPlayer, source, heights, false);
+        Rebuild(nav, memory, all, sourceChanged);
     }
 
-    private void Rebuild(NavGrid nav, VisionGrid? vision)
+    /// <summary>
+    /// Works the masks out again where they may have changed and builds the chunks whose arrows or heights changed. <paramref name="all"/>:
+    /// the layer, the player or the textures changed, so every mask is worked out and every chunk built.
+    /// </summary>
+    private void Rebuild(NavGrid nav, EdgeGridMemory? memory, bool all, bool sourceChanged)
     {
-        int x0 = _x0, y0 = _y0, x1 = Math.Min(nav.Width, x0 + MaxSide), y1 = Math.Min(nav.Height, y0 + MaxSide);
-        int width = x1 - x0, count = width * (y1 - y0);
-        var visible = vision != null ? vision.VisibleMasks : default;
-        if (vision != null)
+        if (nav.Width != _width || nav.Height != _height)
+            Resize(nav.Width, nav.Height);
+        _dirty.AsSpan().Clear();
+        int x0 = 0, y0 = 0, x1 = _width - 1, y1 = _height - 1;
+        var masks = all || sourceChanged;
+        if (memory != null && memory.TakeChanged(out var cx0, out var cy0, out var cx1, out var cy1))
         {
-            var cells = nav.Width * nav.Height;
-            if (_hiddenBeams.Length != cells)
-                _hiddenBeams = new byte[cells];
-            EdgeGridMasks.MarkHiddenBeams(World, nav, _layer, _fogPlayer, _hiddenBeams, UnitShown);
+            // A cell's masks read its neighbours: one cell more on each side.
+            if (!all)
+                (x0, y0, x1, y1) = (Math.Max(cx0 - 1, 0), Math.Max(cy0 - 1, 0), Math.Min(cx1 + 1, _width - 1), Math.Min(cy1 + 1, _height - 1));
+        }
+        else if (memory != null && !all)
+        {
+            masks = false; // the copy did not change: only the heights did
         }
 
-        ReadOnlySpan<byte> beams = vision != null ? _hiddenBeams : default;
-        for (var y = y0; y < y1; y++)
+        if (masks)
         {
-            for (var x = x0; x < x1; x++)
+            var cells = memory != null ? memory.Cells : default;
+            var decks = memory != null ? memory.DeckHeights : default;
+            for (var y = y0; y <= y1; y++)
             {
-                var i = (y - y0) * width + (x - x0);
-                _nextNorth[i] = (byte)EdgeGridMasks.North(nav, x, y, visible, _fogPlayer, beams);
-                _nextSouth[i] = (byte)EdgeGridMasks.South(nav, x, y, visible, _fogPlayer, beams);
+                for (var x = x0; x <= x1; x++)
+                {
+                    int north, south;
+                    var i = y * _width + x;
+                    float deck;
+                    if (memory != null)
+                    {
+                        north = EdgeGridMasks.North(cells, _width, _height, x, y);
+                        south = EdgeGridMasks.South(cells, _width, _height, x, y);
+                        deck = (cells[i] & EdgeGridMasks.Deck) == 0 ? float.NaN : float.IsNaN(decks[i]) ? float.NegativeInfinity : decks[i];
+                    }
+                    else
+                    {
+                        north = EdgeGridMasks.North(nav, x, y);
+                        south = EdgeGridMasks.South(nav, x, y);
+                        deck = float.NaN; // the live grid's decks are read by the build
+                    }
+
+                    // The deck can change with the masks the same (a deck laid or lost on a cell that stays open): the chunk is drawn again.
+                    if (_north[i] == north && _south[i] == south && (_decks[i] == deck || (float.IsNaN(_decks[i]) && float.IsNaN(deck))))
+                        continue;
+                    _north[i] = (byte)north;
+                    _south[i] = (byte)south;
+                    _decks[i] = deck;
+                    _dirty[y / ChunkCells * _chunksX + x / ChunkCells] = true;
+                }
             }
         }
 
-        // A change that left the window's arrows and heights as they were (a building elsewhere on the map) builds nothing.
-        if (Window == (x0, y0, x1, y1) && _builtLayer == _layer && _builtHeights == _heights &&
-            _north.AsSpan(0, count).SequenceEqual(_nextNorth.AsSpan(0, count)) && _south.AsSpan(0, count).SequenceEqual(_nextSouth.AsSpan(0, count)))
-            return;
-        (_north, _nextNorth) = (_nextNorth, _north);
-        (_south, _nextSouth) = (_nextSouth, _south);
-        _builtLayer = _layer;
-        _builtHeights = _heights;
-        Builds++;
+        var underground = _layer == SimWorld.UndergroundLayer;
+        for (var c = 0; c < _dirty.Length; c++)
+        {
+            int chunkX = c % _chunksX * ChunkCells, chunkY = c / _chunksX * ChunkCells;
+            var heights = underground ? 0 : Terrain.BlockHeightsRevision(chunkX, chunkY);
+            var chunk = _chunks[c];
+            if (all || _dirty[c] || (chunk != null && chunk.Heights != heights))
+                BuildChunk(c, chunkX, chunkY, heights, nav, memory);
+        }
+    }
 
+    /// <summary>A layer of another size (another map in the same overlay): the masks and chunks start over.</summary>
+    private void Resize(int width, int height)
+    {
+        foreach (var chunk in _chunks)
+            chunk?.Instance.QueueFree();
+
+        (_width, _height) = (width, height);
+        _chunksX = (width + ChunkCells - 1) / ChunkCells;
+        _chunksY = (height + ChunkCells - 1) / ChunkCells;
+        _chunks = new Chunk?[_chunksX * _chunksY];
+        _dirty = new bool[_chunks.Length];
+        _north = new byte[width * height];
+        _south = new byte[width * height];
+        _decks = new float[width * height];
+        Array.Fill(_decks, float.NaN);
+        QuadCount = 0;
+    }
+
+    private void BuildChunk(int c, int chunkX, int chunkY, int heights, NavGrid nav, EdgeGridMemory? memory)
+    {
         for (var i = 0; i < FrameCount; i++)
         {
             _vertices[i].Clear();
@@ -243,32 +347,41 @@ public partial class EdgeGridOverlay : Node3D
         }
 
         var underground = _layer == SimWorld.UndergroundLayer;
-        var quads = 0;
-        for (var y = y0; y < y1; y++)
+        var cells = memory != null ? memory.Cells : default;
+        var decks = memory != null ? memory.DeckHeights : default;
+        var ground = Ground ?? Height;
+        int x1 = Math.Min(chunkX + ChunkCells, _width), y1 = Math.Min(chunkY + ChunkCells, _height), quads = 0;
+        for (var y = chunkY; y < y1; y++)
         {
-            for (var x = x0; x < x1; x++)
+            for (var x = chunkX; x < x1; x++)
             {
-                var i = (y - y0) * width + (x - x0);
+                var i = y * _width + x;
                 int north = _north[i], south = _south[i];
                 if (north == 0 && south == 0)
                     continue;
+                // With the fog the ground is live (the terrain's mesh is: the arrows lie on it as drawn) and the deck is the copy's: a deck
+                // laid or lost out of sight moves nothing. Without it everything is live.
                 float nw, ne, se, sw;
                 if (underground)
                 {
                     nw = ne = se = sw = TunnelRenderer.Floor + Lift;
                 }
-                else if (nav.IsDeck(x, y))
+                else if (memory != null ? (cells[i] & EdgeGridMasks.Deck) != 0 : nav.IsDeck(x, y))
                 {
-                    // The cell is in sight (a quad is drawn only then), so its deck is shown. The terrain draws a bridge's deck over its own
-                    // cell only (not at the vertices): the cell's centre has its height.
-                    nw = ne = se = sw = Height(x + 0.5f, y + 0.5f) + Lift;
+                    // A deck as the player knows it. The terrain draws a bridge's deck over its own cell only (not at the vertices): the
+                    // cell's centre has its height, the deck's or the ground's if that is higher (as the sampler gives it).
+                    var centre = memory == null ? Height(x + 0.5f, y + 0.5f) : ground(x + 0.5f, y + 0.5f);
+                    if (memory != null && !float.IsNaN(decks[i]))
+                        centre = Mathf.Max(centre, decks[i]);
+                    nw = ne = se = sw = centre + Lift;
                 }
                 else
                 {
-                    nw = CornerHeight(x, y, 0, 0);
-                    ne = CornerHeight(x, y, 1, 0);
-                    se = CornerHeight(x, y, 1, 1);
-                    sw = CornerHeight(x, y, 0, 1);
+                    var sample = memory != null ? ground : Height;
+                    nw = CornerHeight(sample, x, y, 0, 0);
+                    ne = CornerHeight(sample, x, y, 1, 0);
+                    se = CornerHeight(sample, x, y, 1, 1);
+                    sw = CornerHeight(sample, x, y, 0, 1);
                 }
 
                 // The underground floor and a deck are flat: any split. Else the terrain's own (see TerrainRenderer.BuildChunk).
@@ -287,37 +400,44 @@ public partial class EdgeGridOverlay : Node3D
             }
         }
 
-        QuadCount = quads;
-        DrawnVertices = 6 * quads;
-        Window = (x0, y0, x1, y1);
-        _arrayMesh.ClearSurfaces();
+        var chunk = _chunks[c];
+        if (chunk == null)
+        {
+            if (quads == 0)
+                return; // never drawn: nothing to empty
+            var mesh = new ArrayMesh();
+            var instance = new MeshInstance3D { Name = $"Arrows_{chunkX}_{chunkY}", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            AddChild(instance);
+            chunk = _chunks[c] = new Chunk(instance, mesh);
+        }
+
+        Builds++;
+        QuadCount += quads - chunk.Quads;
+        chunk.Quads = quads;
+        chunk.Heights = heights;
+        chunk.Mesh.ClearSurfaces();
+        chunk.Instance.Visible = quads > 0;
         for (var frame = 1; frame < FrameCount; frame++)
         {
             var vertices = _vertices[frame];
             if (vertices.Count == 0 || Material(frame) is not { } material) // no texture in the install: nothing to draw
                 continue;
-            // The managed arrays only grow (in steps of ArrayChunk vertices, so a change in the count reallocates none of them); Godot
-            // copies them into a new surface on every build. The tail past the quads is padded with the first vertex: degenerate triangles.
-            var positions = _vertexArrays[frame] is { } kept && kept.Length >= vertices.Count ? kept : (_vertexArrays[frame] = new Vector3[Capacity(vertices.Count)]);
-            var coordinates = _uvArrays[frame] is { } keptUvs && keptUvs.Length >= vertices.Count ? keptUvs : (_uvArrays[frame] = new Vector2[Capacity(vertices.Count)]);
+            // Godot copies the arrays into the surface, so one array of each size serves every chunk; the tail past the quads is padded
+            // with the first vertex: degenerate triangles.
+            var size = (vertices.Count + PadStep - 1) / PadStep;
+            var positions = _positionPool[size] ??= new Vector3[size * PadStep];
+            var coordinates = _uvPool[size] ??= new Vector2[size * PadStep];
             vertices.CopyTo(positions);
             _uvs[frame].CopyTo(coordinates);
-            if (positions.Length > vertices.Count)
-            {
-                positions.AsSpan(vertices.Count).Fill(positions[0]);
-                coordinates.AsSpan(vertices.Count).Fill(coordinates[0]);
-            }
-
+            positions.AsSpan(vertices.Count).Fill(positions[0]);
+            coordinates.AsSpan(vertices.Count).Fill(coordinates[0]);
             _arrays[(int)Mesh.ArrayType.Vertex] = positions;
             _arrays[(int)Mesh.ArrayType.TexUV] = coordinates;
-            _arrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, _arrays);
-            _arrayMesh.SurfaceSetMaterial(_arrayMesh.GetSurfaceCount() - 1, material);
-            _surfaceFrames[_arrayMesh.GetSurfaceCount() - 1] = frame;
+            chunk.Mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, _arrays);
+            chunk.Mesh.SurfaceSetMaterial(chunk.Mesh.GetSurfaceCount() - 1, material);
+            chunk.SurfaceFrames[chunk.Mesh.GetSurfaceCount() - 1] = frame;
         }
     }
-
-    /// <summary>Vertices a frame's arrays hold for <paramref name="count"/> of them: the next multiple of <see cref="ArrayChunk"/>.</summary>
-    private static int Capacity(int count) => (count + ArrayChunk - 1) / ArrayChunk * ArrayChunk;
 
     /// <summary>
     /// Whether the terrain's mesh splits the cell along its north-west to south-east diagonal: <see cref="TerrainSplit"/>, the mesh's
@@ -370,10 +490,10 @@ public partial class EdgeGridOverlay : Node3D
     /// sampler takes the deck of the cell to the south-east (TerrainRenderer.SampleHeight reads the deck of the cell it falls in), which
     /// would raise this cell's corners next to a bridge; from just inside no neighbour's deck counts. The sampler follows the outskirts'
     /// seam at the map's edge (the last rows are drawn lower than the level's vertices where the shore is dry), so the vertex of the
-    /// level's own grid is not read.
+    /// level's own grid is not read. <paramref name="sample"/> is <see cref="Height"/>, or with the player's copy the ground without decks.
     /// </summary>
-    private float CornerHeight(int x, int y, int dx, int dy) =>
-        Height(x + (dx == 0 ? CornerInset : 1 - CornerInset), y + (dy == 0 ? CornerInset : 1 - CornerInset)) + Lift;
+    private static float CornerHeight(Func<float, float, float> sample, int x, int y, int dx, int dy) =>
+        sample(x + (dx == 0 ? CornerInset : 1 - CornerInset), y + (dy == 0 ? CornerInset : 1 - CornerInset)) + Lift;
 
     /// <summary>The frame's material, or null when the install has no Arrows.tex (nothing is drawn then).</summary>
     private StandardMaterial3D? Material(int frame)

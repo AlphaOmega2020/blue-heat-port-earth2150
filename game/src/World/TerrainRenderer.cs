@@ -43,7 +43,7 @@ public partial class TerrainRenderer : Node3D
             _decks[(x, y)] = h;
         else
             _decks.Remove((x, y));
-        _grid?.MarkHeightsChanged();
+        _grid?.MarkHeightsChanged(x, y, x + 1, y + 1); // the cell's own vertices: the sampler draws a deck over its own cell
     }
 
     /// <summary>Chunks (by their first cell) whose vertices changed in <see cref="SetHeights"/> and are not rebuilt yet.</summary>
@@ -69,7 +69,7 @@ public partial class TerrainRenderer : Node3D
                 _grid.Heights[y * _grid.VerticesX + x] = height(x, y);
         }
 
-        _grid.MarkHeightsChanged();
+        _grid.MarkHeightsChanged(x0, y0, x1, y1);
 
         // Cells x0-1..x1 use these vertices; a vertex on a chunk border belongs to both chunks.
         for (var cy = Math.Max(y0 - 1, 0) / ChunkCells * ChunkCells; cy <= Math.Min(y1, _grid.CellsY - 1); cy += ChunkCells)
@@ -240,14 +240,35 @@ public partial class TerrainRenderer : Node3D
         return mesh;
     }
 
-    /// <summary>Bilinear terrain height at a Godot X/Z position (for the camera and unit placement).</summary>
+    /// <summary>Bilinear terrain height at a Godot X/Z position (for the camera and unit placement): the ground (<see cref="SampleGround"/>) or the bridge deck over the cell, if higher.</summary>
     public float SampleHeight(float x, float z)
     {
+        var height = SampleGround(x, z, out var ix, out var iz);
+        return _decks.Count > 0 && _decks.TryGetValue((ix, iz), out var deck) ? Mathf.Max(height, deck) : height;
+    }
+
+    /// <summary>The height of the deck laid over the cell (<see cref="SetDeck"/>), or NaN where there is none.</summary>
+    public float DeckAt(int x, int y) => _decks.TryGetValue((x, y), out var deck) ? deck : float.NaN;
+
+    /// <summary>
+    /// Bilinear terrain height at a Godot X/Z position as <see cref="SampleHeight"/> takes it, without the bridge decks: the ground as the
+    /// terrain's mesh draws it (the outskirts' seam at the map's edge included).
+    /// </summary>
+    public float SampleGround(float x, float z) => SampleGround(x, z, out _, out _);
+
+    /// <summary>The ground's height; <paramref name="ix"/>, <paramref name="iz"/> receive the cell the position falls in (clamped to the map), which a bridge deck is looked up by.</summary>
+    private float SampleGround(float x, float z, out int ix, out int iz)
+    {
         if (_grid == null)
+        {
+            (ix, iz) = (int.MinValue, int.MinValue); // no cell: no deck is read
             return 0;
+        }
+
         x = Mathf.Clamp(x, 0, _grid.VerticesX - 1.001f);
         z = Mathf.Clamp(z, 0, _grid.VerticesY - 1.001f);
-        int ix = (int)x, iz = (int)z;
+        ix = (int)x;
+        iz = (int)z;
         float fx = x - ix, fz = z - iz;
         // The last rows as drawn with the outskirts (see SetSeam), so units and the camera stay on the ground there.
         var band = OutskirtField.BorderRows;
@@ -267,8 +288,7 @@ public partial class TerrainRenderer : Node3D
 
         var top = Mathf.Lerp(h00, h10, fx);
         var bottom = Mathf.Lerp(h01, h11, fx);
-        var height = Mathf.Lerp(top, bottom, fz);
-        return _decks.Count > 0 && _decks.TryGetValue((ix, iz), out var deck) ? Mathf.Max(height, deck) : height;
+        return Mathf.Lerp(top, bottom, fz);
     }
 
     /// <summary>

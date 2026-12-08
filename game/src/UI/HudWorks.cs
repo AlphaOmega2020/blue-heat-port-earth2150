@@ -278,7 +278,7 @@ public partial class TerraformPresenter : Node3D
                 Terrain.Heights[y * Terrain.VerticesX + x] = heights[x, y] / 256f;
         }
 
-        Terrain.MarkHeightsChanged();
+        Terrain.MarkHeightsChanged(x0, y0, x1, y1);
     }
 
     public override void _Process(double delta)

@@ -28,8 +28,9 @@
     <Compile Include="../../game/src/UI/MessageHistory.cs" Link="Linked/MessageHistory.cs" />
     <!-- The research window's tree layout (columns and rows per tab, no engine calls). -->
     <Compile Include="../../game/src/UI/ResearchTreeLayout.cs" Link="Linked/ResearchTreeLayout.cs" />
-    <!-- The edge grid's arrows per cell (UI/EdgeGridMasks, on the simulation's step rule). -->
+    <!-- The edge grid's arrows per cell (UI/EdgeGridMasks, on the simulation's step rule) and the player's copy of the grid (UI/EdgeGridMemory). -->
     <Compile Include="../../game/src/UI/EdgeGridMasks.cs" Link="Linked/EdgeGridMasks.cs" />
+    <Compile Include="../../game/src/UI/EdgeGridMemory.cs" Link="Linked/EdgeGridMemory.cs" />
     <!-- Combat presentation: where beams and projectiles start and end (World/ShotGeometry, vector maths only). -->
     <Compile Include="../../game/src/World/ShotGeometry.cs" Link="Linked/ShotGeometry.cs" />
     <!-- An LC solar cell's panel pose at the clock (World/SolarPanelPose); its rules lookup goes through GameAssetsStub.cs. -->

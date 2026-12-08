@@ -10,20 +10,25 @@ namespace Earth2150.UI;
 /// frame 1 draws a line from the centre to the north edge); the second turned by 180°, from the neighbours' bits that are the cell's
 /// south, east, south-east and south-west edges. Here an arrow is a step a ground unit standing on the cell can take, by the
 /// simulation's own rule (<see cref="SimWorld.CanStepTo"/>), so the grid shows what the units obey.
-/// <para>With the fog of war on (the vision's visible masks given) the grid shows only what the player sees now, a port decision:
-/// an arrow is drawn only when every cell the step involves (the start, the target and, for a diagonal, the two cells beside it) is
-/// in sight. A cell explored but not in sight counts exactly like an unexplored one: closed, it draws nothing, and a diagonal next to
-/// it is not drawn. When all of them are in sight the step is judged by the simulation's own rule (buildings, walls and fences close
-/// a cell; a diagonal passes two open cells beside it, or buildings whose corner facing the step the mesh keeps open), with one
-/// exception: the beams of a laser fence whose tower that draws the beam (TowerA), or the partner it aims at (TowerB), is not on
-/// the player's screen, neither in sight nor remembered (the hidden beams, <see cref="MarkHiddenBeams"/>) are taken off the cell's occupancy, because a beam's cells
-/// belong to neither tower's footprint, so sight of the cell does not show the beam; a building or a beam in view still closes the
-/// cell, and the open corners marked on a closed cell count only while something besides the hidden beams occupies it. Without the fog (empty masks) the
-/// arrow from a cell a ground unit can stand on is exactly <see cref="SimWorld.CanStepTo"/> (a cell no ground unit can stand on draws
-/// nothing). Pure: no Godot.</para>
+/// <para>The rule is read from one byte a cell (<see cref="Seen"/>): known, open to a ground unit, a bridge deck, and the corners a
+/// diagonal step may pass while the cell is occupied. Without the fog of war it is the live grid's; with it, the player's copy
+/// (<see cref="EdgeGridMemory"/>): what each cell showed when the player last had it in sight, a port decision (the original reads the
+/// live grid on all ground the camera shows and only darkens unexplored ground with the terrain). A cell the player never saw is
+/// unknown: it draws nothing, no step goes into it, and no diagonal passes beside it. Where every cell is known from the live grid
+/// the arrow from a cell a ground unit can stand on is exactly <see cref="SimWorld.CanStepTo"/> (a cell no ground unit can stand on
+/// draws nothing). Pure: no Godot.</para>
 /// </summary>
 public static class EdgeGridMasks
 {
+    /// <summary>A cell's byte (<see cref="Seen"/>): the cell is known (seen at least once, or read from the live grid).</summary>
+    public const byte Known = 1;
+
+    /// <summary>A cell's byte: a ground unit may stand on it (terrain not blocked, nothing occupying it).</summary>
+    public const byte Open = 2;
+
+    /// <summary>A cell's byte: a bridge deck lies over it (the quads lie flat at the deck's height).</summary>
+    public const byte Deck = 4;
+
     /// <summary>
     /// Works out the laser beams the player does not see, for the cells of <paramref name="layer"/> (cleared first; one byte a cell,
     /// row-major, the <paramref name="nav"/> grid's size, no allocation): the cells of every active laser link whose TowerA (the tower
@@ -31,11 +36,10 @@ public static class EdgeGridMasks
     /// saturating at 255); the beam cells are occupied but belong to neither tower's footprint, so sight of the cell does not show
     /// them. A tower is on the screen when it is in sight or remembered (a building seen before stays drawn, and its model keeps
     /// drawing the live beams): <paramref name="towerShown"/> says so by the unit's id (the presentation's own answer,
-    /// SimulationView.IsShown), and asks it of TowerB too, because the model draws a beam only to a partner whose view has been
+    /// SimulationView.IsShownOnItsLayer: not changed by the layer in view), and asks it of TowerB too, because the model draws a beam only to a partner whose view has been
     /// placed at its tower, which happens when it is first shown (LaserTowerModel: a partner never shown has no beam drawn to it);
     /// without it the tower counts as seen when <see cref="SimWorld.IsVisibleTo"/>, the test the fog's view
-    /// shows a live tower by (pure tests). Read by <see cref="North"/> and <see cref="South"/> even for a cell in sight, as a share of
-    /// its occupancy.
+    /// shows a live tower by (pure tests). Read by <see cref="Seen"/> as a share of the cell's occupancy.
     /// </summary>
     public static void MarkHiddenBeams(SimWorld world, NavGrid nav, int layer, int player, Span<byte> beams, Func<int, bool>? towerShown = null)
     {
@@ -60,94 +64,99 @@ public static class EdgeGridMasks
         }
     }
 
-    /// <summary>The frame of the quad facing north: bit 1 north, 2 west, 4 north-west, 8 north-east open; 0 draws nothing.</summary>
-    /// <param name="visible">The vision's visible masks (one per cell, row-major), or empty without fog.</param>
-    /// <param name="player">The player whose vision counts.</param>
-    /// <param name="hiddenBeams">One byte per cell (row-major): how many laser beams over it the player does not see
-    /// (<see cref="MarkHiddenBeams"/>), read for cells in sight. Empty: none.</param>
-    public static int North(NavGrid nav, int x, int y, ReadOnlySpan<ushort> visible = default, int player = 0, ReadOnlySpan<byte> hiddenBeams = default)
+    /// <summary>
+    /// What the cell shows now, as one byte: <see cref="Known"/>; <see cref="Open"/> when a ground unit may stand on it
+    /// (<see cref="NavGrid.IsPassable(int, int, MovementClass)"/> for the ground: terrain not blocked and nothing occupying it), with the
+    /// share of the beams the player does not see (<paramref name="hiddenBeams"/>, <see cref="MarkHiddenBeams"/>; empty: none) taken
+    /// off the occupancy, so a building, a wall or a beam in view still closes it and a hidden beam alone does not; <see cref="Deck"/>;
+    /// and in the high four bits the corners marked open on it (<see cref="NavGrid.OpenCorners"/>), kept only while something besides
+    /// the hidden beams occupies it, as the simulation counts them only on an occupied cell (a building's marks stay while a beam still
+    /// occupies its cell: where hidden beams are all that is left, the player sees no building there). 0 outside the map.
+    /// </summary>
+    public static byte Seen(NavGrid nav, int x, int y, ReadOnlySpan<byte> hiddenBeams = default)
     {
-        var sight = new Sight(nav, visible, player, hiddenBeams);
-        return !sight.Open(x, y)
-            ? 0
-            : Bit(sight, x, y, 0, -1, 1) | Bit(sight, x, y, -1, 0, 2) | Bit(sight, x, y, -1, -1, 4) | Bit(sight, x, y, 1, -1, 8);
+        if (!nav.InBounds(x, y))
+            return 0;
+        var occupancy = nav.OccupancyCount(x, y) - (hiddenBeams.IsEmpty ? 0 : hiddenBeams[y * nav.Width + x]);
+        var cell = Known;
+        if (nav.TerrainCost(x, y) != NavGrid.Blocked && occupancy <= 0)
+            cell |= Open;
+        if (nav.IsDeck(x, y))
+            cell |= Deck;
+        if (occupancy > 0)
+            cell |= (byte)(nav.OpenCorners(x, y) << 4);
+        return cell;
     }
 
-    /// <summary>The frame of the quad turned by 180°: bit 1 south, 2 east, 4 south-east, 8 south-west open; 0 draws nothing.</summary>
-    public static int South(NavGrid nav, int x, int y, ReadOnlySpan<ushort> visible = default, int player = 0, ReadOnlySpan<byte> hiddenBeams = default)
-    {
-        var sight = new Sight(nav, visible, player, hiddenBeams);
-        return !sight.Open(x, y)
+    /// <summary>The frame of the quad facing north from the live grid: bit 1 north, 2 west, 4 north-west, 8 north-east open; 0 draws nothing.</summary>
+    public static int North(NavGrid nav, int x, int y) => North(new Cells(nav), x, y);
+
+    /// <summary>The frame of the quad turned by 180° from the live grid: bit 1 south, 2 east, 4 south-east, 8 south-west open; 0 draws nothing.</summary>
+    public static int South(NavGrid nav, int x, int y) => South(new Cells(nav), x, y);
+
+    /// <summary>The frame of the quad facing north from cells' bytes (<see cref="Seen"/>, row-major, <paramref name="width"/> a row: the player's copy).</summary>
+    public static int North(ReadOnlySpan<byte> cells, int width, int height, int x, int y) => North(new Cells(cells, width, height), x, y);
+
+    /// <summary>The frame of the quad turned by 180° from cells' bytes (the player's copy).</summary>
+    public static int South(ReadOnlySpan<byte> cells, int width, int height, int x, int y) => South(new Cells(cells, width, height), x, y);
+
+    private static int North(in Cells cells, int x, int y) =>
+        (cells.At(x, y) & Open) == 0
             ? 0
-            : Bit(sight, x, y, 0, 1, 1) | Bit(sight, x, y, 1, 0, 2) | Bit(sight, x, y, 1, 1, 4) | Bit(sight, x, y, -1, 1, 8);
-    }
+            : Bit(cells, x, y, 0, -1, 1) | Bit(cells, x, y, -1, 0, 2) | Bit(cells, x, y, -1, -1, 4) | Bit(cells, x, y, 1, -1, 8);
+
+    private static int South(in Cells cells, int x, int y) =>
+        (cells.At(x, y) & Open) == 0
+            ? 0
+            : Bit(cells, x, y, 0, 1, 1) | Bit(cells, x, y, 1, 0, 2) | Bit(cells, x, y, 1, 1, 4) | Bit(cells, x, y, -1, 1, 8);
 
     /// <summary>
-    /// The step from the standing cell (open, in sight) by (<paramref name="dx"/>, <paramref name="dy"/>), by the rule of
-    /// <see cref="SimWorld.CanStepTo"/> and its <c>DiagonalStepOpen</c> (SimWorld.Cells.cs): the target is passable and a diagonal
-    /// passes two open cells beside it, or buildings whose corner facing the step the mesh keeps open
-    /// (<see cref="NavGrid.OpenCornerDiagonal"/>), counted only on a cell the player sees occupied (<see cref="Sight.SeenOccupied"/>);
-    /// the target and, for a diagonal, both cells beside it must be in sight.
+    /// The step from the standing cell (open) by (<paramref name="dx"/>, <paramref name="dy"/>), by the rule of
+    /// <see cref="SimWorld.CanStepTo"/> and its <c>DiagonalStepOpen</c> (SimWorld.Cells.cs): the target is open, and a diagonal passes
+    /// two open cells beside it, or closed ones whose corner facing the step is open (<see cref="NavGrid.OpenCornerDiagonal"/>, the same
+    /// corners); both cells beside a diagonal must be known.
     /// </summary>
-    private static int Bit(in Sight sight, int x, int y, int dx, int dy, int bit)
+    private static int Bit(in Cells cells, int x, int y, int dx, int dy, int bit)
     {
-        if (!sight.Open(x + dx, y + dy))
+        if ((cells.At(x + dx, y + dy) & Open) == 0)
             return 0;
         if (dx == 0 || dy == 0)
             return bit;
-        if (!sight.InSight(x + dx, y) || !sight.InSight(x, y + dy))
+        int horizontal = cells.At(x + dx, y), vertical = cells.At(x, y + dy);
+        if ((horizontal & Known) == 0 || (vertical & Known) == 0)
             return 0;
-        bool horizontalOpen = sight.Open(x + dx, y), verticalOpen = sight.Open(x, y + dy);
-        if (horizontalOpen && verticalOpen)
-            return bit;
-        // A building's open corners stay marked while anything keeps its cell occupied, a beam too: where hidden beams are all that
-        // occupies a closed cell beside the step (its terrain blocks), the player sees no building there, so no corner is open.
-        if ((!horizontalOpen && !sight.SeenOccupied(x + dx, y)) || (!verticalOpen && !sight.SeenOccupied(x, y + dy)))
+        if ((horizontal & Open) == 0 && ((horizontal >> 4) & NavGrid.HorizontalSideCorner(dx, dy)) == 0)
             return 0;
-        return sight.Nav.HasOpenCorners && sight.Nav.OpenCornerDiagonal(x, y, dx, dy, !horizontalOpen, !verticalOpen) ? bit : 0;
+        if ((vertical & Open) == 0 && ((vertical >> 4) & NavGrid.VerticalSideCorner(dx, dy)) == 0)
+            return 0;
+        return bit;
     }
 
-    /// <summary>What the player sees of the cells: everything without fog (empty masks).</summary>
-    private readonly ref struct Sight
+    /// <summary>The cells' bytes: the live grid's (<see cref="Seen"/> without hidden beams), or a copy's; 0 (unknown) outside the map.</summary>
+    private readonly ref struct Cells
     {
-        public readonly NavGrid Nav;
-        private readonly ReadOnlySpan<ushort> _visible;
-        private readonly ReadOnlySpan<byte> _beams;
-        private readonly int _bit;
+        private readonly NavGrid? _nav;
+        private readonly ReadOnlySpan<byte> _cells;
+        private readonly int _width, _height;
 
-        public Sight(NavGrid nav, ReadOnlySpan<ushort> visible, int player, ReadOnlySpan<byte> beams)
+        public Cells(NavGrid nav)
         {
-            Nav = nav;
-            _visible = visible;
-            _beams = beams;
-            _bit = 1 << player;
+            _nav = nav;
+            _cells = default;
+            _width = nav.Width;
+            _height = nav.Height;
         }
 
-        /// <summary>Whether the cell is in the player's sight now (always without fog; never outside the map with it).</summary>
-        public bool InSight(int x, int y) => _visible.IsEmpty || (Nav.InBounds(x, y) && (_visible[y * Nav.Width + x] & _bit) != 0);
-
-        /// <summary>
-        /// Whether a ground unit may stand on the cell as the player sees it: in sight, and <see cref="NavGrid.IsPassable(int, int, MovementClass)"/>
-        /// for the ground (terrain not blocked and nothing occupying it), with the hidden beams' share taken off the occupancy.
-        /// </summary>
-        public bool Open(int x, int y)
+        public Cells(ReadOnlySpan<byte> cells, int width, int height)
         {
-            if (!InSight(x, y))
-                return false;
-            var beams = _beams.IsEmpty || !Nav.InBounds(x, y) ? 0 : _beams[y * Nav.Width + x];
-            return beams == 0
-                ? Nav.IsPassable(x, y, MovementClass.Ground)
-                : Nav.TerrainCost(x, y) != NavGrid.Blocked && Nav.OccupancyCount(x, y) - beams <= 0;
+            _nav = null;
+            _cells = cells;
+            _width = width;
+            _height = height;
         }
 
-        /// <summary>
-        /// Whether the player sees something occupying the cell, so that open corners marked on it may count: no hidden beam over it, or
-        /// something besides the hidden beams occupying it (a building, a wall or a beam in view).
-        /// </summary>
-        public bool SeenOccupied(int x, int y)
-        {
-            var beams = _beams.IsEmpty || !Nav.InBounds(x, y) ? 0 : _beams[y * Nav.Width + x];
-            return beams == 0 || Nav.OccupancyCount(x, y) - beams > 0;
-        }
+        public int At(int x, int y) =>
+            _nav != null ? Seen(_nav, x, y)
+            : (uint)x < (uint)_width && (uint)y < (uint)_height && y * _width + x < _cells.Length ? _cells[y * _width + x] : 0;
     }
 }

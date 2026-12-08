@@ -31,26 +31,37 @@ public partial class GameHud
     public bool EdgeGridShown { get; private set; }
 
     /// <summary>
-    /// The player whose vision limits the grid: the one the fog of war shows, while the fog is on (the grid then shows only what that
-    /// player sees now); -1 while it is off, or there is no fog presenter. With the fog on and no valid player to show (<see cref="FogOfWar.Player"/>
-    /// outside the players' range) there is no knowledge to draw: <see cref="EdgeGridNothingKnown"/>.
+    /// The player whose copy of the grid is drawn: the one the fog of war shows, while the fog is on (the grid then shows what that
+    /// player has seen, as last seen); -1 while it is off, or there is no fog presenter. With the fog on and no valid player to show
+    /// (<see cref="FogOfWar.Player"/> outside the players' range) there is no knowledge to draw: <see cref="EdgeGridNothingKnown"/>.
     /// </summary>
     public int EdgeGridFogPlayer => View.Fog is { } fog && FogOfWar.Enabled && Simulation.Vision.VisionGrid.IsPlayer(fog.Player) ? fog.Player : -1;
+
+    /// <summary>
+    /// The player whose copy of the grid is kept up to date every frame: the one the fog shows, whether the fog is on or not (so turning it
+    /// on finds what that player has seen); -1 without a fog presenter or a valid player.
+    /// </summary>
+    public int EdgeGridMemoryPlayer => View.Fog is { } fog && Simulation.Vision.VisionGrid.IsPlayer(fog.Player) ? fog.Player : -1;
 
     /// <summary>The fog is on but shows no valid player: the grid draws nothing rather than all of it.</summary>
     public bool EdgeGridNothingKnown => View.Fog is { } fog && FogOfWar.Enabled && !Simulation.Vision.VisionGrid.IsPlayer(fog.Player);
 
-    /// <summary>Per frame: the grid follows the key, the switch, the layer in view and the camera. No allocation unless it changes.</summary>
+    /// <summary>Per frame: the player's copy follows what the player sees, and the grid the key, the switch and the layer in view. No allocation unless it changes.</summary>
     private void UpdateEdgeGrid()
     {
         if (_edgeGrid == null)
         {
             // The quads split as the terrain's mesh splits its cells (the view's terrain, the sibling of the view; without one the stored or flatter diagonal).
-            Func<int, int, bool>? split = WorksVisuals.TerrainOf(View) is { } terrain ? terrain.SplitsNorthwestSoutheast : null;
+            var renderer = WorksVisuals.TerrainOf(View);
+            Func<int, int, bool>? split = renderer != null ? renderer.SplitsNorthwestSoutheast : null;
+            // The remembered cells lie on the ground without decks, and the copy keeps the decks' heights (the renderer's decks are laid for
+            // every finished piece, in sight or not).
+            Func<float, float, float>? ground = renderer != null ? renderer.SampleGround : null;
+            Func<int, int, float>? deck = renderer != null ? renderer.DeckAt : null;
             _edgeGrid = new EdgeGridOverlay
             {
-                Name = "EdgeGrid", World = World, Terrain = Terrain, Height = View.HeightSampler, UnitShown = View.IsShown, TerrainSplit = split,
-                ShownVersion = () => View.ShownVersion,
+                Name = "EdgeGrid", World = World, Terrain = Terrain, Height = View.HeightSampler, UnitShown = View.IsShownOnItsLayer, TerrainSplit = split,
+                ShownVersion = () => View.ShownVersion, Ground = ground, DeckHeight = deck,
             };
             _worldRoot.AddChild(_edgeGrid);
         }
@@ -65,8 +76,19 @@ public partial class GameHud
         if (_edgeGridButton != null && Minimap != null)
             _edgeGridButton.Position = new Vector2(HudStyle.Px(8), Minimap.Size.Y - _edgeGridButton.Size.Y - HudStyle.Px(8));
 
+        // The load's fast-forward steps the world in slices behind the loading screen (the view is held): a copy followed through the
+        // slices would depend on how many ticks each frame stepped, so it is dropped and starts from what the player sees when the view is let go.
+        if (View.Hold || View.Leader?.Hold == true)
+        {
+            _edgeGrid.Forget();
+            EdgeGridShown = false;
+            _edgeGrid.Show(false, LayerView.ActiveLayer, EdgeGridFogPlayer);
+            return;
+        }
+
+        _edgeGrid.Remember(EdgeGridMemoryPlayer);
         EdgeGridShown = (_edgeGridButton is { ButtonPressed: true } || EdgeGridKeyHeld()) && !EdgeGridNothingKnown;
-        _edgeGrid.Show(EdgeGridShown, LayerView.ActiveLayer, Camera.Focus, EdgeGridFogPlayer);
+        _edgeGrid.Show(EdgeGridShown, LayerView.ActiveLayer, EdgeGridFogPlayer);
     }
 
     /// <summary>A new UI language: the switch sits on the minimap, outside the panels that are rebuilt, so its label is set again.</summary>
