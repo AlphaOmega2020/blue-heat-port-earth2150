@@ -73,6 +73,9 @@ public sealed partial class SimWorld
 
     public IReadOnlyList<LaserLink> LaserLinks => _laserLinks;
 
+    /// <summary>Counts the laser links switching on or off, for the presentation; not part of the state hash or the snapshots.</summary>
+    public int LaserLinksVersion { get; private set; }
+
     /// <summary>The order a wall or bridge piece belongs to (for presentation: whole bridges share one deck height).</summary>
     public WorksJob? WorksJobOf(int pieceId) => _worksJobBySite.GetValueOrDefault(pieceId);
 
@@ -698,6 +701,7 @@ public sealed partial class SimWorld
             if (active != link.Active)
             {
                 link.Active = active;
+                LaserLinksVersion++;
                 foreach (var (x, y) in link.Cells)
                     Nav.Occupy(x, y, active);
                 if (active)

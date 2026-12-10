@@ -675,6 +675,14 @@ public partial class SimulationView : Node3D
 
     internal void MarkShownChanged() => ShownVersion++;
 
+    /// <summary>
+    /// Counts how often a laser-fence post left or came back into the local player's sight (<see cref="UnitView.FogFrozen"/>); radar
+    /// detection and the fog's option change it between two rebuilds of the vision. Read by the posts' models (LaserTowerModel).
+    /// </summary>
+    internal int FenceSightVersion { get; private set; }
+
+    internal void MarkFenceSightChanged() => FenceSightVersion++;
+
     /// <summary>Whether the unit is on screen for the local player (in sight, own/allied, or a remembered building).</summary>
     public bool IsShown(int unitId) => _views.TryGetValue(unitId, out var view) ? view.Visible : Fog is null || !FogOfWar.Enabled;
 
@@ -918,6 +926,7 @@ public partial class SimulationView : Node3D
                 replacement.Snap();
                 replacement.Selected = old.Selected;
                 replacement.Seen = old.Seen;
+                replacement.FogFrozen = old.FogFrozen; // ended by ApplyFog in this frame, so a fence post's return to sight counts
                 old.QueueFree();
             }
         }
@@ -1071,8 +1080,24 @@ public partial class UnitView : Node3D
     /// <summary>Fog of war: a remembered building that no longer exists, shown until its place is seen again.</summary>
     public bool Ghost { get; internal set; }
 
-    /// <summary>Fog of war: hidden or shown as last known, so the view is not updated.</summary>
-    internal bool FogFrozen { get; set; }
+    /// <summary>
+    /// Fog of war: hidden or shown as last known, so the view is not updated. A change on a laser-fence post counts in
+    /// <see cref="SimulationView.FenceSightVersion"/>.
+    /// </summary>
+    internal bool FogFrozen
+    {
+        get => _fogFrozen;
+        set
+        {
+            if (_fogFrozen == value)
+                return;
+            _fogFrozen = value;
+            if (Unit.Stats.Works == WorksKind.LaserWall)
+                OwnerView?.MarkFenceSightChanged();
+        }
+    }
+
+    private bool _fogFrozen;
 
     public UnitView(Unit unit, Node3D model)
     {

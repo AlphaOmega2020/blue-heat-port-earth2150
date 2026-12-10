@@ -34,9 +34,10 @@ public static class EdgeGridMasks
     /// row-major, the <paramref name="nav"/> grid's size, no allocation): the cells of every active laser link whose TowerA (the tower
     /// whose model draws the beams) is not on the player's screen, one count per link (each adds one to the cell's occupancy,
     /// saturating at 255); the beam cells are occupied but belong to neither tower's footprint, so sight of the cell does not show
-    /// them. A tower is on the screen when it is in sight or remembered (a building seen before stays drawn, and its model keeps
-    /// drawing the live beams): <paramref name="towerShown"/> says so by the unit's id (the presentation's own answer,
-    /// SimulationView.IsShownOnItsLayer: not changed by the layer in view), and asks it of TowerB too, because the model draws a beam only to a partner whose view has been
+    /// them. A tower is on the screen when it is in sight or remembered (a building seen before stays drawn, and its model draws a
+    /// beam as it is whenever a cell under it is in sight, the only cells the copy reads: LaserTowerModel.InSight):
+    /// <paramref name="towerShown"/> says so by the unit's id (the presentation's own answer, SimulationView.IsShownOnItsLayer: not
+    /// changed by the layer in view), and asks it of TowerB too, because the model draws a beam only to a partner whose view has been
     /// placed at its tower, which happens when it is first shown (LaserTowerModel: a partner never shown has no beam drawn to it);
     /// without it the tower counts as seen when <see cref="SimWorld.IsVisibleTo"/>, the test the fog's view
     /// shows a live tower by (pure tests). Read by <see cref="Seen"/> as a share of the cell's occupancy.
