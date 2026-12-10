@@ -280,7 +280,7 @@ public partial class CampaignWorlds : Node
         _baseGameHud = new GameHud
         {
             Name = "GameHud", World = level.World, View = _baseView, Selection = selection, Camera = _camera, Player = localPlayer,
-            Terrain = level.Terrain, PickGround = PickGround,
+            Minimap = _baseMinimap, Terrain = level.Terrain, PickGround = PickGround,
         };
         _baseHud.AddChild(_baseGameHud);
         _baseRoot.AddChild(new VoicePresenter { Name = "Voices", View = _baseView, Selection = selection, Hud = _baseGameHud, Camera = _camera, Player = localPlayer });

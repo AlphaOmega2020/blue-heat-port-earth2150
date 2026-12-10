@@ -113,6 +113,7 @@ public partial class QaDriver : Node
                     "rearm" => RearmScenario(), // an aircraft breaks off, rearms over the supply centre's pad, comes back; F6 (QaDriver.Rearm.cs)
                     "mouse" => MouseScenario(), // the original mouse scheme: left click orders, right click cancels and turns the camera (QaDriver.Mouse.cs)
                     "planned" => PlannedScenario(), // buildings in a builder's Shift list planned on the ground (QaDriver.Planned.cs)
+                    "edgegrid" => EdgeGridScenario(), // the original's edge grid: Alt+G held, the minimap's switch, underground (QaDriver.EdgeGrid.cs)
                     _ => Unknown(scenario),
                 });
             }
