@@ -17,7 +17,7 @@ public class ResearchPanelTests
     public void Research_window_and_panel_tabs_have_the_original_keys_where_free()
     {
         var map = NewMap();
-        // F2 repairs here (as the original's F5 and F6 save and reload): the research window on Ctrl+F2.
+        // F2 repairs here (as F5 and F6, the original's alliance keys, save and reload here): the research window on Ctrl+F2.
         Assert.Equal(new KeyChord(Key.F2), map.Primary(KeyActions.Repair));
         Assert.Equal(new KeyChord(Key.F2, KeyMods.Ctrl), map.Primary(KeyActions.ResearchTree));
         Assert.True(map.Matches(KeyActions.ResearchTree, Key.F2, KeyMods.Ctrl));

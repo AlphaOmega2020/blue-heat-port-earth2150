@@ -594,24 +594,36 @@ order to the first of them; it sends it (`0x4C2820`, each member's order handler
 platoon type "Defensive" therefore means "reacts to threats at the base"; "Normal" does not. The script's `Initialize`
 clears the bit, so a new platoon is Normal (and starts with KeepFormation on and movement mode "hold position").
 
-**Shortcuts** (the default key table: 170 rows of 20 bytes from `0x7422A8` up to `0x742FF0`; a row is command id, type,
-name, key, modifier; keys are DirectInput scancodes, modifier `0x1D` Ctrl, `0x38` Alt, `0x2A` Shift) [H for key and
-modifier, M for which action the id selects]. The row layout is seen in the code [V]: `0x458AE2` walks the rows from
-`0x7422A8` to `0x742FF0` in steps of 20 and indexes them by their first field, the command id, and the interface's command
-switch (`0x483E22`) sends the ids of F10 and F11 (0x93, 0x94) to their handlers. `0x7422B0` is the name field of the
-first row, where a loop over the names starts (`0x4087AA`), not the table's start; the citations elsewhere give the
-table's start, `0x7422A8`, and a row's own address where they mean one key. The type groups the rows: `0x3D` the camera,
-`0x11` the unit orders, `0x25` the editor, `0x15` most of the interface. The platoon keys:
-`CreatePlatoon` **P**, `KeepFormation` **K**, `PlatoonAddUnit` **=**, `PlatoonRemoveUnit` **-**, `PlatoonDispose` **Shift+\\**,
-`PlatoonRotateLeft` **[**, `PlatoonRotateRight` **]**, `SelectPlatoon1-10` **Alt+1..0**, `SelectPlatoonsTab` **Alt+C**.
-For comparison `CreateGroup1-10` is Ctrl+1..0, `SelectGroup1-10` is 1..0 (no modifier), `Attack` A, `Stop` S. The id of
-`CreatePlatoon` (row `0x742A14`) is `0x115`, the form-platoon command, so P forms a platoon in the original too;
-`KeepFormation` (row `0x742A00`) has `0x2B`. (An earlier reading took the rows to start 4 bytes later, so each name got
-the next row's id, and the two names looked crossed over.) **Port:** keeps the table as read: **P** forms a platoon (the form-platoon command), **K** cycles the
-formation (line / square); the tray tiles that sat on P and K moved to Alt+P and Alt+K.
+**Shortcuts** [V: seen in the code] (the default key table: 170 rows of 20 bytes from `0x7422A8` up to `0x742FF0`; a row
+is command id, flags, name, key, modifier; keys are DirectInput scancodes, modifier `0x1D` Ctrl, `0x38` Alt, `0x2A`
+Shift). `0x458AE2` walks the rows in steps of 20 and indexes them by the command id; `0x404960` copies a row's key and
+modifier for every shortcut the player has not set, and `0x483D00` compares the pressed key with the bindings.
+`0x7422B0` is the name field of the first row, where a loop over the names starts (`0x4087AA`), not the table's start.
+The flags are bits: `0x01` acts when the key goes down, `0x02` when it comes up (only `QuickRecord`, which has both),
+`0x04` gives the shortcut the right of way when the key settings assign a key twice (`0x408CA0`), `0x08` the modifier
+does not matter, `0x10` works in the game (`0x483D00`), `0x20` in the editor (`0x6A56B0`).
 
-**Not found / open:** a platoon count limit; any speed synchronisation; what command `0x2B`, the `KeepFormation`
-shortcut's, does (see above).
+What a command id does in the game [V: seen in the code]: `0x7A`-`0xF1` go to the interface's own switch at `0x483E22`
+(F10 and F11 are 0x93 and 0x94), which has no case for the camera's `0x7D`-`0x86` and the edge grid's `0xD8`: those keys
+are read elsewhere (`0x6570D0`, `0x483C70`). Any other id of a row with flag `0x10` is looked up in the list of commands
+the selection offers (`0x477E00`); when the command is not there or lacks the `hotkey` flag, the next row with the same
+key is tried (P is also `SetAssemblyPoint`'s, row `0x742B2C`), and without one the key does nothing. The commands of a
+unit's or platoon's script stand in that list under their slot number, 5-124 (`0x4C2F90` for a platoon; the slots are in
+the table under "Entry-point tables"); keys with the ids 122-124 still go to the switch. The editor's rows
+(`0x12D`-`0x154`) have a switch of their own in `0x6A56B0`.
+
+The platoon keys: `CreatePlatoon` **P**, `KeepFormation` **K**, `PlatoonAddUnit` **=**, `PlatoonRemoveUnit` **-**,
+`PlatoonDispose` **Shift+\\**, `PlatoonRotateLeft` **[**, `PlatoonRotateRight` **]**, `SelectPlatoon1-10` **Alt+1..0**,
+`SelectPlatoonsTab` **Alt+C**. For comparison `CreateGroup1-10` is Ctrl+1..0, `SelectGroup1-10` is 1..0 (no modifier),
+`Attack` A, `Stop` S. `CreatePlatoon` (row `0x742A14`) is `0x115`, the form-platoon command (`0x4C9910` → `0x4CA340`),
+so P forms a platoon in the original too, when the selection offers it. `KeepFormation` (row `0x742A00`) is `0x2B`,
+the script command in slot 43, which none of the 48 shipped unit and platoon scripts (23 in `Scripts.wd`, 25 in
+`Update001.wd`) implements, so K does nothing in the original. (An earlier reading took the rows to start 4 bytes
+later, so each name got the next row's id, and the two names looked crossed over.) **Port:** **P**
+forms a platoon (the form-platoon command), **K** cycles the formation (line / square); the tray tiles that sat on P and
+K moved to Alt+P and Alt+K.
+
+**Not found / open:** a platoon count limit; any speed synchronisation.
 
 **In the port** (issue #10; the rules above are followed, these are the deviations): the shared path goes in chunks of 32 steps
 (the original keeps 19) and is searched with Weighted A* (weight 150 %); a member's order of its own sets it apart until the
@@ -622,9 +634,8 @@ platoon (how the original lists them was not read);
 building of its player and only while it is idle; a unit that changes hands leaves its platoon; the leader's marker is a
 second ring; `OutOnAttack` (0x10) is kept in snapshots but never set (the computer player's roster knows which platoons are
 out); the script `Platoon.eco` is not run, its states are native (`SimWorld.PlatoonCombat`); the computer players' ship
-platoons are not formed (the navy is ordered ship by ship). K cycles line and square: what the original's `KeepFormation`
-key (command `0x2B`) does was not read. Details and tests: docs/roadmap/simulation.md,
-interface.md and ai.md.
+platoons are not formed (the navy is ordered ship by ship). K cycles line and square; in the original the
+key does nothing (see Shortcuts above). Details and tests: docs/roadmap/simulation.md, interface.md and ai.md.
 
 ## Is EarthC source available?
 

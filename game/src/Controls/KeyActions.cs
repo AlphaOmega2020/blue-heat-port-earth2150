@@ -159,7 +159,8 @@ public static class KeyActions
 
     /// <summary>
     /// Default tray keys: the letters left over by the camera, commands and groups (U is the tunnel view). P and K are the
-    /// original's keys for forming a platoon and keeping its formation, so the fifth and seventh tile are on Alt+P and Alt+K.
+    /// original's keys for CreatePlatoon and KeepFormation (which does nothing there; here K changes the layout), so the
+    /// fifth and seventh tile are on Alt+P and Alt+K.
     /// </summary>
     private static readonly Key[] TrayDefaults = [Key.T, Key.Y, Key.I, Key.O, Key.P, Key.J, Key.K, Key.L, Key.N, Key.M];
 
