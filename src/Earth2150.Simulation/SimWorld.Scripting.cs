@@ -79,8 +79,7 @@ public sealed partial class SimWorld
             return false;
         if (unit.PlatoonId != 0)
             LeavePlatoon(unit, died: false, silent: false);
-        foreach (var (x, y) in unit.Footprint)
-            NavFor(unit.Layer).Occupy(x, y, false);
+        ReleaseFootprint(unit);
         ReleaseBuildingGround(unit); // after the footprint is free, so units replan through it
         _byId.Remove(unitId);
         _units.Remove(unit);
@@ -147,6 +146,8 @@ public sealed partial class SimWorld
         unit.SelfBuild = old.SelfBuild;
         unit.Containers = old.Containers;
         unit.WorkProgress = old.WorkProgress;
+        if (_shipStores.Remove(old.Id, out var shipStore)) // the credits collected for the next resource transporter go with the building
+            _shipStores[unit.Id] = shipStore;
         // A container on a crane counts nowhere else (SimWorld.Containers); a transporter at work frees its mine or refinery.
         unit.CraneTicks = old.CraneTicks;
         unit.NextLoadingPoint = old.NextLoadingPoint;

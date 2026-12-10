@@ -39,10 +39,10 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#99](https://github.com/N2Devil/blue-heat-port-earth2150/issues/99) UCS builders: a started site goes on building after the builder leaves (players' report; the original's rule to check first)
 - [#100](https://github.com/N2Devil/blue-heat-port-earth2150/issues/100) UCS buildings go up with the original's construction look instead of growing out of the ground
 - [#109](https://github.com/N2Devil/blue-heat-port-earth2150/issues/109) UCS air harvesters land to dig, as in the original, and then play their drilling animation
-- [#102](https://github.com/N2Devil/blue-heat-port-earth2150/issues/102) UCS plasma cannon: the shot drawn as in the original
+- [#122](https://github.com/N2Devil/blue-heat-port-earth2150/issues/122) Self-lit surfaces (building windows and lamps, engine glow, meteors) keep their brightness at night, as in the original
 - [#103](https://github.com/N2Devil/blue-heat-port-earth2150/issues/103) Aircraft fly at the original's speed, turning and climbing
 - [#105](https://github.com/N2Devil/blue-heat-port-earth2150/issues/105) Enemy units can be clicked to see their information
-- [#107](https://github.com/N2Devil/blue-heat-port-earth2150/issues/107) Show passable terrain, and check passability against the original (units sometimes pass where the original forbids)
+- [#108](https://github.com/N2Devil/blue-heat-port-earth2150/issues/108) Passability as the original's terrain bake: slopes, cliff rock, banks, per chassis (units sometimes pass where the original forbids)
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 
 ### Interface and look

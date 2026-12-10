@@ -706,6 +706,36 @@ public class CampaignWorldTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_load_queued_in_the_tick_the_mission_ends_is_in_the_carried_base_once()
+    {
+        if (!TryGame(out var game))
+            return;
+        const int player = 2;
+        var g = Start(game, CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine), 0);
+        var unit = g.Mission.Units.Where(u => u.Owner == player && !u.IsStructure).OrderBy(u => u.Id).First();
+        var station = g.Mission.SpawnStructure("EDTRB", player, unit.Position.Cell, 0, new Simulation.Units.UnitStats
+        {
+            MaxHp = 1000, Speed = Simulation.Math.Fix.Zero,
+            Structure = new Simulation.Units.StructureStats { Role = Simulation.Units.StructureRole.Refinery, ShipsResources = true, ShipmentSize = 2000 },
+        }, []);
+        g.Mission.SetMoney(player, 5000);
+        var before = g.Link.CaptureBase().SpacePortStore;
+
+        // The "2000 ein" load is queued by the mission's step and has no flight until the link's tick: the mission script
+        // already counted it as sent, so a mission ending now carries it to the base, and only once when the flight exists.
+        g.Mission.Issue(new ShipCreditsCommand(player, station.Id, 2000));
+        g.Mission.Step();
+        Assert.Equal(2000, Assert.Single(g.Mission.PendingShipments).Amount);
+        Assert.Equal(before + 2000, g.Link.CaptureBase().SpacePortStore);
+        Assert.Single(g.Mission.PendingShipments); // reading does not take it
+
+        g.Link.Tick();
+        Assert.Empty(g.Mission.PendingShipments);
+        Assert.Equal(2000, Assert.Single(g.Link.Flights).Credits);
+        Assert.Equal(before + 2000, g.Link.CaptureBase().SpacePortStore);
+    }
+
+    [Fact]
     public void A_recorded_two_world_mission_replays_to_the_same_state()
     {
         if (!TryGame(out var game))

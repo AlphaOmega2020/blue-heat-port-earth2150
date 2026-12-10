@@ -5,7 +5,7 @@ using Xunit;
 namespace Earth2150.Controls.Tests;
 
 /// <summary>
-/// The research window and the interface tabs: their default keys against the original's table (Earth2150.exe 0x742454:
+/// The research window and the interface tabs: their default keys against the original's table (Earth2150.exe 0x7422A8:
 /// Research F2, SelectSelectedTab Alt+Z, SelectBuildTab Alt+B, SelectBuildingsTab Alt+X, SelectUnitsTab Alt+V,
 /// NextPanelTab Num 7) without clashes, and the research tree's layout.
 /// </summary>
@@ -17,7 +17,7 @@ public class ResearchPanelTests
     public void Research_window_and_panel_tabs_have_the_original_keys_where_free()
     {
         var map = NewMap();
-        // F2 repairs here (as the original's F5 and F6 save and reload): the research window on Ctrl+F2.
+        // F2 repairs here (as F5 and F6, the original's alliance keys, save and reload here): the research window on Ctrl+F2.
         Assert.Equal(new KeyChord(Key.F2), map.Primary(KeyActions.Repair));
         Assert.Equal(new KeyChord(Key.F2, KeyMods.Ctrl), map.Primary(KeyActions.ResearchTree));
         Assert.True(map.Matches(KeyActions.ResearchTree, Key.F2, KeyMods.Ctrl));

@@ -43,6 +43,7 @@ public partial class TerrainRenderer : Node3D
             _decks[(x, y)] = h;
         else
             _decks.Remove((x, y));
+        _grid?.MarkHeightsChanged(x, y, x + 1, y + 1); // the cell's own vertices: the sampler draws a deck over its own cell
     }
 
     /// <summary>Chunks (by their first cell) whose vertices changed in <see cref="SetHeights"/> and are not rebuilt yet.</summary>
@@ -67,6 +68,8 @@ public partial class TerrainRenderer : Node3D
             for (var x = x0; x <= x1; x++)
                 _grid.Heights[y * _grid.VerticesX + x] = height(x, y);
         }
+
+        _grid.MarkHeightsChanged(x0, y0, x1, y1);
 
         // Cells x0-1..x1 use these vertices; a vertex on a chunk border belongs to both chunks.
         for (var cy = Math.Max(y0 - 1, 0) / ChunkCells * ChunkCells; cy <= Math.Min(y1, _grid.CellsY - 1); cy += ChunkCells)
@@ -94,6 +97,23 @@ public partial class TerrainRenderer : Node3D
     /// <summary>Terrain height at a grid vertex, ignoring bridge decks (0 outside the map).</summary>
     public float VertexHeight(int x, int y) =>
         _grid == null || x < 0 || y < 0 || x >= _grid.VerticesX || y >= _grid.VerticesY ? 0 : _grid.HeightAt(x, y);
+
+    /// <summary>
+    /// The mesh of the chunk that draws cell (<paramref name="x"/>, <paramref name="y"/>) as it is built now (QA reads the heights and the
+    /// split of a cell back from it): the chunk's first cell and its width in cells come out too (its vertices are a row of
+    /// <c>cellsX + 1</c> a line, its indices six a cell in row-major order, see <see cref="BuildChunk"/>). Null outside the map or before
+    /// <see cref="Build"/>.
+    /// </summary>
+    public ArrayMesh? ChunkMeshOf(int x, int y, out int firstX, out int firstY, out int cellsX)
+    {
+        firstX = x / ChunkCells * ChunkCells;
+        firstY = y / ChunkCells * ChunkCells;
+        cellsX = _grid == null ? 0 : Math.Min(ChunkCells, _grid.CellsX - firstX);
+        return _grid == null || x < 0 || y < 0 || x >= _grid.CellsX || y >= _grid.CellsY
+            ? null
+            : GetNodeOrNull<MeshInstance3D>($"Chunk_{firstX}_{firstY}")?.Mesh as ArrayMesh;
+    }
+
     private ShaderMaterial? _waterMaterial;
     /// <summary>Fog vision given to <see cref="SetFog"/> (applied again when the water material is swapped).</summary>
     private Texture2D? _fogVision;
@@ -220,14 +240,35 @@ public partial class TerrainRenderer : Node3D
         return mesh;
     }
 
-    /// <summary>Bilinear terrain height at a Godot X/Z position (for the camera and unit placement).</summary>
+    /// <summary>Bilinear terrain height at a Godot X/Z position (for the camera and unit placement): the ground (<see cref="SampleGround"/>) or the bridge deck over the cell, if higher.</summary>
     public float SampleHeight(float x, float z)
     {
+        var height = SampleGround(x, z, out var ix, out var iz);
+        return _decks.Count > 0 && _decks.TryGetValue((ix, iz), out var deck) ? Mathf.Max(height, deck) : height;
+    }
+
+    /// <summary>The height of the deck laid over the cell (<see cref="SetDeck"/>), or NaN where there is none.</summary>
+    public float DeckAt(int x, int y) => _decks.TryGetValue((x, y), out var deck) ? deck : float.NaN;
+
+    /// <summary>
+    /// Bilinear terrain height at a Godot X/Z position as <see cref="SampleHeight"/> takes it, without the bridge decks: the ground as the
+    /// terrain's mesh draws it (the outskirts' seam at the map's edge included).
+    /// </summary>
+    public float SampleGround(float x, float z) => SampleGround(x, z, out _, out _);
+
+    /// <summary>The ground's height; <paramref name="ix"/>, <paramref name="iz"/> receive the cell the position falls in (clamped to the map), which a bridge deck is looked up by.</summary>
+    private float SampleGround(float x, float z, out int ix, out int iz)
+    {
         if (_grid == null)
+        {
+            (ix, iz) = (int.MinValue, int.MinValue); // no cell: no deck is read
             return 0;
+        }
+
         x = Mathf.Clamp(x, 0, _grid.VerticesX - 1.001f);
         z = Mathf.Clamp(z, 0, _grid.VerticesY - 1.001f);
-        int ix = (int)x, iz = (int)z;
+        ix = (int)x;
+        iz = (int)z;
         float fx = x - ix, fz = z - iz;
         // The last rows as drawn with the outskirts (see SetSeam), so units and the camera stay on the ground there.
         var band = OutskirtField.BorderRows;
@@ -247,8 +288,7 @@ public partial class TerrainRenderer : Node3D
 
         var top = Mathf.Lerp(h00, h10, fx);
         var bottom = Mathf.Lerp(h01, h11, fx);
-        var height = Mathf.Lerp(top, bottom, fz);
-        return _decks.Count > 0 && _decks.TryGetValue((ix, iz), out var deck) ? Mathf.Max(height, deck) : height;
+        return Mathf.Lerp(top, bottom, fz);
     }
 
     /// <summary>
@@ -331,6 +371,7 @@ public partial class TerrainRenderer : Node3D
         _seam = seam;
         if (_grid == null)
             return;
+        _grid.MarkHeightsChanged();
         for (var cy = 0; cy < _grid.CellsY; cy += ChunkCells)
         {
             for (var cx = 0; cx < _grid.CellsX; cx += ChunkCells)
@@ -351,6 +392,28 @@ public partial class TerrainRenderer : Node3D
                     node.Mesh = water;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether the terrain's mesh splits the cell (x, y) along its north-west to south-east diagonal: original levels store the split
+    /// diagonal (0 is this one, 1 = north-east to south-west); otherwise the flatter diagonal by the heights drawn at the cell's corners.
+    /// </summary>
+    private static bool SplitsNorthwestSoutheast(TerrainGrid grid, int x, int y, float nw, float ne, float sw, float se) =>
+        grid.Diagonals is { } diagonals ? diagonals[y * grid.CellsX + x] == 0 : Mathf.Abs(nw - se) <= Mathf.Abs(ne - sw);
+
+    /// <summary>
+    /// <see cref="SplitsNorthwestSoutheast(TerrainGrid, int, int, float, float, float, float)"/> for the cell as this terrain draws it
+    /// now (the outskirts' seam at the map's edge included), the same decision as its mesh: for overlays that follow the ground.
+    /// </summary>
+    public bool SplitsNorthwestSoutheast(int x, int y) =>
+        _grid == null || SplitsNorthwestSoutheast(_grid, x, y, VertexHeight(_grid, _seam, x, y), VertexHeight(_grid, _seam, x + 1, y),
+            VertexHeight(_grid, _seam, x, y + 1), VertexHeight(_grid, _seam, x + 1, y + 1));
+
+    /// <summary>The height the mesh draws at vertex (gx, gy): the outskirts' seam near the map's edge, else the level's own (as BuildChunk).</summary>
+    private static float VertexHeight(TerrainGrid grid, EdgeSeam? seam, int gx, int gy)
+    {
+        var band = OutskirtField.SeamBand;
+        return seam != null && (gx < band || gy < band || gx > grid.CellsX - band || gy > grid.CellsY - band) ? seam.Height(gx, gy) : grid.HeightAt(gx, gy);
     }
 
     private static ArrayMesh BuildChunk(TerrainGrid grid, int x0, int y0, int cellsX, int cellsY, EdgeSeam? seam = null)
@@ -388,12 +451,8 @@ public partial class TerrainRenderer : Node3D
             for (var x = 0; x < cellsX; x++)
             {
                 int a = y * vx + x, b = a + 1, c = a + vx, d = c + 1;
-                // Clockwise when seen from above (Godot front face). Original levels store the split diagonal
-                // (1 = top-right/bottom-left); otherwise split along the flatter diagonal.
-                var splitTlBr = grid.Diagonals is { } diagonals
-                    ? diagonals[(y0 + y) * grid.CellsX + x0 + x] == 0
-                    : Mathf.Abs(positions[a].Y - positions[d].Y) <= Mathf.Abs(positions[b].Y - positions[c].Y);
-                if (splitTlBr)
+                // Clockwise when seen from above (Godot front face).
+                if (SplitsNorthwestSoutheast(grid, x0 + x, y0 + y, positions[a].Y, positions[b].Y, positions[c].Y, positions[d].Y))
                 {
                     indices[i++] = a; indices[i++] = b; indices[i++] = d;
                     indices[i++] = a; indices[i++] = d; indices[i++] = c;

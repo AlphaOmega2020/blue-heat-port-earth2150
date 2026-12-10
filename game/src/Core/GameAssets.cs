@@ -481,7 +481,10 @@ public static class GameAssets
             if (!MeshTemplates.TryGetValue(key, out var overrideTemplate))
             {
                 overrideTemplate = ModelOverrides.Load(name);
-                MeshTemplates[key] = overrideTemplate;
+                // A failed load is not kept: Has is false from then on, until the mods are scanned again and the file
+                // is tried anew.
+                if (overrideTemplate != null)
+                    MeshTemplates[key] = overrideTemplate;
             }
 
             if (overrideTemplate != null)

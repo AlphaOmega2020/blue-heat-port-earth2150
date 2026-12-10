@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Earth2150.Effects;
+using Earth2150.Modding;
 using Earth2150.Simulation;
 using EarthTool.MSH.Assets;
 using EarthTool.PAR.Models;
@@ -32,6 +33,9 @@ public partial class CombatPresenter
     private static readonly HashSet<CombatPresenter> Live = [];
     private static readonly Dictionary<string, VisualKind> Visuals = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<Color, StandardMaterial3D> TracerMaterials = [];
+    /// <summary>The shots of the UCS units' and towers' plasma weapons (MIS_SP, MIS_HP), drawn by <see cref="DrawSelfLit"/>.</summary>
+    private static readonly HashSet<string> SelfLitShots = new(StringComparer.OrdinalIgnoreCase) { "NEMPLS", "NEMPLH" };
+    private static readonly Dictionary<string, StandardMaterial3D> SelfLitMaterials = new(StringComparer.OrdinalIgnoreCase);
     private static CapsuleMesh? _tracerMesh;
 
     private readonly EffectPool _effects;
@@ -174,6 +178,50 @@ public partial class CombatPresenter
         return material;
     }
 
+    /// <summary>A missile's static model as its shots show it, or null if its mesh is missing or an effect.</summary>
+    private static Node3D? MissileModel(string mesh)
+    {
+        var model = Core.GameAssets.InstantiateMesh($"meshes\\{mesh}.msh");
+        // A replacement model brings its own materials.
+        if (model != null && SelfLitShots.Contains(mesh) && !ModelOverrides.Has(mesh))
+            DrawSelfLit(model, mesh);
+        return model;
+    }
+
+    /// <summary>
+    /// Draws a plasma shot as the original does (issue #102; addresses of the three renderers in the order Glide, D3D,
+    /// OpenGL). Its texture has TEX flag 0x400 (TexFlags.Special), which becomes draw bit 0x40 (0x5ED3D0): the vertices are
+    /// white instead of lit by ambient, sun and local light (0x5DF0D0, 0x5B9EF0, 0x5F24D0), at any time of day. The surface
+    /// is blended with ordinary alpha, not added (0x5DB750, 0x5B7DB0, 0x5F0EA0). The frame (0x5D7010) draws the list of
+    /// blended surfaces (0x5E3DB0, 0x5BB850, 0x5F3B20) after the objects, with the depth write off (0x5DF050, 0x5BB7D0,
+    /// 0x5F2420). Back faces are culled (0x5DB160, 0x5B78D0, 0x5F0B00): the upright quad has a face for each side, which
+    /// would otherwise be blended twice. The missiles' ShadowType is none, the meshes carry no light, and the flight handler
+    /// (0x4A1710) adds neither light nor trail. The original darkens the shot with the cell's fog of war (0x60A630); here a
+    /// shot out of sight is not shown at all. The mesh material itself is shared, so it stays as it is.
+    /// </summary>
+    private static void DrawSelfLit(Node3D model, string mesh)
+    {
+        foreach (var node in model.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false))
+        {
+            if (node is not MeshInstance3D instance || instance.Mesh?.SurfaceGetMaterial(0) is not StandardMaterial3D { AlbedoTexture: { } texture })
+                continue;
+            if (!SelfLitMaterials.TryGetValue(mesh, out var material))
+            {
+                SelfLitMaterials[mesh] = material = new StandardMaterial3D
+                {
+                    ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                    Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    CullMode = BaseMaterial3D.CullModeEnum.Back,
+                    TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+                };
+            }
+
+            material.AlbedoTexture = texture; // the current one: a texture switch (GameAssets.ApplyTextureSwap) replaces it
+            instance.MaterialOverride = material; // both shots are one surface
+            instance.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+    }
+
     /// <summary>
     /// A projectile visual of <paramref name="kind"/> (<see cref="VisualOf"/>): the missile's original model (rockets; models
     /// face +X, the holder looks along -Z) with its exhaust at the tail, or its sprite effect, else a glowing tracer. A
@@ -190,7 +238,7 @@ public partial class CombatPresenter
         var tail = Vector3.Zero;
         if (kind.Mesh.Length > 0)
         {
-            if (Core.GameAssets.InstantiateMesh($"meshes\\{kind.Mesh}.msh") is { } model)
+            if (MissileModel(kind.Mesh) is { } model)
             {
                 model.RotationDegrees = new Vector3(0, 90, 0);
                 body = model;
@@ -479,7 +527,7 @@ public partial class CombatPresenter
                 ammoEntity.Model is Missile { Type: EarthTool.PAR.Enums.MissileType.AntiRocket or EarthTool.PAR.Enums.MissileType.SdiLaser } ||
                 !bodies.Add(VisualOf(weapon).Key))
                 continue;
-            Node3D? body = Core.GameAssets.InstantiateMesh($"meshes\\{mesh}.msh");
+            var body = MissileModel(mesh);
             body ??= EffectFactory.Create(mesh, new EffectOptions { Loop = true, Lights = false, Sparks = false });
             if (body == null)
                 continue;

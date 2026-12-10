@@ -47,7 +47,8 @@ public static class KeyActions
     public const string AutoRepair = "cmd_auto_repair";
     public const string SupplyRequest = "cmd_supply_request";
     public const string FetchSupply = "cmd_fetch_supply";
-    // "Landen" (Simulation SimWorld.Landing): no key in the original (0x7422B0 has none, its L is SetLights): Ctrl+D, for down.
+    // "Landen" (Simulation SimWorld.Landing): no key in the original (its key table at 0x7422A8 has none, its L is
+    // SetLights): Ctrl+D, for down.
     public const string Land = "cmd_land";
     // Repair units' take-over, upgrade and repaint, buildings' weapons (Simulation SimWorld.Refit): Shift on the F-keys.
     public const string Capture = "cmd_capture";
@@ -71,7 +72,8 @@ public static class KeyActions
     public const string FireMode = "cmd_fire_mode";
     public const string Targeting = "cmd_targeting";
     public const string RetreatMode = "cmd_retreat_mode";
-    // "Licht" (SetLights): the original's L (0x7422B0) is a tray tile here, so Alt+L, as the tray's moved tiles (Alt+P, Alt+K).
+    // "Licht" (SetLights): the original's L (row 0x7429EC of its key table) is a tray tile here, so Alt+L, as the tray's
+    // moved tiles (Alt+P, Alt+K).
     public const string Lights = "cmd_lights";
     public const string ChangeScript = "cmd_change_script";
     public const string RecordOrders = "orders_record";
@@ -115,6 +117,8 @@ public static class KeyActions
     public const string GiveMoneyToAlly = "give_money_to_ally";
     /// <summary>The power networks' reach on the ground (the original's "Energiereichweite zeigen", F9 there).</summary>
     public const string PowerNetwork = "power_network";
+    /// <summary>The ground units' steps on the terrain while the key is held (the original's edge grid, Alt+G; UI.EdgeGridOverlay).</summary>
+    public const string EdgeGrid = "edge_grid";
     /// <summary>The interface tabs in the selection panel's place (UI.HudRoster): the original's Alt+Z, Alt+B, Alt+X, Alt+V and Num 7.</summary>
     public const string PanelSelected = "panel_selected";
     public const string PanelBuild = "panel_build";
@@ -155,7 +159,8 @@ public static class KeyActions
 
     /// <summary>
     /// Default tray keys: the letters left over by the camera, commands and groups (U is the tunnel view). P and K are the
-    /// original's keys for forming a platoon and keeping its formation, so the fifth and seventh tile are on Alt+P and Alt+K.
+    /// original's keys for CreatePlatoon and KeepFormation (which does nothing there; here K changes the layout), so the
+    /// fifth and seventh tile are on Alt+P and Alt+K.
     /// </summary>
     private static readonly Key[] TrayDefaults = [Key.T, Key.Y, Key.I, Key.O, Key.P, Key.J, Key.K, Key.L, Key.N, Key.M];
 
@@ -328,6 +333,10 @@ public static class KeyActions
             // The original's F9 (quick load here): Ctrl on the same key.
             new(PowerNetwork, UiText.N("Energiereichweite zeigen"), view, KeyScope.Global, K(Key.F9, KeyMods.Ctrl),
                 Hint: UiText.N("Zeigt, wie weit Kraftwerke und Energietransmitter Gebäude mit Strom versorgen. Im Original F9."), Lan: "translateShortcutPowerNetwork"),
+            // The original's Alt+G: its edge grid shows while key and modifier are held (Earth2150.exe 0x483C70); polled, not dispatched.
+            new(EdgeGrid, UiText.N("Befahrbares Gelände zeigen"), view, KeyScope.Global, K(Key.G, KeyMods.Alt),
+                Hint: UiText.N("Solange die Taste gehalten wird, zeigen Linien auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."),
+                Lan: "translateShortcutShowEdgeGrid"),
             // The original's interface tabs on its own keys (Alt with Z, B, X, V; Num 7 changes the tab).
             new(PanelSelected, UiText.N("Selektiert-Register"), view, KeyScope.Commands, K(Key.Z, KeyMods.Alt), Hint: UiText.N("Die ausgewählten Einheiten und Gebäude."),
                 Lan: "translateShortcutSelectSelectedTab"),

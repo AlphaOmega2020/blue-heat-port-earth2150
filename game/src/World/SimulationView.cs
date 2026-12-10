@@ -666,8 +666,23 @@ public partial class SimulationView : Node3D
 
     public UnitView? ViewOf(int unitId) => _views.GetValueOrDefault(unitId);
 
+    /// <summary>
+    /// Counts the changes of what <see cref="IsShownOnItsLayer"/> answers: a view made, replaced or removed, or what the fog and radar
+    /// let the player see of it changed. An overlay that reads IsShownOnItsLayer compares this number (the fog's sight and radar
+    /// detection change it on their own times). The layer in view does not change it.
+    /// </summary>
+    public int ShownVersion { get; private set; }
+
+    internal void MarkShownChanged() => ShownVersion++;
+
     /// <summary>Whether the unit is on screen for the local player (in sight, own/allied, or a remembered building).</summary>
     public bool IsShown(int unitId) => _views.TryGetValue(unitId, out var view) ? view.Visible : Fog is null || !FogOfWar.Enabled;
+
+    /// <summary>
+    /// Whether the unit would be on screen if its layer were in view: <see cref="IsShown"/> without the layer in view, which hides
+    /// every unit of the other layer. Without a view of the unit: as IsShown.
+    /// </summary>
+    public bool IsShownOnItsLayer(int unitId) => _views.TryGetValue(unitId, out var view) ? view.ShownOnItsLayer : Fog is null || !FogOfWar.Enabled;
 
     /// <summary>
     /// Whether the minimap shows the unit: as on screen, except with "Nebel des Krieges: Nur Minikarte", where the world
@@ -899,6 +914,7 @@ public partial class SimulationView : Node3D
                     LayerView.SetRenderLayer(replacement, underground: true);
                 Animator?.Register(replacement.Model ?? replacement);
                 _views[id] = replacement;
+                ShownVersion++;
                 replacement.Snap();
                 replacement.Selected = old.Selected;
                 replacement.Seen = old.Seen;
@@ -918,6 +934,7 @@ public partial class SimulationView : Node3D
                 LayerView.SetRenderLayer(view, underground: true); // tunnels have their own lights, not the sun
             Animator?.Register(model);
             _views[unit.Id] = view;
+            ShownVersion++;
             view.Snap();
         }
 
@@ -936,6 +953,7 @@ public partial class SimulationView : Node3D
         {
             _views[id].QueueFree();
             _views.Remove(id);
+            ShownVersion++;
         }
     }
 
@@ -953,15 +971,15 @@ public partial class SimulationView : Node3D
         var onLayer = LayerView.Shows(view.Unit.Layer);
         if (Fog == null)
         {
-            view.SetShown(onLayer);
+            view.SetShown(onLayer, onItsLayer: true);
             return true;
         }
 
         var live = IsLive(view);
         if (live)
             view.Seen = true;
-        var shown = onLayer && (live || (FogOfWar.Enabled && view.Seen && (view.Unit.IsStructure || view.Ghost)));
-        view.SetShown(shown);
+        var onItsLayer = live || (FogOfWar.Enabled && view.Seen && (view.Unit.IsStructure || view.Ghost));
+        view.SetShown(onLayer && onItsLayer, onItsLayer);
         if (!live)
         {
             view.FogFrozen = true;
@@ -1285,9 +1303,21 @@ public partial class UnitView : Node3D
 
     private bool _shown = true; // Node3D.Visible, mirrored (only SimulationView.ApplyFog changes it)
 
-    /// <summary>Shows or hides the view (fog of war, layer) without asking the engine for the current state.</summary>
-    internal void SetShown(bool shown)
+    /// <summary>Whether the view would be shown if its layer were in view (the fog of war and radar only; SimulationView.IsShownOnItsLayer).</summary>
+    internal bool ShownOnItsLayer { get; private set; } = true;
+
+    /// <summary>
+    /// Shows or hides the view (fog of war, layer) without asking the engine for the current state. <paramref name="onItsLayer"/> is the
+    /// answer without the layer in view; its changes count in SimulationView.ShownVersion.
+    /// </summary>
+    internal void SetShown(bool shown, bool onItsLayer)
     {
+        if (ShownOnItsLayer != onItsLayer)
+        {
+            ShownOnItsLayer = onItsLayer;
+            OwnerView?.MarkShownChanged();
+        }
+
         if (_shown == shown)
             return;
         _shown = shown;

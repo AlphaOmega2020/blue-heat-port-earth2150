@@ -370,7 +370,7 @@ public partial class Main : Node3D
 
         var hud = new GameHud
         {
-            Name = "GameHud", World = world, View = view, Selection = selection, Camera = _camera, Player = localPlayer,
+            Name = "GameHud", World = world, View = view, Selection = selection, Camera = _camera, Player = localPlayer, Minimap = minimap,
             Terrain = grid, PickGround = PickGround, ChosenFaction = player => skirmish?.Slot(player) is { IsActive: true } chosenSlot ? chosenSlot.Faction : null,
         };
         _hudLayer.AddChild(hud);

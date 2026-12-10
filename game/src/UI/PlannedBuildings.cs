@@ -17,8 +17,8 @@ namespace Earth2150.UI;
 /// needs no plan (SimWorld.BuildingFor). The
 /// verdict is read again every <see cref="RecheckTicks"/> ticks, as units, buildings and power change; the list itself every
 /// tick. Port: the original shows the order lists of the units selected while its "CommandSelection" display (F10, command
-/// 0x94; F11 0x95 adds more) is on [H: the default state of that display was not found]; the port shows the planned buildings
-/// of all the player's builders, always. Surface only. Presentation only.
+/// 0x93; F11 0x94 switches its wider form) is on, as it is at first (both set in the constructor, 0x5381F0); the port shows
+/// the planned buildings of all the player's builders, always. Surface only. Presentation only.
 /// </summary>
 public sealed class PlannedBuildings
 {

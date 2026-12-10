@@ -120,7 +120,9 @@ public sealed partial class SimWorld
             if (Covers(teleporter.Footprint, pad))
             {
                 teleporter.Footprint = teleporter.Footprint.Where(c => c != pad).ToList();
-                NavFor(teleporter.Layer).Occupy(pad.X, pad.Y, false);
+                var nav = NavFor(teleporter.Layer);
+                nav.SetOpenCorners(pad.X, pad.Y, 0); // the pad is no cell of the building any more, whatever else blocks it
+                nav.Occupy(pad.X, pad.Y, false);
             }
 
             if (!IsTeleporterOpen(teleporter))
