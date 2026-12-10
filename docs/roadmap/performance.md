@@ -135,7 +135,7 @@ Before these changes, a moving unit was 6-12 mesh instances: chassis, UCS walker
   - `MeshFactory` keeps every surface's arrays on the CPU, so merging never reads them back from the GPU.
   - Switch: `--no-mesh-batching`.
 - **One animation driver** (`Rendering/MeshAnimationDriver.cs`): every `MeshAnimation` is advanced from a single node's `_Process`, a root child that survives scene changes, instead of from its own.
-  - Pause and process modes still apply through `CanProcess`.
+  - Process modes (the Esc menu, the hidden home base) still apply through `CanProcess`. The time is the world's (rendering.md, #112): on a pause no loop advances. The driver runs after the simulation view, which publishes that time.
   - Animations outside unit views (scenery, effects) are posed every second or third frame, staggered, from the camera heights where unit poses are staggered.
   - Switch: `--no-animation-driver`.
 

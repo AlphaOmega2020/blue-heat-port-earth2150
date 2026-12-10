@@ -2,12 +2,18 @@ using Godot;
 
 namespace Earth2150.Rendering;
 
-/// <summary>Drives procedural part motion (rotors) for every mesh registered with it.</summary>
+/// <summary>Drives procedural part motion (rotors) for every mesh registered with it, in the world's time.</summary>
 public partial class PartAnimator : Node
 {
-    [Export] public float RotorSpeed = 14f; // radians per second
+    /// <summary>
+    /// Radians per second: 21/256 of a turn per tick at full speed, as in the original (0x4A7EF0 adds the rotor's speed, at
+    /// most 126, divided by 6 to an angle byte every tick).
+    /// </summary>
+    private const float RotorSpeed = Mathf.Tau * 21f / 256f * MeshAnimationData.FramesPerSecond;
 
     private readonly List<Node3D> _rotors = [];
+
+    public override void _Ready() => ProcessPriority = MeshAnimation.AfterWorldPriority;
 
     /// <summary>
     /// Finds rotor parts under <paramref name="model"/> (marked by <see cref="MeshFactory"/>) and animates them, and
@@ -25,7 +31,9 @@ public partial class PartAnimator : Node
 
     public override void _Process(double delta)
     {
-        var angle = RotorSpeed * (float)delta;
+        var angle = RotorSpeed * (float)MeshAnimation.WorldDelta(delta);
+        if (angle <= 0f)
+            return; // the world stands still
         _rotors.RemoveAll(r => !IsInstanceValid(r));
         foreach (var rotor in _rotors)
             rotor.RotateObjectLocal(Vector3.Up, angle);

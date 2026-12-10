@@ -9,5 +9,7 @@ namespace Earth2150.Rendering;
 /// </summary>
 public partial class MeshAnimationDriver : Node
 {
+    public override void _Ready() => ProcessPriority = MeshAnimation.AfterWorldPriority;
+
     public override void _Process(double delta) => MeshAnimation.ProcessAll(delta);
 }
