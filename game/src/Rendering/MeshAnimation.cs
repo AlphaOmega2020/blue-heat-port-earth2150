@@ -118,7 +118,7 @@ public partial class MeshAnimation : Node
 
     /// <summary>
     /// Plays frames from <paramref name="from"/> back down to <paramref name="to"/> once and holds <paramref name="to"/>
-    /// (the rules' "end" ranges run backwards, e.g. a builder's arm retracting from 120 to 101).
+    /// (a builder's "end" ranges run backwards, its arm retracting from 120 to 101).
     /// </summary>
     public void PlayBackwards(int animationClass, float from, float to, float framesPerSecond = MeshAnimationData.FramesPerSecond, float blend = 0f)
     {

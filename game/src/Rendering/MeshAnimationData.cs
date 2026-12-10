@@ -38,8 +38,18 @@ public sealed class MeshAnimationData
     public int RootClass { get; private set; }
 
     /// <summary>Whether any part (or the root offset) of a class actually moves.</summary>
-    public bool HasTracks(int animationClass) =>
-        animationClass is >= 0 and < 4 && (_parts.Any(p => p.Class == animationClass) || (RootOffsets != null && RootClass == animationClass));
+    public bool HasTracks(int animationClass)
+    {
+        if (animationClass is < 0 or >= 4)
+            return false;
+        for (var i = 0; i < _parts.Count; i++)
+        {
+            if (_parts[i].Class == animationClass)
+                return true;
+        }
+
+        return RootOffsets != null && RootClass == animationClass;
+    }
 
     private readonly List<PartTrack> _parts = [];
 

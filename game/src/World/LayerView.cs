@@ -340,30 +340,8 @@ public partial class LayerView : Node
 
     private Button CreateButton()
     {
-        var button = new Button
-        {
-            Name = "LayerButton",
-            ToggleMode = true,
-            FocusMode = Control.FocusModeEnum.None,
-            Text = Menu.MenuText.T("translateInterfaceBarTunnels", "Tunnel"),
-            TooltipText = LayerTooltip(),
-            Position = HudStyle.Px(8, 8),
-        };
-        button.MouseEntered += () => button.TooltipText = LayerTooltip(); // follows rebinding
-        button.AddThemeFontSizeOverride("font_size", HudStyle.Px(13));
-        button.AddThemeFontOverride("font", HudStyle.Medium);
-        var normal = HudStyle.Box(new Color(0.06f, 0.07f, 0.08f, 0.88f), new Color(0.35f, 0.42f, 0.46f, 0.8f), 1, 3, 4);
-        normal.ContentMarginLeft = normal.ContentMarginRight = HudStyle.Pxf(8);
-        var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BorderColor = HudStyle.Accent;
-        var pressed = (StyleBoxFlat)normal.Duplicate();
-        pressed.BgColor = new Color(0.16f, 0.13f, 0.06f, 0.95f);
-        pressed.BorderColor = HudStyle.Credits;
-        button.AddThemeStyleboxOverride("normal", normal);
-        button.AddThemeStyleboxOverride("hover", hover);
-        button.AddThemeStyleboxOverride("pressed", pressed);
-        button.AddThemeStyleboxOverride("hover_pressed", pressed);
-        button.AddThemeColorOverride("font_pressed_color", HudStyle.Credits);
+        var button = HudStyle.MinimapToggle("LayerButton", Menu.MenuText.T("translateInterfaceBarTunnels", "Tunnel"), LayerTooltip);
+        button.Position = HudStyle.Px(8, 8);
         button.Pressed += Toggle;
         return button;
     }

@@ -389,6 +389,9 @@ public partial class LaserTowerModel : Node3D
         if (_recheck > 0)
             return;
         _recheck = 0.2;
+        // Not while this tower's own view still waits to be placed at its tower (never shown): the beams would start from the origin.
+        if (_view.ViewOf(_unit.Id) is not { Placed: true })
+            return;
 
         // This tower draws the beams of links it opens (TowerA); each beam runs to the partner's emitters.
         // Index loop and reused sets: a foreach over the IReadOnlyList would box its enumerator every check.
@@ -397,11 +400,18 @@ public partial class LaserTowerModel : Node3D
         for (var i = 0; i < links.Count; i++)
         {
             var link = links[i];
-            if (link.TowerA != _unit.Id || !link.Active || _view.ViewOf(link.TowerB) is not { } partner)
+            // Only to a partner whose view has been placed at its tower (one never shown keeps its view at the origin, and a beam aimed
+            // there would run elsewhere and give the link away); the edge grid counts such a beam as hidden (EdgeGridMasks.MarkHiddenBeams).
+            if (link.TowerA != _unit.Id || !link.Active || _view.ViewOf(link.TowerB) is not { Placed: true } partner)
                 continue;
             _active.Add(link.TowerB);
-            if (_beams.ContainsKey(link.TowerB))
+            if (_beams.TryGetValue(link.TowerB, out var aimed))
+            {
+                // Aimed again at every check: the partner's view may have been replaced (Target is a plain value, nothing is allocated).
+                foreach (var beam in aimed)
+                    beam.SetTargetGlobal(partner.GlobalPosition + new Vector3(0, beam.Position.Y, 0));
                 continue;
+            }
             var beams = new List<EffectInstance>();
             foreach (var height in Emitters())
             {
