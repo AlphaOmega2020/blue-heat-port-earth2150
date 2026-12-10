@@ -13,7 +13,8 @@ namespace Earth2150.Debug;
 /// QA scenario "support" (Simulation SimWorld.Support), played like a player: F3 switches a repair unit's automatic
 /// repair off; a right click on a damaged own tank orders the repair and the tank is repaired to full health; F2 and a
 /// click on a damaged own building repair it; a tank with empty magazines asks its supply centre, which calls its
-/// transporter in: it loads over the centre's pad, hands the rounds over and waits at the centre's rally point (SimWorld.SupplyQueue);
+/// transporter in: it loads over the centre's pad, hands the rounds over (with the rules' model, in the player's colour:
+/// QaDriver.Colours.cs) and waits at the centre's rally point (SimWorld.SupplyQueue);
 /// the centre's "Reaktion" button and a right click on the ground with the centre selected set its setting and rally point;
 /// F4 asks for ammunition; a right click with the empty tank on the supply centre asks there too. Screenshots: support_repair,
 /// support_building, support_supply, support_depot. LC has no repair unit: the scenario borrows the ED one.
@@ -119,9 +120,12 @@ public partial class QaDriver
         var loading = await FastForward(() => transporter.SupplyPhase == SupplyPhase.Loading && transporter.AirPhase == AirPhase.OnPad, 60, 4);
         Check("the supply centre calls its empty transporter in, which goes down over the pad to load", loading && transporter.SupplyStock == 0,
             $"phase {transporter.SupplyPhase} {transporter.AirPhase}, stock {transporter.SupplyStock}, requests {depot.SupplyRequestCount}");
-        await FastForward(() => transporter.SupplyPhase == SupplyPhase.Unloading, 60, 4);
+        var unloading = await FastForward(() => transporter.SupplyPhase == SupplyPhase.Unloading, 60, 4);
+        Check("the transporter starts to hand ammunition over", unloading, $"phase {transporter.SupplyPhase}");
         Look(transporter, 12);
         await Frames(6);
+        CheckMesh("the transporter is drawn with the rules' model", transporter, faction switch { ParFaction.UCS => "UCSUAS", ParFaction.LC => "LCUAS", _ => "EDUAS" });
+        CheckColour("the transporter wears the player's colour", transporter);
         await Shot("supply");
         var supplied = await FastForward(() => !SimWorld.NeedsAmmo(empty), 60, 4);
         Check("the transporter hands the empty unit the rounds it loaded for its request", supplied && depot.SupplyRequestCount == 0 && transporter.SupplyStock == 0,

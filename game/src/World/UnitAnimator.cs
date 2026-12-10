@@ -65,7 +65,7 @@ public sealed class UnitAnimator
     /// <summary>Body offset from the chassis' walk animation (UCS walker bob), model space.</summary>
     public Vector3 BodyOffset => _chassis?.RootOffset ?? Vector3.Zero;
 
-    /// <summary>Per-frame update from the presented ground speed (cells/s) and yaw rate (rad/s).</summary>
+    /// <summary>Per-frame update from the presented ground speed (cells/s) and yaw rate (rad/s), in game seconds.</summary>
     public void Update(float dt, float speed, float yawRate)
     {
         Resolve();
@@ -107,16 +107,16 @@ public sealed class UnitAnimator
     /// a harvester's 101 → 170), when the unit stops. Brief pauses between cells don't end it (one as the start range ends
     /// holds its last frame). A reversed work range (From > To; none in the original's rules) holds its first frame, as a
     /// single-frame one does; work that resumes during the end range starts again (start range) once the end range has
-    /// played out.
+    /// played out. <paramref name="dt"/> is in game seconds: nothing changes while the world stands still.
     /// </summary>
-    public void UpdateWork(UnitOrder work)
+    public void UpdateWork(float dt, UnitOrder work)
     {
         Resolve();
-        if (_chassis == null || !_chassis.HasTracks(ClassC))
+        if (dt <= 0f || _chassis == null || !_chassis.HasTracks(ClassC))
             return;
         var want = WantedClip(work);
-        var dt = (float)_chassis.GetProcessDeltaTime();
-        _workIdle = want == null ? _workIdle + dt : 0f;
+        // -1: at work. The frame in which the work stopped is not counted (it may have stopped in its last tick).
+        _workIdle = want != null ? -1f : _workIdle < 0f ? 0f : _workIdle + dt;
 
         switch (_workPhase)
         {
@@ -143,7 +143,7 @@ public sealed class UnitAnimator
     /// Jumps the work animation to the unit's current state after its work state machine was not updated while the unit was
     /// not presented (UpdateWork runs in Present; hidden in the fog, or its world not shown): looping its work range if it
     /// still works (<paramref name="work"/> as in <see cref="UpdateWork"/>), at rest (class C on the frame the end range
-    /// leaves it at) otherwise.
+    /// leaves it at) otherwise. The legs are settled by <see cref="SettleGait"/>.
     /// </summary>
     public void SettleWork(UnitOrder work)
     {
@@ -151,7 +151,7 @@ public sealed class UnitAnimator
         if (_chassis == null || !_chassis.HasTracks(ClassC))
             return;
         var want = WantedClip(work);
-        _workIdle = 0;
+        _workIdle = want != null ? -1f : 0f;
         if (want != null)
         {
             if (_workPhase == WorkPhase.Working && want == _workClip)
@@ -165,6 +165,23 @@ public sealed class UnitAnimator
             _chassis.SetFrame(ClassC, _workClip.End.To);
             _workPhase = WorkPhase.Idle;
         }
+    }
+
+    /// <summary>
+    /// Puts the legs (class B) to rest, without a crossfade, after the gait was not updated while the unit was not presented
+    /// (Update runs in Present) and it stands now, also waiting for a cell or disabled. One in a step (<paramref name="moving"/>:
+    /// driving, or turning on the spot for one) keeps its walk, which Update corrects as it goes on.
+    /// The gait is Rest from the start of the crossfade into rest, so one still blending (frozen while hidden) is stopped too;
+    /// only <see cref="Switch"/> starts a crossfade on class B, so a unit that never left rest (a building) is left alone.
+    /// </summary>
+    public void SettleGait(bool moving)
+    {
+        Resolve();
+        if (moving || _chassis == null || !_chassis.HasTracks(ClassB) || (_gait == Gait.Rest && !_chassis.IsBlending(ClassB)))
+            return;
+        _chassis.Stop(ClassB);
+        _gait = _pending = Gait.Rest;
+        _pendingTime = 0;
     }
 
     private enum WorkPhase { Idle, Starting, Working, Ending }
@@ -238,11 +255,14 @@ public sealed class UnitAnimator
         return _workClips[work] = clip;
     }
 
-    /// <summary>A weapon fired: play its class C (recoil) once from frame 0.</summary>
-    public void OnWeaponFired(int weaponIndex)
+    /// <summary>
+    /// A weapon fired: play its class C (recoil) once from frame 0. <paramref name="after"/>: the game seconds of this frame
+    /// that passed before the shot's tick ended, which the recoil does not count.
+    /// </summary>
+    public void OnWeaponFired(int weaponIndex, float after = 0f)
     {
         if (WeaponAnimation(weaponIndex) is { } animation && animation.HasTracks(ClassC))
-            animation.Play(ClassC, loop: false);
+            animation.Play(ClassC, loop: false, after);
     }
 
     private MeshAnimation? _panel;

@@ -12,11 +12,20 @@ namespace Earth2150.Rendering;
 /// Class A (0) is the engine's automatic loop and starts by itself (radar dishes, banners, artefacts). Classes B..D
 /// are driven by the owner's state: see <c>World/UnitAnimator</c> for what they mean on units and weapons.
 /// </para>
+/// <para>
+/// All classes follow the world's clock, its pause and its speed (<see cref="WorldDelta"/>), as in the original: its world
+/// tick (0x469610, on a thread the pause holds) raises every object's class A byte by one (0x4776D0, artefacts 0x416590),
+/// and the per-tick state handlers write classes B..D.
+/// </para>
 /// </summary>
 public partial class MeshAnimation : Node
 {
     public const string NodeName = "MeshAnimation";
 
+    /// <summary>Process priority of the nodes that read <see cref="WorldDelta"/>: after the simulation view (0) published it.</summary>
+    internal const int AfterWorldPriority = 10;
+
+    private static readonly NodePath NodeNamePath = NodeName;
     private const int Classes = 4;
     private readonly Channel[] _channels = new Channel[Classes];
     private MeshAnimationData? _data;
@@ -35,6 +44,26 @@ public partial class MeshAnimation : Node
 
     /// <summary>Presentation frame counter for the stagger (set with <see cref="UnownedDetailStep"/>).</summary>
     public static ulong Frame { get; set; }
+
+    private static double _worldSeconds;
+    private static ulong _worldFrame = ulong.MaxValue;
+
+    /// <summary>
+    /// Called by the simulation view that runs the world's clock, once per frame: the game seconds the world advanced in
+    /// this frame (0 on a pause). A scene has one such view; a linked world follows its leader's clock.
+    /// </summary>
+    public static void PublishWorldTime(double seconds)
+    {
+        _worldSeconds = seconds;
+        _worldFrame = Engine.GetProcessFrames();
+    }
+
+    /// <summary>
+    /// The time models advance by in this frame: the world's (<see cref="PublishWorldTime"/>), or the real
+    /// <paramref name="delta"/> when no world runs (the model gallery and, while the menu's battle warms up, the menu's scenery
+    /// and rotors; the units there otherwise stand still, as their view is disabled).
+    /// </summary>
+    public static double WorldDelta(double delta) => _worldFrame == Engine.GetProcessFrames() ? _worldSeconds : delta;
 
     /// <summary>Apply <see cref="RootOffset"/> to the mesh root's position. Presenters that place the model themselves
     /// (e.g. units) turn this off and add <see cref="RootOffset"/> on their own.</summary>
@@ -56,7 +85,7 @@ public partial class MeshAnimation : Node
     }
 
     /// <summary>The animation component of a mesh root, or null if it has none (yet).</summary>
-    public static MeshAnimation? Find(Node3D meshRoot) => meshRoot.GetNodeOrNull<MeshAnimation>(NodeName);
+    public static MeshAnimation? Find(Node3D meshRoot) => meshRoot.GetNodeOrNull<MeshAnimation>(NodeNamePath);
 
     /// <summary>The animation component of a mesh root, attached on first use; null if the mesh has no animation.</summary>
     public static MeshAnimation? Of(Node3D meshRoot)
@@ -91,11 +120,20 @@ public partial class MeshAnimation : Node
 
     public bool IsPlaying(int animationClass) => _channels[animationClass & 3].Playing;
 
+    /// <summary>Whether a crossfade from the pose before the last change is still running on a class.</summary>
+    public bool IsBlending(int animationClass) => _channels[animationClass & 3].BlendWeight > 0;
+
     public float GetFrame(int animationClass) => _channels[animationClass & 3].Frame;
 
-    /// <summary>Plays a whole class from frame 0 at the original 20 frames per second.</summary>
-    public void Play(int animationClass, bool loop) =>
+    /// <summary>
+    /// Plays a whole class from frame 0 at the original 20 frames per second. <paramref name="after"/>: the seconds of the
+    /// coming step that passed before the start (a shot in a later tick of a frame), which the first step does not count.
+    /// </summary>
+    public void Play(int animationClass, bool loop, float after = 0f)
+    {
         PlayRange(animationClass, 0, Data?.FrameCount(animationClass) ?? 1, loop);
+        _channels[animationClass & 3].After = after;
+    }
 
     /// <summary>
     /// Plays frames [<paramref name="start"/>, <paramref name="end"/>) of a class. Looping wraps from end-1 back to
@@ -112,6 +150,7 @@ public partial class MeshAnimation : Node
         c.Frame = c.Start;
         c.Loop = loop;
         c.Rate = framesPerSecond;
+        c.After = 0;
         c.Playing = true;
         c.Dirty = true;
     }
@@ -131,6 +170,7 @@ public partial class MeshAnimation : Node
         c.Frame = Mathf.Clamp(from, c.Start, c.End - 1);
         c.Loop = false;
         c.Rate = -framesPerSecond;
+        c.After = 0;
         c.Playing = true;
         c.Dirty = true;
     }
@@ -152,6 +192,7 @@ public partial class MeshAnimation : Node
         c.Start = 0;
         c.End = count;
         c.Loop = false;
+        c.After = 0;
         c.Playing = false;
         c.Dirty = true;
     }
@@ -161,6 +202,8 @@ public partial class MeshAnimation : Node
         EnsureInitialized();
         _staggerSeed = GetInstanceId() % 7;
         SetProcess(!UseDriver);
+        if (!UseDriver)
+            ProcessPriority = AfterWorldPriority;
         // Class A is the engine's automatic loop; random phase so neighbouring dishes and banners don't move in lockstep.
         if (_data != null && _data.HasTracks(0) && !_channels[0].Playing)
         {
@@ -178,7 +221,7 @@ public partial class MeshAnimation : Node
     /// <summary>Off with <c>--no-animation-driver</c>: every animation processes itself, as before (A/B comparisons).</summary>
     public static bool UseDriver { get; set; } = !OS.GetCmdlineUserArgs().Contains("--no-animation-driver");
 
-    public override void _Process(double delta) => Step(delta); // only without the driver (see _Ready)
+    public override void _Process(double delta) => Step(WorldDelta(delta)); // only without the driver (see _Ready)
 
     public override void _EnterTree()
     {
@@ -205,7 +248,7 @@ public partial class MeshAnimation : Node
     internal static void ProcessAll(double delta)
     {
         var start = System.Diagnostics.Stopwatch.GetTimestamp();
-        ProcessAllAnimations(delta);
+        ProcessAllAnimations(WorldDelta(delta));
         ProcessTime += System.Diagnostics.Stopwatch.GetElapsedTime(start);
     }
 
@@ -262,12 +305,15 @@ public partial class MeshAnimation : Node
         for (var k = 0; k < Classes; k++)
         {
             ref var c = ref _channels[k];
-            if (c.Playing)
-                Advance(ref c, k, dt);
-            if (c.BlendWeight > 0)
+            if (dt > 0) // the world stands still: the frames and the crossfades too
             {
-                c.BlendWeight = Mathf.Max(c.BlendWeight - c.BlendSpeed * dt, 0);
-                c.Dirty = true;
+                if (c.Playing)
+                    Advance(ref c, k, dt);
+                if (c.BlendWeight > 0)
+                {
+                    c.BlendWeight = Mathf.Max(c.BlendWeight - c.BlendSpeed * dt, 0);
+                    c.Dirty = true;
+                }
             }
 
             if (!c.Dirty || deferred)
@@ -285,6 +331,12 @@ public partial class MeshAnimation : Node
 
     private void Advance(ref Channel c, int animationClass, float dt)
     {
+        if (c.After > 0)
+        {
+            dt = Math.Max(dt - c.After, 0); // started later within this step: the time before the start does not count
+            c.After = 0;
+        }
+
         c.Frame += c.Rate * dt;
         c.Dirty = true;
         if (c.Rate < 0)
@@ -425,7 +477,7 @@ public partial class MeshAnimation : Node
 
     private struct Channel
     {
-        public float Frame, Start, End, Rate;
+        public float Frame, Start, End, Rate, After;
         public bool Playing, Loop, Dirty;
         public float BlendFrame, BlendStart, BlendEnd, BlendWeight, BlendSpeed;
         public bool BlendLoop;

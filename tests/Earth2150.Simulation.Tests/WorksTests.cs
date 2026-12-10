@@ -268,6 +268,26 @@ public class WorksTests
     }
 
     [Fact]
+    public void A_link_between_posts_side_by_side_counts_when_it_switches()
+    {
+        var world = World();
+        var a = world.SpawnUnit("TOWER", 1, FixVec2.CellCenter(10, 10), stats: Tower);
+        var b = world.SpawnUnit("TOWER", 1, FixVec2.CellCenter(11, 10), stats: Tower);
+        world.LinkLaserTowers(a.Id, b.Id);
+        Assert.Empty(world.LaserLinks[0].Cells); // no cell between the posts: the nav grid never changes
+        var version = world.LaserLinksVersion;
+        Run(world, 1);
+        Assert.True(world.LaserLinks[0].Active);
+        Assert.NotEqual(version, world.LaserLinksVersion);
+
+        version = world.LaserLinksVersion;
+        world.ScriptKillUnit(b.Id);
+        Run(world, 1);
+        Assert.Empty(world.LaserLinks);
+        Assert.NotEqual(version, world.LaserLinksVersion);
+    }
+
+    [Fact]
     public void Units_on_a_wall_cell_step_aside_when_it_is_finished()
     {
         var world = World();

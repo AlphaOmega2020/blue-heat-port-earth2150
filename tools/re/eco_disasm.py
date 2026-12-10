@@ -342,7 +342,7 @@ NATIVES = {
     388: ('campaign', 'ActivateMissions', 'void ActivateMissions(int flagsAndValue, int activate)', 2, 0, 'v'),
     389: ('campaign', 'ActivateMissionsEq', 'void ActivateMissionsEq(int flagsAndValue, int flagsEqValue, int activate)', 3, 0, 'v'),
     390: ('campaign', 'EnableMissions', 'void EnableMissions(int flagsAndValue, int enable)', 2, 0, 'i'),
-    391: ('campaign', 'EnableMissionsEq', 'void EnableMissionsEq(int flagsAndValue, int flagsEqValue, int enable)', 3, 0, 'v', 'only used by the 1.0 CampaignED.eco; matches source line EnableMissionsEq(n_TimeFlag,n_TimeFlag,false)'),
+    391: ('campaign', 'EnableMissionsEq', 'void EnableMissionsEq(int flagsAndValue, int flagsEqValue, int enable)', 3, 0, 'v', 'only used by the 1.0 CampaignED.eco; its call agrees with the SDK source: the same value for both flag arguments, enable = false'),
     392: ('campaign', 'ActivateMission', 'void ActivateMission(int missionNum, int activate)', 2, 0, 'i'),
     393: ('campaign', 'EnableMission', 'void EnableMission(int missionNum, int enable)', 2, 0, 'v'),
     394: ('campaign', 'RegisterMission', 'void RegisterMission(int missionNum, string missionLevel, string missionScript, string shortBriefing, int flags, int longitude, int latitude, int distanceToBase1, int distanceToBase2, int distanceToBase3)', 10, 0, 'v'),

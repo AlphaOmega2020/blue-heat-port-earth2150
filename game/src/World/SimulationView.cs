@@ -82,6 +82,13 @@ public partial class SimulationView : Node3D
     public int? StopAtTick { get; set; }
 
     /// <summary>
+    /// Game seconds the clock advanced in this view's last frame: its ticks and the change of the remainder between them, so 0
+    /// on a pause or a hold. Time dropped by a slow frame and ticks of a fast-forward don't count. A linked view has its
+    /// <see cref="Leader"/>'s, and 0 while it is hidden or its leader holds.
+    /// </summary>
+    public double FrameSeconds { get; private set; }
+
+    /// <summary>
     /// One tick without presentation (fast-forward): <see cref="PreTick"/>, the step and only those
     /// <see cref="BeforeTick"/>/<see cref="TickEvents"/> subscribers for which <paramref name="isLogic"/> holds (mission
     /// scripts, computer players). Views are not updated; call <see cref="CatchUp"/> afterwards.
@@ -216,6 +223,9 @@ public partial class SimulationView : Node3D
             if (_presenting == value)
                 return;
             _presenting = value;
+            // A hidden linked view may not be processed at all (the campaign disables its base), so _Process would never write the 0.
+            if (!value && Leader != null)
+                FrameSeconds = 0;
             if (value && World != null)
                 CatchUp();
         }
@@ -275,11 +285,14 @@ public partial class SimulationView : Node3D
         foreach (var e in World.Events)
         {
             if (e is WeaponFired fired)
-                ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex);
+                ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex, (float)(Leader?._tickEndSeconds ?? 0));
         }
     }
 
     private bool? _presentedLastStep;
+
+    /// <summary>The game seconds of the current frame up to the end of the tick being run (a shot's recoil counts from there).</summary>
+    private double _tickEndSeconds;
 
     /// <summary>Time spent in <see cref="SimWorld.Step"/> by <see cref="StepHeadless"/> (load-speed diagnostics).</summary>
     public TimeSpan HeadlessStepTime { get; set; }
@@ -298,7 +311,7 @@ public partial class SimulationView : Node3D
             view.Snap();
     }
 
-    /// <summary>Builds the model for a unit type id: a designer blueprint ("CHASSIS # WEAPON@SUB ...") or a mesh name.</summary>
+    /// <summary>Builds the model for a unit, whose type id is a designer blueprint ("CHASSIS # WEAPON@SUB ...") or a type without equipment.</summary>
     public Func<Unit, Node3D?> ModelFactory { get; set; } = DefaultModel;
 
     private static Node3D? DefaultModel(Unit unit)
@@ -308,10 +321,9 @@ public partial class SimulationView : Node3D
             return works;
         if (unit.UnderConstruction && ConstructionSiteModel(unit) is { } site)
             return site;
-        // A plain type is usually its own mesh; otherwise (e.g. the supply transporter EDUAS1 → mesh EDUAS) the composer
-        // resolves the entity's mesh from the rules.
-        if (!unit.TypeId.Contains('#') && GameAssets.InstantiateMesh($"meshes\\{unit.TypeId}.msh") is { } plain)
-            return plain;
+        // With or without equipment: the mesh the rules name, in the player's colour. The original loads a model by its rules
+        // record's mesh name (0x5EF7A0) and asks every entity it draws for its colour (0x5D41E0, the byte at +160 through
+        // 0x40D2F0). The mesh files UCSUAS1 and LCUBU exist too, but the rules give these types UCSUAS and LCUBU1.
         var model = UnitComposer.Compose(unit.TypeId);
         if (model != null)
             UnitComposer.ApplyPlayer(model, unit.ColorOwner, UnitComposer.FactionOf(unit.TypeId)); // a repainted unit wears another side colour
@@ -327,8 +339,7 @@ public partial class SimulationView : Node3D
     /// </summary>
     private static Node3D? ConstructionSiteModel(Unit unit)
     {
-        var type = unit.TypeId.Split('#')[0].Trim();
-        var mesh = GameAssets.Rules.Find(type)?.Mesh ?? type;
+        var mesh = UnitComposer.MeshOf(unit.TypeId);
         if (!mesh.StartsWith("EDB", StringComparison.OrdinalIgnoreCase))
             return null;
         var site = GameAssets.InstantiateMesh($"meshes\\EDBB{mesh[3..]}.msh");
@@ -609,16 +620,8 @@ public partial class SimulationView : Node3D
     {
         if (_deliveryCentres.TryGetValue(typeId, out var centre))
             return centre;
-        // A plain type is usually its own mesh (as DefaultModel draws most of them), otherwise the rules name it.
-        MeshInfo? info = null;
-        if (GameAssets.Files != null)
-        {
-            if (!typeId.Contains('#'))
-                info = GameAssets.GetMeshInfo($"meshes\\{typeId}.msh");
-            if (info == null && GameAssets.Rules.Find(typeId.Split('#')[0].Trim())?.Mesh is { } mesh)
-                info = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh");
-        }
-
+        // Of the mesh DefaultModel draws, or the beams would start beside the craft.
+        var info = GameAssets.Files != null ? GameAssets.GetMeshInfo($"meshes\\{UnitComposer.MeshOf(typeId)}.msh") : null;
         centre = info?.Attachments[MeshInfo.Center] is { } ce ? ce.Position : fallback;
         _deliveryCentres[typeId] = centre;
         return centre;
@@ -675,6 +678,14 @@ public partial class SimulationView : Node3D
 
     internal void MarkShownChanged() => ShownVersion++;
 
+    /// <summary>
+    /// Counts how often a laser-fence post left or came back into the local player's sight (<see cref="UnitView.FogFrozen"/>); radar
+    /// detection and the fog's option change it between two rebuilds of the vision. Read by the posts' models (LaserTowerModel).
+    /// </summary>
+    internal int FenceSightVersion { get; private set; }
+
+    internal void MarkFenceSightChanged() => FenceSightVersion++;
+
     /// <summary>Whether the unit is on screen for the local player (in sight, own/allied, or a remembered building).</summary>
     public bool IsShown(int unitId) => _views.TryGetValue(unitId, out var view) ? view.Visible : Fog is null || !FogOfWar.Enabled;
 
@@ -725,24 +736,37 @@ public partial class SimulationView : Node3D
     public override void _Process(double delta)
     {
         // Hold: a replay driver steps the world itself (fast-forward while loading a save, views not updated).
-        if (World == null || Hold)
+        if (World == null)
             return;
+        if (Hold)
+        {
+            Advanced(0);
+            return;
+        }
 
         const double tickLength = 1.0 / SimWorld.TicksPerSecond;
         if (Leader != null)
         {
             // A linked world: the leader's clock stepped it (StepLinked); interpolate as the leader does.
             if (!_presenting || Leader.Hold)
+            {
+                FrameSeconds = 0;
                 return;
+            }
+
             Alpha = Leader.Alpha;
+            FrameSeconds = Leader.FrameSeconds; // of the same frame as Alpha
         }
         else
         {
+            var remainder = _accumulator;
+            var advanced = 0.0;
             _accumulator += delta * TimeScale; // replay speed
             var steps = 0;
             var maxSteps = MaxStepsPerFrame;
             while (_accumulator >= tickLength && steps++ < maxSteps && (StopAtTick is not { } stop || World.Tick < stop))
             {
+                _tickEndSeconds = Math.Max(advanced + tickLength - remainder, 0);
                 InTick = true;
                 try
                 {
@@ -774,11 +798,12 @@ public partial class SimulationView : Node3D
                     foreach (var e in World.Events)
                     {
                         if (e is WeaponFired fired)
-                            ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex);
+                            ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex, (float)_tickEndSeconds);
                     }
                 }
 
                 _accumulator -= tickLength;
+                advanced += tickLength;
             }
 
             if (steps > maxSteps)
@@ -786,6 +811,7 @@ public partial class SimulationView : Node3D
             if (StopAtTick is { } end && World.Tick >= end)
                 _accumulator = Math.Min(_accumulator, tickLength * 0.999); // stopped: show the last tick
             Alpha = (float)(_accumulator / tickLength);
+            Advanced(Math.Max(advanced + _accumulator - remainder, 0));
             if (!_presenting)
                 return; // another world is shown: no views to update
         }
@@ -793,7 +819,7 @@ public partial class SimulationView : Node3D
         var presentStart = System.Diagnostics.Stopwatch.GetTimestamp();
         SyncViews();
         UpdateDetail();
-        var context = new PresentContext(_frustum[0].Normal != Vector3.Zero ? _frustum : null, _detailStep, _presentFrame, (float)delta, _farModels, World.Tick);
+        var context = new PresentContext(_frustum[0].Normal != Vector3.Zero ? _frustum : null, _detailStep, _presentFrame, (float)FrameSeconds, _farModels, World.Tick);
         var onScreen = 0;
         // "Nur Minikarte": the world shows everything, so the minimap remembers on its own which buildings were seen.
         var minimapMemory = Fog != null && !FogOfWar.Enabled && FogOfWar.MinimapEnabled;
@@ -830,6 +856,14 @@ public partial class SimulationView : Node3D
         _deliveryBeamsUsed = 0;
         ViewsOnScreen = onScreen;
         PresentTime += System.Diagnostics.Stopwatch.GetElapsedTime(presentStart);
+    }
+
+    /// <summary>The clock advanced by <paramref name="seconds"/> in this frame: the models' animations follow it (MeshAnimation.WorldDelta).</summary>
+    private void Advanced(double seconds)
+    {
+        FrameSeconds = seconds;
+        if (Leader == null)
+            MeshAnimation.PublishWorldTime(seconds);
     }
 
     /// <summary>Time spent presenting the views (sync, fog, poses; not the simulation step), summed (diagnostics).</summary>
@@ -918,6 +952,7 @@ public partial class SimulationView : Node3D
                 replacement.Snap();
                 replacement.Selected = old.Selected;
                 replacement.Seen = old.Seen;
+                replacement.FogFrozen = old.FogFrozen; // ended by ApplyFog in this frame, so a fence post's return to sight counts
                 old.QueueFree();
             }
         }
@@ -1071,8 +1106,24 @@ public partial class UnitView : Node3D
     /// <summary>Fog of war: a remembered building that no longer exists, shown until its place is seen again.</summary>
     public bool Ghost { get; internal set; }
 
-    /// <summary>Fog of war: hidden or shown as last known, so the view is not updated.</summary>
-    internal bool FogFrozen { get; set; }
+    /// <summary>
+    /// Fog of war: hidden or shown as last known, so the view is not updated. A change on a laser-fence post counts in
+    /// <see cref="SimulationView.FenceSightVersion"/>.
+    /// </summary>
+    internal bool FogFrozen
+    {
+        get => _fogFrozen;
+        set
+        {
+            if (_fogFrozen == value)
+                return;
+            _fogFrozen = value;
+            if (Unit.Stats.Works == WorksKind.LaserWall)
+                OwnerView?.MarkFenceSightChanged();
+        }
+    }
+
+    private bool _fogFrozen;
 
     public UnitView(Unit unit, Node3D model)
     {
@@ -1106,7 +1157,7 @@ public partial class UnitView : Node3D
     }
 
     /// <summary>A weapon of this unit fired this tick (plays its recoil animation).</summary>
-    public void OnWeaponFired(int weaponIndex) => _animator?.OnWeaponFired(weaponIndex);
+    public void OnWeaponFired(int weaponIndex, float after = 0f) => _animator?.OnWeaponFired(weaponIndex, after);
 
     public UnitView() => Unit = null!; // required by Godot for script instancing
 
@@ -1161,10 +1212,12 @@ public partial class UnitView : Node3D
 
     /// <summary>
     /// Jumps to the unit's current state instead of interpolating from where it was last presented. With
-    /// <paramref name="settleWork"/> (a new view, a load, back in sight, a world shown again) its work state machine, not
-    /// updated while the unit was not presented (UpdateWork runs in Present), is set as it is now too: looping its work range
-    /// if the unit still works. A presented unit that only jumps (a teleport) keeps its machine, so its start and end ranges
-    /// play out.
+    /// <paramref name="settleWork"/> (a new view, a load, back in sight, a world shown again) its work state machine and its
+    /// gait, not updated while the unit was not presented (UpdateWork and Update run in Present), are set as they are now too:
+    /// looping its work range if the unit still works, its legs at rest unless it is in a step (driving, or turning on the spot
+    /// for one; a unit that waits for a cell or lies disabled stands). A presented unit that only jumps (a teleport) keeps its
+    /// machine, so its start and end ranges play out. Either way its motion starts over (height, tilt, speed), also on a
+    /// pause: a teleport is no movement.
     /// </summary>
     public void Snap(bool settleWork = true)
     {
@@ -1172,8 +1225,12 @@ public partial class UnitView : Node3D
         _previous = _current;
         _previousYaw = _currentYaw;
         Array.Copy(_currentTurretYaw, _previousTurretYaw, 4);
+        _motion?.Restart();
         if (settleWork && OwnerView != null)
+        {
             _animator?.SettleWork(WorkNow(OwnerView.World.Tick));
+            _animator?.SettleGait(Unit is { StepActive: true, IsDisabled: false });
+        }
     }
 
     /// <summary>
@@ -1189,9 +1246,6 @@ public partial class UnitView : Node3D
             ? UnitOrder.Harvest
             : tick - Unit.LastWorkTick is >= 0 and <= 3 ? Unit.LastWorkKind : UnitOrder.Idle;
 
-    public void Present(float alpha, Func<float, float, float> height, Func<float, float, float>? water = null) =>
-        Present(alpha, height, water, new PresentContext(null, 1, 0, (float)GetProcessDeltaTime()));
-
     /// <summary>
     /// Presents the unit for this frame. With a camera <see cref="PresentContext.Frustum"/>, views off screen skip their
     /// transform writes (unless their node is still on screen and has to be moved away) and model poses; at far zoom
@@ -1203,7 +1257,8 @@ public partial class UnitView : Node3D
         _movedAfterPresent = false;
         // A unit set down elsewhere (a teleporter, a lift, a move out of a crowded cell) appears there; it does not slide across the
         // map. Steps and flight never come near this far in one tick.
-        var p = (_current - _previous).LengthSquared() > JumpCells * JumpCells ? _current : _previous.Lerp(_current, alpha);
+        var jumped = (_current - _previous).LengthSquared() > JumpCells * JumpCells;
+        var p = jumped ? _current : _previous.Lerp(_current, alpha);
         var yaw = Mathf.LerpAngle(_previousYaw, _currentYaw, alpha);
         var position = new Vector3(p.X, height(p.X, p.Y), p.Y);
         // ---- movement presentation + model animation (UnitMotion, UnitAnimator) ----
@@ -1211,10 +1266,12 @@ public partial class UnitView : Node3D
         var posesModel = false;
         if (_motion != null && _animator != null && _model != null)
         {
+            if (jumped)
+                _motion.Restart(); // a jump is no speed, nor a climb
             (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand, Unit.IsGrounded);
             posesModel = _motion.Kind != MovementKind.Structure;
             _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
-            _animator.UpdateWork(WorkNow(context.Tick));
+            _animator.UpdateWork(context.Delta, WorkNow(context.Tick));
         }
 
         // A building stands at the level of its ground (SimWorld.SiteGround), also while a site is still levelling it, as the
@@ -1816,10 +1873,10 @@ public partial class UnitView : Node3D
     }
 }
 
-/// <summary>Per-frame inputs of a unit view's presentation (see <see cref="UnitView.Present(float, Func{float, float, float}, Func{float, float, float}?)"/>).</summary>
+/// <summary>Per-frame inputs of a unit view's presentation (see <see cref="UnitView.Present"/>).</summary>
 /// <param name="Frustum">Camera frustum planes for the on-screen test, or null to treat every view as on screen.</param>
 /// <param name="DetailStep">Frames between model poses (1 = every frame).</param>
 /// <param name="Frame">Frame counter (staggers the poses between units).</param>
-/// <param name="Delta">Frame time in seconds.</param>
+/// <param name="Delta">Game seconds the world advanced in this frame (<see cref="SimulationView.FrameSeconds"/>; 0 on a pause).</param>
 /// <param name="FarModels">Views draw their merged far models (see <see cref="SimulationView.FarModelHeight"/>).</param>
 internal readonly record struct PresentContext(Plane[]? Frustum, int DetailStep, int Frame, float Delta, bool FarModels = false, int Tick = 0);

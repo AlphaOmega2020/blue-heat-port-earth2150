@@ -10,6 +10,7 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 - ✅ All 109 levels: the ED, UCS and LC campaigns, the three tutorials, every skirmish map.
 - ✅ The original mission and campaign scripts, run by an x86 interpreter ([docs/formats/ECO.md](docs/formats/ECO.md)).
 - ✅ The original rules, models, textures, sounds, voices, music, videos and texts, read from the player's installation.
+- ✅ [#125](https://github.com/N2Devil/blue-heat-port-earth2150/issues/125) Every painted building and vehicle wears its player's colour, also after a repaint; the UCS supply transporter and the LC building transporter have their right models.
 - ⬜ [#9](https://github.com/N2Devil/blue-heat-port-earth2150/issues/9) Fog of war as the original's full-height "fog box".
 - ⬜ [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor.
 
@@ -82,7 +83,7 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 - ✅ Interface tabs: buildings list, unit roster, build, selected.
 - ✅ Message history of the last 50 messages and alerts.
 - ✅ [#129](https://github.com/N2Devil/blue-heat-port-earth2150/issues/129) Space goes through the places of the last three alerts, with the original's stepping.
-- ✅ Game speed and a pause in which orders can still be given; autosave.
+- ✅ Game speed and a pause in which orders can still be given; the models' animations follow both ([#112](https://github.com/N2Devil/blue-heat-port-earth2150/issues/112)); autosave.
 - ✅ Select all visible units, follow camera, centre on selection, 10 control groups.
 - ✅ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons in the interface: form, add, remove, dispose and rotate on the command card or with the original's keys (P, K, =, -, Shift+\, [ ]); the platoons tab of the panel (Alt+C), the platoon icons in the top left corner and Alt+1…0 to select one; whole-platoon selection, leader mark, type, mode, headlights and walls; voices.
 - ✅ Rebindable keys; the original cursor as an option.

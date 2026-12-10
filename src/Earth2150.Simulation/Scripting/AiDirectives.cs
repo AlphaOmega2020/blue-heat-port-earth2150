@@ -47,16 +47,16 @@ public static class AiFeatures
     public const uint BuildShipyard = 0x4000000;
     /// <summary>Composite: all building-construction bits.</summary>
     public const uint BuildBuildings = 0x7080C90;
-    /// <summary>The first attack as soon as possible.</summary>
+    /// <summary>A half-full first offensive platoon is enough for an attack, and the defensive platoons go along.</summary>
     public const uint Rush = 0x10000000;
-    /// <summary>"Upgrades cannons": the AI's repair units refit weapons; the remake maps it to ammunition research.</summary>
+    /// <summary>The computer player refits its buildings' weapons (PAR.md, "The computer player"; here AiPlayer.Refit).</summary>
     public const uint UpgradeCannons = 0x20000000;
     public const uint DefenseTowers = 0x40000000;
     public const uint RejectAlliance = 0x80000000;
 
     /// <summary>EnableAIFeatures2: towers next to heavily attacked buildings.</summary>
     public const uint Second_BuildingTowers = 0x2;
-    /// <summary>EnableAIFeatures2: build as close to the starting point as possible (doc order, unused by the scripts).</summary>
+    /// <summary>EnableAIFeatures2: keeps its buildings near the starting point (doc order, unused by the scripts).</summary>
     public const uint Second_BuildFromStartingPoint = 0x4;
     /// <summary>EnableAIFeatures2: sappers that mine the area (doc order, unused by the scripts).</summary>
     public const uint Second_BuildSappers = 0x8;

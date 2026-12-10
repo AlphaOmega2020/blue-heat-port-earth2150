@@ -90,9 +90,20 @@ public sealed class UnitMotion
     }
 
     /// <summary>
-    /// Advances the presentation by <paramref name="dt"/> seconds for the interpolated sim position
-    /// <paramref name="position"/> (Godot X/Z) and yaw. Returns the unit's world position and the model's local
-    /// transform (tilt, bank and body offset) relative to the yawed unit node.
+    /// Forgets the motion so far: speed and yaw rate are 0, and the next <see cref="Update"/> takes the pose of the unit's
+    /// current state at once, at any dt (a unit shown again or set down elsewhere keeps nothing of where it was).
+    /// </summary>
+    public void Restart()
+    {
+        _started = false;
+        Speed = YawRate = 0;
+    }
+
+    /// <summary>
+    /// Advances the presentation by <paramref name="dt"/> game seconds for the interpolated sim position
+    /// <paramref name="position"/> (Godot X/Z) and yaw; at 0 (the world stands still) speed, tilt and bob hold.
+    /// Returns the unit's world position and the model's local transform (tilt, bank and body offset) relative to the
+    /// yawed unit node.
     /// </summary>
     public (Vector3 Position, Transform3D Model) Update(float dt, Vector2 position, float yaw, Func<float, float, float> height,
         Func<float, float, float>? water, Vector3 bodyOffset, int airBand = Earth2150.Simulation.SimWorld.CruiseBand, bool grounded = false)
@@ -101,7 +112,7 @@ public sealed class UnitMotion
         if (Kind == MovementKind.Structure)
             return (new Vector3(position.X, ground, position.Y), Transform3D.Identity);
 
-        var snap = !_started || dt <= 0f;
+        var snap = !_started;
         if (!_started)
         {
             _started = true;

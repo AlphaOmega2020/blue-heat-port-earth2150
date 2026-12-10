@@ -1426,6 +1426,7 @@ public sealed partial class SimWorld
         }
 
         _laserLinks.Clear();
+        LaserLinksVersion++; // the active links above are gone without switching off (the presentation follows the counter)
         _bridgeDecks.Clear();
         _worksCells.Clear();
         _worksJobs.Clear();

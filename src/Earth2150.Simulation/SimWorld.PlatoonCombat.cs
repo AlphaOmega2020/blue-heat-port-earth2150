@@ -188,7 +188,7 @@ public sealed partial class SimWorld
 
         if ((target.Position - leader.Position).LengthSquared > PlatoonLeash * PlatoonLeash)
         {
-            EndEngagement(platoon, stopIfMoving: false); // "out of distance": give it up, the march runs out
+            EndEngagement(platoon, stopIfMoving: false); // too far off: give it up, a move under way goes on
             return;
         }
 

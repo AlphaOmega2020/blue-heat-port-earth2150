@@ -10,7 +10,7 @@ namespace Earth2150.Mission.Tests;
 /// <summary>
 /// The computer player's refitting (game/src/AI/AiRefit.cs, linked): aiUpgradeCannons re-arms its buildings with better
 /// researched weapons, its repair units leave take-overs alone (the AI repairer script), and a disabled unit gets the
-/// nearest free repair unit.
+/// nearest repair unit that is idle or on a less urgent repair.
 /// </summary>
 public class AiRefitTests
 {

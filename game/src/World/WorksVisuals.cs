@@ -352,11 +352,20 @@ public partial class LaserTowerModel : Node3D
     /// <summary>Beam emitter heights on the tower (LCBW attachments 4 and 5).</summary>
     private static readonly float[] DefaultEmitters = [0.38f, 0.69f];
 
+    /// <summary>The beams drawn to a partner, and the link they were drawn for (its cells outlive the link itself).</summary>
+    private readonly record struct FenceBeams(LaserLink Link, List<EffectInstance> Effects);
+
     private readonly Unit _unit;
-    private readonly Dictionary<int, List<EffectInstance>> _beams = new();
+    private readonly Dictionary<int, FenceBeams> _beams = new();
+    /// <summary>Partners with an active link, and partners whose beams go: rebuilt at every check, kept to avoid allocating.</summary>
+    private readonly HashSet<int> _active = new();
+    private readonly List<int> _gone = new();
     private SimWorld? _world;
     private SimulationView? _view;
+    private UnitView? _ownView;
     private double _recheck;
+    // What the last check read: the laser links switching, the layer's vision, the fence posts' sight and the player the fog shows.
+    private int _linksVersion = -1, _visionVersion = -1, _sightVersion = -1, _fogPlayer = -1;
 
     public LaserTowerModel(Unit unit)
     {
@@ -375,37 +384,56 @@ public partial class LaserTowerModel : Node3D
     {
         _world = WorksVisuals.WorldOf(this);
         for (var parent = GetParent(); parent != null && _view == null; parent = parent.GetParent())
+        {
+            _ownView ??= parent as UnitView;
             _view = parent as SimulationView;
+        }
     }
+
+    /// <summary>Where the beam this tower draws to a partner ends in the world; null when none is playing (QA).</summary>
+    internal Vector3? BeamEnd(int partner) =>
+        _beams.TryGetValue(partner, out var beams) && beams.Effects is [{ IsPlaying: true, Visible: true } beam, ..] ? beam.ToGlobal(beam.Target) : null;
 
     public override void _Process(double delta)
     {
-        if (_world == null || _view == null || _unit.UnderConstruction)
+        // While the world is not presented its views keep what they last showed, and so do the beams.
+        if (_world == null || _view == null || _unit.UnderConstruction || !_view.Presenting || _view.Hold || _view.Leader?.Hold == true)
             return;
+        // At once when a link switched on or off, or the player's sight of the layer or of the fence posts changed, or another player is
+        // watched (a replay), as the edge grid's copy (EdgeGridMemory.Follow): a beam that leaves sight then keeps what was seen last, not
+        // a state from some time before. Five times a second besides, as a safeguard.
         _recheck -= delta;
-        if (_recheck > 0)
+        int switched = _world.LaserLinksVersion, vision = _world.VisionFor(_unit.Layer).Version, sight = _view.FenceSightVersion, player = _view.Fog?.Player ?? -1;
+        if (_recheck > 0 && switched == _linksVersion && vision == _visionVersion && sight == _sightVersion && player == _fogPlayer)
             return;
         _recheck = 0.2;
+        (_linksVersion, _visionVersion, _sightVersion, _fogPlayer) = (switched, vision, sight, player);
         // Not while this tower's own view still waits to be placed at its tower (never shown): the beams would start from the origin.
-        if (_view.ViewOf(_unit.Id) is not { Placed: true })
+        if (_ownView is not { Placed: true })
             return;
 
         // This tower draws the beams of links it opens (TowerA); each beam runs to the partner's emitters.
-        var active = new HashSet<int>();
-        foreach (var link in _world.LaserLinks)
+        // Index loop and reused sets: a foreach over the IReadOnlyList would box its enumerator every check.
+        _active.Clear();
+        var links = _world.LaserLinks;
+        for (var i = 0; i < links.Count; i++)
         {
             // Only to a partner whose view has been placed at its tower (one never shown keeps its view at the origin, and a beam aimed
             // there would run elsewhere and give the link away); the edge grid counts such a beam as hidden (EdgeGridMasks.MarkHiddenBeams).
+            var link = links[i];
             if (link.TowerA != _unit.Id || !link.Active || _view.ViewOf(link.TowerB) is not { Placed: true } partner)
                 continue;
-            active.Add(link.TowerB);
+            _active.Add(link.TowerB);
             if (_beams.TryGetValue(link.TowerB, out var aimed))
             {
                 // Aimed again at every check: the partner's view may have been replaced (Target is a plain value, nothing is allocated).
-                foreach (var beam in aimed)
+                foreach (var beam in aimed.Effects)
                     beam.SetTargetGlobal(partner.GlobalPosition + new Vector3(0, beam.Position.Y, 0));
                 continue;
             }
+
+            if (!InSight(link))
+                continue; // switched on out of sight: not shown until the player sees it
             var beams = new List<EffectInstance>();
             foreach (var height in Emitters())
             {
@@ -413,21 +441,49 @@ public partial class LaserTowerModel : Node3D
                 if (beam == null)
                     continue;
                 beam.LoopDelay = 0f;
-                AddChild(beam);
+                // Placed and aimed before it enters the tree: its first geometry is built there and drawn in this frame.
                 beam.Position = new Vector3(0, height, 0);
-                beam.SetTargetGlobal(partner.GlobalPosition + new Vector3(0, height, 0));
+                beam.Target = ToLocal(partner.GlobalPosition + beam.Position) - beam.Position;
+                AddChild(beam);
                 beams.Add(beam);
             }
 
-            _beams[link.TowerB] = beams;
+            _beams[link.TowerB] = new FenceBeams(link, beams);
         }
 
-        foreach (var partner in _beams.Keys.Where(id => !active.Contains(id)).ToList())
+        _gone.Clear();
+        foreach (var (partner, beams) in _beams)
         {
-            foreach (var beam in _beams[partner])
-                beam.QueueFree();
-            _beams.Remove(partner);
+            if (!_active.Contains(partner) && InSight(beams.Link)) // switched off out of sight: stays as last seen
+                _gone.Add(partner);
         }
+
+        for (var i = 0; i < _gone.Count; i++)
+        {
+            foreach (var beam in _beams[_gone[i]].Effects)
+                beam.QueueFree();
+            _beams.Remove(_gone[i]);
+        }
+    }
+
+    /// <summary>
+    /// Fog of war: whether the local player sees a beam of this tower, so that it follows the fence: one of its posts or a cell it blocks is
+    /// in sight. Otherwise it stays as last seen, like the remembered posts (<see cref="UnitView.FogFrozen"/>). The cells count because
+    /// the edge grid shows a cell in sight as it is now, the beam over it included. A partner whose view is gone was seen to go.
+    /// Always without fog: no view is frozen then. Keeping beams as last seen is the port's own rule: the original draws a beam only
+    /// while both its posts count as seen and remembers nothing (Earth2150.exe 0x5D3020, 0x55B400; docs/roadmap/rendering.md).
+    /// </summary>
+    private bool InSight(LaserLink link)
+    {
+        if (_ownView is not { FogFrozen: true } || _view?.ViewOf(link.TowerB) is not { FogFrozen: true } || _view.Fog is not { } fog)
+            return true;
+        for (var i = 0; i < link.Cells.Count; i++)
+        {
+            if (fog.Reveals(FixVec2.CellCenter(link.Cells[i].X, link.Cells[i].Y), _unit.Layer))
+                return true;
+        }
+
+        return false;
     }
 
     private float[] Emitters()

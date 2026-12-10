@@ -34,9 +34,10 @@ public static class EdgeGridMasks
     /// row-major, the <paramref name="nav"/> grid's size, no allocation): the cells of every active laser link whose TowerA (the tower
     /// whose model draws the beams) is not on the player's screen, one count per link (each adds one to the cell's occupancy,
     /// saturating at 255); the beam cells are occupied but belong to neither tower's footprint, so sight of the cell does not show
-    /// them. A tower is on the screen when it is in sight or remembered (a building seen before stays drawn, and its model keeps
-    /// drawing the live beams): <paramref name="towerShown"/> says so by the unit's id (the presentation's own answer,
-    /// SimulationView.IsShownOnItsLayer: not changed by the layer in view), and asks it of TowerB too, because the model draws a beam only to a partner whose view has been
+    /// them. A tower is on the screen when it is in sight or remembered (a building seen before stays drawn, and its model draws a
+    /// beam as it is whenever a cell under it is in sight, the only cells the copy reads: LaserTowerModel.InSight):
+    /// <paramref name="towerShown"/> says so by the unit's id (the presentation's own answer, SimulationView.IsShownOnItsLayer: not
+    /// changed by the layer in view), and asks it of TowerB too, because the model draws a beam only to a partner whose view has been
     /// placed at its tower, which happens when it is first shown (LaserTowerModel: a partner never shown has no beam drawn to it);
     /// without it the tower counts as seen when <see cref="SimWorld.IsVisibleTo"/>, the test the fog's view
     /// shows a live tower by (pure tests). Read by <see cref="Seen"/> as a share of the cell's occupancy.
@@ -69,9 +70,9 @@ public static class EdgeGridMasks
     /// (<see cref="NavGrid.IsPassable(int, int, MovementClass)"/> for the ground: terrain not blocked and nothing occupying it), with the
     /// share of the beams the player does not see (<paramref name="hiddenBeams"/>, <see cref="MarkHiddenBeams"/>; empty: none) taken
     /// off the occupancy, so a building, a wall or a beam in view still closes it and a hidden beam alone does not; <see cref="Deck"/>;
-    /// and in the high four bits the corners marked open on it (<see cref="NavGrid.OpenCorners"/>), kept only while something besides
-    /// the hidden beams occupies it, as the simulation counts them only on an occupied cell (a building that goes away takes its marks with it,
-    /// <c>SimWorld.ReleaseFootprint</c>, so a cell only a beam blocks has none). 0 outside the map.
+    /// and in the high four bits the corners marked open on it (<see cref="NavGrid.OpenCorners"/>), as the simulation counts them: only on
+    /// an occupied cell. The hidden beams need no share here: the marks are a building's and go with it (<c>SimWorld.ReleaseFootprint</c>),
+    /// so a cell only a beam blocks has none. 0 outside the map.
     /// </summary>
     public static byte Seen(NavGrid nav, int x, int y, ReadOnlySpan<byte> hiddenBeams = default)
     {
@@ -83,7 +84,7 @@ public static class EdgeGridMasks
             cell |= Open;
         if (nav.IsDeck(x, y))
             cell |= Deck;
-        if (occupancy > 0)
+        if (nav.IsOccupied(x, y))
             cell |= (byte)(nav.OpenCorners(x, y) << 4);
         return cell;
     }

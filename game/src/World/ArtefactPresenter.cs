@@ -1,4 +1,5 @@
 using Earth2150.Core;
+using Earth2150.Rendering;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Math;
 using Godot;
@@ -10,7 +11,7 @@ namespace Earth2150.World;
 /// and the others, and those a script creates, NEASPECIAL1, the flags of Capture the Flag) with their original mesh from
 /// the rules (<c>NEAAMMO</c>, <c>NEALOC</c>, <c>NEAALIEN1</c>, ...) and its own mesh animation, with a glow, on their
 /// layer; mission artefacts also turn and bob over their cell. When one leaves the world (picked up) its model rises,
-/// grows and fades away; a respawned one appears
+/// grows and is gone after half a second; a respawned one appears
 /// again. Fogged artefacts appear once their cell was seen; one a script gave a player is always seen by that player.
 /// Presentation only: nothing here touches the simulation.
 /// </summary>
@@ -91,17 +92,19 @@ public partial class ArtefactPresenter : Node3D
         return new MeshInstance3D { Mesh = new PrismMesh { Size = new Vector3(0.5f, 0.8f, 0.5f) }, MaterialOverride = material, Position = new Vector3(0, 0.4f, 0) };
     }
 
+    public override void _Ready() => ProcessPriority = MeshAnimation.AfterWorldPriority; // reads MeshAnimation.WorldDelta
+
     public override void _Process(double delta)
     {
         Sync();
-        _time += (float)delta;
+        _time += (float)MeshAnimation.WorldDelta(delta); // the turn and the bob stand still with the world, as the mesh's frames do
         foreach (var e in _entries.Values)
             Animate(e);
         for (var i = 0; i < _leaving.Count; i++)
         {
             var e = _leaving[i];
             Animate(e);
-            // Pickup: rise, grow and fade out over half a second.
+            // Pickup: rise and grow over half a second, then the model is freed, in real time: the rise adds up per frame, so a pause must not hold it.
             e.Taken += (float)delta;
             var t = Mathf.Clamp(e.Taken / 0.5f, 0f, 1f);
             e.Root.Scale = Vector3.One * (1f + t * 0.8f);
