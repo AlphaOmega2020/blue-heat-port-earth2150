@@ -67,6 +67,15 @@ public static class ModelOverrides
         }
 
         var scene = document.GenerateScene(state);
+        // A file whose root is the mesh itself (Godot's own export of a single mesh): the colours and the far model look for
+        // meshes below a model's root, where the original's models have them.
+        if (scene is MeshInstance3D mesh)
+        {
+            var root = new Node3D { Name = mesh.Name };
+            root.AddChild(mesh);
+            return root;
+        }
+
         if (scene is Node3D model)
             return model;
 

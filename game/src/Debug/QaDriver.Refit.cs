@@ -1,6 +1,8 @@
+using Earth2150.Camera;
 using Earth2150.Controls;
 using Earth2150.Core;
 using Earth2150.Formats.Par;
+using Earth2150.Menu;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Navigation;
@@ -191,7 +193,7 @@ public partial class QaDriver
         var color = -1;
         for (var slot = 0; slot <= _world.MaxSideColor() && color < 0; slot++)
         {
-            if (GameAssets.ColorFrameOf(slot) != 0 && GameAssets.ColorFrameOf(slot) != GameAssets.ColorFrameOf(_player))
+            if (SetupFrame(slot) != 0 && SetupFrame(slot) != SetupFrame(_player))
                 color = slot;
         }
 
@@ -233,13 +235,38 @@ public partial class QaDriver
         Check("the power plant changes its colour and not its owner", repainted && plant.Owner == _player &&
                                                                      _events.Skip(events).OfType<UnitRepainted>().Any(e => e.TargetId == plant.Id && e.Color == color),
             $"owner {plant.Owner}, colour of player {plant.ColorOwner}, wanted {color}");
+        if (!repainted)
+            return; // the checks below read the unit's colour, which is still the old one
         await Frames(6);
         CheckColour("the repainted power plant wears the new colour", plant);
         await Shot("repaint");
-        Look(plant, SimulationView.FarModelHeight * 1.4f); // the far model, merged from the repainted one
-        await Frames(20);
-        CheckColour("the repainted power plant wears the new colour from afar", plant);
-        await Shot("repaint_far");
+        if (!FarModels.Enabled)
+        {
+            GD.Print($"QA NOTE {_scenario}: the repainted power plant wears the new colour from afar: not checked, far models are off");
+            return;
+        }
+
+        // The player's own zoom limit may keep the camera below the height the far models start at.
+        var maxDistance = GameSettings.CameraMaxDistance;
+        try
+        {
+            GameSettings.CameraMaxDistance = RtsCamera.FarthestZoom;
+            GameSettings.Apply(display: false);
+            Look(plant, SimulationView.FarModelHeight * 1.4f); // the far model, merged from the repainted one
+            await Until(() => _view.ViewOf(plant.Id) is { ShowsFarModel: true }, 120);
+            await Frames(20);
+            var far = _view.ViewOf(plant.Id) is { ShowsFarModel: true }; // still the far model after the frames the colour needs to settle
+            if (far)
+                CheckColour("the repainted power plant wears the new colour from afar", plant);
+            else
+                Check("the repainted power plant wears the new colour from afar", false, "no far model is shown");
+            await Shot("repaint_far");
+        }
+        finally
+        {
+            GameSettings.CameraMaxDistance = maxDistance;
+            GameSettings.Apply(display: false);
+        }
     }
 
     /// <summary>An own tank whose weapon line has a better member, with that research granted (a fresh one if needed).</summary>

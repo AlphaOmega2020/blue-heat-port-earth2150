@@ -435,9 +435,12 @@ public static class GameAssets
     public static void SetPlayerColorFrames(IReadOnlyDictionary<int, int>? frames) =>
         _colorFrames = frames?.ToDictionary(f => f.Key, f => f.Value);
 
-    /// <summary>SIDECOLOR frame shown for <paramref name="player"/> (see <see cref="SetPlayerColorFrames"/>).</summary>
+    /// <summary>
+    /// SIDECOLOR frame shown for <paramref name="player"/> (see <see cref="SetPlayerColorFrames"/>). A negative player (no
+    /// owner, <c>SimWorld.NeutralOwner</c>) gets frame 0, the yellow a model wears unpainted.
+    /// </summary>
     public static int ColorFrameOf(int player) =>
-        _colorFrames != null && _colorFrames.TryGetValue(player, out var frame) ? frame : player;
+        player < 0 ? 0 : _colorFrames != null && _colorFrames.TryGetValue(player, out var frame) ? frame : player;
 
     /// <summary>A player's colour: the average of the player's frame of the original 16-colour SIDECOLOR texture.</summary>
     public static Color PlayerColor(int player)

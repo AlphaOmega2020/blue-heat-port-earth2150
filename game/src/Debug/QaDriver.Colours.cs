@@ -1,4 +1,5 @@
 using Earth2150.Core;
+using Earth2150.Menu;
 using Earth2150.Simulation.Units;
 using Godot;
 
@@ -16,7 +17,7 @@ public partial class QaDriver
     /// </summary>
     private void CheckColour(string name, Unit unit)
     {
-        var frame = GameAssets.ColorFrameOf(unit.ColorOwner);
+        var frame = SetupFrame(unit.ColorOwner);
         if (frame == 0)
         {
             GD.Print($"QA NOTE {_scenario}: {name}: not checked, player {unit.ColorOwner} has colour 0");
@@ -30,7 +31,7 @@ public partial class QaDriver
     /// <summary>Checks the colour of every own building and vehicle that has a painted surface.</summary>
     private void CheckOwnColours(string name)
     {
-        var frame = GameAssets.ColorFrameOf(_player);
+        var frame = SetupFrame(_player);
         if (frame == 0)
         {
             GD.Print($"QA NOTE {_scenario}: {name}: not checked, player {_player} has colour 0");
@@ -54,16 +55,26 @@ public partial class QaDriver
             problems.Count > 0 ? $"{problems.Count} wrong: {string.Join("; ", problems.Distinct())}" : $"colour {frame}: {string.Join(", ", types)}");
     }
 
-    /// <summary>What is wrong with the colour of a unit's painted surfaces (UnitComposer.ApplyPlayer), or null.</summary>
+    /// <summary>
+    /// The colour frame of a player's slot as the game setup gives it, without a setup the slot's number. Not asked from
+    /// GameAssets.ColorFrameOf: the models use it, and a fault in it would pass here.
+    /// </summary>
+    private static int SetupFrame(int player) =>
+        GameLaunch.Current?.Skirmish?.Slot(player) is { IsActive: true } slot ? slot.Color : player;
+
+    /// <summary>What is wrong with the colour of a unit's painted surfaces (UnitComposer.ApplyPlayer) or that its model draws nothing; null if all is well.</summary>
     private string? ColourProblem(Unit unit, out int painted)
     {
         painted = 0;
         if (_view.ViewOf(unit.Id)?.Model is not { } model)
             return $"{unit.TypeId} has no model";
-        var frame = GameAssets.ColorFrameOf(unit.ColorOwner);
+        var frame = SetupFrame(unit.ColorOwner);
         string? problem = null;
-        foreach (var instance in MeshesOf(model))
+        var drawn = 0;
+        // Only what is drawn: from afar the view hides the parts of the full model and draws its merged far mesh instead.
+        foreach (var instance in MeshesOf(model).Where(m => m.Visible))
         {
+            drawn++;
             for (var s = 0; s < instance.Mesh.GetSurfaceCount(); s++)
             {
                 var own = instance.Mesh.SurfaceGetMaterial(s);
@@ -72,12 +83,16 @@ public partial class QaDriver
                     continue;
                 painted++;
                 var expected = GameAssets.GetMeshMaterial(texture.Contains("sidecolorb") ? @"textures\sidecolorb.tex" : @"textures\sidecolor.tex", frame);
-                if ((instance.GetSurfaceOverrideMaterial(s) ?? own) != expected)
+                // Expected and shown are one cached material, so a frame whose texture did not load would pass the comparison.
+                if (expected is not StandardMaterial3D { AlbedoTexture: not null })
+                    problem = $"{unit.TypeId}: the texture of colour {frame} is missing";
+                else if ((instance.GetSurfaceOverrideMaterial(s) ?? own) != expected)
                     problem = $"{unit.TypeId} does not wear colour {frame}";
             }
         }
 
-        return problem;
+        // In place of a model that failed to load the view has an empty node (SimulationView.SyncViews).
+        return drawn == 0 ? $"{unit.TypeId} is drawn without a model" : problem;
     }
 
     /// <summary>

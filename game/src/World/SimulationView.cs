@@ -326,8 +326,7 @@ public partial class SimulationView : Node3D
     /// </summary>
     private static Node3D? ConstructionSiteModel(Unit unit)
     {
-        var type = unit.TypeId.Split('#')[0].Trim();
-        var mesh = GameAssets.Rules.Find(type)?.Mesh ?? type;
+        var mesh = UnitComposer.MeshOf(unit.TypeId);
         if (!mesh.StartsWith("EDB", StringComparison.OrdinalIgnoreCase))
             return null;
         var site = GameAssets.InstantiateMesh($"meshes\\EDBB{mesh[3..]}.msh");

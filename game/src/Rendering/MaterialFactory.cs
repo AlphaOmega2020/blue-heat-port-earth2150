@@ -10,7 +10,8 @@ public static class MaterialFactory
     /// <summary>
     /// Physically based stand-in for the original fixed-function material: the diffuse texture is reused as albedo,
     /// and textures with cut-out alpha are alpha-tested (with alpha to coverage, which smooths their edges under MSAA).
-    /// <see cref="ApplyMaps"/> adds the maps derived from the texture. Replacement assets bring their own materials.
+    /// <see cref="ApplyMaps"/> adds the maps derived from the texture. Replacement assets bring their own materials,
+    /// except on their side-colour surfaces (<see cref="UnitComposer.ApplyPlayer"/>).
     /// </summary>
     public static StandardMaterial3D CreateMeshMaterial(string name, Texture2D? albedo, Image.AlphaMode alpha)
     {
