@@ -259,24 +259,36 @@ public class EdgeGridTests
     }
 
     [Fact]
-    public void A_corner_mark_on_a_cell_only_a_hidden_beam_occupies_opens_no_diagonal()
+    public void A_building_under_a_hidden_beam_shows_its_open_corners_and_takes_them_with_it()
     {
-        // (2, 1): blocked terrain with a corner marked open under a hidden beam alone. The simulation leaves no such mark (a building
-        // that goes away takes its own, SimWorld.ReleaseFootprint); set on the grid directly, it must still open nothing for the player.
-        var nav = new NavGrid(5, 5);
-        nav.SetTerrainCost(2, 1, NavGrid.Blocked);
-        nav.Occupy(2, 1, true);
-        nav.Occupy(2, 1, true);
-        nav.SetOpenCorners(2, 1, 8);
-        nav.Occupy(2, 1, false);
-        Assert.True(SimWorld.CanStepTo(nav, MovementClass.Ground, (2, 2), 1, 1)); // the grid's rule goes by the mark
+        // Player 1's beam from (6, 6) to (14, 14), out of player 2's sight, crosses a building on (10, 10) with every corner open. The
+        // grid needs no rule of its own for a mark under a hidden beam: the simulation leaves none once the building is gone (issue #115).
+        var world = WorksWorld();
+        var nav = world.Nav;
+        IReadOnlyList<(int X, int Y)> cell = [(0, 0)];
+        IReadOnlyList<byte> corners = [15];
+        var post = new UnitStats
+        {
+            MaxHp = 100, Speed = Fix.Zero,
+            Structure = new StructureStats { Footprint = new FootprintShape([cell, cell, cell, cell], [corners, corners, corners, corners]) },
+        };
+        var building = world.SpawnStructure("POST", 1, (10, 10), 0, post);
+        var a = world.SpawnStructure("TOWER", 1, (6, 6), 0, Tower);
+        var b = world.SpawnStructure("TOWER", 1, (14, 14), 0, Tower);
+        world.LinkLaserTowers(a.Id, b.Id);
+        world.Step();
+        var marks = Marks(world, 2);
+        Assert.Equal(1, marks[10 * 48 + 10]);
+        Assert.Equal(2, nav.OccupancyCount(10, 10));
+        // From (10, 9): east, and south-east past the building's corner; not south into it, and south-west past its other corner.
+        Assert.Equal(2 | 4 | 8, South(Copy(nav, marks, All(nav)), nav, 10, 9));
 
-        Assert.Equal(2 | 4, North(Copy(nav, null, Around(2, 2)), nav, 2, 2)); // the beam in view: as the simulation
-        var beams = new byte[25];
-        beams[1 * 5 + 2] = 1;
-        Assert.Equal(2, North(Copy(nav, beams, Around(2, 2)), nav, 2, 2)); // the beam hidden: no building seen there, no north-west
-        nav.Occupy(2, 1, true); // another occupant in view (a beam) besides the hidden one: the mark counts again, as the simulation has it
-        Assert.Equal(2 | 4, North(Copy(nav, beams, Around(2, 2)), nav, 2, 2));
+        // The building gone, the beam alone is left on the cell; the ground under it blocked, so that only a mark could open a diagonal.
+        Assert.True(world.ScriptRemoveUnit(building.Id));
+        Assert.Equal(1, nav.OccupancyCount(10, 10));
+        nav.SetTerrainCost(10, 10, NavGrid.Blocked);
+        Assert.Equal(2, South(Copy(nav, marks, All(nav)), nav, 10, 9)); // the beam hidden: no building there, no diagonal past it
+        Assert.Equal(2, South(Copy(nav, null, All(nav)), nav, 10, 9)); // and the same with the beam in view
     }
 
     [Fact]
