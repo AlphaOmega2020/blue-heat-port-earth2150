@@ -531,6 +531,10 @@ msgid "Zur letzten Meldung springen"
 msgstr "Skok do ostatniego komunikatu"
 
 #: game/src/Controls/KeyActions.cs
+msgid "Jeder weitere Druck führt eine Meldung weiter zurück, durch die Orte der letzten drei. Nach 30 Sekunden Spielzeit ist ein Ort vergessen."
+msgstr "Każde kolejne naciśnięcie cofa o jeden komunikat, przez miejsca trzech ostatnich. Miejsce jest zapominane po 30 sekundach czasu gry."
+
+#: game/src/Controls/KeyActions.cs
 msgid "Hilfe ein/aus"
 msgstr "Pomoc wł./wył."
 

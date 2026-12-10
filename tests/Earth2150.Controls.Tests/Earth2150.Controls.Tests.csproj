@@ -39,6 +39,8 @@
     <Compile Include="../../game/src/World/GameSpeed.cs" Link="Linked/GameSpeed.cs" />
     <Compile Include="../../game/src/Persistence/AutosaveSlots.cs" Link="Linked/AutosaveSlots.cs" />
     <Compile Include="../../game/src/Audio/MusicRules.cs" Link="Linked/MusicRules.cs" />
+    <!-- The places of the last alerts that Space goes through. -->
+    <Compile Include="../../game/src/Audio/AlertPlaces.cs" Link="Linked/AlertPlaces.cs" />
   </ItemGroup>
 
   <ItemGroup>

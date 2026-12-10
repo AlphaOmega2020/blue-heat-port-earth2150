@@ -230,6 +230,17 @@ public partial class QaDriver
         worlds.SwitchNow(false);
         await Frames(10);
 
+        // Both worlds' alerts are in one list: Space in the mission reaches the base's (behind up to two newer ones).
+        for (var press = 0; press < Audio.AlertPlaces.Capacity && !worlds.BaseShown; press++)
+        {
+            Key(InputBindings.PrimaryKey(KeyActions.JumpToAlert));
+            await Until(() => worlds.BaseShown, 60);
+        }
+
+        Check("Space goes to the alert in the base", worlds.BaseShown);
+        worlds.SwitchNow(false);
+        await Frames(10);
+
         // The message history keeps the alert with its world, and a click on it there switches to the base as well.
         if (HudMessageLog.Current is not { } log)
         {

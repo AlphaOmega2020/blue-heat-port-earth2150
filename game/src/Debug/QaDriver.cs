@@ -252,6 +252,43 @@ public partial class QaDriver : Node
         Check($"option '{row}' toggles and toggles back", changed && setting() == before, $"{before} → {!before} → {setting()}");
     }
 
+    /// <summary>
+    /// Space goes through the last three alerts: the loss of <paramref name="victim"/> (a real alert) and two places put in
+    /// after it, the middle one underground; newest first, round after three, with the layer of each.
+    /// </summary>
+    private async Task AlertJumps(int victim)
+    {
+        if (Find<Audio.VoicePresenter>(GetTree().CurrentScene) is not { } voices || _world.Find(victim) is not { IsAlive: true } unit)
+        {
+            Check("voices and a unit for the alert jumps", false, $"unit {victim}");
+            return;
+        }
+
+        var lost = unit.Position;
+        _world.ScriptKillUnit(victim);
+        // A loss is announced, and its place kept, once per the message's repeat interval.
+        Check("the loss of a unit is the newest alert", await Until(() => voices.Alerts.Newest(voices.AlertTick)?.Position == lost, 120),
+            $"lost at {lost}, newest {voices.Alerts.Newest(voices.AlertTick)}");
+
+        var (w, h) = (_world.Nav.Width, _world.Nav.Height);
+        var tunnel = new Audio.AlertPlace(false, LayerView.Active != null ? SimWorld.UndergroundLayer : SimWorld.SurfaceLayer, FixVec2.CellCenter(w / 4, h / 2));
+        var newest = new Audio.AlertPlace(false, SimWorld.SurfaceLayer, FixVec2.CellCenter(3 * w / 4, h / 2));
+        voices.Alerts.Add(tunnel, voices.AlertTick);
+        voices.Alerts.Add(newest, voices.AlertTick);
+        foreach (var (name, position, layer) in new[]
+                 {
+                     ("the newest alert", newest.Position, newest.Layer), ("the one before it, underground", tunnel.Position, tunnel.Layer),
+                     ("the oldest of three", lost, SimWorld.SurfaceLayer), ("the newest again", newest.Position, newest.Layer),
+                 })
+        {
+            Key(InputBindings.PrimaryKey(KeyActions.JumpToAlert));
+            await Frames(60);
+            var focus = _camera.SaveView().Focus;
+            var off = new Vector2(focus.X - position.X.ToFloat(), focus.Z - position.Y.ToFloat()).Length();
+            Check($"Space shows {name}", off < 2f && LayerView.ActiveLayer == layer, $"{off:0.0} cells off, layer {LayerView.ActiveLayer}");
+        }
+    }
+
     /// <summary>Click, box and double-click selection, control groups, move, attack, attack-move and stop.</summary>
     private async Task Units()
     {
@@ -384,16 +421,7 @@ public partial class QaDriver : Node
         Check("H holds the position", _orders.OfType<HoldPositionCommand>().Any() && !first.AttackMoving, OrderNames());
         _world.Issue(new SetStanceCommand(_player, spawned, Simulation.Units.StanceKind.Movement, (int)Simulation.Units.MovementMode.FollowEnemy));
 
-        // Space jumps to the last alert (enemy sighted / under attack) after the fight above.
-        if (Find<Audio.VoicePresenter>(GetTree().CurrentScene) is { LastAlertPosition: { } alert })
-        {
-            _camera.LookAtPoint(alert + new Vector3(40, 0, 40), 30);
-            await Frames(5);
-            Key(Godot.Key.Space);
-            await Frames(60);
-            var focus = _camera.GlobalPosition;
-            Check("Space jumps to the last alert", new Vector2(focus.X - alert.X, focus.Z - alert.Z).Length() < 30f, $"alert {alert}, camera {focus}");
-        }
+        await AlertJumps(spawned[^1]);
 
         // Minimap: left click jumps the camera there, right click orders the selection there.
         if (Find<Minimap>(GetTree().CurrentScene) is { } minimap)

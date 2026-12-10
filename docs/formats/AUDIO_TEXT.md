@@ -387,7 +387,12 @@ Godot plays only Ogg Theora (`VideoStreamTheora`), so none of these play nativel
 - German HUD lines (`GameHud.Toast`) appear where the HUD shows none of its own: "Unsere Basis wird angegriffen!", "Gebäude wird angegriffen: X", "Raumhafen wird angegriffen!", "Einheit fertig: X", "Einheit verloren: X", "Gebäude verloren: X", "Energie knapp: a / b", "Zu wenig Credits: X wartet" and "Feindliche Hauptbasis entdeckt". The original has no strings for these.
 - Platoon events (`PlatoonCreated`, `PlatoonDisbanded`, `PlatoonLost`, issue #10) are announced for the local player only, with the advisor lines 13-15 of the table above, and a German HUD line "Zug gebildet / aufgelöst / verloren: Zug N" (the original has no strings for these). When a whole platoon is lost, the "Einheit verloren" line for its last member is dropped. The computer players' platoons stay silent.
 - Missions: briefings and message boxes from the mission script hold the advisor for 8 s (`HoldAdvisor(seconds)`, which future scripted speech can also call). The HUD lines still show. When the local player wins or loses, the voices stop.
-- Space moves the camera to the last alert (attack, loss or sighting), as described in the original tutorial.
+- Space goes through the places of the last three alerts (attack, loss, sighting, an artefact or a located base), as the original's `translateShortcutShowLastTalkEvent` does (`game/src/Audio/AlertPlaces.cs`). Read in `Earth2150.exe`:
+  - every advisor or unit line with a place puts it into a ring of three that belongs to the player (0x473420); a place equal to the newest one is skipped;
+  - a place is forgotten 30 game seconds after its alert (the counter set in 0x473420 runs down in 0x46DF20);
+  - the first press shows the newest place, each further press the one before it, round after three and past empty slots (0x485C70). Only a new alert starts again at the newest; moving the camera does not;
+  - the camera changes to the place's world and to its layer, surface or tunnels;
+  - the original keeps the ring in its save games. The port does not: a loaded game starts with no places.
 - Static toggles for the options page: `VoicePresenter.UnitVoicesEnabled` and `VoicePresenter.AdvisorEnabled`.
 - Debug: `--voice-log` prints every decision as a `VOICE` line. `--voice-demo` (use it with `--ai=off`) plays a scripted minute and then quits. It selects and orders units, produces, researches, brings enemies into sight and into the base, destroys the power plants, runs out of credits and holds the advisor. Verified on Summer Bay for all three factions (`--player=0` ED, `1` UCS, default `3` LC), and on mission !111 for the hold.
 

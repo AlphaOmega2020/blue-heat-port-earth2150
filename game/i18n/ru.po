@@ -530,6 +530,10 @@ msgid "Zur letzten Meldung springen"
 msgstr "К последнему сообщению"
 
 #: game/src/Controls/KeyActions.cs
+msgid "Jeder weitere Druck führt eine Meldung weiter zurück, durch die Orte der letzten drei. Nach 30 Sekunden Spielzeit ist ein Ort vergessen."
+msgstr "Каждое следующее нажатие ведёт на одно оповещение назад, по местам трёх последних. Место забывается через 30 секунд игрового времени."
+
+#: game/src/Controls/KeyActions.cs
 msgid "Hilfe ein/aus"
 msgstr "Справка вкл./выкл."
 
