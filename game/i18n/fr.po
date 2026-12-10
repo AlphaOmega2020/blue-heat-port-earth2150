@@ -529,8 +529,8 @@ msgid "Zur letzten Meldung springen"
 msgstr "Aller à la dernière alerte"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Jeder weitere Druck führt eine Meldung weiter zurück, durch die Orte der letzten drei. Nach 30 Sekunden Spielzeit ist ein Ort vergessen."
-msgstr "Chaque nouvel appui remonte d’une alerte, parmi les lieux des trois dernières. Un lieu est oublié après 30 secondes de temps de jeu."
+msgid "Jeder weitere Druck führt eine Meldung weiter zurück, durch die Orte der letzten drei. Bleibt die Spielgeschwindigkeit gleich, ist ein Ort nach 30 Sekunden vergessen, Pausen nicht mitgezählt."
+msgstr "Chaque nouvel appui remonte d’une alerte, parmi les lieux des trois dernières. Si la vitesse du jeu ne change pas, un lieu est oublié après 30 secondes, pauses non comprises."
 
 #: game/src/Controls/KeyActions.cs
 msgid "Hilfe ein/aus"

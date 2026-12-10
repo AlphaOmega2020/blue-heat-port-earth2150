@@ -27,9 +27,9 @@ namespace Earth2150.Audio;
 /// line to the HUD feedback where the HUD shows none of its own, and gives way to mission messages
 /// (<see cref="HoldAdvisor"/>).</item>
 /// </list>
-/// Space goes back through the places of the last three alerts (attack, loss, sighting), as in the original
-/// (<see cref="AlertPlaces"/>). The advisor's lines, sightings and calls for help also go into the message history
-/// (<see cref="HudMessageLog"/>), with unit voices off too.
+/// Space goes back through the places of the last three alerts (attack, loss, sighting, artefact) with the original's stepping
+/// (<see cref="AlertPlaces"/>; which lines have a place differs in part, see AUDIO_TEXT.md). The advisor's lines,
+/// sightings and calls for help also go into the message history (<see cref="HudMessageLog"/>), with unit voices off too.
 /// Created by Main.SetupGameplay. Debug: "--voice-log" prints every decision; "--voice-demo" runs a scripted sequence
 /// for hidden test runs (VoicePresenter.Demo.cs).
 /// </summary>
@@ -95,7 +95,7 @@ public partial class VoicePresenter : Node
     public int Player { get; set; }
 
     /// <summary>
-    /// Where the last attacks, losses and enemy sightings happened (Space goes through them). The base world's presenter
+    /// Where the last attacks, losses, enemy sightings and artefacts happened (Space goes through them). The base world's presenter
     /// of a campaign mission gets the mission's: the player has one list for both worlds.
     /// </summary>
     public AlertPlaces Alerts { get; init; } = new();
@@ -145,7 +145,8 @@ public partial class VoicePresenter : Node
     private static void Show(AlertPlace alert, RtsCamera camera)
     {
         var at = new Vector3(alert.Position.X.ToFloat(), 0, alert.Position.Y.ToFloat());
-        if (CampaignWorlds.Current is { HasMission: true } worlds && alert.InBase != worlds.BaseShown)
+        // While a switch is under way the world shown is not the one the player is going to: the place goes to the switch.
+        if (CampaignWorlds.Current is { HasMission: true } worlds && (alert.InBase != worlds.BaseShown || worlds.Switching))
         {
             worlds.SwitchTo(alert.InBase, at, alert.Layer);
             return;
@@ -406,7 +407,7 @@ public partial class VoicePresenter : Node
         if (!Say(UnitVoiceEvent.Help, unit, badly ? "badly damaged" : "under heavy fire") && UnitVoicesEnabled)
             return;
         _helpTick[unit.Id] = _lastHelpTick = tick;
-        Alerts.Add(PlaceOf(unit.Position, unit.Layer), AlertTick);
+        Alerts.Add(PlaceOf(unit.Position, unit.Layer), AlertTick, GameClock.TicksPerRealSecond);
         var at = View.ToWorld(unit.Position, unit.Layer, 0f);
         var name = HudCatalog.DisplayName(unit.TypeId);
         HudMessageLog.Record(HistoryKind.Alert, badly ? UiText.F("Schwer beschädigt: {0}", name) : UiText.F("Unter schwerem Beschuss: {0}", name), View.World, at,
@@ -498,8 +499,9 @@ public partial class VoicePresenter : Node
 
     /// <summary>
     /// The original's advisor messages about artefacts (Earth2150.exe 0x416A70, 0x416887, 0x416781): "located" the first
-    /// time the player sees one (not for those a script gave a player), "recovered" when one of the player's vehicles
-    /// picks one up; a mission artefact of special type 1 or 2 reports a new area or the enemy's main base instead.
+    /// time the player sees one (not for those a script gave a player), "recovered" when one of the player's units (a
+    /// vehicle, or a building standing there) picks one up; a mission artefact of special type 1 or 2 reports a new area or
+    /// the enemy's main base instead (any other special type gives no line).
     /// </summary>
     private void UpdateArtefactSightings()
     {
@@ -566,7 +568,7 @@ public partial class VoicePresenter : Node
         if (contact != null && spotter != null && (Say(UnitVoiceEvent.Enemy, spotter, $"spotted {HudCatalog.ChassisOf(contact.TypeId)} of player {contact.Owner}") || !UnitVoicesEnabled))
         {
             _lastEnemyTick = tick;
-            Alerts.Add(PlaceOf(contact.Position, contact.Layer), AlertTick);
+            Alerts.Add(PlaceOf(contact.Position, contact.Layer), AlertTick, GameClock.TicksPerRealSecond);
             HudMessageLog.Record(HistoryKind.Alert, UiText.F("Feind gesichtet: {0}", HudCatalog.DisplayName(contact.TypeId)), View.World,
                 View.ToWorld(contact.Position, contact.Layer, 0f), HistoryTone.Warn);
         }
@@ -650,7 +652,7 @@ public partial class VoicePresenter : Node
             return false;
         _advisorTick[e] = tick;
         if (at is { } alert)
-            Alerts.Add(alert, AlertTick);
+            Alerts.Add(alert, AlertTick, GameClock.TicksPerRealSecond);
         if (text != null)
         {
             Hud?.Toast(text, color);

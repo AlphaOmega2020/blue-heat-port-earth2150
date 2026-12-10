@@ -253,8 +253,9 @@ public partial class QaDriver : Node
     }
 
     /// <summary>
-    /// Space goes through the last three alerts: the loss of <paramref name="victim"/> (a real alert) and two places put in
-    /// after it, the middle one underground; newest first, round after three, with the layer of each.
+    /// Space goes through the last three alerts: the loss of an own unit of <paramref name="victim"/>'s type and two places
+    /// put in after it, the middle one underground; newest first, round after three, with the layer of each. The loss is a
+    /// real alert and happens in the tunnels when the level has a tunnels view: only that shows that an alert keeps its layer.
     /// </summary>
     private async Task AlertJumps(int victim)
     {
@@ -264,27 +265,82 @@ public partial class QaDriver : Node
             return;
         }
 
-        var lost = unit.Position;
-        _world.ScriptKillUnit(victim);
-        // A loss is announced, and its place kept, once per the message's repeat interval.
-        Check("the loss of a unit is the newest alert", await Until(() => voices.Alerts.Newest(voices.AlertTick)?.Position == lost, 120),
-            $"lost at {lost}, newest {voices.Alerts.Newest(voices.AlertTick)}");
+        // The alert is made at the top speed, to see that the advisor's call passes the speed on: a place lasts 30 seconds of
+        // running play at the speed of its alert.
+        if (GameClock.Current is not { } clock)
+        {
+            Check("a place lasts 30 seconds at the speed of its alert", false, "no game clock");
+            return;
+        }
+
+        // The unit lost: one of the same type spawned in the tunnels, so that the game's own handlers have to record the layer.
+        var lostLayer = SimWorld.SurfaceLayer;
+        var lostId = victim;
+        if (LayerView.Active != null)
+        {
+            var (tx, ty) = FreeCellNear(unit.Position.Cell, 3, SimWorld.UndergroundLayer);
+            var tunneller = _world.ScriptSpawnUnit(unit.TypeId, _player, tx, ty, layer: SimWorld.UndergroundLayer);
+            await Frames(5);
+            if (tunneller.IsAlive && tunneller.Layer == SimWorld.UndergroundLayer)
+                (lostId, lostLayer) = (tunneller.Id, SimWorld.UndergroundLayer);
+            else
+                Check("a unit spawned in the tunnels for the alert jumps", false, $"{unit.TypeId}, alive {tunneller.IsAlive}, layer {tunneller.Layer}");
+        }
+
+        var lostUnit = _world.Find(lostId) is { IsAlive: true } found ? found : unit;
+        var lost = lostUnit.Position;
+        var rateBefore = clock.Speed.Rate;
+        clock.SetRate(GameSpeed.MaxRate);
+        try
+        {
+            // The tick of the alert to within one frame: `before` is the last tick at which its place was not yet there, `seen`
+            // the first at which it was.
+            var before = voices.AlertTick;
+            var seen = -1;
+            _world.ScriptKillUnit(lostUnit.Id);
+            for (var frame = 0; frame < 120 && seen < 0; frame++)
+            {
+                await Frames(1);
+                var tick = voices.AlertTick;
+                if (voices.Alerts.Newest(tick) is { } placed && placed.Position == lost && placed.Layer == lostLayer)
+                    seen = tick;
+                else
+                    before = tick;
+            }
+
+            // A loss is announced, and its place kept, once per the message's repeat interval.
+            Check("the loss of a unit is the newest alert", seen >= 0, $"lost at {lost} on layer {lostLayer}, newest {voices.Alerts.Newest(voices.AlertTick)}");
+
+            // A later change of speed leaves the lifetime alone (Newest reads the ticks it is given and changes nothing).
+            clock.SetRate(GameSpeed.DefaultRate);
+            var lifetime = Audio.AlertPlaces.LifetimeSeconds * GameSpeed.MaxRate;
+            var held = voices.Alerts.Newest(before + lifetime)?.Position == lost;
+            var gone = voices.Alerts.Newest(seen + lifetime) == null;
+            Check("a place lasts 30 seconds at the speed of its alert", clock.Available && seen >= 0 && held && gone,
+                $"available {clock.Available}, made after tick {before} and by tick {seen}, kept at tick {before + lifetime} {held}, gone at tick {seen + lifetime} {gone}");
+        }
+        finally
+        {
+            clock.SetRate(rateBefore);
+        }
 
         var (w, h) = (_world.Nav.Width, _world.Nav.Height);
         var tunnel = new Audio.AlertPlace(false, LayerView.Active != null ? SimWorld.UndergroundLayer : SimWorld.SurfaceLayer, FixVec2.CellCenter(w / 4, h / 2));
         var newest = new Audio.AlertPlace(false, SimWorld.SurfaceLayer, FixVec2.CellCenter(3 * w / 4, h / 2));
-        voices.Alerts.Add(tunnel, voices.AlertTick);
-        voices.Alerts.Add(newest, voices.AlertTick);
+        voices.Alerts.Add(tunnel, voices.AlertTick, GameClock.TicksPerRealSecond);
+        voices.Alerts.Add(newest, voices.AlertTick, GameClock.TicksPerRealSecond);
         foreach (var (name, position, layer) in new[]
                  {
                      ("the newest alert", newest.Position, newest.Layer), ("the one before it, underground", tunnel.Position, tunnel.Layer),
-                     ("the oldest of three", lost, SimWorld.SurfaceLayer), ("the newest again", newest.Position, newest.Layer),
+                     ("the oldest of three", lost, lostLayer), ("the newest again", newest.Position, newest.Layer),
                  })
         {
+            // The focus shown (the camera node), which glides to the place, not the one it is going to (SaveView).
+            float Off() => new Vector2(_camera.GlobalPosition.X - position.X.ToFloat(), _camera.GlobalPosition.Z - position.Y.ToFloat()).Length();
             Key(InputBindings.PrimaryKey(KeyActions.JumpToAlert));
             await Frames(60);
-            var focus = _camera.SaveView().Focus;
-            var off = new Vector2(focus.X - position.X.ToFloat(), focus.Z - position.Y.ToFloat()).Length();
+            await Until(() => Off() < 0.5f, 120);
+            var off = Off();
             Check($"Space shows {name}", off < 2f && LayerView.ActiveLayer == layer, $"{off:0.0} cells off, layer {LayerView.ActiveLayer}");
         }
     }

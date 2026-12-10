@@ -387,7 +387,9 @@ public partial class HudMessageLog : CanvasLayer
     {
         if (entry.At is { } at)
         {
-            if (CampaignWorlds.Current is { HasMission: true } worlds && entry.World != HistoryWorld.None && (entry.World == HistoryWorld.Base) != worlds.BaseShown)
+            // While a switch is under way the world shown is not the one the player is going to: the place goes to the switch.
+            if (CampaignWorlds.Current is { HasMission: true } worlds && entry.World != HistoryWorld.None &&
+                ((entry.World == HistoryWorld.Base) != worlds.BaseShown || worlds.Switching))
                 worlds.SwitchTo(entry.World == HistoryWorld.Base, at);
             else
                 Camera.LookAtPoint(at, instant: false);

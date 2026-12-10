@@ -316,7 +316,7 @@ public static class KeyActions
         [
             new(ToggleLayer, UiText.N("Tunnelansicht umschalten"), view, KeyScope.Global, K(Key.U), Lan: "translateShortcutToggleTunnels"),
             new(JumpToAlert, UiText.N("Zur letzten Meldung springen"), view, KeyScope.Global, K(Key.Space), Lan: "translateShortcutShowLastTalkEvent",
-                Hint: UiText.N("Jeder weitere Druck führt eine Meldung weiter zurück, durch die Orte der letzten drei. Nach 30 Sekunden Spielzeit ist ein Ort vergessen.")),
+                Hint: UiText.N("Jeder weitere Druck führt eine Meldung weiter zurück, durch die Orte der letzten drei. Bleibt die Spielgeschwindigkeit gleich, ist ein Ort nach 30 Sekunden vergessen, Pausen nicht mitgezählt.")),
             // Every letter is taken (camera, commands, tray): F7, the free key in the F1-F9 row of the game's keys.
             new(MessageHistory, UiText.N("Nachrichten und Meldungen"), view, KeyScope.Global, K(Key.F7),
                 Hint: UiText.N("Die letzten Nachrichten und Meldungen, die neueste oben. Ein Klick auf einen Eintrag mit Ort führt die Kamera dorthin.")),

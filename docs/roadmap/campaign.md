@@ -346,7 +346,8 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   scripted weather, and shows the world's name top left. Ways to switch: the bar under the HUD's Earth ("Einsatzgebiet ⇄
   Hauptbasis", the world shown highlighted), the world map ("Zur Hauptbasis" / "Zum Einsatzgebiet", also on the base
   and mission markers) and the key "Hauptbasis / Einsatzgebiet wechseln" (Ansicht; default `` ` `` / ^ left of 1, and
-  F8; Q is the camera's, its description says how to bind Q). Key names come from `InputBindings.Label` on the player's
+  F8; Q is the camera's, its description says how to bind Q). The key that jumps to the last
+  alerts (Space) also switches, to the world and layer of the alert. Key names come from `InputBindings.Label` on the player's
   layout; Godot reports a dead key unchanged (the German "^" left of 1 came out as "`"), so dead keys are named from
   Windows' own character map (`Controls/DeadKeys.cs`). The bar also lists transporters in the air ("✈ 6 Einheiten
   → Hauptbasis · 0:45", "✈ 2 Einheiten + 5.000 CR → Einsatzgebiet", "wird beladen", "⬆ 2.000 CR → Raumhafen"), the

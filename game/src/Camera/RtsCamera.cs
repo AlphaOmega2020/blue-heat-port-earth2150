@@ -333,7 +333,8 @@ public partial class RtsCamera : Node3D
         var move = Vector2.Zero;
         move.Y -= Input.GetActionStrength(InputBindings.CameraForward) - Input.GetActionStrength(InputBindings.CameraBack);
         move.X += Input.GetActionStrength(InputBindings.CameraRight) - Input.GetActionStrength(InputBindings.CameraLeft);
-        if (EdgeScrolling && !_grabbing && !_orbiting && !_zoomDragging && !_turning && WindowFocused())
+        // Hidden runs (--capture, --qa) must not follow the mouse of the person at the PC.
+        if (EdgeScrolling && !RunFlags.Capture && !_grabbing && !_orbiting && !_zoomDragging && !_turning && WindowFocused())
             move += EdgeScrollVector();
 
         if (move != Vector2.Zero)

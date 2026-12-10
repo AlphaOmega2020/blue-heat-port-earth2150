@@ -16,7 +16,7 @@ public class AlertPlacesTests
     {
         var ring = new AlertPlaces();
         foreach (var place in places)
-            ring.Add(place, 0);
+            ring.Add(place, 0, SimWorld.TicksPerSecond);
         return ring;
     }
 
@@ -52,7 +52,7 @@ public class AlertPlacesTests
     {
         var ring = With(A, B, C);
         Steps(ring, 0, C, B);
-        ring.Add(D, 0);
+        ring.Add(D, 0, SimWorld.TicksPerSecond);
         Steps(ring, 0, D, C, B, D);
     }
 
@@ -62,7 +62,7 @@ public class AlertPlacesTests
         var ring = With(A, B, B, B);
         Steps(ring, 0, B, A);
         // Nor does it start the presses again: after A comes the older slot that is not empty, B.
-        ring.Add(B, 0);
+        ring.Add(B, 0, SimWorld.TicksPerSecond);
         Steps(ring, 0, B, A);
     }
 
@@ -74,31 +74,62 @@ public class AlertPlacesTests
     {
         AlertPlace surface = At(10), tunnel = At(10, SimWorld.UndergroundLayer), home = At(10, inBase: true);
         Steps(With(surface, tunnel, home), 0, home, tunnel, surface);
+        // Neighbours that differ in one of the two only are not the same place again.
+        Steps(With(surface, home), 0, home, surface);
+        Steps(With(surface, tunnel), 0, tunnel, surface);
     }
 
     [Fact]
     public void Places_are_forgotten_after_thirty_seconds()
     {
-        Assert.Equal(30 * SimWorld.TicksPerSecond, AlertPlaces.LifetimeTicks);
+        const int Lifetime = AlertPlaces.LifetimeSeconds * SimWorld.TicksPerSecond;
+        Assert.Equal(30, AlertPlaces.LifetimeSeconds);
         var ring = new AlertPlaces();
-        ring.Add(A, 100);
-        ring.Add(B, 200);
-        ring.Add(C, 300);
-        Steps(ring, 100 + AlertPlaces.LifetimeTicks - 1, C, B, A);
-        Steps(ring, 100 + AlertPlaces.LifetimeTicks, C, B, C);
-        Steps(ring, 200 + AlertPlaces.LifetimeTicks, C, C);
-        Steps(ring, 300 + AlertPlaces.LifetimeTicks, null, null);
-        Assert.Null(ring.Newest(300 + AlertPlaces.LifetimeTicks));
+        ring.Add(A, 100, SimWorld.TicksPerSecond);
+        ring.Add(B, 200, SimWorld.TicksPerSecond);
+        ring.Add(C, 300, SimWorld.TicksPerSecond);
+        Steps(ring, 100 + Lifetime - 1, C, B, A);
+        Steps(ring, 100 + Lifetime, C, B, C);
+        Steps(ring, 200 + Lifetime, C, C);
+        Steps(ring, 300 + Lifetime, null, null);
+        Assert.Null(ring.Newest(300 + Lifetime));
+    }
+
+    [Fact]
+    public void A_place_lasts_thirty_seconds_at_the_game_rate_of_its_alert()
+    {
+        // 30 seconds of running play: 1500 ticks at 50 ticks per second, 150 at 5 (0x473420).
+        var fast = new AlertPlaces();
+        fast.Add(A, 0, 50);
+        Assert.Equal(A, fast.Newest(1499));
+        Assert.Null(fast.Newest(1500));
+        var slow = new AlertPlaces();
+        slow.Add(A, 0, 5);
+        Assert.Equal(A, slow.Newest(149));
+        Assert.Null(slow.Newest(150));
+    }
+
+    [Fact]
+    public void The_newest_place_forgotten_before_an_older_one_shows_nothing()
+    {
+        // The speed went down between the alerts: B (alerted at 20 ticks per second) is forgotten at 600, A (at 50) at 1500.
+        var ring = new AlertPlaces();
+        ring.Add(A, 0, 50);
+        ring.Add(B, 0, 20);
+        Steps(ring, 599, B, A);
+        Steps(ring, 600, null, null); // as in the original, Space does nothing while the newest slot is empty
+        Assert.Null(ring.Newest(1000));
     }
 
     [Fact]
     public void A_repeated_alert_does_not_make_its_place_last_longer()
     {
+        const int Lifetime = AlertPlaces.LifetimeSeconds * SimWorld.TicksPerSecond;
         var ring = With(A);
-        ring.Add(A, AlertPlaces.LifetimeTicks - 1);
-        Assert.Null(ring.Step(AlertPlaces.LifetimeTicks));
+        ring.Add(A, Lifetime - 1, SimWorld.TicksPerSecond);
+        Assert.Null(ring.Step(Lifetime));
         // Once forgotten it counts as new.
-        ring.Add(A, AlertPlaces.LifetimeTicks);
-        Steps(ring, AlertPlaces.LifetimeTicks, A, A);
+        ring.Add(A, Lifetime, SimWorld.TicksPerSecond);
+        Steps(ring, Lifetime, A, A);
     }
 }

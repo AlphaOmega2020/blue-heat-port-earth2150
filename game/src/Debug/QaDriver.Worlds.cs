@@ -5,6 +5,7 @@ using Earth2150.Formats.Par;
 using Earth2150.Menu;
 using Earth2150.Mission.Campaigns;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
 using Earth2150.World;
@@ -169,6 +170,8 @@ public partial class QaDriver
         Check("switch key returns to the mission", await Until(() => !worlds.BaseShown, 180));
         await Frames(30);
 
+        // The flight between the two lasts longer than the background alert's cooldown (400 ticks), which both need.
+        await BackgroundTunnelLoss(worlds);
         await Transport(worlds);
         await BackgroundAlert(worlds);
 
@@ -201,18 +204,47 @@ public partial class QaDriver
     /// </summary>
     private async Task BackgroundAlert(CampaignWorlds worlds)
     {
-        worlds.SwitchNow(false);
-        await Frames(10);
         var base_ = worlds.BaseWorld;
         var player = worlds.LocalPlayer;
         var (enemy, blueprint) = player == 1 ? (2, "EDUST1 # EDWCA1") : (1, "UCSUSL1 # UCSWTCH1");
         var target = base_.Units.Where(u => u.Owner == player && u.IsStructure).OrderBy(u => u.Id).First();
         var (x, y) = target.Position.Cell;
+
+        // Leaves the base's camera in the map corner farthest from the attack, so that only the alert's place brings it back,
+        // and shows the mission.
+        async Task LeaveBase()
+        {
+            worlds.SwitchNow(true);
+            _camera.LookAtPoint(new Vector3(x < base_.Nav.Width / 2 ? base_.Nav.Width - 1 : 1, 0f, y < base_.Nav.Height / 2 ? base_.Nav.Height - 1 : 1), instant: true);
+            worlds.SwitchNow(false);
+            await Frames(10);
+        }
+
+        await LeaveBase();
         var attacker = base_.ScriptSpawnUnit(blueprint, enemy, x + 5, y + 1);
         // The attack's alert (a message alert of the base script may be up already).
         Button? Alert() => Find<Button>(GetTree().CurrentScene, b => b.Text.StartsWith("⚠", StringComparison.Ordinal) && !b.Text.Contains(UiText.L("Neue Nachricht in der Hauptbasis")) && !b.Text.Contains(UiText.L("Neue Nachricht im Einsatzgebiet")) && b.IsVisibleInTree());
         var alerted = await FastForward(() => Alert() != null, 40, scale: 4);
-        Check("attack on the base reaches the mission view", alerted && !worlds.BaseShown, Alert()?.Text ?? "no alert");
+        // Cells from a place of the base to the nearest own unit or building (any cell of its footprint).
+        float NearestOwn(Vector2 at)
+        {
+            var nearest = float.MaxValue;
+            foreach (var own in base_.Units.Where(u => u.Owner == player && u.IsAlive))
+            {
+                if (own.Footprint.Count == 0)
+                    nearest = Math.Min(nearest, at.DistanceTo(new Vector2(own.Position.X.ToFloat(), own.Position.Y.ToFloat())));
+                foreach (var (cx, cy) in own.Footprint)
+                    nearest = Math.Min(nearest, at.DistanceTo(new Vector2(cx + 0.5f, cy + 0.5f)));
+            }
+
+            return nearest;
+        }
+
+        // The place kept is read here, while the base is hidden: once shown, its own presenter adds places too.
+        var kept = GetTree().CurrentScene?.GetNodeOrNull<Audio.VoicePresenter>("Voices") is { } ring ? ring.Alerts.Newest(ring.AlertTick) : null;
+        var keptOff = kept is { InBase: true } place ? NearestOwn(new Vector2(place.Position.X.ToFloat(), place.Position.Y.ToFloat())) : float.MaxValue;
+        Check("attack on the base reaches the mission view", alerted && !worlds.BaseShown && keptOff <= 3f,
+            $"{Alert()?.Text ?? "no alert"}, place {(kept is { InBase: true } ? $"{keptOff:0.0} cells from the nearest own unit or building" : "missing")}");
         // The toast names the switch key as the player's keyboard prints it (German: "^" left of 1).
         var key = InputBindings.Label(KeyActions.SwitchWorld);
         var toastMark = UiText.F("{0} (zur Hauptbasis: {1})", "", "").Split(':')[0].Trim(); // "(zur Hauptbasis" in the UI language
@@ -223,12 +255,14 @@ public partial class QaDriver
         await DismissMessages();
         await Shot("base_alert");
         await ClickControl(Alert());
-        Check("a click on the alert shows the base", await Until(() => worlds.BaseShown, 180));
+        var clicked = await Until(() => worlds.BaseShown, 180);
         await Frames(30);
+        var chipFocus = _camera.SaveView().Focus;
+        var chipOff = kept is { } alertPlace ? new Vector2(chipFocus.X - alertPlace.Position.X.ToFloat(), chipFocus.Z - alertPlace.Position.Y.ToFloat()).Length() : float.MaxValue;
+        Check("a click on the alert shows the base", clicked && chipOff < 2f, $"{(clicked ? "base" : "mission")} shown, {chipOff:0.0} cells from the alert's place");
         await Shot("base_attacked");
         base_.ScriptKillUnit(attacker.Id);
-        worlds.SwitchNow(false);
-        await Frames(10);
+        await LeaveBase();
 
         // Both worlds' alerts are in one list: Space in the mission reaches the base's (behind up to two newer ones).
         for (var press = 0; press < Audio.AlertPlaces.Capacity && !worlds.BaseShown; press++)
@@ -237,9 +271,17 @@ public partial class QaDriver
             await Until(() => worlds.BaseShown, 60);
         }
 
-        Check("Space goes to the alert in the base", worlds.BaseShown);
+        // The place of the alert is the attacked own unit or building, so the camera must end up near one of them, on the
+        // base's surface.
+        await Frames(45);
+        var baseFocus = _camera.SaveView().Focus;
+        var nearest = NearestOwn(new Vector2(baseFocus.X, baseFocus.Z));
+        var onSurface = (worlds.BaseLayers == null || LayerView.Active == worlds.BaseLayers) && !LayerView.IsUnderground;
+        Check("Space goes to the alert in the base", worlds.BaseShown && nearest <= 3f && onSurface,
+            $"{(worlds.BaseShown ? "base" : "mission")} shown, {(onSurface ? "surface" : "not the base's surface")}, {nearest:0.0} cells from the nearest own unit or building");
         worlds.SwitchNow(false);
         await Frames(10);
+        await AlertJumpsDuringSwitch(worlds);
 
         // The message history keeps the alert with its world, and a click on it there switches to the base as well.
         if (HudMessageLog.Current is not { } log)
@@ -266,6 +308,143 @@ public partial class QaDriver
         }
 
         log.Close();
+        worlds.SwitchNow(false);
+        await Frames(10);
+    }
+
+    /// <summary>
+    /// An own vehicle is lost in the base's tunnels while the mission is shown: the background alert (CampaignWorlds) keeps the
+    /// place with the tunnels layer (a real event of the base, not a place put into the ring), and Space from the mission shows
+    /// the base on that layer. Skipped with a note when the base has no tunnels view.
+    /// </summary>
+    private async Task BackgroundTunnelLoss(CampaignWorlds worlds)
+    {
+        if (worlds.BaseLayers is not { } baseLayers)
+        {
+            GD.Print("QA NOTE campaign: a loss in the base's tunnels: not checked, the base has no tunnels view");
+            return;
+        }
+
+        if (GetTree().CurrentScene?.GetNodeOrNull<Audio.VoicePresenter>("Voices") is not { } ring)
+        {
+            Check("voices of the mission for a loss in the base's tunnels", false);
+            return;
+        }
+
+        var base_ = worlds.BaseWorld;
+        var player = worlds.LocalPlayer;
+        var type = base_.Units.FirstOrDefault(u => u.Owner == player && u is { IsAlive: true, IsStructure: false, IsAircraft: false } &&
+                                                   u.Stats.Works == WorksKind.None && u.Stats.Movement != Simulation.Navigation.MovementClass.Naval)?.TypeId
+                   ?? CombatBlueprints(_hud.Faction).FirstOrDefault();
+        var anchor = base_.Units.Where(u => u.Owner == player && u.IsStructure).OrderBy(u => u.Id).FirstOrDefault();
+        if (type == null || anchor == null)
+        {
+            Check("a vehicle for a loss in the base's tunnels", false, $"type {type}, anchor {anchor?.TypeId}");
+            return;
+        }
+
+        var (x, y) = anchor.Position.Cell;
+        var vehicle = base_.ScriptSpawnUnit(type, player, x, y, layer: SimWorld.UndergroundLayer);
+        await Frames(5);
+        var at = vehicle.Position;
+        base_.ScriptKillUnit(vehicle.Id);
+        var kept = await FastForward(() => ring.Alerts.Newest(ring.AlertTick) is { InBase: true } found && found.Position == at, 10, scale: 4);
+        var newest = ring.Alerts.Newest(ring.AlertTick);
+        Key(InputBindings.PrimaryKey(KeyActions.JumpToAlert));
+        await Until(() => worlds.BaseShown, 180);
+        await Frames(45);
+        var focus = _camera.SaveView().Focus;
+        var off = new Vector2(focus.X - at.X.ToFloat(), focus.Z - at.Y.ToFloat()).Length();
+        var shown = LayerView.Active == worlds.BaseLayers && LayerView.IsUnderground;
+        Check("Space goes to a loss in the base's tunnels", kept && newest is { InBase: true, Layer: SimWorld.UndergroundLayer } && worlds.BaseShown && shown && off < 2f,
+            $"{type} lost at {at}, place {(newest is { } place ? $"{(place.InBase ? "base" : "mission")} layer {place.Layer}" : "missing")}, {(worlds.BaseShown ? "base" : "mission")} shown, {(shown ? "the base's tunnels" : "not the base's tunnels")}, {off:0.0} cells off");
+        baseLayers.SetUnderground(false, instant: true);
+        worlds.SwitchNow(false);
+        await Frames(10);
+    }
+
+    /// <summary>
+    /// Space pressed again while a world switch is under way: the last place wins (the mission stays shown when it is the
+    /// mission's), and a layer dip the mission's tunnels view had started does not stay frozen over the base.
+    /// </summary>
+    private async Task AlertJumpsDuringSwitch(CampaignWorlds worlds)
+    {
+        if (GetTree().CurrentScene?.GetNodeOrNull<Audio.VoicePresenter>("Voices") is not { } voices || worlds.MissionWorld is not { } mission)
+        {
+            Check("voices of the mission for the jumps during a switch", false);
+            return;
+        }
+
+        var space = InputBindings.PrimaryKey(KeyActions.JumpToAlert);
+        Audio.AlertPlace Place(bool inBase, int numerator, int denominator, int layer = SimWorld.SurfaceLayer)
+        {
+            var nav = (inBase ? worlds.BaseWorld : mission).Nav;
+            return new Audio.AlertPlace(inBase, layer, FixVec2.CellCenter(nav.Width * numerator / denominator, nav.Height * numerator / denominator));
+        }
+
+        // Two places in the mission, then one in the base (the newest): the first press starts the switch to the base, the
+        // next two, two frames apart, ask for the mission's: the switch turns back and the camera goes to the last one.
+        var missionPlace = Place(false, 1, 2);
+        voices.Alerts.Add(missionPlace, voices.AlertTick, GameClock.TicksPerRealSecond);
+        voices.Alerts.Add(Place(false, 1, 4), voices.AlertTick, GameClock.TicksPerRealSecond);
+        voices.Alerts.Add(Place(true, 1, 2), voices.AlertTick, GameClock.TicksPerRealSecond);
+        Key(space);
+        await Frames(2);
+        var underway = worlds.Switching && !worlds.BaseShown; // the switch has started and has not reached the base yet
+        Key(space);
+        await Frames(2);
+        var stillMission = !worlds.BaseShown;
+        Key(space);
+        await Frames(60);
+        var focus = _camera.SaveView().Focus;
+        var off = new Vector2(focus.X - missionPlace.Position.X.ToFloat(), focus.Z - missionPlace.Position.Y.ToFloat()).Length();
+        Check("Space again during the switch goes to the place pressed last", underway && stillMission && !worlds.BaseShown && !worlds.Switching && off < 2f,
+            $"after the first press {(underway ? "switching, mission shown" : "not switching or base shown")}, after the second {(stillMission ? "mission" : "base")} shown; at the end {(worlds.BaseShown ? "base" : "mission")} shown, {off:0.0} cells off");
+
+        // The mission is underground, its newest place on the surface: the first press starts a layer dip, the second
+        // switches to the base before it is over; the dip, frozen with the mission's view, must not stay over the base.
+        if (GetTree().CurrentScene.GetNodeOrNull<World.LayerView>("LayerView") is not { } layers)
+            return;
+        layers.SetUnderground(true, instant: true);
+        voices.Alerts.Add(Place(true, 1, 4), voices.AlertTick, GameClock.TicksPerRealSecond);
+        voices.Alerts.Add(Place(false, 3, 4), voices.AlertTick, GameClock.TicksPerRealSecond);
+        Key(space);
+        await Frames(3);
+        var dip = layers.GetNodeOrNull<CanvasLayer>("LayerDip")?.GetChildOrNull<ColorRect>(0);
+        Key(space);
+        // The dip's alpha of the last frame before the base is shown: it must still have been under way then (else the check
+        // below proves nothing).
+        var dipBefore = dip?.Color.A ?? 0f;
+        var switched = worlds.BaseShown;
+        for (var frame = 0; frame < 180 && !switched; frame++)
+        {
+            await Frames(1);
+            if (worlds.BaseShown)
+                switched = true;
+            else
+                dipBefore = dip?.Color.A ?? 0f;
+        }
+
+        await Frames(45);
+        Check("a layer dip under way does not stay over the other world", switched && dip != null && dipBefore > 0f && Mathf.IsZeroApprox(dip.Color.A),
+            dip == null ? "no dip overlay" : $"{(switched ? "base" : "mission")} shown, dip alpha {dipBefore:0.00} in the last frame before, {dip.Color.A:0.00} after");
+        worlds.SwitchNow(false);
+        await Frames(10);
+
+        // Space while the base is shown: the base's own presenter handles it (the mission's is switched off while hidden, see
+        // CampaignWorlds.HideMission), and the place in the mission's tunnels takes the player there, on the tunnels layer.
+        worlds.SwitchNow(true);
+        await Frames(10);
+        var tunnelPlace = Place(false, 5, 8, SimWorld.UndergroundLayer);
+        voices.Alerts.Add(tunnelPlace, voices.AlertTick, GameClock.TicksPerRealSecond);
+        Key(space);
+        var reached = await Until(() => !worlds.BaseShown, 180);
+        await Frames(45);
+        var tunnelFocus = _camera.SaveView().Focus;
+        var tunnelOff = new Vector2(tunnelFocus.X - tunnelPlace.Position.X.ToFloat(), tunnelFocus.Z - tunnelPlace.Position.Y.ToFloat()).Length();
+        Check("Space in the base reaches the mission's tunnels", reached && World.LayerView.Active == layers && World.LayerView.IsUnderground && tunnelOff < 2f,
+            $"{(worlds.BaseShown ? "base" : "mission")} shown, {(World.LayerView.IsUnderground ? "tunnels" : "surface")}, {tunnelOff:0.0} cells off");
+        layers.SetUnderground(false, instant: true);
         worlds.SwitchNow(false);
         await Frames(10);
     }

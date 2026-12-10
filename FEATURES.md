@@ -81,7 +81,7 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 - ✅ HUD with command card, selection panel, minimap, compass (true camera heading and tilt), clock (24-hour or the original's 12-hour).
 - ✅ Interface tabs: buildings list, unit roster, build, selected.
 - ✅ Message history of the last 50 messages and alerts.
-- ✅ [#129](https://github.com/N2Devil/blue-heat-port-earth2150/issues/129) Space goes through the places of the last three alerts, as in the original.
+- ✅ [#129](https://github.com/N2Devil/blue-heat-port-earth2150/issues/129) Space goes through the places of the last three alerts, with the original's stepping.
 - ✅ Game speed and a pause in which orders can still be given; autosave.
 - ✅ Select all visible units, follow camera, centre on selection, 10 control groups.
 - ✅ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons in the interface: form, add, remove, dispose and rotate on the command card or with the original's keys (P, K, =, -, Shift+\, [ ]); the platoons tab of the panel (Alt+C), the platoon icons in the top left corner and Alt+1…0 to select one; whole-platoon selection, leader mark, type, mode, headlights and walls; voices.
