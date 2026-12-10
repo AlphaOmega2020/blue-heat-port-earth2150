@@ -1076,7 +1076,7 @@ msgid "Befahrbares Gelände zeigen"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
-msgid "Solange die Taste gehalten wird, zeigen Pfeile auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."
+msgid "Solange die Taste gehalten wird, zeigen Linien auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs

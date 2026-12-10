@@ -1,6 +1,4 @@
-using Earth2150.Core;
 using Earth2150.Formats.Lnd;
-using Earth2150.Rendering;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Navigation;
 using Earth2150.World;
@@ -10,17 +8,18 @@ namespace Earth2150.UI;
 
 /// <summary>
 /// The original's edge grid ("translateShortcutShowEdgeGrid"): while its key is held (or the minimap's „Wege“ switch is on) every
-/// cell of the layer in view shows lines from its centre towards the neighbours a ground unit standing there can step to, drawn
-/// with the install's Textures\Arrows.tex as the original draws them (two quads a cell, <see cref="EdgeGridMasks"/>). The original
-/// draws the cells its camera shows; here the whole layer is drawn in chunks of <see cref="ChunkCells"/>² cells and the renderer leaves
-/// out the chunks off screen. With the fog of war on it shows the player's copy of the grid (<see cref="EdgeGridMemory"/>): every cell
-/// the player has seen since the map was loaded, as it was when last seen (the copy is not kept in saves); nothing on cells never seen.
-/// Presentation only: reads the world.
+/// cell of the layer in view shows lines from its centre towards the neighbours a ground unit standing there can step to, on two quads
+/// a cell as in the original (<see cref="EdgeGridMasks"/>). The original draws them with its Textures\Arrows.tex, thin green lines a
+/// quarter opaque that are lost on green ground; the port draws the same lines itself, cyan with a dark rim and never too thin to see
+/// on screen (shaders/edge_grid.gdshader). The original draws the cells its camera shows; here the whole layer is drawn in chunks of
+/// <see cref="ChunkCells"/>² cells and the renderer leaves out the chunks off screen. With the fog of war on it shows the player's copy
+/// of the grid (<see cref="EdgeGridMemory"/>): every cell the player has seen since the map was loaded, as it was when last seen (the
+/// copy is not kept in saves); nothing on cells never seen. Presentation only: reads the world.
 /// <para>The masks are worked out again where the player's copy changed (without the fog: everywhere, when the layer's grid changes),
 /// and for the whole layer when the layer or the player changes; a chunk's mesh is built again only when its arrows came out different
 /// or the ground's heights changed in it (<see cref="TerrainGrid.BlockHeightsRevision"/>, on the surface). The copy is followed every
-/// frame, shown or not (<see cref="Remember"/>), so the grid knows what the player saw while it was hidden. A switch of the layer (U), a
-/// change of the player or of the textures builds every chunk of the layer again: tens of milliseconds, once.</para>
+/// frame, shown or not (<see cref="Remember"/>), so the grid knows what the player saw while it was hidden. A switch of the layer (U) or a
+/// change of the player builds every chunk of the layer again: tens of milliseconds, once.</para>
 /// <para>The ground's heights are not part of the copy: the arrows lie on the terrain as drawn, whose mesh follows the live heights
 /// everywhere, fog or not (HudWorks.RedrawGround hands every change of the ground to TerrainRenderer.SetHeights), so a change of the ground
 /// shows nothing the terrain does not show already. A bridge deck is laid by the presentation for every finished piece whatever the fog,
@@ -32,7 +31,7 @@ namespace Earth2150.UI;
 /// </summary>
 public partial class EdgeGridOverlay : Node3D
 {
-    public const string TexturePath = @"Textures\Arrows.tex";
+    /// <summary>The masks of a quad (four steps), which are the frames of the original's texture.</summary>
     private const int FrameCount = 16;
     /// <summary>Cells on each side of a chunk: the terrain's blocks of heights, so a change of the ground rebuilds the chunks it touched.</summary>
     public const int ChunkCells = TerrainGrid.RevisionBlock;
@@ -40,8 +39,11 @@ public partial class EdgeGridOverlay : Node3D
     public const float Lift = 0.07f;
     /// <summary>How far inside its cell a corner's height is sampled (see <see cref="CornerHeight"/>; QA).</summary>
     public const float CornerInset = 0.001f;
-    /// <summary>The original's texture coordinates: two texels in from the edges (1/32 and 31/32 of the 64-texel frame).</summary>
-    public const float Lo = 1f / 32f, Hi = 31f / 32f;
+    /// <summary>The texture coordinates at a cell's edges: the shader works in cells.</summary>
+    public const float Lo = 0f, Hi = 1f;
+    /// <summary>The shader's mask parameter (QA).</summary>
+    public static readonly StringName FrameParameter = "frame";
+    private static readonly StringName UiScaleParameter = "ui_scale";
     /// <summary>Vertices the pooled arrays grow by (64 quads): a surface is padded with at most this many degenerate vertices.</summary>
     private const int PadStep = 6 * 64;
     /// <summary>The most vertices a frame needs in one chunk: two quads on every cell.</summary>
@@ -53,7 +55,7 @@ public partial class EdgeGridOverlay : Node3D
     // Arrays handed to Godot (it copies them into the surface), one of each size in steps of PadStep, made once and shared by all chunks.
     private readonly Vector3[]?[] _positionPool = new Vector3[MaxChunkVertices / PadStep + 1][];
     private readonly Vector2[]?[] _uvPool = new Vector2[MaxChunkVertices / PadStep + 1][];
-    private readonly StandardMaterial3D?[] _materials = new StandardMaterial3D?[FrameCount];
+    private readonly ShaderMaterial?[] _materials = new ShaderMaterial?[FrameCount];
     private readonly Godot.Collections.Array _arrays = new();
     private readonly EdgeGridMemory _surfaceMemory = new(SimWorld.SurfaceLayer), _undergroundMemory = new(SimWorld.UndergroundLayer);
     private Chunk?[] _chunks = [];
@@ -68,9 +70,8 @@ public partial class EdgeGridOverlay : Node3D
     private Func<int>? _decksVersion;
     // What the masks were last worked out from.
     private int _layer = -1, _fogPlayer = -2, _source = -1, _heights = -1;
-    private bool _forced;
-    // The TextureUpscale.Generation the materials' textures were taken at (a live texture switch gives them the new frames).
-    private int _textureGeneration = -1;
+    // The scale the materials draw their pixel widths at.
+    private float _scale = 1f;
 
     /// <summary>One chunk's mesh, made when it first has quads.</summary>
     private sealed class Chunk(MeshInstance3D instance, ArrayMesh mesh)
@@ -144,11 +145,11 @@ public partial class EdgeGridOverlay : Node3D
     /// <summary>The mesh of a chunk (row-major by chunk), null while it has never had quads (QA).</summary>
     public ArrayMesh? ChunkMesh(int chunk) => _chunks[chunk]?.Mesh;
 
-    /// <summary>The arrows' frame (1 to 15 of Arrows.tex) the chunk mesh's surface <paramref name="surface"/> draws (QA).</summary>
+    /// <summary>The frame (the mask, 1 to 15) the chunk mesh's surface <paramref name="surface"/> draws (QA).</summary>
     public int SurfaceFrame(int chunk, int surface) => _chunks[chunk]?.SurfaceFrames[surface] ?? 0;
 
     /// <summary>The material this overlay made for the frame, which the mesh's surface of that frame must carry; null before it was needed (QA).</summary>
-    public StandardMaterial3D? FrameMaterial(int frame) => _materials[frame];
+    public ShaderMaterial? FrameMaterial(int frame) => _materials[frame];
 
     /// <summary>The player's copy of a layer's grid (QA, and the HUD's <see cref="Remember"/>).</summary>
     public EdgeGridMemory MemoryFor(int layer) => layer == SimWorld.UndergroundLayer ? _undergroundMemory : _surfaceMemory;
@@ -163,43 +164,6 @@ public partial class EdgeGridOverlay : Node3D
 
         _arrays.Resize((int)Mesh.ArrayType.Max);
         Visible = false;
-    }
-
-    public override void _EnterTree()
-    {
-        TextureUpscale.Applied += RefreshTextures;
-        RefreshTextures(); // switched while this overlay was out of the tree (the campaign's other world)
-    }
-
-    public override void _ExitTree() => TextureUpscale.Applied -= RefreshTextures;
-
-    /// <summary>
-    /// After a texture switch (option "Texturen hochskalieren", live or at a map load): the overlay's materials take the new frames of
-    /// Arrows.tex. They are not GameAssets' cached mesh materials (those carry the wetness and derived maps of models, which the
-    /// arrows must not get), so the switch does not reach them by itself.
-    /// </summary>
-    private void RefreshTextures()
-    {
-        if (_textureGeneration == TextureUpscale.Generation)
-            return;
-        _textureGeneration = TextureUpscale.Generation;
-        // Every chunk is built again at the next Show, whatever the old source had: a frame it lacked has no material and was left out of
-        // the mesh, so the new source's frame is looked up again (Material) only by a build.
-        _forced = true;
-        for (var frame = 1; frame < FrameCount; frame++)
-        {
-            if (_materials[frame] is not { } material)
-                continue;
-            if (GameAssets.GetTexture(TexturePath, frame) is { } texture)
-            {
-                material.AlbedoTexture = texture;
-            }
-            else
-            {
-                // No texture any more (GetTexture falls back to the install's frame, so only an unreadable Arrows.tex): nothing is drawn for it.
-                _materials[frame] = null;
-            }
-        }
     }
 
     /// <summary>
@@ -238,23 +202,24 @@ public partial class EdgeGridOverlay : Node3D
         Visible = shown;
         if (!shown)
             return;
+        ApplyScale();
         var nav = World.NavFor(layer);
         var memory = fogPlayer >= 0 ? MemoryFor(layer) : null;
         if (memory != null && memory.Player != fogPlayer)
             Follow(memory, fogPlayer); // a caller that did not follow it (Remember) for this player
         // Underground the quads lie on the tunnel floor: the surface's heights change nothing there.
         int source = memory?.Revision ?? nav.Version, heights = layer == SimWorld.UndergroundLayer ? 0 : Terrain.HeightsRevision;
-        if (layer == _layer && fogPlayer == _fogPlayer && source == _source && heights == _heights && !_forced)
+        if (layer == _layer && fogPlayer == _fogPlayer && source == _source && heights == _heights)
             return;
-        var all = _forced || layer != _layer || fogPlayer != _fogPlayer || nav.Width != _width || nav.Height != _height;
+        var all = layer != _layer || fogPlayer != _fogPlayer || nav.Width != _width || nav.Height != _height;
         var sourceChanged = source != _source;
-        (_layer, _fogPlayer, _source, _heights, _forced) = (layer, fogPlayer, source, heights, false);
+        (_layer, _fogPlayer, _source, _heights) = (layer, fogPlayer, source, heights);
         Rebuild(nav, memory, all, sourceChanged);
     }
 
     /// <summary>
     /// Works the masks out again where they may have changed and builds the chunks whose arrows or heights changed. <paramref name="all"/>:
-    /// the layer, the player or the textures changed, so every mask is worked out and every chunk built.
+    /// the layer or the player changed, so every mask is worked out and every chunk built.
     /// </summary>
     private void Rebuild(NavGrid nav, EdgeGridMemory? memory, bool all, bool sourceChanged)
     {
@@ -420,7 +385,7 @@ public partial class EdgeGridOverlay : Node3D
         for (var frame = 1; frame < FrameCount; frame++)
         {
             var vertices = _vertices[frame];
-            if (vertices.Count == 0 || Material(frame) is not { } material) // no texture in the install: nothing to draw
+            if (vertices.Count == 0)
                 continue;
             // Godot copies the arrays into the surface, so one array of each size serves every chunk; the tail past the quads is padded
             // with the first vertex: degenerate triangles.
@@ -434,7 +399,7 @@ public partial class EdgeGridOverlay : Node3D
             _arrays[(int)Mesh.ArrayType.Vertex] = positions;
             _arrays[(int)Mesh.ArrayType.TexUV] = coordinates;
             chunk.Mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, _arrays);
-            chunk.Mesh.SurfaceSetMaterial(chunk.Mesh.GetSurfaceCount() - 1, material);
+            chunk.Mesh.SurfaceSetMaterial(chunk.Mesh.GetSurfaceCount() - 1, Material(frame));
             chunk.SurfaceFrames[chunk.Mesh.GetSurfaceCount() - 1] = frame;
         }
     }
@@ -449,7 +414,7 @@ public partial class EdgeGridOverlay : Node3D
         : Terrain.Diagonals is { } diagonals ? diagonals[y * Terrain.CellsX + x] == 0 : Mathf.Abs(nw - se) <= Mathf.Abs(ne - sw);
 
     /// <summary>
-    /// One quad over the cell: the texture's top to the north, or turned by 180° (its top to the south). Two triangles, clockwise from
+    /// One quad over the cell: the frame's top to the north, or turned by 180° (its top to the south). Two triangles, clockwise from
     /// above as the terrain's: (north-west, north-east, south-east) and (north-west, south-east, south-west) when the cell is split
     /// along north-west to south-east, else (north-west, north-east, south-west) and (north-east, south-east, south-west).
     /// </summary>
@@ -495,22 +460,25 @@ public partial class EdgeGridOverlay : Node3D
     private static float CornerHeight(Func<float, float, float> sample, int x, int y, int dx, int dy) =>
         sample(x + (dx == 0 ? CornerInset : 1 - CornerInset), y + (dy == 0 ? CornerInset : 1 - CornerInset)) + Lift;
 
-    /// <summary>The frame's material, or null when the install has no Arrows.tex (nothing is drawn then).</summary>
-    private StandardMaterial3D? Material(int frame)
+    /// <summary>The lines' least width follows the resolution and the interface scale, as the selection frames' does.</summary>
+    private void ApplyScale()
     {
-        if (_materials[frame] is { } material)
-            return material;
-        if (GameAssets.GetTexture(TexturePath, frame) is not { } texture)
-            return null;
-        return _materials[frame] = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            DisableFog = true,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmaps,
-            AlbedoTexture = texture,
-            RenderPriority = 2,
-        };
+        var scale = UnitOverlayScale.Current;
+        if (scale == _scale)
+            return;
+        _scale = scale;
+        foreach (var material in _materials)
+            material?.SetShaderParameter(UiScaleParameter, scale);
+    }
+
+    /// <summary>The frame's material: the lines of its mask.</summary>
+    private ShaderMaterial Material(int frame)
+    {
+        if (_materials[frame] is { } made)
+            return made;
+        var material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/edge_grid.gdshader"), RenderPriority = 2 };
+        material.SetShaderParameter(FrameParameter, frame);
+        material.SetShaderParameter(UiScaleParameter, _scale);
+        return _materials[frame] = material;
     }
 }

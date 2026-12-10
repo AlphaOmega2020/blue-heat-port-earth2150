@@ -332,7 +332,7 @@ public static class KeyActions
                 Hint: UiText.N("Zeigt, wie weit Kraftwerke und Energietransmitter Gebäude mit Strom versorgen. Im Original F9."), Lan: "translateShortcutPowerNetwork"),
             // The original's Alt+G: its edge grid shows while key and modifier are held (Earth2150.exe 0x483C70); polled, not dispatched.
             new(EdgeGrid, UiText.N("Befahrbares Gelände zeigen"), view, KeyScope.Global, K(Key.G, KeyMods.Alt),
-                Hint: UiText.N("Solange die Taste gehalten wird, zeigen Pfeile auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."),
+                Hint: UiText.N("Solange die Taste gehalten wird, zeigen Linien auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."),
                 Lan: "translateShortcutShowEdgeGrid"),
             // The original's interface tabs on its own keys (Alt with Z, B, X, V; Num 7 changes the tab).
             new(PanelSelected, UiText.N("Selektiert-Register"), view, KeyScope.Commands, K(Key.Z, KeyMods.Alt), Hint: UiText.N("Die ausgewählten Einheiten und Gebäude."),

@@ -7006,8 +7006,8 @@ msgid "Befahrbares Gelände zeigen"
 msgstr "Pokaż teren przejezdny"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Solange die Taste gehalten wird, zeigen Pfeile auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."
-msgstr "Dopóki klawisz jest wciśnięty, strzałki na każdym polu pokazują, dokąd jednostki naziemne mogą stamtąd pojechać. Przełącznik „Ścieżki” przy minimapie pozostawia je włączone."
+msgid "Solange die Taste gehalten wird, zeigen Linien auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."
+msgstr "Dopóki klawisz jest wciśnięty, linie na każdym polu pokazują, dokąd jednostki naziemne mogą stamtąd pojechać. Przełącznik „Ścieżki” przy minimapie pozostawia je włączone."
 
 #: game/src/UI/GameHud.EdgeGrid.cs
 msgid "Wege"

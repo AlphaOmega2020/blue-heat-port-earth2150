@@ -1,5 +1,4 @@
 using Earth2150.Controls;
-using Earth2150.Core;
 using Earth2150.Formats.Lnd;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Navigation;
@@ -422,8 +421,8 @@ public partial class QaDriver
 
     /// <summary>
     /// The built chunk meshes read back (surface by surface, QA only): every quad that is not padding sits on a cell of its chunk, in the
-    /// surface of the frame that cell's mask for the quad's kind asks for, with the corners and texture coordinates of the original's quads
-    /// (north: the texture as it lies, (Lo, Lo) at the north-west corner; turned by 180°: (Hi, Hi) there), no cell and kind twice, the
+    /// surface of the frame that cell's mask for the quad's kind asks for, with the corners and texture coordinates of the overlay's quads
+    /// (north: as the frame lies, (Lo, Lo) at the north-west corner; turned by 180°: (Hi, Hi) there), no cell and kind twice, the
     /// corners at the heights of the terrain's mesh as drawn (<see cref="QuadHeightsMatch"/>), the two triangles split along the diagonal
     /// the terrain's mesh splits the cell by (<see cref="DrawnSplitNorthwestSoutheast"/>; a planar quad: either), clockwise from above; and
     /// each frame has as many quads as the masks have that frame.
@@ -455,11 +454,13 @@ public partial class QaDriver
             for (var s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 var frame = grid.SurfaceFrame(c, s);
-                // The surface carries the overlay's material of its frame, and that material the frame's texture of Arrows.tex.
+                // The surface carries the overlay's material of its frame, and that material the frame's mask for the shader, which must
+                // have compiled with that parameter (a material keeps any name it is given).
                 var material = mesh.SurfaceGetMaterial(s);
-                var textured = frame is >= 1 and < 16 && ReferenceEquals(material, grid.FrameMaterial(frame)) &&
-                               material is StandardMaterial3D { AlbedoTexture: { } albedo } && albedo == GameAssets.GetTexture(EdgeGridOverlay.TexturePath, frame);
-                if (!textured)
+                var masked = frame is >= 1 and < 16 && ReferenceEquals(material, grid.FrameMaterial(frame)) &&
+                             material is ShaderMaterial { Shader: { } shader } lines && lines.GetShaderParameter(EdgeGridOverlay.FrameParameter).AsInt32() == frame &&
+                             RenderingServer.ShaderGetParameterDefault(shader.GetRid(), EdgeGridOverlay.FrameParameter).VariantType == Variant.Type.Int;
+                if (!masked)
                     wrong++;
                 var arrays = mesh.SurfaceGetArrays(s);
                 var positions = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -512,7 +513,7 @@ public partial class QaDriver
             }
         }
 
-        Check($"grid mesh read back: every quad on its cell with its frame, texture turn, heights and the terrain's split, every surface with its frame's texture (layer {layer})",
+        Check($"grid mesh read back: every quad on its cell with its frame, turn, heights and the terrain's split, every surface with its frame's mask (layer {layer})",
             wrong == 0 && drawn.AsSpan().SequenceEqual(wanted),
             $"{quads} quads ({north} north, {turnedQuads} turned, {wrong} wrong, {splitWrong} split the other way than the terrain); per frame drawn [{string.Join(" ", drawn)}], masks [{string.Join(" ", wanted)}]");
     }
@@ -522,7 +523,7 @@ public partial class QaDriver
     /// <summary>The corners (0 north-west, 1 north-east, 2 south-east, 3 south-west) of the quad's six vertices, in the order of the two splits (<see cref="EdgeGridOverlay"/>).</summary>
     private static readonly int[] NwSeOrder = [0, 1, 2, 0, 2, 3], NeSwOrder = [0, 1, 3, 1, 2, 3];
 
-    /// <summary>The texture coordinates of the four corners of a quad: the texture as it lies, and turned by 180°.</summary>
+    /// <summary>The texture coordinates of the four corners of a quad: the frame as it lies, and turned by 180°.</summary>
     private static readonly Vector2[] NorthUvs = [new(EdgeGridOverlay.Lo, EdgeGridOverlay.Lo), new(EdgeGridOverlay.Hi, EdgeGridOverlay.Lo), new(EdgeGridOverlay.Hi, EdgeGridOverlay.Hi), new(EdgeGridOverlay.Lo, EdgeGridOverlay.Hi)],
         TurnedUvs = [new(EdgeGridOverlay.Hi, EdgeGridOverlay.Hi), new(EdgeGridOverlay.Lo, EdgeGridOverlay.Hi), new(EdgeGridOverlay.Lo, EdgeGridOverlay.Lo), new(EdgeGridOverlay.Hi, EdgeGridOverlay.Lo)];
 
