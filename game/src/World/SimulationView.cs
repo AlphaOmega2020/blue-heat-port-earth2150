@@ -924,6 +924,7 @@ public partial class SimulationView : Node3D
                 _views[id] = replacement;
                 ShownVersion++;
                 replacement.Snap();
+                replacement.TakePlace(old);
                 replacement.Selected = old.Selected;
                 replacement.Seen = old.Seen;
                 replacement.FogFrozen = old.FogFrozen; // ended by ApplyFog in this frame, so a fence post's return to sight counts
@@ -1068,7 +1069,7 @@ public partial class UnitView : Node3D
     /// <summary>The view that presents this unit (its <see cref="SimulationView.HealthBarsAllowed"/>).</summary>
     internal SimulationView? OwnerView { get; init; }
 
-    /// <summary>Whether the view was presented at its place once (a new view stands at the origin until then).</summary>
+    /// <summary>Whether the view was presented at its place once or took it from the view it replaces (a new view stands at the origin until then).</summary>
     internal bool Placed { get; private set; }
 
     /// <summary>Fog of war: the local player has seen this unit at least once (buildings then stay shown as last known).</summary>
@@ -1438,7 +1439,7 @@ public partial class UnitView : Node3D
 
     // The transforms the view's and the model's nodes hold, mirrored where they are written, so the unit lights can be
     // drawn where the model is without asking the engine (UnitLights, issue #22). Every writer of Position, Rotation and
-    // Scale of a view, and of its model's Transform, goes through Present, OffsetPosition, SetYaw or SetHeightScale.
+    // Scale of a view, and of its model's Transform, goes through Present, OffsetPosition, SetYaw, SetHeightScale or TakePlace.
     private Vector3 _nodePosition;
     private float _nodeYaw;
     private Transform3D _modelLocal = Transform3D.Identity;
@@ -1473,6 +1474,21 @@ public partial class UnitView : Node3D
 
     /// <summary>The view was presented in frame <paramref name="frame"/> (<see cref="SimulationView.PresentFrame"/>) and is shown.</summary>
     internal bool PresentedIn(int frame) => _presentedFrame == frame && _shown;
+
+    /// <summary>
+    /// Stands a new view where the one it replaces stands. <see cref="Present"/> places it anew, but a building that gets out of sight
+    /// before its first frame (a world shown again, whose next tick ends the sight) is not presented: it stays here as last seen.
+    /// </summary>
+    internal void TakePlace(UnitView replaced)
+    {
+        if (!replaced.Placed)
+            return;
+        Position = _nodePosition = replaced._nodePosition;
+        _nodeYaw = replaced._nodeYaw;
+        Rotation = new Vector3(0, _nodeYaw, 0);
+        _modelTransformDirty = true;
+        Placed = true;
+    }
 
     /// <summary>Moves the view by <paramref name="offset"/> after <see cref="Present"/> (e.g. riding a tunnel lift).</summary>
     public void OffsetPosition(Vector3 offset)

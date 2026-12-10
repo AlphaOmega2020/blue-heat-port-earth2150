@@ -121,7 +121,7 @@ public partial class QaDriver
         await Shot("upgrade");
 
         // ---- a tower: "Waffenupgrade" (Ctrl+F4), the "Waffenwechsel" popup (Shift+F7), another weapon
-        var tower = TowerWithUpgrade(anchor.Position.Cell);
+        var tower = TowerWithUpgrade(anchor.Position.Cell, _player);
         if (tower == null)
         {
             Check("a tower with an upgradable weapon", false);
@@ -198,7 +198,7 @@ public partial class QaDriver
     }
 
     /// <summary>An own ED tower (small or big) with its built-in cannon, the better one of its line researched.</summary>
-    private Unit? TowerWithUpgrade((int X, int Y) near)
+    private Unit? TowerWithUpgrade((int X, int Y) near, int owner)
     {
         foreach (var type in new[] { "EDBST", "EDBBT" })
         {
@@ -207,11 +207,11 @@ public partial class QaDriver
             if (weapon == null || RulesAdapter.PartOf(weapon) is not { Line.Count: > 1 } info || RulesAdapter.PartOf(info.Line[^1]) is not { } best)
                 continue;
             foreach (var id in best.RequiredResearch)
-                _world.GrantResearch(_player, id);
+                _world.GrantResearch(owner, id);
             var site = FreeCells((near.X + 8, near.Y - 6), 120, 0).FirstOrDefault(c =>
                 LevelLoader.FootprintCells(blueprint, c.X, c.Y, 128).All(f => _world.Nav.IsPassable(f.X, f.Y)));
             var stats = RulesAdapter.ForBlueprint(blueprint);
-            return _world.SpawnStructure(blueprint, _player, site, LevelLoader.SimHeading(128), stats, LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128));
+            return _world.SpawnStructure(blueprint, owner, site, LevelLoader.SimHeading(128), stats, LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128));
         }
 
         return null;

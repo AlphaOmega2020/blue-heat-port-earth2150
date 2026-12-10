@@ -76,6 +76,7 @@ public partial class FogOfWar : Node3D
     private bool _primed;
     private bool _depthDirty = true;
     private int _shownLayer;
+    private int _shownPlayer;
     private ShaderMaterial? _material;
     private ShaderMaterial? _mistMaterial;
     private MeshInstance3D? _pass;
@@ -133,11 +134,21 @@ public partial class FogOfWar : Node3D
 
     public SimWorld World { get; set; } = null!;
 
-    /// <summary>The player whose vision is shown (the one the camera belongs to).</summary>
+    /// <summary>The player whose vision is shown (the one the camera belongs to; a replay can switch it). Switching snaps.</summary>
     public int Player { get; set; }
 
     /// <summary>Layer whose vision is shown (0 surface, 1 underground; set by <see cref="LayerView"/>). Switching snaps.</summary>
     public int Layer { get; set; }
+
+    /// <summary>
+    /// What the fog's pictures show of a cell now, for checks (QaDriver): in sight and explored in the world (once their blend has
+    /// settled), and explored on the minimap.
+    /// </summary>
+    internal (bool Visible, bool Explored, bool OnMinimap) Shown(int x, int y)
+    {
+        var i = (y * World.Vision.Width + x) * 4;
+        return (_display[i] == 255, _display[i + 1] == 255, i < _shade.Length && _shade[i + 3] < 255);
+    }
 
     /// <summary>Minimap overlay (one pixel per cell: unexplored black, out of sight shaded in the Modern style), or null.</summary>
     public Texture2D? MinimapOverlay => MinimapEnabled ? _minimapTexture : null;
@@ -214,10 +225,12 @@ public partial class FogOfWar : Node3D
     public override void _Process(double delta)
     {
         var vision = World.VisionFor(Layer);
-        if (Layer != _shownLayer)
+        if (Layer != _shownLayer || Player != _shownPlayer)
         {
-            // Another layer: its vision snaps in like the first one.
+            // Another layer or player (a replay's view): the vision snaps in like the first one, as the units and buildings shown do,
+            // also while the world stands still and no new version of the vision comes.
             _shownLayer = Layer;
+            _shownPlayer = Player;
             _version = -1;
             _primed = false;
             _depthDirty = true;

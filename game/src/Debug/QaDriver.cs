@@ -3,6 +3,7 @@ using Earth2150.Controls;
 using Earth2150.Core;
 using Earth2150.Formats.Par;
 using Earth2150.Menu;
+using Earth2150.Persistence;
 using Earth2150.Rendering;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Math;
@@ -1131,6 +1132,101 @@ public partial class QaDriver : Node
         }
     }
 
+    /// <summary>
+    /// Fog: another player watched while the world stands still (a paused replay's "view as player"): the mist and the minimap show that
+    /// player's sight within a few frames, without a rebuild of the vision, and the own player's again afterwards.
+    /// </summary>
+    private async Task WatchedPlayerInPausedWorld(int other)
+    {
+        if (_view.Fog is not { } fog || GameSession.Current is not { } session)
+        {
+            Check("the fog of war and the game session are there", false);
+            return;
+        }
+
+        var vision = _world.VisionFor(fog.Layer);
+        // Cells the pictures show otherwise than the player knows them: in the world, on the minimap.
+        (int World, int Minimap) Wrong(int player)
+        {
+            int world = 0, minimap = 0;
+            for (var y = 0; y < vision.Height; y++)
+            {
+                for (var x = 0; x < vision.Width; x++)
+                {
+                    var shown = fog.Shown(x, y);
+                    var explored = vision.IsExplored(player, x, y);
+                    world += shown.Visible != vision.IsVisible(player, x, y) || shown.Explored != explored ? 1 : 0;
+                    minimap += shown.OnMinimap != explored ? 1 : 0;
+                }
+            }
+
+            return (world, minimap);
+        }
+
+        // The views remember what was seen whoever was watched: what only the other player sees is forgotten again for the checks after this.
+        var unseen = _view.Views.Where(v => !v.Seen).Select(v => v.Unit.Id).ToList();
+        var stopAt = _view.StopAtTick;
+        try
+        {
+            _view.StopAtTick = _world.Tick;
+            await Until(() => Wrong(_player) == (0, 0), 600); // the blend of the last change settles
+            var version = vision.Version;
+            var (before, apart) = (Wrong(_player), Wrong(other));
+            session.ViewAs(other);
+            await Frames(3);
+            var watched = Wrong(other);
+            session.ViewAs(_player);
+            await Frames(3);
+            var back = Wrong(_player);
+            Check("the mist and the minimap follow the player watched in a paused world", before == (0, 0) && apart is { World: > 0, Minimap: > 0 } &&
+                watched == (0, 0) && back == (0, 0) && vision.Version == version,
+                $"cells shown wrongly (world, minimap): {before}; player {other} watched {watched} of {apart} that differ; back {back}; vision {version} → {vision.Version}");
+        }
+        finally
+        {
+            session.ViewAs(_player);
+            foreach (var id in unseen)
+            {
+                if (_view.ViewOf(id) is { } view)
+                    view.Seen = false;
+            }
+
+            await Frames(2); // the views are shown or hidden for the own player again
+            _view.StopAtTick = stopAt;
+        }
+    }
+
+    /// <summary>
+    /// Fog: an enemy tower loses its weapon while the world is not presented (a campaign's other world is shown), the world is shown again
+    /// with the tower in sight, which builds its view anew, and the next tick ends that sight before the view's first frame: the tower
+    /// stays at its place as last seen.
+    /// </summary>
+    private async Task ViewReplacedAsSightEnds(Unit near)
+    {
+        var tower = TowerWithUpgrade(near.Position.Cell, near.Owner);
+        Check("an enemy tower with a weapon", tower != null);
+        if (tower == null)
+            return;
+        var (x, y) = tower.Position.Cell;
+        _world.ScriptShowArea(1 << _player, x, y, 2);
+        await FastForward(() => _view.ViewOf(tower.Id) is { Seen: true, Visible: true }, 5);
+        var old = _view.ViewOf(tower.Id);
+        var place = old?.Transform ?? default;
+        _view.Presenting = false;
+        _world.Issue(new ChangeWeaponCommand(tower.Owner, tower.Id, 0, "")); // taken off at once
+        _view.StepHeadless(SimulationView.IsSimulationSide);
+        _view.Presenting = true;
+        var replaced = _view.ViewOf(tower.Id) is { } made && made != old && _world.IsVisibleTo(_player, tower);
+        _world.ScriptHideArea(1 << _player, x, y);
+        _view.StepHeadless(SimulationView.IsSimulationSide);
+        var hidden = !_world.IsVisibleTo(_player, tower);
+        await Frames(3);
+        var view = _view.ViewOf(tower.Id);
+        Check("a building rebuilt as sight ends stays at its place as last seen", old is { Seen: true } && replaced && hidden && !_world.IsVisibleTo(_player, tower) &&
+            view is { Visible: true, Seen: true } && view.Transform.IsEqualApprox(place),
+            $"{tower.TypeId} at {tower.Position.Cell}: built anew {replaced}, sight ended {hidden}, view at {view?.Position}, before at {place.Origin}");
+    }
+
     /// <summary>Fog of war: hidden enemies, an enemy revealed in sight, remembered buildings, the fogged minimap.</summary>
     private async Task Fog()
     {
@@ -1149,6 +1245,8 @@ public partial class QaDriver : Node
         var shownWrongly = enemies.Where(u => _view.ViewOf(u.Id) is { Visible: true } view && !_world.IsVisibleTo(_player, u) && !(u.IsStructure && view.Seen)).ToList();
         Check("enemies out of sight are hidden", enemies.Count > 0 && shownWrongly.Count == 0, $"{enemies.Count} enemies, {shownWrongly.Count} shown out of sight");
         await Shot("start");
+        if (enemies.Count > 0)
+            await WatchedPlayerInPausedWorld(enemies[0].Owner);
 
         // Reveal an enemy base with a scout, then leave: its buildings stay as remembered ghosts.
         var enemyBuilding = enemies.Where(u => u.IsStructure).OrderBy(u => (u.Position - Home()).Length.Raw).FirstOrDefault();
@@ -1180,6 +1278,7 @@ public partial class QaDriver : Node
         _world.ScriptRemoveUnit(scout.Id);
         await FastForward(() => !_world.IsVisibleTo(_player, enemyBuilding), 5);
         Check("left building stays as last seen", !_world.IsVisibleTo(_player, enemyBuilding) && _view.ViewOf(enemyBuilding.Id) is { Visible: true, Seen: true });
+        await ViewReplacedAsSightEnds(enemyBuilding);
         var enemyUnit = enemies.FirstOrDefault(u => !u.IsStructure && u.IsAlive && !_world.IsVisibleTo(_player, u));
         Check("unseen enemy unit hidden", enemyUnit == null || _view.ViewOf(enemyUnit.Id)?.Visible != true);
         await Frames(20);
