@@ -639,7 +639,8 @@ public class EdgeGridTests
         var world = FenceUp(out var towers);
         Assert.False(world.IsVisibleTo(2, towers[0]));
         Assert.False(world.IsVisibleTo(2, towers[1]));
-        // The presentation keeps a building seen before on its layer (SimulationView.IsShownOnItsLayer), and its model draws the live beam over every cell in sight: nothing hidden.
+        // The presentation keeps a building seen before on its layer (SimulationView.IsShownOnItsLayer), and its model draws the live
+        // beam over every cell in sight: nothing hidden.
         var remembered = new HashSet<int>(towers.Select(t => t.Id));
         Assert.All(Marks(world, 2, towerShown: remembered.Contains), m => Assert.Equal(0, m));
         // Only the towers the screen shows count: link by link, a link is hidden unless both the tower that draws it (TowerA) and the

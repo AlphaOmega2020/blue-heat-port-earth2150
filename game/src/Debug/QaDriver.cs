@@ -1153,11 +1153,15 @@ public partial class QaDriver : Node
         // Reveal an enemy base with a scout, then leave: its buildings stay as remembered ghosts.
         var enemyBuilding = enemies.Where(u => u.IsStructure).OrderBy(u => (u.Position - Home()).Length.Raw).FirstOrDefault();
         if (enemyBuilding == null)
+        {
+            Check("an enemy building to see", false);
             return;
+        }
+
         var type = CombatBlueprints(_hud.Faction).First();
         var (sx, sy) = FreeCellNear(enemyBuilding.Position.Cell, 4);
         var scout = _world.SpawnUnit(type, _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint(type));
-        // An enemy laser fence (two linked posts and one alone) beside the scout's cell, seen with the base (FenceBeamsOutOfSight).
+        // An enemy laser fence (two linked posts and two linked later) beside the scout's cell, seen with the base (FenceBeamsOutOfSight).
         var (ax, ay) = FreeCellNear((sx + 2, sy), 2);
         var towerA = _world.SpawnUnit("LCLASERWALL", enemyBuilding.Owner, FixVec2.CellCenter(ax, ay), 0, RulesAdapter.ForBlueprint("LCLASERWALL"));
         var (bx, by) = FreeCellNear((ax + 3, ay), 1);
@@ -1165,8 +1169,11 @@ public partial class QaDriver : Node
         _world.LinkLaserTowers(towerA.Id, towerB.Id);
         var (cx, cy) = FreeCellNear((ax, ay + 3), 1); // a third post, linked later
         var towerC = _world.SpawnUnit("LCLASERWALL", enemyBuilding.Owner, FixVec2.CellCenter(cx, cy), 0, RulesAdapter.ForBlueprint("LCLASERWALL"));
+        // A fourth beside A, linked later too (FreeCellNear wants the cells beside A passable).
+        var towerE = _world.SpawnUnit("LCLASERWALL", enemyBuilding.Owner, FixVec2.CellCenter(ax - 1, ay), 0, RulesAdapter.ForBlueprint("LCLASERWALL"));
         Look(enemyBuilding, 30);
-        await FastForward(() => _view.ViewOf(enemyBuilding.Id)?.Visible == true, 5);
+        // The posts too: the building may be remembered from a scenario before this one, and so visible at once.
+        await FastForward(() => _view.ViewOf(enemyBuilding.Id)?.Visible == true && new[] { towerA, towerB, towerC, towerE }.All(t => _view.ViewOf(t.Id) is { Seen: true }), 5);
         Check("enemy building revealed by a unit", _view.ViewOf(enemyBuilding.Id)?.Visible == true,
             $"{enemyBuilding.TypeId} at {enemyBuilding.Position.Cell}, scout at {scout.Position.Cell}, visible to player {_world.IsVisibleTo(_player, enemyBuilding)}, view {_view.ViewOf(enemyBuilding.Id) != null}");
         await Shot("revealed");
@@ -1177,25 +1184,38 @@ public partial class QaDriver : Node
         Check("unseen enemy unit hidden", enemyUnit == null || _view.ViewOf(enemyUnit.Id)?.Visible != true);
         await Frames(20);
         await Shot("ghost");
-        await FenceBeamsOutOfSight(towerA, towerB, towerC, type);
+        await FenceBeamsOutOfSight(towerA, towerB, towerC, towerE, type);
     }
 
     /// <summary>
     /// Fog: an enemy laser fence's beams stay as last seen while it is out of sight: a post destroyed there keeps its beam (and its
     /// ghost), two posts linked there get none, and the edge grid's copy of the cells under them says the same. A cell under a beam
-    /// seen on its own shows that beam as it is, and the fence seen again shows them all.
+    /// seen on its own shows that beam as it is (and no other). A beam switched off or on with one post in sight is remembered that way,
+    /// one switched off in the very tick sight ends as it was drawn last. A post never seen has no beam drawn to it until it comes into
+    /// sight. The ghost of a destroyed post that draws a beam keeps it until a cell under it is in sight, here by watching another player
+    /// (as a replay can). Once the fence is seen again no ghost of the destroyed posts is left.
     /// </summary>
-    private async Task FenceBeamsOutOfSight(Unit towerA, Unit towerB, Unit towerC, string scoutType)
+    private async Task FenceBeamsOutOfSight(Unit towerA, Unit towerB, Unit towerC, Unit towerE, string scoutType)
     {
-        bool Beam(Unit partner) => (_view.ViewOf(towerA.Id)?.Model as LaserTowerModel)?.HasBeamTo(partner.Id) == true;
+        if (_view.Fog is not { } fog)
+        {
+            Check("the fog of war is presented", false);
+            return;
+        }
+
+        Vector3? BeamEnd(Unit partner) => (_view.ViewOf(towerA.Id)?.Model as LaserTowerModel)?.BeamEnd(partner.Id);
+        bool Beam(Unit partner) => BeamEnd(partner) != null;
+        bool BeamReaches(Unit partner) => BeamEnd(partner) is { } end && _view.ToWorld(partner.Position, partner.Layer, 0f) is var post &&
+            new Vector2(end.X - post.X, end.Z - post.Z).Length() < 0.1f;
         LaserLink? Link(Unit partner) => _world.LaserLinks.FirstOrDefault(l => l.TowerA == towerA.Id && l.TowerB == partner.Id);
         // The edge grid's copy of a cell: closed, open, or never seen (null).
         bool? Closed((int X, int Y) cell) => _hud.EdgeGrid?.MemoryFor(SimWorld.SurfaceLayer) is { } memory && memory.Cells[cell.Y * memory.Width + cell.X] is var seen &&
             (seen & EdgeGridMasks.Known) != 0 ? (seen & EdgeGridMasks.Open) == 0 : null;
-        bool PostsOutOfSight() => !_world.IsVisibleTo(_player, towerA) && !_world.IsVisibleTo(_player, towerB) && !_world.IsVisibleTo(_player, towerC);
+        bool PostsOutOfSight() => !_world.IsVisibleTo(_player, towerA) && !_world.IsVisibleTo(_player, towerB) && !_world.IsVisibleTo(_player, towerC) &&
+            !_world.IsVisibleTo(_player, towerE);
 
-        Check("fence beam seen with the base", Beam(towerB) && Link(towerB) is { Active: true } && PostsOutOfSight() && _view.ViewOf(towerC.Id) is { Seen: true },
-            $"posts {towerA.Id} at {towerA.Position.Cell}, {towerB.Id} at {towerB.Position.Cell}, {towerC.Id} at {towerC.Position.Cell}, out of sight {PostsOutOfSight()}");
+        Check("fence beam seen with the base", BeamReaches(towerB) && Link(towerB) is { Active: true } && PostsOutOfSight() && _view.ViewOf(towerC.Id) is { Seen: true } && _view.ViewOf(towerE.Id) is { Seen: true },
+            $"posts {towerA.Id} at {towerA.Position.Cell}, {towerB.Id} at {towerB.Position.Cell}, {towerC.Id} at {towerC.Position.Cell}, {towerE.Id} at {towerE.Position.Cell}, out of sight {PostsOutOfSight()}");
         if (!Beam(towerB) || Link(towerB) is not { } linkB || !PostsOutOfSight())
             return;
 
@@ -1203,7 +1223,7 @@ public partial class QaDriver : Node
         _world.LinkLaserTowers(towerA.Id, towerC.Id);
         var linkC = Link(towerC);
         bool Ground((int X, int Y) c, int occupied) => _world.Nav.TerrainCost(c.X, c.Y) != Simulation.Navigation.NavGrid.Blocked && _world.Nav.OccupancyCount(c.X, c.Y) == occupied;
-        var underB = linkB.Cells.Where(c => Ground(c, 1) && Closed(c) == true).ToList();
+        var underB = linkB.Cells.Where(c => Ground(c, 1) && Closed(c) == true && linkC?.Cells.Contains(c) != true).ToList(); // not under both
         var underC = linkC?.Cells.Where(c => Ground(c, 0) && Closed(c) == false).ToList() ?? [];
         Check("the edge grid knows the cells under both beams", underB.Count > 0 && underC.Count > 0, $"{underB.Count} closed under the beam, {underC.Count} open where the other goes");
         if (underB.Count == 0 || underC.Count == 0)
@@ -1217,24 +1237,137 @@ public partial class QaDriver : Node
             $"beam {Beam(towerC)}, cells open on the grid {underC.Count(c => Closed(c) == false)}/{underC.Count}");
         await Shot("fence_out_of_sight");
 
-        // One cell under each beam in sight, no post: those beams as they are, as the grid shows the cells.
-        foreach (var cell in new[] { underB[0], underC[0] })
-            _world.ScriptShowArea(1 << _player, cell.X, cell.Y, 0);
-        await FastForward(() => _world.IsCellVisible(_player, underB[0].X, underB[0].Y) && _world.IsCellVisible(_player, underC[0].X, underC[0].Y), 5);
+        // One cell under a beam in sight, no post: that beam as it is, as the grid shows the cell; another beam follows its own cells.
+        _world.ScriptShowArea(1 << _player, underB[0].X, underB[0].Y, 0);
+        await FastForward(() => _world.IsCellVisible(_player, underB[0].X, underB[0].Y), 5);
         await Frames(3);
-        Check("a cell under a beam in sight shows the beam as it is", PostsOutOfSight() && !Beam(towerB) && Closed(underB[0]) == false && Beam(towerC) && Closed(underC[0]) == true,
+        Check("a cell under a beam in sight shows only that beam as it is",
+            PostsOutOfSight() && !Beam(towerB) && Closed(underB[0]) == false && !Beam(towerC) && Closed(underC[0]) == false,
+            $"destroyed post: beam {Beam(towerB)}, cell closed {Closed(underB[0])}; linked post: beam {Beam(towerC)}, cell closed {Closed(underC[0])}; posts out of sight {PostsOutOfSight()}");
+        _world.ScriptShowArea(1 << _player, underC[0].X, underC[0].Y, 0);
+        await FastForward(() => _world.IsCellVisible(_player, underC[0].X, underC[0].Y), 5);
+        await Frames(3);
+        Check("a cell under a beam in sight shows the beam as it is", PostsOutOfSight() && !Beam(towerB) && Closed(underB[0]) == false && BeamReaches(towerC) && Closed(underC[0]) == true,
             $"destroyed post: beam {Beam(towerB)}, cell closed {Closed(underB[0])}; linked post: beam {Beam(towerC)}, cell closed {Closed(underC[0])}; posts out of sight {PostsOutOfSight()}");
         await Shot("fence_cells_in_sight");
         foreach (var cell in new[] { underB[0], underC[0] })
             _world.ScriptHideArea(1 << _player, cell.X, cell.Y);
 
-        // Seen again: the fence as it is.
+        // A post in sight and no cell under a beam: a beam keeps what the last frame drawn with it in sight showed. Only the link's own
+        // change may tell the models, so their clock runs a hundred times slower than the world's (the check every 0.2 s does not come
+        // round), and the change comes in a frame of one tick, one that does not rebuild the player's vision unless sight ends with it.
+        await FastForward(() => !_world.IsCellVisible(_player, underB[0].X, underB[0].Y) && !_world.IsCellVisible(_player, underC[0].X, underC[0].Y) && PostsOutOfSight(), 5);
+        var (postX, postY) = towerA.Position.Cell;
+        async Task<bool> WithPostInSight(Action change, Func<bool> changed, bool sightEndsWithIt)
+        {
+            _world.ScriptShowArea(1 << _player, postX, postY, 0);
+            await FastForward(() => _world.IsVisibleTo(_player, towerA), 5);
+            var (pace, stopAt) = (_view.TimeScale, _view.StopAtTick);
+            try
+            {
+                _view.StopAtTick = _world.Tick;
+                Engine.TimeScale = 0.01;
+                await Frames(1); // the time of the frame under way was taken at the old pace
+                _view.TimeScale = pace * 100;
+                var tick = _world.Tick % SimWorld.VisionInterval == 0 ? _world.Tick + 1 : _world.Tick;
+                _view.StopAtTick = tick;
+                await Until(() => _world.Tick == tick, 180);
+                var seen = _world.IsVisibleTo(_player, towerA);
+                change();
+                if (sightEndsWithIt)
+                    _world.ScriptHideArea(1 << _player, postX, postY);
+                _view.StopAtTick = tick + 1;
+                var done = await Until(changed, 180);
+                if (!sightEndsWithIt)
+                    _world.ScriptHideArea(1 << _player, postX, postY); // before another tick: no later frame lets the model catch up
+                _view.StopAtTick = stopAt;
+                var hidden = await Until(() => !_world.IsVisibleTo(_player, towerA), 180);
+                await Frames(3);
+                return seen && done && hidden && PostsOutOfSight();
+            }
+            finally
+            {
+                (_view.TimeScale, _view.StopAtTick, Engine.TimeScale) = (pace, stopAt, 1);
+            }
+        }
+
+        var off = await WithPostInSight(() => _world.ScriptKillUnit(towerC.Id), () => Link(towerC) == null, sightEndsWithIt: false);
+        Check("a beam switched off in sight is gone once out of sight", off && !Beam(towerC), $"switched off in sight {off}, beam to the destroyed post {Beam(towerC)}");
+        // The post beside A: its link has no cells, so neither the layer's grid nor its vision tells of it.
+        var before = Beam(towerE);
+        var on = await WithPostInSight(() => _world.LinkLaserTowers(towerA.Id, towerE.Id), () => Link(towerE) is { Active: true }, sightEndsWithIt: false);
+        Check("a beam to the post beside it, switched on in sight, stays out of sight", on && !before && Link(towerE) is { Cells.Count: 0 } && BeamReaches(towerE),
+            $"switched on in sight {on}, cells under it {Link(towerE)?.Cells.Count}, beam before {before}, after {Beam(towerE)}, reaches the post {BeamReaches(towerE)}");
+        var offUnseen = await WithPostInSight(() => _world.ScriptKillUnit(towerE.Id), () => Link(towerE) == null, sightEndsWithIt: true);
+        Check("a beam switched off in the tick sight ends stays as last drawn", offUnseen && BeamReaches(towerE), $"switched off as sight ended {offUnseen}, beam {Beam(towerE)}");
+
+        // A post never seen: no beam to it, not even with A and a cell under the beam in sight (the edge grid shows the cell without it);
+        // once it is in sight, alone, the beam to it shows.
+        await FastForward(() => _world.Find(towerC.Id) == null, 5);
+        var towerD = _world.SpawnUnit("LCLASERWALL", towerA.Owner, towerC.Position, 0, RulesAdapter.ForBlueprint("LCLASERWALL"));
+        _world.LinkLaserTowers(towerA.Id, towerD.Id);
+        await FastForward(() => Link(towerD) is { Active: true }, 5);
+        var cellD = underC[0]; // D stands where C stood: the same cells lie under the beam
+        _world.ScriptShowArea(1 << _player, postX, postY, 0);
+        _world.ScriptShowArea(1 << _player, cellD.X, cellD.Y, 0);
+        await FastForward(() => _world.IsVisibleTo(_player, towerA) && _world.IsCellVisible(_player, cellD.X, cellD.Y), 5);
+        await Frames(3);
+        Check("no beam to a post never seen", Link(towerD) is { Active: true } linkD && linkD.Cells.Contains(cellD) && _world.IsVisibleTo(_player, towerA) &&
+            _world.IsCellVisible(_player, cellD.X, cellD.Y) && !_world.IsVisibleTo(_player, towerD) && !Beam(towerD) && Closed(cellD) == false,
+            $"A in sight {_world.IsVisibleTo(_player, towerA)}, partner in sight {_world.IsVisibleTo(_player, towerD)}, beam {Beam(towerD)}, cell closed {Closed(cellD)}");
+        Check("a beam remembered too long goes once a post is in sight", _world.IsVisibleTo(_player, towerA) && !Beam(towerE), $"beam to the destroyed post {Beam(towerE)}");
+        _world.ScriptHideArea(1 << _player, postX, postY);
+        _world.ScriptHideArea(1 << _player, cellD.X, cellD.Y);
+        await FastForward(() => !_world.IsVisibleTo(_player, towerA) && !_world.IsCellVisible(_player, cellD.X, cellD.Y), 5);
+        var (partnerX, partnerY) = towerD.Position.Cell;
+        _world.ScriptShowArea(1 << _player, partnerX, partnerY, 0);
+        await FastForward(() => _world.IsVisibleTo(_player, towerD), 5);
+        await Frames(3);
+        Check("a post seen first and on its own shows the beam to it", !_world.IsVisibleTo(_player, towerA) && _world.IsVisibleTo(_player, towerD) && BeamReaches(towerD),
+            $"beam {Beam(towerD)}, reaches the post {BeamReaches(towerD)}, A in sight {_world.IsVisibleTo(_player, towerA)}, partner in sight {_world.IsVisibleTo(_player, towerD)}");
+        _world.ScriptHideArea(1 << _player, partnerX, partnerY);
+
+        // The post that draws the beam destroyed out of sight: its ghost keeps the beam, and drops it when a cell under it is in sight. Here
+        // another player sees that cell and is watched for a few frames, while the world stands still and the models' clock almost does: only the
+        // change of the player can tell them.
+        await FastForward(() => !_world.IsVisibleTo(_player, towerD), 5);
+        _world.ScriptKillUnit(towerA.Id);
+        await FastForward(() => _world.Find(towerA.Id) == null, 5);
+        await Frames(30);
+        var other = Enumerable.Range(0, Simulation.Vision.VisionGrid.MaxPlayers).Last(p => p != _player && !_world.SharesVision(towerD.Owner, p) && !_world.IsVisibleTo(p, towerD));
+        _world.ScriptShowArea(1 << other, cellD.X, cellD.Y, 0);
+        await FastForward(() => _world.IsCellVisible(other, cellD.X, cellD.Y), 5);
+        var stop = _view.StopAtTick;
+        bool kept, ghost, followed;
+        try
+        {
+            _view.StopAtTick = _world.Tick;
+            Engine.TimeScale = 0.01;
+            await Frames(3);
+            kept = BeamReaches(towerD);
+            fog.Player = other;
+            await Frames(3);
+            ghost = _view.ViewOf(towerA.Id) is { Ghost: true, Visible: true } && !_world.IsVisibleTo(other, towerD);
+            followed = !Beam(towerD) && Closed(cellD) == false;
+        }
+        finally
+        {
+            fog.Player = _player;
+            (_view.StopAtTick, Engine.TimeScale) = (stop, 1);
+        }
+
+        Check("the ghost of the post that draws a beam follows it for the player watched", kept && ghost && followed && _world.IsCellVisible(other, cellD.X, cellD.Y),
+            $"player {other} watched, beam kept out of sight {kept}, gone with a cell in sight, the cell open on the grid {followed}, A's ghost {ghost}");
+        _world.ScriptHideArea(1 << other, cellD.X, cellD.Y);
+
+        // Seen again: nothing of the destroyed posts is left (A's ghost takes its beams with it).
         var (sx, sy) = FreeCellNear(towerA.Position.Cell, 3);
         var scout = _world.SpawnUnit(scoutType, _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint(scoutType));
-        await FastForward(() => _world.IsVisibleTo(_player, towerA) && _view.ViewOf(towerB.Id) == null, 5);
+        var destroyed = new[] { towerA, towerB, towerC, towerE };
+        await FastForward(() => _world.IsVisibleTo(_player, towerD) && destroyed.All(t => _view.ViewOf(t.Id) == null), 5);
         await Frames(3);
-        Check("fence seen again shows its beams as they are", _world.IsVisibleTo(_player, towerA) && _view.ViewOf(towerB.Id) == null && !Beam(towerB) && Beam(towerC),
-            $"A in sight {_world.IsVisibleTo(_player, towerA)}, B's ghost {_view.ViewOf(towerB.Id) != null}, beams {Beam(towerB)} {Beam(towerC)}");
+        Check("fence seen again: no ghost of the destroyed posts", _world.IsVisibleTo(_player, towerD) && destroyed.All(t => _view.ViewOf(t.Id) == null),
+            $"the last post in sight {_world.IsVisibleTo(_player, towerD)}, ghosts {destroyed.Count(t => _view.ViewOf(t.Id) != null)}");
         _world.ScriptRemoveUnit(scout.Id);
     }
 

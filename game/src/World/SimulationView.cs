@@ -926,6 +926,7 @@ public partial class SimulationView : Node3D
                 replacement.Snap();
                 replacement.Selected = old.Selected;
                 replacement.Seen = old.Seen;
+                replacement.FogFrozen = old.FogFrozen; // ended by ApplyFog in this frame, so a fence post's return to sight counts
                 old.QueueFree();
             }
         }
@@ -1079,7 +1080,10 @@ public partial class UnitView : Node3D
     /// <summary>Fog of war: a remembered building that no longer exists, shown until its place is seen again.</summary>
     public bool Ghost { get; internal set; }
 
-    /// <summary>Fog of war: hidden or shown as last known, so the view is not updated.</summary>
+    /// <summary>
+    /// Fog of war: hidden or shown as last known, so the view is not updated. A change on a laser-fence post counts in
+    /// <see cref="SimulationView.FenceSightVersion"/>.
+    /// </summary>
     internal bool FogFrozen
     {
         get => _fogFrozen;

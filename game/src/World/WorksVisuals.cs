@@ -364,8 +364,8 @@ public partial class LaserTowerModel : Node3D
     private SimulationView? _view;
     private UnitView? _ownView;
     private double _recheck;
-    // What the last check read: the layer's grid, its vision and the fence posts' sight.
-    private int _navVersion = -1, _visionVersion = -1, _sightVersion = -1;
+    // What the last check read: the laser links switching, the layer's vision, the fence posts' sight and the player the fog shows.
+    private int _linksVersion = -1, _visionVersion = -1, _sightVersion = -1, _fogPlayer = -1;
 
     public LaserTowerModel(Unit unit)
     {
@@ -390,23 +390,24 @@ public partial class LaserTowerModel : Node3D
         }
     }
 
-    /// <summary>Whether this tower draws beams to a partner (QA).</summary>
-    internal bool HasBeamTo(int partner) => _beams.ContainsKey(partner);
+    /// <summary>Where the beam this tower draws to a partner ends in the world; null when none is playing (QA).</summary>
+    internal Vector3? BeamEnd(int partner) =>
+        _beams.TryGetValue(partner, out var beams) && beams.Effects is [{ IsPlaying: true, Visible: true } beam, ..] ? beam.ToGlobal(beam.Target) : null;
 
     public override void _Process(double delta)
     {
         // While the world is not presented its views keep what they last showed, and so do the beams.
         if (_world == null || _view == null || _unit.UnderConstruction || !_view.Presenting || _view.Hold || _view.Leader?.Hold == true)
             return;
-        // At once when a link may have changed (its beam occupies cells) or the player's sight of the fence did, as the edge grid's copy
-        // (EdgeGridMemory.Follow): a beam that leaves sight then keeps what was seen last, not a state from some time before. Besides
-        // that five times a second, for what changes neither (a partner's view replaced, a link between posts side by side).
+        // At once when a link switched on or off, or the player's sight of the layer or of the fence posts changed, or another player is
+        // watched (a replay), as the edge grid's copy (EdgeGridMemory.Follow): a beam that leaves sight then keeps what was seen last, not
+        // a state from some time before. Five times a second besides, as a safeguard.
         _recheck -= delta;
-        int nav = _world.NavFor(_unit.Layer).Version, vision = _world.VisionFor(_unit.Layer).Version, sight = _view.FenceSightVersion;
-        if (_recheck > 0 && nav == _navVersion && vision == _visionVersion && sight == _sightVersion)
+        int switched = _world.LaserLinksVersion, vision = _world.VisionFor(_unit.Layer).Version, sight = _view.FenceSightVersion, player = _view.Fog?.Player ?? -1;
+        if (_recheck > 0 && switched == _linksVersion && vision == _visionVersion && sight == _sightVersion && player == _fogPlayer)
             return;
         _recheck = 0.2;
-        (_navVersion, _visionVersion, _sightVersion) = (nav, vision, sight);
+        (_linksVersion, _visionVersion, _sightVersion, _fogPlayer) = (switched, vision, sight, player);
         // Not while this tower's own view still waits to be placed at its tower (never shown): the beams would start from the origin.
         if (_ownView is not { Placed: true })
             return;
@@ -440,9 +441,10 @@ public partial class LaserTowerModel : Node3D
                 if (beam == null)
                     continue;
                 beam.LoopDelay = 0f;
-                AddChild(beam);
+                // Placed and aimed before it enters the tree: its first geometry is built there and drawn in this frame.
                 beam.Position = new Vector3(0, height, 0);
-                beam.SetTargetGlobal(partner.GlobalPosition + new Vector3(0, height, 0));
+                beam.Target = ToLocal(partner.GlobalPosition + beam.Position) - beam.Position;
+                AddChild(beam);
                 beams.Add(beam);
             }
 
@@ -465,10 +467,11 @@ public partial class LaserTowerModel : Node3D
     }
 
     /// <summary>
-    /// Fog of war: whether the local player sees a beam of this tower, so that it follows the fence: one of its posts or a cell under it is
+    /// Fog of war: whether the local player sees a beam of this tower, so that it follows the fence: one of its posts or a cell it blocks is
     /// in sight. Otherwise it stays as last seen, like the remembered posts (<see cref="UnitView.FogFrozen"/>). The cells count because
     /// the edge grid shows a cell in sight as it is now, the beam over it included. A partner whose view is gone was seen to go.
-    /// Always without fog: no view is frozen then.
+    /// Always without fog: no view is frozen then. Keeping beams as last seen is the port's own rule: the original draws a beam only
+    /// while both its posts count as seen and remembers nothing (Earth2150.exe 0x5D3020, 0x55B400; docs/roadmap/rendering.md).
     /// </summary>
     private bool InSight(LaserLink link)
     {
