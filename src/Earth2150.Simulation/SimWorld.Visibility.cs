@@ -106,6 +106,14 @@ public sealed partial class SimWorld
     public bool IsExplored(int player, int x, int y, int layer = SurfaceLayer) => VisionFor(layer).IsExplored(player, x, y);
 
     /// <summary>
+    /// Whether the player has explored any cell of the block of 4 × 4 cells that holds (x, y) on a layer: the original keeps
+    /// what was explored per block (the scripts' IsPointLocated asks it). A point off the map, or underground in a world without an
+    /// underground, is not explored.
+    /// </summary>
+    public bool IsPointExplored(int player, int x, int y, int layer = SurfaceLayer) =>
+        (layer != UndergroundLayer || HasUnderground) && NavFor(layer).InBounds(x, y) && BlockExplored(player, layer, x, y);
+
+    /// <summary>
     /// Reveals the cells within <paramref name="radius"/> of (x, y) to the players in <paramref name="playerMask"/> (bit
     /// per slot, as the scripts' IFF masks) on <paramref name="layer"/> for <paramref name="ticks"/> ticks. Repeating a
     /// reveal extends it.
