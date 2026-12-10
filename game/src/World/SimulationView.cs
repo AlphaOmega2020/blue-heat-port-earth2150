@@ -311,7 +311,7 @@ public partial class SimulationView : Node3D
             view.Snap();
     }
 
-    /// <summary>Builds the model for a unit type id: a designer blueprint ("CHASSIS # WEAPON@SUB ...") or a mesh name.</summary>
+    /// <summary>Builds the model for a unit, whose type id is a designer blueprint ("CHASSIS # WEAPON@SUB ...") or a type without equipment.</summary>
     public Func<Unit, Node3D?> ModelFactory { get; set; } = DefaultModel;
 
     private static Node3D? DefaultModel(Unit unit)
@@ -321,10 +321,9 @@ public partial class SimulationView : Node3D
             return works;
         if (unit.UnderConstruction && ConstructionSiteModel(unit) is { } site)
             return site;
-        // A plain type is usually its own mesh; otherwise (e.g. the supply transporter EDUAS1 → mesh EDUAS) the composer
-        // resolves the entity's mesh from the rules.
-        if (!unit.TypeId.Contains('#') && GameAssets.InstantiateMesh($"meshes\\{unit.TypeId}.msh") is { } plain)
-            return plain;
+        // With or without equipment: the mesh the rules name, in the player's colour. The original loads a model by its rules
+        // record's mesh name (0x5EF7A0) and asks every entity it draws for its colour (0x5D41E0, the byte at +160 through
+        // 0x40D2F0). The mesh files UCSUAS1 and LCUBU exist too, but the rules give these types UCSUAS and LCUBU1.
         var model = UnitComposer.Compose(unit.TypeId);
         if (model != null)
             UnitComposer.ApplyPlayer(model, unit.ColorOwner, UnitComposer.FactionOf(unit.TypeId)); // a repainted unit wears another side colour
@@ -340,8 +339,7 @@ public partial class SimulationView : Node3D
     /// </summary>
     private static Node3D? ConstructionSiteModel(Unit unit)
     {
-        var type = unit.TypeId.Split('#')[0].Trim();
-        var mesh = GameAssets.Rules.Find(type)?.Mesh ?? type;
+        var mesh = UnitComposer.MeshOf(unit.TypeId);
         if (!mesh.StartsWith("EDB", StringComparison.OrdinalIgnoreCase))
             return null;
         var site = GameAssets.InstantiateMesh($"meshes\\EDBB{mesh[3..]}.msh");
@@ -622,16 +620,8 @@ public partial class SimulationView : Node3D
     {
         if (_deliveryCentres.TryGetValue(typeId, out var centre))
             return centre;
-        // A plain type is usually its own mesh (as DefaultModel draws most of them), otherwise the rules name it.
-        MeshInfo? info = null;
-        if (GameAssets.Files != null)
-        {
-            if (!typeId.Contains('#'))
-                info = GameAssets.GetMeshInfo($"meshes\\{typeId}.msh");
-            if (info == null && GameAssets.Rules.Find(typeId.Split('#')[0].Trim())?.Mesh is { } mesh)
-                info = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh");
-        }
-
+        // Of the mesh DefaultModel draws, or the beams would start beside the craft.
+        var info = GameAssets.Files != null ? GameAssets.GetMeshInfo($"meshes\\{UnitComposer.MeshOf(typeId)}.msh") : null;
         centre = info?.Attachments[MeshInfo.Center] is { } ce ? ce.Position : fallback;
         _deliveryCentres[typeId] = centre;
         return centre;

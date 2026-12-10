@@ -644,14 +644,41 @@ public partial class QaDriver : Node
                 Check("delivered building hangs under its transporters", siteUnit.InDelivery && _view.ViewOf(siteUnit.Id) is { } hanging &&
                                                                          hanging.Position.Y > _view.HeightSampler(hanging.Position.X, hanging.Position.Z) + 1f,
                     $"height {flight.Height}, foundation {flight.Foundation}");
+                foreach (var id in new[] { flight.LeaderId, flight.EscortA, flight.EscortB })
+                    CheckMesh($"transporter #{id} is drawn with the rules' model", _world.Find(id), "LCUBU1");
+
                 await Shot("delivery");
+            }
+
+            // The power plant (painted, without equipment) wears the player's colour as a site and when it is finished.
+            var plant = design.Stats.Structure?.Role == StructureRole.PowerPlant;
+            if (plant)
+            {
+                // LC: it hangs under its transporters instead of being built, and is finished when it lands.
+                await FastForward(() => siteUnit.InDelivery
+                    ? _world.DeliveryOf(siteUnit.Id) is { } lowered && lowered.Height < lowered.Foundation + 1300
+                    : !siteUnit.UnderConstruction || siteUnit.BuildProgress.ToFloat() > siteUnit.Stats.BuildTicks * 0.5f, 120, 4);
+                Look(siteUnit, 18);
+                await Frames(4);
+                if (siteUnit.UnderConstruction || siteUnit.InDelivery)
+                    CheckColour("the power plant's site wears the player's colour", siteUnit);
+                else
+                    GD.Print($"QA NOTE {_scenario}: the power plant was finished before its site was looked at");
+                await Shot("plant_site");
             }
 
             // ED/UCS builders put up one site at a time: finish it before the next.
             var done = await FastForward(() => !siteUnit.UnderConstruction || !siteUnit.IsAlive, 240);
             Check($"construct {design.Type}", done && siteUnit.IsAlive, $"progress {siteUnit.BuildProgress}, builder order {Constructor()?.Order}");
+            if (plant && done && siteUnit.IsAlive)
+            {
+                await Frames(6);
+                CheckColour("the finished power plant wears the player's colour", siteUnit);
+                await Shot("plant_finished");
+            }
         }
 
+        CheckOwnColours("every painted building and vehicle of the base wears the player's colour");
         await Shot("base_built");
 
         // Factory production, standard and custom design (designer: G).

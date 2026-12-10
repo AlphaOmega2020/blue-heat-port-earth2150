@@ -67,7 +67,8 @@ public static class UnitComposer
 
     /// <summary>
     /// Applies a player's identity: side-colour surfaces use the player's frame of the 16-colour SIDECOLOR textures
-    /// (<see cref="GameAssets.ColorFrameOf"/>), and the generic banner becomes the faction's banner.
+    /// (<see cref="GameAssets.ColorFrameOf"/>), and the generic banner becomes the faction's banner. A mod's replacement
+    /// model wears the colour on the surfaces whose material keeps "sidecolor" in its name.
     /// </summary>
     public static void ApplyPlayer(Node3D model, int player, ParFaction faction)
     {
@@ -86,8 +87,9 @@ public static class UnitComposer
             for (var s = 0; s < instance.Mesh.GetSurfaceCount(); s++)
             {
                 var name = instance.Mesh.SurfaceGetMaterial(s)?.ResourceName ?? "";
+                // The texture is named here, not taken from the material: the glTF export turns "sidecolor.tex" into "sidecolor_tex".
                 if (name.Contains("sidecolor"))
-                    instance.SetSurfaceOverrideMaterial(s, GameAssets.GetMeshMaterial(name, colorIndex));
+                    instance.SetSurfaceOverrideMaterial(s, GameAssets.GetMeshMaterial(name.Contains("sidecolorb") ? "Textures\\SIDECOLORB.tex" : "Textures\\SIDECOLOR.tex", colorIndex));
                 else if (name.EndsWith("\\banner.tex"))
                     instance.SetSurfaceOverrideMaterial(s, GameAssets.GetMeshMaterial(banner));
             }
@@ -98,10 +100,16 @@ public static class UnitComposer
     public static ParFaction FactionOf(string blueprint) =>
         GameAssets.Rules.Find(blueprint.Split('#')[0].Trim())?.Faction ?? ParFaction.ED;
 
+    /// <summary>Mesh name of a blueprint's chassis: the one the rules give, else the type's own name.</summary>
+    public static string MeshOf(string blueprint)
+    {
+        var type = blueprint.Split('#')[0].Trim();
+        return GameAssets.Rules.Find(type)?.Mesh ?? type;
+    }
+
     private static Node3D? InstantiateEntity(string entityName, out MeshInfo? info)
     {
-        var mesh = GameAssets.Rules.Find(entityName)?.Mesh ?? entityName;
-        var path = $"meshes\\{mesh}.msh";
+        var path = $"meshes\\{MeshOf(entityName)}.msh";
         info = GameAssets.GetMeshInfo(path);
         var node = GameAssets.InstantiateMesh(path);
         if (node != null)

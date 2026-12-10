@@ -1,8 +1,11 @@
+using Earth2150.Camera;
 using Earth2150.Controls;
 using Earth2150.Core;
 using Earth2150.Formats.Par;
+using Earth2150.Menu;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
 using Earth2150.World;
@@ -12,11 +15,13 @@ namespace Earth2150.Debug;
 
 /// <summary>
 /// QA scenario "refit" (Simulation SimWorld.Refit), played like a player: an own ion tank disables an enemy tank; an
-/// UPG1 repair unit takes it over with Shift+F2 and a click (the enemy changes owner after ConvertTankTime); the repair
+/// UPG1 repair unit takes it over with Shift+F2 and a click (the enemy changes owner after ConvertTankTime) and repaints
+/// an own power plant (Shift+F6 and a click; <see cref="RepaintStep"/>); the repair
 /// unit upgrades an own tank after its better weapon is researched (Shift+F4 and a click); a tower gets its better
 /// weapon with "Waffenupgrade" (Ctrl+F4) under an upgrade copula, the "Waffenwechsel" popup (Shift+F7) lists the
 /// weapons for its hard point, and a weapon of another line is fitted through it. Screenshots: refit_disabled,
-/// refit_capture, refit_upgrade, refit_copula, refit_tower. Start with --level=_Skirmish8 --ai=off.
+/// refit_capture, refit_repaint_before, refit_repaint, refit_repaint_far, refit_upgrade, refit_copula, refit_tower.
+/// Start with --level=_Skirmish8 --ai=off.
 /// </summary>
 public partial class QaDriver
 {
@@ -89,6 +94,8 @@ public partial class QaDriver
         await Frames(6);
         Look(victim, 10);
         await Shot("capture");
+
+        await RepaintStep(repairer);
 
         // ---- upgrade: research the better weapon, Shift+F4 and a click on an own tank
         var tank = await UpgradableTank();
@@ -173,6 +180,92 @@ public partial class QaDriver
                           _events.Skip(events).OfType<UnitUpgraded>().Where(e => e.TargetId == tower.Id).Sum(e => e.Cost);
             Check("a weapon of another line costs its full price", changed && charged == cost && cost == (other.Cost ?? 0),
                 $"{tower.TypeId}, paid {charged}, price {other.Cost}");
+        }
+    }
+
+    /// <summary>
+    /// Shift+F6 and a click repaint an own power plant (painted, without equipment) in another player's colour. The colour
+    /// is set beforehand: the repair unit's own choice is the next slot's, which after the last one is slot 0, the colour a
+    /// model wears unpainted.
+    /// </summary>
+    private async Task RepaintStep(Unit repairer)
+    {
+        var color = -1;
+        for (var slot = 0; slot <= _world.MaxSideColor() && color < 0; slot++)
+        {
+            if (SetupFrame(slot) != 0 && SetupFrame(slot) != SetupFrame(_player))
+                color = slot;
+        }
+
+        if (color < 0)
+        {
+            GD.Print($"QA NOTE {_scenario}: no player's colour to repaint in");
+            return;
+        }
+
+        // On ground the repair unit can drive to: a free cell can also lie on a shelf of a slope no vehicle gets onto.
+        var finder = new Pathfinder(_world.Nav);
+        var (cx, cy) = repairer.Position.Cell;
+        var area = finder.Region(cx, cy, repairer.Stats.Movement, out _);
+        var plant = FreeCells((cx, cy), 400, 3).Where(c => finder.Region(c.X, c.Y, repairer.Stats.Movement, out _) == area)
+            .Select(c => SpawnFinishedAt("EDBPP", c)).FirstOrDefault(b => b != null);
+        if (plant == null)
+        {
+            Check("a power plant to repaint", false);
+            return;
+        }
+
+        _world.Issue(new SetRepaintColorCommand(_player, [repairer.Id], color));
+        _selection.Select([repairer.Id]);
+        Look(plant, 18);
+        await FastForward(() => repairer.RepaintColor == color, 2, 1);
+        await Frames(4);
+        CheckColour("the power plant wears its owner's colour", plant);
+        await Shot("repaint_before");
+        _orders.Clear();
+        Key(InputBindings.PrimaryKey(KeyActions.Repaint), shift: true);
+        await Frames(3);
+        var mode = _hud.Mode;
+        var events = _events.Count;
+        await Click(ScreenOf(plant));
+        await Frames(3);
+        Check("Shift+F6 and a click on an own building order the repaint", mode == HudMode.Repaint && _orders.OfType<RepaintCommand>().Any(c => c.TargetUnitId == plant.Id),
+            $"mode {mode}, {OrderNames()}");
+        var repainted = await FastForward(() => plant.ColorOwner == color, 60, 4);
+        Check("the power plant changes its colour and not its owner", repainted && plant.Owner == _player &&
+                                                                     _events.Skip(events).OfType<UnitRepainted>().Any(e => e.TargetId == plant.Id && e.Color == color),
+            $"owner {plant.Owner}, colour of player {plant.ColorOwner}, wanted {color}");
+        if (!repainted)
+            return; // the checks below read the unit's colour, which is still the old one
+        await Frames(6);
+        CheckColour("the repainted power plant wears the new colour", plant);
+        await Shot("repaint");
+        if (!FarModels.Enabled)
+        {
+            GD.Print($"QA NOTE {_scenario}: the repainted power plant wears the new colour from afar: not checked, far models are off");
+            return;
+        }
+
+        // The player's own zoom limit may keep the camera below the height the far models start at.
+        var maxDistance = GameSettings.CameraMaxDistance;
+        try
+        {
+            GameSettings.CameraMaxDistance = RtsCamera.FarthestZoom;
+            GameSettings.Apply(display: false);
+            Look(plant, SimulationView.FarModelHeight * 1.4f); // the far model, merged from the repainted one
+            await Until(() => _view.ViewOf(plant.Id) is { ShowsFarModel: true }, 120);
+            await Frames(20);
+            var far = _view.ViewOf(plant.Id) is { ShowsFarModel: true }; // still the far model after the frames the colour needs to settle
+            if (far)
+                CheckColour("the repainted power plant wears the new colour from afar", plant);
+            else
+                Check("the repainted power plant wears the new colour from afar", false, "no far model is shown");
+            await Shot("repaint_far");
+        }
+        finally
+        {
+            GameSettings.CameraMaxDistance = maxDistance;
+            GameSettings.Apply(display: false);
         }
     }
 

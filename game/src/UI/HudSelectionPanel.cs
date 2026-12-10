@@ -58,7 +58,8 @@ public partial class HudSelectionPanel : PanelContainer
             // The owner's completed research too, for a unit with weapons: an ammunition research changes the range and damage shown (SimWorld.AmmoFor).
             // (A lookup that neither allocates nor creates the player's state, unlike SimWorld.Player.)
             var ammunition = u.Weapons.Count > 0 ? Hud.World.CompletedResearchCount(u.Owner) : 0;
-            return $"1:{u.Id}:{u.TypeId}:{u.UnderConstruction}:{string.Join(",", u.ProductionQueue)}:{research}:{ammunition}";
+            // The colour too: a repaint changes the portrait as it changes the model on the map.
+            return $"1:{u.Id}:{u.TypeId}:{u.UnderConstruction}:{string.Join(",", u.ProductionQueue)}:{research}:{ammunition}:{u.ColorOwner}";
         }
 
         return "n:" + string.Join(";", s.Units.Where(u => u.PlatoonId == 0).GroupBy(u => u.TypeId).Select(g => $"{g.Key}={g.Count()}")) +
@@ -88,7 +89,7 @@ public partial class HudSelectionPanel : PanelContainer
         frame.AddThemeStyleboxOverride("panel", frameStyle);
         frame.AddChild(new TextureRect
         {
-            Texture = Hud.Portraits.Get(unit.TypeId, Hud.Player),
+            Texture = Hud.Portraits.Get(unit.TypeId, unit.ColorOwner),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             MouseFilter = MouseFilterEnum.Ignore,
