@@ -176,7 +176,9 @@ public class EdgeGridTests
         Assert.Equal(0, North(Copy(nav, null, (2, 2), (1, 1), (1, 2)), nav, 2, 2) & 4);
         Assert.Equal(0, North(Copy(nav, null, (2, 2), (1, 1), (2, 1)), nav, 2, 2) & 4);
         // A corner marked on a cell nothing occupies counts for nothing (the simulation reads marks only on an occupied cell).
-        Assert.Equal(0, EdgeGridMasks.Seen(new NavGrid(5, 5), 2, 1) >> 4);
+        var bare = new NavGrid(5, 5);
+        bare.SetOpenCorners(2, 1, 8);
+        Assert.Equal(0, EdgeGridMasks.Seen(bare, 2, 1) >> 4);
     }
 
     [Fact]
@@ -280,12 +282,13 @@ public class EdgeGridTests
         var marks = Marks(world, 2);
         Assert.Equal(1, marks[10 * 48 + 10]);
         Assert.Equal(2, nav.OccupancyCount(10, 10));
-        // From (10, 9): east, and south-east past the building's corner; not south into it, and south-west past its other corner.
+        // From (10, 9): east, and south-east and south-west past the building's two north corners; not south into it.
         Assert.Equal(2 | 4 | 8, South(Copy(nav, marks, All(nav)), nav, 10, 9));
 
         // The building gone, the beam alone is left on the cell; the ground under it blocked, so that only a mark could open a diagonal.
         Assert.True(world.ScriptRemoveUnit(building.Id));
         Assert.Equal(1, nav.OccupancyCount(10, 10));
+        Assert.Equal(0, nav.OpenCorners(10, 10)); // all four corners, not only the two north ones seen from (10, 9)
         nav.SetTerrainCost(10, 10, NavGrid.Blocked);
         Assert.Equal(2, South(Copy(nav, marks, All(nav)), nav, 10, 9)); // the beam hidden: no building there, no diagonal past it
         Assert.Equal(2, South(Copy(nav, null, All(nav)), nav, 10, 9)); // and the same with the beam in view
