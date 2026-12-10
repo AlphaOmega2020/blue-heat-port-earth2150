@@ -18,5 +18,6 @@ runs, with its two worlds, transporter and evacuation, is in [Campaign and missi
 
 ## Missions
 
-No UCS mission needs anything of its own in the two-world campaign. What each mission needs to be won is in the
-playability table of [ECO.md](../formats/ECO.md#mission-playability).
+Nothing specific to a single UCS mission in the two-world campaign is recorded here yet; the missions were not checked
+for it one by one. What each mission needs to be won is in the playability table of
+[ECO.md](../formats/ECO.md#mission-playability).
