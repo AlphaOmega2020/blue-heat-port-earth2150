@@ -70,8 +70,8 @@ public static class EdgeGridMasks
     /// share of the beams the player does not see (<paramref name="hiddenBeams"/>, <see cref="MarkHiddenBeams"/>; empty: none) taken
     /// off the occupancy, so a building, a wall or a beam in view still closes it and a hidden beam alone does not; <see cref="Deck"/>;
     /// and in the high four bits the corners marked open on it (<see cref="NavGrid.OpenCorners"/>), kept only while something besides
-    /// the hidden beams occupies it, as the simulation counts them only on an occupied cell (a building's marks stay while a beam still
-    /// occupies its cell: where hidden beams are all that is left, the player sees no building there). 0 outside the map.
+    /// the hidden beams occupies it, as the simulation counts them only on an occupied cell (a building that goes away takes its marks with it,
+    /// <c>SimWorld.ReleaseFootprint</c>, so a cell only a beam blocks has none). 0 outside the map.
     /// </summary>
     public static byte Seen(NavGrid nav, int x, int y, ReadOnlySpan<byte> hiddenBeams = default)
     {

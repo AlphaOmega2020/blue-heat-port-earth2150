@@ -285,8 +285,7 @@ public sealed partial class SimWorld
         foreach (var entrance in fresh)
         {
             _linkedEntrances.Add(entrance.Id);
-            foreach (var (fx, fy) in entrance.Footprint)
-                Nav.Occupy(fx, fy, false);
+            ReleaseFootprint(entrance);
             entrance.Footprint = [];
 
             var (x, y) = entrance.Position.Cell;
