@@ -79,8 +79,7 @@ public sealed partial class SimWorld
             return false;
         if (unit.PlatoonId != 0)
             LeavePlatoon(unit, died: false, silent: false);
-        foreach (var (x, y) in unit.Footprint)
-            NavFor(unit.Layer).Occupy(x, y, false);
+        ReleaseFootprint(unit);
         ReleaseBuildingGround(unit); // after the footprint is free, so units replan through it
         _byId.Remove(unitId);
         _units.Remove(unit);

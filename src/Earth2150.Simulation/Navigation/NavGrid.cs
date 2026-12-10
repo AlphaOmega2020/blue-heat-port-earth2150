@@ -93,8 +93,10 @@ public sealed class NavGrid
     public bool HasOpenCorners => _openCornerCells > 0;
 
     /// <summary>
-    /// Sets the corners of an occupied cell past which a diagonal step stays open (1 north-west, 2 north-east, 4 south-east, 8 south-west);
-    /// freeing the cell clears them.
+    /// Sets the corners of an occupied cell past which a diagonal step stays open (1 north-west, 2 north-east, 4 south-east, 8 south-west).
+    /// They belong to the building whose mesh keeps them open: it clears them when it goes, even while a laser beam or a wall still
+    /// blocks the cell (<c>SimWorld.ReleaseFootprint</c>, as the original stamps the cell again from what is left); a cell that
+    /// nothing blocks any more loses them too (<see cref="Occupy"/>).
     /// </summary>
     public void SetOpenCorners(int x, int y, byte corners)
     {
@@ -194,7 +196,11 @@ public sealed class NavGrid
         Version++;
     }
 
-    /// <summary>Marks cells as occupied/freed by a building footprint (reference counted).</summary>
+    /// <summary>
+    /// Marks cells as occupied/freed by a building footprint, a wall or a laser beam (reference counted). A cell that nothing blocks
+    /// any more loses its open corners; a building that goes away while something else still blocks the cell clears its own
+    /// (<see cref="SetOpenCorners"/>).
+    /// </summary>
     public void Occupy(int x, int y, bool occupied)
     {
         if (InBounds(x, y))
