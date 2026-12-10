@@ -21,7 +21,7 @@ public class GameClockTests
     public void Default_keys_follow_the_original_where_they_are_free()
     {
         var map = NewMap();
-        // The original's own keys (Earth2150.exe's default key table at 0x742454): NumLock, Num *, Num 0, 0, - and Ä.
+        // The original's own keys (Earth2150.exe's default key table at 0x7422A8): NumLock, Num *, Num 0, 0, - and Ä.
         Assert.Equal([Key.Numlock, Key.Pause], map.Chords(KeyActions.Pause).Select(c => c.Key));
         Assert.Equal(Key.KpMultiply, map.Primary(KeyActions.SpeedDefault).Key);
         Assert.Equal(Key.Kp0, map.Primary(KeyActions.CameraToSelection).Key);

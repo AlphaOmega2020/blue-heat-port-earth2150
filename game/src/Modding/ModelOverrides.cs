@@ -47,7 +47,8 @@ public static class ModelOverrides
             GD.Print($"Model overrides: {Index.Count} from {string.Join(", ", Roots)}");
     }
 
-    public static bool Has(string meshName) => Index.ContainsKey(meshName);
+    /// <summary>Whether a mod replaces this mesh. False once the replacement has failed to load: the original is shown then.</summary>
+    public static bool Has(string meshName) => Index.TryGetValue(meshName, out var path) && path != null;
 
     /// <summary>Loads the override for a mesh name (without extension), or null.</summary>
     public static Node3D? Load(string meshName)
@@ -65,7 +66,14 @@ public static class ModelOverrides
             return null;
         }
 
-        return document.GenerateScene(state) as Node3D;
+        var scene = document.GenerateScene(state);
+        if (scene is Node3D model)
+            return model;
+
+        GD.PushWarning($"Override {path}: no 3D scene");
+        scene?.Free();
+        Index[meshName] = null;
+        return null;
     }
 
     /// <summary>Writes a model node tree to a .glb (textures embedded) as a starting point for artists.</summary>

@@ -634,6 +634,33 @@ public class ContainerTests
     }
 
     [Fact]
+    public void A_transport_bases_store_goes_with_it_when_a_script_hands_it_over()
+    {
+        // The credits collected for the next resource transporter belong to the building, which the original hands over itself.
+        var world = World();
+        world.ShipsResources = true;
+        Mine(world);
+        var station = world.SpawnStructure("TRANSPORTBASE", 1, (30, 10), 0, new UnitStats
+        {
+            MaxHp = 1000, Speed = Fix.Zero,
+            Structure = new StructureStats
+            {
+                Role = StructureRole.Refinery, SmeltTicks = SmeltTicks, CraneTicks = Crane, ShipsResources = true, ShipmentSize = 2000,
+                Loading1 = (3, -1), Loading1Heading = 0x4000, Loading2 = (3, 1), Loading2Heading = 0xC000,
+            },
+        }, Square(30, 10));
+        Transporter(world, Point1);
+        Until(world, () => world.ShipStore(station.Id) > 0);
+        var held = world.ShipStore(station.Id);
+        Assert.InRange(held, 1, 1999);
+
+        var moved = world.ScriptTransferUnit(station.Id, 2);
+        Assert.NotNull(moved);
+        Assert.Equal(held, world.ShipStore(moved.Id));
+        Assert.Equal(0, world.ShipStore(station.Id));
+    }
+
+    [Fact]
     public void Without_power_cranes_stand_still()
     {
         var world = World();

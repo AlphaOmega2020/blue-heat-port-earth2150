@@ -777,8 +777,9 @@ public sealed class CampaignWorldLink
     /// The base world as it is now, to continue in the next mission (<see cref="CampaignState.BaseWorld"/>): exactly, with
     /// everything in progress (WorldSnapshot.ExactVersion), so it simply goes on, and the time of day (<see cref="DayHour"/>).
     /// Transporters in the air land at the base then (units flying to the mission turn back: the mission is over); credits
-    /// on their way arrive in the space port store, and so do a won mission's collected credits when its area is secured
-    /// (<see cref="MissionLeftovers"/>); credits on board the transporter at the mission's landing zone come back on board.
+    /// on their way (loads queued but not yet flying included) arrive in the space port store, and so do a won mission's
+    /// collected credits when its area is secured (<see cref="MissionLeftovers"/>); credits on board the transporter at the
+    /// mission's landing zone come back on board.
     /// The original model's transporter at the base goes on with the base's world (leaving for the mission area that is
     /// over, it turns back); one flying to the base flies on, one flying to the mission area turns back, and one in the
     /// mission area comes back at once [port].
@@ -799,6 +800,13 @@ public sealed class CampaignWorldLink
             state.SpacePortStore += flight.Credits;
             state.TransporterCredits += flight.CreditsOnBoard;
             state.PendingArrivals.AddRange(flight.Units.Select(u => u.Unit));
+        }
+
+        // A load queued this tick has no flight yet (Tick makes it one): the script already counted it as sent.
+        foreach (var shipment in Mission?.PendingShipments ?? [])
+        {
+            if (shipment.Owner == LocalPlayer)
+                state.SpacePortStore += shipment.Amount;
         }
 
         if (Routes != null && Base.TransporterOf(LocalPlayer) != null)

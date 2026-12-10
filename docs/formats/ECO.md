@@ -594,17 +594,36 @@ order to the first of them; it sends it (`0x4C2820`, each member's order handler
 platoon type "Defensive" therefore means "reacts to threats at the base"; "Normal" does not. The script's `Initialize`
 clears the bit, so a new platoon is Normal (and starts with KeepFormation on and movement mode "hold position").
 
-**Shortcuts** (the table at `0x7422B0`: type, name, key, modifier, id; keys are DirectInput scancodes, modifier `0x1D` Ctrl,
-`0x38` Alt, `0x2A` Shift) [H for key and modifier, M for which action the id selects]:
-`CreatePlatoon` **P**, `KeepFormation` **K**, `PlatoonAddUnit` **=**, `PlatoonRemoveUnit` **-**, `PlatoonDispose` **Shift+\\**,
-`PlatoonRotateLeft` **[**, `PlatoonRotateRight` **]**, `SelectPlatoon1-10` **Alt+1..0**, `SelectPlatoonsTab` **Alt+C**.
-For comparison `CreateGroup1-10` is Ctrl+1..0, `SelectGroup1-10` is 1..0 (no modifier), `Attack` A, `Stop` S. The ids of
-`CreatePlatoon` (`0x25`) and `KeepFormation` (`0x115`, the same as the form-platoon command) suggest the two names may be
-crossed over; not settled. **Port:** keeps the table as read: **P** forms a platoon (the form-platoon command), **K** cycles the
-formation (line / square); the tray tiles that sat on P and K moved to Alt+P and Alt+K.
+**Shortcuts** [V: seen in the code] (the default key table: 170 rows of 20 bytes from `0x7422A8` up to `0x742FF0`; a row
+is command id, flags, name, key, modifier; keys are DirectInput scancodes, modifier `0x1D` Ctrl, `0x38` Alt, `0x2A`
+Shift). `0x458AE2` walks the rows in steps of 20 and indexes them by the command id; `0x404960` copies a row's key and
+modifier for every shortcut the player has not set, and `0x483D00` compares the pressed key with the bindings.
+`0x7422B0` is the name field of the first row, where a loop over the names starts (`0x4087AA`), not the table's start.
+The flags are bits: `0x01` acts when the key goes down, `0x02` when it comes up (only `QuickRecord`, which has both),
+`0x04` gives the shortcut the right of way when the key settings assign a key twice (`0x408CA0`), `0x08` the modifier
+does not matter, `0x10` works in the game (`0x483D00`), `0x20` in the editor (`0x6A56B0`).
 
-**Not found / open:** a platoon count limit; any speed synchronisation; which action the `KeepFormation` shortcut really
-triggers (see above).
+What a command id does in the game [V: seen in the code]: `0x7A`-`0xF1` go to the interface's own switch at `0x483E22`
+(F10 and F11 are 0x93 and 0x94), which has no case for the camera's `0x7D`-`0x86` and the edge grid's `0xD8`: those keys
+are read elsewhere (`0x6570D0`, `0x483C70`). Any other id of a row with flag `0x10` is looked up in the list of commands
+the selection offers (`0x477E00`); when the command is not there or lacks the `hotkey` flag, the next row with the same
+key is tried (P is also `SetAssemblyPoint`'s, row `0x742B2C`), and without one the key does nothing. The commands of a
+unit's or platoon's script stand in that list under their slot number, 5-124 (`0x4C2F90` for a platoon; the slots are in
+the table under "Entry-point tables"); keys with the ids 122-124 still go to the switch. In the editor
+the rows with flag `0x20` have a switch of their own (`0x6A56B0`).
+
+The platoon keys: `CreatePlatoon` **P**, `KeepFormation` **K**, `PlatoonAddUnit` **=**, `PlatoonRemoveUnit` **-**,
+`PlatoonDispose` **Shift+\\**, `PlatoonRotateLeft` **[**, `PlatoonRotateRight` **]**, `SelectPlatoon1-10` **Alt+1..0**,
+`SelectPlatoonsTab` **Alt+C**. For comparison `CreateGroup1-10` is Ctrl+1..0, `SelectGroup1-10` is 1..0 (no modifier),
+`Attack` A, `Stop` S. `CreatePlatoon` (row `0x742A14`) is `0x115`, the form-platoon command (`0x4C9910` → `0x4CA340`),
+so P forms a platoon in the original too, when the selection offers it. `KeepFormation` (row `0x742A00`) is `0x2B`,
+the script command in slot 43, which none of the 48 shipped unit and platoon scripts (23 in `Scripts.wd`, 25 in
+`Update001.wd`) implements, so K does nothing in the original. (An earlier reading took the rows to start 4 bytes
+later, so each name got the next row's id, and the two names looked crossed over.) **Port:** **P**
+forms a platoon (the form-platoon command), **K** cycles the formation (line / square); the tray tiles that sat on P and
+K moved to Alt+P and Alt+K.
+
+**Not found / open:** a platoon count limit; any speed synchronisation.
 
 **In the port** (issue #10; the rules above are followed, these are the deviations): the shared path goes in chunks of 32 steps
 (the original keeps 19) and is searched with Weighted A* (weight 150 %); a member's order of its own sets it apart until the
@@ -615,9 +634,8 @@ platoon (how the original lists them was not read);
 building of its player and only while it is idle; a unit that changes hands leaves its platoon; the leader's marker is a
 second ring; `OutOnAttack` (0x10) is kept in snapshots but never set (the computer player's roster knows which platoons are
 out); the script `Platoon.eco` is not run, its states are native (`SimWorld.PlatoonCombat`); the computer players' ship
-platoons are not formed (the navy is ordered ship by ship). K cycles line and square: what the original's `KeepFormation`
-key does is not settled, the id of the key and of the form-platoon command coincide. Details and tests: docs/roadmap/simulation.md,
-interface.md and ai.md.
+platoons are not formed (the navy is ordered ship by ship). K cycles line and square; in the original the
+key does nothing (see Shortcuts above). Details and tests: docs/roadmap/simulation.md, interface.md and ai.md.
 
 ## Is EarthC source available?
 
@@ -881,7 +899,8 @@ int/string arguments. The speaker is taken from the briefing's "From:" line.
 2. Forward the sim events of the step that just ran:
    * `UnitDestroyed` raises event 12 (`BuildingDestroyed`) for structures and event 11 (`UnitDestroyed`) otherwise,
      with the unit handle;
-   * `CreditsEarned` adds to the player's "money sent to base".
+   * `CreditsEarned` and `CreditsCollectedForShipment` add to the credits collected, `ResourcesShipped` to the money
+     sent to base (in a world that does not ship, the collected credits stand in).
 3. Fly the LC hero home if he waits at a landing zone while "hero back to base" is open (stand-in, see
    [Mission playability](#mission-playability)).
 4. (Within the step's events) a vehicle on a mission artefact (`SimWorld.Artefacts`, checked every 11 ticks) raises
@@ -943,11 +962,12 @@ A level started without its campaign (e.g. `--level=!111`) gets two things the c
 
 Script coordinates carry a layer: 0 is the surface and 1 the underground (see [LND.md](LND.md#26-tunnel-u8-the-underground-layer)).
 The host maps it onto the simulation's `Unit.Layer` (`SimWorld.Underground`). Any value other than 1 counts as the
-surface.
+surface, unless the table says otherwise.
 
 | Native | Layer argument |
 | --- | --- |
-| `GetUnit(x, y, z)`, `IsPointLocated(x, y, z)` | `z`; only entities on that layer count |
+| `GetUnit(x, y, z)` | `z`; only entities on that layer count |
+| `IsPointLocated(x, y, z)` | `z`; the layer's explored blocks (any other value answers 0) |
 | `CommandMove/Patrol/AttackOnPoint/SetHarvestPoint(x, y, z)` | `z` is the target layer; the unit plans its way through tunnel entrances |
 | `CommandEscort/Enter(unit)` | the target's layer |
 | `CreateUnit(x, y, z, …)`, `CreateDefaultUnit(x, y, z)` | spawn layer |
@@ -968,15 +988,48 @@ Usage in the mission scripts of `Update001.wd`:
 
 The game switches its view (`LayerView.RequestLayer`) when a script's camera asks for a layer.
 
-### Known gaps
+### Money and explored points
 
-* **Economy scale:** `ResourcesLeftInMoney` uses the sim's refinery rate of 4 CR per ore unit. The mission data needs
-  at least 12.5 CR per LND resource unit:
+* **Economy scale** (resolved): `ResourcesLeftInMoney` uses the sim's refinery rate, 500 CR per container of 40 ore
+  units by default (`SimWorld.CreditsForOre`), i.e. 12.5 CR per LND resource unit, which the mission data needs:
   * `!342` requires exactly 3,200 units × 12.5 + 10,000 starting money = 50,000;
   * `!211` needs 10,000 from 1,235 units.
 
-  Until the sim is calibrated, the "send N CR" goals of `!211`, `!311` and others fail early, because the scripts
-  check `ResourcesLeftInMoney() + GetMoney() + GetMoneySentToBase() < N`.
+  The "send N CR" goals of `!211`, `!311` and others check `ResourcesLeftInMoney() + GetMoney() + GetMoneySentToBase() < N`.
+* **Money counters** [V]: `GetMoneySentToBase` (native 441, `0x5869A0`) reads the player's +364. In a mission area only
+  `0x423BC0` raises it: the resource transporter's state machine (`0x556690`, state 6) calls it when it takes a load from
+  a transport base or `LCBSR`. The home base's space port also books its "5000 ein/aus" there (category 14, `0x424603`,
+  refunded at `0x424661`). `GetMoneyCollectedByNow` (442, `0x586970`) reads +308, the player's whole income: the refined
+  credits, those kept for the transporter included (`0x423850`, `0x42685C`, `0x426A24`), the scripts' `SetMoney` and
+  `AddMoney` (`0x586910`, `0x5868E0`), gifts from allies (`0x4CA760`), credit artefacts (`0x416849`, in the pickup
+  `0x416710`) and deliveries into a receiving building (`0x423F10`). Credits loaded onto the unit transporter leave +308
+  (`0x4C91F0`) and come back when it pays them out (`0x4C9220`). The host answers `MissionRuntime.MoneySentToBase`
+  (what was shipped, in a world that ships to its home base; every refined credit in direct starts and in the home
+  base's own world; no base script calls native 441, so that stand-in is never read there) and the refined credits
+  (`CreditsEarned` plus `CreditsCollectedForShipment`).
+* **`IsPointLocated`** [V]: natives 449/450 (`0x588130`, `0x5880A0`) test the player's bit in the explored mask of
+  4 × 4 cell blocks per layer (`word_767F70`, 64 blocks per row, layer 1 from row 64). Sight clears the bits for good
+  (`0x40ED90` on the surface, `0x40F650` underground), and so do `ShowArea` (`0x4D1560`) and the whole-map artefact
+  (`0x46FBC0`); by the game's rules only `HideArea` sets them again. A layer other than 0 and 1, or a point outside the
+  world's rectangle, answers 0. The host asks `SimWorld.IsPointExplored` (any explored cell of the block); LC `!333`'s
+  prototype relies on a point staying located once the player's unit has moved on.
+
+### Known gaps of the mission runtime
+
+* **`GetMoneyCollectedByNow` counts the refined credits only**, not the scripts' `SetMoney` and `AddMoney`, gifts, credit
+  artefacts and deliveries that the original's +308 includes. No effect: no shipped script calls native 442.
+* **`HideArea`** ends script reveals but does not un-explore the area for `IsPointLocated`. No effect: no shipped script
+  calls it.
+* **`IsPointLocated` can answer 1 slightly early** at the edge of sight: the original explores whole blocks (`0x40CF20`),
+  the port single cells, and one explored cell makes the block located.
+* **`ShowArea`'s range:** the original takes it in cells and rounds it up to blocks of 4 (native `0x590E50`, `0x4D1560`);
+  the port takes it in sight levels of 4 cells. The scripts pass 1 to 4, which is the point's block and the 8 around it
+  in the original; the port reveals less than that at 1 (`!221`, `!264`) and more from 2 on. The original explores at the
+  call; the port at the next vision update (`SimWorld.UpdateVision`), so `IsPointLocated` right after `ShowArea` in the
+  same tick can still answer 0.
+* **Partial loads:** the original's player can call the resource transporter for a store below a full load (command
+  0x10E, `0x424CA9`; `0x423BC0` then takes what is there); by itself the base calls it at a full load only, as the port
+  does. The port has no such command, so the rest of a store below one load never counts as sent.
 * **AI directives** are recorded in `AiDirectives`; the native AI (`game/src/AI`) follows them (see ROADMAP.md,
   skirmish computer players). Building permissions and unit limits are stored; the computer players respect them,
   production does not enforce them for the human player.
@@ -991,7 +1044,8 @@ The game switches its view (`LayerView.RequestLayer`) when a script's camera ask
   `SuperWeaponPresenter`; no campaign mission calls the last four).
 * **Fog of war:** `ShowArea(iFFMask, x, y, z, range)` reveals the area to the players in the mask (bit per player) for
   10 seconds (`SimWorld.ShowAreaTicks`; scripts that track something repeat the call, e.g. `!264` every 5 seconds),
-  with `range` in sight levels of 4 cells like the rules' `SightRange` (see [PAR.md](PAR.md#sight-fog-of-war)).
+  with `range` read in sight levels of 4 cells like the rules' `SightRange` (see [PAR.md](PAR.md#sight-fog-of-war));
+  the original takes it in cells (see `ShowArea`'s range above).
   `HideArea` ends reveals at that point; `unit.IsVisible(target)` asks the simulation's vision.
 
 ### Mission playability
@@ -1002,7 +1056,8 @@ prints every mission's goals, the features its script relies on, the stand-in de
 missions that start in contact with an enemy).
 
 **What the missions rely on beyond the basics** (goals, briefings, timers, `IsPointLocated`, unit and building counts,
-money sent to base, diplomacy, research and building permissions, which all worked):
+money sent to base, diplomacy, research and building permissions, which all worked, bar gaps in `IsPointLocated` and
+the money sent to base that are fixed since: [Money and explored points](#money-and-explored-points)):
 
 | Feature | Missions | State |
 |---|---|---|
@@ -1043,7 +1098,7 @@ replays repeat them.
   the tunnels among 32 UCS units of player 4, which the script never addresses. With the default enmity they destroyed
   the escort in one second and the prototype within five, and the mission was lost at tick 100. Player 4 now starts
   neutral to the ED player; the LC units in the tunnels and the UCS AI on the surface stay enemies.
-* `GetAttacker` (see Known gaps) and the artefact presentation, as above.
+* `GetAttacker` (see Known gaps of the mission runtime) and the artefact presentation, as above.
 
 **Per mission.** Goals are given as the German install names them. *OK* = winnable with the runtime as it was;
 *fixed* = could not be won and now can; *stand-in* = winnable through a stand-in above. "Tested" = played through
@@ -1269,7 +1324,7 @@ computer player's `units\Ai\Tank`; aircraft run `units\Helicopter` / `units\Ai\H
 Orders of the human tank scripts: Stop, Move, Attack, `AttackOnPoint` (hidden: the attack button on the ground),
 `HoldPosition` (H: Stop plus "Feste Position", `ChangedCommandValue`), Patrol, Escort, Enter, SendSupplyRequest.
 `Ai\Tank` has Stop, Move, Attack, AttackOnPoint, Enter and SendSupplyRequest only; the helicopters have no patrol or
-escort. The default key table (`0x7422B0`) binds HoldPosition H, Escort E, Record R, QuickRecord Caps Lock, Repeat Z,
+escort. The default key table (`0x7422A8`) binds HoldPosition H, Escort E, Record R, QuickRecord Caps Lock, Repeat Z,
 Execute X, SetLights L, ChangeUnitsScript Alt+S (DIK codes, physical keys); Patrol and Retreat have none.
 
 ### Rules [V unless marked]
