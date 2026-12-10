@@ -8,7 +8,8 @@ namespace Earth2150.Mission.Campaigns;
 /// evaluation of the evacuation (the first GetMoneySentToOrbit call), and records what it sets up at the start of the
 /// campaign: the evacuation target (script data slot 0 and goal 0), the report timer, the phase goals, the opening
 /// briefings, and the players' research/building permissions and script data. In the original the base world ran for
-/// the whole campaign; the remake does not simulate it, so these values seed the campaign state instead.
+/// the whole campaign; here it does too (<see cref="CampaignWorldLink"/>; with <c>--base-world=off</c> only between
+/// missions), and these values seed the campaign state before it starts.
 /// </summary>
 public sealed class HomeBaseRecorder : IScriptHost
 {

@@ -10,37 +10,50 @@ with its two worlds, transporter and evacuation, is in [Campaign and mission scr
 - **Landing zone and transporter [V]:** `LCBLZ`; its transporter is `LCUTA1`.
 - **Resources [H]:** the mining refinery `LCBSR` (output transport sluice, 2000 CR per transport) ships to the home base
   with the resource transporter `LCUTO1`; the LC main base `LCBBF` is its local receiver. The recyclers keep crediting
-  the player.
-- **Evacuation [V]:** the space port `LCBSS` launches the shuttle `LCUSS`; `TotalOrbitalMoney` 500,000; the evacuation
-  news `CS301`-`CS305` play one every 10 launches.
-- **Direct starts:** in home-base delivery an LC landing zone orders buildings, also in campaign play.
+  the player [port].
+- **Evacuation [H]:** the space port `LCBSS` launches the shuttle `LCUSS`; `TotalOrbitalMoney` 500,000.
+  - The evacuation news `CS301`-`CS305` [V] are five clips: the first at half of the shuttle's
+    `ShowVideoPerTransportersCount` (10) launches, then one each time that many more have flown (`0x471490`), so at
+    launches 5, 15, 25, 35 and 45.
+  - [port, differs; issue to open]: the port plays them at launches 10, 20, 30, 40 and 50.
+- **Without the base alongside** (direct starts, free play): LC has no builder to deliver. Its buildings are ordered
+  from the side's own panel, whatever is selected (`GameHud.LcBuildPanel`), with and without the base.
 
 ## The hero
 
 - The hero is the base script's script unit 0 in every world, and every 600 ticks the base script checks that he is
   alive, next to the evacuation [V].
 - 11 missions ask for him (312-354; `GetWorldNum`, `unit.IsInWorld(n)`) [V].
-- In direct starts he lands with the delivered units and is flown home from a landing zone while the goal to bring him
-  back to the main base is open. In campaign play he goes in and out of the transporter like any unit, and both scripts
-  follow him (`MissionHandles.Foreign`, `CampaignWorldLink.Locate`).
+- Where no base runs alongside (direct starts, free play, `--base-world=off`) he is put next to the landing zone
+  (without one, next to the player's start position), alone or with the delivered units, and is flown home from a landing
+  zone while the goal to bring him back to the main base is open. With the base he goes in and out of the transporter
+  like any unit, and both scripts follow him (`MissionHandles.Foreign`, `CampaignWorldLink.Locate`).
+- [port, differs; issue to open]: the base script loses him when the base is carried into the next game after he
+  boarded a transporter in this one, even when he is back and stands in the base. The base's snapshot keeps the
+  script unit's number only while he is the same entity of the base, and unloaded he is a new one. The base script
+  then takes him for dead and ends the campaign with code 6 (found with headless runs, 2026-12-10, in both transport
+  models).
 - Left in the mission area when it ends, he is lost. The base script answers with `CSKilled` and code 6, which ends the
   campaign, as in the original.
 
 ## End of the campaign
 
 - **Deadline [V]: the original never ends the LC campaign by it.**
-  - After 20 reports the LC base script's `Timer0` adds the failure briefing (`translateCampaignLCFailed`), sets its
-    result to 5 and returns 5, but does not switch the script to its losing state `S5`.
+  - At the 21st `Timer0` (3,150,000 ticks) the LC base script adds the failure briefing (`translateCampaignLCFailed`),
+    sets its result to 5 and returns 5, but does not switch the script to the state `S5`, which sends the result to the
+    campaign.
   - The engine discards what a timer event returns: `0x5906A0` (a world script's timers 0-7) and `0x571440` (the
     campaign script) call the handler through `0x6CE3A0` and do not use the result.
-  - Code 5 reaches the campaign only from `S5`, and only the branches of `S4` lead there: too little money at
-    `CustomEvent0`, the space port lost, the hero dead.
-  - So the original shows the failure briefing, repeats it with every later report, and goes on. UCS and ED call
-    `EnableNextMission(0, 5)` at that point instead.
-- **[port, differs]:** `CampaignRuntime` ends the campaign as lost after `ReportInterval` × 20 for all three factions,
-  LC included. Whether to keep the original's flaw is a parity question still open.
+  - Code 5 reaches the campaign only through `S5`, where `S4` goes when the money falls short after `CustomEvent0` or
+    the space port is lost. `S5` also sends 4 (target reached) and 6 (the hero dead, through `S6`).
+  - So the original shows the failure briefing; from then on it comes instead of the report every 150,000 ticks, and
+    the campaign goes on. UCS and ED call `EnableNextMission(0, 5)` at that point instead.
+- **[port, differs]:** the base script ends nothing at the deadline in the port either, but a mission that ends past
+  3,000,000 ticks loses the campaign unless the base script has decided it or the evacuation target is reached
+  (`CampaignRuntime`, for all three factions). Whether to keep the original's flaw is a parity question still open
+  (issue to open).
 
 ## Missions
 
-- **LC 312, 314, 331, 342, 344, 353, 354** start with a landing zone only: the player flies units in.
+- **LC 312, 314, 331, 342, 344, 353, 354 [V]** start with a landing zone only: the player flies units in.
 - **Playability fixes** ([ECO.md](../formats/ECO.md#mission-playability)): `SetAlly` is mutual (LC 312, 323, 341).
