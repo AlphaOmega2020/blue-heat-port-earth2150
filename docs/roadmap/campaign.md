@@ -91,12 +91,13 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   Einheiten und Ressourcen … immer VOR Beendigung einer Mission". Read from the executable (`Earth2150.exe` 2.9: the
   code that fills the command buttons, the info lines, the command handlers and the state machine; reference only):
   - every campaign player has **one** transporter for all worlds (one pointer in the player object the worlds share),
-    not one per landing zone. It is made when a landing zone of the player's is finished and the player has none. When
-    it is destroyed, a new one comes at once, free, but only in the player's **own base** world: the shared player's
-    removal handler (`0x4709E0`) looks through the worlds for the one whose per-world player is marked as that player's
-    base (byte +38 = 1, set by `0x46D030` when a world is loaded: 1 for the base's owner, 2 for other players' bases, 0
-    in the mission area) and has an active landing zone (`0x4CF3D0`), and puts it there (`0x4CF8A0`). With no active zone
-    at the own base, no new one comes then; a mission area's zone never gets one;
+    not one per landing zone, and it is only ever made in the player's **own base** world. That world's per-world player
+    has byte +38 = 1 (set by `0x46D030` when a world is loaded: 1 for the base's owner, 2 for other players' bases, 0 in
+    the mission area). One is made when a landing zone is finished there and the player has none (`0x4CBAE0`, called by
+    `0x41B990`, which registers a building with its world's player). When it is destroyed, a new one comes at once, free:
+    the shared player's removal handler (`0x4709E0`) looks through the worlds for the own base with an active landing
+    zone (`0x4CF3D0`) and puts it there (`0x4CF8A0`). With no active zone at the own base, no new one comes until a
+    landing zone is finished there; a mission area's zone never gets one;
   - each world has one **active** landing zone (the first; with more than one, every zone shows "Aktiv" / "Inaktiv",
     `translateCommandTransportCenterActive/Inactive`); the transporter lands there. Only the active zone of a world the
     transporter is not in offers "Transporter rufen" (`translateCommandCallTransporter`), which orders it there (not
@@ -276,9 +277,9 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   its own world, it turns back), `TransporterUnloadCommand` "Entladen", `TransporterMoneyCommand` "5000 ein" (fills up
   to 5000 CR on board, as much as the player has) / "5000 aus" (pays all out), `CallTransporterCommand` "Transporter
   rufen" (on the active landing zone; the routes order the transporter there from the other world) and
-  `ActivateLandingZoneCommand` "Aktiv". Shot down, it is lost with what is on board [V] and a new one comes down over the
-  first active landing zone, the mission area's first [port, differs: the original makes the new one only over the active
-  landing zone of the player's own base, see above]. Each world's state hash
+  `ActivateLandingZoneCommand` "Aktiv". Shot down, it is lost with what is on board [V]. A player without a transporter,
+  after a loss or before the first one, gets a new one over the first active landing zone, the mission area's first
+  [port, differs: the original makes one only at the player's own base, see above; issue #127]. Each world's state hash
   covers its transporter (phase, units and credits on board, the landing zone set "Aktiv"), the link's hash the flight
   between the worlds and the mode. At the base when the base is left, the transporter goes on with the base: its unit,
   phase and what is on board are in the snapshot (version 3, with the zones set "Aktiv"), so one coming down, waiting,
