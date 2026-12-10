@@ -10,6 +10,7 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 - ✅ All 109 levels: the ED, UCS and LC campaigns, the three tutorials, every skirmish map.
 - ✅ The original mission and campaign scripts, run by an x86 interpreter ([docs/formats/ECO.md](docs/formats/ECO.md)).
 - ✅ The original rules, models, textures, sounds, voices, music, videos and texts, read from the player's installation.
+- ✅ [#125](https://github.com/N2Devil/blue-heat-port-earth2150/issues/125) Every building and vehicle wears its player's colour, also after a repaint, and is drawn with the model its rules name.
 - ⬜ [#9](https://github.com/N2Devil/blue-heat-port-earth2150/issues/9) Fog of war as the original's full-height "fog box".
 - ⬜ [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor.
 
