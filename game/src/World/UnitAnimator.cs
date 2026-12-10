@@ -100,17 +100,21 @@ public sealed class UnitAnimator
     }
 
     /// <summary>
-    /// A builder's work animation (class C) as the rules define it per builder (<c>Builder.AnimBuildObject*</c> for
-    /// construction sites, walls and bridges; <c>AnimDigNormal*</c> for levelling and trenches; <c>AnimDigLow*</c> for
-    /// tunnels): the start range once, then the work range (looped, or held when it is a single frame), and the end
-    /// range (which runs backwards, e.g. 120 → 101) when the builder stops. Brief pauses between cells don't end it.
+    /// A builder's or harvester's work animation (class C) as the rules define it per chassis (<c>Builder.AnimBuildObject*</c>
+    /// for construction sites, walls and bridges; <c>AnimDigNormal*</c> for levelling and trenches; <c>AnimDigLow*</c> for
+    /// tunnels; <c>Harvester.AnimHarvest*</c> for digging ore): the start range once, then the work range (looped, or held
+    /// when it is a single frame), and the end range, forwards or backwards as the rules give it (a builder's 120 → 101,
+    /// a harvester's 101 → 170), when the unit stops. Brief pauses between cells don't end it (one as the start range ends
+    /// holds its last frame). A reversed work range (From > To; none in the original's rules) holds its first frame, as a
+    /// single-frame one does; work that resumes during the end range starts again (start range) once the end range has
+    /// played out.
     /// </summary>
     public void UpdateWork(UnitOrder work)
     {
         Resolve();
         if (_chassis == null || !_chassis.HasTracks(ClassC))
             return;
-        var want = work is UnitOrder.Build or UnitOrder.Terraform or UnitOrder.Dig ? WorkClips(work) : null;
+        var want = WantedClip(work);
         var dt = (float)_chassis.GetProcessDeltaTime();
         _workIdle = want == null ? _workIdle + dt : 0f;
 
@@ -121,11 +125,8 @@ public sealed class UnitAnimator
                 _workClip = clip;
                 _workPhase = WorkPhase.Starting;
                 break;
-            case WorkPhase.Starting when !_chassis.IsPlaying(ClassC):
-                if (_workClip.Work.From == _workClip.Work.To)
-                    _chassis.SetFrame(ClassC, _workClip.Work.From);
-                else
-                    _chassis.PlayRange(ClassC, _workClip.Work.From, _workClip.Work.To + 1, loop: true);
+            case WorkPhase.Starting when want == _workClip && !_chassis.IsPlaying(ClassC):
+                PlayWork();
                 _workPhase = WorkPhase.Working;
                 break;
             case WorkPhase.Starting or WorkPhase.Working when (want == null && _workIdle > 0.6f) || (want is { } other && other != _workClip):
@@ -135,6 +136,34 @@ public sealed class UnitAnimator
             case WorkPhase.Ending when !_chassis.IsPlaying(ClassC):
                 _workPhase = WorkPhase.Idle;
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Jumps the work animation to the unit's current state after its work state machine was not updated while the unit was
+    /// not presented (UpdateWork runs in Present; hidden in the fog, or its world not shown): looping its work range if it
+    /// still works (<paramref name="work"/> as in <see cref="UpdateWork"/>), at rest (class C on the frame the end range
+    /// leaves it at) otherwise.
+    /// </summary>
+    public void SettleWork(UnitOrder work)
+    {
+        Resolve();
+        if (_chassis == null || !_chassis.HasTracks(ClassC))
+            return;
+        var want = WantedClip(work);
+        _workIdle = 0;
+        if (want != null)
+        {
+            if (_workPhase == WorkPhase.Working && want == _workClip)
+                return;
+            _workClip = want;
+            PlayWork();
+            _workPhase = WorkPhase.Working;
+        }
+        else if (_workPhase != WorkPhase.Idle)
+        {
+            _chassis.SetFrame(ClassC, _workClip.End.To);
+            _workPhase = WorkPhase.Idle;
         }
     }
 
@@ -149,23 +178,51 @@ public sealed class UnitAnimator
     private float _workIdle;
     private Dictionary<UnitOrder, WorkClip?>? _workClips;
 
+    // PlayClip and PlayWork: _chassis is non-null, their callers (UpdateWork, SettleWork) return early without one.
     private void PlayClip(FrameRange range)
     {
         if (range.From <= range.To)
-            _chassis!.PlayRange(ClassC, range.From, range.To + 1, loop: false);
+            _chassis!.PlayRange(ClassC, range.From, EndExclusive(range.To), loop: false);
         else
             _chassis!.PlayBackwards(ClassC, range.From, range.To);
     }
 
-    /// <summary>The builder's frame ranges for a kind of work, from the rules (null when the chassis is no builder).</summary>
+    /// <summary>Plays the current clip's work range: looped, or held when it is a single frame.</summary>
+    private void PlayWork()
+    {
+        if (_workClip.Work.From == _workClip.Work.To)
+            _chassis!.SetFrame(ClassC, _workClip.Work.From);
+        else
+            _chassis!.PlayRange(ClassC, _workClip.Work.From, EndExclusive(_workClip.Work.To), loop: true);
+    }
+
+    /// <summary>The exclusive end of a range ending at <paramref name="to"/> (int.MaxValue does not overflow).</summary>
+    private static int EndExclusive(int to) => to == int.MaxValue ? to : to + 1;
+
+    /// <summary>
+    /// The clip for the work being done (null when it is none of the kinds that animate, or the chassis does not do it).
+    /// </summary>
+    private WorkClip? WantedClip(UnitOrder work) =>
+        work is UnitOrder.Build or UnitOrder.Terraform or UnitOrder.Dig or UnitOrder.Harvest ? WorkClips(work) : null;
+
+    /// <summary>
+    /// The chassis' frame ranges for a kind of work, from the rules (null when the chassis does no such work: digging ore is a
+    /// harvester's, the rest a builder's).
+    /// </summary>
     private WorkClip? WorkClips(UnitOrder work)
     {
         _workClips ??= [];
         if (_workClips.TryGetValue(work, out var cached))
             return cached;
         WorkClip? clip = null;
-        var chassis = Core.GameAssets.Rules.Find(_unit.TypeId.Split('#')[0].Trim())?.Model as EarthTool.PAR.Models.Builder;
-        if (chassis != null)
+        var model = Core.GameAssets.Rules.Find(_unit.TypeId.Split('#')[0].Trim())?.Model;
+        if (work == UnitOrder.Harvest)
+        {
+            if (model is EarthTool.PAR.Models.Harvester harvester)
+                clip = new WorkClip(new(harvester.AnimHarvestStartStart, harvester.AnimHarvestStartEnd),
+                    new(harvester.AnimHarvestWorkStart, harvester.AnimHarvestWorkEnd), new(harvester.AnimHarvestEndStart, harvester.AnimHarvestEndEnd));
+        }
+        else if (model is EarthTool.PAR.Models.Builder chassis)
         {
             clip = work switch
             {
@@ -200,7 +257,7 @@ public sealed class UnitAnimator
             return _panel;
         _panelResolved = true;
         _panel = _model.GetNodeOrNull<Node3D>("Turret1")?.GetChildren().OfType<Node3D>().FirstOrDefault() is { } mesh ? MeshAnimation.Of(mesh) : null;
-        // Looked up once: HasTracks allocates, and this is asked every frame.
+        // Looked up once: this is asked every frame.
         _panelLastFrame = _panel != null && _panel.HasTracks(ClassC) ? _panel.Length(ClassC) - 1 : -1;
         return _panel;
     }

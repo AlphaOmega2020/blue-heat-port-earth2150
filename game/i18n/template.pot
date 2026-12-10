@@ -1071,6 +1071,14 @@ msgstr ""
 msgid "Zeigt, wie weit Kraftwerke und Energietransmitter Gebäude mit Strom versorgen. Im Original F9."
 msgstr ""
 
+#: game/src/Controls/KeyActions.cs game/src/UI/GameHud.EdgeGrid.cs
+msgid "Befahrbares Gelände zeigen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Solange die Taste gehalten wird, zeigen Linien auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."
+msgstr ""
+
 #: game/src/Controls/KeyActions.cs
 msgid "Selektiert-Register"
 msgstr ""
@@ -4349,6 +4357,14 @@ msgstr ""
 
 #: game/src/UI/DiplomacyPanel.cs
 msgid "Warte"
+msgstr ""
+
+#: game/src/UI/GameHud.EdgeGrid.cs
+msgid "Wege"
+msgstr ""
+
+#: game/src/UI/GameHud.EdgeGrid.cs
+msgid "Gedrückt halten: {0}"
 msgstr ""
 
 #: game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs

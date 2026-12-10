@@ -1065,8 +1065,11 @@ public sealed partial class SimWorld
         return false;
     }
 
-    /// <summary>Whether a unit of the class may step from a cell to a neighbour: passable, and a diagonal step by the pathfinders' rule (<see cref="DiagonalStepOpen"/>).</summary>
-    private static bool CanStepTo(NavGrid nav, MovementClass movement, (int X, int Y) from, int x, int y) =>
+    /// <summary>
+    /// Whether a unit of the class may step from a cell to a neighbour: passable, and a diagonal step by the pathfinders' rule (<see cref="DiagonalStepOpen"/>).
+    /// Public for the interface's edge grid, which shows exactly the steps the units take (a read, no state).
+    /// </summary>
+    public static bool CanStepTo(NavGrid nav, MovementClass movement, (int X, int Y) from, int x, int y) =>
         nav.InBounds(x, y) && nav.IsPassable(x, y, movement) &&
         (x == from.X || y == from.Y || DiagonalStepOpen(nav, from, x - from.X, y - from.Y, movement));
 
