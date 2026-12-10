@@ -120,10 +120,19 @@ public sealed class NavGrid
             return true;
         // The cell beside the start horizontally (x + dx, y) shows the corner at the centre of the block on its south side when the step
         // goes south, on its north side when it goes north; the one beside it vertically (x, y + dy) shows it on its east or west side.
-        if (horizontalBlocked && !CornerOpen(x + dx, y, dx > 0 ? (dy > 0 ? 8 : 1) : (dy > 0 ? 4 : 2)))
+        if (horizontalBlocked && !CornerOpen(x + dx, y, HorizontalSideCorner(dx, dy)))
             return false;
-        return !verticalBlocked || CornerOpen(x, y + dy, dy > 0 ? (dx > 0 ? 2 : 1) : (dx > 0 ? 4 : 8));
+        return !verticalBlocked || CornerOpen(x, y + dy, VerticalSideCorner(dx, dy));
     }
+
+    /// <summary>The corner (as <see cref="SetOpenCorners"/> numbers them) of the cell beside a diagonal step horizontally, (x + dx, y), that faces the step.</summary>
+    public static int HorizontalSideCorner(int dx, int dy) => dx > 0 ? (dy > 0 ? 8 : 1) : (dy > 0 ? 4 : 2);
+
+    /// <summary>The corner of the cell beside a diagonal step vertically, (x, y + dy), that faces the step.</summary>
+    public static int VerticalSideCorner(int dx, int dy) => dy > 0 ? (dx > 0 ? 2 : 1) : (dx > 0 ? 4 : 8);
+
+    /// <summary>The corners marked open on the cell (<see cref="SetOpenCorners"/>; 0 outside the map). They count only while the cell is occupied.</summary>
+    public byte OpenCorners(int x, int y) => InBounds(x, y) ? _openCorners[y * Width + x] : (byte)0;
 
     private bool CornerOpen(int x, int y, int corner) =>
         InBounds(x, y) && _occupancy[y * Width + x] > 0 && (_openCorners[y * Width + x] & corner) != 0;
@@ -202,6 +211,9 @@ public sealed class NavGrid
     }
 
     public bool IsOccupied(int x, int y) => InBounds(x, y) && _occupancy[y * Width + x] > 0;
+
+    /// <summary>How many buildings, walls and beams occupy the cell now (the count <see cref="Occupy"/> keeps; 0 outside the map).</summary>
+    public int OccupancyCount(int x, int y) => InBounds(x, y) ? _occupancy[y * Width + x] : 0;
 
     /// <summary>Ground movement cost of entering the cell, or 0 if it cannot be entered.</summary>
     public byte Cost(int x, int y) =>

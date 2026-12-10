@@ -6999,3 +6999,19 @@ msgstr "Звук"
 #: game/src/Menu/OptionsPage.Tabs.cs
 msgid "Bedienung"
 msgstr "Управление"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Befahrbares Gelände zeigen"
+msgstr "Показать проходимую местность"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Solange die Taste gehalten wird, zeigen Linien auf jedem Feld, wohin Bodeneinheiten von dort fahren können. Der Schalter „Wege“ an der Minikarte lässt sie an."
+msgstr "Пока клавиша удерживается, линии на каждой клетке показывают, куда наземные единицы могут с неё проехать. Переключатель «Пути» у миникарты оставляет их включёнными."
+
+#: game/src/UI/GameHud.EdgeGrid.cs
+msgid "Wege"
+msgstr "Пути"
+
+#: game/src/UI/GameHud.EdgeGrid.cs
+msgid "Gedrückt halten: {0}"
+msgstr "Удерживать: {0}"
