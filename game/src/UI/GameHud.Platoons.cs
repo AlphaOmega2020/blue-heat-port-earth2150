@@ -9,10 +9,11 @@ namespace Earth2150.UI;
 /// <summary>
 /// Platoon commands (issue #10): forming, adding and removing units, disbanding, turning, the layout, the type (normal or
 /// defensive), the movement mode (follow enemies or hold position), the lights and whether walls are targets. They act on
-/// the platoons in the selection (which is always closed over whole platoons, Controls.PlatoonSelection) and, for forming and
-/// adding, on the loose units that can join one. The UI only issues commands, between ticks, so replays and the network see them
-/// like any other order. Keys are the original's (Controls.KeyActions): P form, K change the layout, = add, - remove, Shift+\
-/// disband, [ and ] turn, Alt+C the platoons tab of the panel (HudRoster.Platoons.cs), Alt+1..0 select platoon 1..10.
+/// the platoons in the selection (which is always closed over whole platoons, Controls.PlatoonSelection) and, for forming
+/// and adding, on the loose units that can join one. The UI only issues commands, between ticks, so replays and the network
+/// see them like any other order. Keys are the original's (Controls.KeyActions): P form, K change the layout (the original's
+/// K, KeepFormation, does nothing), = add, - remove, Shift+\ disband, [ and ] turn, Alt+C the platoons tab of the panel
+/// (HudRoster.Platoons.cs), Alt+1..0 select platoon 1..10.
 /// </summary>
 public partial class GameHud
 {

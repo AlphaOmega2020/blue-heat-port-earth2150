@@ -47,7 +47,8 @@ public static class KeyActions
     public const string AutoRepair = "cmd_auto_repair";
     public const string SupplyRequest = "cmd_supply_request";
     public const string FetchSupply = "cmd_fetch_supply";
-    // "Landen" (Simulation SimWorld.Landing): no key in the original (0x7422B0 has none, its L is SetLights): Ctrl+D, for down.
+    // "Landen" (Simulation SimWorld.Landing): no key in the original (its key table at 0x7422A8 has none, its L is
+    // SetLights): Ctrl+D, for down.
     public const string Land = "cmd_land";
     // Repair units' take-over, upgrade and repaint, buildings' weapons (Simulation SimWorld.Refit): Shift on the F-keys.
     public const string Capture = "cmd_capture";
@@ -71,7 +72,8 @@ public static class KeyActions
     public const string FireMode = "cmd_fire_mode";
     public const string Targeting = "cmd_targeting";
     public const string RetreatMode = "cmd_retreat_mode";
-    // "Licht" (SetLights): the original's L (0x7422B0) is a tray tile here, so Alt+L, as the tray's moved tiles (Alt+P, Alt+K).
+    // "Licht" (SetLights): the original's L (row 0x7429EC of its key table) is a tray tile here, so Alt+L, as the tray's
+    // moved tiles (Alt+P, Alt+K).
     public const string Lights = "cmd_lights";
     public const string ChangeScript = "cmd_change_script";
     public const string RecordOrders = "orders_record";
@@ -157,7 +159,8 @@ public static class KeyActions
 
     /// <summary>
     /// Default tray keys: the letters left over by the camera, commands and groups (U is the tunnel view). P and K are the
-    /// original's keys for forming a platoon and keeping its formation, so the fifth and seventh tile are on Alt+P and Alt+K.
+    /// original's keys for CreatePlatoon and KeepFormation (which does nothing there; here K changes the layout), so the
+    /// fifth and seventh tile are on Alt+P and Alt+K.
     /// </summary>
     private static readonly Key[] TrayDefaults = [Key.T, Key.Y, Key.I, Key.O, Key.P, Key.J, Key.K, Key.L, Key.N, Key.M];
 
