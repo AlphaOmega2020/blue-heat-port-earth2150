@@ -609,8 +609,8 @@ are read elsewhere (`0x6570D0`, `0x483C70`). Any other id of a row with flag `0x
 the selection offers (`0x477E00`); when the command is not there or lacks the `hotkey` flag, the next row with the same
 key is tried (P is also `SetAssemblyPoint`'s, row `0x742B2C`), and without one the key does nothing. The commands of a
 unit's or platoon's script stand in that list under their slot number, 5-124 (`0x4C2F90` for a platoon; the slots are in
-the table under "Entry-point tables"); keys with the ids 122-124 still go to the switch. The editor's rows
-(`0x12D`-`0x154`) have a switch of their own in `0x6A56B0`.
+the table under "Entry-point tables"); keys with the ids 122-124 still go to the switch. In the editor
+the rows with flag `0x20` have a switch of their own (`0x6A56B0`).
 
 The platoon keys: `CreatePlatoon` **P**, `KeepFormation` **K**, `PlatoonAddUnit` **=**, `PlatoonRemoveUnit` **-**,
 `PlatoonDispose` **Shift+\\**, `PlatoonRotateLeft` **[**, `PlatoonRotateRight` **]**, `SelectPlatoon1-10` **Alt+1..0**,

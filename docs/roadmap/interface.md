@@ -487,7 +487,8 @@ What the player sees while placing a building in the original, and how the port 
   `translateShortcutCommandSelection` (F10, command 0x93, handler case 147 → 0x53E6F0) switches it, adding the orders of
   the units selected, and `translateShortcutExtendedCommandSelection` (F11, 0x94 → 0x53E7D0) switches its wider form,
   with more units and buildings, on and off [V: rows 0x742424 and 0x742438 of the key table at 0x7422A8, and the command
-  switch at 0x483E22; H: what F11 adds]. The display's state is kept in saves (0x538790); its default was not found [H].
+  switch at 0x483E22; H: what F11 adds]. Both are on at first (set in the constructor, 0x5381F0) [V], and the display's
+  state is kept in saves (0x538790).
 - **Not confirmed:** whether the building's model is shown at the cursor too. This section describes the ground marks
   only.
 - **In the port** (2026-10-29, [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44)):
