@@ -4,6 +4,7 @@ using Earth2150.Core;
 using Earth2150.Formats.Par;
 using Earth2150.Menu;
 using Earth2150.Mission.Campaigns;
+using Earth2150.Persistence;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
@@ -139,6 +140,21 @@ public partial class QaDriver
         var bounds = new Rect2(0, 0, worlds.BaseWorld.Nav.Width, worlds.BaseWorld.Nav.Height);
         var focus = _camera.SaveView().Focus;
         Check("camera in the base world", bounds.Grow(1).HasPoint(new Vector2(focus.X, focus.Z)), $"focus ({focus.X:0}, {focus.Z:0}) in {bounds.Size}");
+        // A replay's view of another player holds in both worlds (no frame between: nothing is shown or remembered for that player).
+        if (GameSession.Current is { } session && worlds.MissionView.Fog is { } missionFog && worlds.BaseView.Fog is { } baseFog)
+        {
+            var other = worlds.LocalPlayer == 0 ? 1 : 0;
+            session.ViewAs(other);
+            var watched = (missionFog.Player, baseFog.Player);
+            session.ViewAs(worlds.LocalPlayer);
+            Check("the player watched is the same in both worlds", watched == (other, other) && missionFog.Player == worlds.LocalPlayer && baseFog.Player == worlds.LocalPlayer,
+                $"player {other} watched: mission {watched.Item1}, base {watched.Item2}; back: {missionFog.Player}, {baseFog.Player}");
+        }
+        else
+        {
+            Check("both worlds have a fog of war", false);
+        }
+
         var baseTick = worlds.BaseWorld.Tick;
         await Frames(30);
         Check("both worlds keep running", worlds.BaseWorld.Tick > baseTick && worlds.BaseWorld.Tick - missionWorld.Tick == worlds.Link.BaseTickAtStart,

@@ -197,7 +197,7 @@ public partial class QaDriver
         return null;
     }
 
-    /// <summary>An own ED tower (small or big) with its built-in cannon, the better one of its line researched.</summary>
+    /// <summary>An ED tower (small or big) of <paramref name="owner"/> with its built-in cannon, the better one of its line researched.</summary>
     private Unit? TowerWithUpgrade((int X, int Y) near, int owner)
     {
         foreach (var type in new[] { "EDBST", "EDBBT" })

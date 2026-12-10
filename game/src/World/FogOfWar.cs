@@ -141,13 +141,14 @@ public partial class FogOfWar : Node3D
     public int Layer { get; set; }
 
     /// <summary>
-    /// What the fog's pictures show of a cell now, for checks (QaDriver): in sight and explored in the world (once their blend has
-    /// settled), and explored on the minimap.
+    /// What the fog's pictures show of a cell now, for checks (QaDriver): in sight and explored in the world, explored on the minimap, and
+    /// whether the world's picture of it has settled (no blend under way, the mist's depth included).
     /// </summary>
-    internal (bool Visible, bool Explored, bool OnMinimap) Shown(int x, int y)
+    internal (bool Visible, bool Explored, bool OnMinimap, bool Settled) Shown(int x, int y)
     {
         var i = (y * World.Vision.Width + x) * 4;
-        return (_display[i] == 255, _display[i + 1] == 255, i < _shade.Length && _shade[i + 3] < 255);
+        return (_display[i] == 255, _display[i + 1] == 255, i < _shade.Length && _shade[i] != 0, // RebuildTarget: pure black only where unexplored
+            _display.AsSpan(i, 4).SequenceEqual(_target.AsSpan(i, 4)));
     }
 
     /// <summary>Minimap overlay (one pixel per cell: unexplored black, out of sight shaded in the Modern style), or null.</summary>
@@ -225,21 +226,21 @@ public partial class FogOfWar : Node3D
     public override void _Process(double delta)
     {
         var vision = World.VisionFor(Layer);
-        if (Layer != _shownLayer || Player != _shownPlayer)
+        if (Layer != _shownLayer || Player != _shownPlayer || Enabled != _wasEnabled)
         {
-            // Another layer or player (a replay's view): the vision snaps in like the first one, as the units and buildings shown do,
-            // also while the world stands still and no new version of the vision comes.
+            // Another layer or player, or the fog switched off or on (a replay's view): the vision snaps in like the first one, as the units
+            // and buildings shown do, also while the world stands still and no new version of the vision comes.
             _shownLayer = Layer;
             _shownPlayer = Player;
+            _wasEnabled = Enabled;
             _version = -1;
             _primed = false;
             _depthDirty = true;
         }
 
-        if (vision.Version != _version || Enabled != _wasEnabled || MinimapEnabled != _wasMinimap || Style != _builtStyle || OutOfSightShade != _builtShade)
+        if (vision.Version != _version || MinimapEnabled != _wasMinimap || Style != _builtStyle || OutOfSightShade != _builtShade)
         {
             _version = vision.Version;
-            _wasEnabled = Enabled;
             _wasMinimap = MinimapEnabled;
             _builtStyle = Style;
             _builtShade = OutOfSightShade;
