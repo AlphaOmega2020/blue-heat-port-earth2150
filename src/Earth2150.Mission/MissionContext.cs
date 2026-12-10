@@ -79,9 +79,6 @@ public sealed class MissionContext
     /// </summary>
     public int WorldNumber { get; init; }
 
-    /// <summary>Radius (cells) within which a player's units "locate" a point (IsPointLocated).</summary>
-    public int SightRadius { get; init; } = 8;
-
     /// <summary>Display names per player slot (GetName); default "Player N".</summary>
     public IReadOnlyDictionary<int, string>? PlayerNames { get; init; }
 

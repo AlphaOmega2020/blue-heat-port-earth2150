@@ -257,9 +257,11 @@ original values (`RulesAdapter.RepairOf`). See [Repair units: take-over, repaint
 ### Sight (fog of war)
 
 Sight is given in small **levels**, not cells: chassis `SightRange` (2 or 4, see above), weapon `RangeOfSight`
-(2–4) and equipment `RangeOfSight` (radars 6). Mission scripts use the same scale: every `ShowArea` call seen when
-running the campaign scripts for ten minutes passes a range of 1–4 (e.g. `ShowArea(4, 119, 193, 0, 2)` in `!222`),
-which would be uselessly small in cells.
+(2–4) and equipment `RangeOfSight` (radars 6). The remake reads the `range` of the scripts' `ShowArea` on the same
+scale: every call seen when running the campaign scripts for ten minutes passes a range of 1–4 (e.g.
+`ShowArea(4, 119, 193, 0, 2)` in `!222`). The original takes it in cells and rounds it up to blocks of 4 (native
+`0x590E50`, `0x4D1560`), so the port reveals a smaller area at range 1 and a wider one from 2 on (see
+[ECO.md](ECO.md#known-gaps-of-the-mission-runtime)).
 
 The remake maps a level to **4 cells** (`VisionGrid.CellsPerSightLevel`). 4 is the smallest integer factor at which
 every direct-fire weapon sees at least its own `RangeOfFire`: chain guns (range 6, level 2) see 8, rockets and heavy

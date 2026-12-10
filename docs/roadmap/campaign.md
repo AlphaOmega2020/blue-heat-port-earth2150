@@ -241,7 +241,10 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   hero who came over is the same unit for both scripts (his death in a mission ends the campaign through the base
   script's code 6).
 - **Natives:** `GetWorldNum` answers 0 in the mission and 1-3 in the base, `GetMoneySentToBase` the credits the
-  mission's transport bases shipped, `GetMoneySentToOrbit` the credits launched so far (campaign plus this mission),
+  mission's transport bases shipped, `GetMoneyCollectedByNow` the refined credits (shipped ones included),
+  `IsPointLocated` whether the point's 4 x 4 block was ever explored (evidence:
+  [ECO.md](../formats/ECO.md#money-and-explored-points)), `GetMoneySentToOrbit` the credits launched so far
+  (campaign plus this mission),
   `GetMoneyFromFinishedMissions` the space port's store. The base script's `EnableNextMission(0, code)` during the
   mission goes to the campaign script when the mission ends (4 won, 5 lost, 6 the hero died) and picks the outro;
   between missions it ends the campaign at once (`CampaignRuntime.EndFromBase`).

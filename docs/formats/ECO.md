@@ -899,7 +899,8 @@ int/string arguments. The speaker is taken from the briefing's "From:" line.
 2. Forward the sim events of the step that just ran:
    * `UnitDestroyed` raises event 12 (`BuildingDestroyed`) for structures and event 11 (`UnitDestroyed`) otherwise,
      with the unit handle;
-   * `CreditsEarned` adds to the player's "money sent to base".
+   * `CreditsEarned` and `CreditsCollectedForShipment` add to the credits collected, `ResourcesShipped` to the money
+     sent to base (in a world that does not ship, the collected credits stand in).
 3. Fly the LC hero home if he waits at a landing zone while "hero back to base" is open (stand-in, see
    [Mission playability](#mission-playability)).
 4. (Within the step's events) a vehicle on a mission artefact (`SimWorld.Artefacts`, checked every 11 ticks) raises
@@ -961,11 +962,12 @@ A level started without its campaign (e.g. `--level=!111`) gets two things the c
 
 Script coordinates carry a layer: 0 is the surface and 1 the underground (see [LND.md](LND.md#26-tunnel-u8-the-underground-layer)).
 The host maps it onto the simulation's `Unit.Layer` (`SimWorld.Underground`). Any value other than 1 counts as the
-surface.
+surface, unless the table says otherwise.
 
 | Native | Layer argument |
 | --- | --- |
-| `GetUnit(x, y, z)`, `IsPointLocated(x, y, z)` | `z`; only entities on that layer count |
+| `GetUnit(x, y, z)` | `z`; only entities on that layer count |
+| `IsPointLocated(x, y, z)` | `z`; the layer's explored blocks (any other value answers 0) |
 | `CommandMove/Patrol/AttackOnPoint/SetHarvestPoint(x, y, z)` | `z` is the target layer; the unit plans its way through tunnel entrances |
 | `CommandEscort/Enter(unit)` | the target's layer |
 | `CreateUnit(x, y, z, …)`, `CreateDefaultUnit(x, y, z)` | spawn layer |
@@ -986,15 +988,48 @@ Usage in the mission scripts of `Update001.wd`:
 
 The game switches its view (`LayerView.RequestLayer`) when a script's camera asks for a layer.
 
-### Known gaps
+### Money and explored points
 
-* **Economy scale:** `ResourcesLeftInMoney` uses the sim's refinery rate of 4 CR per ore unit. The mission data needs
-  at least 12.5 CR per LND resource unit:
+* **Economy scale** (resolved): `ResourcesLeftInMoney` uses the sim's refinery rate, 500 CR per container of 40 ore
+  units by default (`SimWorld.CreditsForOre`), i.e. 12.5 CR per LND resource unit, which the mission data needs:
   * `!342` requires exactly 3,200 units × 12.5 + 10,000 starting money = 50,000;
   * `!211` needs 10,000 from 1,235 units.
 
-  Until the sim is calibrated, the "send N CR" goals of `!211`, `!311` and others fail early, because the scripts
-  check `ResourcesLeftInMoney() + GetMoney() + GetMoneySentToBase() < N`.
+  The "send N CR" goals of `!211`, `!311` and others check `ResourcesLeftInMoney() + GetMoney() + GetMoneySentToBase() < N`.
+* **Money counters** [V]: `GetMoneySentToBase` (native 441, `0x5869A0`) reads the player's +364. In a mission area only
+  `0x423BC0` raises it: the resource transporter's state machine (`0x556690`, state 6) calls it when it takes a load from
+  a transport base or `LCBSR`. The home base's space port also books its "5000 ein/aus" there (category 14, `0x424603`,
+  refunded at `0x424661`). `GetMoneyCollectedByNow` (442, `0x586970`) reads +308, the player's whole income: the refined
+  credits, those kept for the transporter included (`0x423850`, `0x42685C`, `0x426A24`), the scripts' `SetMoney` and
+  `AddMoney` (`0x586910`, `0x5868E0`), gifts from allies (`0x4CA760`), credit artefacts (`0x416849`, in the pickup
+  `0x416710`) and deliveries into a receiving building (`0x423F10`). Credits loaded onto the unit transporter leave +308
+  (`0x4C91F0`) and come back when it pays them out (`0x4C9220`). The host answers `MissionRuntime.MoneySentToBase`
+  (what was shipped, in a world that ships to its home base; every refined credit in direct starts and in the home
+  base's own world; no base script calls native 441, so that stand-in is never read there) and the refined credits
+  (`CreditsEarned` plus `CreditsCollectedForShipment`).
+* **`IsPointLocated`** [V]: natives 449/450 (`0x588130`, `0x5880A0`) test the player's bit in the explored mask of
+  4 × 4 cell blocks per layer (`word_767F70`, 64 blocks per row, layer 1 from row 64). Sight clears the bits for good
+  (`0x40ED90` on the surface, `0x40F650` underground), and so do `ShowArea` (`0x4D1560`) and the whole-map artefact
+  (`0x46FBC0`); by the game's rules only `HideArea` sets them again. A layer other than 0 and 1, or a point outside the
+  world's rectangle, answers 0. The host asks `SimWorld.IsPointExplored` (any explored cell of the block); LC `!333`'s
+  prototype relies on a point staying located once the player's unit has moved on.
+
+### Known gaps of the mission runtime
+
+* **`GetMoneyCollectedByNow` counts the refined credits only**, not the scripts' `SetMoney` and `AddMoney`, gifts, credit
+  artefacts and deliveries that the original's +308 includes. No effect: no shipped script calls native 442.
+* **`HideArea`** ends script reveals but does not un-explore the area for `IsPointLocated`. No effect: no shipped script
+  calls it.
+* **`IsPointLocated` can answer 1 slightly early** at the edge of sight: the original explores whole blocks (`0x40CF20`),
+  the port single cells, and one explored cell makes the block located.
+* **`ShowArea`'s range:** the original takes it in cells and rounds it up to blocks of 4 (native `0x590E50`, `0x4D1560`);
+  the port takes it in sight levels of 4 cells. The scripts pass 1 to 4, which is the point's block and the 8 around it
+  in the original; the port reveals less than that at 1 (`!221`, `!264`) and more from 2 on. The original explores at the
+  call; the port at the next vision update (`SimWorld.UpdateVision`), so `IsPointLocated` right after `ShowArea` in the
+  same tick can still answer 0.
+* **Partial loads:** the original's player can call the resource transporter for a store below a full load (command
+  0x10E, `0x424CA9`; `0x423BC0` then takes what is there); by itself the base calls it at a full load only, as the port
+  does. The port has no such command, so the rest of a store below one load never counts as sent.
 * **AI directives** are recorded in `AiDirectives`; the native AI (`game/src/AI`) follows them (see ROADMAP.md,
   skirmish computer players). Building permissions and unit limits are stored; the computer players respect them,
   production does not enforce them for the human player.
@@ -1009,7 +1044,8 @@ The game switches its view (`LayerView.RequestLayer`) when a script's camera ask
   `SuperWeaponPresenter`; no campaign mission calls the last four).
 * **Fog of war:** `ShowArea(iFFMask, x, y, z, range)` reveals the area to the players in the mask (bit per player) for
   10 seconds (`SimWorld.ShowAreaTicks`; scripts that track something repeat the call, e.g. `!264` every 5 seconds),
-  with `range` in sight levels of 4 cells like the rules' `SightRange` (see [PAR.md](PAR.md#sight-fog-of-war)).
+  with `range` read in sight levels of 4 cells like the rules' `SightRange` (see [PAR.md](PAR.md#sight-fog-of-war));
+  the original takes it in cells (see `ShowArea`'s range above).
   `HideArea` ends reveals at that point; `unit.IsVisible(target)` asks the simulation's vision.
 
 ### Mission playability
@@ -1020,7 +1056,8 @@ prints every mission's goals, the features its script relies on, the stand-in de
 missions that start in contact with an enemy).
 
 **What the missions rely on beyond the basics** (goals, briefings, timers, `IsPointLocated`, unit and building counts,
-money sent to base, diplomacy, research and building permissions, which all worked):
+money sent to base, diplomacy, research and building permissions, which all worked, bar gaps in `IsPointLocated` and
+the money sent to base that are fixed since: [Money and explored points](#money-and-explored-points)):
 
 | Feature | Missions | State |
 |---|---|---|
@@ -1061,7 +1098,7 @@ replays repeat them.
   the tunnels among 32 UCS units of player 4, which the script never addresses. With the default enmity they destroyed
   the escort in one second and the prototype within five, and the mission was lost at tick 100. Player 4 now starts
   neutral to the ED player; the LC units in the tunnels and the UCS AI on the surface stay enemies.
-* `GetAttacker` (see Known gaps) and the artefact presentation, as above.
+* `GetAttacker` (see Known gaps of the mission runtime) and the artefact presentation, as above.
 
 **Per mission.** Goals are given as the German install names them. *OK* = winnable with the runtime as it was;
 *fixed* = could not be won and now can; *stand-in* = winnable through a stand-in above. "Tested" = played through

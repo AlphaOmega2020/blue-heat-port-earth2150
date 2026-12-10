@@ -146,6 +146,8 @@ public sealed partial class SimWorld
         unit.SelfBuild = old.SelfBuild;
         unit.Containers = old.Containers;
         unit.WorkProgress = old.WorkProgress;
+        if (_shipStores.Remove(old.Id, out var shipStore)) // the credits collected for the next resource transporter go with the building
+            _shipStores[unit.Id] = shipStore;
         // A container on a crane counts nowhere else (SimWorld.Containers); a transporter at work frees its mine or refinery.
         unit.CraneTicks = old.CraneTicks;
         unit.NextLoadingPoint = old.NextLoadingPoint;

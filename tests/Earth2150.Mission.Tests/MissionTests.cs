@@ -297,6 +297,215 @@ public class MissionTests(ITestOutputHelper output)
         return (world, runtime);
     }
 
+    /// <summary>
+    /// A script that keeps player 2 in m_08 (state 0 runs <paramref name="setup"/> after that) and on every run of state 1
+    /// writes what <paramref name="traces"/> traces; <paramref name="tick"/> runs before each of the <paramref name="ticks"/>
+    /// world steps. Returns the runtime and the values of the last <paramref name="count"/> TraceD lines.
+    /// </summary>
+    private static (MissionRuntime Runtime, int[] Last) RunPlayerTraces(SimWorld world, Action<EcoAssembler> setup, Action<EcoAssembler> traces,
+        int count, int ticks, Action<int>? tick = null)
+    {
+        var asm = new EcoAssembler { DataSize = 16, Commands = new (int, int)[10], Events = new int[22] };
+        asm.States.Add(asm.Position);
+        asm.Prologue().MovEax(2).PushEax().PushEbx().CallNative(894).MovMemberEax(8);                   // m_08 = GetPlayer(2)
+        setup(asm);
+        asm.MovEax(1).MovMemberEax(0).MovEax(20).Epilogue();
+        asm.States.Add(asm.Position);
+        asm.Prologue();
+        traces(asm);
+        asm.MovEax(1).MovMemberEax(0).MovEax(20).Epilogue();
+        var log = new List<string>();
+        var runtime = MissionRuntime.Create(world, new MisFile(), "synthetic", asm.Parse("player-traces.eco", 14), new MissionContext { Log = log.Add });
+        runtime.Tick();
+        for (var t = 0; t < ticks; t++)
+        {
+            tick?.Invoke(t);
+            world.Step();
+            runtime.Tick();
+        }
+
+        Assert.Empty(runtime.Faults);
+        var values = log.Where(l => l.StartsWith("TraceD: ", StringComparison.Ordinal)).Select(l => int.Parse(l.AsSpan(8), System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        Assert.True(values.Count >= count, $"{values.Count} traces");
+        return (runtime, values.Skip(values.Count - count).ToArray());
+    }
+
+    [Fact]
+    public void IsPointLocated_remembers_a_block_once_explored()
+    {
+        // The original reads the player's explored mask of 4 x 4 blocks (Earth2150.exe 0x5880A0, word_767F70), not whether a
+        // unit sees the point now: a scout of sight 2 at (20, 20) explores the block (20..23, 20..23) and is killed; the
+        // block stays located, (23, 23) included though the scout never saw that cell; another block and the underground don't,
+        // nor does a layer other than 0 and 1 at an explored point, nor a point off the map.
+        var world = new SimWorld(new NavGrid(32, 32), 1)
+        {
+            StatsResolver = _ => new Simulation.Units.UnitStats { MaxHp = 100, Speed = Simulation.Math.Fix.FromInt(1), SightRadius = 2 },
+        };
+        var (_, last) = RunPlayerTraces(world,
+            setup: asm => asm
+                .MovEax(0).PushEax().PushEax().PushEax().MovEaxString("UCSWTCH1").PushEax().MovEaxString("UCSUSL1").PushEax()
+                .MovEax(0).PushEax().PushEax().MovEax(20).PushEax().MovEax(20).PushEax().MovEaxMember(8).PushEax().CallNative(1136), // CreateUnitEx at (20, 20)
+            traces: asm => asm
+                .MovEax(0).PushEax().MovEax(23).PushEax().MovEax(23).PushEax().MovEaxMember(8).PushEax().CallNative(450).PushEax().CallNative(7)  // (23, 23, 0)
+                .MovEax(0).PushEax().MovEax(28).PushEax().MovEax(28).PushEax().MovEaxMember(8).PushEax().CallNative(450).PushEax().CallNative(7)  // (28, 28, 0)
+                .MovEax(1).PushEax().MovEax(20).PushEax().MovEax(20).PushEax().MovEaxMember(8).PushEax().CallNative(450).PushEax().CallNative(7)  // (20, 20, 1)
+                .MovEax(2).PushEax().MovEax(20).PushEax().MovEax(20).PushEax().MovEaxMember(8).PushEax().CallNative(450).PushEax().CallNative(7)  // (20, 20, 2)
+                .MovEax(0).PushEax().MovEax(200).PushEax().MovEax(200).PushEax().MovEaxMember(8).PushEax().CallNative(450).PushEax().CallNative(7), // (200, 200, 0)
+            count: 5, ticks: 200,
+            tick: t =>
+            {
+                if (t == 40)
+                    Assert.True(world.ScriptKillUnit(Assert.Single(world.Units).Id));
+            });
+
+        Assert.DoesNotContain(world.Units, u => u.IsAlive);
+        Assert.Equal(new[] { 1, 0, 0, 0, 0 }, last);
+    }
+
+    [Fact]
+    public void IsPointLocated_reads_the_layer_a_unit_explored()
+    {
+        // The explored mask has a plane per layer (Earth2150.exe 0x5880A0, word_767F70): a unit underground at (20, 20)
+        // locates the block there (layer 1) and leaves the same point on the surface (layer 0) unexplored.
+        var world = new SimWorld(new NavGrid(32, 32), 1);
+        world.SetUnderground(new NavGrid(32, 32));
+        var scout = world.SpawnUnit("SCOUT", 2, Simulation.Math.FixVec2.CellCenter(20, 20), 0,
+            new Simulation.Units.UnitStats { MaxHp = 100, SightRadius = 2 }, SimWorld.UndergroundLayer);
+        var (_, last) = RunPlayerTraces(world,
+            setup: _ => { },
+            traces: asm => asm
+                .MovEax(1).PushEax().MovEax(21).PushEax().MovEax(21).PushEax().MovEaxMember(8).PushEax().CallNative(450).PushEax().CallNative(7)  // (21, 21, 1)
+                .MovEax(0).PushEax().MovEax(21).PushEax().MovEax(21).PushEax().MovEaxMember(8).PushEax().CallNative(450).PushEax().CallNative(7), // (21, 21, 0)
+            count: 2, ticks: 200,
+            tick: t =>
+            {
+                if (t == 40)
+                    Assert.True(world.ScriptKillUnit(scout.Id)); // gone: the block stays located, as it does for an explored one
+            });
+
+        Assert.False(scout.IsAlive);
+        Assert.Equal(new[] { 1, 0 }, last);
+    }
+
+    [Fact]
+    public void GetMoneySentToBase_counts_shipped_credits_and_GetMoneyCollectedByNow_refined_ones()
+    {
+        // A world that ships to the home base (CampaignWorldLink): the LC mining refinery's credits go to its store for the
+        // resource transporter, not to the player. GetMoneySentToBase is what left (Earth2150.exe 0x5869A0, player +364: the
+        // refined loads and the "2000 ein" button's), GetMoneyCollectedByNow what was refined (0x586970; the original's player
+        // +308 is all income, the port counts the refined credits only). A load (2000) is bigger than a container's credits,
+        // so the store fills over several containers before a load leaves.
+        (SimWorld World, Simulation.Units.Unit Refinery) Build()
+        {
+            var ore = new int[48 * 48];
+            for (var y = 8; y <= 12; y++)
+            {
+                for (var x = 8; x <= 12; x++)
+                    ore[y * 48 + x] = 100;
+            }
+
+            var built = new SimWorld(new NavGrid(48, 48), seed: 3, new Simulation.Economy.ResourceField(48, 48, ore)) { ShipsResources = true };
+            built.SetMoney(2, 3000);
+            var station = built.SpawnStructure("LCREF", 2, (10, 10), 0, new Simulation.Units.UnitStats
+            {
+                MaxHp = 1000, Speed = Simulation.Math.Fix.Zero,
+                Structure = new Simulation.Units.StructureStats { Role = Simulation.Units.StructureRole.MiningRefinery, TicksPerContainer = 40, ShipsResources = true, ShipmentSize = 2000 },
+            }, [(10, 10), (11, 10), (10, 11), (11, 11)]);
+            return (built, station);
+        }
+
+        void Trace(EcoAssembler asm) => asm
+            .MovEaxMember(8).PushEax().CallNative(441).PushEax().CallNative(7)  // TraceD(m_08.GetMoneySentToBase())
+            .MovEaxMember(8).PushEax().CallNative(442).PushEax().CallNative(7); // TraceD(m_08.GetMoneyCollectedByNow())
+
+        // While the store is below a load only the button's 2000 is sent; the refined credits are collected and wait in the store.
+        var (early, earlyRefinery) = Build();
+        var earlyCollected = 0;
+        var (_, first) = RunPlayerTraces(early, setup: _ => { }, traces: Trace, count: 2, ticks: 150,
+            tick: t =>
+            {
+                if (t == 1)
+                    early.Issue(new ShipCreditsCommand(2, earlyRefinery.Id, 2000)); // "2000 ein"
+                foreach (var e in early.Events)
+                {
+                    if (e is CreditsCollectedForShipment { Owner: 2 } c)
+                        earlyCollected += c.Amount;
+                }
+            });
+        Assert.InRange(earlyCollected, 1, 1999);
+        Assert.Equal(earlyCollected, early.ShipStore(earlyRefinery.Id));
+        Assert.Equal(new[] { 2000, earlyCollected }, first);
+
+        // At the end the loads that left are the credits refined less what still waits in the store (read before the refinery dies).
+        var (world, refinery) = Build();
+        int collected = 0, store = 0;
+        var (_, last) = RunPlayerTraces(world, setup: _ => { }, traces: Trace, count: 2, ticks: 900,
+            tick: t =>
+            {
+                if (t == 1)
+                    world.Issue(new ShipCreditsCommand(2, refinery.Id, 2000)); // "2000 ein"
+                if (t == 700)
+                {
+                    store = world.ShipStore(refinery.Id);
+                    world.ScriptKillUnit(refinery.Id); // the totals stand still for the last traces
+                }
+
+                foreach (var e in world.Events)
+                {
+                    if (e is CreditsCollectedForShipment { Owner: 2 } c)
+                        collected += c.Amount;
+                    else if (e is CreditsEarned { Owner: 2 })
+                        Assert.Fail("a shipping refinery does not pay the player");
+                }
+            });
+
+        Assert.True(collected > 2000, $"refined {collected}");
+        Assert.Equal(collected, last[1]);
+        Assert.Equal(2000 + collected - store, last[0]);
+        Assert.Equal(0, (last[0] - 2000) % 2000);
+        Assert.Equal(1000, world.Player(2).Money);
+    }
+
+    [Fact]
+    public void GetMoneySentToBase_stands_in_with_the_refined_credits_in_a_world_that_does_not_ship()
+    {
+        // No home base alongside (a direct start): the refinery pays the player, and natives 441 and 442 both answer the refined credits.
+        var ore = new int[48 * 48];
+        for (var y = 8; y <= 12; y++)
+        {
+            for (var x = 8; x <= 12; x++)
+                ore[y * 48 + x] = 100;
+        }
+
+        var world = new SimWorld(new NavGrid(48, 48), seed: 3, new Simulation.Economy.ResourceField(48, 48, ore));
+        var refinery = world.SpawnStructure("LCREF", 2, (10, 10), 0, new Simulation.Units.UnitStats
+        {
+            MaxHp = 1000, Speed = Simulation.Math.Fix.Zero,
+            Structure = new Simulation.Units.StructureStats { Role = Simulation.Units.StructureRole.MiningRefinery, TicksPerContainer = 40 },
+        }, [(10, 10), (11, 10), (10, 11), (11, 11)]);
+        var earned = 0;
+        var (_, last) = RunPlayerTraces(world,
+            setup: _ => { },
+            traces: asm => asm
+                .MovEaxMember(8).PushEax().CallNative(441).PushEax().CallNative(7)  // TraceD(m_08.GetMoneySentToBase())
+                .MovEaxMember(8).PushEax().CallNative(442).PushEax().CallNative(7), // TraceD(m_08.GetMoneyCollectedByNow())
+            count: 2, ticks: 400,
+            tick: t =>
+            {
+                if (t == 300)
+                    world.ScriptKillUnit(refinery.Id); // the totals stand still for the last traces
+                foreach (var e in world.Events)
+                {
+                    if (e is CreditsEarned { Owner: 2 } c)
+                        earned += c.Amount;
+                }
+            });
+
+        Assert.True(earned > 0, $"refined {earned}");
+        Assert.Equal(earned, world.Player(2).Money);
+        Assert.Equal(new[] { earned, earned }, last);
+    }
+
     [Fact]
     public void CommandSetHarvestPoint_on_a_unit_that_does_not_dig_moves_it_there()
     {
