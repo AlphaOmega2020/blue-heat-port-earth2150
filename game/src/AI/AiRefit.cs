@@ -10,7 +10,7 @@ namespace Earth2150.AI;
 /// </summary>
 public static class AiRefit
 {
-    /// <summary>Ticks between the computer player's weapon refits of its buildings (the original's 200-tick AI cycle, 0x57A50F).</summary>
+    /// <summary>Ticks between the computer player's weapon refits of its buildings (the original's 200-tick AI cycle, 0x582382).</summary>
     public const int Interval = 200;
     /// <summary>How far a repair unit drives to a disabled unit (cells).</summary>
     public const int RescueRange = 48;

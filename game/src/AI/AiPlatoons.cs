@@ -6,14 +6,14 @@ namespace Earth2150.AI;
 /// The platoon settings of a computer player's script (SetMaxTankPlatoonSize, SetNumberOfOffensiveTankPlatoons, ... and
 /// the helicopter and ship versions) as the native AI uses them. The SDK describes offensive platoons as the ones the AI
 /// sends against the enemy base, defensive platoons as the ones that guard the base, and the attack frequency as a
-/// limit (an AI short of units holds its attack back). How the original split its army into attacks is
-/// not documented; the remake's reading (assumption): an attack needs at least one full platoon and takes at most every
-/// offensive platoon; zero offensive platoons means no attacks of its own (scripted Attack orders still go). Read from
-/// the executable: the defensive platoons fill alongside the offensive ones (<see cref="Guard"/>) and stay home, and
+/// limit (an AI short of units holds its attack back). Read from the executable (ECO.md, "Attack routine"): an attack
+/// needs the first offensive platoon full, half full with the rush bit, and takes every offensive platoon, with the rush
+/// bit the defensive ones too; without offensive platoons no such attack goes out (scripted Attack orders still do).
+/// The defensive platoons fill alongside the offensive ones (<see cref="Guard"/>) and otherwise stay home, and
 /// production stops when every platoon is full (<see cref="GroundLimit"/>). Since issue #10 the platoons are real
-/// simulation platoons (<see cref="AiPlatoonRoster"/> fills them by the rule <see cref="Guard"/> counts, the AI orders them as
-/// wholes); the counts here still decide how many units an attack needs and the production limit. Godot-free (linked into the
-/// tests).
+/// simulation platoons (<see cref="AiPlatoonRoster"/> fills them by the rule <see cref="Guard"/> counts, the AI orders
+/// them as wholes); the counts here still decide how many units an attack needs and the production limit. Godot-free
+/// (linked into the tests).
 /// </summary>
 public readonly record struct AiPlatoons(int TankSize, int TankOffensive, int TankDefensive, int AirSize, int AirOffensive, int AirDefensive)
 {
@@ -37,7 +37,7 @@ public readonly record struct AiPlatoons(int TankSize, int TankOffensive, int Ta
     /// <summary>Units an attack takes at most: every offensive platoon. Reached, the attack goes whatever the defence.</summary>
     public int MaxWave => TankSize * TankOffensive + AirSize * AirOffensive;
 
-    /// <summary>Whether the AI attacks on its own at all.</summary>
+    /// <summary>Whether the platoons allow attack waves (raids and naval strikes have their own conditions).</summary>
     public bool Offence => MaxWave > 0 && MinWave() > 0;
 
     /// <summary>Ground and hover units kept home (the defensive tank platoons).</summary>
@@ -91,7 +91,7 @@ public readonly record struct AiPlatoons(int TankSize, int TankOffensive, int Ta
     }
 }
 
-/// <summary>The ship platoon settings: the navy's size, its strike group and whether it attacks at all.</summary>
+/// <summary>The ship platoon settings: the navy's size, the ready ships that start a strike and whether it attacks at all.</summary>
 public readonly record struct AiFleet(int Size, int Offensive, int Defensive)
 {
     /// <summary>The ship settings of <paramref name="d"/>, or null when it does not size ship platoons.</summary>

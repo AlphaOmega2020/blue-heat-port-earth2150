@@ -10,12 +10,12 @@ namespace Earth2150.AI;
 /// Script directives: the original configures its built-in computer player through scripts (<see cref="AiDirectives"/>):
 /// the computer-player script (<see cref="AiPlayerScript"/>; the mission's LoadScript, or the skirmish level's
 /// <c>AIPlayers</c> script, <see cref="AttachScript"/>) and the mission's own AI calls. Honoured here: enabled, feature
-/// bits (economy, base, research, ammunition upgrades, towers, units, defence, offence, rush), platoon sizes and counts
-/// (<see cref="AiPlatoons"/>: smallest and largest attack, home guard; ships: <see cref="AiFleet"/>), attack frequency
-/// (Hard's scripts switch it, pausing attacks for a while), preferred enemy, assemble and guard points, attack orders, main targets, preferred target
-/// building types, unit limits and the level the script stands for. Avoid and quarter points are recorded but not used:
-/// by the SDK they do nothing in the original either. Without any directives every check here allows everything and
-/// the AI's own plans apply.
+/// bits (economy, base, research, building weapon refits, towers, units, defence, offence, rush), platoon sizes and
+/// counts (<see cref="AiPlatoons"/>: smallest and largest attack, home guard; ships: <see cref="AiFleet"/>), attack
+/// frequency (Hard's scripts switch it, pausing attacks for a while), preferred enemy, assemble and guard points,
+/// attack orders, main targets, preferred target building types, unit limits and the level the script stands for.
+/// Avoid and quarter points are recorded but not used: according to the SDK they are not implemented in the original
+/// either. In a game without scripts nothing is switched off, there is no rush and the AI's own plans apply.
 /// </summary>
 public sealed partial class AiPlayer
 {
@@ -133,14 +133,14 @@ public sealed partial class AiPlayer
     /// <summary>Chooses research itself (aiControlResearches).</summary>
     private bool CanResearch => Allowed(AiFeatures.ControlResearches);
     /// <summary>
-    /// aiUpgradeCannons (0x20000000): the original's computer player re-arms its buildings every 200 ticks with better
-    /// researched weapons (Earth2150.exe 0x57A50F: each building, 0x58DD80, gets the ChangeWeapon command 0x11B; the
-    /// player's headquarters does the same with "Autoupgrade Gebäude/Waffen"). Its repair units never upgrade units.
+    /// aiUpgradeCannons (0x20000000): every 200 ticks the original's computer player goes through its buildings and
+    /// orders a new weapon for each hard point where its own choice differs (Earth2150.exe 0x582382, 0x58DD80, ChangeWeapon
+    /// command 0x11B; the player's headquarters does the same with "Autoupgrade Gebäude/Waffen"). Its repair units never upgrade units.
     /// Here: <see cref="ThinkRefit"/>. Easy turns it off.
     /// </summary>
     private bool CanUpgradeCannons => Allowed(AiFeatures.UpgradeCannons);
     /// <summary>
-    /// aiRush: attacks as soon as possible: no waiting for <see cref="AiProfile.FirstAttackTick"/>, a half-full first
+    /// aiRush: attacks early: no waiting for <see cref="AiProfile.FirstAttackTick"/>, a half-full first
     /// platoon is enough and the defensive platoons go along (the original's attack routine).
     /// </summary>
     private bool Rush => _directives != null && _directives.Has(AiFeatures.Rush);
@@ -226,8 +226,9 @@ public sealed partial class AiPlayer
     private readonly Dictionary<string, int> _buildingTypes = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Enemy buildings of the types on the preference list (AddToPreferenceList: by the SDK the types the AI
-    /// attacks first; no shipped script uses it), as building type numbers of the rules (buildingPowerPlant = 1 ...).
+    /// Enemy buildings of the types on the preference list (AddToPreferenceList; the original's attack routine searches
+    /// them after the main targets; no shipped script uses it), as building type numbers of the rules
+    /// (buildingPowerPlant = 1 ...).
     /// </summary>
     private IEnumerable<Unit> PreferredTargets(IEnumerable<Unit> structures)
     {

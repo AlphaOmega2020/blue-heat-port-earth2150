@@ -641,18 +641,20 @@ public sealed partial class AiPlayer
 
     /// <summary>
     /// Waves. With the script's platoons (<see cref="AiPlatoons"/>), as in the original's attack routine (read from the
-    /// executable): an attack needs the first offensive platoon full (half full with the rush bit), the attack frequency
+    /// executable): an attack needs the first offensive platoon full (half full with the rush bit; the remake counts all its
+    /// ready units outside the defensive platoons against that size), the attack frequency
     /// (<see cref="AttackInterval"/>) spaces the attacks (50 ticks or less: none), and an attack takes every offensive
     /// platoon; with the rush bit the defensive platoons go too, otherwise they stay home; no offensive platoons, no
-    /// attacks of its own. The original attacks whenever that holds; the remake also waits for an edge over the known
-    /// defence (its own design), but never for more than three attack periods (at least 20 s each) once a force is ready.
+    /// attack waves. The original then attacks with a 1 in 8 chance at each check (always with the rush bit); the remake
+    /// has no such roll but waits for an edge over the known defence (its own design), never for more than three attack
+    /// periods (at least 20 s each) once a force is ready.
     /// Without platoons the AI's own growing wave size applies. The first wave waits for
     /// <see cref="AiProfile.FirstAttackTick"/> unless the rush bit is on.
     /// </summary>
     private void LaunchWave()
     {
         if (_platoons is { Offence: false })
-            return; // every platoon is defensive: only scripted attack orders go out
+            return; // every platoon is defensive: no waves, scripted attack orders still go out
         if (_platoons != null && AttackInterval is > 0 and <= NoAttackFrequency)
             return; // the original never reaches its attack check at such a frequency
         var firstAttack = Rush ? 0 : Profile.FirstAttackTick;
@@ -667,8 +669,8 @@ public sealed partial class AiPlayer
         // Defensive platoons stay home: the units nearest to it.
         var ready = WithoutHomeGuard(_army.Where(u => RoleOf(u) == Role.Reserve && u.Hp * 2 >= u.Stats.MaxHp)
             .OrderByDescending(u => AiMap.DistanceSquared(u.Position.Cell, _home)).ThenBy(u => u.Id).ToList());
-        // With platoons the first offensive platoon must be full (half full with the rush bit); the defensive platoons
-        // that go along with the rush bit do not count towards it.
+        // With platoons the ready units must fill the first offensive platoon (half of it with the rush bit); the
+        // defensive platoons that go along with the rush bit do not count towards it.
         if ((RosterOn ? ready.Count(u => !_roster.InDefensivePlatoon(u)) : ready.Count) < waveSize)
         {
             _holdingSince = int.MinValue; // no force ready: nothing held back
@@ -716,8 +718,8 @@ public sealed partial class AiPlayer
         // Its other units will come to help: count the rest of its remembered army in part.
         defence += Profile.ReinforcementWeight * RememberedStrength(target.Owner, target.Position.Cell, int.MaxValue / 2, -1);
         var strength = Strength(ready);
-        // Waiting for an edge, but with the script's platoons not longer than three attack periods: the original attacks
-        // at every check once its first offensive platoon is full.
+        // Waiting for an edge, but with the script's platoons not longer than three attack periods: the original
+        // does not weigh the defence (see the summary).
         var patience = _platoons != null && _holdingSince != int.MinValue &&
                        World.Tick - _holdingSince >= 3 * Math.Max(AttackInterval, 20 * SimWorld.TicksPerSecond);
         if (!patience && ready.Count < fullWave && strength < defence * Profile.AttackAdvantage)

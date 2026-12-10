@@ -23,7 +23,8 @@ public sealed partial class SimWorld
     /// <summary>
     /// Cells around an idle repair unit in which it repairs damaged entities on its own when its rules give no sight. The
     /// shipped repairer script searches the unit's sight range instead (BuildTargetsArray uses the unit's sight, 0x40ED30,
-    /// in 4-cell blocks; the distance limit of 6 in the SDK's version of the script did not ship): see <see cref="FindRepairTarget"/>.
+    /// in 4-cell blocks; the SDK's version of the script only takes targets closer than 6, which did not ship): see
+    /// <see cref="FindRepairTarget"/>.
     /// </summary>
     public const int AutoRepairRadius = 8;
     /// <summary>A weapon at or below this share of its rounds (percent) asks for supply (the original's OnCannonLowAmmo; assumption).</summary>

@@ -6,7 +6,7 @@ namespace Earth2150.AI;
 /// Research: aim for the design with the best gain in fighting value per research credit (usually the next step of
 /// the weapon line in use, or a stronger chassis once rich), then queue its missing topics prerequisites-first. The
 /// script's feature bit aiControlResearches switches research off, the ammunition upgrades included (aiUpgradeCannons
-/// is the towers' weapon refit, see AiPlayer.Refit.cs).
+/// is the buildings' weapon refit, see AiPlayer.Refit.cs).
 /// </summary>
 public sealed partial class AiPlayer
 {

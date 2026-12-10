@@ -38,7 +38,7 @@ plausible, not proven); **[?]** unknown.
    other 12 differ only in constructs the alignment parser did not model (bare `CallStopMoving;` calls, `punit`
    methods that were still unnamed). The 1.0 `Scripts.wd` builds differ (older versions).
 4. **The computer-player AI is not scripted [H].** The `player` scripts (`aiplayers\*.eco`, about 2 KB each) only
-   configure the built-in C++ AI: `EnableAIFeatures(aiRush, false)`, platoon counts and sizes, attack frequency,
+   configure the built-in C++ AI: feature bits (such as `aiRush`), platoon counts and sizes, attack frequency,
    money top-ups. Base building, research, production and attack planning all live in `Earth2150.exe`. The remake
    has to write that AI natively whichever script strategy it picks; it runs the configuration scripts with the
    interpreter (campaign missions load `Single\single*`, skirmish uses `Easy`, `medium`, `hard`; see
@@ -335,17 +335,12 @@ rodata offsets 0, 1, 0x1D), 9 imports, 2 states (0x0, 0xDC), 3 command slots (0x
    ...
 ```
 
-`--pseudo` output for the same file:
+`--pseudo` output for the same file (abridged):
 
 ```c
 state S0 {
     CreateGamePlayer(1, 1, 0, 0);
-    CreateGamePlayer(2, 2, 1, 0);
-    SetTime(100);
-    RegisterMission(0, "!TutorialUCS", "UCS\\Missions\\TutorialUCSmis", "", 0, 0, 0, 0, 0, 0);
-    LoadMission(0, 0);
-    SetAvailableWorlds(1);
-    SetActivePlayerAndWorld(1, 0);
+    ...                                  // six more calls, described above
     return S1, 20;
 }
 state S1 { return S1, 200; }
@@ -426,7 +421,7 @@ From the SDK pages plus every call site in the shipped scripts (lifted with `too
 | Native | Arguments | Use in the shipped scripts |
 |---|---|---|
 | `Rain`, `Snow` (mission) | `x, y, range, upTime, constTime, downTime, intensity` (1..10) | Local weather: `x, y` is a start point or map mark, `range` in cells (10..45, once 310 = whole map). Times are script ticks (20 per second): typically 400 up, 2,500–8,000 hold, 800 down. Snow in 24 scripts (missions, demos and base worlds, all on winter or early-spring maps), rain in 6 (`!121`, `!124`, `!132`, `!134`, `!334` and the UCS tutorial). |
-| `Storm` (mission) | `x, y, range, up, const, down, rainIntensity, stormIntensity, stormPower` (1..10) | Never called. By the SDK's description a local windstorm; the exe also has `weather.addrainstorm`. |
+| `Storm` (mission) | `x, y, range, up, const, down, rainIntensity, stormIntensity, stormPower` (1..10) | Never called. The SDK mentions only the wind; the native (0x590B90 → 0x567F80 → 0x56E6A0) makes a thunderstorm, a rain front with a storm front (see [PAR.md](PAR.md#super-weapons-and-weather-read-2026-10-22)). The exe also has `weather.addrainstorm`. |
 | `Wind` (mission) | `up, const, down, intensity, alphaAngle` (0 north, 64 east, 128 south, 192 west) | Never called. |
 | `Lighting` (mission, sic) | `x, y, power` (1..10) | Never called: one lightning strike. |
 | `SetTime` (objectX) | `dayTick` | Only the campaign/tutorial set-up scripts, always `SetTime(100)`. The SDK says to set it once at the start. The unit is 1/256 of a day: the engine sets its time of day to dayTick × 64 of a 16,384-tick day, so 100 is 09:22 (see [AUDIO_TEXT.md](AUDIO_TEXT.md#in-game-clock-and-screen-info-bildschirminfos)). It moves the game's one counter (0x469930: forward to the next `dayTick × 64` of the day, a day later when that is not ahead), so night sight and solar power follow. The remake moves the simulation's clock (`SimWorld.ScriptSetTime`; issue #54): a mission script its world's, the campaign script the home base's when it starts from its level; the campaign's worlds share the clock. The sky shows it with the rules that read the clock; without them a mission script's `SetTime` sets the sky's own clock to the hour (the campaign script's only stores its `StartTime`). |
@@ -1204,7 +1199,7 @@ The seven `player`-class scripts configure the built-in AI and nothing else. The
 | `Single\singleHard` | 6 × 4 + 4 | 6 × 4 + 3 | 6 × 4 + 0 | 400; from tick 6001 a loop: 20 for 201 ticks, then 800 for 6001 ticks | | |
 | `Easy` | 3 × 1 + 3 | 3 × 1 + 1 | 3 × 1 + 0 | 400 | rush, upgrade cannons, super attack | top-up, no unit limit |
 | `medium` | 4 × 5 + 2 | 4 × 2 + 1 | 4 × 2 + 0 | 400 | rush, super attack | top-up, no unit limit |
-| `hard` | 6 × 5 + 2 | 6 × 2 + 1 | 6 × 2 + 0 | 400; from tick 6012 a loop: 5 for 601 ticks, then 800 for 6001 ticks | super attack | top-up, no unit limit |
+| `hard` | 6 × 5 + 2 | 6 × 2 + 1 | 6 × 2 + 0 | 400; from tick 6012 a loop: 5 for 601 ticks, then 800 for 6001 ticks | super attack (with an odd IFF number only) | top-up, no unit limit |
 | `Expert` | 6 × 4 + 1, by side number: 2 offensive (1, 6), 0 defensive (2, 7), 5 defensive (3, 8), platoons of 3 (4, 9) | 6 × 4 + 1 (8 per platoon for 4, 9) | 6 × 1 + 0 | as `hard`, but 20 for 201 ticks and 800 for 5001 | | top-up, no unit limit, research |
 
 * Every script first sets the player's name by race and side number (`translateAINameEasyUCS1` …).
@@ -1234,7 +1229,7 @@ uses, V for the others]:
 | 0x800 | research centres | 0x800000 | build helicopters |
 | 0x1000 | choose research | 0x1000000 | civil vehicle factory |
 | 0x2000 | defend (send defensive platoons) | 0x2000000 | military factory |
-| 0x4000 | attack (send attacks on the enemy base) | 0x4000000 | shipyard, only if the enemy builds one too |
+| 0x4000 | attack (offensive platoons go out) | 0x4000000 | shipyard, in answer to an enemy one [M, SDK only] |
 | 0x8000 | build builders | 0x10000000 | rush: attack with half-full platoons, defenders along (see below) |
 | | | 0x20000000 | upgrade cannons |
 | | | 0x40000000 | defence towers |
@@ -1266,7 +1261,7 @@ scheduler, and calls the attack routine (`0x57F040`) when the game tick modulo t
 of 50 ticks or less never gets there: the 20 and 5 that Hard's scripts set for 10 or 30 seconds every 5 to 5.5
 minutes pause its attacks instead of speeding them up (whatever the script authors meant). The routine needs aiControlOffense
 and an enemy (below), then attacks when the first offensive platoon of tanks, ships or helicopters has at least its
-platoon size in members (half of it with aiRush), with a 7 in 8 chance (always with aiRush). It sends every offensive
+platoon size in members (half of it with aiRush), with a 1 in 8 chance (three bits of its random number must be 0, `0x57F162`; always with aiRush). It sends every offensive
 platoon that has members, and with aiRush every defensive platoon as well, and marks them as out attacking. Its target
 search looks at the main target list first, then at the enemy's buildings of the preference list's types. Other
 periodic tasks run every 200 ticks at fixed phases (aiUpgradeCannons at phase 65).
@@ -1280,11 +1275,12 @@ reverses the choice to kind-2 players. Read this way, the original's computer pl
 leave each other alone unless the game type clears 0x20 (Arena does). The remake deliberately lets its computer players
 fight every opponent (see ROADMAP.md).
 
-Notes from the SDK pages: `aiUpgradeCannons` goes with the AI repair unit script, which refits units
-(`CallUpgrade`, `SetUpgradeWeapons`); `SetPointToAvoid` and `SetPointToQuarter` do nothing; the AI attacks the building
-types given with `AddToPreferenceList(buildingType)` first; the attack frequency is a limit, and the AI holds an attack
-back while it is short of units. No shipped script uses the preference list, guard, avoid or quarter points,
-main targets or `EnableAIFeatures2` bits 0x4–0x10.
+Notes from the SDK pages: `aiUpgradeCannons` is about better weapons (in the executable the AI re-arms its buildings,
+see [PAR.md](PAR.md#the-computer-player); the repair unit script's `CallUpgrade` is separate); `SetPointToAvoid` and
+`SetPointToQuarter` are documented as not implemented; `AddToPreferenceList(buildingType)` fills, in the executable,
+the second list of the target search above; the attack frequency is a limit, and the AI holds an attack back while it is
+short of units. No shipped script uses the preference list, guard, avoid or quarter points, main targets or
+`EnableAIFeatures2` bits 0x4–0x10.
 
 ### Unit scripts of computer players (`units\Ai\*.eco`) [M]
 
@@ -1292,10 +1288,11 @@ Ten scripts (builder, carrier, civil, harvester, helicopter, platoon, repairer, 
 player's versions in `units\`. They are the same work cycles, shorter: the tank script has no hold-position or
 withdraw modes, engages the nearest enemy or its attacker (`FindClosestEnemy`, `GetAttacker`), fires at aircraft when
 its cannon can, and asks for supply when its ammunition runs low (`CannonRequiresSupply`, `GetAmmoCount`). The
-repairer refits weapons (`CallUpgrade`), the sapper lays mine fields (`AddMineArea…`), the platoon script leads
-formations. Nothing names them: the player's script list reads `Units\*.eco`, which is not recursive. The engine
-assigns the defaults by GUID: see [Combat unit scripts](#combat-unit-scripts-tank-advancedtank-aitank-helicopter). The
-remake runs no unit scripts; its simulation follows the combat scripts' rules natively (`SimWorld.Behaviour`).
+repairer can refit weapons on command (`CallUpgrade`; the computer player never gives it), the sapper lays mine fields
+(`AddMineArea…`), the platoon script leads formations. Nothing names them: the player's script list reads `Units\*.eco`,
+which is not recursive. The engine assigns the defaults by GUID: see [Combat unit
+scripts](#combat-unit-scripts-tank-advancedtank-aitank-helicopter). The remake runs no unit scripts; its simulation
+follows the combat scripts' rules natively (`SimWorld.Behaviour`).
 
 ## Combat unit scripts (Tank, AdvancedTank, Ai\Tank, Helicopter)
 
@@ -1888,7 +1885,7 @@ documents them. A few names exist in several classes with separate ids (e.g. uni
 | 388 | 0x184 |  | `void ActivateMissions(int flagsAndValue, int activate)` | v | 5 / 5 |
 | 389 | 0x185 |  | `void ActivateMissionsEq(int flagsAndValue, int flagsEqValue, int activate)` | v | 3 / 3 |
 | 390 | 0x186 |  | `void EnableMissions(int flagsAndValue, int enable)` | i | 0 / 0 |
-| 391 | 0x187 |  | `void EnableMissionsEq(int flagsAndValue, int flagsEqValue, int enable)` — only used by the 1.0 CampaignED.eco; matches source line EnableMissionsEq(n_TimeFlag,n_TimeFlag,false) | v | 0 / 1 |
+| 391 | 0x187 |  | `void EnableMissionsEq(int flagsAndValue, int flagsEqValue, int enable)` — only used by the 1.0 CampaignED.eco; its call agrees with the SDK source: the same value for both flag arguments, enable = false | v | 0 / 1 |
 | 392 | 0x188 |  | `void ActivateMission(int missionNum, int activate)` | i | 0 / 0 |
 | 393 | 0x189 |  | `void EnableMission(int missionNum, int enable)` | v | 14 / 14 |
 | 394 | 0x18A |  | `void RegisterMission(int missionNum, string missionLevel, string missionScript, string shortBriefing, int flags, int longitude, int latitude, int distanceToBase1, int distanceToBase2, int distanceToBase3)` | v | 44 / 43 |

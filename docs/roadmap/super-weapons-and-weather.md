@@ -58,8 +58,8 @@ tags as above.
   17 ticks [M: the fields' meanings are EarthTool's, from their names and values, not read from the executable]; the explosion smoke runs at the game speed it started with, so it does not freeze on a later pause; the
   super weapons' other effects play at normal speed).
 - **Computer players [V, timing: port].** With the „super attack“ bit (on for every computer player; the skirmish
-  scripts `Easy` and `medium` switch it off, `hard` for odd IFF numbers, so in a skirmish every other Hard player and
-  every Expert; the campaign's `single*` keep it) ED and UCS build one centre and fill it with 4 add-ons, LC up to 4
+  scripts `Easy` and `medium` switch it off, `hard` for odd IFF numbers, so in a skirmish Hard players with an
+  even one and every Expert keep it; the campaign's `single*` keep it) ED and UCS build one centre and fill it with 4 add-ons, LC up to 4
   weather control centres; they fire at the enemy's
   power plants first, then its solar plants, then whatever they know; LC makes a thunderstorm where it may rain, else
   a meteor shower. The port builds from minute 10 / 14 / 20 (Hard and Expert / Normal / Easy; research 5 minutes

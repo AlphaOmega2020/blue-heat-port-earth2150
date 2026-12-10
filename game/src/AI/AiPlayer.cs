@@ -188,7 +188,7 @@ public sealed partial class AiPlayer
         FollowAttackOrders();
         Measure("economy", ThinkEconomy);
         Measure("research", ThinkResearch);
-        Measure("refit", ThinkRefit); // towers' weapon refits, repair units to disabled units (AiPlayer.Refit.cs)
+        Measure("refit", ThinkRefit); // buildings' weapon refits, repair units to disabled units (AiPlayer.Refit.cs)
         Measure("production", ThinkProduction);
         Measure("offence", ThinkOffence);
         Measure("super", ThinkSuperWeapons); // missile and plasma control, weather control (AiPlayer.SuperWeapons.cs)

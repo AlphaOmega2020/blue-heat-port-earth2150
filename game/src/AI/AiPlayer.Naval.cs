@@ -12,15 +12,16 @@ namespace Earth2150.AI;
 /// <item>Survey (every 20 s): the water bodies (<see cref="AiMap.Region"/> for ships) along the coast near home that are
 /// big enough to sail (<see cref="MinSeaCells"/>). One is chosen when enemy buildings stand within a ship's reach of it,
 /// or enemy ships sail on it. Easy and Normal only know the buildings they have seen; Hard knows them all.</item>
-/// <item>Shipyard: like the original's aiBuildShipyard, by the SDK an answer to an enemy shipyard: once a factory runs
-/// and an enemy shipyard is known (not before minute Easy 10, Normal 7, Hard 5) or at once when enemy ships show up,
-/// on the shore line closest to home with its dock facing the chosen sea.</item>
+/// <item>Shipyard: like the original's aiBuildShipyard, which the SDK describes as an answer to an enemy shipyard. It
+/// needs a factory (one being built counts) and either a known enemy shipyard (not before minute Easy 10, Normal 7,
+/// Hard 5) or enemy ships around (at any minute) [port]; it goes on the shore line closest to home with its dock facing
+/// the chosen sea.</item>
 /// <item>Navy: the script's ship platoons (<see cref="AiFleet"/>: every offensive and defensive platoon full; skirmish
 /// Easy 3, Normal 8, Hard 12), without them Easy 2, Normal 4, Hard 6 ships; two more while enemy ships are around. The
 /// best value per credit of the faction's armed ship designs, paid only from money the land army does not need.</item>
-/// <item>Operations: the navy defends the coast near home and the shipyard first, then strikes in groups of one ship
-/// platoon (without platoons Easy 2, otherwise 3 ships; no strikes without offensive ship platoons) at enemy ships and
-/// at the coastal buildings nearest to it, and falls back to its anchorage when beaten (<see cref="AiProfile.WaveRetreat"/>).</item>
+/// <item>Operations: the navy defends the coast near home and the shipyard first, then strikes with every working ship
+/// once one ship platoon's number is ready (without platoons Easy 2, otherwise 3 ships; no strikes without offensive
+/// ship platoons) at enemy ships and at the coastal buildings nearest to it, and falls back to its anchorage when beaten (<see cref="AiProfile.WaveRetreat"/>).</item>
 /// <item>Anti-ship defence: towers on the shore between home and where enemy ships were seen (Easy 1, Normal 2, Hard 3).</item>
 /// </list>
 /// Decisions run in <see cref="Think"/> only and iterate in unit id order, so they stay deterministic.

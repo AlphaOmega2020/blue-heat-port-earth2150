@@ -47,9 +47,9 @@ public static class AiFeatures
     public const uint BuildShipyard = 0x4000000;
     /// <summary>Composite: all building-construction bits.</summary>
     public const uint BuildBuildings = 0x7080C90;
-    /// <summary>The AI goes for an early first attack.</summary>
+    /// <summary>A half-full first offensive platoon is enough for an attack, and the defensive platoons go along.</summary>
     public const uint Rush = 0x10000000;
-    /// <summary>The AI's repair units refit weapons; the remake maps it to ammunition research.</summary>
+    /// <summary>The computer player refits its buildings' weapons (PAR.md, "The computer player"; here AiPlayer.Refit).</summary>
     public const uint UpgradeCannons = 0x20000000;
     public const uint DefenseTowers = 0x40000000;
     public const uint RejectAlliance = 0x80000000;
