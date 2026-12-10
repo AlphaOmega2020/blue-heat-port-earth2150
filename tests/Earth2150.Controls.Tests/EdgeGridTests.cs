@@ -259,17 +259,17 @@ public class EdgeGridTests
     }
 
     [Fact]
-    public void A_corner_mark_left_by_a_building_gone_opens_no_diagonal_where_only_a_hidden_beam_keeps_its_cell_occupied()
+    public void A_corner_mark_on_a_cell_only_a_hidden_beam_occupies_opens_no_diagonal()
     {
-        // (2, 1): blocked terrain under a building with its south-west corner open and a beam; the building is gone, the beam stays,
-        // and the corner's mark with it (NavGrid.Occupy clears it only when nothing occupies the cell).
+        // (2, 1): blocked terrain with a corner marked open under a hidden beam alone. The simulation leaves no such mark (a building
+        // that goes away takes its own, SimWorld.ReleaseFootprint); set on the grid directly, it must still open nothing for the player.
         var nav = new NavGrid(5, 5);
         nav.SetTerrainCost(2, 1, NavGrid.Blocked);
         nav.Occupy(2, 1, true);
         nav.Occupy(2, 1, true);
         nav.SetOpenCorners(2, 1, 8);
         nav.Occupy(2, 1, false);
-        Assert.True(SimWorld.CanStepTo(nav, MovementClass.Ground, (2, 2), 1, 1)); // the simulation still cuts the corner
+        Assert.True(SimWorld.CanStepTo(nav, MovementClass.Ground, (2, 2), 1, 1)); // the grid's rule goes by the mark
 
         Assert.Equal(2 | 4, North(Copy(nav, null, Around(2, 2)), nav, 2, 2)); // the beam in view: as the simulation
         var beams = new byte[25];

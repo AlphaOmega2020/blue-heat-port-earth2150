@@ -111,9 +111,6 @@ public sealed class NavGrid
         Version++;
     }
 
-    /// <summary>The corners of the cell a building keeps open (<see cref="SetOpenCorners"/>; 0 outside the map).</summary>
-    public byte OpenCornersAt(int x, int y) => InBounds(x, y) ? _openCorners[y * Width + x] : (byte)0;
-
     /// <summary>
     /// Whether a diagonal step from (<paramref name="x"/>, <paramref name="y"/>) by (<paramref name="dx"/>, <paramref name="dy"/>) may pass
     /// the cells beside it that block it: each is a building with the corner facing the step open (the original keeps a diagonal past a

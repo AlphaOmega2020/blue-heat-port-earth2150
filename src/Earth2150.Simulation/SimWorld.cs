@@ -88,18 +88,21 @@ public sealed partial class SimWorld
     /// <summary>
     /// Marks the corners of a building's cells past which a diagonal step stays open (the original's mesh corner maps, Earth2150.exe
     /// 0x547570): units cut those corners, every other corner of a building is closed to them. Cells of the footprint the shape does not
-    /// know (explicit footprints) keep all corners closed.
+    /// know (explicit footprints) keep all corners closed. With <paramref name="within"/> only the cells among these are marked.
     /// </summary>
-    internal void SetOpenCorners(Unit unit)
+    internal void SetOpenCorners(Unit unit, IReadOnlyList<(int X, int Y)>? within = null)
     {
-        if (unit.Stats.Structure?.Footprint?.Corners(FootprintShape.Bucket(unit.Heading)) is not { } corners)
+        var quarter = FootprintShape.Bucket(unit.Heading);
+        if (unit.Stats.Structure?.Footprint is not { } shape || shape.Corners(quarter) is not { } corners)
             return;
-        var cells = FootprintOf(unit.Stats, unit.Position.Cell, unit.Heading);
+        var offsets = shape.Offsets(quarter); // the cells of FootprintOf, without its list
+        var (ax, ay) = unit.Position.Cell;
         var nav = NavFor(unit.Layer);
-        for (var i = 0; i < cells.Count; i++)
+        for (var i = 0; i < offsets.Count; i++)
         {
-            if (corners[i] != 0 && unit.Footprint.Contains(cells[i]))
-                nav.SetOpenCorners(cells[i].X, cells[i].Y, corners[i]);
+            var cell = (X: ax + offsets[i].X, Y: ay + offsets[i].Y);
+            if (corners[i] != 0 && Covers(unit.Footprint, cell) && (within == null || Covers(within, cell)))
+                nav.SetOpenCorners(cell.X, cell.Y, corners[i]);
         }
     }
 
@@ -109,40 +112,44 @@ public sealed partial class SimWorld
     /// no count of what blocks a cell: a building that goes away has the rectangle around it baked again from the terrain alone
     /// (0x420860 → 0x561180 → 0x6ABD00 → 0x6AEC60), then every building, wall, fence and bridge left there stamps itself again
     /// (0x54B730 calls each object's stamp: 0x41A220 → `Footprint_Stamp` 0x547570, and a fence post's beam 0x42CBA0, which closes
-    /// edges and opens no corner). So only the corners of what is left stay open: another building on the same cells marks its own
-    /// again here. Rare (a building going away), so the scan of the units does not weigh on the tick.
+    /// edges and opens no corner). So only the corners of what is left stay open: another building of the world on the same cells marks
+    /// its own again here, on these cells only and in the units' order, as a loaded world marks them. The units are gone through only
+    /// when something else still blocks a cell whose corners went.
     /// </summary>
     internal void ReleaseFootprint(Unit unit)
     {
         var nav = NavFor(unit.Layer);
-        var cleared = false;
-        if (unit.Stats.Structure?.Footprint?.Corners(FootprintShape.Bucket(unit.Heading)) is { } corners)
+        var shared = false;
+        var quarter = FootprintShape.Bucket(unit.Heading);
+        if (unit.Stats.Structure?.Footprint is { } shape && shape.Corners(quarter) is { } corners)
         {
-            var cells = FootprintOf(unit.Stats, unit.Position.Cell, unit.Heading);
-            for (var i = 0; i < cells.Count; i++)
+            var offsets = shape.Offsets(quarter); // the cells of FootprintOf, without its list
+            var (ax, ay) = unit.Position.Cell;
+            for (var i = 0; i < offsets.Count; i++)
             {
-                var (x, y) = cells[i];
-                if (corners[i] != 0 && unit.Footprint.Contains(cells[i]) && nav.OpenCornersAt(x, y) != 0)
+                var cell = (X: ax + offsets[i].X, Y: ay + offsets[i].Y);
+                if (corners[i] != 0 && Covers(unit.Footprint, cell) && nav.OpenCorners(cell.X, cell.Y) != 0)
                 {
-                    nav.SetOpenCorners(x, y, 0);
-                    cleared = true;
+                    nav.SetOpenCorners(cell.X, cell.Y, 0);
+                    shared |= nav.OccupancyCount(cell.X, cell.Y) > 1;
                 }
             }
         }
 
-        foreach (var (x, y) in unit.Footprint)
-            nav.Occupy(x, y, false);
-        if (!cleared)
+        for (var i = 0; i < unit.Footprint.Count; i++)
+            nav.Occupy(unit.Footprint[i].X, unit.Footprint[i].Y, false);
+        if (!shared)
             return;
-        foreach (var other in _units)
+        for (var u = 0; u < _units.Count; u++)
         {
-            if (other == unit || !other.IsAlive || other.Layer != unit.Layer || other.Footprint.Count == 0)
+            var other = _units[u];
+            if (other == unit || !other.IsAlive || other.Layer != unit.Layer)
                 continue;
-            foreach (var cell in other.Footprint)
+            for (var i = 0; i < other.Footprint.Count; i++)
             {
-                if (unit.Footprint.Contains(cell))
+                if (Covers(unit.Footprint, other.Footprint[i]))
                 {
-                    SetOpenCorners(other);
+                    SetOpenCorners(other, unit.Footprint);
                     break;
                 }
             }
