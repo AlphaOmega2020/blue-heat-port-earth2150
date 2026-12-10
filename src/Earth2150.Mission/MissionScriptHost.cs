@@ -169,6 +169,7 @@ public sealed class MissionScriptHost : IScriptHost
                 return true;
             case "ShowArea" or "HideArea":
                 // iFFMask (bit per player), x, y, z (layer), range in sight levels like the rules' SightRange (see SimWorld.Visibility).
+                // The original takes the range in cells, rounded up to blocks of 4 (0x4D1560).
                 if (c.Name == "ShowArea")
                     World.ScriptShowArea(c.Arg(0), c.Arg(1), c.Arg(2), c.Arg(4) * Simulation.Vision.VisionGrid.CellsPerSightLevel, layer: Layer(c.Arg(3)));
                 else
@@ -391,9 +392,10 @@ public sealed class MissionScriptHost : IScriptHost
             {
                 // Whether the player has ever explored the point, not whether a unit of its sees it now: natives 449/450
                 // (Earth2150.exe 0x588130, 0x5880A0) test the player's bit in the explored mask of 4 x 4 cell blocks per layer
-                // (word_767F70), which sight clears for good (0x40ED90); a layer other than 0 and 1 answers 0.
+                // (word_767F70), which sight clears for good (0x40ED90); a layer other than 0 and 1, or a point outside the
+                // world's rectangle, answers 0.
                 var z = c.ArgumentCount > 2 ? c.Arg(2) : SimWorld.SurfaceLayer;
-                result = z is SimWorld.SurfaceLayer or SimWorld.UndergroundLayer && World.IsPointExplored(p, c.Arg(0), c.Arg(1), z) ? 1 : 0;
+                result = (z is SimWorld.SurfaceLayer or SimWorld.UndergroundLayer) && World.IsPointExplored(p, c.Arg(0), c.Arg(1), z) ? 1 : 0;
                 return true;
             }
             case "Victory" or "Defeat":
@@ -425,6 +427,7 @@ public sealed class MissionScriptHost : IScriptHost
                 result = c.ReturnString(_rt.PlayerName(p));
                 return true;
             case "GetMoneyCollectedByNow":
+                // The refined credits only; the original's counter is all income (see MissionRuntime.EarnedBy).
                 result = _rt.EarnedBy(p);
                 return true;
             case "GetMoneySentToBase":

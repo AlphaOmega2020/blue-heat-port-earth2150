@@ -496,10 +496,11 @@ public sealed partial class MissionRuntime
 
     /// <summary>
     /// Credits a player sent to base during this mission (GetMoneySentToBase): with the home base running alongside (the world
-    /// ships its resources, <see cref="SimWorld.ShipsResources"/>), what its transport bases shipped; otherwise (direct starts)
-    /// every refined credit counts, as a stand-in. The original counts what its resource transporters loaded (player +364,
-    /// raised only by 0x423BC0, which the transporter's state machine 0x556690 calls when it takes a load; native 441
-    /// 0x5869A0 reads it).
+    /// ships its resources, <see cref="SimWorld.ShipsResources"/>), what its transport bases shipped; otherwise (direct starts,
+    /// the home base's own world) every refined credit counts, as a stand-in. The original counts what its resource transporters
+    /// loaded (player +364, read by native 441 0x5869A0): in a mission area only 0x423BC0 raises it, which the transporter's
+    /// state machine 0x556690 calls when it takes a load. The home base's space port books its "5000 ein/aus" there too
+    /// (category 14, 0x424603, refunded at 0x424661). No base script calls native 441, so the stand-in is never read there.
     /// </summary>
     public int MoneySentToBase(int player) => World.ShipsResources ? _shipped.GetValueOrDefault(player) : EarnedBy(player);
 
@@ -643,7 +644,9 @@ public sealed partial class MissionRuntime
 
     /// <summary>
     /// Credits a player's refineries made during this mission (GetMoneyCollectedByNow): those for the player's money and
-    /// those kept for a resource transporter to the home base alike, as the original's player +308 (Earth2150.exe 0x586970).
+    /// those kept for a resource transporter to the home base alike. The original's player +308 (native 442, Earth2150.exe
+    /// 0x586970) is the player's whole income: also the scripts' SetMoney and AddMoney, gifts from allies, credit artefacts and
+    /// deliveries into a receiving building, which this does not count. A known deviation, without effect: no shipped script calls 442.
     /// </summary>
     internal int EarnedBy(int player) => _earned.GetValueOrDefault(player);
 

@@ -205,7 +205,8 @@ What the original showed, read from Earth2150.exe (`dumpbin /disasm`; addresses 
   0x4C9090 adds to the money, the category and +0x00; `SpendMoney` 0x4C9110 takes the money and adds to the category and
   to +0x10; the refund 0x4C90D0 books both back (cancelled production, research, a payment queue 0x4727xx).
   Categories met: 1 refined, 6 and 11 units (factories), 5, 7, 9, 10 buildings, 8 research, 12 ammunition (supply), 13
-  given, 14 sent to base (the transport base, in steps of 5000, 0x424603). Objects: 0x4CB670 (an object added: built
+  given, 14 sent to base (the space port's "5000 ein/aus", in steps of 5000, 0x424603; the transport base's resource
+  transporter takes a load, 0x423BC0). Objects: 0x4CB670 (an object added: built
   +0x54; received through ChangePlayer +0x58 or +0x5C), 0x4CB810 (removed: lost +0x60 and its experience level; given
   away +0x64 or +0x68), research done +0x50 (0x4CDA4D), buildings +0x3C (0x419DB8; four building classes count in
   +0x44 instead, 0x419D99).

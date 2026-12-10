@@ -49,6 +49,20 @@ public class VisibilityTests
     }
 
     [Fact]
+    public void A_point_off_the_map_or_on_a_missing_layer_is_not_explored_though_its_block_is()
+    {
+        // 33 cells wide: column 33 is off the map but shares the block 32..35 with column 32.
+        var world = new SimWorld(new NavGrid(33, 33), seed: 11);
+        world.SpawnUnit("SCOUT", 1, FixVec2.CellCenter(32, 32), stats: Scout(sight: 1));
+        world.Step();
+
+        Assert.True(world.IsPointExplored(1, 32, 32));
+        Assert.False(world.IsPointExplored(1, 33, 32));
+        Assert.False(world.IsPointExplored(1, -1, 0));
+        Assert.False(world.IsPointExplored(1, 32, 32, SimWorld.UndergroundLayer)); // no underground in this world
+    }
+
+    [Fact]
     public void Allies_share_vision_and_the_neutral_owner_has_none()
     {
         var world = World();

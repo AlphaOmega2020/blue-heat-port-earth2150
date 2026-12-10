@@ -53,7 +53,7 @@ public sealed record ResourcesShipped(int Tick, int StructureId, int Owner, int 
 /// <summary>
 /// A structure that ships its credits to the home base refined some: they go to its store for the next resource transporter
 /// instead of the player's money (no <see cref="CreditsEarned"/>). The original counts them as collected all the same
-/// (player +308, read by GetMoneyCollectedByNow: Earth2150.exe 0x423850, 0x423F10).
+/// (player +308, read by GetMoneyCollectedByNow: Earth2150.exe 0x423850, 0x42685C, 0x426A24).
 /// </summary>
 public sealed record CreditsCollectedForShipment(int Tick, int StructureId, int Owner, int Amount) : SimEvent(Tick);
 
@@ -193,6 +193,9 @@ public sealed partial class SimWorld
         _shipments.Clear();
         return taken;
     }
+
+    /// <summary>Resource transporters that left and are not taken yet (read only: <see cref="TakeShipments"/> clears them).</summary>
+    public IReadOnlyList<Shipment> PendingShipments => _shipments;
 
     /// <summary>Credits from another world arrive at the player's space port store.</summary>
     public void ReceiveShipment(int player, int amount)

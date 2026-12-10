@@ -12,8 +12,8 @@ public sealed class VisionGrid
 
     /// <summary>
     /// Cells per original sight level. The rules give sight as small levels (units 2 or 4, weapons 2..4, radars 6) and
-    /// scripts reveal areas in the same levels; 4 cells is the smallest factor at which every direct-fire weapon sees at
-    /// least its own range of fire (see docs/formats/PAR.md).
+    /// the port reads the scripts' ShowArea range on the same scale (the original takes it in cells); 4 cells is the
+    /// smallest factor at which every direct-fire weapon sees at least its own range of fire (see docs/formats/PAR.md).
     /// </summary>
     public const int CellsPerSightLevel = 4;
 
