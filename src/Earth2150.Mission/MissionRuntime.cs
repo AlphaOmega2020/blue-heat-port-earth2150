@@ -359,10 +359,10 @@ public sealed partial class MissionRuntime
 
     /// <summary>
     /// A vehicle stands on a mission artefact (SimWorld.Artefacts checks every 11 ticks, any player's vehicle): the
-    /// script's Artefact(number, player) event decides, and a true result takes the artefact (Earth2150.exe 0x416746:
-    /// the SDK's "if this event returns true the artefact will be removed"). The scripts check the player themselves and
-    /// return false for anyone else, so the artefact stays for the right one. Special types 1 and 2 tell the taker's AI
-    /// about a new area or the enemy's main base (advisor messages, see the ArtefactTaken event).
+    /// script's Artefact(number, player) event decides, and a true result takes the artefact (Earth2150.exe 0x416746;
+    /// the SDK documents it the same way). The scripts check the player themselves and return false for anyone else, so
+    /// the artefact stays for the right one. Special types 1 and 2 give the taker's owner the advisor messages about a
+    /// new area or the enemy's main base (see the ArtefactTaken event).
     /// </summary>
     private void OnArtefactVisited(ArtefactVisited visited)
     {
