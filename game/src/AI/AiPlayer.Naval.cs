@@ -12,7 +12,7 @@ namespace Earth2150.AI;
 /// <item>Survey (every 20 s): the water bodies (<see cref="AiMap.Region"/> for ships) along the coast near home that are
 /// big enough to sail (<see cref="MinSeaCells"/>). One is chosen when enemy buildings stand within a ship's reach of it,
 /// or enemy ships sail on it. Easy and Normal only know the buildings they have seen; Hard knows them all.</item>
-/// <item>Shipyard: as the original's aiBuildShipyard ("only if the enemy is building it too", SDK): once a factory runs
+/// <item>Shipyard: like the original's aiBuildShipyard, by the SDK an answer to an enemy shipyard: once a factory runs
 /// and an enemy shipyard is known (not before minute Easy 10, Normal 7, Hard 5) or at once when enemy ships show up,
 /// on the shore line closest to home with its dock facing the chosen sea.</item>
 /// <item>Navy: the script's ship platoons (<see cref="AiFleet"/>: every offensive and defensive platoon full; skirmish

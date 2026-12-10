@@ -6,7 +6,7 @@ namespace Earth2150.AI;
 /// The platoon settings of a computer player's script (SetMaxTankPlatoonSize, SetNumberOfOffensiveTankPlatoons, ... and
 /// the helicopter and ship versions) as the native AI uses them. The SDK describes offensive platoons as the ones the AI
 /// sends against the enemy base, defensive platoons as the ones that guard the base, and the attack frequency as a
-/// limit (it "attacks only if it has enough tanks and/or helicopters"). How the original split its army into attacks is
+/// limit (an AI short of units holds its attack back). How the original split its army into attacks is
 /// not documented; the remake's reading (assumption): an attack needs at least one full platoon and takes at most every
 /// offensive platoon; zero offensive platoons means no attacks of its own (scripted Attack orders still go). Read from
 /// the executable: the defensive platoons fill alongside the offensive ones (<see cref="Guard"/>) and stay home, and

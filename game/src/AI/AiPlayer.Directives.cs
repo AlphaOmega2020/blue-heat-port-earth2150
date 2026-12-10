@@ -14,7 +14,7 @@ namespace Earth2150.AI;
 /// (<see cref="AiPlatoons"/>: smallest and largest attack, home guard; ships: <see cref="AiFleet"/>), attack frequency
 /// (Hard's scripts switch it, pausing attacks for a while), preferred enemy, assemble and guard points, attack orders, main targets, preferred target
 /// building types, unit limits and the level the script stands for. Avoid and quarter points are recorded but not used:
-/// the SDK marks them "not implemented" in the original. Without any directives every check here allows everything and
+/// by the SDK they do nothing in the original either. Without any directives every check here allows everything and
 /// the AI's own plans apply.
 /// </summary>
 public sealed partial class AiPlayer
@@ -226,8 +226,8 @@ public sealed partial class AiPlayer
     private readonly Dictionary<string, int> _buildingTypes = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Enemy buildings of the types on the preference list (AddToPreferenceList: "primary targets for the AI" per the
-    /// SDK; no shipped script uses it), as building type numbers of the rules (buildingPowerPlant = 1 ...).
+    /// Enemy buildings of the types on the preference list (AddToPreferenceList: by the SDK the types the AI
+    /// attacks first; no shipped script uses it), as building type numbers of the rules (buildingPowerPlant = 1 ...).
     /// </summary>
     private IEnumerable<Unit> PreferredTargets(IEnumerable<Unit> structures)
     {

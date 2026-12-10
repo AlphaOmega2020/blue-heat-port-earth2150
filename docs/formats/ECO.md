@@ -426,7 +426,7 @@ From the SDK pages plus every call site in the shipped scripts (lifted with `too
 | Native | Arguments | Use in the shipped scripts |
 |---|---|---|
 | `Rain`, `Snow` (mission) | `x, y, range, upTime, constTime, downTime, intensity` (1..10) | Local weather: `x, y` is a start point or map mark, `range` in cells (10..45, once 310 = whole map). Times are script ticks (20 per second): typically 400 up, 2,500–8,000 hold, 800 down. Snow in 24 scripts (missions, demos and base worlds, all on winter or early-spring maps), rain in 6 (`!121`, `!124`, `!132`, `!134`, `!334` and the UCS tutorial). |
-| `Storm` (mission) | `x, y, range, up, const, down, rainIntensity, stormIntensity, stormPower` (1..10) | Never called. The SDK calls it "strong wind in selected area"; the exe also has `weather.addrainstorm`. |
+| `Storm` (mission) | `x, y, range, up, const, down, rainIntensity, stormIntensity, stormPower` (1..10) | Never called. By the SDK's description a local windstorm; the exe also has `weather.addrainstorm`. |
 | `Wind` (mission) | `up, const, down, intensity, alphaAngle` (0 north, 64 east, 128 south, 192 west) | Never called. |
 | `Lighting` (mission, sic) | `x, y, power` (1..10) | Never called: one lightning strike. |
 | `SetTime` (objectX) | `dayTick` | Only the campaign/tutorial set-up scripts, always `SetTime(100)`. The SDK says to set it once at the start. The unit is 1/256 of a day: the engine sets its time of day to dayTick × 64 of a 16,384-tick day, so 100 is 09:22 (see [AUDIO_TEXT.md](AUDIO_TEXT.md#in-game-clock-and-screen-info-bildschirminfos)). It moves the game's one counter (0x469930: forward to the next `dayTick × 64` of the day, a day later when that is not ahead), so night sight and solar power follow. The remake moves the simulation's clock (`SimWorld.ScriptSetTime`; issue #54): a mission script its world's, the campaign script the home base's when it starts from its level; the campaign's worlds share the clock. The sky shows it with the rules that read the clock; without them a mission script's `SetTime` sets the sky's own clock to the hour (the campaign script's only stores its `StartTime`). |
@@ -1243,10 +1243,10 @@ reverses the choice to kind-2 players. Read this way, the original's computer pl
 leave each other alone unless the game type clears 0x20 (Arena does). The remake deliberately lets its computer players
 fight every opponent (see ROADMAP.md).
 
-Notes from the SDK pages: "upgrade cannons" goes with the AI repair unit script, which refits units
-(`CallUpgrade`, `SetUpgradeWeapons`); `SetPointToAvoid` and `SetPointToQuarter` are marked as not implemented;
-`AddToPreferenceList(buildingType)` makes building types primary targets; the attack frequency is a limit, and the AI
-attacks only when it has enough units. No shipped script uses the preference list, guard, avoid or quarter points,
+Notes from the SDK pages: `aiUpgradeCannons` goes with the AI repair unit script, which refits units
+(`CallUpgrade`, `SetUpgradeWeapons`); `SetPointToAvoid` and `SetPointToQuarter` do nothing; the AI attacks the building
+types given with `AddToPreferenceList(buildingType)` first; the attack frequency is a limit, and the AI holds an attack
+back while it is short of units. No shipped script uses the preference list, guard, avoid or quarter points,
 main targets or `EnableAIFeatures2` bits 0x4–0x10.
 
 ### Unit scripts of computer players (`units\Ai\*.eco`) [M]
@@ -1497,7 +1497,7 @@ Read from Earth2150.exe (2026-10-22) [V unless marked]:
   (75 s), NEAMAXHP after 7500 (6 min 15 s). The respawn list (`0x568470`, ticked by the world at `0x5686E0`) keeps
   type, cell, layer, number and special type; the new artefact has no player.
 * **Mission artefacts** (0x8000): the mission script's `Artefact(number, player)` (`0x5B54F0`, event 10) decides; a
-  true result takes it (the SDK: "If this event returns true the artefact will be removed"); no script: it stays.
+  true result takes it (the SDK documents it the same way); no script: it stays.
   Special type 1 and 2 then give the owner the advisor messages 0x13 (NewAreaLocationFound) and 0x14
   (EnemyMainBaseLocated) instead of 0x12.
 * **Seen:** players who see an artefact for the first time get the advisor message 0x11 (ArtifactLocated,
