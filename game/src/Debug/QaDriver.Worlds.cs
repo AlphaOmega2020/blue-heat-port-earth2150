@@ -149,10 +149,6 @@ public partial class QaDriver
             session.ViewAs(worlds.LocalPlayer);
             Check("the player watched is the same in both worlds", watched == (other, other) && missionFog.Player == worlds.LocalPlayer && baseFog.Player == worlds.LocalPlayer,
                 $"player {other} watched: mission {watched.Item1}, base {watched.Item2}; back: {missionFog.Player}, {baseFog.Player}");
-            var mission = KnownInWorld(session, worlds.MissionView, worlds.LocalPlayer, other);
-            var home = KnownInWorld(session, worlds.BaseView, worlds.LocalPlayer, other);
-            Check("so are the mines and artefacts shown", mission == ((false, false), (true, true)) && home == mission,
-                $"a mine and an artefact of player {other} in the own view, with that player watched: mission {mission}, base {home}");
         }
         else
         {
@@ -209,6 +205,8 @@ public partial class QaDriver
             await Frames(5);
             Check("\"Nein\" plays on", !asked.Runtime.Ended && Find<PanelContainer>(GetTree().CurrentScene, p => p.Name == "EndMissionQuestion" && p.IsVisibleInTree()) == null);
         }
+
+        await WithFog(() => KnownInBothWorlds(worlds, missionWorld));
 
         // The rest of the mission up to its forced end (--mission-end) at high speed; the debriefing follows.
         if (GetTree().CurrentScene?.GetNodeOrNull<World.MissionBridge>("Mission") is { } bridge && !bridge.Runtime.Ended)

@@ -26,11 +26,11 @@ public partial class StealthPresenter : Node3D
     private readonly HashSet<int> _seen = [];
     private SimulationView? _view;
 
-    /// <summary>Own and allied vehicles currently drawn as hidden (for tests and captures).</summary>
+    /// <summary>Vehicles currently drawn as hidden: those of the player watched and their allies, or every side's (for tests and captures).</summary>
     public int CloakedShown => _cloaked.Count;
 
     /// <summary>Whether a vehicle is drawn as hidden now (for QaDriver's checks).</summary>
-    internal bool ShowsCloaked(int unitId) => _cloaked.ContainsKey(unitId);
+    internal bool ShowsCloaked(int unitId) => _cloaked.TryGetValue(unitId, out var view) && IsInstanceValid(view) && view.CloakTransparency > 0f;
 
     public void Attach(SimulationView view)
     {

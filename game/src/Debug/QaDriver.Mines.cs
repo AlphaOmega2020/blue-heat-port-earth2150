@@ -109,14 +109,14 @@ public partial class QaDriver
         Check("enemies do not see them", own.All(m => !_world.IsMineVisibleTo(enemy, m)));
         await Shot("laid");
         if (presenter != null && own.Count > 0)
-            await MinesOfThePlayerWatched(enemy, own[0], presenter);
+            await WithFog(() => MinesOfThePlayerWatched(enemy, own[0], presenter));
 
         // ---- an enemy minelayer uncovers a mine; an enemy tank sets one off
         var enemySapper = _world.SpawnUnit("EDUMI1", enemy, FixVec2.CellCenter(lane.X + 1, lane.Y + 2), 0, RulesAdapter.ForBlueprint("EDUMI1"));
         await FastForward(() => own.Any(m => _world.IsMineVisibleTo(enemy, m)), 3);
         Check("an enemy minelayer uncovers mines nearby", own.Any(m => _world.IsMineVisibleTo(enemy, m)));
         if (presenter != null && own.FirstOrDefault(m => _world.IsMineVisibleTo(enemy, m)) is { } uncovered)
-            await UncoveredMineOfThePlayerWatched(enemy, uncovered, presenter);
+            await WithFog(() => UncoveredMineOfThePlayerWatched(enemy, uncovered, presenter));
         _world.ScriptKillUnit(enemySapper.Id);
         var raider = _world.SpawnUnit(EnemyChassis(faction), enemy, FixVec2.CellCenter(lane.X + 1, lane.Y - 4), 0, targetStats);
         var blasts = new List<MineExploded>();
