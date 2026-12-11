@@ -53,7 +53,8 @@ public partial class QaDriver
         var units = baseWorld.Units.Where(u => u.Owner == player && !u.IsStructure && u.Weapons.Count > 0 && !baseWorld.IsTransporterUnit(u.Id) && !IsScriptUnit(baseWorld, u.Id))
             .OrderBy(u => u.Id).Take(2).Select(u => u.Id).ToList();
         worlds.ShownSelection?.Select(units);
-        await Frames(30);
+        await BarRefresh();
+        await Frames(3);
         var board = Find<Button>(GetTree().CurrentScene, b => b.Text.StartsWith("✈", StringComparison.Ordinal) && b.IsVisibleInTree());
         Check("boarding offered for the selection", board is { Disabled: false }, board == null ? "no button" : $"{board.Text}: {board.TooltipText}");
         await ClickControl(board);
@@ -139,6 +140,9 @@ public partial class QaDriver
             {
                 var orders = 0;
                 void Count(Command order) => orders++;
+                var atBase = worlds.ShownSelection;
+                if (atBase != null)
+                    atBase.OrderIssued += Count;
                 var held = await ClickBar(TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen"), hold: refreshed, whileHeld: () =>
                 {
                     worlds.SwitchNow(false);
@@ -147,6 +151,8 @@ public partial class QaDriver
                 });
                 if (worlds.ShownSelection is { } inMission)
                     inMission.OrderIssued -= Count;
+                if (atBase != null)
+                    atBase.OrderIssued -= Count;
                 var other = Find<Button>(GetTree().CurrentScene, b => b.Text == "✈ " + TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") && b.IsVisibleInTree());
                 Check($"a press released {(refreshed ? "after" : "before")} the bar shows the other world gives no order", held && !worlds.BaseShown && other is { Disabled: false } && orders == 0,
                     $"{orders} orders, pressed {held}, the button then: {(other == null ? "not shown" : other.Disabled ? "off" : other.Text)}");

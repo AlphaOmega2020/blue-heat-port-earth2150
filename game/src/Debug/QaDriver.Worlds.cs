@@ -596,7 +596,11 @@ public partial class QaDriver
             await Frames(1);
             whileHeld?.Invoke();
             if (hold)
+            {
                 await BarRefresh();
+                at = button.GetGlobalRect().GetCenter(); // the bar may have moved it: the release is on the button
+                Motion(at, MouseButtonMask.Left);
+            }
         }
         finally
         {
@@ -676,7 +680,7 @@ public partial class QaDriver
         baseWorld.SetMoney(player, Math.Max(baseWorld.Player(player).Money, 12000));
         worlds.ShownSelection?.Select([baseZone.Id]);
         var money = baseWorld.Player(player).Money;
-        var stored = await ClickBar("5000 ein") && await Until(() => baseWorld.TransporterCredits(player) == 5000, 60);
+        var stored = await ClickBar(TransporterText.Lan("translateCommandGetMoneyToTransporter", "5000 ein")) && await Until(() => baseWorld.TransporterCredits(player) == 5000, 60);
         Check("\"5000 ein\" puts credits on board the base's transporter", stored && Math.Abs(baseWorld.Player(player).Money - (money - 5000)) <= 1000, // the base earns meanwhile (LC)
             $"on board {baseWorld.TransporterCredits(player)}, money {money} → {baseWorld.Player(player).Money}");
         Look(baseZone, 26);
@@ -686,7 +690,8 @@ public partial class QaDriver
 
         var units = baseWorld.Units.Where(u => u.Owner == player && !u.IsStructure && u.Weapons.Count > 0 && !IsScriptUnit(baseWorld, u.Id)).OrderBy(u => u.Id).Take(2).Select(u => u.Id).ToList();
         worlds.ShownSelection?.Select(units);
-        await Frames(30);
+        await BarRefresh();
+        await Frames(3);
         var fly = Find<Button>(GetTree().CurrentScene, b => b.Text.StartsWith("✈", StringComparison.Ordinal) && b.IsVisibleInTree());
         Check("transport order offered for the selection", fly is { Disabled: false }, fly == null ? "no button" : $"{fly.Text}: {fly.TooltipText}");
         await ClickControl(fly);
@@ -733,7 +738,7 @@ public partial class QaDriver
         Check("the credits arrived on board in the mission", mission.TransporterCredits(player) == 5000 && flight != null, $"{mission.TransporterCredits(player)} CR on board");
         worlds.ShownSelection?.Select([missionZone.Id]);
         money = mission.Player(player).Money;
-        var paid = await ClickBar("5000 aus") && await Until(() => mission.TransporterCredits(player) == 0, 60);
+        var paid = await ClickBar(TransporterText.Lan("translateCommandPutMoneyFromTransporter", "5000 aus")) && await Until(() => mission.TransporterCredits(player) == 0, 60);
         Check("\"5000 aus\" pays them out in the mission", paid && Math.Abs(mission.Player(player).Money - (money + 5000)) <= 1000, $"money {money} → {mission.Player(player).Money}");
         worlds.ShownSelection?.Select([]);
         if (mission.Units.Where(u => u.Owner == player && !u.IsStructure).OrderByDescending(u => u.Id).FirstOrDefault() is { } arrived)

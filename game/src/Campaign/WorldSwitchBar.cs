@@ -149,12 +149,12 @@ public partial class WorldSwitchBar : VBoxContainer
 
         _actionCommand = _secondaryCommand = _launchCommand = null;
         _commandsFor = Worlds.ShownSelection;
-        // Godot ends the press on a button that is hidden, even for a moment: each branch shows or hides a button once, and only
-        // after the commands are cleared, so that a press ended by it orders nothing.
+        // Godot ends the press on a button that is hidden, even for a moment, so each branch shows or hides a button once. The
+        // commands are cleared before: hiding sends the button a release (Viewport::_drop_mouse_focus), which can fire Pressed.
         string? info = null;
         var world = Worlds.ShownWorld;
         var player = Worlds.LocalPlayer;
-        var selected = Worlds.ShownSelection?.SelectedIds.Select(world.Find).OfType<Unit>().Where(u => u.IsAlive && u.Owner == player).OrderBy(u => u.Id).ToList() ?? [];
+        var selected = _commandsFor?.SelectedIds.Select(world.Find).OfType<Unit>().Where(u => u.IsAlive && u.Owner == player).OrderBy(u => u.Id).ToList() ?? [];
         var mobile = selected.Where(u => !u.IsStructure).Select(u => u.Id).ToList();
         var structure = selected.FirstOrDefault(u => u.IsStructure && !u.UnderConstruction);
         // The original model: the transporter, the landing zone's call and boarding (WorldSwitchBar.Transporter.cs).
