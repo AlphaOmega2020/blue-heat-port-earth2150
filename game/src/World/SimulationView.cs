@@ -213,7 +213,7 @@ public partial class SimulationView : Node3D
     /// <summary>
     /// Whether this world is shown. A world that is not shown still steps (it may be the clock of linked worlds) but runs
     /// only the simulation side of its tick hooks (<see cref="IsSimulationSide"/>) and updates no views;
-    /// <see cref="BackgroundTickEvents"/> report its events instead. Showing it again snaps every view to its unit.
+    /// <see cref="BackgroundTickEvents"/> report its events instead. Showing it again snaps every view but those out of sight to its unit.
     /// </summary>
     public bool Presenting
     {
@@ -1112,7 +1112,12 @@ public partial class SimulationView : Node3D
         if (!live)
         {
             view.FogFrozen = true;
-            return IsFollowedForOthers(view) || (view.Seen && !view.Placed); // seen only between two frames: placed once, as it is now
+            if (IsFollowedForOthers(view))
+                return true;
+            if (!view.Seen || view.Placed)
+                return false;
+            view.Snap(); // seen only between two frames, or while the world was not shown: placed once, as it is now
+            return true;
         }
 
         if (view.FogFrozen)
@@ -1198,7 +1203,7 @@ public partial class UnitView : Node3D
     internal bool Placed { get; private set; }
 
     /// <summary>
-    /// Fog of war: the players (bit per slot) who have had this building in sight at least once while it was presented and their memory
+    /// Fog of war: the players (bit per slot) who have had this building in sight at least once while it had this view and their memory
     /// was kept (the player watched and <see cref="SimulationView.RememberFor"/>); always 0 for a vehicle. How it looked last is kept
     /// once for all of them: the view is one.
     /// </summary>
