@@ -310,7 +310,7 @@ public partial class QaDriver
     /// <summary>
     /// FastForward until <paramref name="done"/> or until <paramref name="gameSeconds"/> of game time have passed, however many
     /// frames that takes (FastForward alone also stops at a frame cap sized for about 3 ticks a frame, which a high frame rate reaches first).
-    /// Gives up when the game stands still for <see cref="StandstillMs"/>.
+    /// Gives up once a whole batch of frames and at least <see cref="StandstillMs"/> have passed without a tick.
     /// </summary>
     private async Task<bool> ForGameTime(Func<bool> done, double gameSeconds, double scale)
     {

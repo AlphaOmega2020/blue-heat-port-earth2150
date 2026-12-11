@@ -61,6 +61,15 @@ public sealed class SaveGame
     /// </summary>
     public string? Messages { get; set; }
 
+    /// <summary>
+    /// What the player had seen at the moment of saving (a JSON object of Audio.SightingMemory), optional, so that loading
+    /// does not report it again; <see cref="SeenHomeBase"/>: of a campaign's home base next to a mission. Presentation only,
+    /// as <see cref="Messages"/>.
+    /// </summary>
+    public string? Seen { get; set; }
+
+    public string? SeenHomeBase { get; set; }
+
     /// <summary>The file it was read from (not stored).</summary>
     public string? Path { get; set; }
 
@@ -127,6 +136,18 @@ public sealed class SaveGame
                 w.WriteRawValue(Messages);
             }
 
+            if (Seen != null)
+            {
+                w.WritePropertyName("seen");
+                w.WriteRawValue(Seen);
+            }
+
+            if (SeenHomeBase != null)
+            {
+                w.WritePropertyName("seenHomeBase");
+                w.WriteRawValue(SeenHomeBase);
+            }
+
             w.WritePropertyName("log");
             Log.Write(w);
             w.WriteEndObject();
@@ -167,6 +188,8 @@ public sealed class SaveGame
             Faction = Text(root, "faction") ?? "",
             Result = Text(root, "result"),
             Messages = root.TryGetProperty("messages", out var messages) && messages.ValueKind == JsonValueKind.Array ? messages.GetRawText() : null,
+            Seen = root.TryGetProperty("seen", out var seen) ? seen.GetRawText() : null,
+            SeenHomeBase = root.TryGetProperty("seenHomeBase", out var seenBase) ? seenBase.GetRawText() : null,
             StartHash = CommandLog.ParseHex(Text(root, "startHash")),
             Launch = launch,
             Log = CommandLog.Read(root.GetProperty("log")),

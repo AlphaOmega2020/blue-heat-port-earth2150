@@ -297,7 +297,12 @@ public partial class GameSession : Node
         Log = _recorder.Snapshot(_world), Result = _result,
         // The message history comes back when a save is loaded; a replay is watched from the start and builds its own.
         Messages = kind == SaveGame.KindReplay ? null : UI.HudMessageLog.Current?.History.ToJson(),
+        Seen = kind == SaveGame.KindReplay ? null : Voices?.SeenToJson(),
+        SeenHomeBase = kind == SaveGame.KindReplay ? null : _worlds?.BaseVoices?.SeenToJson(),
     };
+
+    /// <summary>The voices of the level's own world (a campaign mission's home base has its own, see CampaignWorlds.BaseVoices).</summary>
+    private Audio.VoicePresenter? Voices => GetParent()?.GetNodeOrNull<Audio.VoicePresenter>("Voices");
 
     /// <summary>Saves the running game under <paramref name="name"/> (file name from the name). Returns the path or null.</summary>
     public string? Save(string name, string? path = null, string kind = SaveGame.KindSave)
@@ -577,6 +582,9 @@ public partial class GameSession : Node
         // The message history as it was when saved (older saves: the mission messages replayed during the load).
         if (UI.HudMessageLog.Current is { } messages && !messages.Restore(_source.Messages))
             messages.History.MarkRead();
+        // What was seen before saving is not reported again.
+        Voices?.RestoreSeen(_source.Seen);
+        _worlds?.BaseVoices?.RestoreSeen(_source.SeenHomeBase);
         Notify(_desync == null ? UiText.F("Spielstand geladen ({0})", SaveGame.FormatTime(target)) : UiText.L("Spielstand geladen, aber mit Abweichung"), _desync == null ? HudStyle.Good : HudStyle.Warn);
         LoadFinishedSelfTest();
     }

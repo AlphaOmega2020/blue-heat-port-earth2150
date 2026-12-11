@@ -48,9 +48,16 @@ public partial class QaDriver
         (units, factories) = EnemiesInSight();
         Check("the enemy is out of sight for the first save", units == 0 && factories == 0, $"{units} units, {factories} factories");
         var bases = MainBases(log);
+        var seen = Seen(session);
         if (await Reload(session, log, "QA load alerts 1") is not { } away)
             return;
         (log, session) = away;
+        // All of it, so also how long ago the units were seen: they are reported again after a minute out of sight (and not
+        // kept longer, hence the same limit for both).
+        var limit = _world.Tick - 60 * SimWorld.TicksPerSecond;
+        var known = Seen(session);
+        Check("what was seen before the save is known after loading", seen is { Units.Count: > 0, MainBases.Count: > 0 } && known?.ToJson(limit) == seen.ToJson(limit),
+            $"{seen?.ToJson(limit)}, now {known?.ToJson(limit)}");
         _world.Issue(new MoveCommand(_player, scouts, x, y));
         await ForGameTime(() => EnemiesInSight().Units > 0 && EnemiesInSight().Factories > 0, 600, 16);
         await ForGameTime(() => false, 1, 1);
@@ -75,7 +82,8 @@ public partial class QaDriver
 
         // Nothing is saved any more: the driver may put a new enemy next to a vehicle that has a line for it.
         var intruder = _world.Units.FirstOrDefault(u => u.IsAlive && u.Owner == target.Owner && !u.IsStructure);
-        var spotter = scouts.Select(_world.Find).FirstOrDefault(u => u is { IsAlive: true } && VoiceCatalog.Default.VoiceOf(u.TypeId)?.Enemy != null);
+        var spotter = scouts.Select(_world.Find).FirstOrDefault(u => u is { IsAlive: true } && VoiceCatalog.Default.VoiceOf(u.TypeId)?.Enemy is { } pack &&
+                                                                                VoicePresenter.Instance?.HasWaves(pack) == true);
         Unit? newcomer = null;
         if (intruder != null && spotter != null)
         {
@@ -112,6 +120,13 @@ public partial class QaDriver
         var ready = loaded && await WaitForGame(600) && _world != saved;
         Check($"save loads ({name})", ready && GameSession.LastLoad is { Desync: null }, GameSession.LastLoad?.Desync?.ToString() ?? "");
         return ready && HudMessageLog.Current is { } newLog && GameSession.Current is { } newSession ? (newLog, newSession) : null;
+    }
+
+    /// <summary>What a save made now would keep of what the player has seen.</summary>
+    private static SightingMemory? Seen(GameSession session)
+    {
+        var memory = new SightingMemory();
+        return memory.Restore(session.Snapshot("").Seen) ? memory : null;
     }
 
     /// <summary>The enemy units and factories the player sees now.</summary>
