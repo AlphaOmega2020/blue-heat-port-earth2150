@@ -15,6 +15,7 @@ namespace Earth2150.Debug;
 /// higher maximum hit points, the rank pips over its health bar); a banner carrier next to a fresh tank raises it by two
 /// levels; a minelayer is selected and, with the "Minenlinie" key and two clicks, lays a line of mines (shown by the
 /// MinePresenter to its owner only); an enemy minelayer uncovers one; an enemy tank driving over the line sets a mine off.
+/// The mines shown follow the player watched, as in a replay (QaDriver.WatchedPlayer.cs).
 /// Screenshots: mines_veteran, mines_banner, mines_laid, mines_blast.
 /// </summary>
 public partial class QaDriver
@@ -107,11 +108,15 @@ public partial class QaDriver
         Check("own mines are shown", presenter != null && presenter.Shown >= own.Count, $"{presenter?.Shown}");
         Check("enemies do not see them", own.All(m => !_world.IsMineVisibleTo(enemy, m)));
         await Shot("laid");
+        if (presenter != null && own.Count > 0)
+            await MinesOfThePlayerWatched(enemy, own[0], presenter);
 
         // ---- an enemy minelayer uncovers a mine; an enemy tank sets one off
         var enemySapper = _world.SpawnUnit("EDUMI1", enemy, FixVec2.CellCenter(lane.X + 1, lane.Y + 2), 0, RulesAdapter.ForBlueprint("EDUMI1"));
         await FastForward(() => own.Any(m => _world.IsMineVisibleTo(enemy, m)), 3);
         Check("an enemy minelayer uncovers mines nearby", own.Any(m => _world.IsMineVisibleTo(enemy, m)));
+        if (presenter != null && own.FirstOrDefault(m => _world.IsMineVisibleTo(enemy, m)) is { } uncovered)
+            await UncoveredMineOfThePlayerWatched(enemy, uncovered, presenter);
         _world.ScriptKillUnit(enemySapper.Id);
         var raider = _world.SpawnUnit(EnemyChassis(faction), enemy, FixVec2.CellCenter(lane.X + 1, lane.Y - 4), 0, targetStats);
         var blasts = new List<MineExploded>();

@@ -149,6 +149,10 @@ public partial class QaDriver
             session.ViewAs(worlds.LocalPlayer);
             Check("the player watched is the same in both worlds", watched == (other, other) && missionFog.Player == worlds.LocalPlayer && baseFog.Player == worlds.LocalPlayer,
                 $"player {other} watched: mission {watched.Item1}, base {watched.Item2}; back: {missionFog.Player}, {baseFog.Player}");
+            var mission = KnownInWorld(session, worlds.MissionView, worlds.LocalPlayer, other);
+            var home = KnownInWorld(session, worlds.BaseView, worlds.LocalPlayer, other);
+            Check("so are the mines and artefacts shown", mission == ((false, false), (true, true)) && home == mission,
+                $"a mine and an artefact of player {other} in the own view, with that player watched: mission {mission}, base {home}");
         }
         else
         {

@@ -177,12 +177,12 @@ public partial class MissionBridge : Node
             _panel.EndMissionQuestion = EndMissionQuestion;
         // The world's artefacts (Main adds the presenter to the game's view; a campaign's base view gets it here).
         if (_view.GetNodeOrNull("Artefacts") == null)
-            _view.AddChild(new ArtefactPresenter { Name = "Artefacts", View = _view, Player = Runtime.LocalPlayer });
+            _view.AddChild(new ArtefactPresenter { Name = "Artefacts", View = _view });
         if (_view.GetNodeOrNull("Mines") == null)
-            _view.AddChild(new MinePresenter { Name = "Mines", View = _view, Player = Runtime.LocalPlayer }); // SimWorld.Mines
+            _view.AddChild(new MinePresenter { Name = "Mines", View = _view }); // SimWorld.Mines
         if (_view.GetNodeOrNull("Stealth") == null)
         {
-            var stealth = new StealthPresenter { Name = "Stealth", Player = Runtime.LocalPlayer }; // SimWorld.Stealth, SimWorld.Teleport
+            var stealth = new StealthPresenter { Name = "Stealth" }; // SimWorld.Stealth, SimWorld.Teleport
             _view.AddChild(stealth);
             stealth.Attach(_view);
         }

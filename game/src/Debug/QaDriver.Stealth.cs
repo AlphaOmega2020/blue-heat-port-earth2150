@@ -98,6 +98,8 @@ public partial class QaDriver
         var presenter = _view.GetNodeOrNull<StealthPresenter>("Stealth");
         await Frames(4);
         Check("its owner sees it drawn see-through", presenter is { CloakedShown: >= 1 }, $"{presenter?.CloakedShown}");
+        if (presenter != null)
+            await HiddenVehiclesOfThePlayerWatched(enemy, hidden, presenter);
         _selection.Select([hidden.Id]);
         Look(hidden, 16);
         await Frames(10);

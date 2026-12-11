@@ -332,11 +332,11 @@ public partial class Main : Node3D
         AddChild(super);
         super.Attach(view);
         // The level's and the scripts' artefacts (SimWorld.Artefacts).
-        view.AddChild(new ArtefactPresenter { Name = "Artefacts", View = view, Player = localPlayer });
+        view.AddChild(new ArtefactPresenter { Name = "Artefacts", View = view });
         // Minelayers' mines, to those who see them (SimWorld.Mines).
-        view.AddChild(new MinePresenter { Name = "Mines", View = view, Player = localPlayer });
+        view.AddChild(new MinePresenter { Name = "Mines", View = view });
         // Hidden own vehicles drawn see-through, teleport flashes (SimWorld.Stealth, SimWorld.Teleport).
-        var stealth = new StealthPresenter { Name = "Stealth", Player = localPlayer };
+        var stealth = new StealthPresenter { Name = "Stealth" };
         view.AddChild(stealth);
         stealth.Attach(view);
 
