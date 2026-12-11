@@ -422,7 +422,11 @@ public partial class QaDriver
         // The mission is underground, its newest place on the surface: the first press starts a layer dip, the second
         // switches to the base before it is over; the dip, frozen with the mission's view, must not stay over the base.
         if (GetTree().CurrentScene.GetNodeOrNull<World.LayerView>("LayerView") is not { } layers)
+        {
+            Check("tunnels view of the mission for the jumps during a switch", false);
             return;
+        }
+
         layers.SetUnderground(true, instant: true);
         voices.Alerts.Add(Place(true, 1, 4), voices.AlertTick, GameClock.TicksPerRealSecond);
         voices.Alerts.Add(Place(false, 3, 4), voices.AlertTick, GameClock.TicksPerRealSecond);

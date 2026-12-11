@@ -15,7 +15,8 @@ namespace Earth2150.UI;
 /// the script's console lines, and the alerts and advisor notes (attack, loss, enemy sighted, unit or building ready,
 /// research done, shortages) with their game time and, in a two-world campaign game, the world they came from. A click on
 /// an entry with a place moves the camera there, switching worlds first when needed (as the alert under the world bar
-/// does). Esc or the key close it; the button shows how many came since it was last open.
+/// does, but not the layer, which an entry does not keep: an event in the tunnels may show the surface above it). Esc or the
+/// key close it; the button shows how many came since it was last open.
 /// <para>Presentation only: nothing here reaches the simulation, so replays stay identical. The history goes into save
 /// games (<see cref="Persistence.SaveGame.Messages"/>) and comes back when one is loaded.</para>
 /// <para>Created by Main on a canvas layer of its own above both worlds' HUDs (so the base world's HUD of a campaign

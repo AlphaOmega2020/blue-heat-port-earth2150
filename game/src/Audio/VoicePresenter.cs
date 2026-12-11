@@ -57,7 +57,7 @@ public partial class VoicePresenter : Node
     private const int HeavyFireWindowTicks = 5 * Tps;
     private const float HeavyFireFraction = 0.3f;
     private const float BadlyDamagedFraction = 0.35f;
-    /// <summary>Hits on buildings closer together than this belong to one ongoing attack.</summary>
+    /// <summary>Hits on buildings with the same message closer together than this belong to one ongoing attack.</summary>
     private const int OngoingAttackTicks = 15 * Tps;
     private const int FactoryWaitTicks = 2 * Tps;
     /// <summary>Reminders for a lasting shortage (power, credits) come at this multiple of the message's repeat interval.</summary>
@@ -72,6 +72,8 @@ public partial class VoicePresenter : Node
 
     private readonly HashSet<int> _selection = [];
     private readonly Dictionary<AdvisorEvent, int> _advisorTick = [];
+    /// <summary>The last hit on a building of each attack message (base, lone building, space port).</summary>
+    private readonly Dictionary<AdvisorEvent, int> _structureHitTick = [];
     private readonly Dictionary<int, OwnUnit> _own = [];
     private readonly Dictionary<int, (int Count, int WaitingSince)> _factories = [];
     private readonly Dictionary<int, int> _lastSeen = [];
@@ -83,7 +85,7 @@ public partial class VoicePresenter : Node
     private ParFaction _faction;
     private MissionBridge? _mission;
     private bool _missionChecked, _lowPower, _ended;
-    private int _startTick, _lastEnemyTick = Never, _lastHelpTick = Never, _lastStructureHitTick = Never, _attackAnnouncedTick = Never;
+    private int _startTick, _lastEnemyTick = Never, _lastHelpTick = Never;
     private ulong _lastSelectedMs, _lastOrderMs, _holdUntilMs;
 
     public SimulationView View { get; set; } = null!;
@@ -360,28 +362,29 @@ public partial class VoicePresenter : Node
     }
 
     /// <summary>
-    /// Base, building or spaceport under attack. A new attack is announced (each message within its repeat interval);
-    /// one that is going on is announced again only after the base message's interval and while the player is not
-    /// looking at it.
+    /// Base, building or spaceport under attack: three messages, each with its own repeat interval, as in the original
+    /// (Earth2150.exe 0x40D880). The port's own: an attack that is going on is announced again only while the player is not
+    /// looking at it (the original repeats by the interval alone), and a base is told by its neighbours, not by its type.
     /// </summary>
     private void OnStructureHit(Unit building)
     {
         if (building.Stats.Works != WorksKind.None)
             return;
+        var message = building.Stats.Structure?.Role == StructureRole.SpacePort ? AdvisorEvent.SpacePortUnderAttack
+            : IsInBase(building) ? AdvisorEvent.BaseUnderAttack : AdvisorEvent.BuildingUnderAttack;
         var tick = View.World.Tick;
-        var ongoing = tick - _lastStructureHitTick <= OngoingAttackTicks;
-        _lastStructureHitTick = tick;
-        if (ongoing && (tick - _attackAnnouncedTick < _catalog.AdvisorDelaySeconds(AdvisorEvent.BaseUnderAttack) * Tps || IsOnScreen(building)))
+        var ongoing = tick - _structureHitTick.GetValueOrDefault(message, Never) <= OngoingAttackTicks;
+        _structureHitTick[message] = tick;
+        // The interval is asked here already: under fire there are hits all the time, and most need no text.
+        if (!MayRepeat(message) || (ongoing && IsOnScreen(building)))
             return;
 
-        var at = PlaceOf(building.Position, building.Layer);
-        var announced = BuildingTypeOf(building.TypeId) == EarthTool.PAR.Enums.BuildingType.SpaceStation
-            ? Advise(AdvisorEvent.SpacePortUnderAttack, UiText.L("Raumhafen wird angegriffen!"), HudStyle.Bad, at)
-            : IsInBase(building)
-                ? Advise(AdvisorEvent.BaseUnderAttack, UiText.L("Unsere Basis wird angegriffen!"), HudStyle.Bad, at)
-                : Advise(AdvisorEvent.BuildingUnderAttack, UiText.F("Gebäude wird angegriffen: {0}", HudCatalog.DisplayName(building.TypeId)), HudStyle.Bad, at);
-        if (announced)
-            _attackAnnouncedTick = tick;
+        Advise(message, message switch
+        {
+            AdvisorEvent.SpacePortUnderAttack => UiText.L("Raumhafen wird angegriffen!"),
+            AdvisorEvent.BaseUnderAttack => UiText.L("Unsere Basis wird angegriffen!"),
+            _ => UiText.F("Gebäude wird angegriffen: {0}", HudCatalog.DisplayName(building.TypeId)),
+        }, HudStyle.Bad, PlaceOf(building.Position, building.Layer));
     }
 
     /// <summary>HELP: the hit took the unit below a third of its health, or it lost 30 % within five seconds.</summary>
@@ -640,6 +643,9 @@ public partial class VoicePresenter : Node
         return health > 0.6f ? 0 : health > 0.3f ? 1 : 2;
     }
 
+    /// <summary>Whether the repeat interval of an advisor message is over.</summary>
+    private bool MayRepeat(AdvisorEvent e) => View.World.Tick - _advisorTick.GetValueOrDefault(e, Never) >= _catalog.AdvisorDelaySeconds(e) * Tps;
+
     /// <summary>
     /// An advisor message, at most once per its original repeat interval (PLAYERTALKPACKDELAYS). Shows
     /// <paramref name="text"/> in the HUD feedback and remembers <paramref name="at"/> as the place of an alert. Returns
@@ -648,7 +654,7 @@ public partial class VoicePresenter : Node
     private bool Advise(AdvisorEvent e, string? text = null, Color color = default, AlertPlace? at = null)
     {
         var tick = View.World.Tick;
-        if (tick - _advisorTick.GetValueOrDefault(e, Never) < _catalog.AdvisorDelaySeconds(e) * Tps)
+        if (!MayRepeat(e))
             return false;
         _advisorTick[e] = tick;
         if (at is { } alert)
@@ -725,8 +731,10 @@ public partial class VoicePresenter : Node
     private bool IsInBase(Unit building)
     {
         var neighbours = 0;
-        foreach (var other in View.World.Units)
+        var units = View.World.Units;
+        for (var i = 0; i < units.Count; i++) // asked at every hit: no enumerator
         {
+            var other = units[i];
             if (other != building && other.Owner == Player && other.IsStructure && other.Stats.Works == WorksKind.None &&
                 DistanceSquared(other, building) <= BaseRadius * BaseRadius && ++neighbours >= BaseNeighbours)
                 return true;

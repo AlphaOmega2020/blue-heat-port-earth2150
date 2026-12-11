@@ -1,4 +1,3 @@
-using Earth2150.Simulation;
 using Earth2150.Simulation.Math;
 
 namespace Earth2150.Audio;
@@ -21,10 +20,11 @@ public readonly record struct AlertPlace(bool InBase, int Layer, FixVec2 Positio
 /// seconds), and 0x46DF20 counts it down each tick and empties the slot. A pause stops it.</item>
 /// <item>The first press shows the newest place. Each further press shows the one before it, going round after three and
 /// passing over empty slots (0x485C70). With the newest slot empty it does nothing.</item>
-/// <item>The presses start again at the newest place when it differs from the one they started at (a new alert).
+/// <item>The presses start again at the newest place when it differs from the one they started at (a new alert elsewhere).
 /// Moving the camera in between does not.</item>
 /// </list>
-/// The ring belongs to the player, not to a world, so a campaign game's two worlds share one. Times are ticks of one clock.
+/// One ring for the running level, which a campaign game's two worlds share (the original's belongs to the player and is
+/// saved: docs/formats/AUDIO_TEXT.md). Times are ticks of one clock.
 /// The speed may change between two alerts, so the newest place may be forgotten before an older one.
 /// Presentation only, engine-free (tests/Earth2150.Controls.Tests links this file).
 /// </summary>

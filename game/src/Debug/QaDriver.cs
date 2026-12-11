@@ -326,6 +326,8 @@ public partial class QaDriver : Node
         }
 
         var (w, h) = (_world.Nav.Width, _world.Nav.Height);
+        if (LayerView.Active == null)
+            GD.Print("QA NOTE units: the place underground is on the surface here, the level has no tunnels view");
         var tunnel = new Audio.AlertPlace(false, LayerView.Active != null ? SimWorld.UndergroundLayer : SimWorld.SurfaceLayer, FixVec2.CellCenter(w / 4, h / 2));
         var newest = new Audio.AlertPlace(false, SimWorld.SurfaceLayer, FixVec2.CellCenter(3 * w / 4, h / 2));
         voices.Alerts.Add(tunnel, voices.AlertTick, GameClock.TicksPerRealSecond);
@@ -501,7 +503,8 @@ public partial class QaDriver : Node
     /// <summary>
     /// An attack that goes on is announced again after the message's interval (60 s) only while the player does not see the
     /// building: not while it is on the screen, but at once when the tunnels under it are shown. An enemy tank fires at
-    /// <paramref name="building"/> all the time; both are kept whole.
+    /// <paramref name="building"/> all the time; both are kept whole. An attack on a space port meanwhile has its own message
+    /// and interval (30 s).
     /// </summary>
     private async Task AttackUnderTheTunnelsView(Unit? building, int enemyOwner, string? enemyType)
     {
@@ -528,13 +531,21 @@ public partial class QaDriver : Node
         var (x, y) = FreeCellNear(building.Position.Cell, 4);
         var tank = _world.SpawnUnit(enemyType, enemyOwner, FixVec2.CellCenter(x, y), 0, RulesAdapter.ForBlueprint(enemyType));
         _world.Issue(new AttackCommand(enemyOwner, [tank.Id], building.Id));
+        List<Unit> fighting = [building, tank];
+        // The longest time without a hit on the building: over 15 s the attack would count as a new one.
+        var (lastHit, longest) = (-1, 0);
         Task<bool> Attacked(Func<bool> done, double seconds) => FastForward(() =>
         {
-            _world.ScriptSetHp(building.Id, building.MaxHp);
-            _world.ScriptSetHp(tank.Id, tank.MaxHp);
+            if (building.Hp < building.MaxHp)
+                lastHit = _world.Tick;
+            else if (lastHit >= 0)
+                longest = Math.Max(longest, _world.Tick - lastHit);
+            foreach (var unit in fighting)
+                _world.ScriptSetHp(unit.Id, unit.MaxHp);
             return done();
         }, seconds);
-        bool Newest() => voices.Alerts.Newest(voices.AlertTick) is { } place && place.Position == building.Position && place.Layer == building.Layer;
+        bool NewestAt(Unit hit) => voices.Alerts.Newest(voices.AlertTick) is { } place && place.Position == hit.Position && place.Layer == hit.Layer;
+        bool Newest() => NewestAt(building);
 
         var announced = await Attacked(Newest, 60);
         var began = _world.Tick;
@@ -550,7 +561,33 @@ public partial class QaDriver : Node
         var spot = _view.ToWorld(building.Position, building.Layer, 0f);
         var inPicture = !_camera.Camera.IsPositionBehind(spot) && GetTree().Root.GetVisibleRect().HasPoint(_camera.Camera.UnprojectPosition(spot));
         var repeated = await Attacked(Newest, 10);
-        Check("it is announced again while the tunnels under it are shown", inPicture && repeated, $"announced {repeated}, its place in the picture {inPicture}");
+        var pause = (double)longest / SimWorld.TicksPerSecond;
+        Check("it is announced again while the tunnels under it are shown", inPicture && repeated && pause < 15,
+            $"announced {repeated}, its place in the picture {inPicture}, at most {pause:0.0} s between two hits");
+
+        // The attack on the base was announced just now, so only a message of its own lets the space port's through; its
+        // place is forgotten after 30 s, so it is still there after 35 s only if the message came again. The space port
+        // stands apart from the base, so that the tank has a free line of fire.
+        if (SpawnFinished(_hud.Faction switch { ParFaction.UCS => "UCSBSS", ParFaction.LC => "LCBSS", _ => "EDBSS" }, FreeCellNear(building.Position.Cell, 14)) is { } port)
+        {
+            var (px, py) = FreeCellNear(port.Position.Cell, 5);
+            var second = _world.SpawnUnit(enemyType, enemyOwner, FixVec2.CellCenter(px, py), 0, RulesAdapter.ForBlueprint(enemyType));
+            fighting.AddRange([port, second]);
+            _world.Issue(new AttackCommand(enemyOwner, [second.Id], port.Id));
+            var portAnnounced = await Attacked(() => NewestAt(port), 15);
+            var portTick = _world.Tick;
+            await Attacked(() => false, 35);
+            var portAgain = NewestAt(port);
+            var portSeconds = (_world.Tick - portTick) / SimWorld.TicksPerSecond;
+            Check("an attack on the space port meanwhile has its own message and interval", portAnnounced && portAgain && portSeconds > 30,
+                $"announced {portAnnounced}, again {portAgain} after {portSeconds} s; {port.TypeId} at {port.Position.Cell} last hit by {port.LastAttackerId}, {second.TypeId} {second.Id} at {second.Position.Cell}");
+            _world.ScriptKillUnit(second.Id);
+        }
+        else
+        {
+            Check("a space port for a second attack", false);
+        }
+
         layers.SetUnderground(false, instant: true);
         clock.SetRate(rateBefore);
         _world.ScriptKillUnit(tank.Id);

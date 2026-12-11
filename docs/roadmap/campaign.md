@@ -460,4 +460,4 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   (`--base-autostart=20`: 34 of 78 inputs in the base). With the original transporter it sends its commands instead (boarding, "Zur Mission / Zur Basis", "Entladen", "5000 ein/aus", "Transporter rufen") and passes in both models (`!211` from the base, 600 s: original 145 inputs, 68 in the base; per flight 141, 66 in the base; 60 + 63 checkpoints matched on load and replay). With the base carried exactly (version 3) it passes in a base carried from a mission, whose world goes on counting from tick 3,321 (`!baseED`, 300 s, 74 inputs, 33 checkpoints), and in `!212` started from that base's globe (600 s, 136 inputs, 56 in the base, 63 checkpoints), all matched on load and replay. The QA `campaign` scenario plays the flow: the campaign starts in
   its base, the globe starts the mission next to it, the switch, the base's underground view, credits on board, a flight
   with the transporter on screen and "Restzeit", an alert with its key, the end question, then back to the base and the
-  next mission from the globe (62-64 checks, see QA).
+  next mission from the globe (see QA).
