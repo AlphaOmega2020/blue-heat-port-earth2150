@@ -314,8 +314,11 @@ public partial class SimulationView : Node3D
         SyncViews();
         foreach (var view in _views.Values)
         {
-            if (!view.FogFrozen)
+            // The fog was not applied meanwhile: one in sight when the world was shown last may be out of sight now.
+            if (IsLive(view) || IsFollowedForOthers(view))
                 view.Snap();
+            else
+                view.FogFrozen = true;
         }
     }
 

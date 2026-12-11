@@ -104,7 +104,10 @@ public partial class GameSession
         }
     }
 
-    /// <summary>A replay keeps the memory of the buildings seen for every player it can be watched as (<see cref="SimulationView.RememberFor"/>).</summary>
+    /// <summary>
+    /// A replay is set to keep the memory of the buildings seen for every player it can be watched as (<see cref="SimulationView.RememberFor"/>).
+    /// That what they see is then remembered, the QA scenario "fog" checks.
+    /// </summary>
     private void CheckReplayMemory(Earth2150.World.SimulationView view)
     {
         if (_bar == null)

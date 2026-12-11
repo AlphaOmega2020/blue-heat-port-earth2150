@@ -1506,7 +1506,17 @@ public partial class QaDriver : Node
         await Frames(20);
         await Shot("ghost");
         await FenceBeamsOutOfSight(towerA, towerB, towerC, towerE, type);
-        await RememberedPerPlayer(enemyBuilding);
+        var healthBars = GameSettings.HealthBars;
+        GameSettings.HealthBars = HealthBarMode.Damaged; // before the buildings are shown: not the player's own choice
+        try
+        {
+            await RememberedPerPlayer(enemyBuilding);
+        }
+        finally
+        {
+            GameSettings.HealthBars = healthBars;
+        }
+
         await BridgeGhostDeck();
     }
 

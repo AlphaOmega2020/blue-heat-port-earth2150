@@ -190,8 +190,6 @@ public partial class QaDriver
         }
 
         // Destroyed while another player is watched: the own player keeps its ghost, nobody else gets one.
-        var healthBars = GameSettings.HealthBars;
-        GameSettings.HealthBars = HealthBarMode.Damaged; // not the player's own choice
         _world.ScriptSetHp(seen.Id, seen.MaxHp / 2);
         await Frames(3);
         _view.ViewOf(seen.Id)?.SetHovered(true, enemy: true);
@@ -225,7 +223,6 @@ public partial class QaDriver
         _view.ViewOf(seen.Id)?.SetHovered(false);
         Check("the ghost of an undamaged building shows no health bar", barBefore == true && barAfter == false && barHovered == false && _view.ViewOf(seen.Id) is { Ghost: true, Visible: true, HealthBarShown: false },
             $"health bar under the pointer before {barBefore}, as a ghost {barAfter}, under the pointer again {barHovered}, then {_view.ViewOf(seen.Id)?.HealthBarShown}");
-        GameSettings.HealthBars = healthBars;
         SetFogOption(off: true);
         await Frames(3);
         var ghostOff = _view.ViewOf(seen.Id) is { Visible: true };

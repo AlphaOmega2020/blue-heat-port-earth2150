@@ -546,7 +546,7 @@ public partial class SelectionController : Control
         Camera.FollowEnded += OnFollowEnded;
         Camera.Follow = () =>
         {
-            var views = ids.Select(View.ViewOf).Where(v => v != null && IsInstanceValid(v) && v.Unit.IsAlive).ToList();
+            var views = ids.Select(View.ViewOf).Where(v => v != null && IsInstanceValid(v) && v.Unit.IsAlive && !v.Ghost).ToList();
             return views.Count == 0 ? null : views.Aggregate(Vector3.Zero, (sum, v) => sum + v!.GlobalPosition) / views.Count;
         };
     }
