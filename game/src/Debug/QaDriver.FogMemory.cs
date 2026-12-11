@@ -198,7 +198,7 @@ public partial class QaDriver
         Check("the pointer over a remembered building does not tell that it is damaged now", barDamaged == false && seen.Hp < seen.MaxHp && !_world.IsVisibleTo(_player, seen),
             $"health bar {barDamaged}, hit points {seen.Hp}/{seen.MaxHp}, in sight {_world.IsVisibleTo(_player, seen)}");
         _world.ScriptSetHp(seen.Id, seen.MaxHp);
-        // A health bar only for the pointer, which came over the building in sight and stays: the bar goes with the building.
+        // A health bar only for the pointer, which came over the building in sight and stays: the bar stays as long, also with the ghost.
         var (seenX, seenY) = seen.Position.Cell;
         _world.ScriptShowArea(1 << _player, seenX, seenY, 1);
         await FastForward(() => _world.IsVisibleTo(_player, seen), 5);
@@ -217,11 +217,12 @@ public partial class QaDriver
         Check("the ghost of a building destroyed meanwhile belongs to who saw it", _world.Find(seen.Id) == null && !ghostOthers && ghostOwn && !ghostOwner && !ghostAll && ghostAgain &&
             _view.ViewOf(seen.Id) is { Ghost: true }, $"shown to player {third} {ghostOthers}, to the own player {ghostOwn}, to its owner {ghostOwner}, without fog {ghostAll}, to the own player again {ghostAgain}");
         var barAfter = _view.ViewOf(seen.Id)?.HealthBarShown;
+        _view.ViewOf(seen.Id)?.SetHovered(false);
         _selection.Deselect([]); // a change of the selection, and the pointer over it, must not draw the destroyed building's hit points
         _view.ViewOf(seen.Id)?.SetHovered(true, enemy: true);
         var barHovered = _view.ViewOf(seen.Id)?.HealthBarShown;
         _view.ViewOf(seen.Id)?.SetHovered(false);
-        Check("the ghost of an undamaged building shows no health bar", barBefore == true && barAfter == false && barHovered == false && _view.ViewOf(seen.Id) is { Ghost: true, Visible: true, HealthBarShown: false },
+        Check("the ghost of an undamaged building shows no health bar but the one under a resting pointer", barBefore == true && barAfter == true && barHovered == false && _view.ViewOf(seen.Id) is { Ghost: true, Visible: true, HealthBarShown: false },
             $"health bar under the pointer before {barBefore}, as a ghost {barAfter}, under the pointer again {barHovered}, then {_view.ViewOf(seen.Id)?.HealthBarShown}");
         SetFogOption(off: true);
         await Frames(3);
@@ -361,9 +362,11 @@ public partial class QaDriver
             var testCell = cells[cells.Count / 2];
             _view.RememberFor = 1 << third;
 
-            async Task<bool> Build()
+            async Task<bool> Build(Func<Task>? meanwhile = null)
             {
                 _world.Issue(new BuildBridgeCommand(_player, [builder.Id], crossing.A, crossing.B, Wide: false));
+                if (meanwhile != null)
+                    await meanwhile();
                 var done = await FastForward(() => cells.All(c => _world.WorksAt(c.X, c.Y) is { IsAlive: true, UnderConstruction: false }), 400);
                 await Frames(3);
                 return done;
@@ -395,7 +398,29 @@ public partial class QaDriver
             bool DecksEverywhere() => cells.All(Deck);
             bool NoDeck() => cells.All(c => !Deck(c));
 
-            var built = await Build();
+            // The third player is watched and loses sight of the bridge while a piece is being built.
+            async Task SiteOutOfSight()
+            {
+                Unit? Work() => _world.Find(builder.BuildSiteId) is { UnderConstruction: true, Stats.Works: WorksKind.Bridge } s && s.BuildProgress > Simulation.Math.Fix.Zero &&
+                                s.BuildProgress < Simulation.Math.Fix.FromInt(s.Stats.BuildTicks / 3) ? s : null;
+                await FastForward(() => cells.All(c => _world.WorksAt(c.X, c.Y) != null), 10, 1);
+                await ThirdSees(true);
+                session.ViewAs(third);
+                await FastForward(() => Work() != null, 120, 1);
+                var site = Work();
+                foreach (var (x, y) in cells)
+                    _world.ScriptHideArea(1 << third, x, y);
+                await FastForward(() => site == null || !_world.IsVisibleTo(third, site), 5, 1);
+                var (frame, progress) = site == null ? (-1f, default) : (SiteFrame(site), site.BuildProgress);
+                await FastForward(() => site is not { UnderConstruction: true } || site.BuildProgress > progress + Simulation.Math.Fix.FromInt(site.Stats.BuildTicks / 3), 30, 1);
+                Check("a bridge's site keeps the progress seen last", site != null && frame >= 0 && Mathf.IsEqualApprox(SiteFrame(site), frame) &&
+                    (!site.UnderConstruction || site.BuildProgress > progress) && !_world.IsVisibleTo(third, site),
+                    site == null ? "no piece under construction" : $"frame {frame} → {SiteFrame(site)}, progress {progress.ToFloat():0} → {site.BuildProgress.ToFloat():0} of {site.Stats.BuildTicks}");
+                session.ViewAs(_player);
+                await Frames(3);
+            }
+
+            var built = await Build(SiteOutOfSight);
             var pieces = cells.Select(c => _world.WorksAt(c.X, c.Y)).ToList();
             Check("a bridge is built and lays its decks", built && DecksEverywhere() && pieces.All(p => p != null), $"{cells.Count} cells from {crossing.A} to {crossing.B}, built {built}, decks {cells.Count(Deck)}");
             if (!built || pieces.Any(p => p == null))

@@ -315,10 +315,11 @@ public partial class SimulationView : Node3D
         foreach (var view in _views.Values)
         {
             // The fog was not applied meanwhile: one in sight when the world was shown last may be out of sight now.
-            if (IsLive(view) || IsFollowedForOthers(view))
-                view.Snap();
-            else
+            view.KeptAsSeen = !IsLive(view) && !IsFollowedForOthers(view);
+            if (view.KeptAsSeen)
                 view.FogFrozen = true;
+            else
+                view.Snap();
         }
     }
 
@@ -725,6 +726,23 @@ public partial class SimulationView : Node3D
         return Fog.RevealsOnMinimap(unit) || (unit.IsStructure && _views.TryGetValue(unit.Id, out var view) && view.Seen);
     }
 
+    /// <summary>The player whose colour the minimap gives the unit: for a remembered building the owner it was last seen with.</summary>
+    public int OwnerOnMinimap(Unit unit) => _views.TryGetValue(unit.Id, out var view) ? view.SeenOwner : unit.Owner;
+
+    private readonly List<UnitView> _ghosts = [];
+
+    /// <summary>
+    /// The buildings that no longer exist and are still remembered by somebody (<see cref="UnitView.Ghost"/>). The world's units do not
+    /// hold them any more; <see cref="IsShownOnMinimap"/> tells whether the player watched is one who remembers.
+    /// </summary>
+    public IReadOnlyList<UnitView> Ghosts => _ghosts;
+
+    /// <summary>
+    /// Whether the view shows its unit as it is now. Not while it is kept as seen last (<see cref="UnitView.KeptAsSeen"/>), nor while the
+    /// world is not shown or fast-forwards: then nobody asks the fog. For what draws a unit's state besides <see cref="UnitView.Present"/>.
+    /// </summary>
+    internal bool Follows(UnitView view) => _presenting && !view.KeptAsSeen && !Hold && Leader?.Hold != true;
+
     /// <summary>Whether effects at a map position are visible to the local player (always without fog).</summary>
     public bool Reveals(FixVec2 position) => Fog?.Reveals(position) ?? true;
 
@@ -846,11 +864,14 @@ public partial class SimulationView : Node3D
         foreach (var view in _views.Values)
         {
             Remember(view);
-            if (!ApplyFog(view))
+            view.KeptAsSeen = !ApplyFog(view);
+            if (view.KeptAsSeen)
             {
                 view.SetFarModel(false); // hidden or remembered as last seen: the full model
                 continue;
             }
+
+            view.SeenOwner = view.Unit.Owner;
 
             // Underground units stand on the tunnel floor; units riding an entrance's lift sink or rise (LayerView).
             if (view.Unit.Layer == SimWorld.UndergroundLayer)
@@ -972,6 +993,8 @@ public partial class SimulationView : Node3D
                 replacement.Selected = old.Selected;
                 replacement.SeenBy = old.SeenBy;
                 replacement.FogFrozen = old.FogFrozen; // ended by ApplyFog in this frame, so a fence post's return to sight counts
+                replacement.KeptAsSeen = old.KeptAsSeen;
+                replacement.SeenOwner = old.SeenOwner;
                 old.QueueFree();
             }
         }
@@ -1005,7 +1028,10 @@ public partial class SimulationView : Node3D
             return;
         foreach (var id in gone)
         {
-            _views[id].QueueFree();
+            var view = _views[id];
+            if (view.Ghost)
+                _ghosts.Remove(view);
+            view.QueueFree();
             _views.Remove(id);
             ShownVersion++;
         }
@@ -1143,8 +1169,35 @@ public partial class SimulationView : Node3D
         Forget(view);
         if (Fog == null || view.SeenBy == 0)
             return false;
+        if (view.Ghost)
+            return true;
+        ForgetReplaced(view);
+        if (view.SeenBy == 0)
+            return false;
         view.BecomeGhost();
+        _ghosts.Add(view);
         return true;
+    }
+
+    /// <summary>
+    /// A building given to another player by a script is a new one in its place (SimWorld.ScriptTransferUnit). Who sees that one, above
+    /// all its new owner, forgets the old one at once and not with the next vision pass: until then both would be drawn, one in the other.
+    /// The original keeps the object and changes its owner (Earth2150.exe 0x587F60, 0x42E010, 0x410030), so it never shows two.
+    /// </summary>
+    private void ForgetReplaced(UnitView view)
+    {
+        var units = World.Units;
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            if (!unit.IsStructure || unit.Layer != view.Unit.Layer || unit.Position != view.Unit.Position)
+                continue;
+            for (var players = view.SeenBy; players != 0; players &= players - 1)
+            {
+                if (World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), unit))
+                    view.SeenBy &= ~(players & -players);
+            }
+        }
     }
 }
 
@@ -1243,9 +1296,19 @@ public partial class UnitView : Node3D
 
     private bool _fogFrozen;
 
+    /// <summary>
+    /// Fog of war: the view is not presented in this frame and keeps what it showed last. Other than <see cref="FogFrozen"/> not set for a
+    /// building that is kept up to date for another player of a replay. Ask <see cref="SimulationView.Follows"/>.
+    /// </summary>
+    internal bool KeptAsSeen { get; set; }
+
+    /// <summary>The unit's owner when the view was presented last: a building taken over out of sight keeps it until it is seen again.</summary>
+    internal int SeenOwner { get; set; }
+
     public UnitView(Unit unit, Node3D model)
     {
         Unit = unit;
+        SeenOwner = unit.Owner;
         AddChild(model);
         for (var i = 0; i < 4; i++)
         {
@@ -1293,8 +1356,8 @@ public partial class UnitView : Node3D
     }
 
     /// <summary>
-    /// The building is gone, and this view stays as it was seen last (<see cref="Ghost"/>). It is no longer selected, and a health bar shown
-    /// only because it was selected or under the pointer goes; any other stays as drawn last (<see cref="MarkHealthBar"/>).
+    /// The building is gone, and this view stays as it was seen last (<see cref="Ghost"/>). It is no longer selected. One destroyed out of
+    /// sight keeps the pointer's mark and its health bar, or the pointer resting on it would tell (<see cref="MarkHealthBar"/>).
     /// </summary>
     internal void BecomeGhost()
     {
@@ -1302,7 +1365,8 @@ public partial class UnitView : Node3D
             return;
         Ghost = true;
         Selected = false;
-        SetHovered(false);
+        if (!FogFrozen)
+            SetHovered(false);
     }
 
     /// <summary>

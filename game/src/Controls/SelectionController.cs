@@ -73,6 +73,31 @@ public partial class SelectionController : Control
         OrderIssued?.Invoke(order);
     }
 
+    /// <summary>
+    /// The attack order of a click on an enemy, with its mark. A remembered building may no longer exist (<see cref="UnitView.Ghost"/>):
+    /// the units then do what they do for any target out of sight (SimWorld.UpdateMovement), drive to where it was last seen and give up
+    /// there. They answer as to an attack, so nothing in the order tells that the building is gone.
+    /// </summary>
+    internal void IssueAttack(UnitView target, List<int> ids, OrderQueue queue)
+    {
+        var attack = new AttackCommand(Player, ids, target.Unit.Id, queue);
+        if (target.Ghost)
+        {
+            var world = View.World;
+            var (x, y) = target.Unit.Position.Cell;
+            var armed = world.AreHostile(Player, target.Unit.Owner) ? ids.Where(id => world.Find(id) is { Weapons.Count: > 0 }).ToList() : [];
+            if (armed.Count > 0)
+                world.Issue(new MoveCommand(Player, armed, x, y, target.Unit.Layer, queue));
+            OrderIssued?.Invoke(attack);
+        }
+        else
+        {
+            IssueOrder(attack);
+        }
+
+        MoveMarker.Spawn(View, target.GlobalPosition, new Color(1f, 0.3f, 0.25f));
+    }
+
     public override void _Ready()
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
@@ -284,11 +309,10 @@ public partial class SelectionController : Control
         var mobile = MobileSelection();
         if (UnitAt(screen, enemies: true) is { } enemy && mobile.Count > 0)
         {
-            CaptureOrder(enemy.Unit, enemy.GlobalPosition, ref mobile); // repair units take a disabled enemy over (SelectionController.Support.cs)
+            CaptureOrder(enemy, ref mobile); // repair units take a disabled enemy over (SelectionController.Support.cs)
             if (mobile.Count == 0)
                 return;
-            IssueOrder(new AttackCommand(Player, mobile, enemy.Unit.Id, queue));
-            MoveMarker.Spawn(View, enemy.GlobalPosition, new Color(1f, 0.3f, 0.25f));
+            IssueAttack(enemy, mobile, queue);
             return;
         }
 
@@ -657,7 +681,9 @@ public partial class SelectionController : Control
     /// nearest along the view ray of those whose model (<see cref="UnitView.ModelHit"/>, the bounds of its meshes) or
     /// one of whose cells (the ground under the cursor, also on a slope) the ray meets, so a building in front goes
     /// before one whose cell lies behind it on screen; a small disc keeps a building pickable at far zoom. Enemies
-    /// hidden by the fog of war cannot be picked; remembered buildings can (an attack order heads for them).
+    /// hidden by the fog of war cannot be picked; remembered buildings can (an attack order heads for them), also one that no
+    /// longer exists: its view is a <see cref="UnitView.Ghost"/>, and the pointer must not tell. The original remembers no buildings
+    /// and picks among the objects it draws (Earth2150.exe 0x5D41E0), so there one out of sight is no target.
     /// </summary>
     private UnitView? PickAt(Vector2 screen, bool own, bool enemies)
     {
@@ -671,7 +697,7 @@ public partial class SelectionController : Control
         foreach (var view in View.Views)
         {
             var isOwn = view.Unit.Owner == Player;
-            if (!(isOwn ? own : enemies) || !view.Visible || view.Ghost || (isOwn && view.Unit.DeliveryRole != DeliveryRole.None))
+            if (!(isOwn ? own : enemies) || !view.Visible || (isOwn && (view.Ghost || view.Unit.DeliveryRole != DeliveryRole.None)))
                 continue;
             var center = view.PickPoint;
             if (camera.IsPositionBehind(center))

@@ -1517,6 +1517,7 @@ public partial class QaDriver : Node
             GameSettings.HealthBars = healthBars;
         }
 
+        await NothingToldOutOfSight(enemyBuilding);
         await BridgeGhostDeck();
     }
 

@@ -1,5 +1,6 @@
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
+using Earth2150.World;
 using Godot;
 
 namespace Earth2150.Controls;
@@ -54,14 +55,20 @@ public partial class SelectionController
     /// go and take it over (the original's Convert, given by the cursor); they leave <paramref name="mobile"/>, the rest
     /// attack as usual.
     /// </summary>
-    private void CaptureOrder(Unit enemy, Vector3 at, ref List<int> mobile)
+    private void CaptureOrder(UnitView enemy, ref List<int> mobile)
     {
         var world = View.World;
-        var capturers = mobile.Select(world.Find).OfType<Unit>().Where(u => u.Stats.Repair != null && world.CanCapture(u, enemy)).Select(u => u.Id).ToList();
+        var capturers = mobile.Select(world.Find).OfType<Unit>().Where(u => u.Stats.Repair != null && CanCapture(u, enemy)).Select(u => u.Id).ToList();
         if (capturers.Count == 0)
             return;
-        IssueOrder(new CaptureCommand(Player, capturers, enemy.Id));
-        MoveMarker.Spawn(View, at, new Color(0.45f, 0.95f, 0.55f));
+        IssueOrder(new CaptureCommand(Player, capturers, enemy.Unit.Id));
+        MoveMarker.Spawn(View, enemy.GlobalPosition, new Color(0.45f, 0.95f, 0.55f));
         mobile = mobile.Except(capturers).ToList();
     }
+
+    /// <summary>
+    /// Whether a repair unit can take the picked entity over, as far as the player can know: never a remembered building out of sight
+    /// (<see cref="UnitView.FogFrozen"/>), or the offer would tell that it is disabled now, or that it still exists.
+    /// </summary>
+    internal bool CanCapture(Unit repairer, UnitView target) => !target.FogFrozen && View.World.CanCapture(repairer, target.Unit);
 }

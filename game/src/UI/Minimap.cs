@@ -1,5 +1,6 @@
 using Earth2150.Core;
 using Earth2150.Formats.Lnd;
+using Earth2150.Simulation.Units;
 using Earth2150.World;
 using Godot;
 
@@ -109,16 +110,23 @@ public partial class Minimap : Control
         if (Simulation?.World != null)
         {
             var dot = Mathf.Max(area.Size.X / _mapCells.X * 1.6f, 2.5f);
+            // Buildings destroyed out of sight keep their dots until their place is seen, as their models do; below the living.
+            var ghosts = Simulation.Ghosts;
+            for (var i = 0; i < ghosts.Count; i++)
+                DrawDot(Simulation, ghosts[i].Unit, dot);
             foreach (var unit in Simulation.World.Units)
-            {
-                if (!Simulation.IsShownOnMinimap(unit))
-                    continue;
-                var p = ToScreen(new Vector2(unit.Position.X.ToFloat(), unit.Position.Y.ToFloat()));
-                DrawRect(new Rect2(p - Vector2.One * dot / 2, Vector2.One * dot), GameAssets.PlayerColor(unit.Owner));
-            }
+                DrawDot(Simulation, unit, dot);
         }
 
         // The view footprint and the frame are drawn on top by the overlay child (see MinimapFootprint).
+    }
+
+    private void DrawDot(SimulationView simulation, Unit unit, float size)
+    {
+        if (!simulation.IsShownOnMinimap(unit))
+            return;
+        var p = ToScreen(new Vector2(unit.Position.X.ToFloat(), unit.Position.Y.ToFloat()));
+        DrawRect(new Rect2(p - Vector2.One * size / 2, Vector2.One * size), GameAssets.PlayerColor(simulation.OwnerOnMinimap(unit)));
     }
 
     /// <summary>The overlay's drawing (every frame): view footprint, then the map frame.</summary>

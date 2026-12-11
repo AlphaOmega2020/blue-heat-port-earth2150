@@ -16,7 +16,9 @@ namespace Earth2150.World;
 /// recovers (the executable loads the meshes "Disable" and "Noise" for the interface);</item>
 /// <item>heat kills: a brighter, hotter blast on top of the unit's destruction.</item>
 /// </list>
-/// Effects are children of the unit's view, so they follow it and hide with it under fog of war.
+/// Effects are children of the unit's view, so they follow it and hide with it under fog of war. A remembered building keeps the heat
+/// and the sparks it was last seen with, also as a ghost. The original draws no object its player does not see, and with it none of
+/// these effects (Earth2150.exe 0x5D3020 fills the list of the objects drawn, 0x5D41E0 draws them and their effects).
 /// </summary>
 public partial class CombatPresenter
 {
@@ -52,11 +54,12 @@ public partial class CombatPresenter
             ShieldFlash(view, damaged.WeaponId);
     }
 
-    /// <summary>Forgets a destroyed unit; true if lasers made it explode.</summary>
+    /// <summary>
+    /// Forgets a destroyed unit; true if lasers made it explode. Its glow and sparks go with its view (<see cref="UpdateStatus"/>) or stay
+    /// with the ghost of a remembered building: to end them here would tell that it was destroyed.
+    /// </summary>
     private bool OnStatusUnitDestroyed(int unitId)
     {
-        if (_status.Remove(unitId, out var visual))
-            visual.Clear();
         _lastShieldFlash.Remove(unitId);
         return _heatKills.Remove(unitId);
     }
@@ -67,7 +70,10 @@ public partial class CombatPresenter
             _status[unit.Id] = new StatusVisual(view);
     }
 
-    /// <summary>Per frame for heated or disabled units: glow with the heat, sparks while disabled, cleanup when over.</summary>
+    /// <summary>
+    /// Per frame for heated or disabled units: glow with the heat, sparks while disabled, cleanup when over. A building out of sight
+    /// keeps what was seen last, nothing at all if it was hit there, and shows its state now once it is in sight again.
+    /// </summary>
     private void UpdateStatus()
     {
         _statusDone.Clear();
@@ -80,6 +86,8 @@ public partial class CombatPresenter
                 continue;
             }
 
+            if (!_view.Follows(view))
+                continue;
             var unit = view.Unit;
             if (!unit.IsAlive || (!_view.World.IsHeated(unit) && !unit.IsDisabled))
             {
@@ -96,7 +104,12 @@ public partial class CombatPresenter
         }
 
         foreach (var id in _statusDone)
+        {
             _status.Remove(id);
+            // Its model was built anew (refitted or taken over, for a remembered building when it came back into sight).
+            if (_view.World.Find(id) is { IsAlive: true } unit && (_view.World.IsHeated(unit) || unit.IsDisabled) && _view.ViewOf(id) is { } view)
+                Track(unit, view);
+        }
     }
 
     /// <summary>The shield bubble around a unit whose shield absorbed a hit (the weapon's "5" explosion variant).</summary>

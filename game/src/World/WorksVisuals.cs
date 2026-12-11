@@ -185,12 +185,16 @@ public static class WorksVisuals
     }
 }
 
-/// <summary>An ED/UCS wall segment; ED segments re-pick their variant whenever their neighbours change.</summary>
+/// <summary>
+/// An ED/UCS wall segment; ED segments re-pick their variant whenever their neighbours change. Out of sight a remembered segment keeps its
+/// variant and its site's progress as seen last (<see cref="SimulationView.Follows"/>).
+/// </summary>
 public partial class WallModel : Node3D
 {
     private readonly Unit _unit;
     private readonly bool _site;
     private SimWorld? _world;
+    private UnitView? _ownView;
     private Node3D? _mesh;
     private (int Variant, int Heading) _shown = (-1, 0);
     private double _recheck;
@@ -210,11 +214,18 @@ public partial class WallModel : Node3D
     public override void _Ready()
     {
         _world = WorksVisuals.WorldOf(this);
+        _ownView = GetParent() as UnitView;
         Refresh();
     }
 
     public override void _Process(double delta)
     {
+        if (_ownView is { OwnerView: { } view } && !view.Follows(_ownView))
+        {
+            _recheck = 0; // back in sight: the neighbours at once
+            return;
+        }
+
         _recheck -= delta;
         if (_recheck <= 0)
         {
@@ -351,7 +362,7 @@ public partial class BridgePieceModel : Node3D
             return;
         // The view stands on the terrain (sites) or the deck (finished); the mesh origin is the deck surface.
         _mesh.Position = new Vector3(0, _deck - GlobalPosition.Y, 0);
-        if (_site)
+        if (_site && !(_ownView is { OwnerView: { } view } && !view.Follows(_ownView))) // out of sight as seen last
             WorksVisuals.ShowProgress(_mesh, _unit);
     }
 }
