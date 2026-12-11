@@ -45,6 +45,12 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#105](https://github.com/N2Devil/blue-heat-port-earth2150/issues/105) Enemy units can be clicked to see their information
 - [#108](https://github.com/N2Devil/blue-heat-port-earth2150/issues/108) Passability as the original's terrain bake: slopes, cliff rock, banks, per chassis (units sometimes pass where the original forbids)
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
+- [#127](https://github.com/N2Devil/blue-heat-port-earth2150/issues/127) A new transporter comes only to the home base, and a mission's end brings the one in the mission area or in flight home at once, or loses it with everything on board when the home base has no active landing zone
+- With the original's unit limit on, a unit whose value counts keeps counting on board the transporter and in the other world (inferred); the port counts each world on its own and frees the value when the unit boards (issue to open)
+- The evacuation news clips at the original's launches: 10, 30, 50, 70 and 90 (LC 5, 15, 25, 35 and 45) instead of 20, 40, 60, 80 and 100 (LC 10, 20, 30, 40 and 50) (issue to open)
+- The home base's verdict on the campaign (evacuation paid, space port or LC hero lost, the deadline for ED and UCS) ends the campaign at once during a mission too; the port waits for the mission's end, after a lost mission until the defeat is accepted (issue to open)
+- The port's own deadline check at a mission's end (3,000,000 ticks, all factions): the original has none, only the base script's report timer ends the campaign, at 3,150,000 ticks for ED and UCS and never for LC (issue to open)
+- The campaign's end when no mission is left: the original goes on, and from then on also loses the campaign when the launched money, the base's credits and the credits in the space port's store together fall short of the target; the port decides at the mission's end, after its other checks, by whether a mission of the final chapter was accomplished (issue to open)
 
 ### Interface and look
 
@@ -53,6 +59,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 ### Known bugs
 
+- The LC hero is taken for dead, and the campaign is lost, in the next game after he boarded a transporter: the base's snapshot loses his script unit slot (see [LC campaign](docs/roadmap/campaign-lc.md#the-hero); issue to open)
+- Building permissions carry over between the home base and the missions: after ED 211 the home base cannot build what the mission still forbids at its end, and a mission starts with the base script's bans; the original keeps them for each world (see [Two-world campaign](docs/roadmap/campaign.md#two-world-campaign), "The shared player"; issue to open)
 - [#15](https://github.com/N2Devil/blue-heat-port-earth2150/issues/15) Edge scrolling in windowed mode and in the editor's embedded game view
 - [#16](https://github.com/N2Devil/blue-heat-port-earth2150/issues/16) Buildings handed over by mission scripts lose shield and energy state
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off

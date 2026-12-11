@@ -306,7 +306,11 @@ public sealed class CampaignHomeBase
     public int EvacuationTarget { get; set; }
     /// <summary>Interval of the progress reports (Timer0), ticks.</summary>
     public int ReportInterval { get; set; }
-    /// <summary>Reports before the campaign is lost (the base script fails it after report 20).</summary>
+    /// <summary>
+    /// Report intervals of campaign time after which a mission's result loses the campaign unless the base script has
+    /// decided it or the evacuation target is reached [port, for all factions: the original's base scripts lose ED and UCS
+    /// at the report timer after the 20th and LC never].
+    /// </summary>
     public int ReportLimit { get; set; } = 20;
     /// <summary>Goals of the base world: the evacuation (0) and its phases (1..5).</summary>
     public List<CampaignText> Goals { get; set; } = [];
