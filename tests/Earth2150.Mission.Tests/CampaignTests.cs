@@ -77,12 +77,13 @@ public class CampaignTests(ITestOutputHelper output)
         state.MoneySentToOrbit = 42000;
         state.Player(1).Research.Add("RES_UCS_USL2");
         state.Player(1).ResearchPermissions["RES_UCS_WCH2"] = false;
-        state.Player(1).BuildingPermissions["UCSBTE"] = false;
         state.Player(1).ScriptData[0] = 1_000_000;
         state.HomeBase = new CampaignHomeBase { Level = "!baseUCS", EvacuationTarget = 1_000_000, ReportInterval = 150_000 };
         state.History.Add(new CampaignMissionRecord { Mission = 0, Level = "!111", Won = true, Unlocked = [1, 2] });
         state.Ending = CampaignEnding.Lost;
         state.EndVideo = "OutroLost";
+        var script = new MissionRuntimeState { BuildingPermissions = new() { [1] = new() { ["UCSBTE"] = false } } };
+        state.BaseWorld = new CampaignBaseWorldState { Level = "!baseUCS", Script = script };
 
         var json = state.ToJson();
         var back = CampaignState.FromJson(json);
@@ -92,6 +93,16 @@ public class CampaignTests(ITestOutputHelper output)
         Assert.Equal(CampaignMissionResult.Failed, back.Mission(2)!.State);
         Assert.Equal(3_000_000, back.HomeBase!.DeadlineTicks);
         Assert.Contains("\"Ending\": \"Lost\"", json);
+        // The base's building permissions: what was forbidden, nothing forbidden, and (null) a state from before they were kept.
+        Assert.False(back.BaseWorld?.Script?.BuildingPermissions?[1]["UCSBTE"]);
+        script.BuildingPermissions.Clear();
+        var empty = CampaignState.FromJson(state.ToJson()).BaseWorld?.Script?.BuildingPermissions;
+        Assert.NotNull(empty);
+        Assert.Empty(empty);
+        script.BuildingPermissions = null;
+        var older = CampaignState.FromJson(state.ToJson()).BaseWorld?.Script;
+        Assert.NotNull(older);
+        Assert.Null(older.BuildingPermissions);
 
         var clone = state.Clone();
         clone.Mission(0)!.Enabled = false;
@@ -136,7 +147,7 @@ public class CampaignTests(ITestOutputHelper output)
         Assert.NotEmpty(s.HomeBase.Briefings);
         Assert.Equal(6, s.HomeBase.Goals.Count);
         output.WriteLine($"{campaign}: available {string.Join(", ", s.AvailableMissions.Select(m => m.Level))}; " +
-                         $"{s.Player(local).ResearchPermissions.Count} research permissions, {s.Player(local).BuildingPermissions.Count} building permissions; " +
+                         $"{s.Player(local).ResearchPermissions.Count} research permissions; " +
                          $"briefings {string.Join(", ", s.HomeBase.Briefings.Select(b => b.TextId))}");
 
         var first = s.AvailableMissions.First();
@@ -295,7 +306,6 @@ public class CampaignTests(ITestOutputHelper output)
                 {
                     Number = 1, Race = 1, Research = ["RES_UCS_USL2"], ScriptData = new() { [0] = 1_000_000, [5] = 12 },
                     ResearchPermissions = new(StringComparer.OrdinalIgnoreCase) { ["RES_UCS_BOMBER31"] = false },
-                    BuildingPermissions = new(StringComparer.OrdinalIgnoreCase) { ["UCSBTE"] = false },
                 },
             ],
         };
@@ -316,7 +326,8 @@ public class CampaignTests(ITestOutputHelper output)
         output.WriteLine(goal.Text);
         Assert.Contains("40000", goal.Text.Replace(".", "").Replace(",", "")); // 1,000,000 − 960,000
         Assert.Equal(12, world.Scripting.Player(1).GetScriptData(5));
-        Assert.False(world.Scripting.Player(1).IsBuildingEnabled("UCSBTE"));
+        // Nothing is forbidden: !171's script forbids no building, and the base's own bans stay in the base.
+        Assert.Empty(world.Scripting.Player(1).BuildingPermissions);
         Assert.True(world.Player(1).Research.Has(world.ResearchIdOf("RES_UCS_USL2")!.Value));
 
         rt.ForceEnd(won: true);
@@ -327,7 +338,6 @@ public class CampaignTests(ITestOutputHelper output)
         var local = outcome.Players.Single(p => p.Number == 1);
         Assert.Contains("RES_UCS_USL2", local.Research);
         Assert.Equal(1_000_000, local.ScriptData[0]);
-        Assert.False(local.BuildingPermissions["UCSBTE"]);
         Assert.False(local.ResearchPermissions["RES_UCS_BOMBER31"]);
         Assert.DoesNotContain(local.Research, r => r.EndsWith("_ONLY", StringComparison.Ordinal)); // mode gates are not carried
         Assert.All(rt.Goals.Where(g => g.Enabled), g => Assert.Equal(GoalState.Achieved, g.State));

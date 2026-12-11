@@ -13,7 +13,7 @@ Part of the [roadmap](../ROADMAP.md). What holds for every campaign; each factio
 - Campaign progression (`src/Earth2150.Mission/Campaigns`, `game/src/Campaign`, see [ECO.md](../formats/ECO.md#campaign-flow)):
   - the original campaign scripts run on a persistent per-faction state (`user://campaign_<faction>.json`; `--campaign-dir=DIR` for tests; nothing is written into user:// under `--no-save`);
   - the script's own logic decides unlocking, chapters (7 per campaign), chapter videos, mission results and the outros; the mission scripts' `EnableNextMission` calls are replayed in order;
-  - carried between missions: the local player's research, research and building permissions (seeded from the home base script), script data (evacuation target, shared flags), mission time and the evacuation money (`GetMoneySentToOrbit`);
+  - carried between missions: the local player's research, research permissions (seeded from the home base script), script data (evacuation target, shared flags), mission time and the evacuation money (`GetMoneySentToOrbit`);
   - the campaign as in the original: it starts in its home base and lives there; the HUD's Earth (globe) chooses each mission, which loads next to the running base, and after the debriefing the player is back in the base (see [Two-world campaign](#two-world-campaign), "The campaign between missions"). The base simply goes on across these switches: it is carried exactly with every order in progress (builders, factories, research, harvesters, units on the move, the transporter), its own clock, the time of day and the campaign's game time; the seconds behind the debriefing and a window closed in the base are kept too;
   - campaign page, the campaign's entry point: progress per faction, mission states (erfüllt, gescheitert, verfügbar, später, gesperrt) as information, campaign status with the evacuation bar, "Kampagne starten" / "Fortsetzen" (into the home base), free play, new campaign with difficulty;
   - debriefing after every campaign mission: goals, statistics (units built/lost/destroyed, buildings, research, credits, time, the score) with „Statistik …“ opening the original's statistics window over it (every player of the mission, all five tabs, see [End-of-game statistics](interface.md#end-of-game-statistics)), newly available missions, back to the home base, retry or accept a defeat, outro;
@@ -212,7 +212,7 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   their way to a landing zone, the transport bases' stores, the space ports' launch timers, credits on board, the
   original model's transporter with its phase and what is on board, what every player sees now (the visible masks of
   the last vision rebuild), script reveals, ore cells found unreachable, the defeat bookkeeping and commands issued
-  but not applied yet; plus the base script's memory, clock, timers, goals and research permissions, `MissionRuntime.SaveState`,
+  but not applied yet; plus the base script's memory, clock, timers, goals, research and building permissions, `MissionRuntime.SaveState`,
   and the time of day, `CampaignBaseWorldState.Hour`) into `CampaignState.BaseWorld`; the next launch (the base on its
   own, or the mission next to it) loads the level and applies it (`ApplySnapshot`, `RestoreState`) instead of the
   level's start, exactly: captured again before it steps, the restored base is the same snapshot (checked with the
@@ -228,13 +228,14 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   board a transporter go back on board the base's; units left in the mission are lost ("immer VOR Beendigung einer
   Mission"; the LC hero too, see [LC campaign](campaign-lc.md#the-hero)). Research permissions travel with the base
   (version 6, issue #12: they are the shared player's, see below) and win over the base script's replayed decisions; a
-  base carried before that takes them from the campaign's carry-over. Not in the snapshot: building permissions (only
-  the campaign's carry-over sets them, so the last mission's win over the base script's, see "The shared player"
-  below), script data (the campaign's carry-over and the base script's own state decide it, as before), the computer
-  players' directives (the base has none). Version 1 snapshots (from before the ground was carried) and version 2 (from
-  before the orders were carried: its units stop where they stood) still load as before. Saves replay only on the build
-  that wrote them (see saves-and-multiplayer.md): research paid in parts (issue #12) changes the money and the research
-  hash, so a save from before it loads its base but its replay's checkpoints no longer match.
+  base carried before that takes them from the campaign's carry-over. The base's building permissions travel with its
+  script's state (`MissionRuntimeState`, not the snapshot: its version stays); a base carried before that takes them
+  from its script again (`HomeBaseRecorder`). Not carried with the base: script data (the campaign's carry-over and the
+  base script's own state decide it, as before), the computer players' directives (the base has none). Version 1
+  snapshots (from before the ground was carried) and version 2 (from before the orders were carried: its units stop
+  where they stood) still load as before. Saves replay only on the build that wrote them (see saves-and-multiplayer.md): research paid in
+  parts (issue #12) changes the money and the research hash, so a save from before it loads its base but its replay's
+  checkpoints no longer match.
 - **The campaign between missions** (as in the original; `game/src/Campaign/CampaignWorlds.Home.cs`,
   `CampaignSession.EnterBase` / `StartMissionFromBase`): the campaign page's "Kampagne starten" (a new campaign, its video
   first) or "Fortsetzen" loads the faction's home base as the game's world (`CampaignLaunchContext.IsBasePhase`): its
@@ -272,14 +273,17 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   queue](interface.md#research-window-and-interface-tabs)), with its completion heard in both worlds. Research
   permissions are the shared player's too: a script in either world changes them for both, as the original's
   `EnableResearch` does (0x4CF940 → 0x473380, which notifies all four worlds); so the base script's 34-42 disabled
-  topics stay disabled in a mission until the mission enables them. The original keeps building permissions for each
-  world (0x4733D0 takes the world), and money too. The port's worlds have their own while both run, but the campaign's
-  carry-over takes the base script's building permissions into the missions, and a mission's into the next base and the
-  next mission [port, differs; issue to open]: back in the base after ED 211, what the mission still forbids at its end
-  is forbidden there too, and the transport base that the base script forbids is allowed (headless run that ended the
-  mission after 100 ticks, 2026-12-10). `SharedResearch` takes the base's research (it carries the queue between
-  missions, `WorldSnapshot` version 6) and adds the mission's completed topics (a queued topic now completed leaves the
-  queue and its payments go back, as with a cancel); it runs in
+  topics stay disabled in a mission until the mission enables them. Building permissions stay per world, as the
+  original keeps them, and so does money: `EnableBuilding` (0x4733D0 → 0x52D750) changes only the lists of the world its
+  script runs in; a world that is added starts with every building the player knows on offer and nothing forbidden
+  (0x46D030 → 0x5289B0), and unloading one empties only its own lists (0x46D0D0 → 0x528A30). So a mission starts without
+  bans and only its own script forbids buildings, while the base keeps its script's (UCS `UCSBEN1` and `UCSBTE`, ED
+  `EDBTC`, LC `LCBSR` and `LCLASERWALL`; set in the base scripts' set-up only). Until 2026-12-11 the port carried them
+  along like research permissions: after UCS 112 the base could not build about 20 building types, and 113 started with
+  the same bans. `CampaignWorldTests` checks the three campaigns over three missions, with the campaign's JSON written
+  and read and the base entered again between them, and a campaign saved before the fix. `SharedResearch` takes the base's research (it carries the
+  queue between missions, `WorldSnapshot` version 6) and adds the mission's completed topics (a queued topic now
+  completed leaves the queue and its payments go back, as with a cancel); it runs in
   `CampaignWorldLink.Tick`, after both worlds stepped, so neither world's money changes in the middle of the other's
   step and both scripts hear of a completed topic on the same tick. Between missions it runs for the base alone. Units the base script keeps as script units (the LC hero) are known to the mission
   script as handles of the base world (`MissionHandles.Foreign`), and `CampaignWorldLink.Locate` follows units across
@@ -434,8 +438,10 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   behind), `CarriedWorldTests` (simulation, 2: a busy base carried mid-activity through JSON goes on with the same state
   hash tick by tick for 2,400 ticks, see above; a version 2 snapshot still loads with its units idle),
   `CampaignWorldTests`
-  (mission, 13, with the original base scripts; issue #12 added the research permissions a continued base keeps, from a
-  version 6 snapshot and from an older one, and permissions set by either world's script seen in both: the ED base alongside twice with the same hash, carried into the next
+  (mission, 19, with the original base scripts; issue #12 added the research permissions a continued base keeps, from a
+  version 6 snapshot and from an older one, and permissions set by either world's script seen in both; 2026-12-11 added
+  the building permissions that stay in their world, that a continued base keeps and that a base from before gets from
+  its script again, as does one whose script state is missing or has the wrong size: the ED base alongside twice with the same hash, carried into the next
   mission after a JSON round trip and restored to the same snapshot; the LC hero flown from `!baseLC` to `!312` and back
   with both scripts following him; credits on the transporter ("5000 ein/aus", a flight with only credits, credits
   flying with a unit, credits in the air at the end coming back to the base) replayed from the JSON log to the same

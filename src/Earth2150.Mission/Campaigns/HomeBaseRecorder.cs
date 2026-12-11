@@ -9,7 +9,9 @@ namespace Earth2150.Mission.Campaigns;
 /// campaign: the evacuation target (script data slot 0 and goal 0), the report timer, the phase goals, the opening
 /// briefings, and the players' research/building permissions and script data. In the original the base world ran for
 /// the whole campaign; here it does too (<see cref="CampaignWorldLink"/>; with <c>--base-world=off</c> only between
-/// missions), and these values seed the campaign state before it starts.
+/// missions), and these values seed the campaign state before it starts. The building permissions do not: they are the
+/// base world's own, and only a base carried from before it kept them needs them from here
+/// (<see cref="CampaignWorldLink.Create"/>).
 /// </summary>
 public sealed class HomeBaseRecorder : IScriptHost
 {

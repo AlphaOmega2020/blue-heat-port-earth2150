@@ -559,6 +559,157 @@ public class CampaignWorldTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>The home base on its own between missions, continued from the campaign's state.</summary>
+    private CampaignWorldLink StartHome(Install game, CampaignRuntime campaign)
+    {
+        var home = campaign.State.HomeBase!; // every campaign of the original has one
+        var (world, mis) = HeadlessLevel.Load(game.Fs, game.Rules, home.Level);
+        return CampaignWorldLink.Create(new CampaignWorldSetup
+        {
+            Base = world, BaseMission = mis, BaseLevel = home.Level, BaseWorldNumber = campaign.State.ActiveWorld, Files = game.Fs,
+            Catalog = game.Catalog, Rules = game.Rules, Language = game.Language, Campaign = campaign.State.Campaign,
+            LocalPlayer = campaign.State.LocalPlayer, CarryOver = campaign.CarryOver(null), State = campaign.State.BaseWorld, Log = output.WriteLine,
+        });
+    }
+
+    /// <summary>The player's EnableBuilding decisions in a world, "+" allowed and "-" forbidden.</summary>
+    private static string[] Buildings(SimWorld world, int player) =>
+        world.Scripting.Player(player).BuildingPermissions.Select(p => (p.Value ? "+" : "-") + p.Key).ToArray();
+
+    /// <summary>The campaign after the mission was won, saved and loaded.</summary>
+    private CampaignRuntime WinAndReload(Install game, Game2 g)
+    {
+        g.MissionRuntime.ForceEnd(won: true);
+        g.Campaign.CompleteMission(CampaignMissionOutcome.From(g.MissionRuntime, null));
+        return CampaignRuntime.Load(game.Fs, CampaignState.FromJson(g.Campaign.State.ToJson()), output.WriteLine);
+    }
+
+    /// <summary>
+    /// Building permissions are each world's own, as the original keeps them (0x4733D0 → 0x52D750 writes the calling
+    /// script's world only; a world that is added starts with nothing forbidden, 0x5289B0): the base keeps what its script
+    /// forbids through missions, saves and the time between missions, and a mission forbids only what its own script does.
+    /// </summary>
+    [Theory]
+    [InlineData("CampaignUCS", "!111", "-UCSBEN1 -UCSBTE")]
+    [InlineData("CampaignED", "!211", "-EDBTC")]
+    [InlineData("CampaignLC", "!311", "-LCBSR -LCLASERWALL")]
+    public void Building_permissions_stay_in_the_world_whose_script_set_them(string name, string level, string baseBans)
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, name, log: output.WriteLine);
+        var player = campaign.State.LocalPlayer;
+        var expected = baseBans.Split(' ');
+        for (var round = 0; round < 3; round++)
+        {
+            var mission = round == 0 ? campaign.State.Missions.First(m => m.Level.Equals(level, StringComparison.OrdinalIgnoreCase)) : campaign.State.AvailableMissions.First();
+            var g = Start(game, campaign, mission.Number);
+            Assert.Equal(round > 0, g.Link.Continued);
+            Assert.Equal(expected, Buildings(g.Base, player));
+            Assert.Empty(Buildings(g.Mission, player)); // before its script's first tick
+
+            for (var t = 0; t < 100; t++)
+                g.Step();
+            output.WriteLine($"{mission.Level}: {string.Join(' ', Buildings(g.Mission, player))}");
+            if (round == 0)
+                Assert.Contains(Buildings(g.Mission, player), b => b[0] == '-' && !expected.Contains(b)); // the mission forbids more than the base
+            Assert.Equal(expected, Buildings(g.Base, player));
+            campaign = WinAndReload(game, g);
+
+            // Between missions, left for the menu and entered again.
+            for (var visit = 0; visit < 2; visit++)
+            {
+                var home = StartHome(game, campaign);
+                Assert.True(home.Continued);
+                Assert.Equal(expected, Buildings(home.Base, player));
+                home.Base.Step();
+                home.BaseRuntime.Tick();
+                home.Tick();
+                campaign.ContinueBase(home.CaptureBase(), home.Ticks, []);
+                campaign = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(campaign.State.ToJson()), output.WriteLine);
+            }
+        }
+    }
+
+    /// <summary>What was decided in the base is carried, not the base script's set-up again.</summary>
+    [Fact]
+    public void A_continued_base_keeps_a_building_permission_changed_since_its_set_up()
+    {
+        if (!TryGame(out var game))
+            return;
+        const int player = 2;
+        var first = Start(game, CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine), 0);
+        first.Base.Scripting.Player(player).SetBuildingEnabled("EDBTC", true);
+        first.Base.Scripting.Player(player).SetBuildingEnabled("EDBRA", false);
+        var resumed = WinAndReload(game, first);
+        var second = Start(game, resumed, resumed.State.AvailableMissions.First().Number);
+
+        Assert.True(second.Link.Continued);
+        Assert.Equal(["-EDBRA", "+EDBTC"], Buildings(second.Base, player));
+        Assert.Empty(Buildings(second.Mission, player));
+    }
+
+    /// <summary>
+    /// A campaign saved while building permissions still went from world to world: its players have a list with the last
+    /// mission's bans in it and its base none. The list is ignored and the base takes its script's own decisions again.
+    /// </summary>
+    [Fact]
+    public void A_campaign_saved_with_carried_building_permissions_gets_the_bases_own_back()
+    {
+        if (!TryGame(out var game))
+            return;
+        const int player = 2;
+        var campaign = WinAndReload(game, Start(game, CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine), 0));
+        // "!" below: the state was just written with its base, script and players.
+        var json = System.Text.Json.Nodes.JsonNode.Parse(campaign.State.ToJson())!;
+        Assert.True(json["BaseWorld"]!["Script"]!.AsObject().Remove("BuildingPermissions"));
+        foreach (var p in json["Players"]!.AsArray())
+            p!["BuildingPermissions"] = new System.Text.Json.Nodes.JsonObject { ["EDBHQ"] = false, ["EDBTC"] = true };
+        var resumed = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(json.ToJsonString()), output.WriteLine);
+        Assert.Null(resumed.State.BaseWorld!.Script!.BuildingPermissions);
+        var second = Start(game, resumed, resumed.State.AvailableMissions.First().Number);
+
+        Assert.True(second.Link.Continued);
+        Assert.Equal(["-EDBTC"], Buildings(second.Base, player));
+        Assert.Empty(Buildings(second.Mission, player));
+        Assert.NotNull(second.Link.CaptureBase().Script!.BuildingPermissions); // kept from here on
+    }
+
+    /// <summary>
+    /// A damaged base state does not stop the campaign: a script state of the wrong size is not continued and the base
+    /// takes its script's set-up again, a missing one leaves the base its script's bans from the start; a player's
+    /// permission map that is null in the file reads as no decisions.
+    /// </summary>
+    [Fact]
+    public void A_damaged_base_script_state_or_permission_map_is_survived()
+    {
+        if (!TryGame(out var game))
+            return;
+        const int player = 2;
+        var saved = WinAndReload(game, Start(game, CampaignRuntime.New(game.Fs, "CampaignED", log: output.WriteLine), 0)).State.ToJson();
+
+        // "!" below: the state was just written with its base and script.
+        var wrongSize = System.Text.Json.Nodes.JsonNode.Parse(saved)!;
+        wrongSize["BaseWorld"]!["Script"]!["Script"] = Convert.ToBase64String([1, 2, 3]);
+        var resumed = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(wrongSize.ToJsonString()), output.WriteLine);
+        var second = Start(game, resumed, resumed.State.AvailableMissions.First().Number);
+        Assert.False(second.Link.Continued);
+        Assert.Equal(["-EDBTC"], Buildings(second.Base, player));
+
+        var noScript = System.Text.Json.Nodes.JsonNode.Parse(saved)!;
+        Assert.True(noScript["BaseWorld"]!.AsObject().Remove("Script"));
+        resumed = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(noScript.ToJsonString()), output.WriteLine);
+        second = Start(game, resumed, resumed.State.AvailableMissions.First().Number);
+        Assert.Equal(["-EDBTC"], Buildings(second.Base, player)); // before the base's first step
+
+        var nullMap = System.Text.Json.Nodes.JsonNode.Parse(saved)!;
+        nullMap["BaseWorld"]!["Script"]!["BuildingPermissions"] = new System.Text.Json.Nodes.JsonObject { [player.ToString()] = null };
+        resumed = CampaignRuntime.Load(game.Fs, CampaignState.FromJson(nullMap.ToJsonString()), output.WriteLine);
+        second = Start(game, resumed, resumed.State.AvailableMissions.First().Number);
+        Assert.True(second.Link.Continued);
+        Assert.Empty(Buildings(second.Base, player));
+    }
+
     [Fact]
     public void Lc_hero_flies_from_the_base_to_the_mission_and_back_and_the_scripts_follow_him()
     {
