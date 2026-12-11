@@ -9,7 +9,7 @@ namespace Earth2150.World;
 /// material (<c>shaders/building_frames.gdshader</c>) on the surface's meshes, so a frame lies on the terrain as drawn
 /// on any slope, after the ground was levelled or dug, and on the surface over water. One node per world;
 /// <see cref="UnitView"/> shows and hides its frame here. Each frame the node reads the frames' places from their views
-/// (a view replaced while selected is placed only once it is presented), keeps those of hidden views for when they
+/// (a view replaced while selected takes over the place of the old one), keeps those of hidden views for when they
 /// show again, and uploads the shader's data only when something changed. The overlay is put only on the meshes a
 /// frame reaches (terrain and water chunks, the outskirts' patches next to the map): on every surface mesh it drew the
 /// whole visible map a second time, about 0.3 ms of GPU time at whole-map zoom. Units, underground buildings and bridge
@@ -186,8 +186,8 @@ public partial class BuildingFrames : Node
                 continue;
             }
 
-            // A hidden view (the other layer shown, or fogged) keeps its entry for when it shows again; a new view (one
-            // replaced while selected) stands at the origin until it is presented.
+            // A hidden view (the other layer shown, or fogged) keeps its entry for when it shows again; a view
+            // never placed yet (UnitView.Placed) stands at the origin.
             if (!view.IsVisibleInTree() || !view.Placed)
                 continue;
             if (count == _capacity)
