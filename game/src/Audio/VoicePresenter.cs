@@ -112,6 +112,7 @@ public partial class VoicePresenter : Node
         _faction = Hud?.Faction ?? MajorityFaction();
         _startTick = View.World.Tick;
         View.TickEvents += OnTickEvents;
+        View.Stepped += OnStepped;
         Selection.SelectionChanged += OnSelectionChanged;
         Selection.OrderIssued += OnOrderIssued;
         StartDemo();
@@ -122,6 +123,7 @@ public partial class VoicePresenter : Node
         if (Instance == this)
             Instance = null;
         View.TickEvents -= OnTickEvents;
+        View.Stepped -= OnStepped;
         Selection.SelectionChanged -= OnSelectionChanged;
         Selection.OrderIssued -= OnOrderIssued;
         if (_mission != null)
@@ -249,8 +251,6 @@ public partial class VoicePresenter : Node
             return;
         if (!_missionChecked)
             HookMission();
-        if (!_ticked)
-            OnFirstTick();
 
         var world = View.World;
         HashSet<int>? produced = null;
@@ -315,23 +315,18 @@ public partial class VoicePresenter : Node
         DemoTick();
     }
 
-    private bool _ticked;
-
     /// <summary>
-    /// The first tick presented. In a loaded save it comes after the fast-forward, which runs without this node
-    /// (<see cref="SimulationView.IsSimulationSide"/>): what is in sight then is taken as known, else it would be reported again
-    /// after every load. Vision is up to date there, so one look is enough and whatever comes into sight next is reported.
-    /// A campaign's home base next to a mission gets its first tick when it is first shown: what came into its sight between
-    /// the load and then is taken as known too.
+    /// A save being fast-forwarded runs without <see cref="OnTickEvents"/> (<see cref="SimulationView.IsSimulationSide"/>). What
+    /// came into sight in those ticks is noted on the same ticks as in play, without a report: the player knows it from
+    /// before the save, and it would be reported again after every load otherwise. This includes what a campaign's home base
+    /// had in sight while it was not shown, which was not reported then either.
     /// </summary>
-    private void OnFirstTick()
+    private void OnStepped(bool headless)
     {
-        _ticked = true;
-        if (Persistence.GameSession.Current is not { StartedFromSave: true, IsReplay: false })
+        if (!headless || View.World.Tick % SimWorld.VisionInterval != 0)
             return;
         UpdateSightings(known: true);
         UpdateArtefactSightings(known: true);
-        Log($"loaded save: {_lastSeen.Count} enemy units, {_basesLocated.Count} main bases and {_artefactsLocated.Count} artefacts in sight are known");
     }
 
     /// <summary>The game is over for the local player: the end screen takes over, so voices stop.</summary>

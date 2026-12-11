@@ -310,20 +310,27 @@ public partial class QaDriver
     /// <summary>
     /// FastForward until <paramref name="done"/> or until <paramref name="gameSeconds"/> of game time have passed, however many
     /// frames that takes (FastForward alone also stops at a frame cap sized for about 3 ticks a frame, which a high frame rate reaches first).
+    /// Gives up when the game stands still for <see cref="StandstillMs"/>.
     /// </summary>
     private async Task<bool> ForGameTime(Func<bool> done, double gameSeconds, double scale)
     {
         var end = _world.Tick + (int)(gameSeconds * SimWorld.TicksPerSecond);
+        var lastTickMs = Time.GetTicksMsec();
         while (!done() && _world.Tick < end)
         {
             var tick = _world.Tick;
             await FastForward(() => done() || _world.Tick >= end, (double)(end - _world.Tick) / SimWorld.TicksPerSecond, scale);
-            if (_world.Tick == tick)
-                break; // the game stands still (paused): no use waiting on
+            if (_world.Tick != tick)
+                lastTickMs = Time.GetTicksMsec();
+            else if (Time.GetTicksMsec() - lastTickMs > StandstillMs)
+                break; // paused: no use waiting on
         }
 
         return done();
     }
+
+    /// <summary>Real time without a tick after which the game counts as paused. A tick takes 200 ms at the lowest game speed, many frames of a headless run.</summary>
+    private const ulong StandstillMs = 2000;
 
     /// <summary>Whether a point lies in the target cell or a cell next to it (where a super missile aimed at the cell lands).</summary>
     private static bool Near(FixVec2 at, (int X, int Y) target)
