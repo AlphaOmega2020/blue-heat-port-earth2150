@@ -13,8 +13,9 @@ public partial class QaDriver
     /// The original's transporter: it waits over the base's landing zone (shot); selected, "5000 ein" puts credits on
     /// board; two armed base units are sent with the bar's "✈ … einsteigen" and board it (shot); "✈ Zur Mission" sends it
     /// off (shot of the take-off); in the mission "Restzeit m - ss" counts down over the landing zone, it flies in and comes
-    /// down (shot), "Entladen" sets the units down (shot), "5000 aus" pays the credits out; then the base's landing zone
-    /// calls it back ("Transporter rufen").
+    /// down (shot), "Entladen" sets the units down (shot), "5000 aus" pays the credits out; a press on the base's
+    /// "Transporter rufen" held while the view goes to the mission gives no order; then the base's landing zone calls it
+    /// back ("Transporter rufen").
     /// </summary>
     private async Task TransportOriginal(CampaignWorlds worlds)
     {
@@ -52,7 +53,8 @@ public partial class QaDriver
         var units = baseWorld.Units.Where(u => u.Owner == player && !u.IsStructure && u.Weapons.Count > 0 && !baseWorld.IsTransporterUnit(u.Id) && !IsScriptUnit(baseWorld, u.Id))
             .OrderBy(u => u.Id).Take(2).Select(u => u.Id).ToList();
         worlds.ShownSelection?.Select(units);
-        await Frames(30);
+        await BarRefresh();
+        await Frames(3);
         var board = Find<Button>(GetTree().CurrentScene, b => b.Text.StartsWith("✈", StringComparison.Ordinal) && b.IsVisibleInTree());
         Check("boarding offered for the selection", board is { Disabled: false }, board == null ? "no button" : $"{board.Text}: {board.TooltipText}");
         await ClickControl(board);
@@ -63,10 +65,10 @@ public partial class QaDriver
         await DismissMessages();
         await Shot("transporter_boarded");
 
-        // "Zur Mission": it closes, rises and flies off.
+        // "Zur Mission": it closes, rises and flies off. The press is held while the bar refreshes, which must not cancel it.
         worlds.ShownSelection?.Select([craft.UnitId]);
-        var go = await ClickBar("✈ " + TransporterText.Lan("translateCommandMoveToMission", "Zur Mission"));
-        Check("\"Zur Mission\" sends it off", go && await Until(() => craft.Phase == TransporterPhase.Leaving, 60),
+        var go = await ClickBar("✈ " + TransporterText.Lan("translateCommandMoveToMission", "Zur Mission"), hold: true);
+        Check("\"Zur Mission\", held while the bar refreshes, sends it off", go && await Until(() => craft.Phase == TransporterPhase.Leaving, 60),
             $"{craft.Phase}, clicked {go}, selected {string.Join(",", worlds.ShownSelection?.SelectedIds ?? [])}, base shown {worlds.BaseShown}, " +
             $"mission zone {mission.ActiveLandingZone(player)?.Id}, base tick {baseWorld.Tick}");
         worlds.ShownSelection?.Select([]);
@@ -126,12 +128,38 @@ public partial class QaDriver
         await Frames(20);
         await Shot("transport_landed");
 
-        // The base's landing zone calls it back ("Transporter rufen").
+        // The base's landing zone calls it back ("Transporter rufen"). First the press is held while the view goes to the mission,
+        // where the same button is the selected transporter's "Zur Basis": the release must not give that order.
+        worlds.ShownSelection?.Select([there.UnitId]);
         worlds.SwitchNow(true);
         await Frames(10);
         if (baseWorld.ActiveLandingZone(player) is { } baseZone)
         {
             worlds.ShownSelection?.Select([baseZone.Id]);
+            foreach (var refreshed in new[] { false, true })
+            {
+                var orders = 0;
+                void Count(Command order) => orders++;
+                var atBase = worlds.ShownSelection;
+                if (atBase != null)
+                    atBase.OrderIssued += Count;
+                var held = await ClickBar(TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen"), hold: refreshed, whileHeld: () =>
+                {
+                    worlds.SwitchNow(false);
+                    if (worlds.ShownSelection is { } selection)
+                        selection.OrderIssued += Count;
+                });
+                if (worlds.ShownSelection is { } inMission)
+                    inMission.OrderIssued -= Count;
+                if (atBase != null)
+                    atBase.OrderIssued -= Count;
+                var other = Find<Button>(GetTree().CurrentScene, b => b.Text == "✈ " + TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") && b.IsVisibleInTree());
+                Check($"a press released {(refreshed ? "after" : "before")} the bar shows the other world gives no order", held && !worlds.BaseShown && other is { Disabled: false } && orders == 0,
+                    $"{orders} orders, pressed {held}, the button then: {(other == null ? "not shown" : other.Disabled ? "off" : other.Text)}");
+                worlds.SwitchNow(true);
+                await Frames(10);
+            }
+
             var called = await ClickBar(TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen")) &&
                          await Until(() => mission.TransporterOf(player) is { Phase: TransporterPhase.Leaving, Destination: var d } && d == worlds.Link.BaseWorldNumber, 60);
             Check("\"Transporter rufen\" at the base calls it back", called, mission.TransporterOf(player)?.Phase.ToString() ?? "not in the mission");
@@ -140,5 +168,6 @@ public partial class QaDriver
 
         worlds.SwitchNow(false);
         await Frames(10);
+        worlds.ShownSelection?.Select([]);
     }
 }
