@@ -19,6 +19,9 @@ public partial class WorldSwitchBar : VBoxContainer
 {
     private const double AlertSeconds = 14;
 
+    /// <summary>Real time between two refreshes of the transport section.</summary>
+    public const double RefreshSeconds = 0.25;
+
     public required CampaignWorlds Worlds { get; init; }
 
     private Button _mission = null!, _base = null!, _arrow = null!, _choose = null!;
@@ -141,7 +144,8 @@ public partial class WorldSwitchBar : VBoxContainer
         _flights.Visible = lines.Count > 0;
 
         _actionCommand = _secondaryCommand = _launchCommand = null;
-        // Godot cancels the press on a button that is hidden, even for a moment: each branch shows or hides a button once.
+        // Godot ends the press on a button that is hidden, even for a moment: each branch shows or hides a button once, and only
+        // after the commands are cleared, so that a press ended by it orders nothing.
         string? info = null;
         var world = Worlds.ShownWorld;
         var player = Worlds.LocalPlayer;
@@ -335,7 +339,7 @@ public partial class WorldSwitchBar : VBoxContainer
         var now = Time.GetTicksMsec() / 1000.0;
         if (now >= _nextRefresh)
         {
-            _nextRefresh = now + 0.25;
+            _nextRefresh = now + RefreshSeconds;
             RefreshTransport();
         }
 
