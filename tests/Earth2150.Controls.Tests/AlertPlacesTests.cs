@@ -60,10 +60,10 @@ public class AlertPlacesTests
     public void The_newest_place_again_is_not_stored_twice()
     {
         var ring = With(A, B, B, B);
-        Steps(ring, 0, B, A);
-        // Nor does it start the presses again: after A comes the older slot that is not empty, B.
+        Steps(ring, 0, B);
+        // Nor does it start the presses again: they go on to A.
         ring.Add(B, 0, SimWorld.TicksPerSecond);
-        Steps(ring, 0, B, A);
+        Steps(ring, 0, A, B, A);
     }
 
     [Fact]
@@ -119,6 +119,9 @@ public class AlertPlacesTests
         Steps(ring, 599, B, A);
         Steps(ring, 600, null, null); // as in the original, Space does nothing while the newest slot is empty
         Assert.Null(ring.Newest(1000));
+        // The older place is not lost: behind a new alert the presses reach it again, past the empty slot.
+        ring.Add(C, 1000, 20);
+        Steps(ring, 1000, C, A, C);
     }
 
     [Fact]

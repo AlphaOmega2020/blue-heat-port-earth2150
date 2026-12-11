@@ -493,6 +493,67 @@ public partial class QaDriver : Node
             Check("minimap right click orders a move", _orders.OfType<MoveCommand>().Any(), OrderNames());
             await Shot("minimap");
         }
+
+        await AttackUnderTheTunnelsView(building, enemyOwner, enemyType);
+    }
+
+    /// <summary>
+    /// An attack that goes on is announced again after the message's interval (60 s) only while the player does not see the
+    /// building: not while it is on the screen, but at once when the tunnels under it are shown. An enemy tank fires at
+    /// <paramref name="building"/> all the time; both are kept whole.
+    /// </summary>
+    private async Task AttackUnderTheTunnelsView(Unit? building, int enemyOwner, string? enemyType)
+    {
+        if (LayerView.Active is not { } layers)
+        {
+            GD.Print("QA NOTE units: a lasting attack above the tunnels shown: not checked, the level has no tunnels view");
+            return;
+        }
+
+        if (building is not { IsAlive: true } || enemyOwner < 0 || enemyType == null || Find<Audio.VoicePresenter>(GetTree().CurrentScene) is not { } voices ||
+            GameClock.Current is not { } clock)
+        {
+            Check("a building and an enemy for a lasting attack", false, $"building {building?.TypeId}, owner {enemyOwner}, type {enemyType}");
+            return;
+        }
+
+        // How long a place is remembered depends on the game speed, which starts as the player's settings have it.
+        var rateBefore = clock.Speed.Rate;
+        clock.SetRate(GameSpeed.DefaultRate);
+        layers.SetUnderground(false, instant: true);
+        Look(building, 40);
+        // An attack before this one is over and its message may come again.
+        await FastForward(() => false, 61);
+        var (x, y) = FreeCellNear(building.Position.Cell, 4);
+        var tank = _world.SpawnUnit(enemyType, enemyOwner, FixVec2.CellCenter(x, y), 0, RulesAdapter.ForBlueprint(enemyType));
+        _world.Issue(new AttackCommand(enemyOwner, [tank.Id], building.Id));
+        Task<bool> Attacked(Func<bool> done, double seconds) => FastForward(() =>
+        {
+            _world.ScriptSetHp(building.Id, building.MaxHp);
+            _world.ScriptSetHp(tank.Id, tank.MaxHp);
+            return done();
+        }, seconds);
+        bool Newest() => voices.Alerts.Newest(voices.AlertTick) is { } place && place.Position == building.Position && place.Layer == building.Layer;
+
+        var announced = await Attacked(Newest, 60);
+        var began = _world.Tick;
+        await Attacked(() => !Newest(), 40); // the place is forgotten before the message may come again
+        var again = await Attacked(Newest, 40);
+        var seconds = (_world.Tick - began) / SimWorld.TicksPerSecond;
+        Check("an attack that goes on on the screen is not announced again", announced && !again && seconds > 60, $"announced {announced}, again {again} after {seconds} s");
+        // The same spot of the map with the tunnels under it: the building's own place is still in the picture, only not drawn
+        // (far enough out that the camera stays above the ground), so that the layer alone decides.
+        layers.SetUnderground(true, instant: true);
+        Look(building, 40);
+        await Frames(2);
+        var spot = _view.ToWorld(building.Position, building.Layer, 0f);
+        var inPicture = !_camera.Camera.IsPositionBehind(spot) && GetTree().Root.GetVisibleRect().HasPoint(_camera.Camera.UnprojectPosition(spot));
+        var repeated = await Attacked(Newest, 10);
+        Check("it is announced again while the tunnels under it are shown", inPicture && repeated, $"announced {repeated}, its place in the picture {inPicture}");
+        layers.SetUnderground(false, instant: true);
+        clock.SetRate(rateBefore);
+        _world.ScriptKillUnit(tank.Id);
+        await Frames(5);
     }
 
     /// <summary>

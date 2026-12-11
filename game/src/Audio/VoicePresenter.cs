@@ -371,7 +371,7 @@ public partial class VoicePresenter : Node
         var tick = View.World.Tick;
         var ongoing = tick - _lastStructureHitTick <= OngoingAttackTicks;
         _lastStructureHitTick = tick;
-        if (ongoing && (tick - _attackAnnouncedTick < _catalog.AdvisorDelaySeconds(AdvisorEvent.BaseUnderAttack) * Tps || IsOnScreen(View.ToWorld(building.Position))))
+        if (ongoing && (tick - _attackAnnouncedTick < _catalog.AdvisorDelaySeconds(AdvisorEvent.BaseUnderAttack) * Tps || IsOnScreen(building)))
             return;
 
         var at = PlaceOf(building.Position, building.Layer);
@@ -709,8 +709,12 @@ public partial class VoicePresenter : Node
         return factions.Count == 0 ? ParFaction.ED : factions.GroupBy(f => f).OrderByDescending(g => g.Count()).First().Key;
     }
 
-    private bool IsOnScreen(Vector3 position)
+    /// <summary>Whether the player is looking at a unit's spot, on its layer (a building over the tunnels shown is not seen).</summary>
+    private bool IsOnScreen(Unit unit)
     {
+        if (!LayerView.Shows(unit.Layer))
+            return false;
+        var position = View.ToWorld(unit.Position, unit.Layer, 0f);
         var camera = Camera?.Camera;
         if (camera == null || !camera.IsInsideTree() || camera.IsPositionBehind(position))
             return false;
