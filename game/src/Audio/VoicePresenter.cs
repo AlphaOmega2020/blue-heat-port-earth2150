@@ -47,10 +47,7 @@ public partial class VoicePresenter : Node
     private const int Never = -1_000_000;
     private const ulong SelectedThrottleMs = 600;
     private const ulong OrderThrottleMs = 250;
-    /// <summary>
-    /// Events in the first seconds (initial vision, starting power balance) are taken as the starting state, at a game's
-    /// start and when a loaded save goes on (<see cref="StartWarmup"/>).
-    /// </summary>
+    /// <summary>Events in the first seconds (initial vision, starting power balance) are taken as the starting state.</summary>
     private const int WarmupTicks = 5 * Tps;
     private const int EnemyCooldownTicks = 20 * Tps;
     /// <summary>An enemy out of sight this long is a new contact when seen again.</summary>
@@ -252,8 +249,8 @@ public partial class VoicePresenter : Node
             return;
         if (!_missionChecked)
             HookMission();
-        if (!_warmupStarted)
-            StartWarmup();
+        if (!_ticked)
+            OnFirstTick();
 
         var world = View.World;
         HashSet<int>? produced = null;
@@ -318,20 +315,23 @@ public partial class VoicePresenter : Node
         DemoTick();
     }
 
-    private bool _warmupStarted;
+    private bool _ticked;
 
     /// <summary>
     /// The first tick presented. In a loaded save it comes after the fast-forward, which runs without this node
-    /// (<see cref="SimulationView.IsSimulationSide"/>): the warm-up begins here, else it would have passed unseen and everything
-    /// in sight would be reported again after every load. A campaign's second world gets its first tick when it is first shown.
+    /// (<see cref="SimulationView.IsSimulationSide"/>): what is in sight then is taken as known, else it would be reported again
+    /// after every load. Vision is up to date there, so one look is enough and whatever comes into sight next is reported.
+    /// A campaign's home base next to a mission gets its first tick when it is first shown: what came into its sight between
+    /// the load and then is taken as known too.
     /// </summary>
-    private void StartWarmup()
+    private void OnFirstTick()
     {
-        _warmupStarted = true;
+        _ticked = true;
         if (Persistence.GameSession.Current is not { StartedFromSave: true, IsReplay: false })
-            return; // from the world's start (_Ready)
-        _startTick = View.World.Tick - 1;
-        Log($"loaded save: what is in sight in the next {WarmupTicks / Tps} s is known");
+            return;
+        UpdateSightings(known: true);
+        UpdateArtefactSightings(known: true);
+        Log($"loaded save: {_lastSeen.Count} enemy units, {_basesLocated.Count} main bases and {_artefactsLocated.Count} artefacts in sight are known");
     }
 
     /// <summary>The game is over for the local player: the end screen takes over, so voices stop.</summary>
@@ -525,21 +525,22 @@ public partial class VoicePresenter : Node
     /// The original's advisor messages about artefacts (Earth2150.exe 0x416A70, 0x416887, 0x416781): "located" the first
     /// time the player sees one (not for those a script gave a player), "recovered" when one of the player's units (a
     /// vehicle, or a building standing there) picks one up; a mission artefact of special type 1 or 2 reports a new area or
-    /// the enemy's main base instead (any other special type gives no line).
+    /// the enemy's main base instead (any other special type gives no line). <paramref name="known"/>: take those in
+    /// sight as known without a message.
     /// </summary>
-    private void UpdateArtefactSightings()
+    private void UpdateArtefactSightings(bool known = false)
     {
         var world = View.World;
         if (world.Artefacts.Count == 0)
             return;
-        var warmup = world.Tick - _startTick < WarmupTicks;
+        known |= world.Tick - _startTick < WarmupTicks;
         foreach (var artefact in world.Artefacts)
         {
             if (artefact.Player >= 0 || _artefactsLocated.Contains(artefact.Id) || !world.IsCellVisible(Player, artefact.X, artefact.Y, artefact.Layer))
                 continue;
             // Those in sight at the start are known without a message (as the enemy bases, see UpdateSightings).
             _artefactsLocated.Add(artefact.Id);
-            if (!warmup)
+            if (!known)
                 Advise(AdvisorEvent.ArtifactLocated, UiText.F("Artefakt entdeckt: {0}", HudCatalog.DisplayName(artefact.Type)), HudStyle.Good,
                     PlaceOf(FixVec2.CellCenter(artefact.X, artefact.Y), artefact.Layer));
         }
@@ -556,11 +557,15 @@ public partial class VoicePresenter : Node
             Advise(AdvisorEvent.EnemyMainBaseLocated, null, default, at);
     }
 
-    private void UpdateSightings()
+    /// <summary>
+    /// Reports an enemy unit or main base that came into sight; <paramref name="known"/>: takes those in sight as known
+    /// without a report.
+    /// </summary>
+    private void UpdateSightings(bool known = false)
     {
         var world = View.World;
         var tick = world.Tick;
-        var warmup = tick - _startTick < WarmupTicks;
+        known |= tick - _startTick < WarmupTicks;
         Unit? contact = null, spotter = null;
         foreach (var unit in world.Units)
         {
@@ -571,7 +576,7 @@ public partial class VoicePresenter : Node
                 if (!_basesLocated.Contains(unit.Owner) && IsMainBuilding(unit.TypeId))
                 {
                     _basesLocated.Add(unit.Owner);
-                    if (!warmup)
+                    if (!known)
                         Advise(AdvisorEvent.EnemyMainBaseLocated, UiText.L("Feindliche Hauptbasis entdeckt"), HudStyle.Warn, PlaceOf(unit.Position, unit.Layer));
                 }
 
@@ -580,7 +585,7 @@ public partial class VoicePresenter : Node
 
             var lastSeen = _lastSeen.GetValueOrDefault(unit.Id, Never);
             _lastSeen[unit.Id] = tick;
-            if (!warmup && contact == null && tick - lastSeen > ContactForgetTicks && tick - _lastEnemyTick >= EnemyCooldownTicks &&
+            if (!known && contact == null && tick - lastSeen > ContactForgetTicks && tick - _lastEnemyTick >= EnemyCooldownTicks &&
                 Spotter(unit) is { } nearest)
             {
                 contact = unit;
