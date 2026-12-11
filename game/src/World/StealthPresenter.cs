@@ -6,7 +6,8 @@ using Godot;
 namespace Earth2150.World;
 
 /// <summary>
-/// Shows stealth and teleporters (Simulation SimWorld.Stealth, SimWorld.Teleport) for the local player: own and allied
+/// Shows stealth and teleporters (Simulation SimWorld.Stealth, SimWorld.Teleport) for the local player (in a replay the
+/// player watched; with the whole map shown, <see cref="FogOfWar.WholeMap"/>, for every side): own and allied
 /// vehicles a shadow generator hides from every enemy (<see cref="SimWorld.IsCloaked"/>; the original marks them on
 /// the owner's screen, 0x5D4BE9) are drawn half transparent, and a vehicle going through a teleporter flashes out at the
 /// pad and in at the destination's door with the teleporter's effect (UCSBTE's ShootExplosionId, EXP_TELEPORT_B) and
@@ -25,11 +26,11 @@ public partial class StealthPresenter : Node3D
     private readonly HashSet<int> _seen = [];
     private SimulationView? _view;
 
-    /// <summary>The player whose view decides what is shown (the view's local player).</summary>
-    public int Player { get; set; }
-
-    /// <summary>Own and allied vehicles currently drawn as hidden (for tests and captures).</summary>
+    /// <summary>Vehicles currently drawn as hidden: those of the player watched and their allies, or every side's (for tests and captures).</summary>
     public int CloakedShown => _cloaked.Count;
+
+    /// <summary>Whether a vehicle is drawn as hidden now (for QaDriver's checks).</summary>
+    internal bool ShowsCloaked(int unitId) => _cloaked.TryGetValue(unitId, out var view) && IsInstanceValid(view) && view.CloakTransparency > 0f;
 
     public void Attach(SimulationView view)
     {
@@ -47,12 +48,13 @@ public partial class StealthPresenter : Node3D
     {
         if (_view?.World is not { } world)
             return;
+        var watched = _view.Fog?.Watched; // null: everybody's hidden vehicles
         _seen.Clear();
         foreach (var view in _view.Views)
         {
             var unit = view.Unit;
-            if (!unit.IsAlive || unit.IsStructure || unit.HiddenFrom == 0 || !(unit.Owner == Player || world.SharesVision(unit.Owner, Player)) ||
-                !world.IsCloaked(unit))
+            if (!unit.IsAlive || unit.IsStructure || unit.HiddenFrom == 0 ||
+                (watched is { } player && unit.Owner != player && !world.SharesVision(unit.Owner, player)) || !world.IsCloaked(unit))
                 continue;
             _seen.Add(unit.Id);
             if (_cloaked.TryGetValue(unit.Id, out var shown) && shown == view)

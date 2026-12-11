@@ -1376,7 +1376,7 @@ public partial class QaDriver : Node
         }
 
         // The units' views remember what was seen whoever was watched: they forget again what the own player did not see, for the
-        // checks after this. Not undone: artefacts and ore seen meanwhile, the edge grid's copy started over, ghosts of destroyed buildings
+        // checks after this. Not undone: ore seen meanwhile, the edge grid's copy started over, ghosts of destroyed buildings
         // dropped for the other player's view.
         var unseen = _view.Views.Where(v => !v.Seen).Select(v => v.Unit.Id).ToList();
         var stopAt = _view.StopAtTick;

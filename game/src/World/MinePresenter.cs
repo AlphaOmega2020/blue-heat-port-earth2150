@@ -9,7 +9,8 @@ namespace Earth2150.World;
 /// <summary>
 /// Shows the simulation's mines (<see cref="SimWorld.Mines"/>) with their original mesh (EDWMI) on their cell, to the
 /// players who see them (<see cref="SimWorld.IsMineVisibleTo"/>: the owner and its allies, and those an enemy minelayer
-/// uncovered them for, who get a red warning ring around each). Presentation only: nothing here touches the simulation.
+/// uncovered them for, who get a red warning ring around each). In a replay that is the player watched; with the whole map shown
+/// (<see cref="FogOfWar.WholeMap"/>) every side's mines are there, without rings. Presentation only: nothing here touches the simulation.
 /// </summary>
 public partial class MinePresenter : Node3D
 {
@@ -26,11 +27,12 @@ public partial class MinePresenter : Node3D
 
     public SimulationView View { get; set; } = null!;
 
-    /// <summary>The player whose view decides what is shown (the view's local player).</summary>
-    public int Player { get; set; }
-
     /// <summary>Mines currently shown (for tests and captures).</summary>
     public int Shown => _entries.Values.Count(e => e.Root.Visible);
+
+    /// <summary>Whether a mine is shown now, and with the red ring of an uncovered enemy mine (for QaDriver's checks).</summary>
+    internal (bool Visible, bool Ringed) ShownAs(int mineId) =>
+        _entries.TryGetValue(mineId, out var e) && e.Root.Visible ? (true, e.Ring?.Visible == true) : (false, false);
 
     public override void _Process(double delta)
     {
@@ -51,15 +53,16 @@ public partial class MinePresenter : Node3D
             }
         }
 
+        var watched = View.Fog?.Watched; // null: everybody's mines
         var pulse = 0.55f + 0.45f * Mathf.Sin(_time * 5f);
         foreach (var e in _entries.Values)
         {
             var mine = e.Mine;
-            var visible = world.IsMineVisibleTo(Player, mine) && LayerView.Shows(mine.Layer);
+            var visible = (watched is not { } player || world.IsMineVisibleTo(player, mine)) && LayerView.Shows(mine.Layer);
             e.Root.Visible = visible;
             if (!visible)
                 continue;
-            var enemy = !world.SharesVision(mine.Owner, Player) && mine.Owner != Player;
+            var enemy = watched is { } viewer && !world.SharesVision(mine.Owner, viewer) && mine.Owner != viewer;
             if (e.Ring != null)
             {
                 e.Ring.Visible = enemy;

@@ -209,6 +209,8 @@ public partial class QaDriver
             Check("\"Nein\" plays on", !asked.Runtime.Ended && Find<PanelContainer>(GetTree().CurrentScene, p => p.Name == "EndMissionQuestion" && p.IsVisibleInTree()) == null);
         }
 
+        await WithFog(() => KnownInBothWorlds(worlds, missionWorld));
+
         // The rest of the mission up to its forced end (--mission-end) at high speed; the debriefing follows.
         if (GetTree().CurrentScene?.GetNodeOrNull<World.MissionBridge>("Mission") is { } bridge && !bridge.Runtime.Ended)
             await FastForward(() => bridge.Runtime.Ended, 600);
