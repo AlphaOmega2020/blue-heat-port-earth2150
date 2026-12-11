@@ -19,6 +19,9 @@ public partial class WorldSwitchBar : VBoxContainer
 {
     private const double AlertSeconds = 14;
 
+    /// <summary>Real time between two refreshes of the transport section.</summary>
+    public const double RefreshSeconds = 0.25;
+
     public required CampaignWorlds Worlds { get; init; }
 
     private Button _mission = null!, _base = null!, _arrow = null!, _choose = null!;
@@ -26,6 +29,9 @@ public partial class WorldSwitchBar : VBoxContainer
     private Label _flights = null!, _info = null!;
     private Button _action = null!, _secondary = null!, _launch = null!;
     private Func<Command?>? _actionCommand, _secondaryCommand, _launchCommand;
+    /// <summary>The selection of the world the commands above were made for.</summary>
+    private SelectionController? _commandsFor;
+    private (int World, int Unit) _launchFor;
     private double _nextRefresh;
     private double _alertUntil;
     private bool _alertToBase;
@@ -108,7 +114,8 @@ public partial class WorldSwitchBar : VBoxContainer
         button.AddThemeFontSizeOverride("font_size", HudStyle.Px(12));
         button.Pressed += () =>
         {
-            if (command()?.Invoke() is { } order && Worlds.ShownSelection is { } selection)
+            // Not between a switch to the other world and the next refresh: the command is still the world's before.
+            if (Worlds.ShownSelection is { } selection && selection == _commandsFor && command()?.Invoke() is { } order)
                 selection.IssueOrder(order);
             _nextRefresh = 0;
         };
@@ -141,11 +148,13 @@ public partial class WorldSwitchBar : VBoxContainer
         _flights.Visible = lines.Count > 0;
 
         _actionCommand = _secondaryCommand = _launchCommand = null;
-        _launch.Visible = false;
+        _commandsFor = Worlds.ShownSelection;
+        // Godot ends the press on a button that is hidden, even for a moment, so each branch shows or hides a button once. The
+        // commands are cleared before: hiding sends the button a release (Viewport::_drop_mouse_focus), which can fire Pressed.
         string? info = null;
         var world = Worlds.ShownWorld;
         var player = Worlds.LocalPlayer;
-        var selected = Worlds.ShownSelection?.SelectedIds.Select(world.Find).OfType<Unit>().Where(u => u.IsAlive && u.Owner == player).OrderBy(u => u.Id).ToList() ?? [];
+        var selected = _commandsFor?.SelectedIds.Select(world.Find).OfType<Unit>().Where(u => u.IsAlive && u.Owner == player).OrderBy(u => u.Id).ToList() ?? [];
         var mobile = selected.Where(u => !u.IsStructure).Select(u => u.Id).ToList();
         var structure = selected.FirstOrDefault(u => u.IsStructure && !u.UnderConstruction);
         // The original model: the transporter, the landing zone's call and boarding (WorldSwitchBar.Transporter.cs).
@@ -205,7 +214,7 @@ public partial class WorldSwitchBar : VBoxContainer
             _actionCommand = () => new TransporterCreditsCommand(player, id, 5000);
             _secondaryCommand = () => new TransporterCreditsCommand(player, id, -5000);
             var toBase = !Worlds.BaseShown;
-            Show(_launch, "✈ " + (toBase ? TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") : TransporterText.Lan("translateCommandMoveToMission", "Zur Mission")),
+            ShowLaunch(id, "✈ " + (toBase ? TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") : TransporterText.Lan("translateCommandMoveToMission", "Zur Mission")),
                 !Worlds.HasMission ? NoMissionYet :
                 !there ? (toBase ? UiText.L("In der Hauptbasis gibt es keine Landezone.") : UiText.L("Im Einsatzgebiet gibt es keine Landezone.")) :
                 onBoard > 0 || loading ? UiText.F("Der Transporter startet sofort mit allem, was an Bord ist ({0} Flug).", HudStyle.Duration(link.FlightTicks)) :
@@ -227,6 +236,9 @@ public partial class WorldSwitchBar : VBoxContainer
             _action.Visible = _secondary.Visible = false;
         }
 
+        // Only the landing zone offers it here.
+        if (_launchCommand == null)
+            _launch.Visible = false;
         _info.Text = info ?? "";
         _info.Visible = info != null;
     }
@@ -237,6 +249,19 @@ public partial class WorldSwitchBar : VBoxContainer
         button.TooltipText = tooltip;
         button.Disabled = !enabled;
         button.Visible = true;
+    }
+
+    /// <summary>
+    /// Shows the launch button for a transporter or landing zone of the world shown. A press held while the button changes to
+    /// another one, or to the other world, ends without an order: the release would give one the player did not press for.
+    /// </summary>
+    private void ShowLaunch(int unit, string text, string tooltip, bool enabled)
+    {
+        var launchFor = (Worlds.ShownWorldNumber, unit);
+        if (_launchFor != launchFor)
+            _launch.Disabled = true; // Godot ends the press on a disabled button
+        _launchFor = launchFor;
+        Show(_launch, text, tooltip, enabled);
     }
 
     public override void _ExitTree() => InputBindings.Changed -= Refresh;
@@ -258,6 +283,7 @@ public partial class WorldSwitchBar : VBoxContainer
     {
         if (_mission == null)
             return;
+        _nextRefresh = 0; // another world may be shown: its transport section in the next frame
         var key = InputBindings.Label(KeyActions.SwitchWorld);
         var keyText = key.Length > 0 ? $" ({key})" : "";
         Style(_base, Worlds.BaseShown, UiText.F("Hauptbasis: {0}", Worlds.BaseName));
@@ -332,7 +358,7 @@ public partial class WorldSwitchBar : VBoxContainer
         var now = Time.GetTicksMsec() / 1000.0;
         if (now >= _nextRefresh)
         {
-            _nextRefresh = now + 0.25;
+            _nextRefresh = now + RefreshSeconds;
             RefreshTransport();
         }
 

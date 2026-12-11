@@ -546,7 +546,7 @@ public partial class SelectionController : Control
         Camera.FollowEnded += OnFollowEnded;
         Camera.Follow = () =>
         {
-            var views = ids.Select(View.ViewOf).Where(v => v != null && IsInstanceValid(v) && v.Unit.IsAlive).ToList();
+            var views = ids.Select(View.ViewOf).Where(v => v != null && IsInstanceValid(v) && v.Unit.IsAlive && !v.Ghost).ToList();
             return views.Count == 0 ? null : views.Aggregate(Vector3.Zero, (sum, v) => sum + v!.GlobalPosition) / views.Count;
         };
     }
@@ -567,7 +567,7 @@ public partial class SelectionController : Control
     /// <summary>Looks at the middle of some units (the platoons tab, the select-platoon keys pressed twice).</summary>
     public void CenterCameraOn(IEnumerable<int> ids)
     {
-        var views = ids.Select(View.ViewOf).Where(v => v != null).ToList();
+        var views = ids.Select(View.ViewOf).Where(v => v is { Ghost: false }).ToList();
         if (views.Count == 0)
             return;
         var center = views.Aggregate(Vector3.Zero, (sum, v) => sum + v!.GlobalPosition) / views.Count;
@@ -622,7 +622,7 @@ public partial class SelectionController : Control
         var world = View.World;
         foreach (var view in View.Views)
         {
-            view.Selected = _selected.Contains(view.Unit.Id);
+            view.Selected = !view.Ghost && _selected.Contains(view.Unit.Id);
             view.Leader = LeadsPlatoon(world, view.Unit);
         }
 
@@ -637,7 +637,7 @@ public partial class SelectionController : Control
     /// transporters, which take no orders (Simulation.SimWorld.LcDelivery).
     /// </summary>
     private IEnumerable<UnitView> OwnViews() =>
-        View.Views.Where(v => v.Unit.Owner == Player && LayerView.Shows(v.Unit.Layer) && v.Unit.DeliveryRole == DeliveryRole.None);
+        View.Views.Where(v => v.Unit.Owner == Player && !v.Ghost && LayerView.Shows(v.Unit.Layer) && v.Unit.DeliveryRole == DeliveryRole.None);
 
     private bool OnScreen(UnitView view, Rect2 rect)
     {

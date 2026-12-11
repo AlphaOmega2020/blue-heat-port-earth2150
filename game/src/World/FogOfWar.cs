@@ -137,6 +137,9 @@ public partial class FogOfWar : Node3D
     /// <summary>The player whose vision is shown (the one the camera belongs to; a replay can switch it). Switching snaps.</summary>
     public int Player { get; set; }
 
+    /// <summary>The bit of <see cref="Player"/> in a mask of player slots; 0 for one without vision (no player slot).</summary>
+    internal int PlayerBit => Simulation.Vision.VisionGrid.IsPlayer(Player) ? 1 << Player : 0;
+
     /// <summary>
     /// A replay shows the whole map ("Sicht: alles", GameSession.ViewAs) and not what one player knows. Not the same as a fog that is off
     /// (<see cref="Enabled"/>): a game without fog, or with the option off, still keeps the enemies' mines from the player.

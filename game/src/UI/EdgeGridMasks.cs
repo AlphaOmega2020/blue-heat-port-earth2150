@@ -37,8 +37,9 @@ public static class EdgeGridMasks
     /// them. A tower is on the screen when it is in sight or remembered (a building seen before stays drawn, and its model draws a
     /// beam as it is whenever a cell under it is in sight, the only cells the copy reads: LaserTowerModel.InSight):
     /// <paramref name="towerShown"/> says so by the unit's id (the presentation's own answer, SimulationView.IsShownOnItsLayer: not
-    /// changed by the layer in view), and asks it of TowerB too, because the model draws a beam only to a partner whose view has been
-    /// placed at its tower, which happens when it is first shown (LaserTowerModel: a partner never shown has no beam drawn to it);
+    /// changed by the layer in view), and asks it of TowerB too, because the model draws a beam only while the tower's own view is placed
+    /// and the partner's is placed and shown to the player watched, in sight or remembered (LaserTowerModel: no beam is drawn to a
+    /// partner not shown);
     /// without it the tower counts as seen when <see cref="SimWorld.IsVisibleTo"/>, the test the fog's view
     /// shows a live tower by (pure tests). Read by <see cref="Seen"/> as a share of the cell's occupancy.
     /// </summary>
