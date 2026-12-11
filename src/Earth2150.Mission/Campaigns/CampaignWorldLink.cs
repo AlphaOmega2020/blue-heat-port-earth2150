@@ -34,7 +34,7 @@ public sealed class CampaignWorldSetup
     public required string Campaign { get; init; }
     public required int LocalPlayer { get; init; }
     public int Difficulty { get; init; } = 1;
-    /// <summary>What the campaign's players carry (research, permissions, script data, money in orbit).</summary>
+    /// <summary>What the campaign's players carry (research, its permissions, script data, money in orbit).</summary>
     public CampaignCarryOver? CarryOver { get; init; }
     /// <summary>The base world at the end of the previous mission, or null to start it from the level.</summary>
     public CampaignBaseWorldState? State { get; init; }
@@ -245,6 +245,12 @@ public sealed class CampaignWorldLink
                     foreach (var (topic, enabled) in carried.ResearchPermissions)
                         setup.Base.ScriptSetResearchEnabled(setup.LocalPlayer, topic, enabled);
                 }
+
+                // A base from before its building permissions were kept: the campaign's list of that time has the last
+                // mission's mixed in, so they come from the base script again. All of the original's base scripts decide them
+                // in their set-up only, so these are exactly the base's own.
+                if (state.Script?.BuildingPermissions == null && baseRuntime.Script is { } script)
+                    baseRuntime.RestoreBuildingPermissions(HomeBaseRecorder.Run(script, setup.Difficulty, log: setup.Log).BuildingPermissions);
             }
         }
 

@@ -96,13 +96,13 @@ public partial class LayerView : Node
     }
 
     /// <summary>
-    /// A mission camera asks for a layer (LookAt's tunnel argument). Ignored when the view was pinned with
-    /// <c>--underground</c> (screenshots of the tunnels).
+    /// A mission camera (LookAt's tunnel argument) or an alert's place asks for a layer; <paramref name="instant"/> skips the
+    /// dip. Ignored when the view was pinned with <c>--underground</c> (screenshots of the tunnels).
     /// </summary>
-    public void RequestLayer(int layer)
+    public void RequestLayer(int layer, bool instant = false)
     {
         if (!_pinned)
-            SetUnderground(layer == SimWorld.UndergroundLayer);
+            SetUnderground(layer == SimWorld.UndergroundLayer, instant);
     }
 
     /// <summary>A second world's view: not <see cref="Active"/> until <see cref="Activate"/> (see <see cref="Attach"/>).</summary>
@@ -189,9 +189,10 @@ public partial class LayerView : Node
             if (underground != Underground)
                 _dipTime = 0f;
         }
-        else if (_dipTime > DipOutSeconds)
+        else if (_dipTime > DipOutSeconds && underground != Underground)
         {
-            // Fading back in: darken again from the current darkness.
+            // Fading back in and the other layer is asked for: darken again from the current darkness. A request for the
+            // layer already shown leaves the fade alone.
             _dipTime = DipOutSeconds * (1f - (_dipTime - DipOutSeconds) / DipInSeconds);
         }
     }

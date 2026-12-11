@@ -60,7 +60,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 ### Known bugs
 
 - The LC hero is taken for dead, and the campaign is lost, in the next game after he boarded a transporter: the base's snapshot loses his script unit slot (see [LC campaign](docs/roadmap/campaign-lc.md#the-hero); issue to open)
-- Building permissions carry over between the home base and the missions: after ED 211 the home base cannot build what the mission still forbids at its end, and a mission starts with the base script's bans; the original keeps them for each world (see [Two-world campaign](docs/roadmap/campaign.md#two-world-campaign), "The shared player"; issue to open)
 - [#15](https://github.com/N2Devil/blue-heat-port-earth2150/issues/15) Edge scrolling in windowed mode and in the editor's embedded game view
 - [#16](https://github.com/N2Devil/blue-heat-port-earth2150/issues/16) Buildings handed over by mission scripts lose shield and energy state
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off

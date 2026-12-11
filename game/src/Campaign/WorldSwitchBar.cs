@@ -30,6 +30,7 @@ public partial class WorldSwitchBar : VBoxContainer
     private double _alertUntil;
     private bool _alertToBase;
     private Vector3? _alertAt;
+    private int _alertLayer;
 
     public override void _Ready()
     {
@@ -68,7 +69,7 @@ public partial class WorldSwitchBar : VBoxContainer
         _alert.Pressed += () =>
         {
             _alert.Visible = false;
-            Worlds.SwitchTo(_alertToBase, _alertAt);
+            Worlds.SwitchTo(_alertToBase, _alertAt, _alertLayer);
         };
         AddChild(_alert);
 
@@ -304,8 +305,8 @@ public partial class WorldSwitchBar : VBoxContainer
         tab.TooltipText = active ? UiText.F("{0}\n(wird gezeigt)", tooltip) : UiText.F("{0}\nKlick: dorthin wechseln", tooltip);
     }
 
-    /// <summary>An alert of the world not shown: stays for a while; a click switches there (and looks at <paramref name="at"/>).</summary>
-    public void ShowAlert(string text, bool toBase, Vector3? at)
+    /// <summary>An alert of the world not shown: stays for a while; a click switches there (and looks at <paramref name="at"/> on <paramref name="layer"/>).</summary>
+    public void ShowAlert(string text, bool toBase, Vector3? at, int layer = SimWorld.SurfaceLayer)
     {
         _alert.Text = $"⚠ {text}  ›";
         var key = InputBindings.Label(KeyActions.SwitchWorld);
@@ -315,6 +316,7 @@ public partial class WorldSwitchBar : VBoxContainer
         _alert.TooltipText = $"{text}\n{how}";
         _alertToBase = toBase;
         _alertAt = at;
+        _alertLayer = layer;
         _alert.Visible = true;
         _alertUntil = Time.GetTicksMsec() / 1000.0 + AlertSeconds;
     }

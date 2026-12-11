@@ -16,7 +16,7 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 
 ## Campaign
 - ✅ The campaign lives in its running home base; missions start next to it from the globe.
-- ✅ Switching between home base and mission area; the transporter flies units and credits between them (the original's single transporter). Not done ([#127](https://github.com/N2Devil/blue-heat-port-earth2150/issues/127)): where a new one comes (the original: only to the home base) and what a mission's end does with the one in the mission area or in flight (the original brings it home at once, or loses it when the home base has no active landing zone). Bug: after the LC hero has boarded a transporter, the next game of the campaign takes him for dead and is lost (see [LC campaign](docs/roadmap/campaign-lc.md#the-hero)). Bug: building permissions carry over between the home base and the missions, where the original keeps them for each world (see [Two-world campaign](docs/roadmap/campaign.md#two-world-campaign)).
+- ✅ Switching between home base and mission area; the transporter flies units and credits between them (the original's single transporter). Not done ([#127](https://github.com/N2Devil/blue-heat-port-earth2150/issues/127)): where a new one comes (the original: only to the home base) and what a mission's end does with the one in the mission area or in flight (the original brings it home at once, or loses it when the home base has no active landing zone). Bug: after the LC hero has boarded a transporter, the next game of the campaign takes him for dead and is lost (see [LC campaign](docs/roadmap/campaign-lc.md#the-hero)).
 - ✅ Evacuation money, space port, deadline countdown, debriefings, the original's end-mission and restart questions. Still different from the original: when the campaign ends (the base script's verdict during a mission, the deadline, no mission left) and the launches that play the evacuation news (see [TODO.md](TODO.md)).
 - ✅ [#12](https://github.com/N2Devil/blue-heat-port-earth2150/issues/12) Research paid gradually and shared between home base and mission area.
 
@@ -82,6 +82,7 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 - ✅ HUD with command card, selection panel, minimap, compass (true camera heading and tilt), clock (24-hour or the original's 12-hour).
 - ✅ Interface tabs: buildings list, unit roster, build, selected.
 - ✅ Message history of the last 50 messages and alerts.
+- ✅ [#129](https://github.com/N2Devil/blue-heat-port-earth2150/issues/129) Space goes through the places of the last three alerts, with the original's stepping.
 - ✅ Game speed and a pause in which orders can still be given; the models' animations follow both ([#112](https://github.com/N2Devil/blue-heat-port-earth2150/issues/112)); autosave.
 - ✅ Select all visible units, follow camera, centre on selection, 10 control groups.
 - ✅ [#10](https://github.com/N2Devil/blue-heat-port-earth2150/issues/10) Platoons in the interface: form, add, remove, dispose and rotate on the command card or with the original's keys (P, K, =, -, Shift+\, [ ]); the platoons tab of the panel (Alt+C), the platoon icons in the top left corner and Alt+1…0 to select one; whole-platoon selection, leader mark, type, mode, headlights and walls; voices.

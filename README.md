@@ -91,7 +91,7 @@ Not yet: the original unit-behaviour scripts, multiplayer over the internet. Sav
 | Order list: record on/off · play back · repeat on/off · quick recording (hold) | Shift+C · Shift+X · Shift+Z (the original's R, X, Z) · Feststell (Caps Lock, as in the original) |
 | Unit behaviour: script, reaction, fire mode, target, retreat mode, lights (auto, on, off) | the buttons under the command card (left click: next, right click: previous) · Strg+K · Strg+B · Strg+O · Strg+T · Strg+U · Alt+L |
 | Commands | the command card in the lower right; its letters show your current keys |
-| Designer, tunnel view, last alert | G · U · Space |
+| Designer, tunnel view, last alert (again: the two before it) | G · U · Space |
 | Research window (the whole tree, from anywhere; left click queues a topic with its missing prerequisites or pauses it, right click cancels) | Strg+F2 (the original's F2 repairs here) · also the "Forschungsbaum" tile of a research centre |
 | Interface tabs: Selektiert · Bauen · Gebäude · Einheiten · next tab | Alt+Z · Alt+B · Alt+X · Alt+V · Num 7 (as in the original) · also the strip left of the selection panel |
 | Messages and alerts (the last 50; also the ✉ button at the bottom left) | F7 |
