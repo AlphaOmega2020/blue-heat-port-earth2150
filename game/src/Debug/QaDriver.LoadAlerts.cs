@@ -91,16 +91,16 @@ public partial class QaDriver
         await ForGameTime(() => false, 2, 1);
         var before = Sightings(log);
         save = session.Snapshot("").ToJson();
+        var inSight = _world.Units.Where(u => u.IsAlive && !u.IsStructure && _world.AreHostile(u.Owner, _player) && _world.IsVisibleTo(_player, u)).Select(u => u.Id).ToHashSet();
 
         // As a save from before it was kept what had been seen. A unit that was out of sight may be reported then; those in
         // sight would be at once (later the units have moved, and a report's place no longer tells which it was).
         if (await LoadSave(save, log, "QA load alerts 2, older", s => s.Seen = null) is not { Log: var older })
             return;
-        (units, factories) = EnemiesInSight();
-        var inSight = _world.Units.Where(u => u.IsAlive && !u.IsStructure && _world.AreHostile(u.Owner, _player) && _world.IsVisibleTo(_player, u)).Select(u => u.Id).ToHashSet();
+        (_, factories) = EnemiesInSight();
         await ForGameTime(() => false, 1, 1);
-        var added = older.History.NewestFirst.Where(e => e.Kind == HistoryKind.Alert).Take(Sightings(older).Count - before.Count).Select(EnemyReported).ToList();
-        Check("a save that does not say what was seen: those in sight are not reported again", units > 0 && factories > 0 && MainBases(older) == bases && !added.Any(u => u == null || inSight.Contains(u.Id)),
+        var added = older.History.NewestFirst.Where(IsUnitReport).Take(Sightings(older).Count - MainBases(older) - (before.Count - bases)).Select(EnemyReported).ToList();
+        Check("a save that does not say what was seen: those in sight are not reported again", inSight.Count > 0 && factories > 0 && MainBases(older) == bases && !added.Any(u => u == null || inSight.Contains(u.Id)),
             $"in sight {string.Join(", ", inSight)} and {factories} factories, reported {string.Join(", ", added.Select(u => u?.Id))}; {MainBases(older)} reports of a base, {bases} saved");
 
         if (await LoadSave(save, older, "QA load alerts 2") is not { Log: var reloaded })
@@ -155,8 +155,7 @@ public partial class QaDriver
         List<(int, long)> reported = [];
         foreach (var entry in log.History.NewestFirst)
         {
-            if (entry.Kind == HistoryKind.Alert && entry.GameTicks > since && entry.Line.StartsWith(UiText.F("Feind gesichtet: {0}", ""), StringComparison.Ordinal) &&
-                EnemyReported(entry) is { } unit && seen.Units.TryGetValue(unit.Id, out var tick))
+            if (IsUnitReport(entry) && entry.GameTicks > since && EnemyReported(entry) is { } unit && seen.Units.TryGetValue(unit.Id, out var tick))
                 reported.Add((unit.Id, entry.GameTicks - tick));
         }
 
@@ -166,42 +165,53 @@ public partial class QaDriver
     /// <summary>
     /// QA scenario "loadalerts-campaign" (start as the scenario "campaign", with <c>--menu-autostart=40 --base-autostart=5</c>;
     /// headless too): the first mission next to the home base, with an artefact in sight in each world from the mission's
-    /// start (put there again by every load, before its first tick, so the saves replay). The base's is reported when the
-    /// base is shown, also in a loaded game; once reported it is not again, unless the save does not say what was seen or
-    /// replays differently. The mission's is in sight from the start and never reported.
+    /// start, and one in the mission that is in sight for the first three seconds only (put there again by every load,
+    /// before its first tick, so the saves replay). The base's is reported when the base is shown, also in a loaded game;
+    /// once reported it is not again, unless the save does not say what was seen or replays differently. So it is with the
+    /// mission's second one when it comes into sight again. The mission's first is always in sight and never reported.
     /// </summary>
     private async Task LoadAlertsCampaign()
     {
-        (int Mission, int Base) placed = default;
+        const int GlimpsedX = 4;
+        (int Mission, int Glimpsed, int Base) placed = default;
         GetTree().NodeAdded += Place;
         try
         {
-            var started = await UntilSkippingVideos(() => GetTree().CurrentScene?.GetNodeOrNull<CampaignWorlds>("CampaignWorlds") is { HasMission: true }, 6000) &&
-                          await WaitForGame(600);
-            Check("the mission runs next to the home base, an artefact in sight in each", started && placed is { Mission: > 0, Base: > 0 }, $"{placed}");
-            if (!started || HudMessageLog.Current is not { } log || GameSession.Current is not { } session)
+            // By real time: the base runs for five seconds first, any number of frames in a headless run.
+            var giveUp = Time.GetTicksMsec() + 120_000;
+            var started = false;
+            while (!started && Time.GetTicksMsec() < giveUp)
+                started = await UntilSkippingVideos(() => GetTree().CurrentScene?.GetNodeOrNull<CampaignWorlds>("CampaignWorlds") is { HasMission: true }, 60);
+            started = started && await WaitForGame(600);
+            Check("the mission runs next to the home base, with the artefacts", started && placed is { Mission: > 0, Glimpsed: > 0, Base: > 0 }, $"{placed}");
+            if (!started)
                 return;
+            if (HudMessageLog.Current is not { } log || GameSession.Current is not { } session)
+            {
+                Check("message history and game session", false);
+                return;
+            }
 
             // Past the first five seconds, in which nothing is reported. The base has not been shown yet.
             await ForGameTime(() => false, 8, 4);
-            Check("nothing reported before the base is shown", Artefacts(log) == 0 && InSight(), $"{Artefacts(log)} reports");
+            Check("nothing reported before the base is shown", Artefacts(log) == 0 && InSight(glimpsed: false), $"{Artefacts(log)} reports");
             if (await LoadSave(session.Snapshot("").ToJson(), log, "QA load alerts, base not shown") is not { } unseen)
                 return;
             (log, session) = unseen;
-            await CheckReports("a base not shown before the save", log, 0, atBase: 1);
+            await CheckReports("a base not shown before the save", log, 0, inMission: null, atBase: 1);
             var save = session.Snapshot("").ToJson();
-            Check("the save has the artefacts of both worlds", Has(session.Snapshot("").Seen, placed.Mission) && Has(session.Snapshot("").SeenHomeBase, placed.Base),
+            Check("the save has the artefacts of both worlds", Has(session.Snapshot("").Seen, placed.Mission) && Has(session.Snapshot("").Seen, placed.Glimpsed) && Has(session.Snapshot("").SeenHomeBase, placed.Base),
                 $"{session.Snapshot("").Seen}, home base {session.Snapshot("").SeenHomeBase}");
 
             if (await LoadSave(save, log, "QA load alerts, both seen") is not { } both)
                 return;
-            await CheckReports("both worlds seen before the save", both.Log, 1, atBase: 0);
+            await CheckReports("both worlds seen before the save", both.Log, 1, inMission: 0, atBase: 0);
             if (await LoadSave(save, both.Log, "QA load alerts, older", s => s.Seen = s.SeenHomeBase = null) is not { } older)
                 return;
-            await CheckReports("a save that does not say what was seen", older.Log, 1, atBase: 1);
+            await CheckReports("a save that does not say what was seen", older.Log, 1, inMission: 1, atBase: 1);
             if (await LoadSave(save, older.Log, "QA load alerts, deviating", s => s.StartHash ^= 1, deviates: true) is not { } deviating)
                 return;
-            await CheckReports("a save that replays differently", deviating.Log, 1, atBase: 1);
+            await CheckReports("a save that replays differently", deviating.Log, 1, inMission: 1, atBase: 1);
         }
         finally
         {
@@ -212,18 +222,19 @@ public partial class QaDriver
         void Place(Node node)
         {
             if (node is GameSession && node.GetParent()?.GetNodeOrNull<CampaignWorlds>("CampaignWorlds") is { HasMission: true, MissionWorld: { } mission } worlds)
-                placed = (PlaceIn(mission, worlds.LocalPlayer), PlaceIn(worlds.BaseWorld, worlds.LocalPlayer));
+                placed = (PlaceIn(mission, worlds.LocalPlayer, 0, 60), PlaceIn(mission, worlds.LocalPlayer, GlimpsedX, 3), PlaceIn(worlds.BaseWorld, worlds.LocalPlayer, 0, 60));
         }
 
         // In a corner the player is shown: in a campaign's first mission they have no unit yet.
-        static int PlaceIn(SimWorld world, int player)
+        static int PlaceIn(SimWorld world, int player, int x, int seconds)
         {
-            world.ScriptShowArea(1 << player, 0, 0, 0, ticks: 60 * SimWorld.TicksPerSecond);
-            return world.PlaceArtefact("NEASPECIAL1", 0, 0).Id;
+            world.ScriptShowArea(1 << player, x, 0, 0, ticks: seconds * SimWorld.TicksPerSecond);
+            return world.PlaceArtefact("NEASPECIAL1", x, 0).Id;
         }
 
-        bool InSight() => GetTree().CurrentScene?.GetNodeOrNull<CampaignWorlds>("CampaignWorlds") is { MissionWorld: { } mission } worlds &&
-                          Visible(mission, placed.Mission, worlds.LocalPlayer) && Visible(worlds.BaseWorld, placed.Base, worlds.LocalPlayer);
+        bool InSight(bool glimpsed) => GetTree().CurrentScene?.GetNodeOrNull<CampaignWorlds>("CampaignWorlds") is { MissionWorld: { } mission } worlds &&
+                                       Visible(mission, placed.Mission, worlds.LocalPlayer) && Visible(worlds.BaseWorld, placed.Base, worlds.LocalPlayer) &&
+                                       Visible(mission, placed.Glimpsed, worlds.LocalPlayer) == glimpsed;
 
         static bool Visible(SimWorld world, int id, int player) => world.FindArtefact(id) is { } a && world.IsCellVisible(player, a.X, a.Y, a.Layer);
 
@@ -233,24 +244,35 @@ public partial class QaDriver
             return memory.Restore(json, _player, int.MaxValue) && memory.Artefacts.Contains(artefact);
         }
 
-        // A second with the mission shown, then one with the base shown, and the reports each brings.
-        async Task CheckReports(string save, HudMessageLog log, int saved, int atBase)
+        // A second with the mission shown, then one with the base shown, and the reports each brings. The mission's second
+        // artefact comes into sight again after the first of them, unless a save follows (inMission null): a save replays
+        // the player's commands, not what a driver shows.
+        async Task CheckReports(string save, HudMessageLog log, int saved, int? inMission, int atBase)
         {
             var worlds = GetTree().CurrentScene.GetNode<CampaignWorlds>("CampaignWorlds");
             await ForGameTime(() => false, 1, 1);
-            var inMission = Artefacts(log) - saved;
+            var atOnce = Artefacts(log) - saved;
+            if (inMission != null)
+            {
+                _world.ScriptShowArea(1 << worlds.LocalPlayer, GlimpsedX, 0, 0, ticks: 60 * SimWorld.TicksPerSecond);
+                await ForGameTime(() => false, 1, 1);
+            }
+
+            var again = Artefacts(log) - saved - atOnce;
             worlds.SwitchNow(true);
             await ForGameTime(() => false, 1, 1);
-            var shown = Artefacts(log) - saved - inMission;
-            Check($"{save}: the mission's artefact is not reported, the base's {(atBase > 0 ? "is" : "is not either")}", InSight() && worlds.BaseShown && inMission == 0 && shown == atBase,
-                $"in sight {InSight()}, {inMission} reports in the mission, {shown} at the base");
+            var shown = Artefacts(log) - saved - atOnce - again;
+            var inSight = InSight(glimpsed: inMission != null);
+            Check($"{save}: reported {inMission ?? 0} in the mission, {atBase} at the base", inSight && worlds.BaseShown && atOnce == 0 && again == (inMission ?? 0) && shown == atBase,
+                $"in sight {inSight}; {atOnce} reports at once, {again} when the second came into sight, {shown} at the base");
         }
 
         static int Artefacts(HudMessageLog log) => log.History.NewestFirst.Count(e => e.Line.StartsWith(UiText.F("Artefakt entdeckt: {0}", ""), StringComparison.Ordinal));
     }
 
     /// <summary>
-    /// Loads a save (as JSON) under a name, after <paramref name="change"/> to it: the new scene's message history and session
+    /// Loads a save (as JSON) under a name, after <paramref name="change"/> to it (read from the changed JSON, in which a
+    /// field set to null is missing, as in an older save): the new scene's message history and session
     /// (null: it did not load). <paramref name="deviates"/>: it is to be reported as replaying differently.
     /// </summary>
     private async Task<(HudMessageLog Log, GameSession Session)?> LoadSave(string json, HudMessageLog log, string name, Action<SaveGame>? change = null, bool deviates = false)
@@ -258,7 +280,12 @@ public partial class QaDriver
         var saved = _world;
         var save = SaveGame.FromJson(json);
         save.Name = name;
-        change?.Invoke(save);
+        if (change != null)
+        {
+            change(save);
+            save = SaveGame.FromJson(save.ToJson());
+        }
+
         if (!GameSession.Load(GetTree(), save, watch: false, out var problem))
         {
             Check($"save loads ({name})", false, problem ?? "");
@@ -271,6 +298,9 @@ public partial class QaDriver
         Check($"save loads ({name})", ready && GameSession.LastLoad is { } load && load.Desync != null == deviates, GameSession.LastLoad?.Desync?.ToString() ?? "");
         return ready && HudMessageLog.Current is { } newLog && GameSession.Current is { } newSession ? (newLog, newSession) : null;
     }
+
+    private static bool IsUnitReport(HistoryEntry entry) =>
+        entry.Kind == HistoryKind.Alert && entry.Line.StartsWith(UiText.F("Feind gesichtet: {0}", ""), StringComparison.Ordinal);
 
     /// <summary>What a save made now would keep of what the player has seen.</summary>
     private SightingMemory? Seen(GameSession session)
