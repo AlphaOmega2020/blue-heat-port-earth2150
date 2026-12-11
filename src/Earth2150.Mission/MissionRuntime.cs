@@ -606,7 +606,10 @@ public sealed partial class MissionRuntime
     internal void Transfer(int unitId, int newOwner)
     {
         if (World.ScriptTransferUnit(unitId, newOwner) is { } moved && moved.Id != unitId)
+        {
             _redirect[unitId] = moved.Id;
+            Link?.Recreated(WorldNumber, unitId, moved.Id); // a unit that travelled stays one traveller under its new id
+        }
     }
 
     /// <summary>A unit handle of a script resolved to a living unit in this world (transfers and the other world followed), or null.</summary>

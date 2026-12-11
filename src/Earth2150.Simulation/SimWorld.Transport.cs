@@ -1,5 +1,6 @@
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
+using Earth2150.Simulation.Vision;
 
 namespace Earth2150.Simulation;
 
@@ -113,6 +114,9 @@ public sealed partial class SimWorld
     /// <summary>Units on their way to a landing zone to board (unit id → destination), in id order.</summary>
     public IReadOnlyDictionary<int, int> Travelling => _travelling;
 
+    /// <summary>Drops every order to board: the units finish their drive and stay in this world.</summary>
+    public void DropTravelOrders() => _travelling.Clear();
+
     /// <summary>Credits a transport base holds until the next resource transporter (0 when none).</summary>
     public int ShipStore(int structureId) => _shipStores.GetValueOrDefault(structureId);
 
@@ -182,6 +186,47 @@ public sealed partial class SimWorld
         var taken = _departures.ToList();
         _departures.Clear();
         return taken;
+    }
+
+    /// <summary>Units that boarded a transporter and are not taken yet (read only: <see cref="TakeDepartures"/> clears them).</summary>
+    public IReadOnlyList<Departure> PendingDepartures => _departures;
+
+    /// <summary>
+    /// Whether a unit of this world is on board right now, and whose it is: boarded a transporter per flight and not yet taken by
+    /// the link (<see cref="TakeDepartures"/>), or in the cargo of the original model's transporter here (not one destroyed in
+    /// this tick: the next step reports it lost with its cargo).
+    /// </summary>
+    public bool IsOnBoard(int unitId, out int owner)
+    {
+        for (var i = 0; i < _departures.Count; i++)
+        {
+            if (_departures[i].UnitId == unitId)
+            {
+                owner = _departures[i].Owner;
+                return true;
+            }
+        }
+
+        if (_transporters.Count > 0)
+        {
+            // By player number, ascending: a SortedDictionary's enumerator allocates, and scripts ask this during the tick.
+            for (var player = 0; player < VisionGrid.MaxPlayers; player++)
+            {
+                if (!_transporters.TryGetValue(player, out var transporter) || Find(transporter.UnitId) is not { IsAlive: true })
+                    continue;
+                for (var i = 0; i < transporter.CargoInternal.Count; i++)
+                {
+                    if (transporter.CargoInternal[i].World == WorldNumber && transporter.CargoInternal[i].Id == unitId)
+                    {
+                        owner = player;
+                        return true;
+                    }
+                }
+            }
+        }
+
+        owner = -1;
+        return false;
     }
 
     /// <summary>Resource transporters that left since the last call (the link flies them to the home base).</summary>

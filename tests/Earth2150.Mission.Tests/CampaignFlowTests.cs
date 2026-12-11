@@ -334,6 +334,717 @@ public class CampaignFlowTests(ITestOutputHelper output)
                          $"campaign time {campaignAfter.State.CampaignTicks}; available now {string.Join(", ", campaignAfter.State.AvailableMissions.Select(m => m.Level))}");
     }
 
+    /// <summary>Where the LC hero is when the base is taken along to the campaign's next game.</summary>
+    public enum HeroTrip
+    {
+        BackInTheBase,
+        OnBoardAtTheBase,
+        FlyingToTheMission,
+        OnBoardInTheMission,
+        FlyingToTheBase,
+        /// <summary>The original's transporter is back over the base's landing zone, not unloaded.</summary>
+        BackOnBoardAtTheBase,
+        LeftInTheMission,
+        /// <summary>Another unit of the player boards before him at the base, so his place on board is the second.</summary>
+        SecondOnBoardAtTheBase,
+        /// <summary>The same in the mission area.</summary>
+        SecondOnBoardInTheMission,
+        /// <summary>The mission's script hands him to another player and back after he was set down there (a new id each time).</summary>
+        GivenAwayAndBack,
+        /// <summary>
+        /// The mission's script hands him to another player and back in the very tick he is set down there, before the link's tick
+        /// (the original's transporter): the link has not registered him yet, and he boards later under the id of the last hand-over.
+        /// </summary>
+        HandedOverWhenSetDown,
+        /// <summary>On board in the mission area when it ends, and the base has no landing zone to come back to.</summary>
+        WithoutALandingZone,
+        /// <summary>He still drives to the base's landing zone for the mission area when it ends.</summary>
+        DrivingToTheLandingZone,
+    }
+
+    private const int LcPlayer = 3;
+
+    /// <summary>What the base script sees of its script unit 0 (the LC hero): in the base, or elsewhere (on board, in the mission area).</summary>
+    private static bool BaseScriptFindsTheHero(CampaignWorldLink link, int slot) =>
+        link.BaseRuntime.ResolveUnit(slot) != null || link.Locate(link.BaseWorldNumber, slot) != null;
+
+    /// <summary>
+    /// Runs "unit.ChangePlayer(GetPlayer(player))" through the real script host of a runtime, as a mission script's GiveTo or
+    /// ChangePlayer does (MissionRuntime.Transfer is internal): the unit is re-created under a new id.
+    /// </summary>
+    private static void ScriptChangePlayer(MissionRuntime runtime, int unit, int player)
+    {
+        var asm = new EcoAssembler { DataSize = 16, Commands = new (int, int)[10], Events = new int[22] };
+        asm.States.Add(asm.Position);
+        asm.Prologue()
+            .MovEax(player).PushEax().PushEbx().CallNative(894).MovMemberEax(8)                  // m_08 = GetPlayer(player)
+            .MovEaxMember(8).PushEax().MovEax(unit).PushEax().CallNative(983)                    // unit.ChangePlayer(m_08)
+            .MovEax(1).MovMemberEax(0).MovEax(20).Epilogue();
+        asm.States.Add(asm.Position);
+        asm.Prologue().MovEax(1).MovMemberEax(0).MovEax(20).Epilogue();
+        Assert.NotNull(runtime.Instance);
+        var script = Earth2150.Scripting.ScriptInstance.Create(asm.Parse("change-player.eco", 14), runtime.Instance.Host, MissionHandles.Mission);
+        script.Tick();
+        Assert.Empty(runtime.Faults);
+    }
+
+    private static int HeroMission(CampaignRuntime campaign) =>
+        campaign.State.Missions.First(m => m.Level.Equals("!312", StringComparison.OrdinalIgnoreCase)).Number;
+
+    /// <summary>The campaign with the base as it was left, through JSON as it is saved.</summary>
+    private static CampaignRuntime GoOn(Install game, string campaignJson, CampaignBaseWorldState left)
+    {
+        var state = CampaignState.FromJson(campaignJson);
+        state.BaseWorld = left;
+        return CampaignRuntime.Load(game.Fs, state.Clone());
+    }
+
+    /// <summary>The hero stands in the base, and the base script finds him as its script unit 0.</summary>
+    private static void AssertHeroStandsInTheBase(CampaignWorldLink link)
+    {
+        var hero = Assert.Single(link.Base.Units, u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint);
+        Assert.Same(hero, link.BaseRuntime.ResolveUnit(link.Base.Scripting.Player(LcPlayer).GetScriptUnit(0)));
+    }
+
+    [Theory]
+    [InlineData(TransportMode.Auto, HeroTrip.BackInTheBase, TransportMode.Auto)]
+    [InlineData(TransportMode.Auto, HeroTrip.OnBoardAtTheBase, TransportMode.Auto)]
+    [InlineData(TransportMode.Auto, HeroTrip.FlyingToTheMission, TransportMode.Auto)]
+    [InlineData(TransportMode.Auto, HeroTrip.OnBoardInTheMission, TransportMode.Auto)]
+    [InlineData(TransportMode.Auto, HeroTrip.FlyingToTheBase, TransportMode.Auto)]
+    [InlineData(TransportMode.Auto, HeroTrip.LeftInTheMission, TransportMode.Auto)]
+    [InlineData(TransportMode.Original, HeroTrip.BackInTheBase, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.OnBoardAtTheBase, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.FlyingToTheMission, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.OnBoardInTheMission, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.FlyingToTheBase, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.BackOnBoardAtTheBase, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.LeftInTheMission, TransportMode.Original)]
+    [InlineData(TransportMode.Auto, HeroTrip.SecondOnBoardAtTheBase, TransportMode.Auto)]
+    [InlineData(TransportMode.Auto, HeroTrip.SecondOnBoardInTheMission, TransportMode.Auto)]
+    [InlineData(TransportMode.Auto, HeroTrip.GivenAwayAndBack, TransportMode.Auto)]
+    [InlineData(TransportMode.Original, HeroTrip.SecondOnBoardAtTheBase, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.SecondOnBoardInTheMission, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.GivenAwayAndBack, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.HandedOverWhenSetDown, TransportMode.Original)]
+    // The option changes between the games: from Auto to Original with the transporter in the air; from Original to Auto with
+    // the transporter in the air, with him on board in the mission area, and with an order to board that is not carried out.
+    [InlineData(TransportMode.Auto, HeroTrip.FlyingToTheMission, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.FlyingToTheBase, TransportMode.Auto)]
+    [InlineData(TransportMode.Original, HeroTrip.OnBoardInTheMission, TransportMode.Auto)]
+    [InlineData(TransportMode.Auto, HeroTrip.DrivingToTheLandingZone, TransportMode.Auto)]
+    [InlineData(TransportMode.Original, HeroTrip.DrivingToTheLandingZone, TransportMode.Auto)]
+    [InlineData(TransportMode.Original, HeroTrip.DrivingToTheLandingZone, TransportMode.Original)]
+    [InlineData(TransportMode.Original, HeroTrip.WithoutALandingZone, TransportMode.Original)]
+    public void The_lc_hero_stays_the_bases_script_unit_after_a_trip(TransportMode mode, HeroTrip tripMade, TransportMode nextMode)
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var json = campaign.State.ToJson();
+        var number = HeroMission(campaign);
+        var (mission, runtime, link) = StartMission(game, campaign, number, mode);
+        var homeBase = link.Base;
+        // Some trips go the way of another one; what they add is checked on the way.
+        var trip = tripMade switch
+        {
+            HeroTrip.SecondOnBoardAtTheBase => HeroTrip.OnBoardAtTheBase,
+            HeroTrip.SecondOnBoardInTheMission => HeroTrip.OnBoardInTheMission,
+            HeroTrip.GivenAwayAndBack or HeroTrip.HandedOverWhenSetDown => HeroTrip.BackInTheBase,
+            HeroTrip.DrivingToTheLandingZone => HeroTrip.OnBoardAtTheBase,
+            HeroTrip.WithoutALandingZone => HeroTrip.OnBoardInTheMission,
+            _ => tripMade,
+        };
+
+        // The base script knows him by this slot and asks for him every 600 ticks: on every tick it finds him, in the base, on
+        // board (also on the tick he boards) and in the mission area, whatever ids he has been given on the way.
+        var slot = homeBase.Scripting.Player(LcPlayer).GetScriptUnit(0);
+        Assert.NotEqual(0, slot);
+
+        // What the mission's script does in a tick, after its step, before the link's tick: returns true once it has done it.
+        Func<bool>? scriptStep = null;
+
+        void Step()
+        {
+            mission.Step();
+            runtime.Tick();
+            if (scriptStep != null && scriptStep())
+                scriptStep = null;
+            link.ShareClockNow();
+            homeBase.Step();
+            link.BaseRuntime.Tick();
+            Assert.True(BaseScriptFindsTheHero(link, slot), $"the base script finds the hero at tick {link.Ticks}");
+            link.Tick();
+        }
+
+        void Until(string what, Func<bool> done)
+        {
+            for (var t = 0; t < 6000 && !done(); t++)
+                Step();
+            Assert.True(done(), what);
+        }
+
+        void Board(SimWorld world, int destination)
+        {
+            if (tripMade is HeroTrip.SecondOnBoardAtTheBase or HeroTrip.SecondOnBoardInTheMission && trip == (world == homeBase ? HeroTrip.OnBoardAtTheBase : HeroTrip.OnBoardInTheMission))
+            {
+                // Another unit of the player goes first (one of the world's own, or one set down at its landing zone).
+                var zone = world.Units.First(u => u.IsAlive && u.Owner == LcPlayer && u.Stats.Structure?.Role == Simulation.Units.StructureRole.LandingZone).Position.Cell;
+                var other = world.Units.FirstOrDefault(u => u.IsAlive && u.Owner == LcPlayer && !u.IsStructure && u.TypeId != MissionRuntime.HeroBlueprint &&
+                                                            !world.IsTransporterUnit(u.Id))?.Id
+                            ?? world.ScriptSpawnUnit("LCULU1 # LCWSR1", LcPlayer, zone.X + 5, zone.Y + 5).Id;
+                world.Issue(new TravelCommand(LcPlayer, [other], destination));
+                Until("the other unit boarded", () => world.Find(other) == null);
+            }
+
+            var id = world.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint).Id;
+            world.Issue(new TravelCommand(LcPlayer, [id], destination));
+            Until("the hero boarded", () => world.Find(id) == null);
+        }
+
+        // A transporter per flight takes off by itself, the original's is sent.
+        void Fly(SimWorld from, int destination)
+        {
+            if (mode == TransportMode.Original)
+                from.Issue(new TransporterMoveCommand(LcPlayer, from.TransporterOf(LcPlayer)!.UnitId, destination));
+            Until("the transporter is between the worlds", () => mode == TransportMode.Original
+                ? link.Routes!.TransitOf(LcPlayer) != null
+                : link.Flights.Any(f => f.Airborne && f.Units.Count > 0));
+        }
+
+        void SetDown(SimWorld world)
+        {
+            if (mode == TransportMode.Original)
+            {
+                Until("the transporter landed", () => world.TransporterOf(LcPlayer) is { Phase: TransporterPhase.Docked });
+                world.Issue(new TransporterUnloadCommand(LcPlayer, world.TransporterOf(LcPlayer)!.UnitId));
+            }
+
+            Until("the hero was set down", () => world.Units.Any(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint));
+        }
+
+        Step();
+        if (tripMade == HeroTrip.DrivingToTheLandingZone)
+        {
+            // Sent to board, and the mission ends before he gets there.
+            var driving = homeBase.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint).Id;
+            homeBase.Issue(new TravelCommand(LcPlayer, [driving], CampaignWorldLink.MissionWorldNumber));
+            Step();
+            Assert.True(homeBase.Travelling.ContainsKey(driving) && homeBase.Find(driving) != null, "he still drives to the landing zone");
+        }
+        else
+        {
+            Board(homeBase, CampaignWorldLink.MissionWorldNumber);
+        }
+
+        if (trip != HeroTrip.OnBoardAtTheBase)
+            Fly(homeBase, CampaignWorldLink.MissionWorldNumber);
+        var setDownAs = 0;
+        if (tripMade == HeroTrip.HandedOverWhenSetDown)
+        {
+            // In the tick the transporter sets him down, before the link's tick, the script gives him to player 5 and takes him back.
+            scriptStep = () =>
+            {
+                if (mission.Events.OfType<UnitUnloaded>().FirstOrDefault(e => e.Owner == LcPlayer) is not { } unloaded)
+                    return false;
+                setDownAs = unloaded.UnitId;
+                ScriptChangePlayer(runtime, setDownAs, 5);
+                ScriptChangePlayer(runtime, setDownAs, LcPlayer);
+                return true;
+            };
+        }
+
+        if (trip is not (HeroTrip.OnBoardAtTheBase or HeroTrip.FlyingToTheMission))
+            SetDown(mission);
+        if (tripMade == HeroTrip.HandedOverWhenSetDown)
+        {
+            Assert.Null(scriptStep);
+            var handedBack = mission.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint);
+            Assert.NotEqual(setDownAs, handedBack.Id); // a new entity: the link followed the id of his last hand-over
+            Assert.Same(handedBack, link.Locate(link.BaseWorldNumber, slot)?.Unit);
+        }
+
+        if (tripMade == HeroTrip.GivenAwayAndBack)
+        {
+            // The script gives him to player 5 and takes him back: re-created twice, the handle of the first id leads to each.
+            var landed = mission.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint).Id;
+            ScriptChangePlayer(runtime, landed, 5);
+            Assert.Equal(5, mission.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint).Owner);
+            ScriptChangePlayer(runtime, landed, LcPlayer);
+            var given = mission.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint);
+            Assert.Equal(LcPlayer, given.Owner);
+            Assert.NotEqual(landed, given.Id);
+            Assert.Same(given, link.Locate(link.BaseWorldNumber, slot)?.Unit);
+            Step();
+        }
+
+        if (trip is HeroTrip.OnBoardInTheMission or HeroTrip.FlyingToTheBase or HeroTrip.BackOnBoardAtTheBase or HeroTrip.BackInTheBase)
+            Board(mission, link.BaseWorldNumber);
+        if (trip is HeroTrip.FlyingToTheBase or HeroTrip.BackOnBoardAtTheBase or HeroTrip.BackInTheBase)
+            Fly(mission, link.BaseWorldNumber);
+        if (trip == HeroTrip.BackOnBoardAtTheBase)
+            Until("the transporter is back", () => homeBase.TransporterOf(LcPlayer) is { Phase: TransporterPhase.Docked, Cargo.Count: 1 });
+        if (trip == HeroTrip.BackInTheBase)
+            SetDown(homeBase);
+        Assert.DoesNotContain(6, link.BaseCodes);
+
+        // The mission is over: the base goes on alone, long enough for its script's check of the hero (every 600 ticks).
+        var left = link.CaptureBase();
+        if (tripMade is HeroTrip.SecondOnBoardAtTheBase or HeroTrip.SecondOnBoardInTheMission)
+            Assert.Equal(1, Assert.Single(left.ScriptUnitsOnBoard)[3]); // his place on board is stored: the second
+        if (tripMade == HeroTrip.DrivingToTheLandingZone)
+            Assert.NotEmpty(left.World!.Travelling); // the order to board is saved with the base, whatever the next game runs
+        if (tripMade == HeroTrip.WithoutALandingZone)
+        {
+            // The transporter cannot come down: he waits in the air on board, also when the base is carried once more.
+            var zones = left.World!.Entities.Where(e => e.Type == "LCBLZ").Select(e => e.Id).ToList();
+            Assert.NotEmpty(zones);
+            foreach (var zone in left.World.Entities.Where(e => zones.Contains(e.Id)))
+                zone.Type = "LCBSB"; // a solar battery in its place
+            for (var carried = 0; carried < 2; carried++)
+            {
+                var waiting = EnterBase(game, GoOn(game, json, left), mode);
+                for (var t = 0; t < 1300; t++)
+                    waiting.Step();
+                Assert.Null(waiting.Base.TransporterOf(LcPlayer));
+                Assert.Single(waiting.Link.Routes!.TransitOf(LcPlayer)!.Cargo);
+                Assert.DoesNotContain(6, waiting.Link.BaseCodes);
+                left = waiting.Link.CaptureBase();
+                Assert.Single(left.ScriptUnitsOnBoard);
+            }
+
+            foreach (var zone in left.World!.Entities.Where(e => zones.Contains(e.Id)))
+                zone.Type = "LCBLZ"; // and the landing zone again: the rest goes as from the mission area
+        }
+
+        var next = GoOn(game, json, left);
+        var back = EnterBase(game, next, nextMode);
+        if (tripMade == HeroTrip.DrivingToTheLandingZone && nextMode != TransportMode.Original)
+            Assert.Empty(back.Base.Travelling); // a transporter per flight has no mission area to take him to: he stays in the base
+        if (trip == HeroTrip.BackInTheBase || (nextMode == TransportMode.Original && trip is HeroTrip.OnBoardAtTheBase or HeroTrip.BackOnBoardAtTheBase))
+        {
+            // The base is restored as it was captured, the script units on board with it.
+            Assert.Equal(Json(left.World), Json(back.Base.CaptureSnapshot()));
+            Assert.Equal(Json(left.ScriptUnitsOnBoard), Json(back.Link.CaptureBase().ScriptUnitsOnBoard));
+        }
+
+        for (var t = 0; t < (tripMade == HeroTrip.DrivingToTheLandingZone ? 2000 : 1300); t++)
+            back.Step();
+        if (trip == HeroTrip.LeftInTheMission)
+        {
+            Assert.Contains(6, back.Link.BaseCodes); // lost with the mission area, as in the original
+            return;
+        }
+
+        Assert.DoesNotContain(6, back.Link.BaseCodes);
+        if (back.Base.TransporterOf(LcPlayer) is { Cargo.Count: > 0 } craft)
+        {
+            // Still on board: a mission started now knows him too, between the worlds; no id of the mission left behind
+            // is kept, the next one gives the same ids to units of its own.
+            var onBoard = back.Link.CaptureBase();
+            Assert.All(onBoard.World!.Transporters.Single().Cargo, c => Assert.Equal(link.BaseWorldNumber, c.World));
+            var during = StartMission(game, GoOn(game, json, onBoard), number, nextMode);
+            var aboard = during.Mission.Scripting.Player(LcPlayer).GetScriptUnit(0);
+            Assert.True(during.Link.Locate(CampaignWorldLink.MissionWorldNumber, aboard) is { InFlight: true });
+
+            // Shot down with him on board, he is dead for the base script.
+            var shot = EnterBase(game, GoOn(game, json, onBoard), nextMode);
+            shot.Base.ScriptKillUnit(shot.Base.TransporterOf(LcPlayer)!.UnitId);
+            for (var t = 0; t < 1300; t++)
+                shot.Step();
+            Assert.Contains(6, shot.Link.BaseCodes);
+
+            back.Base.Issue(new TransporterUnloadCommand(LcPlayer, craft.UnitId));
+            for (var t = 0; t < 100 && craft.Cargo.Count > 0; t++)
+                back.Step();
+        }
+
+        AssertHeroStandsInTheBase(back.Link);
+
+        // And on into the next mission, where both scripts know him.
+        var after = StartMission(game, GoOn(game, json, back.Link.CaptureBase()), number, nextMode);
+        AssertHeroStandsInTheBase(after.Link);
+        var handle = after.Mission.Scripting.Player(LcPlayer).GetScriptUnit(0);
+        Assert.Equal(after.Link.BaseWorldNumber, after.Link.Locate(CampaignWorldLink.MissionWorldNumber, handle)?.World);
+    }
+
+    [Theory]
+    [InlineData(TransportMode.Original)]
+    [InlineData(TransportMode.Auto)]
+    public void The_lc_hero_on_board_between_missions_is_kept_in_either_transport_mode(TransportMode nextMode)
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var json = campaign.State.ToJson();
+        var home = EnterBase(game, campaign, TransportMode.Original);
+        home.Step();
+        var hero = home.Base.Scripting.Player(LcPlayer).GetScriptUnit(0);
+        home.Base.Issue(new TravelCommand(LcPlayer, [hero], CampaignWorldLink.MissionWorldNumber));
+        for (var t = 0; t < 3000 && home.Base.Find(hero) != null; t++)
+            home.Step();
+        Assert.Single(home.Base.TransporterOf(LcPlayer)!.Cargo);
+
+        // Carried on board twice in a row, then set down (with a transporter per flight he comes down at once).
+        var left = home.Link.CaptureBase();
+        var again = EnterBase(game, GoOn(game, json, left), nextMode);
+        if (nextMode == TransportMode.Original)
+        {
+            // The transporter at the base goes on with the base's world: the base entered again is the base that was left,
+            // tick by tick, until the hero is set down (the same command to both).
+            Assert.Equal(WorldHash(home.Base), WorldHash(again.Base));
+            for (var t = 0; t < 1300; t++)
+            {
+                home.Step();
+                again.Step();
+                Assert.True(WorldHash(home.Base) == WorldHash(again.Base), $"diverged at base tick {home.Base.Tick}");
+            }
+
+            foreach (var world in new[] { home.Base, again.Base })
+                world.Issue(new TransporterUnloadCommand(LcPlayer, world.TransporterOf(LcPlayer)!.UnitId));
+            for (var t = 0; t < 100; t++)
+            {
+                home.Step();
+                again.Step();
+                Assert.True(WorldHash(home.Base) == WorldHash(again.Base), $"diverged at base tick {home.Base.Tick} (unloading)");
+            }
+
+            Assert.Empty(again.Base.TransporterOf(LcPlayer)!.Cargo);
+            again = EnterBase(game, GoOn(game, json, left), nextMode);
+        }
+
+        // Loaded again or replayed, the same state gives the same hash, the link's own part (the passenger) included.
+        var twin = EnterBase(game, GoOn(game, json, left), nextMode);
+        for (var t = 0; t < 200; t++)
+        {
+            Assert.True(again.Link.Hash() == twin.Link.Hash(), $"the same state diverged at base tick {again.Base.Tick}");
+            if (t == 50 && nextMode == TransportMode.Original)
+            {
+                foreach (var world in new[] { again.Base, twin.Base })
+                    world.Issue(new TransporterUnloadCommand(LcPlayer, world.TransporterOf(LcPlayer)!.UnitId));
+            }
+
+            again.Step();
+            twin.Step();
+        }
+
+        AssertHeroStandsInTheBase(twin.Link);
+        again = EnterBase(game, GoOn(game, json, left), nextMode);
+        again.Step();
+        again = EnterBase(game, GoOn(game, json, again.Link.CaptureBase()), nextMode);
+        for (var t = 0; t < 1300; t++)
+            again.Step();
+        Assert.DoesNotContain(6, again.Link.BaseCodes);
+        if (again.Base.TransporterOf(LcPlayer) is { } craft)
+        {
+            Assert.Single(craft.Cargo);
+            again.Base.Issue(new TransporterUnloadCommand(LcPlayer, craft.UnitId));
+            for (var t = 0; t < 100 && craft.Cargo.Count > 0; t++)
+                again.Step();
+        }
+
+        AssertHeroStandsInTheBase(again.Link);
+    }
+
+    [Fact]
+    public void A_base_left_before_script_units_on_board_were_kept_still_loads()
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var json = campaign.State.ToJson();
+        var home = EnterBase(game, campaign, TransportMode.Original);
+        home.Step();
+
+        // The state as older versions wrote it: without the list.
+        var state = System.Text.Json.Nodes.JsonNode.Parse(Json(home.Link.CaptureBase()))!.AsObject();
+        Assert.True(state.Remove(nameof(CampaignBaseWorldState.ScriptUnitsOnBoard)));
+        var older = System.Text.Json.JsonSerializer.Deserialize<CampaignBaseWorldState>(state.ToJsonString())!;
+        var again = EnterBase(game, GoOn(game, json, older), TransportMode.Original);
+        Assert.True(again.Link.Continued);
+        AssertHeroStandsInTheBase(again.Link);
+    }
+
+    [Fact]
+    public void A_base_left_with_the_hero_on_board_before_script_units_on_board_were_kept_loads_and_the_base_script_loses_him()
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var json = campaign.State.ToJson();
+        var home = EnterBase(game, campaign, TransportMode.Original);
+        home.Step();
+        var hero = home.Base.Scripting.Player(LcPlayer).GetScriptUnit(0);
+        home.Base.Issue(new TravelCommand(LcPlayer, [hero], CampaignWorldLink.MissionWorldNumber));
+        for (var t = 0; t < 3000 && home.Base.Find(hero) != null; t++)
+            home.Step();
+        Assert.Single(home.Base.TransporterOf(LcPlayer)!.Cargo);
+
+        // The state as older versions wrote it, with him on board: without the list, nothing tells which place on board is his.
+        var left = home.Link.CaptureBase();
+        Assert.Single(left.ScriptUnitsOnBoard);
+        var state = System.Text.Json.Nodes.JsonNode.Parse(Json(left))!.AsObject();
+        Assert.True(state.Remove(nameof(CampaignBaseWorldState.ScriptUnitsOnBoard)));
+        var older = System.Text.Json.JsonSerializer.Deserialize<CampaignBaseWorldState>(state.ToJsonString())!;
+        var again = EnterBase(game, GoOn(game, json, older), TransportMode.Original);
+        Assert.True(again.Link.Continued);
+        Assert.Single(again.Base.TransporterOf(LcPlayer)!.Cargo);
+        for (var t = 0; t < 1300; t++)
+            again.Step();
+        Assert.Contains(6, again.Link.BaseCodes); // as the state of before: he is lost for the base script (docs/roadmap/campaign-lc.md)
+    }
+
+    /// <summary>
+    /// The mission's end captures the base from the mission's script, before the link's tick of that tick: what boarded in the
+    /// mission area in that tick (the unit of a transporter per flight, the original's transporter that left with him) is not in
+    /// a flight yet, but it comes along. The capture changes nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(TransportMode.Auto)]
+    [InlineData(TransportMode.Original)]
+    public void The_hero_who_boards_in_the_mission_in_the_tick_it_ends_comes_along(TransportMode mode)
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var json = campaign.State.ToJson();
+        var (mission, runtime, link) = StartMission(game, campaign, HeroMission(campaign), mode);
+        var homeBase = link.Base;
+        var slot = homeBase.Scripting.Player(LcPlayer).GetScriptUnit(0);
+        Func<bool>? scriptStep = null; // the mission's script, after its step: returns true once it has done its work
+
+        void Step()
+        {
+            mission.Step();
+            runtime.Tick();
+            if (scriptStep != null && scriptStep())
+                scriptStep = null;
+            link.ShareClockNow();
+            homeBase.Step();
+            link.BaseRuntime.Tick();
+            Assert.True(BaseScriptFindsTheHero(link, slot), $"the base script finds the hero at tick {link.Ticks}");
+            link.Tick();
+        }
+
+        void Until(string what, Func<bool> done)
+        {
+            for (var t = 0; t < 6000 && !done(); t++)
+                Step();
+            Assert.True(done(), what);
+        }
+
+        bool HeroIn(SimWorld world) => world.Units.Any(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint);
+
+        // To the mission area and set down there.
+        Step();
+        var id = homeBase.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint).Id;
+        homeBase.Issue(new TravelCommand(LcPlayer, [id], CampaignWorldLink.MissionWorldNumber));
+        Until("the hero boarded at the base", () => homeBase.Find(id) == null);
+        if (mode == TransportMode.Original)
+        {
+            homeBase.Issue(new TransporterMoveCommand(LcPlayer, homeBase.TransporterOf(LcPlayer)!.UnitId, CampaignWorldLink.MissionWorldNumber));
+            Until("the transporter landed in the mission area", () => mission.TransporterOf(LcPlayer) is { Phase: TransporterPhase.Docked });
+            mission.Issue(new TransporterUnloadCommand(LcPlayer, mission.TransporterOf(LcPlayer)!.UnitId));
+        }
+
+        Until("the hero stands in the mission area", () => HeroIn(mission));
+
+        // Back to the base: the mission ends in the tick he boards (a transporter per flight) or the transporter leaves (the original's).
+        id = mission.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint).Id;
+        CampaignBaseWorldState? left = null;
+        var credits = 0; // on board the original's transporter
+        ulong hashBefore = 0, hashAfter = 0, missionBefore = 0, missionAfter = 0;
+        scriptStep = () =>
+        {
+            if ((mode == TransportMode.Auto ? mission.PendingDepartures.Count : mission.PendingTransporterDepartures.Count) == 0)
+                return false;
+            hashBefore = link.Hash();
+            missionBefore = mission.StateHash();
+            left = link.CaptureBase();
+            hashAfter = link.Hash();
+            missionAfter = mission.StateHash();
+            return true;
+        };
+        mission.Issue(new TravelCommand(LcPlayer, [id], link.BaseWorldNumber));
+        if (mode == TransportMode.Original)
+        {
+            Until("the hero boarded in the mission area", () => mission.Find(id) == null);
+            mission.SetMoney(LcPlayer, 5000);
+            mission.Issue(new TransporterMoneyCommand(LcPlayer, mission.TransporterOf(LcPlayer)!.UnitId, Load: true));
+            Step();
+            credits = mission.TransporterOf(LcPlayer)!.Credits;
+            Assert.True(credits > 0);
+            mission.Issue(new TransporterMoveCommand(LcPlayer, mission.TransporterOf(LcPlayer)!.UnitId, link.BaseWorldNumber));
+        }
+
+        Until("the mission ends", () => left != null);
+        Assert.Equal(hashBefore, hashAfter); // reading the pending lists changes nothing: not in the base and the link ...
+        Assert.Equal(missionBefore, missionAfter); // ... and not in the mission world, which holds the pending departures
+        if (mode == TransportMode.Auto)
+        {
+            Assert.Contains(left!.PendingArrivals, u => u.Type == MissionRuntime.HeroBlueprint);
+
+            // The same tick's link tick still starts the live flight with him.
+            Assert.Contains(link.Flights, f => f.Units.Any(u => u.Unit.Type == MissionRuntime.HeroBlueprint));
+        }
+        else
+        {
+            Assert.Single(left!.Transporter!.Cargo);
+            Assert.Equal(credits, left.Transporter.Credits);
+
+            // The transporter left in this very tick: it keeps its whole flight, as the live one that the link tick starts.
+            Assert.Equal(link.FlightTicks, left.Transporter.ArrivesIn);
+            var flight = link.Routes!.TransitOf(LcPlayer);
+            Assert.NotNull(flight);
+            Assert.Contains(flight.Cargo, c => c.Unit.Type == MissionRuntime.HeroBlueprint);
+            Assert.Equal(link.FlightTicks, flight.Arrives - flight.Departed);
+        }
+
+        Assert.Single(left.ScriptUnitsOnBoard);
+        Assert.DoesNotContain(6, link.BaseCodes);
+
+        // The next game: he is found on board or standing, and the base script does not end the campaign.
+        var back = EnterBase(game, GoOn(game, json, left), mode);
+        var next = back.Base.Scripting.Player(LcPlayer).GetScriptUnit(0);
+        Assert.True(BaseScriptFindsTheHero(back.Link, next));
+        if (mode == TransportMode.Original)
+        {
+            // Still in the air shortly before its time, not over the landing zone at once.
+            for (var t = 0; t < left.Transporter!.ArrivesIn - 20; t++)
+                back.Step();
+            Assert.NotNull(back.Link.Routes!.TransitOf(LcPlayer));
+            Assert.DoesNotContain(back.Base.Units, u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint);
+            Assert.True(BaseScriptFindsTheHero(back.Link, next));
+        }
+
+        for (var t = 0; t < 1300; t++)
+            back.Step();
+        Assert.DoesNotContain(6, back.Link.BaseCodes);
+        Assert.True(BaseScriptFindsTheHero(back.Link, next));
+    }
+
+    /// <summary>
+    /// The mission's script destroys the original's transporter with the hero on board in the tick that ends the mission: it is
+    /// lost with him (the next step would report it so), so the base is carried without it, and the base script ends the campaign.
+    /// </summary>
+    [Fact]
+    public void The_transporter_destroyed_in_the_tick_the_mission_ends_is_lost_with_the_hero()
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var json = campaign.State.ToJson();
+        var (mission, runtime, link) = StartMission(game, campaign, HeroMission(campaign), TransportMode.Original);
+        var homeBase = link.Base;
+        Action? scriptStep = null; // the mission's script, after its step
+
+        void Step()
+        {
+            mission.Step();
+            runtime.Tick();
+            var step = scriptStep;
+            scriptStep = null;
+            step?.Invoke();
+            link.ShareClockNow();
+            homeBase.Step();
+            link.BaseRuntime.Tick();
+            link.Tick();
+        }
+
+        void Until(string what, Func<bool> done)
+        {
+            for (var t = 0; t < 6000 && !done(); t++)
+                Step();
+            Assert.True(done(), what);
+        }
+
+        // To the mission area and set down there, then on board again for the way back.
+        Step();
+        var id = homeBase.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint).Id;
+        homeBase.Issue(new TravelCommand(LcPlayer, [id], CampaignWorldLink.MissionWorldNumber));
+        Until("the hero boarded at the base", () => homeBase.Find(id) == null);
+        homeBase.Issue(new TransporterMoveCommand(LcPlayer, homeBase.TransporterOf(LcPlayer)!.UnitId, CampaignWorldLink.MissionWorldNumber));
+        Until("the transporter landed in the mission area", () => mission.TransporterOf(LcPlayer) is { Phase: TransporterPhase.Docked });
+        mission.Issue(new TransporterUnloadCommand(LcPlayer, mission.TransporterOf(LcPlayer)!.UnitId));
+        Until("the hero stands in the mission area", () => mission.Units.Any(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint));
+        id = mission.Units.Single(u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint).Id;
+        mission.Issue(new TravelCommand(LcPlayer, [id], link.BaseWorldNumber));
+        Until("the hero boarded in the mission area", () => mission.Find(id) == null);
+        var craft = mission.TransporterOf(LcPlayer)!;
+        Assert.Single(craft.Cargo);
+
+        // The script destroys the transporter and ends the mission in one tick, before the link's tick.
+        CampaignBaseWorldState? left = null;
+        scriptStep = () =>
+        {
+            Assert.True(mission.IsOnBoard(id, out _));
+            Assert.True(mission.ScriptKillUnit(craft.UnitId));
+            Assert.False(mission.IsOnBoard(id, out _));
+            left = link.CaptureBase();
+        };
+        Step();
+        Assert.NotNull(left);
+        Assert.Null(left.Transporter);
+        Assert.Empty(left.ScriptUnitsOnBoard);
+        Assert.Empty(left.PendingArrivals);
+
+        // The next game: no transporter brings him back, and the base script finds him lost.
+        var back = EnterBase(game, GoOn(game, json, left), TransportMode.Original);
+        for (var t = 0; t < 1300; t++)
+            back.Step();
+        Assert.DoesNotContain(back.Base.Units, u => u.IsAlive && u.TypeId == MissionRuntime.HeroBlueprint);
+        Assert.Contains(6, back.Link.BaseCodes);
+    }
+
+    [Fact]
+    public void A_saved_list_of_script_units_on_board_with_malformed_entries_is_skipped()
+    {
+        if (!TryGame(out var game))
+            return;
+        var campaign = CampaignRuntime.New(game.Fs, "CampaignLC", log: output.WriteLine);
+        var json = campaign.State.ToJson();
+        var home = EnterBase(game, campaign, TransportMode.Original);
+        home.Step();
+        var hero = home.Base.Scripting.Player(LcPlayer).GetScriptUnit(0);
+        home.Base.Issue(new TravelCommand(LcPlayer, [hero], CampaignWorldLink.MissionWorldNumber));
+        for (var t = 0; t < 3000 && home.Base.Find(hero) != null; t++)
+            home.Step();
+        Assert.Single(home.Base.TransporterOf(LcPlayer)!.Cargo);
+        var other = home.Base.Units.First(u => u.IsAlive && u.Owner == LcPlayer && !u.IsStructure && !home.Base.IsTransporterUnit(u.Id)).Id;
+        home.Base.Issue(new TravelCommand(LcPlayer, [other], CampaignWorldLink.MissionWorldNumber));
+        for (var t = 0; t < 3000 && home.Base.Find(other) != null; t++)
+            home.Step();
+        Assert.Equal([hero, other], home.Base.TransporterOf(LcPlayer)!.Cargo.Select(c => c.Id)); // a second passenger, no script unit
+
+        // Entries that no version wrote, then the valid one: the malformed ones are skipped (too short, a place on board that is
+        // not there, an id the base has not given out: 0, or -1 and -5, which would collide with the placeholder ids of the cargo,
+        // a unit of another world, or the snapshot's next id, which a unit created later would take; or one of a unit alive in
+        // the base; or the valid unit's own id for a slot that holds a living unit of the base already; or the id of one
+        // passenger for the place of the other; or a player number there is not), and after it one that gives its slot to the
+        // other passenger.
+        var standing = home.Base.Units.First(u => u.IsAlive && u.Id != hero).Id;
+        home.Base.Scripting.Player(LcPlayer).SetScriptUnit(7, standing);
+        var captured = home.Link.CaptureBase();
+        var valid = Assert.Single(captured.ScriptUnitsOnBoard);
+        Assert.Equal(hero, valid[2]);
+        var aliveInTheBase = captured.World!.Entities.First(e => e.Id != hero).Id;
+        int[]?[] entries = [null, [], [LcPlayer, 0, hero], [LcPlayer, 0, hero, -1], [LcPlayer, 0, hero, int.MaxValue], [int.MinValue, int.MaxValue, -5, 0],
+            [LcPlayer, 1, 0, 0], [LcPlayer, 2, -1, 0], [LcPlayer, 3, -5, 0],
+            [LcPlayer, 4, MissionHandles.Foreign(CampaignWorldLink.MissionWorldNumber, hero), 0],
+            [LcPlayer, 5, captured.World.NextId, 0], [LcPlayer, 6, aliveInTheBase, 0], [LcPlayer, 7, hero, 0], [LcPlayer, 1, other, 0], [16, 0, hero, 0], valid,
+            [LcPlayer, 0, other, 1]];
+        var state = System.Text.Json.Nodes.JsonNode.Parse(Json(captured))!.AsObject();
+        state[nameof(CampaignBaseWorldState.ScriptUnitsOnBoard)] = System.Text.Json.JsonSerializer.SerializeToNode(entries);
+        var damaged = System.Text.Json.JsonSerializer.Deserialize<CampaignBaseWorldState>(state.ToJsonString())!;
+        var again = EnterBase(game, GoOn(game, json, damaged), TransportMode.Original);
+        Assert.All(Enumerable.Range(1, 6), slot => Assert.Equal(0, again.Base.Scripting.Player(LcPlayer).GetScriptUnit(slot)));
+        Assert.Equal(standing, again.Base.Scripting.Player(LcPlayer).GetScriptUnit(7)); // the unit that stands there, not the hero
+        for (var t = 0; t < 1300; t++)
+            again.Step();
+        Assert.DoesNotContain(6, again.Link.BaseCodes);
+        Assert.Equal(Json(new[] { valid }), Json(again.Link.CaptureBase().ScriptUnitsOnBoard)); // none of the skipped ones is carried on
+    }
+
     [Fact]
     public void A_mission_area_is_secured_once_no_hostile_entity_is_left()
     {

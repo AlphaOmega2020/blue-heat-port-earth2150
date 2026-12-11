@@ -28,13 +28,14 @@ with its two worlds, transporter and evacuation, is in [Campaign and mission scr
   (without one, next to the player's start position), alone or with the delivered units, and is flown home from a landing
   zone while the goal to bring him back to the main base is open. With the base he goes in and out of the transporter
   like any unit, and both scripts follow him (`MissionHandles.Foreign`, `CampaignWorldLink.Locate`).
-- [port, differs; issue to open]: the base script loses him when the base is carried into the next game after he
-  boarded a transporter in this one, even when he is back and stands in the base. The base's snapshot keeps the
-  script unit's number only while he is the same entity of the base, and unloaded he is a new one. The base script
-  then takes him for dead and ends the campaign with code 6 (found with headless runs, 2026-12-10, in both transport
-  models).
+- He keeps his number when the base is carried into the next game, in both transport models: standing in the base he is
+  in its snapshot as the entity he is now (unloaded, he is a new one); on board a transporter
+  `CampaignBaseWorldState.ScriptUnitsOnBoard` names his place among the units on board. A campaign saved before this
+  (2026-12-11), after he had travelled and the base had been carried, has lost him already: it loads, and the base
+  script still ends it with code 6.
 - Left in the mission area when it ends, he is lost. The base script answers with `CSKilled` and code 6, which ends the
-  campaign, as in the original.
+  campaign, as in the original. In the port the worlds run on for the 2.5 s until the debriefing appears, which pauses
+  the game: on board a transporter by then, he comes along like any unit.
 
 ## End of the campaign
 
