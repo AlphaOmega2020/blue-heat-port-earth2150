@@ -95,7 +95,7 @@ public sealed record TransporterDocked(int Tick, int Owner, int TransporterId) :
 public sealed record TransporterLeft(int Tick, int Owner, int TransporterId, int Destination, int Units, int Credits) : SimEvent(Tick);
 
 /// <summary>
-/// The transporter was destroyed with what was on board (<paramref name="Lost"/>: the units, lost with it [M]); a new one
+/// The transporter was destroyed with what was on board (<paramref name="Lost"/>: the units, lost with it [V]); a new one
 /// comes to an active landing zone.
 /// </summary>
 public sealed record TransporterLost(int Tick, int Owner, int TransporterId, int Units, int Credits, IReadOnlyList<TransporterCargo> Lost) : SimEvent(Tick);
@@ -113,7 +113,8 @@ public sealed record UnitUnloaded(int Tick, int UnitId, int Owner, int Transport
 /// "Aktiv"); units drive up to it and board while it is open (at most its capacity); "Zur Mission" / "Zur Basis" sends it
 /// with everything on board, "Entladen" sets the units down, "5000 ein / aus" moves credits on and off board; the active
 /// landing zone of a world it is not in calls it ("Transporter rufen"). It can be shot down; then a new one comes to an
-/// active landing zone (see <see cref="TransporterRoutes"/>, which also flies it between the worlds).
+/// active landing zone [port; in the original only at the player's own base, issue #127] (see
+/// <see cref="TransporterRoutes"/>, which also flies it between the worlds).
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -231,9 +232,9 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// A new transporter for a player who has none: it comes down over the active landing zone (the original makes one when
-    /// the first landing zone is finished, and again when the transporter was destroyed); <paramref name="docked"/>: it is
-    /// there already (the campaign's start). Null without a landing zone or when the player has one here.
+    /// A new transporter for a player who has none: it comes down over the active landing zone (the original makes one only
+    /// at the player's own base, when a landing zone is finished there and when the transporter was destroyed);
+    /// <paramref name="docked"/>: it is there already. Null without a landing zone or when the player has one here.
     /// </summary>
     public TransporterState? CreateTransporter(int player, bool docked = false)
     {

@@ -5,8 +5,9 @@ namespace Earth2150.Mission.Campaigns;
 /// <summary>
 /// What a campaign mission inherits from the campaign (<see cref="MissionContext.CarryOver"/>): the players' research,
 /// research and building permissions and script data, the evacuation money and the campaign clock. In the original the
-/// campaign's player objects lived on across every world, so all of this simply persisted; the remake applies it to the
-/// fresh <see cref="SimWorld"/> before the mission script's first tick.
+/// campaign's player objects lived on across every world, so research, its permissions and script data simply persisted;
+/// the remake applies them to the fresh <see cref="SimWorld"/> before the mission script's first tick. It does so with
+/// the building permissions too [port, differs: the original keeps them for each world, 0x4733D0].
 /// </summary>
 public sealed class CampaignCarryOver
 {

@@ -19,7 +19,7 @@ namespace Earth2150.Campaigns;
 /// keeps the mission choice open, so the HUD's Earth opens the globe, whose "Mission starten" captures the base and loads
 /// the mission next to it (<see cref="StartMission"/>; the base goes on there from exactly this state). The switch shows
 /// "Einsatzgebiet" disabled until then. Leaving for the menu keeps the base for "Fortsetzen" (<see cref="KeepBaseForLater"/>),
-/// and a campaign the base script decides here (evacuation paid, deadline, the LC hero) ends at once with its outro.
+/// and a campaign the base script decides here (evacuation paid, deadline, the LC hero) ends at once with its end screen.
 /// <para>Debug: <c>--base-autostart=[LEVEL@]SECONDS</c> starts that mission (default: the first available) after
 /// SECONDS of game time in the base; <c>--base-end=CODE@SECONDS</c> hands the campaign the base script's code (4, 5, 6)
 /// after SECONDS; <c>--base-close=SECONDS</c> closes the window after SECONDS (the quit path, which keeps the base like
@@ -235,7 +235,7 @@ public partial class CampaignWorlds
         GD.Print($"Campaign worlds: {BaseName} kept for later at base tick {BaseWorld.Tick} ({Link.Ticks} ticks in this game; captured and saved in {clock.ElapsedMilliseconds} ms).");
     }
 
-    /// <summary>The base script decided the campaign here: it ends at once (as in the original), with its end screen and outro.</summary>
+    /// <summary>The base script decided the campaign here: it ends at once (as in the original), with its end screen.</summary>
     private void EndCampaignHere(int code)
     {
         _baseEnded = true;

@@ -242,7 +242,7 @@ public sealed class CampaignRuntime
     /// <summary>
     /// The base script decided the campaign while the base ran on its own (<c>EnableNextMission(0, code)</c>: 4 the
     /// evacuation is paid, 5 lost, LC 6 the hero died). As in the original, the campaign script's EnableNextMission event
-    /// ends the campaign at once and picks the outro (EndGame). Returns the ending (None for other codes).
+    /// ends the campaign at once and picks the outro (EndGame; none for code 6). Returns the ending (None for other codes).
     /// </summary>
     public CampaignEnding EndFromBase(int code)
     {
@@ -258,8 +258,9 @@ public sealed class CampaignRuntime
     }
 
     /// <summary>
-    /// The home base script's end conditions (it ran in its own world in the original): all credits launched → won
-    /// (code 4); the deadline of 20 reports passed → lost (code 5); no mission left (CustomEvent0 from the campaign) →
+    /// The port's own end conditions after a mission, after the home base script's codes: all credits launched → won
+    /// (code 4); more campaign time than 20 report intervals → lost (code 5) [port, for all factions: the original's base scripts
+    /// lose ED and UCS at the report timer after the 20th and LC never]; no mission left (CustomEvent0 from the campaign) →
     /// remake rule: won if a mission of the final chapter was accomplished, else lost. The codes go through the campaign
     /// script's EnableNextMission event, which picks the outro (EndGame).
     /// </summary>
