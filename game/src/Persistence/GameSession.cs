@@ -597,14 +597,20 @@ public partial class GameSession : Node
         set => _view.TimeScale = _cursor != null && _cursor.AtEnd(_world) ? 0 : Math.Max(0, value);
     }
 
-    /// <summary>Replay: show the game through <paramref name="player"/>'s eyes (fog of war), or everything (null).</summary>
+    /// <summary>
+    /// Replay: show the game through <paramref name="player"/>'s eyes (fog of war), or everything (null); in a campaign the home base too,
+    /// which has a view and a fog of its own.
+    /// </summary>
     public void ViewAs(int? player)
     {
         if (_view.Fog is not { } fog)
             return;
         FogOfWar.Enabled = player != null;
-        if (player is { } p)
-            fog.Player = p;
+        if (player is not { } p)
+            return;
+        fog.Player = p;
+        if (_worlds is { BaseView.Fog: { } baseFog })
+            baseFog.Player = p;
     }
 
     public int ReplayEndTick => _source?.Ticks ?? _world.Tick;
