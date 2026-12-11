@@ -44,7 +44,10 @@ public partial class VoicePresenter : Node
     private const int Never = -1_000_000;
     private const ulong SelectedThrottleMs = 600;
     private const ulong OrderThrottleMs = 250;
-    /// <summary>Events in the first seconds (initial vision, starting power balance) are taken as the starting state.</summary>
+    /// <summary>
+    /// Events in the first seconds (initial vision, starting power balance) are taken as the starting state, at a game's
+    /// start and when a loaded save goes on (<see cref="StartWarmup"/>).
+    /// </summary>
     private const int WarmupTicks = 5 * Tps;
     private const int EnemyCooldownTicks = 20 * Tps;
     /// <summary>An enemy out of sight this long is a new contact when seen again.</summary>
@@ -221,6 +224,8 @@ public partial class VoicePresenter : Node
             return;
         if (!_missionChecked)
             HookMission();
+        if (!_warmupStarted)
+            StartWarmup();
 
         var world = View.World;
         HashSet<int>? produced = null;
@@ -283,6 +288,22 @@ public partial class VoicePresenter : Node
         if (world.Tick % Tps == 0)
             UpdatePower();
         DemoTick();
+    }
+
+    private bool _warmupStarted;
+
+    /// <summary>
+    /// The first tick presented. In a loaded save it comes after the fast-forward, which runs without this node
+    /// (<see cref="SimulationView.IsSimulationSide"/>): the warm-up begins here, else it would have passed unseen and everything
+    /// in sight would be reported again after every load. A campaign's second world gets its first tick when it is first shown.
+    /// </summary>
+    private void StartWarmup()
+    {
+        _warmupStarted = true;
+        if (Persistence.GameSession.Current is not { StartedFromSave: true, IsReplay: false })
+            return; // from the world's start (_Ready)
+        _startTick = View.World.Tick - 1;
+        Log($"loaded save: what is in sight in the next {WarmupTicks / Tps} s is known");
     }
 
     /// <summary>The game is over for the local player: the end screen takes over, so voices stop.</summary>
