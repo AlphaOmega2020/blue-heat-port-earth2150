@@ -124,13 +124,26 @@ public sealed class TransporterRoutes
         }
     }
 
-    /// <summary>Takes a player's transporter out of the game (wherever it is) with what is on board: the campaign's base carries it.</summary>
-    public (EntitySnapshot? Craft, List<EntitySnapshot> Cargo, int Credits)? Carry(int player)
+    /// <summary>A copy of a player's transporter, wherever it is, with what is on board: the campaign's base carries it. Changes nothing.</summary>
+    public (EntitySnapshot? Craft, IReadOnlyList<TransporterCargo> Cargo, int Credits)? Carry(int player)
     {
-        if (Locate(player) is { } at && World(at.World) is { } world && world.Find(at.State.UnitId) is { } craft)
-            return (SimWorld.CaptureEntity(craft), at.State.Cargo.Select(c => c.Unit).ToList(), at.State.Credits);
+        // A craft destroyed in this tick (a script's KillArea) is still findable until the next step: it is lost with everything
+        // on board, as that step finds (SimWorld.UpdateTransporters).
+        if (Locate(player) is { } at && World(at.World) is { } world && world.Find(at.State.UnitId) is { IsAlive: true } craft)
+            return (SimWorld.CaptureEntity(craft), at.State.Cargo.ToList(), at.State.Credits);
         if (TransitOf(player) is { } flight)
-            return (flight.Craft, flight.Cargo.Select(c => c.Unit).ToList(), flight.Credits);
+            return (flight.Craft, flight.Cargo.ToList(), flight.Credits);
+
+        // One that left a world in this tick has no flight yet (Tick makes it one).
+        foreach (var (_, source) in _worlds)
+        {
+            foreach (var departure in source.PendingTransporterDepartures)
+            {
+                if (departure.Owner == player)
+                    return (departure.Craft, departure.Cargo.ToList(), departure.Credits);
+            }
+        }
+
         return null;
     }
 

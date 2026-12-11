@@ -394,7 +394,10 @@ public sealed class TransporterSnapshot
     public List<TransporterCargoSnapshot> Cargo { get; set; } = [];
 }
 
-/// <summary>A unit on board the transporter: the world and id it boarded with (the scripts follow it) and its state.</summary>
+/// <summary>
+/// A unit on board the transporter: the world and id it boarded with (the scripts follow it; a placeholder id once the base was
+/// carried to the next game, for all cargo that came back from outside the base) and its state.
+/// </summary>
 public sealed class TransporterCargoSnapshot
 {
     public int World { get; set; }

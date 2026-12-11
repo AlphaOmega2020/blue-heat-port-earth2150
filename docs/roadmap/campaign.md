@@ -198,7 +198,7 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   debriefing of a mission whose result is in the campaign (or closes the game there), and when the player leaves the
   base for the menu or closes the window there, the base is captured (`SimWorld.CaptureSnapshot`: entities with health,
   shields, ammunition, construction, production queues and standing orders; money and research with its queue; ore;
-  explored cells; laser fence links; script units (not one that boarded a transporter, see
+  explored cells; laser fence links; script units (one on board a transporter: `ScriptUnitsOnBoard`, see
   [LC campaign](campaign-lc.md#the-hero)) and unit limits; everything the player changed in the ground
   (`WorldSnapshot` version 2): the terrain vertices levelled or dug into trenches with the heights' change hash, the
   ground cost of every cell a terraform order re-derived, the trench cells, the tunnel cells dug by builders and new
@@ -217,6 +217,8 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   own, or the mission next to it) loads the level and applies it (`ApplySnapshot`, `RestoreState`) instead of the
   level's start, exactly: captured again before it steps, the restored base is the same snapshot (checked with the
   original `!baseED`), and it steps on with the same state hash, tick by tick, as the base that was never carried
+  (two exceptions: units on board the transporter that boarded in the mission area hash differently until they are set
+  down, as they come back with placeholder ids, and orders to board are dropped with transporters per flight, see below)
   (`CarriedWorldTests`: builders building, a wall line, levelling, a tunnel, a factory producing, research, harvesters
   of both kinds, units moving, a fight with shots in flight, repair, supply and the transporter unloading, 2,400 ticks;
   `CampaignFlowTests`: the original `!baseED` with its script left and entered again in both transport models, 1,200
@@ -224,7 +226,9 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   writes the restored heights and tunnels into the level's terrain grid and tunnel map before the base's terrain, minimap
   and tunnels are drawn (`CampaignWorlds.CarryGround`, also for the base on its own: `CampaignWorlds.PrepareHome` runs
   before Main draws the level). Units in a transporter at the end of a mission come back to the base: with transporters
-  per flight they land there, with the original's transporter they stay on board (see below). Credits in the air or on
+  per flight they land there, with the original's transporter they stay on board (see below); units still driving to
+  the landing zone for the mission area stay in the base, and a game with transporters per flight drops their orders to
+  board when it restores the base. Credits in the air or on
   board a transporter go back on board the base's; units left in the mission are lost ("immer VOR Beendigung einer
   Mission"; the LC hero too, see [LC campaign](campaign-lc.md#the-hero)). Research permissions travel with the base
   (version 6, issue #12: they are the shared player's, see below) and win over the base script's replayed decisions; a
@@ -451,14 +455,23 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   credits through JSON into the next game (open over the base's zone; a per-flight game gets the units down at once and
   the credits on board), replayed from the log to the same state; the transporter flying back to the base when the
   mission ends flies on in the next game and comes down when it is due, with its unit on board, and one rising over the
-  base to fly to the mission comes back down as far as it had risen), `CampaignFlowTests` (mission, 6: a new ED campaign
+  base to fly to the mission comes back down as far as it had risen), `CampaignFlowTests` (mission, 41: a new ED campaign
   starts in its base alone with the base script's set-up and opening briefings, refuses a flight with no mission area
   but takes credits on board, hashes the same twice, goes on next to `!211` from exactly the captured base, and after
   the won mission goes on alone from the end of the mission; a busy `!baseED` (builders on a power plant, units
   driving, in the original model the transporter unloading) left and entered again through the campaign's JSON goes on
   on the same tick with the same world hash for 1,200 ticks, and taken to the first mission instead its builders and
   transporter go on there, in both transport models; a mission area counts as secured once no hostile entity is left;
-  the base's codes 4 and 5 end the campaign at once with `OutroED` / `OutroLost`). `--replay-selftest` in a
+  the base's codes 4 and 5 end the campaign at once with `OutroED` / `OutroLost`; the LC hero stays the base's script
+  unit in the next game after every kind of trip, in both transport models (also as the second unit on board, given to
+  another player and back by the mission's script, also in the very tick he is set down, in the air or on board when the
+  next game runs the other model, waiting in the air while the base has no landing zone, or still driving to a landing
+  zone to board when the mission ends, also when the next game runs a transporter per flight after the original's; the
+  base script finds him on every tick, also the one he boards in; the base captured in the tick he boards in the mission
+  area, or the original's transporter leaves it, takes him along without changing anything, and the transporter that
+  leaves in that tick keeps its whole flight), and left in the mission area, shot down on board (also when the mission's
+  script destroys the transporter in the tick that ends the mission), or on board in a base saved before the list of
+  script units on board existed, he is lost with code 6). `--replay-selftest` in a
   campaign mission sends every third scripted command to the base world, including the landing zone's "5000 ein/aus"
   and "Zur Mission", and passes (ED `!211`: 18 of 52 inputs in the base, 2 transporter credit and 1 launch command; all
   checkpoints matched on load and replay); it passes too in the base on its own (`--menu-autostart`: 300 s, 88 inputs,

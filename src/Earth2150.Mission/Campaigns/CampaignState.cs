@@ -358,6 +358,13 @@ public sealed class CampaignBaseWorldState
     /// </summary>
     public CampaignTransporterState? Transporter { get; set; }
     /// <summary>
+    /// Script units of the base (the LC hero) that were on board a transporter when the base was left, as [player, slot,
+    /// unit id in the slot, index among the units on board]. The units on board are <see cref="PendingArrivals"/>, the
+    /// cargo of the transporter in <see cref="World"/> or of <see cref="Transporter"/>: only one of them has any. Script
+    /// units that stand in the base are in <see cref="World"/>. Empty in states saved before it was added.
+    /// </summary>
+    public List<int[]> ScriptUnitsOnBoard { get; set; } = [];
+    /// <summary>
     /// The time of day (hours, 0..24) in the base when it was left: the day goes on from there in the next game of the
     /// campaign (presentation only; null: the start hour of the options).
     /// </summary>
