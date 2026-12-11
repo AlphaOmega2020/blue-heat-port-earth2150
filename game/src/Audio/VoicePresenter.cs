@@ -313,24 +313,25 @@ public partial class VoicePresenter : Node
     }
 
     /// <summary>What the player has seen of this world, for a save game.</summary>
-    public string SeenToJson() => _seen.ToJson(View.World.Tick - ContactForgetTicks);
+    public string SeenToJson() => _seen.ToJson(Player, View.World.Tick - ContactForgetTicks);
 
     /// <summary>
     /// A save was loaded: the player knows what they had seen before saving (<see cref="SeenToJson"/>). The fast-forward ran
     /// without this node (<see cref="SimulationView.IsSimulationSide"/>), so all in sight would be reported again otherwise.
-    /// A save without it (<paramref name="json"/> null, from an older build): what is in sight now is taken as known, except in
+    /// Without it (<paramref name="json"/> null: a save from an older build, or one that replayed differently, whose ids may
+    /// now be other units' and artefacts'; or another player's): what is in sight now is taken as known, except in
     /// a world that is not shown (a campaign's home base next to a mission), where no sighting is reported until it is.
     /// </summary>
     public void RestoreSeen(string? json)
     {
-        var restored = _seen.Restore(json, View.World.Tick);
+        var restored = _seen.Restore(json, Player, View.World.Tick);
         if (!restored && View.Presenting)
         {
             UpdateSightings(known: true);
             UpdateArtefactSightings(known: true);
         }
 
-        Log($"loaded, seen before ({(restored ? "from the save" : "not in the save")}): {_seen.Units.Count} units, {_seen.MainBases.Count} main bases, {_seen.Artefacts.Count} artefacts");
+        Log($"loaded, seen before ({(restored ? "from the save" : "not from the save")}): {_seen.Units.Count} units, {_seen.MainBases.Count} main bases, {_seen.Artefacts.Count} artefacts");
     }
 
     /// <summary>The game is over for the local player: the end screen takes over, so voices stop.</summary>

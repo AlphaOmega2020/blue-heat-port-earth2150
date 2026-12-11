@@ -18,13 +18,14 @@ public sealed class SightingMemory
     /// <summary>The ids of the artefacts found.</summary>
     public HashSet<int> Artefacts { get; } = [];
 
-    /// <summary>The memory as a JSON object, without the units last seen before <paramref name="oldestTick"/>.</summary>
-    public string ToJson(int oldestTick)
+    /// <summary>The memory of <paramref name="player"/> as a JSON object, without the units last seen before <paramref name="oldestTick"/>.</summary>
+    public string ToJson(int player, int oldestTick)
     {
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
         {
             w.WriteStartObject();
+            w.WriteNumber("player", player);
             w.WriteStartArray("units"); // id, tick, id, tick, ...
             foreach (var (id, tick) in Units.Where(u => u.Value >= oldestTick).OrderBy(u => u.Key))
             {
@@ -43,11 +44,12 @@ public sealed class SightingMemory
 
     /// <summary>
     /// Replaces the memory with that of <paramref name="json"/> (from <see cref="ToJson"/>). Returns false and keeps it as
-    /// it was when the text is not such an object (saves from before it was kept have none). Units seen at no
+    /// it was when the text is not such an object (saves from before it was kept have none) or another player's than
+    /// <paramref name="player"/> (<c>--player</c> loads a save as another one). Units seen at no
     /// possible tick, after <paramref name="now"/> or before 0 (a damaged file), are left out: they would not be reported
     /// when they come into sight.
     /// </summary>
-    public bool Restore(string? json, int now)
+    public bool Restore(string? json, int player, int now)
     {
         if (string.IsNullOrWhiteSpace(json))
             return false;
@@ -56,7 +58,8 @@ public sealed class SightingMemory
         {
             using var document = JsonDocument.Parse(json);
             if (Read(document.RootElement, "units") is not { } u || u.Count % 2 != 0 || Read(document.RootElement, "bases") is not { } b ||
-                Read(document.RootElement, "artefacts") is not { } a)
+                Read(document.RootElement, "artefacts") is not { } a || !document.RootElement.TryGetProperty("player", out var of) ||
+                of.ValueKind != JsonValueKind.Number || !of.TryGetInt32(out var id) || id != player)
                 return false;
             (units, bases, artefacts) = (u, b, a);
         }

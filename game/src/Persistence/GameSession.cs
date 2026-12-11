@@ -583,9 +583,9 @@ public partial class GameSession : Node
         // The message history as it was when saved (older saves: the mission messages replayed during the load).
         if (UI.HudMessageLog.Current is { } messages && !messages.Restore(_source.Messages))
             messages.History.MarkRead();
-        // What was seen before saving is not reported again.
-        Voices?.RestoreSeen(_source.Seen);
-        _worlds?.BaseVoices?.RestoreSeen(_source.SeenHomeBase);
+        // What was seen before saving is not reported again. After a deviation the kept ids may be other units' and artefacts'.
+        Voices?.RestoreSeen(_desync == null ? _source.Seen : null);
+        _worlds?.BaseVoices?.RestoreSeen(_desync == null ? _source.SeenHomeBase : null);
         Notify(_desync == null ? UiText.F("Spielstand geladen ({0})", SaveGame.FormatTime(target)) : UiText.L("Spielstand geladen, aber mit Abweichung"), _desync == null ? HudStyle.Good : HudStyle.Warn);
         LoadFinishedSelfTest();
     }

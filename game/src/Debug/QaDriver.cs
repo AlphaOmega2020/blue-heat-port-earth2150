@@ -94,6 +94,7 @@ public partial class QaDriver : Node
                     "compass" => CompassScenario(), // the compass against the camera's view (QaDriver.Compass.cs)
                     "messages" => MessagesScenario(), // the message history (QaDriver.Messages.cs)
                     "loadalerts" => LoadAlertsScenario(), // a loaded save does not report the enemies in sight again (QaDriver.LoadAlerts.cs)
+                    "loadalerts-campaign" => LoadAlertsCampaign(), // nor the artefacts, in both worlds of a campaign mission
                     "clock" => ClockScenario(), // speed, pause, autosave, select visible, follow, music (QaDriver.Clock.cs)
                     "resources" => ResourcesScenario(), // ore glints, minimap marks, mine catchment (QaDriver.Resources.cs)
                     "artefacts" => ArtefactsScenario(), // a level's bonus artefact picked up (QaDriver.Artefacts.cs)
