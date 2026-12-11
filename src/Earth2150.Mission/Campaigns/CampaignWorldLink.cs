@@ -4,6 +4,7 @@ using Earth2150.Formats.Text;
 using Earth2150.Formats.Wd;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
+using Earth2150.Simulation.Vision;
 
 namespace Earth2150.Mission.Campaigns;
 
@@ -124,6 +125,7 @@ public sealed class CampaignWorldLink
     private readonly long _orbitBefore;
     private readonly List<CampaignFlight> _flights = [];
     private readonly Dictionary<(int World, int Id), Traveller> _travellers = [];
+    private readonly Dictionary<int, CrossWorldUnit> _inFlight = [];
     private int _nextFlight = 1;
 
     /// <summary>A traveller's world when it was on board a transporter that was shot down (dead for the scripts).</summary>
@@ -132,6 +134,8 @@ public sealed class CampaignWorldLink
     private sealed class Traveller
     {
         public int World;
+        /// <summary>The unit's id in <see cref="World"/>. On board (World below 0): the id it boarded with, the flight's (transporters
+        /// per flight), or the id it goes on with in the base when it came on board from an earlier game (it may be a placeholder).</summary>
         public int Id;
         public int Owner;
     }
@@ -233,6 +237,10 @@ public sealed class CampaignWorldLink
         if (state?.World is { } snapshot)
         {
             setup.Base.ApplySnapshot(snapshot);
+            // A transporter per flight only takes orders to a mission area that is there, and the orders of the game before are
+            // over: its units stay in the base. (The original's transporter takes them on board at the base and keeps them.)
+            if (setup.TransportMode != TransportMode.Original)
+                setup.Base.DropTravelOrders();
             continued = state.Script == null || baseRuntime.RestoreState(state.Script);
             if (continued)
             {
@@ -289,13 +297,16 @@ public sealed class CampaignWorldLink
         }
         setup.Base.SetSpacePort(setup.LocalPlayer, state?.SpacePortStore ?? 0, link._orbitBefore, state?.Launches ?? 0);
         setup.Base.SetTransporterCredits(setup.LocalPlayer, state?.TransporterCredits ?? 0);
+        var onBoard = new List<int>();
         if (state is { PendingArrivals.Count: > 0 })
         {
             var landed = setup.Base.Arrive(setup.LocalPlayer, state.PendingArrivals, MissionWorldNumber);
+            onBoard.AddRange(landed.Select(u => u.Id));
             link.Log(setup.Log, $"{landed.Count} unit(s) that were in the air when the last mission ended landed at the base.");
         }
 
-        link.SetUpTransporter(state, setup.Log);
+        link.SetUpTransporter(state, setup.Log, onBoard);
+        link.RestoreScriptUnitsOnBoard(state, onBoard);
 
         // The shared player (the original's player object): one research for both worlds, the base's carrying its queue,
         // with the mission's completed topics added. From here on either world's scripts change its permissions for both.
@@ -334,21 +345,23 @@ public sealed class CampaignWorldLink
     /// it was doing (coming down, waiting, unloading, resting); one that was flying to the base flies on and lands when it
     /// is due; one from the mission area waits over the base's landing zone at once [port] (none yet: a new one). A
     /// transporter carried by the other mode is converted: units on board come down at the base, credits stay on board.
+    /// <paramref name="onBoard"/> takes the ids its cargo goes on with in the base world, in order: the units that came
+    /// down, or the ids they are on board with (see <see cref="RestoreScriptUnitsOnBoard"/>).
     /// </summary>
-    private void SetUpTransporter(CampaignBaseWorldState? state, Action<string>? log)
+    private void SetUpTransporter(CampaignBaseWorldState? state, Action<string>? log, List<int> onBoard)
     {
         var carried = state?.Transporter;
         if (TransportMode != TransportMode.Original)
         {
             if (Base.DissolveTransporter(LocalPlayer) is { } kept)
             {
-                Base.Arrive(LocalPlayer, kept.Cargo, BaseWorldNumber);
+                onBoard.AddRange(Base.Arrive(LocalPlayer, kept.Cargo, BaseWorldNumber).Select(u => u.Id));
                 Base.SetTransporterCredits(LocalPlayer, Base.TransporterCredits(LocalPlayer) + kept.Credits);
             }
 
             if (carried == null)
                 return;
-            Base.Arrive(LocalPlayer, carried.Cargo, BaseWorldNumber);
+            onBoard.AddRange(Base.Arrive(LocalPlayer, carried.Cargo, BaseWorldNumber).Select(u => u.Id));
             Base.SetTransporterCredits(LocalPlayer, Base.TransporterCredits(LocalPlayer) + carried.Credits);
             return;
         }
@@ -361,6 +374,7 @@ public sealed class CampaignWorldLink
         {
             // Carried with the base's world: it goes on (credits of a transporter per flight go on board).
             Base.BoardTransporterCredits(LocalPlayer);
+            onBoard.AddRange(here.Cargo.Select(c => c.Id));
             Log(log, $"the transporter goes on at the base ({here.Phase}, {here.Cargo.Count} unit(s) and {here.Credits} CR on board).");
             return;
         }
@@ -371,27 +385,33 @@ public sealed class CampaignWorldLink
         if (carried is { ArrivesIn: > 0 } flying)
         {
             // Still on its way to the base: it lands when it is due (or waits in the air until there is a landing zone).
-            Routes.Hold(new TransporterTransit
+            var transit = new TransporterTransit
             {
                 Owner = LocalPlayer, Source = MissionWorldNumber, Destination = BaseWorldNumber, Departed = 0, Arrives = flying.ArrivesIn, Craft = flying.Craft,
                 Cargo = flying.Cargo.Select((u, i) => new TransporterCargo(BaseWorldNumber, -1 - i, u)).ToList(), Credits = credits,
-            });
+            };
+            Routes.Hold(transit);
+            onBoard.AddRange(transit.Cargo.Select(c => c.Id));
             Log(log, $"the transporter flies on to the base ({flying.ArrivesIn / SimWorld.TicksPerSecond} s, {flying.Cargo.Count} unit(s) and {credits} CR on board).");
             return;
         }
 
         var placed = Base.RestoreTransporter(LocalPlayer, carried?.Craft, carried?.Cargo ?? [], credits);
+        if (placed != null)
+            onBoard.AddRange(placed.Cargo.Select(c => c.Id));
         Log(log, placed != null
             ? $"the transporter waits over the base's landing zone ({placed.Cargo.Count} unit(s) and {placed.Credits} CR on board)."
             : "the base has no landing zone: a transporter comes when one is built.");
         if (placed == null && carried is { } lost && (lost.Cargo.Count > 0 || credits > 0))
         {
             // Nowhere to land: what was on board waits in the air until the base has a landing zone.
-            Routes.Hold(new TransporterTransit
+            var waiting = new TransporterTransit
             {
                 Owner = LocalPlayer, Source = BaseWorldNumber, Destination = BaseWorldNumber, Craft = lost.Craft,
                 Cargo = lost.Cargo.Select((u, i) => new TransporterCargo(BaseWorldNumber, -1 - i, u)).ToList(), Credits = credits,
-            });
+            };
+            Routes.Hold(waiting);
+            onBoard.AddRange(waiting.Cargo.Select(c => c.Id));
         }
     }
 
@@ -410,7 +430,7 @@ public sealed class CampaignWorldLink
                     if (!_travellers.TryGetValue((number, entered.UnitId), out var traveller))
                         _travellers[(number, entered.UnitId)] = traveller = new Traveller();
                     traveller.World = -1;
-                    traveller.Id = 0;
+                    traveller.Id = entered.UnitId;
                     traveller.Owner = entered.Owner;
                     break;
                 }
@@ -420,6 +440,9 @@ public sealed class CampaignWorldLink
                     _travellers[(number, unloaded.UnitId)] = traveller;
                     if (unloaded.FromWorld != number)
                         UnitsTransported++;
+                    // A script may have handed him over in the tick he was set down (MissionRuntime.Transfer): follow the new id.
+                    if (Runtime(number)?.ResolveLocal(unloaded.UnitId) is { } handedOver && handedOver.Id != unloaded.UnitId)
+                        Recreated(number, unloaded.UnitId, handedOver.Id);
                     break;
                 case TransporterArrived { Source: >= 0 } arrived when arrived.Source != number && world.TransporterOf(arrived.Owner) is { Credits: > 0 } t:
                     CreditsCarried += t.Credits;
@@ -450,9 +473,98 @@ public sealed class CampaignWorldLink
             var mission = Mission.Scripting.Player(player.Player);
             foreach (var (slot, id) in player.ScriptUnits)
             {
-                if (id != 0 && mission.GetScriptUnit(slot) == 0 && Base.Find(id) is { IsAlive: true })
+                if (id != 0 && mission.GetScriptUnit(slot) == 0 && (Base.Find(id) is { IsAlive: true } || Locate(BaseWorldNumber, id) != null))
                     mission.SetScriptUnit(slot, MissionHandles.Foreign(BaseWorldNumber, id));
             }
+        }
+    }
+
+    /// <summary>
+    /// The base's script units that travelled (the LC hero), for <see cref="CaptureBase"/>. A unit set down is a new entity,
+    /// so the slot may hold an id that is no longer in the base world, which the snapshot leaves out. One that stands in the
+    /// base goes into the snapshot as the entity it is now; one on board (<paramref name="onBoard"/>: the world and id each
+    /// unit that comes back to the base boarded with) goes into <see cref="CampaignBaseWorldState.ScriptUnitsOnBoard"/>.
+    /// Any other (left in the mission area, dead) stays out: the base script finds no unit in its slot.
+    /// </summary>
+    private void CaptureScriptUnits(CampaignBaseWorldState state, WorldSnapshot snapshot, IReadOnlyList<(int World, int Id)> onBoard)
+    {
+        if (Base.ScriptingIfPresent is not { } scripting)
+            return;
+        foreach (var player in scripting.Players.OrderBy(p => p.Player))
+        {
+            foreach (var (slot, id) in player.ScriptUnits)
+            {
+                if (id == 0 || Base.Find(id) is { IsAlive: true })
+                    continue; // none, or never travelled: the snapshot has it
+                if (BaseRuntime.ResolveUnit(id) is { } here)
+                {
+                    snapshot.ScriptUnits.Add([player.Player, slot, snapshot.Entities.FindIndex(e => e.Id == here.Id)]);
+                    continue;
+                }
+
+                var traveller = _travellers.GetValueOrDefault((BaseWorldNumber, id));
+                for (var i = 0; i < onBoard.Count; i++)
+                {
+                    if (onBoard[i] != (BaseWorldNumber, id) && (traveller == null || _travellers.GetValueOrDefault(onBoard[i]) != traveller))
+                        continue;
+                    state.ScriptUnitsOnBoard.Add([player.Player, slot, id, i]);
+                    break;
+                }
+            }
+        }
+
+        // In the snapshot's own order (player, slot), so the world captured again is the same.
+        snapshot.ScriptUnits.Sort((a, b) => a[0] != b[0] ? a[0].CompareTo(b[0]) : a[1].CompareTo(b[1]));
+    }
+
+    /// <summary>
+    /// Units that boarded in the mission area keep its ids while they are on board; the next mission gives the same ids to
+    /// units of its own. The transporter carried with the base's world takes them along with placeholder ids (negative,
+    /// like <see cref="SimWorld.RestoreTransporter"/>). So the restored base hashes differently from the one left behind
+    /// (the transporter's hash mixes the cargo's world and id) until they are set down.
+    /// </summary>
+    private void ForgetMissionIds(WorldSnapshot snapshot)
+    {
+        foreach (var transporter in snapshot.Transporters.Where(t => t.Owner == LocalPlayer))
+        {
+            var free = transporter.Cargo.Where(c => c.World == BaseWorldNumber).Select(c => c.Id).Append(0).Min();
+            foreach (var cargo in transporter.Cargo.Where(c => c.World != BaseWorldNumber))
+                (cargo.World, cargo.Id) = (BaseWorldNumber, --free);
+        }
+    }
+
+    /// <summary>
+    /// Puts the script units that were on board when the base was left (<see cref="CaptureScriptUnits"/>) back into their
+    /// slots. <paramref name="onBoard"/>: the units on board in order, by the id each goes on with in the base world. One
+    /// that came down already is that unit; one still on board keeps its slot's id, and the link follows it from there.
+    /// </summary>
+    private void RestoreScriptUnitsOnBoard(CampaignBaseWorldState? state, List<int> onBoard)
+    {
+        var nextId = state?.World?.NextId ?? 0;
+        foreach (var entry in state?.ScriptUnitsOnBoard ?? [])
+        {
+            // A captured entry's id is one the base has given out (below the snapshot's next id) and is not alive in it
+            // (CaptureScriptUnits); any other (none, a placeholder id of the cargo, a foreign handle, one not given out yet:
+            // a unit created later under it would be taken for the hero) or one alive would collide with the base's units.
+            if (entry is not [var player, var slot, var id, var i] || i < 0 || i >= onBoard.Count ||
+                !VisionGrid.IsPlayer(player) || id <= 0 || id >= nextId || Base.Find(id) is { IsAlive: true })
+                continue;
+            // A slot has one unit, which stands in the base or is on board, and an id names one unit on board: an entry for a slot
+            // that is taken already, or whose id is another passenger's, is damaged.
+            var script = Base.Scripting.Player(player);
+            if (script.GetScriptUnit(slot) != 0 || onBoard.IndexOf(id) is var at && at >= 0 && at != i ||
+                _travellers.TryGetValue((BaseWorldNumber, id), out var known) && known.Id != onBoard[i])
+                continue;
+            if (Base.Find(onBoard[i]) is { IsAlive: true } landed)
+            {
+                script.SetScriptUnit(slot, landed.Id);
+                continue;
+            }
+
+            if (!_travellers.TryGetValue((BaseWorldNumber, onBoard[i]), out var traveller))
+                _travellers[(BaseWorldNumber, onBoard[i])] = traveller = new Traveller { World = -1, Id = onBoard[i], Owner = LocalPlayer };
+            _travellers[(BaseWorldNumber, id)] = traveller;
+            script.SetScriptUnit(slot, id);
         }
     }
 
@@ -475,19 +587,52 @@ public sealed class CampaignWorldLink
     public CrossWorldUnit? Locate(int callerWorld, int handle)
     {
         var key = MissionHandles.IsForeign(handle) ? (MissionHandles.ForeignWorld(handle), MissionHandles.ForeignId(handle)) : (callerWorld, handle);
+        if (key.Item2 <= 0)
+            return null; // no unit's id (none, or a placeholder id of the cargo, which only keys _travellers)
         if (_travellers.TryGetValue(key, out var traveller))
         {
             if (traveller.World == LostWithTransporter)
                 return null;
             if (traveller.World < 0)
-                return new CrossWorldUnit(-1, null, traveller.Owner);
-            return Runtime(traveller.World)?.ResolveLocal(traveller.Id) is { } there ? new CrossWorldUnit(traveller.World, there, there.Owner) : null;
+                return InFlight(traveller.Owner);
+            return Runtime(traveller.World)?.ResolveLocal(traveller.Id) is { } there
+                ? new CrossWorldUnit(traveller.World, there, there.Owner) : OnBoard(traveller.World, traveller.Id);
         }
 
         // A unit of another world that never travelled (the hero seen from the mission while he waits at the base).
         if (key.Item1 != callerWorld && Runtime(key.Item1)?.ResolveLocal(key.Item2) is { } other)
             return new CrossWorldUnit(key.Item1, other, other.Owner);
-        return null;
+        return OnBoard(key.Item1, key.Item2);
+    }
+
+    /// <summary>
+    /// A unit that boarded in the tick that is running: its world's step has removed it, but <see cref="Tick"/> has not marked it
+    /// as travelling yet. It is between the worlds for the scripts already (the base script's check must not lose the hero), else null.
+    /// It also answers for cargo of the transporter that is in this world (cargo (world, id), no traveller: units that boarded at
+    /// the base in an earlier game), but only while that transporter is here: once it flies, such cargo has no answer.
+    /// </summary>
+    private CrossWorldUnit? OnBoard(int world, int id) =>
+        World(world) is { } w && w.IsOnBoard(id, out var owner) ? InFlight(owner) : null;
+
+    /// <summary>The answer for a unit between the worlds, one per owner (scripts ask during the tick: no allocation after the first).</summary>
+    private CrossWorldUnit InFlight(int owner)
+    {
+        if (!_inFlight.TryGetValue(owner, out var answer))
+            _inFlight[owner] = answer = new CrossWorldUnit(-1, null, owner);
+        return answer;
+    }
+
+    /// <summary>
+    /// A unit of a world was re-created under a new id (given to another player, <see cref="MissionRuntime.Transfer"/>): one that
+    /// travelled stays the same traveller under the new id, so the scripts' old handles and the new id lead to it alike.
+    /// </summary>
+    internal void Recreated(int world, int oldId, int newId)
+    {
+        if (!_travellers.TryGetValue((world, oldId), out var traveller))
+            return;
+        _travellers[(world, newId)] = traveller;
+        if (traveller.World == world && traveller.Id == oldId)
+            traveller.Id = newId;
     }
 
     /// <summary>The game clock's counter when a campaign starts: 12:00 (Earth2150.exe 0x464530, game mode 3).</summary>
@@ -724,10 +869,20 @@ public sealed class CampaignWorldLink
 
     private ulong MixOwn(ulong hash)
     {
-        void Mix(long v) => hash = (hash ^ (ulong)v) * 1099511628211UL;
+        static ulong Step(ulong h, long v) => (h ^ (ulong)v) * 1099511628211UL;
+        void Mix(long v) => hash = Step(hash, v);
         Mix(Ticks);
         Mix(BaseRuntime.MissionTime);
         Mix(_travellers.Count);
+        // The travellers' content in no order (a dictionary's order is not state): the sum of one mix per entry.
+        ulong travellers = 0;
+        foreach (var (key, traveller) in _travellers)
+        {
+            var entry = Step(Step(14695981039346656037UL, key.World), key.Id);
+            travellers += Step(Step(Step(entry, traveller.World), traveller.Id), traveller.Owner);
+        }
+
+        Mix((long)travellers);
         foreach (var flight in _flights)
         {
             Mix(flight.Id);
@@ -787,11 +942,15 @@ public sealed class CampaignWorldLink
     /// collected credits when its area is secured (<see cref="MissionLeftovers"/>); credits on board the transporter at the
     /// mission's landing zone come back on board.
     /// The original model's transporter at the base goes on with the base's world (leaving for the mission area that is
-    /// over, it turns back); one flying to the base flies on, one flying to the mission area turns back, and one in the
+    /// over, it turns back; units on board that boarded in the mission area get placeholder ids, so its hash differs
+    /// until they are set down); one flying to the base flies on, one flying to the mission area turns back, and one in the
     /// mission area comes back at once [port].
+    /// The base's script units (the LC hero) keep their slots wherever they are when they come along, in the base or on
+    /// board; one left in the mission area is lost.
     /// </summary>
     public CampaignBaseWorldState CaptureBase(bool missionWon = false)
     {
+        var onBoard = new List<(int World, int Id)>(); // the units that come back to the base, by where they boarded
         var port = Base.SpacePortOf(LocalPlayer);
         var snapshot = Base.CaptureSnapshot();
         var state = new CampaignBaseWorldState
@@ -806,6 +965,18 @@ public sealed class CampaignWorldLink
             state.SpacePortStore += flight.Credits;
             state.TransporterCredits += flight.CreditsOnBoard;
             state.PendingArrivals.AddRange(flight.Units.Select(u => u.Unit));
+            onBoard.AddRange(flight.Units.Select(u => (flight.Source, u.Key)));
+        }
+
+        // Units that boarded in the mission in this tick have no flight yet either (Tick makes one), and neither does a transporter
+        // that left it (Routes.Carry finds that). The mission's end calls this from the mission's script, before Tick. The base's own
+        // lists are empty then: its world steps after that script and Tick empties them (so they are not read here).
+        foreach (var departure in Mission?.PendingDepartures ?? [])
+        {
+            if (departure.Owner != LocalPlayer)
+                continue;
+            state.PendingArrivals.Add(departure.Unit);
+            onBoard.Add((MissionWorldNumber, departure.UnitId));
         }
 
         // A load queued this tick has no flight yet (Tick makes it one): the script already counted it as sent.
@@ -815,20 +986,24 @@ public sealed class CampaignWorldLink
                 state.SpacePortStore += shipment.Amount;
         }
 
-        if (Routes != null && Base.TransporterOf(LocalPlayer) != null)
+        if (Routes != null && Base.TransporterOf(LocalPlayer) is { } here)
         {
+            onBoard.AddRange(here.Cargo.Select(c => (c.World, c.Id)));
+            ForgetMissionIds(snapshot);
             if (Mission != null)
                 TurnBackHome(snapshot);
         }
         else if (Routes?.Carry(LocalPlayer) is { } transporter)
         {
+            onBoard.AddRange(transporter.Cargo.Select(c => (c.World, c.Id)));
             state.Transporter = new CampaignTransporterState
             {
-                Craft = transporter.Craft, Cargo = transporter.Cargo, Credits = transporter.Credits, ArrivesIn = ArrivalAtBase(),
+                Craft = transporter.Craft, Cargo = transporter.Cargo.Select(c => c.Unit).ToList(), Credits = transporter.Credits, ArrivesIn = ArrivalAtBase(),
             };
         }
         else if (Mission != null)
             state.TransporterCredits += Mission.TransporterCredits(LocalPlayer); // a transporter per flight: its credits on board come back too
+        CaptureScriptUnits(state, snapshot, onBoard);
 
         // A won mission's secured area sends what its transport bases collected to the main base (the original's end question).
         if (missionWon && MissionLeftovers(LocalPlayer) is { Credits: > 0, Secured: true } left)
@@ -856,12 +1031,13 @@ public sealed class CampaignWorldLink
 
     /// <summary>
     /// Ticks until the transporter between the worlds is down at the base: flying there, what is left of the flight; flying
-    /// to the mission area that is over, as long as it has flown (it turns back). 0 when it is not in the air.
+    /// to the mission area that is over, as long as it has flown (it turns back). One that left the mission for the base in this
+    /// very tick has no flight yet (<see cref="Tick"/> makes it one): its whole flight time. 0 when it is not in the air.
     /// </summary>
     private int ArrivalAtBase()
     {
         if (Routes?.TransitOf(LocalPlayer) is not { } flight)
-            return 0;
+            return Mission?.PendingTransporterDepartures.Any(d => d.Owner == LocalPlayer && d.Destination == BaseWorldNumber) == true ? FlightTicks : 0;
         return flight.Destination == BaseWorldNumber ? Math.Max(flight.Arrives - Ticks, 1) : Math.Max(Ticks - flight.Departed, 1);
     }
 }

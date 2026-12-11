@@ -16,7 +16,8 @@ public sealed class MissionGoalState
 /// The state of a mission script that lives on across missions (a campaign's home base script): the script's memory,
 /// its clock, timers, goals, the end-mission button, recorded values, the research permissions it decided and its world's
 /// building permissions. Plain data, JSON serialisable. Unit handles in the script's memory are not remapped (the base
-/// scripts keep only player handles and counters; script units travel with the world snapshot).
+/// scripts keep only player handles and counters; script units travel with the world snapshot, or on board a transporter
+/// with CampaignBaseWorldState.ScriptUnitsOnBoard).
 /// </summary>
 public sealed class MissionRuntimeState
 {

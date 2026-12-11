@@ -221,6 +221,9 @@ public sealed partial class SimWorld
         return taken;
     }
 
+    /// <summary>Transporters that left and are not taken yet (read only: <see cref="TakeTransporterDepartures"/> clears them).</summary>
+    public IReadOnlyList<TransporterDeparture> PendingTransporterDepartures => _transporterDepartures;
+
     /// <summary>"Transporter rufen" since the last call: (player, landing zone) of this world (<see cref="TransporterRoutes"/> sends it).</summary>
     public IReadOnlyList<(int Owner, int ZoneId)> TakeTransporterCalls()
     {
@@ -271,7 +274,7 @@ public sealed partial class SimWorld
         var state = PlaceTransporter(player, zone, craft, TransporterPhase.Docked);
         var key = 0;
         foreach (var unit in cargo)
-            state.CargoInternal.Add(new TransporterCargo(WorldNumber, --key, unit)); // no ids of this game: new to the scripts
+            state.CargoInternal.Add(new TransporterCargo(WorldNumber, --key, unit)); // placeholder ids; the campaign's link knows the script units among them
         state.Credits = System.Math.Max(credits, 0);
         return state;
     }

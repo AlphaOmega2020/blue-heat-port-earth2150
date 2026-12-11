@@ -59,7 +59,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 ### Known bugs
 
-- The LC hero is taken for dead, and the campaign is lost, in the next game after he boarded a transporter: the base's snapshot loses his script unit slot (see [LC campaign](docs/roadmap/campaign-lc.md#the-hero); issue to open)
 - [#15](https://github.com/N2Devil/blue-heat-port-earth2150/issues/15) Edge scrolling in windowed mode and in the editor's embedded game view
 - [#16](https://github.com/N2Devil/blue-heat-port-earth2150/issues/16) Buildings handed over by mission scripts lose shield and energy state
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
@@ -69,6 +68,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#72](https://github.com/N2Devil/blue-heat-port-earth2150/issues/72) Repair units take vehicles of neutral players, not only own and allied ones (the original's rule to check first)
 - [#73](https://github.com/N2Devil/blue-heat-port-earth2150/issues/73) Vehicle lights on automatic stay off underground by day
 - [#74](https://github.com/N2Devil/blue-heat-port-earth2150/issues/74) A unit given to another player by a script loses its behaviour settings (lights, modes)
+- Transporters per flight: units that land in the mission area in the 2.5 seconds between its end and the debriefing are lost (issue to open)
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later
