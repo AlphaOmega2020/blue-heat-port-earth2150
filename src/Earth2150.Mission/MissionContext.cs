@@ -67,9 +67,10 @@ public sealed class MissionContext
     public ResearchBootstrap Research { get; init; } = ResearchBootstrap.PrerequisitesOfEnabled;
 
     /// <summary>
-    /// Stand-in for the transporter flights from the home base (the base world is not simulated): campaign missions
-    /// whose landing zone arrives empty get the home base's starting units, missions without a builder get one, and LC
-    /// missions that ask for the hero get him at the landing zone (see <see cref="MissionRuntime.Delivered"/>).
+    /// Stand-in for the transporter flights from the home base where no base world runs alongside: campaign missions
+    /// whose landing zone arrives empty get the home base's starting units, UCS and ED ones with a zone and units but
+    /// no builder get a builder, and LC missions that ask for the hero get him next to the landing zone or, without one,
+    /// next to the player's start position (see <see cref="MissionRuntime.Delivered"/>).
     /// </summary>
     public bool HomeBaseDelivery { get; init; } = true;
 
@@ -86,7 +87,7 @@ public sealed class MissionContext
     public Action<string>? Log { get; init; }
 
     /// <summary>
-    /// Campaign play: what the mission inherits from the campaign (research, permissions, script data, evacuation money).
+    /// Campaign play: what the mission inherits from the campaign (research, its permissions, script data, evacuation money).
     /// Applied after the campaign bootstrap, before the script's first tick. Null for direct starts.
     /// </summary>
     public Campaigns.CampaignCarryOver? CarryOver { get; init; }

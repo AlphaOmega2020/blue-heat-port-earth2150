@@ -4,9 +4,14 @@ namespace Earth2150.Mission.Campaigns;
 
 /// <summary>
 /// What a campaign mission inherits from the campaign (<see cref="MissionContext.CarryOver"/>): the players' research,
-/// research and building permissions and script data, the evacuation money and the campaign clock. In the original the
-/// campaign's player objects lived on across every world, so all of this simply persisted; the remake applies it to the
-/// fresh <see cref="SimWorld"/> before the mission script's first tick.
+/// research permissions and script data, the evacuation money and the campaign clock. In the original the campaign's
+/// player objects lived on across every world, so research, its permissions and script data simply persisted; the remake
+/// applies them to the fresh <see cref="SimWorld"/> before the mission script's first tick.
+/// <para>Building permissions are not among it: the original's player keeps them for each world. EnableBuilding
+/// (0x4733D0 → 0x52D750) changes only the lists of the world its script runs in; a world that is added starts with every
+/// building the player knows on offer and nothing forbidden (0x46D030 → 0x5289B0), and unloading a world empties only its
+/// own lists (0x46D0D0 → 0x528A30). So a mission starts without bans, only its own script forbids buildings, and the home
+/// base, loaded for the whole campaign, keeps its own (<see cref="MissionRuntimeState.BuildingPermissions"/>).</para>
 /// </summary>
 public sealed class CampaignCarryOver
 {
@@ -35,7 +40,7 @@ public sealed class CampaignCarryOver
     /// <summary>Per-player state to apply (copies; the runtime never changes the campaign's own objects).</summary>
     public IReadOnlyList<CampaignPlayerState> Players { get; init; } = [];
 
-    /// <summary>Applies the carried state to a world (research, permissions, script data). Unknown names are ignored.</summary>
+    /// <summary>Applies the carried state to a world (research, its permissions, script data). Unknown names are ignored.</summary>
     public void ApplyTo(SimWorld world)
     {
         foreach (var player in Players.OrderBy(p => p.Number))
@@ -45,8 +50,6 @@ public sealed class CampaignCarryOver
                 world.ScriptGrantResearch(player.Number, topic);
             foreach (var (topic, enabled) in player.ResearchPermissions)
                 world.ScriptSetResearchEnabled(player.Number, topic, enabled);
-            foreach (var (building, enabled) in player.BuildingPermissions)
-                script.SetBuildingEnabled(building, enabled);
             foreach (var (slot, value) in player.ScriptData)
                 script.SetScriptData(slot, value);
         }
@@ -70,7 +73,7 @@ public sealed class CampaignMissionOutcome
     /// <summary>Credits the local player sent to base during the mission (GetMoneySentToBase).</summary>
     public long MoneySentToBase { get; init; }
 
-    /// <summary>State of the campaign players at the end of the mission (research, permissions, script data).</summary>
+    /// <summary>State of the campaign players at the end of the mission (research, its permissions, script data).</summary>
     public IReadOnlyList<CampaignPlayerState> Players { get; init; } = [];
 
     public MissionStatistics? Statistics { get; init; }
@@ -133,14 +136,9 @@ public sealed class CampaignMissionOutcome
             state.ResearchPermissions[topic] = enabled;
         foreach (var (topic, enabled) in runtime.ResearchPermissionsOf(number))
             state.ResearchPermissions[topic] = enabled;
-        foreach (var (building, enabled) in before?.BuildingPermissions ?? [])
-            state.BuildingPermissions[building] = enabled;
-        var script = world.Scripting.Player(number);
-        foreach (var (building, enabled) in script.BuildingPermissions)
-            state.BuildingPermissions[building] = enabled;
         foreach (var (slot, value) in before?.ScriptData ?? [])
             state.ScriptData[slot] = value;
-        foreach (var (slot, value) in script.ScriptData)
+        foreach (var (slot, value) in world.Scripting.Player(number).ScriptData)
             state.ScriptData[slot] = value;
         return state;
     }

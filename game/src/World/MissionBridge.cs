@@ -18,8 +18,8 @@ namespace Earth2150.World;
 /// its options. It decides the game per player (the simulation's PlayerWon/PlayerDefeated, shown by GameOverOverlay) and
 /// runs on for everyone; there is no mission end, banner or debriefing of the bridge.</para>
 /// <para>Campaign flow: a level started from the campaign page (<see cref="CampaignSession.ContextFor"/>) gets the
-/// campaign's difficulty and base-world scripts, and campaign missions get the carried research, permissions, script
-/// data and evacuation money (<see cref="CampaignCarryOver"/>). When the mission ends, a won campaign mission is
+/// campaign's difficulty and base-world scripts, and campaign missions get the carried research, its permissions,
+/// script data and evacuation money (<see cref="CampaignCarryOver"/>). When the mission ends, a won campaign mission is
 /// committed to the campaign at once, and a <see cref="DebriefingScreen"/> follows the result banner. Direct starts
 /// (<c>--level=!NNN</c>) keep the banner only. Mission videos (ShowVideo) play when converted.</para>
 /// <para>The home-base stand-in's deliveries and the local player's mission artefacts ("Artefakt gefunden.") are

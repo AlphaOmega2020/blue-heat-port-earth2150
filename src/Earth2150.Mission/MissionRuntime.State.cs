@@ -14,9 +14,9 @@ public sealed class MissionGoalState
 
 /// <summary>
 /// The state of a mission script that lives on across missions (a campaign's home base script): the script's memory,
-/// its clock, timers, goals, the end-mission button, recorded values and the research permissions it decided. Plain
-/// data, JSON serialisable. Unit handles in the script's memory are not remapped (the base scripts keep only player
-/// handles and counters; script units travel with the world snapshot).
+/// its clock, timers, goals, the end-mission button, recorded values, the research permissions it decided and its world's
+/// building permissions. Plain data, JSON serialisable. Unit handles in the script's memory are not remapped (the base
+/// scripts keep only player handles and counters; script units travel with the world snapshot).
 /// </summary>
 public sealed class MissionRuntimeState
 {
@@ -28,6 +28,12 @@ public sealed class MissionRuntimeState
     public bool EndMissionButton { get; set; }
     public SortedDictionary<string, int> Recorded { get; set; } = new(StringComparer.Ordinal);
     public SortedDictionary<int, SortedDictionary<string, bool>> ResearchPermissions { get; set; } = new();
+    /// <summary>
+    /// The EnableBuilding decisions of this world per player: the original keeps them for each world (0x52D750), so they
+    /// travel with the script and not with the campaign's players (<see cref="Campaigns.CampaignCarryOver"/>). Null: a state
+    /// written before they were kept here.
+    /// </summary>
+    public SortedDictionary<int, SortedDictionary<string, bool>>? BuildingPermissions { get; set; }
 }
 
 public sealed partial class MissionRuntime
@@ -55,6 +61,13 @@ public sealed partial class MissionRuntime
 
         foreach (var (player, map) in _researchPermissions)
             state.ResearchPermissions[player] = new SortedDictionary<string, bool>(map, StringComparer.OrdinalIgnoreCase);
+        state.BuildingPermissions = new SortedDictionary<int, SortedDictionary<string, bool>>();
+        foreach (var player in World.ScriptingIfPresent?.Players ?? [])
+        {
+            if (player.BuildingPermissions.Count > 0)
+                state.BuildingPermissions[player.Player] = new SortedDictionary<string, bool>(player.BuildingPermissions.ToDictionary(), StringComparer.OrdinalIgnoreCase);
+        }
+
         return state;
     }
 
@@ -104,8 +117,20 @@ public sealed partial class MissionRuntime
             _researchPermissions[player] = permissions;
         }
 
+        RestoreBuildingPermissions(state.BuildingPermissions);
         SetEndMissionButton(state.EndMissionButton, null);
         RefreshKnownUnits();
         return true;
+    }
+
+    /// <summary>Sets this world's building permissions as a continued script had decided them (none for null).</summary>
+    internal void RestoreBuildingPermissions(SortedDictionary<int, SortedDictionary<string, bool>>? permissions)
+    {
+        foreach (var (player, map) in permissions ?? [])
+        {
+            var script = World.Scripting.Player(player);
+            foreach (var (building, enabled) in map ?? []) // a damaged file may have null here
+                script.SetBuildingEnabled(building, enabled);
+        }
     }
 }
