@@ -670,6 +670,12 @@ public partial class SimulationView : Node3D
     public UnitView? ViewOf(int unitId) => _views.GetValueOrDefault(unitId);
 
     /// <summary>
+    /// Players (bit per slot) besides the one watched whose memory of the buildings seen is kept (<see cref="UnitView.SeenBy"/>): those
+    /// a replay can be watched as (GameSession). 0 in a game, where the player watched does not change.
+    /// </summary>
+    public int RememberFor { get; set; }
+
+    /// <summary>
     /// Counts the changes of what <see cref="IsShownOnItsLayer"/> answers: a view made, replaced or removed, or what the fog and radar
     /// let the player see of it changed. An overlay that reads IsShownOnItsLayer compares this number (the fog's sight and radar
     /// detection change it on their own times). The layer in view does not change it.
@@ -705,7 +711,7 @@ public partial class SimulationView : Node3D
             return IsShown(unit.Id);
         if (!LayerView.Shows(unit.Layer))
             return false;
-        return Fog.RevealsOnMinimap(unit) || (unit.IsStructure && _views.TryGetValue(unit.Id, out var view) && view.MinimapSeen);
+        return Fog.RevealsOnMinimap(unit) || (unit.IsStructure && _views.TryGetValue(unit.Id, out var view) && view.Seen);
     }
 
     /// <summary>Whether effects at a map position are visible to the local player (always without fog).</summary>
@@ -821,15 +827,12 @@ public partial class SimulationView : Node3D
         UpdateDetail();
         var context = new PresentContext(_frustum[0].Normal != Vector3.Zero ? _frustum : null, _detailStep, _presentFrame, (float)FrameSeconds, _farModels, World.Tick);
         var onScreen = 0;
-        // "Nur Minikarte": the world shows everything, so the minimap remembers on its own which buildings were seen.
-        var minimapMemory = Fog != null && !FogOfWar.Enabled && FogOfWar.MinimapEnabled;
         // Before the views: a script hand-over is re-bound before any transporter of this frame asks for its place.
         if (_deliveryStands.Count > 0)
             ForgetDeliveryStands();
         foreach (var view in _views.Values)
         {
-            if (minimapMemory && !view.MinimapSeen && Fog!.RevealsOnMinimap(view.Unit))
-                view.MinimapSeen = true;
+            Remember(view);
             if (!ApplyFog(view))
             {
                 view.SetFarModel(false); // hidden or remembered as last seen: the full model
@@ -929,10 +932,11 @@ public partial class SimulationView : Node3D
         foreach (var (id, view) in _views)
         {
             if (!view.Unit.UnderConstruction && view.Unit.IsStructure && (view.IsConstructionSite || view.HeightScale < 0.999f) &&
-                IsLive(view))
+                (IsLive(view) || IsFollowedForOthers(view)))
                 (finished ??= []).Add(id);
             // Refitted (other weapons, an upgrade copula), taken over or repainted (SimWorld.Refit): build the model anew.
-            else if (!view.IsConstructionSite && (view.BuiltType != view.Unit.TypeId || view.BuiltColor != view.Unit.ColorOwner) && IsLive(view))
+            else if (!view.IsConstructionSite && (view.BuiltType != view.Unit.TypeId || view.BuiltColor != view.Unit.ColorOwner) &&
+                     (IsLive(view) || IsFollowedForOthers(view)))
                 (finished ??= []).Add(id);
         }
 
@@ -952,7 +956,7 @@ public partial class SimulationView : Node3D
                 replacement.Snap();
                 replacement.TakePlace(old);
                 replacement.Selected = old.Selected;
-                replacement.Seen = old.Seen;
+                replacement.SeenBy = old.SeenBy;
                 replacement.FogFrozen = old.FogFrozen; // ended by ApplyFog in this frame, so a fence post's return to sight counts
                 old.QueueFree();
             }
@@ -975,7 +979,7 @@ public partial class SimulationView : Node3D
         }
 
         // Destroyed units: their explosion is spawned from the UnitDestroyed event; remove the model. Remembered enemy
-        // buildings that disappear out of sight stay as ghosts until their place is seen again.
+        // buildings that disappear out of sight stay as ghosts until their place is seen again by everyone who remembers them.
         List<int>? gone = null;
         foreach (var (id, view) in _views)
         {
@@ -998,9 +1002,42 @@ public partial class SimulationView : Node3D
         Fog == null || (!view.Ghost && (Fog.IsFriendly(view.Unit) || Fog.Reveals(view.Unit)));
 
     /// <summary>
+    /// Whether a view that is not live is kept up to date all the same: a building the player watched has never seen, so it is hidden,
+    /// and that another player whose memory is kept has in sight (a replay). That player, watched later, then finds it as they saw it last.
+    /// </summary>
+    private bool IsFollowedForOthers(UnitView view)
+    {
+        if (RememberFor == 0 || !view.Unit.IsStructure || view.Ghost || view.Seen)
+            return false;
+        for (var players = RememberFor; players != 0; players &= players - 1)
+        {
+            if (World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), view.Unit))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Notes who has the building in sight now, for the player watched and those in <see cref="RememberFor"/>. It asks the simulation,
+    /// not what is on screen: looking through another player's eyes (a replay) or with the fog option off teaches nobody anything.
+    /// </summary>
+    private void Remember(UnitView view)
+    {
+        if (Fog == null || !view.Unit.IsStructure || view.Ghost)
+            return;
+        for (var players = (Fog.PlayerBit | RememberFor) & ~view.SeenBy; players != 0; players &= players - 1)
+        {
+            if (World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), view.Unit))
+                view.SeenBy |= players & -players;
+        }
+    }
+
+    /// <summary>
     /// Fog of war for one view: other players' units are shown only while the local player sees them, buildings once
     /// seen stay as last known (frozen, not updated) until seen again. Returns whether to present the view live.
-    /// Entities on the layer that is not shown (see <see cref="LayerView"/>) are hidden but still presented.
+    /// Entities on the layer that is not shown (see <see cref="LayerView"/>) are hidden but still presented, as are buildings only
+    /// another player of a replay sees (<see cref="IsFollowedForOthers"/>).
     /// </summary>
     private bool ApplyFog(UnitView view)
     {
@@ -1012,14 +1049,12 @@ public partial class SimulationView : Node3D
         }
 
         var live = IsLive(view);
-        if (live)
-            view.Seen = true;
         var onItsLayer = live || (FogOfWar.Enabled && view.Seen && (view.Unit.IsStructure || view.Ghost));
         view.SetShown(onLayer && onItsLayer, onItsLayer);
         if (!live)
         {
             view.FogFrozen = true;
-            return false;
+            return IsFollowedForOthers(view);
         }
 
         if (view.FogFrozen)
@@ -1033,9 +1068,21 @@ public partial class SimulationView : Node3D
         return true;
     }
 
+    /// <summary>
+    /// Whether a building that no longer exists stays as a ghost: while a player remembers it who has not seen its place since. Who sees
+    /// the place (its owner and their allies at once) forgets it, whoever is watched and whether the fog is shown or not.
+    /// </summary>
     private bool KeepAsGhost(UnitView view)
     {
-        if (Fog == null || !FogOfWar.Enabled || !view.Seen || !view.Unit.IsStructure || Fog.IsFriendly(view.Unit) || Fog.Reveals(view.Unit))
+        if (Fog == null)
+            return false;
+        for (var players = view.SeenBy; players != 0; players &= players - 1)
+        {
+            if (World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), view.Unit))
+                view.SeenBy &= ~(players & -players);
+        }
+
+        if (view.SeenBy == 0)
             return false;
         view.Ghost = true;
         return true;
@@ -1098,18 +1145,28 @@ public partial class UnitView : Node3D
     /// <summary>Whether the view was presented at its place once or took it from the view it replaces (a new view stands at the origin until then).</summary>
     internal bool Placed { get; private set; }
 
-    /// <summary>Fog of war: the local player has seen this unit at least once (buildings then stay shown as last known).</summary>
-    public bool Seen { get; internal set; }
+    /// <summary>
+    /// Fog of war: the players (bit per slot) who have had this building in sight at least once while it was presented and their memory
+    /// was kept (the player watched and <see cref="SimulationView.RememberFor"/>); always 0 for a vehicle. How it looked last is kept
+    /// once for all of them: the view is one.
+    /// </summary>
+    internal int SeenBy { get; set; }
 
-    /// <summary>"Nebel des Krieges: Nur Minikarte": the local player has seen this unit, so the minimap may show it as a building.</summary>
-    public bool MinimapSeen { get; internal set; }
+    /// <summary>
+    /// Fog of war: the player watched has seen this building at least once, so it stays shown as last known, on the minimap also with
+    /// "Nebel des Krieges: Nur Minikarte".
+    /// </summary>
+    public bool Seen => OwnerView?.Fog is { } fog && (SeenBy & fog.PlayerBit) != 0;
 
-    /// <summary>Fog of war: a remembered building that no longer exists, shown until its place is seen again.</summary>
+    /// <summary>
+    /// Fog of war: a building that no longer exists, shown to the players who remember it (<see cref="SeenBy"/>) until they see its
+    /// place again.
+    /// </summary>
     public bool Ghost { get; internal set; }
 
     /// <summary>
-    /// Fog of war: hidden or shown as last known, so the view is not updated. A change on a laser-fence post counts in
-    /// <see cref="SimulationView.FenceSightVersion"/>.
+    /// Fog of war: hidden from the player watched or shown as last known, so the view is not updated (unless another player of a replay
+    /// sees a hidden building). A change on a laser-fence post counts in <see cref="SimulationView.FenceSightVersion"/>.
     /// </summary>
     internal bool FogFrozen
     {

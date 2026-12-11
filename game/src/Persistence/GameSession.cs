@@ -432,6 +432,9 @@ public partial class GameSession : Node
         {
             _mode = Mode.Replay;
             _view.StopAtTick = pending.Save.Ticks; // playback ends exactly where the recording does
+            RememberForAll(_view);
+            if (_worlds is { BaseView: { } baseView })
+                RememberForAll(baseView);
             _bar = new ReplayBar { Name = "ReplayBar", Session = this, Save = pending.Save };
             GetParent().AddChild(_bar);
             // Watching: the command HUD is off (orders are dropped anyway), the camera and selection stay free.
@@ -599,7 +602,7 @@ public partial class GameSession : Node
 
     /// <summary>
     /// Replay: show the game through <paramref name="player"/>'s eyes (fog of war), or everything (null); in a campaign the home base too,
-    /// which has a view and a fog of its own.
+    /// which has a view and a fog of its own. Every player has their own memory of the buildings seen (<see cref="SimulationView.RememberFor"/>).
     /// </summary>
     public void ViewAs(int? player)
     {
@@ -611,6 +614,16 @@ public partial class GameSession : Node
         fog.Player = p;
         if (_worlds is { BaseView.Fog: { } baseFog })
             baseFog.Player = p;
+    }
+
+    /// <summary>Every player of the view's world can be watched (<see cref="ViewAs"/>) and then finds the buildings they have seen.</summary>
+    private static void RememberForAll(SimulationView view)
+    {
+        foreach (var player in view.World.Players)
+        {
+            if (Simulation.Vision.VisionGrid.IsPlayer(player.Id))
+                view.RememberFor |= 1 << player.Id;
+        }
     }
 
     public int ReplayEndTick => _source?.Ticks ?? _world.Tick;

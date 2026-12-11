@@ -419,9 +419,10 @@ public partial class LaserTowerModel : Node3D
         for (var i = 0; i < links.Count; i++)
         {
             // Only to a partner whose view has been placed at its tower (one never shown keeps its view at the origin, and a beam aimed
-            // there would run elsewhere and give the link away); the edge grid counts such a beam as hidden (EdgeGridMasks.MarkHiddenBeams).
+            // there would run elsewhere and give the link away), nor to one the player watched has never seen (a replay places it for the
+            // player who has); the edge grid counts such a beam as hidden (EdgeGridMasks.MarkHiddenBeams).
             var link = links[i];
-            if (link.TowerA != _unit.Id || !link.Active || _view.ViewOf(link.TowerB) is not { Placed: true } partner)
+            if (link.TowerA != _unit.Id || !link.Active || _view.ViewOf(link.TowerB) is not { Placed: true, ShownOnItsLayer: true } partner)
                 continue;
             _active.Add(link.TowerB);
             if (_beams.TryGetValue(link.TowerB, out var aimed))
