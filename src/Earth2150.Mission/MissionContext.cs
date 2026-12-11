@@ -87,7 +87,7 @@ public sealed class MissionContext
     public Action<string>? Log { get; init; }
 
     /// <summary>
-    /// Campaign play: what the mission inherits from the campaign (research, permissions, script data, evacuation money).
+    /// Campaign play: what the mission inherits from the campaign (research, its permissions, script data, evacuation money).
     /// Applied after the campaign bootstrap, before the script's first tick. Null for direct starts.
     /// </summary>
     public Campaigns.CampaignCarryOver? CarryOver { get; init; }

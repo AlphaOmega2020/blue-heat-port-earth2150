@@ -938,7 +938,7 @@ A level started without its campaign (e.g. `--level=!111`) gets two things the c
   * every topic a script enables in its first tick gets its prerequisites granted, which stands in for the research
     done in earlier missions.
   * This is an approximation for direct starts. Missions started from the campaign page also get the campaign's
-    carried research, permissions, script data and money (see [Campaign runtime](#campaign-runtime-srcearth2150missioncampaigns)).
+    carried research, research permissions, script data and money (see [Campaign runtime](#campaign-runtime-srcearth2150missioncampaigns)).
 
 ### Native coverage
 
@@ -1633,7 +1633,9 @@ whole campaign:
   phases, reached at 10, 30, 50, 70 and 90 % of the target; the target is also stored in **script data slot 0** of the
   local player;
 * sets 5,000 starting credits and a unit limit of 10,000, and **disables 34–42 research topics and 1–2 buildings**
-  (e.g. `UCSBTE`, the teleporter) that missions unlock later;
+  (UCS `UCSBEN1` and `UCSBTE`, the teleporter; ED `EDBTC`; LC `LCBSR` and `LCLASERWALL`). Missions enable the research
+  topics later; the buildings stay forbidden in the base for the whole campaign, because building permissions are kept
+  for each world (`EnableBuilding` changes only the world of the calling script);
 * opening briefings: `translateStartCampaign*` (the target and the story) and `translateStartFirstMission` (how the
   campaign works, see below);
 * `Timer0` every **150,000 ticks** (125 min) sends a progress report (`translate*Report`, `translate*DelayReport` when
@@ -1668,7 +1670,9 @@ From `translateStartFirstMission`, the space station texts and the scripts:
   (`GetMoneySentToBase`). The space port shows them as "Mission-CR: %d" (`translateBuildingSpaceStationFromMissions*`,
   `GetMoneyFromFinishedMissions`), launches them to orbit (`GetMoneySentToOrbit`) and can give 5,000 back ("5000 aus").
 * The campaign's players exist in every world, so **research, research permissions and script data persist** between
-  base and missions; building permissions are kept for each world (`0x4733D0`, its lists by world in `0x52D750`);
+  base and missions; building permissions are kept for each world (`0x4733D0`, its lists by world in `0x52D750`), and a
+  world starts with none forbidden (`0x5289B0`; see the ROADMAP's [Two-world
+  campaign](../roadmap/campaign.md#two-world-campaign), "The shared player");
   `CopyResearches` in missions copies the local player's research to the computer players (UCS 124, 133, 151; ED 214,
   222–224, 231, 232, 241, 242, 251, 263; LC 315).
 * `translateRestartMissionMessage` "Mission wiederholen?" exists, so the original could restart a mission (confirmed below).
@@ -1719,7 +1723,7 @@ var again = CampaignRuntime.Load(fs, CampaignState.FromJson(json));   // resumes
 ```
 
 * **`CampaignState`**: the script's memory (`ScriptInstance.SaveState`, base64), the mission table (unlocked, active,
-  result, attempts), players with their carried research (names), research/building permissions and script data,
+  result, attempts), players with their carried research (names), research permissions and script data,
   base worlds, season, mission time (`GetCampaignTime`), mission and orbit money, the home base set-up, pending videos,
   the ending and the history of every attempt (statistics, unlocked missions). Status per mission: accomplished →
   *Completed*; unlocked and active → *Available*; failed; unlocked but not active → *Upcoming*; else *Locked*.
@@ -1729,18 +1733,19 @@ var again = CampaignRuntime.Load(fs, CampaignState.FromJson(json));   // resumes
 * **`StartMission`** raises the event, ticks the script for 120 ticks (its chapter-video poll) and returns the level,
   the videos and the carry-over. **`CompleteMission`** replays the mission's `EnableNextMission` calls in order
   (`MissionRuntime.NextMissionCalls`, raw values), raises `EndMission(n, won ? 1 : 2)`, takes over the players'
-  research, permissions and script data, adds mission time and money, and runs the script until the choice is open
+  research, research permissions and script data, adds mission time and money, and runs the script until the choice is open
   again.
 * **Home base**: `HomeBaseRecorder` runs the campaign's own base script without a world up to its first evacuation check
   and records the target, report timer, phase goals, opening briefings and the initial permissions and script data
-  (UCS: 40 research permissions, 2 buildings; ED 42/1; LC 34/2), which seed the players' state.
+  (UCS: 40 research permissions, 2 buildings; ED 42/1; LC 34/2). They seed the players' state, except the building
+  permissions, which are the base world's own (the running base script sets them).
 * **Carry-over into missions** (`CampaignCarryOver.ApplyTo`): research granted, research permissions and script data
-  set before the script runs, and the building permissions too [port, differs], see the ROADMAP's [Two-world
-  campaign](../roadmap/campaign.md#two-world-campaign), "The shared player"; `GetMoneySentToOrbit` and
-  `GetMoneyFromFinishedMissions` answer from the campaign. The direct-start research bootstrap (prerequisites of topics
-  the mission enables) stays on as a floor [port], although the player also researches in the base between missions.
-  Only the local player's research is carried; the computer players get theirs from each mission script
-  (`CopyResearches`, `AddResearch`).
+  set before the script runs; `GetMoneySentToOrbit` and `GetMoneyFromFinishedMissions` answer from the campaign.
+  Building permissions are not carried: each world has its own, see the ROADMAP's [Two-world
+  campaign](../roadmap/campaign.md#two-world-campaign), "The shared player". The direct-start research bootstrap
+  (prerequisites of topics the mission enables) stays on as a floor [port], although the player also researches in the
+  base between missions. Only the local player's research is carried; the computer players get theirs from each mission
+  script (`CopyResearches`, `AddResearch`).
 
 Remake decisions:
 

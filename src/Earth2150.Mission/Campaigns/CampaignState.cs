@@ -36,7 +36,7 @@ public enum CampaignEnding
 
 /// <summary>
 /// Persistent state of one faction campaign: the campaign script's own memory and mission graph, the players' carried
-/// research, permissions and script data, the evacuation money and the mission history. Plain data, JSON serialisable
+/// research, its permissions and script data, the evacuation money and the mission history. Plain data, JSON serialisable
 /// (<see cref="ToJson"/>/<see cref="FromJson"/>); <see cref="CampaignRuntime"/> runs the campaign script on it.
 /// </summary>
 public sealed class CampaignState
@@ -265,7 +265,10 @@ public sealed class CampaignMissionState
     public int Chapter => Flags is > 0 and < 255 && (Flags & (Flags - 1)) == 0 ? System.Numerics.BitOperations.Log2((uint)Flags) + 1 : 0;
 }
 
-/// <summary>A campaign player (CreateGamePlayer) and what carries over between missions.</summary>
+/// <summary>
+/// A campaign player (CreateGamePlayer) and what carries over between missions. Building permissions do not (see
+/// <see cref="CampaignCarryOver"/>): states written before that was found have a list of them here, which is ignored.
+/// </summary>
 public sealed class CampaignPlayerState
 {
     public int Number { get; set; }
@@ -275,8 +278,6 @@ public sealed class CampaignPlayerState
     public List<string> Research { get; set; } = [];
     /// <summary>Last EnableResearch decision per topic.</summary>
     public SortedDictionary<string, bool> ResearchPermissions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Last EnableBuilding decision per building type.</summary>
-    public SortedDictionary<string, bool> BuildingPermissions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>SetScriptData slots (e.g. slot 0 = evacuation target, set by the home base script).</summary>
     public SortedDictionary<int, int> ScriptData { get; set; } = new();
 }
