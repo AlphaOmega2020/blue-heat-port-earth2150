@@ -434,6 +434,9 @@ public partial class LaserTowerModel : Node3D
         // While the world is not presented its views keep what they last showed, and so do the beams.
         if (_world == null || _view == null || _unit.UnderConstruction || !_view.Presenting || _view.Hold || _view.Leader?.Hold == true)
             return;
+        // A destroyed tower's ghost that is not shown (without fog, or another player is watched) keeps the beams it was last seen with.
+        if (_ownView is { Ghost: true, ShownOnItsLayer: false })
+            return;
         // At once when a link switched on or off, or the player's sight of the layer or of the fence posts changed, or another player is
         // watched (a replay), as the edge grid's copy (EdgeGridMemory.Follow): a beam that leaves sight then keeps what was seen last, not
         // a state from some time before. Five times a second besides, as a safeguard.

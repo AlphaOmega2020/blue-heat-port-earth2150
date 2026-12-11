@@ -93,7 +93,12 @@ public partial class QaDriver
 
         Check("four enemy towers never seen", towers.Count == 4 && !towers.Any(t => EverSeen(_player, t)), string.Join(", ", towers.Select(t => t.Position.Cell)));
         if (towers.Count < 4)
+        {
+            foreach (var tower in towers)
+                _world.ScriptRemoveUnit(tower.Id);
             return;
+        }
+
         var (seen, never, both, onMinimap) = (towers[0], towers[1], towers[2], towers[3]);
         var third = Enumerable.Range(0, Simulation.Vision.VisionGrid.MaxPlayers).Last(p => p != _player && !_world.SharesVision(owner, p) && !towers.Any(t => _world.IsVisibleTo(p, t)));
 
@@ -187,9 +192,24 @@ public partial class QaDriver
         // Destroyed while another player is watched: the own player keeps its ghost, nobody else gets one.
         var healthBars = GameSettings.HealthBars;
         GameSettings.HealthBars = HealthBarMode.Damaged; // not the player's own choice
+        _world.ScriptSetHp(seen.Id, seen.MaxHp / 2);
+        await Frames(3);
+        _view.ViewOf(seen.Id)?.SetHovered(true, enemy: true);
+        var barDamaged = _view.ViewOf(seen.Id)?.HealthBarShown;
+        _view.ViewOf(seen.Id)?.SetHovered(false);
+        Check("the pointer over a remembered building does not tell that it is damaged now", barDamaged == false && seen.Hp < seen.MaxHp && !_world.IsVisibleTo(_player, seen),
+            $"health bar {barDamaged}, hit points {seen.Hp}/{seen.MaxHp}, in sight {_world.IsVisibleTo(_player, seen)}");
+        _world.ScriptSetHp(seen.Id, seen.MaxHp);
+        // A health bar only for the pointer, which came over the building in sight and stays: the bar goes with the building.
+        var (seenX, seenY) = seen.Position.Cell;
+        _world.ScriptShowArea(1 << _player, seenX, seenY, 1);
+        await FastForward(() => _world.IsVisibleTo(_player, seen), 5);
+        await Frames(3);
+        _view.ViewOf(seen.Id)?.SetHovered(true, enemy: true);
+        _world.ScriptHideArea(1 << _player, seenX, seenY);
+        await FastForward(() => !_world.IsVisibleTo(_player, seen), 5);
         session.ViewAs(third);
         await Frames(3);
-        _view.ViewOf(seen.Id)?.SetHovered(true, enemy: true); // a health bar only for the pointer: it goes with the building
         var barBefore = _view.ViewOf(seen.Id)?.HealthBarShown;
         _world.ScriptKillUnit(seen.Id);
         await FastForward(() => _world.Find(seen.Id) == null, 5);

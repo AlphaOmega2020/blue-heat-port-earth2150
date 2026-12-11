@@ -1738,6 +1738,13 @@ public partial class QaDriver : Node
             _world.ScriptKillUnit(towerA.Id);
             await FastForward(() => _world.Find(towerA.Id) == null, 5);
             await Frames(30);
+            var beforeOption = BeamReaches(towerD);
+            SetFogOption(off: true);
+            await Frames(30); // longer than the beams' own check
+            SetFogOption(off: false);
+            await Frames(3);
+            Check("the ghost of a post keeps its beam while the fog is switched off", beforeOption && BeamReaches(towerD) && !_world.IsVisibleTo(_player, towerD),
+                $"beam before {beforeOption}, with the fog back {Beam(towerD)}, the other post in sight {_world.IsVisibleTo(_player, towerD)}");
             _world.ScriptShowArea(1 << other, cellD.X, cellD.Y, 0);
             await FastForward(() => _world.IsCellVisible(other, cellD.X, cellD.Y), 5);
             _view.StopAtTick = _world.Tick;
@@ -1757,17 +1764,23 @@ public partial class QaDriver : Node
 
         Check("the ghost of the post that draws a beam follows it for the player watched", kept && ghost && followed && _world.IsCellVisible(other, cellD.X, cellD.Y),
             $"player {other} watched, beam kept out of sight {kept}, gone with a cell in sight, the cell open on the grid {followed}, A's ghost {ghost}");
-        _world.ScriptHideArea(1 << other, cellD.X, cellD.Y);
 
-        // Seen again: nothing of the destroyed posts is left on screen (A's ghost takes its beams with it; the other player still remembers it).
+        // Seen again, by the other player too: nothing of the destroyed posts is left (A's ghost takes its beams with it).
+        _world.ScriptShowArea(1 << other, postX, postY, 0);
         var (sx, sy) = FreeCellNear(towerA.Position.Cell, 3);
         var scout = _world.SpawnUnit(scoutType, _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint(scoutType));
         var destroyed = new[] { towerA, towerB, towerC, towerE };
-        bool Forgotten(Unit post) => _view.ViewOf(post.Id) is not { } view || (post == towerA && !view.Visible && !view.Seen);
+        bool Forgotten(Unit post) => _view.ViewOf(post.Id) == null;
         await FastForward(() => _world.IsVisibleTo(_player, towerD) && destroyed.All(Forgotten), 5);
         await Frames(3);
         Check("fence seen again: no ghost of the destroyed posts", _world.IsVisibleTo(_player, towerD) && destroyed.All(Forgotten),
             $"the last post in sight {_world.IsVisibleTo(_player, towerD)}, ghosts {destroyed.Count(t => !Forgotten(t))}");
+        // The last post goes too, in sight of both.
+        await FastForward(() => _world.IsVisibleTo(other, towerD), 5);
+        _world.ScriptRemoveUnit(towerD.Id);
+        await FastForward(() => Forgotten(towerD), 5);
+        _world.ScriptHideArea(1 << other, cellD.X, cellD.Y);
+        _world.ScriptHideArea(1 << other, postX, postY);
         _world.ScriptRemoveUnit(scout.Id);
     }
 

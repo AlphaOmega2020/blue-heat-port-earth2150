@@ -280,9 +280,10 @@ public partial class SimulationView : Node3D
             InTick = false;
         }
 
+        if (!headless)
+            RememberTick();
         if (!present)
             return;
-        RememberTick();
         foreach (var e in World.Events)
         {
             if (e is WeaponFired fired)
@@ -799,10 +800,11 @@ public partial class SimulationView : Node3D
                     InTick = false;
                 }
 
+                RememberTick();
+
                 // Unit animation: weapons recoil (MSH class C) when they fire.
                 if (_presenting)
                 {
-                    RememberTick();
                     foreach (var e in World.Events)
                     {
                         if (e is WeaponFired fired)
@@ -980,7 +982,7 @@ public partial class SimulationView : Node3D
             view.Snap();
         }
 
-        // Destroyed units: their explosion is spawned from the UnitDestroyed event; remove the model. Remembered enemy
+        // Destroyed units: their explosion is spawned from the UnitDestroyed event; remove the model. Remembered
         // buildings that disappear out of sight stay as ghosts until their place is seen again by everyone who remembers them.
         List<int>? gone = null;
         foreach (var (id, view) in _views)
@@ -1053,8 +1055,9 @@ public partial class SimulationView : Node3D
 
     /// <summary>
     /// The memory of a replay's players after each tick: at its higher speeds a frame takes several, and what was in sight only between two
-    /// frames would be remembered or not by the speed. In a game (<see cref="RememberFor"/> 0) the frames are enough. A building placed in
-    /// this frame has its view, and with it a memory, from the frame's end on (<see cref="SyncViews"/>).
+    /// frames would be remembered or not by the speed. Also in the world of a campaign that is not shown. In a game
+    /// (<see cref="RememberFor"/> 0) the frames are enough. A building placed since the last frame shown has its view, and with it a memory,
+    /// from the next one on (<see cref="SyncViews"/>).
     /// </summary>
     private void RememberTick()
     {
@@ -1267,30 +1270,42 @@ public partial class UnitView : Node3D
         set
         {
             if (_selected == value)
-                return; // set for every view at each change of the selection: a building out of sight must not show its state now
+                return;
             _selected = value;
             UpdateRing();
-            UpdateHealthBar();
+            MarkHealthBar();
         }
     }
 
     /// <summary>
     /// The building is gone, and this view stays as it was seen last (<see cref="Ghost"/>). It is no longer selected, and a health bar shown
-    /// only because it was selected or under the pointer goes; any other stays as drawn last (<see cref="UpdateHealthBar"/>).
+    /// only because it was selected or under the pointer goes; any other stays as drawn last (<see cref="MarkHealthBar"/>).
     /// </summary>
     internal void BecomeGhost()
     {
         if (Ghost)
             return;
         Ghost = true;
-        if (!_barOnItsOwn && _healthBar != null)
-        {
-            _barShown = false;
-            _healthBar.Visible = false;
-        }
-
         Selected = false;
         SetHovered(false);
+    }
+
+    /// <summary>
+    /// The health bar after a change of the selection or the pointer. One of a building out of sight stays as drawn last, or goes with the
+    /// mark it was shown for; none appears: it would tell the building's state now.
+    /// </summary>
+    private void MarkHealthBar()
+    {
+        if (!Ghost && !FogFrozen)
+        {
+            UpdateHealthBar();
+            return;
+        }
+
+        if (_selected || _hovered || _barOnItsOwn || _healthBar == null)
+            return;
+        _barShown = false;
+        _healthBar.Visible = false;
     }
 
     /// <summary>Whether a health bar is drawn over the unit (QA).</summary>
@@ -1321,7 +1336,7 @@ public partial class UnitView : Node3D
         _hovered = hovered;
         _hoveredEnemy = enemy;
         UpdateRing();
-        UpdateHealthBar();
+        MarkHealthBar();
     }
 
     /// <summary>The distance in one tick (cells) from which a change of position is a jump, not movement.</summary>
@@ -1688,23 +1703,23 @@ public partial class UnitView : Node3D
     /// <summary>An LC solar cell: how fast its panel turns (<see cref="SolarPanelPose.TurnRateOf"/>), 0 for other units; set at creation.</summary>
     private readonly int _panelTurnRate;
 
+    /// <summary>Draws the unit's state now: for a view presented live.</summary>
     private void UpdateHealthBar()
     {
         if (Ghost)
             return; // the unit is destroyed: its hit points would tell so
         var ratio = Unit.MaxHp > 0 ? (float)Unit.Hp / Unit.MaxHp : 1f; // a veteran's maximum includes its experience bonus
+        // Wall and bridge sites grow their health as they are built; a bar on each of them would only clutter the line.
+        var onlySelected = Unit.UnderConstruction && Unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge;
         // Shown when useful (Menu.GameSettings.HealthBars): selected or hovered, by default also when damaged.
-        _barOnItsOwn = Menu.GameSettings.HealthBars switch
+        _barOnItsOwn = !onlySelected && Menu.GameSettings.HealthBars switch
         {
             Menu.HealthBarMode.Always => true,
             Menu.HealthBarMode.Selected => false,
             // shield down, heated or disabled count as damaged
             _ => ratio < 0.999f || (OwnerView != null ? HealthBar.HasStatus(OwnerView.World, Unit) : Unit.Shield < Unit.MaxShield || Unit.IsDisabled),
         };
-        var show = _selected || _hovered || _barOnItsOwn;
-        // Wall and bridge sites grow their health as they are built; a bar on each of them would only clutter the line.
-        if (!Selected && Unit.UnderConstruction && Unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge)
-            show = false;
+        var show = _selected || (_hovered && !onlySelected) || _barOnItsOwn;
         if (OwnerView != null && !OwnerView.HealthBarsAllowed())
             show = false;
         if (show && _healthBar == null)
