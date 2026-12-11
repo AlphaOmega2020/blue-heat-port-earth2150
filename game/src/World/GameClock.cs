@@ -30,6 +30,10 @@ public partial class GameClock : Node
     /// <summary>The running game's clock, or null.</summary>
     public static GameClock? Current { get; private set; }
 
+    /// <summary>Ticks the game runs per real second now (the original's game rate, 5..50), or the default rate when speed does
+    /// not apply: a network game, a save being loaded, and a replay whatever its own playback speed.</summary>
+    public static int TicksPerRealSecond => Current is { Available: true } clock ? clock.Speed.Rate : GameSpeed.DefaultRate;
+
     public GameSpeed Speed { get; } = new();
 
     private SimulationView _view = null!;

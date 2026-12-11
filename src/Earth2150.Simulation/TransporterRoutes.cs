@@ -26,7 +26,8 @@ public sealed class TransporterTransit
 /// <item>a transporter due at its destination comes down over the active landing zone there, with everything on board;
 /// without one there it waits in the air until there is one (as the original did);</item>
 /// <item>a player without a transporter (none yet, or shot down) gets a new one over the first active landing zone, the
-/// mission area's before the bases' (the original's order of worlds).</item>
+/// mission area's before the bases' [port; the original makes one only at the player's own base, 0x4CBAE0 and 0x4709E0:
+/// issue #127].</item>
 /// </list>
 /// Deterministic; <see cref="Hash"/> covers the flights (each world's state hash covers its own transporter).
 /// </summary>

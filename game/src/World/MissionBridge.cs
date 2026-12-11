@@ -18,8 +18,8 @@ namespace Earth2150.World;
 /// its options. It decides the game per player (the simulation's PlayerWon/PlayerDefeated, shown by GameOverOverlay) and
 /// runs on for everyone; there is no mission end, banner or debriefing of the bridge.</para>
 /// <para>Campaign flow: a level started from the campaign page (<see cref="CampaignSession.ContextFor"/>) gets the
-/// campaign's difficulty and base-world scripts, and campaign missions get the carried research, permissions, script
-/// data and evacuation money (<see cref="CampaignCarryOver"/>). When the mission ends, a won campaign mission is
+/// campaign's difficulty and base-world scripts, and campaign missions get the carried research, its permissions,
+/// script data and evacuation money (<see cref="CampaignCarryOver"/>). When the mission ends, a won campaign mission is
 /// committed to the campaign at once, and a <see cref="DebriefingScreen"/> follows the result banner. Direct starts
 /// (<c>--level=!NNN</c>) keep the banner only. Mission videos (ShowVideo) play when converted.</para>
 /// <para>The home-base stand-in's deliveries and the local player's mission artefacts ("Artefakt gefunden.") are
@@ -177,12 +177,12 @@ public partial class MissionBridge : Node
             _panel.EndMissionQuestion = EndMissionQuestion;
         // The world's artefacts (Main adds the presenter to the game's view; a campaign's base view gets it here).
         if (_view.GetNodeOrNull("Artefacts") == null)
-            _view.AddChild(new ArtefactPresenter { Name = "Artefacts", View = _view, Player = Runtime.LocalPlayer });
+            _view.AddChild(new ArtefactPresenter { Name = "Artefacts", View = _view });
         if (_view.GetNodeOrNull("Mines") == null)
-            _view.AddChild(new MinePresenter { Name = "Mines", View = _view, Player = Runtime.LocalPlayer }); // SimWorld.Mines
+            _view.AddChild(new MinePresenter { Name = "Mines", View = _view }); // SimWorld.Mines
         if (_view.GetNodeOrNull("Stealth") == null)
         {
-            var stealth = new StealthPresenter { Name = "Stealth", Player = Runtime.LocalPlayer }; // SimWorld.Stealth, SimWorld.Teleport
+            var stealth = new StealthPresenter { Name = "Stealth" }; // SimWorld.Stealth, SimWorld.Teleport
             _view.AddChild(stealth);
             stealth.Attach(_view);
         }

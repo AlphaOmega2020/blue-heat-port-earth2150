@@ -9,7 +9,7 @@ namespace Earth2150.Debug;
 /// QA scenario "artefacts" (start with <c>--level=!214 --ai=off</c>, or any level with bonus artefacts): the level's
 /// artefacts are simulated and shown (ArtefactPresenter), a vehicle of the player drives onto the nearest one (on its
 /// layer if there is one, else into the tunnels through an entrance) and picks it up within the 11-tick check (effect applied, the model flashes away, the HUD line);
-/// shots: artefacts_before, artefacts_taken.
+/// the artefacts shown follow the player watched, as in a replay (QaDriver.WatchedPlayer.cs); shots: artefacts_before, artefacts_taken.
 /// </summary>
 public partial class QaDriver
 {
@@ -22,6 +22,8 @@ public partial class QaDriver
         var presenter = _view.GetNodeOrNull<ArtefactPresenter>("Artefacts");
         await Frames(5);
         Check("artefacts presented", presenter != null && presenter.Count == _world.Artefacts.Count, $"{presenter?.Count} of {_world.Artefacts.Count}");
+        if (presenter != null && bonus.Count > 0)
+            await WithFog(() => ArtefactsOfThePlayerWatched(bonus[0].Type, presenter));
         var units = _world.Units.Where(u => u.IsAlive && u.Owner == _player && !u.IsStructure && !u.IsAircraft && u.Speed > Fix.Zero)
             .OrderBy(u => u.Id).ToList();
         // Nearest first, the units' own layer before the other (!214's artefacts all lie in the tunnels).

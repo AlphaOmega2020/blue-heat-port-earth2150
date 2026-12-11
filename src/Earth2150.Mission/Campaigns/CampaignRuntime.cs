@@ -174,7 +174,6 @@ public sealed class CampaignRuntime
             var player = State.Player(carried.Number);
             player.Research = carried.Research.ToList();
             player.ResearchPermissions = new SortedDictionary<string, bool>(carried.ResearchPermissions, StringComparer.OrdinalIgnoreCase);
-            player.BuildingPermissions = new SortedDictionary<string, bool>(carried.BuildingPermissions, StringComparer.OrdinalIgnoreCase);
             player.ScriptData = new SortedDictionary<int, int>(carried.ScriptData);
         }
 
@@ -242,7 +241,7 @@ public sealed class CampaignRuntime
     /// <summary>
     /// The base script decided the campaign while the base ran on its own (<c>EnableNextMission(0, code)</c>: 4 the
     /// evacuation is paid, 5 lost, LC 6 the hero died). As in the original, the campaign script's EnableNextMission event
-    /// ends the campaign at once and picks the outro (EndGame). Returns the ending (None for other codes).
+    /// ends the campaign at once and picks the outro (EndGame; none for code 6). Returns the ending (None for other codes).
     /// </summary>
     public CampaignEnding EndFromBase(int code)
     {
@@ -258,8 +257,9 @@ public sealed class CampaignRuntime
     }
 
     /// <summary>
-    /// The home base script's end conditions (it ran in its own world in the original): all credits launched → won
-    /// (code 4); the deadline of 20 reports passed → lost (code 5); no mission left (CustomEvent0 from the campaign) →
+    /// The port's own end conditions after a mission, after the home base script's codes: all credits launched → won
+    /// (code 4); more campaign time than 20 report intervals → lost (code 5) [port, for all factions: the original's base scripts
+    /// lose ED and UCS at the report timer after the 20th and LC never]; no mission left (CustomEvent0 from the campaign) →
     /// remake rule: won if a mission of the final chapter was accomplished, else lost. The codes go through the campaign
     /// script's EnableNextMission event, which picks the outro (EndGame).
     /// </summary>
@@ -363,19 +363,13 @@ public sealed class CampaignRuntime
             foreach (var (topic, enabled) in map)
                 State.Player(number).ResearchPermissions[topic] = enabled;
         }
-
-        foreach (var (number, map) in recorder.BuildingPermissions)
-        {
-            foreach (var (building, enabled) in map)
-                State.Player(number).BuildingPermissions[building] = enabled;
-        }
+        // The script's building permissions are the base world's own (CampaignCarryOver): the running base script sets them.
     }
 
     private static CampaignPlayerState Copy(CampaignPlayerState p) => new()
     {
         Number = p.Number, Race = p.Race, IsAi = p.IsAi, Research = p.Research.ToList(),
         ResearchPermissions = new SortedDictionary<string, bool>(p.ResearchPermissions, StringComparer.OrdinalIgnoreCase),
-        BuildingPermissions = new SortedDictionary<string, bool>(p.BuildingPermissions, StringComparer.OrdinalIgnoreCase),
         ScriptData = new SortedDictionary<int, int>(p.ScriptData),
     };
 

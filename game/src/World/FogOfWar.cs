@@ -140,6 +140,18 @@ public partial class FogOfWar : Node3D
     /// <summary>The bit of <see cref="Player"/> in a mask of player slots; 0 for one without vision (no player slot).</summary>
     internal int PlayerBit => Simulation.Vision.VisionGrid.IsPlayer(Player) ? 1 << Player : 0;
 
+    /// <summary>
+    /// A replay shows the whole map ("Sicht: alles", GameSession.ViewAs) and not what one player knows. Not the same as a fog that is off
+    /// (<see cref="Enabled"/>): a game without fog, or with the option off, still keeps the enemies' mines from the player.
+    /// </summary>
+    public bool WholeMap { get; set; }
+
+    /// <summary>
+    /// The player whose own knowledge is shown (mines, hidden vehicles, artefacts), or null while a replay shows everybody's
+    /// (<see cref="WholeMap"/>).
+    /// </summary>
+    public int? Watched => WholeMap ? null : Player;
+
     /// <summary>Layer whose vision is shown (0 surface, 1 underground; set by <see cref="LayerView"/>). Switching snaps.</summary>
     public int Layer { get; set; }
 

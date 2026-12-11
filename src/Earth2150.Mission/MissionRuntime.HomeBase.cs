@@ -5,16 +5,16 @@ using Earth2150.Simulation.Units;
 namespace Earth2150.Mission;
 
 /// <summary>
-/// Stand-in for the transporter flights between the home base and a mission (the base world is not simulated yet).
+/// Stand-in for the transporter flights between the home base and a mission where no base world runs alongside.
 /// In the original the player flew units from the main base to the mission's landing zone and back
 /// (<c>translateCommandMoveToMission</c>); several missions start with nothing but a landing zone, and the LC missions
 /// ask for the hero from the base (script unit 0 of the local player, <c>IsInWorld(GetWorldNum())</c>).
 /// <list type="bullet">
 /// <item>A campaign mission whose local player owns a landing zone but no mobile unit gets the home base level's
-/// starting units (<see cref="Kits"/>) next to the zone; one with mobile units but no builder gets a builder (UCS, ED;
-/// LC has no builder vehicles, and the game lets an LC landing zone order buildings instead).</item>
-/// <item>An LC mission whose script reads script units gets the hero (<c>LCUHERO</c>) at the landing zone as script
-/// unit 0, before the script's first tick.</item>
+/// starting units (<see cref="Kits"/>) next to the zone; one with a zone and mobile units but no builder gets one (UCS, ED;
+/// LC has no builder vehicles, its buildings are ordered from the side's own panel).</item>
+/// <item>An LC mission whose script reads script units gets the hero (<c>LCUHERO</c>) next to the landing zone (without
+/// one, next to the player's start position) as script unit 0, before the script's first tick.</item>
 /// <item>"Hero back to base" (<c>translateGoalHeroBackToBase</c>): while that goal is open, the hero standing still
 /// within 2 cells of an own landing zone for 3 seconds is flown to the base (removed from the world, so
 /// <c>IsInWorld</c> turns 0).</item>
@@ -31,7 +31,7 @@ public sealed partial class MissionRuntime
         [3] = ["LCULU1 # LCWSR1", "LCULU1 # LCWSR1", "LCULU1 # LCWSR1", "LCULU1 # LCWSR1", "LCULU1 # LCWSR1"],
     };
 
-    /// <summary>Builder vehicles; LC has none (its buildings self-assemble, ordered from a main base, HQ or, as a stand-in, the landing zone).</summary>
+    /// <summary>Builder vehicles; LC has none (its buildings are ordered from the side's own panel).</summary>
     private static readonly Dictionary<int, string> Builders = new() { [1] = "UCSUBU1", [2] = "EDUBU1" };
 
     /// <summary>The LC hero as placed on <c>!baseLC</c> (marker 0, which the base script stores as script unit 0).</summary>

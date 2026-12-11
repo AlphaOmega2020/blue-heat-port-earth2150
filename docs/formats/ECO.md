@@ -938,7 +938,7 @@ A level started without its campaign (e.g. `--level=!111`) gets two things the c
   * every topic a script enables in its first tick gets its prerequisites granted, which stands in for the research
     done in earlier missions.
   * This is an approximation for direct starts. Missions started from the campaign page also get the campaign's
-    carried research, permissions, script data and money (see [Campaign runtime](#campaign-runtime-srcearth2150missioncampaigns)).
+    carried research, research permissions, script data and money (see [Campaign runtime](#campaign-runtime-srcearth2150missioncampaigns)).
 
 ### Native coverage
 
@@ -1069,20 +1069,20 @@ the money sent to base that are fixed since: [Money and explored points](#money-
 **Stand-ins and fixes.** All are deterministic: they run before the script's first tick or on sim ticks, so saves and
 replays repeat them.
 
-* **Home-base delivery** (`MissionRuntime.HomeBase.cs`, `MissionContext.HomeBaseDelivery`): on for missions started
-  without their campaign (direct `--level` starts); off in campaign play, where the base runs alongside and units come
-  by transporter. A mission whose local player owns a landing zone but
-  no mobile unit gets the home base level's starting units next to the zone, as placed on `!baseUCS`, `!baseED` and
-  `!baseLC`: UCS `UCSUBU1`, `UCSUOH1` and 3 × `UCSUSL1 # UCSWTCH1`; ED `EDUBU1`, 2 × `EDUOH1 # EDSCA1` and 3 ×
-  `EDUST1 # EDWCA1`; LC 5 × `LCULU1 # LCWSR1`. A mission with units but no builder gets a UCS or ED builder. LC has
-  no builder vehicles: it orders its buildings from the side's own panel whatever is selected (`GameHud.LcBuildPanel`,
-  issue #14), so a mission with nothing but a landing zone can still build. The HUD log says "Transporter von der Basis gelandet: N Einheiten".
-* **The LC hero.** An LC mission whose script reads script units gets `LCUHERO # LCWHERO` at the landing zone as script
-  unit 0 (on `!baseLC` he stands on marker 0, which the base script stores as script unit 0). While a
-  `translateGoalHeroBackToBase` goal is open, the hero is flown home once he stands still within 2 cells of an own
-  landing zone for 3 s. He is removed from the world, so `IsInWorld` turns 0. The HUD log explains it when the goal
-  opens ("Bringen Sie den Helden zur Landezone: dort wird er zur Hauptbasis geflogen.") and confirms the flight ("Der
-  Held wurde zur Basis geflogen.").
+* **Home-base delivery** (`MissionRuntime.HomeBase.cs`, `MissionContext.HomeBaseDelivery`): on where no home base
+  runs alongside (direct `--level` starts, free play, `--base-world=off`); off where it does, and units come by
+  transporter. A mission whose local player owns a landing zone but no mobile unit gets the home base level's starting
+  units next to the zone, as placed on `!baseUCS`, `!baseED` and `!baseLC`: UCS `UCSUBU1`, `UCSUOH1` and 3 × `UCSUSL1 #
+  UCSWTCH1`; ED `EDUBU1`, 2 × `EDUOH1 # EDSCA1` and 3 × `EDUST1 # EDWCA1`; LC 5 × `LCULU1 # LCWSR1`. A mission with a
+  landing zone and units but no builder gets a UCS or ED builder. LC has no builder vehicles: it orders its buildings
+  from the side's own panel whatever is selected (`GameHud.LcBuildPanel`, issue #14), so a mission with nothing but a
+  landing zone can still build. The HUD log says "Transporter von der Basis gelandet: N Einheiten".
+* **The LC hero.** An LC mission whose script reads script units gets `LCUHERO # LCWHERO` next to the landing zone
+  (without one, next to the player's start position) as script unit 0 (on `!baseLC` he stands on marker 0, which the
+  base script stores as script unit 0). While a `translateGoalHeroBackToBase` goal is open, the hero is flown home once
+  he stands still within 2 cells of an own landing zone for 3 s. He is removed from the world, so `IsInWorld` turns 0.
+  The HUD log explains it when the goal opens ("Bringen Sie den Helden zur Landezone: dort wird er zur Hauptbasis
+  geflogen.") and confirms the flight ("Der Held wurde zur Basis geflogen.").
 * **`SetAlly` is mutual.** `SetEnemy` and `SetNeutral` stay directional: the scripts call them both ways and use
   one-sided neutrality on purpose (e.g. `!312`). In the original the three natives send the diplomacy commands a player
   gives in the alliance window (471 `SetAlly` → 0x11F, an offer; 472 → 0x11E; 473 → 0x11D; 0x586AF0-0x586C8F), so
@@ -1633,11 +1633,15 @@ whole campaign:
   phases, reached at 10, 30, 50, 70 and 90 % of the target; the target is also stored in **script data slot 0** of the
   local player;
 * sets 5,000 starting credits and a unit limit of 10,000, and **disables 34–42 research topics and 1–2 buildings**
-  (e.g. `UCSBTE`, the teleporter) that missions unlock later;
+  (UCS `UCSBEN1` and `UCSBTE`, the teleporter; ED `EDBTC`; LC `LCBSR` and `LCLASERWALL`). Missions enable the research
+  topics later; the buildings stay forbidden in the base for the whole campaign, because building permissions are kept
+  for each world (`EnableBuilding` changes only the world of the calling script);
 * opening briefings: `translateStartCampaign*` (the target and the story) and `translateStartFirstMission` (how the
   campaign works, see below);
 * `Timer0` every **150,000 ticks** (125 min) sends a progress report (`translate*Report`, `translate*DelayReport` when
-  below 50,000 × report number); after **20 reports (3,000,000 ticks ≈ 41.7 h)** the campaign is lost;
+  below 50,000 × report number, LC 25,000 ×); after **20 reports**, at the 21st `Timer0` (3,150,000 ticks ≈ 43.75 h),
+  UCS and ED lose the campaign; LC's script only shows its failure briefing (see [LC
+  campaign](../roadmap/campaign-lc.md#end-of-the-campaign));
 * every 600 ticks: money launched ≥ target → code 4 (won); no space station (building type 28) left → code 5; after
   `CustomEvent0` (no mission left) and `GetMoneyFromFinishedMissions() + GetMoney() + GetMoneySentToOrbit() < target`
   → code 5; LC: hero dead → `ShowVideo("CSKilled")` and code 6. The code goes to the campaign through
@@ -1654,19 +1658,23 @@ From `translateStartFirstMission`, the space station texts and the scripts:
 * Units travel between the main base and a mission by **transporter** (`translateCommandMoveToMission` "Zum
   Missionsgebiet fliegen", `translateShortcutTransporterMoveToMissionBase`); the flight takes the mission's
   `dist1..3`. Units and resources can be flown back, "but always BEFORE the mission ends" — experienced units can be
-  reused that way. The executable adds [V]: each campaign player has one transporter for all worlds (made with the first
-  landing zone, again at once when it is destroyed), which lands at the world's active landing zone ("Aktiv" /
-  "Inaktiv" with more than one); units board it with the units' hidden script command `Enter` while it is docked and
-  has room; its buttons are "Zur Mission" / "Zur Basis", "Entladen", "5000 ein" (fills up to 5000 CR on board) and
+  reused that way. The executable adds [V]: each campaign player has one transporter for all worlds (made when a landing
+  zone is finished at the player's own base, and again at once when it is destroyed, over the active landing zone there;
+  without one, none comes until a landing zone is finished there), which lands at the world's active landing zone
+  ("Aktiv" / "Inaktiv" with more than one); units board it with the units' hidden script command `Enter` while it is
+  docked and has room; its buttons are "Zur Mission" / "Zur Basis", "Entladen", "5000 ein" (fills up to 5000 CR on board) and
   "5000 aus" (pays all out); the active landing zone of the other world has "Transporter rufen". No script reads the
   transporter (there is no `transporter` class script); "Landen" belongs to helicopters and supply transporters. Details
   and the port's model in the ROADMAP's [Two-world campaign](../roadmap/campaign.md#two-world-campaign).
 * In "almost every mission" a **transport base** ships resources automatically to the space port of the main base
   (`GetMoneySentToBase`). The space port shows them as "Mission-CR: %d" (`translateBuildingSpaceStationFromMissions*`,
   `GetMoneyFromFinishedMissions`), launches them to orbit (`GetMoneySentToOrbit`) and can give 5,000 back ("5000 aus").
-* The campaign's players exist in every world, so **research, research and building permissions and script data
-  persist** between base and missions; `CopyResearches` in missions copies the local player's research to the
-  computer players (UCS 124, 133, 151; ED 214, 222–224, 231, 232, 241, 242, 251, 263; LC 315).
+* The campaign's players exist in every world, so **research, research permissions and script data persist** between
+  base and missions; building permissions are kept for each world (`0x4733D0`, its lists by world in `0x52D750`), and a
+  world starts with none forbidden (`0x5289B0`; see the ROADMAP's [Two-world
+  campaign](../roadmap/campaign.md#two-world-campaign), "The shared player");
+  `CopyResearches` in missions copies the local player's research to the computer players (UCS 124, 133, 151; ED 214,
+  222–224, 231, 232, 241, 242, 251, 263; LC 315).
 * `translateRestartMissionMessage` "Mission wiederholen?" exists, so the original could restart a mission (confirmed below).
 
 ### The engine between missions [V for the code read]
@@ -1695,7 +1703,7 @@ Read from `Earth2150.exe` 2.9 (reference only; details and addresses in the ROAD
 | `OutroUCS`, `OutroED`, `OutroLC`, `OutroLost` | campaign script, `EndGame` (codes 4/5) | V |
 | `CSKilled` | LC base script, hero killed | V |
 | `CS106`–`109`, `CS206`–`209`, `CS307`–`309` | research completion: the rules' research `video` field (`RES_UCS_SGen` CS106, `RES_UCS_WSP1` CS107, `RES_UCS_GARG1` CS108, `RES_UCS_BOMBER21` CS109, `RES_ED_SGen` CS206, `RES_ED_WSL1` CS207, `RES_ED_WSI1` CS208, `RES_ED_UA31` CS209, `RES_LC_WSL1` CS307, `RES_LC_WSS1` CS308, `RES_LC_UBO1` CS309) | V (data) |
-| `CS101`–`105`, `CS201`–`205`, `CS301`–`305` | evacuation news (subtitles: first transporter launched … ship finished); referenced by no script or rule, so presumably the engine at the evacuation phases | M |
+| `CS101`–`105`, `CS201`–`205`, `CS301`–`305` | evacuation news (subtitles: first transporter launched … ship finished); named by the rules' `SPACEVIDEO_PACK_UCS`, `_ED` and `_LC` (in `Update001.wd`), played by the engine (`0x471490`) at launches 10, 30, 50, 70 and 90 (LC 5, 15, 25, 35 and 45) | V |
 | `VideoUCS`, `VideoED`, `VideoLC` | named in the exe next to the campaign selection strings: the campaign intros | M |
 
 ## Campaign runtime (`src/Earth2150.Mission/Campaigns`)
@@ -1715,7 +1723,7 @@ var again = CampaignRuntime.Load(fs, CampaignState.FromJson(json));   // resumes
 ```
 
 * **`CampaignState`**: the script's memory (`ScriptInstance.SaveState`, base64), the mission table (unlocked, active,
-  result, attempts), players with their carried research (names), research/building permissions and script data,
+  result, attempts), players with their carried research (names), research permissions and script data,
   base worlds, season, mission time (`GetCampaignTime`), mission and orbit money, the home base set-up, pending videos,
   the ending and the history of every attempt (statistics, unlocked missions). Status per mission: accomplished →
   *Completed*; unlocked and active → *Available*; failed; unlocked but not active → *Upcoming*; else *Locked*.
@@ -1725,16 +1733,19 @@ var again = CampaignRuntime.Load(fs, CampaignState.FromJson(json));   // resumes
 * **`StartMission`** raises the event, ticks the script for 120 ticks (its chapter-video poll) and returns the level,
   the videos and the carry-over. **`CompleteMission`** replays the mission's `EnableNextMission` calls in order
   (`MissionRuntime.NextMissionCalls`, raw values), raises `EndMission(n, won ? 1 : 2)`, takes over the players'
-  research, permissions and script data, adds mission time and money, and runs the script until the choice is open
+  research, research permissions and script data, adds mission time and money, and runs the script until the choice is open
   again.
 * **Home base**: `HomeBaseRecorder` runs the campaign's own base script without a world up to its first evacuation check
   and records the target, report timer, phase goals, opening briefings and the initial permissions and script data
-  (UCS: 40 research permissions, 2 buildings; ED 42/1; LC 34/2), which seed the players' state.
-* **Carry-over into missions** (`CampaignCarryOver.ApplyTo`): research granted, permissions and script data set before
-  the script runs; `GetMoneySentToOrbit` and `GetMoneyFromFinishedMissions` answer from the campaign. The direct-start
-  research bootstrap (prerequisites of topics the mission enables) stays on as a floor, because the remake has no base
-  world in which the player would research between missions. Only the local player's research is carried; the
-  computer players get theirs from each mission script (`CopyResearches`, `AddResearch`).
+  (UCS: 40 research permissions, 2 buildings; ED 42/1; LC 34/2). They seed the players' state, except the building
+  permissions, which are the base world's own (the running base script sets them).
+* **Carry-over into missions** (`CampaignCarryOver.ApplyTo`): research granted, research permissions and script data
+  set before the script runs; `GetMoneySentToOrbit` and `GetMoneyFromFinishedMissions` answer from the campaign.
+  Building permissions are not carried: each world has its own, see the ROADMAP's [Two-world
+  campaign](../roadmap/campaign.md#two-world-campaign), "The shared player". The direct-start research bootstrap
+  (prerequisites of topics the mission enables) stays on as a floor [port], although the player also researches in the
+  base between missions. Only the local player's research is carried; the computer players get theirs from each mission
+  script (`CopyResearches`, `AddResearch`).
 
 Remake decisions:
 
@@ -1746,16 +1757,19 @@ Remake decisions:
   `IsInWorld` where a unit is now (followed across worlds), `GetMoneySentToOrbit` the space port's launches,
   `GetMoneyFromFinishedMissions` its store; in the mission `GetMoneySentToBase` counts what the transport bases shipped.
   The base script's `EnableNextMission(0, code)` reaches the campaign script when the mission ends, and between missions
-  at once (`CampaignRuntime.EndFromBase`).
-* **Money** without the base world (direct starts, and campaign states from before it): every credit a mission sends to
-  base (the remake counts refined credits) is also launched to orbit at once, so `MoneySentToOrbit` grows by each
-  mission's `GetMoneySentToBase`.
-* **End of the campaign** (the base script's checks, applied after each mission and sent through the campaign script's
-  `EnableNextMission` codes, which pick the outro): the base script's own codes from the running base first; then
-  money launched ≥ target → won; mission time > 20 report intervals (3,000,000 ticks) → lost; no mission left
+  at once (`CampaignRuntime.EndFromBase`); in the original it reaches it at once during a mission too (`0x5722C0`).
+* **Money** in a campaign mission without the base world (`--base-world=off`): every credit a mission sends to base
+  (the remake counts refined credits) counts as launched to orbit when the mission's result is applied:
+  `MoneySentToOrbit` then grows by the mission's `GetMoneySentToBase`.
+* **End of the campaign** (applied after each mission, a lost one when the defeat is accepted, and sent through the
+  campaign script's `EnableNextMission` codes, which pick the outro): the base script's own codes from the running
+  base first; then the remake's own checks:
+  money launched ≥ target → won; campaign time > 20 report intervals (3,000,000 ticks) → lost, for all three factions
+  (the original has only the base script's 21st `Timer0`, see [above](#the-home-base-world-v)); no mission left
   (`CustomEvent0`) → won if a mission of the final chapter was accomplished (they ask for the rest of the money), else
-  lost. The original judged the money at hand at that point, with the base running between missions; the remake's base
-  script does the same now that the base runs between missions, and the stand-in stays for campaign states from before.
+  lost. The original goes on at that point, and from then on its base script also loses the campaign when the money
+  falls short (the check after `CustomEvent0` [above](#the-home-base-world-v)). The remake does not pass
+  `CustomEvent0` on to the running base script, so this stand-in decides there too.
 * **Accomplished missions are not unlocked again** (`EnableMission(n, 1)` is ignored for them), so UCS chapter 5
   always advances; a failed mission that another mission unlocks again can be played again.
 * **Base worlds opened as missions** (ED 233 → `!baseUCS`) are offered as missions; the end-mission button is available
@@ -1773,7 +1787,7 @@ save/load, ordered replay (142), a lost first mission ending with `OutroLost`, a
 its victory outro through all seven chapters (ED including `!baseUCS`), carry-over into `!171` (goal "40000 CR" from
 target − orbit money) and back, forced wins, and the research videos.
 
-Two-world tests (`CampaignWorldTests.cs`, 6): the ED base alongside a mission, deterministic and carried into the
+Two-world tests (`CampaignWorldTests.cs`), among them: the ED base alongside a mission, deterministic and carried into the
 next mission through JSON (and captured again unchanged right after it was restored); the LC hero flown between
 `!baseLC` and `!312` with both scripts following him; credits on board the transporters ("5000 ein/aus", a flight with
 nothing but credits, credits flying with units, credits in the air at the end of the mission coming back to the base)
@@ -1782,14 +1796,14 @@ original's one transporter (the default): the LC hero boarding the `LCUTA1` at `
 flown back with both scripts following him, and ED 211 with units and credits flown in, the transporter carried with
 the base into the next game and the game replayed from its log.
 
-Campaign flow tests (`CampaignFlowTests.cs`, 4): a new ED campaign in its base alone (set-up, opening briefings, no
-flight without a mission area, the same hash twice), going on next to `!211` from exactly the captured base and alone
-again from the end of the mission; a secured mission area; the base's codes 4 and 5 ending the campaign at once.
+Campaign flow tests (`CampaignFlowTests.cs`), among them: a new ED campaign in its base alone (set-up, opening
+briefings, no flight without a mission area, the same hash twice), going on next to `!211` from exactly the captured
+base and alone again from the end of the mission; a secured mission area; the base's codes 4 and 5 ending the campaign
+at once.
 
-Not modelled yet: the research videos during play, and orders in progress across the launches (units moving or
-building stop when a mission starts or ends). Enemy base worlds as transport destinations are not modelled because no original script opens them
-(see above). The home-base stand-ins (see [Mission playability](#mission-playability)) remain for direct `--level`
-starts.
+Not modelled yet: the research videos during play. Enemy base worlds as transport destinations are not modelled
+because no original script opens them (see above). The home-base stand-ins (see
+[Mission playability](#mission-playability)) remain where no home base runs alongside.
 
 ## Provenance
 
