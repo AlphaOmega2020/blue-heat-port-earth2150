@@ -29,6 +29,8 @@ public partial class WorldSwitchBar : VBoxContainer
     private Label _flights = null!, _info = null!;
     private Button _action = null!, _secondary = null!, _launch = null!;
     private Func<Command?>? _actionCommand, _secondaryCommand, _launchCommand;
+    /// <summary>The selection of the world the commands above were made for.</summary>
+    private SelectionController? _commandsFor;
     private (int World, int Unit) _launchFor;
     private double _nextRefresh;
     private double _alertUntil;
@@ -112,7 +114,8 @@ public partial class WorldSwitchBar : VBoxContainer
         button.AddThemeFontSizeOverride("font_size", HudStyle.Px(12));
         button.Pressed += () =>
         {
-            if (command()?.Invoke() is { } order && Worlds.ShownSelection is { } selection)
+            // Not between a switch to the other world and the next refresh: the command is still the world's before.
+            if (Worlds.ShownSelection is { } selection && selection == _commandsFor && command()?.Invoke() is { } order)
                 selection.IssueOrder(order);
             _nextRefresh = 0;
         };
@@ -145,6 +148,7 @@ public partial class WorldSwitchBar : VBoxContainer
         _flights.Visible = lines.Count > 0;
 
         _actionCommand = _secondaryCommand = _launchCommand = null;
+        _commandsFor = Worlds.ShownSelection;
         // Godot ends the press on a button that is hidden, even for a moment: each branch shows or hides a button once, and only
         // after the commands are cleared, so that a press ended by it orders nothing.
         string? info = null;
@@ -279,7 +283,7 @@ public partial class WorldSwitchBar : VBoxContainer
     {
         if (_mission == null)
             return;
-        _nextRefresh = 0; // another world may be shown: its transport section at once
+        _nextRefresh = 0; // another world may be shown: its transport section in the next frame
         var key = InputBindings.Label(KeyActions.SwitchWorld);
         var keyText = key.Length > 0 ? $" ({key})" : "";
         Style(_base, Worlds.BaseShown, UiText.F("Hauptbasis: {0}", Worlds.BaseName));

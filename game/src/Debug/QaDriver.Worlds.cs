@@ -567,15 +567,14 @@ public partial class QaDriver
                                                       n.GetParent() is Campaigns.TransporterPresenter p && (p.WorldNumber != 0) == inBase).ToList();
 
     /// <summary>
-    /// Clicks one of the transport bar's buttons by its text; returns whether it was there and enabled. With
-    /// <paramref name="hold"/> the press lasts two of the bar's refresh intervals, so the bar refreshes before the release;
-    /// <paramref name="whileHeld"/> runs right after the press.
+    /// Clicks one of the transport bar's buttons by its text; returns whether it was there, enabled and took the press.
+    /// <paramref name="whileHeld"/> runs while the button is held; with <paramref name="hold"/> the bar refreshes after it and
+    /// before the release, else the release follows at once.
     /// </summary>
     private async Task<bool> ClickBar(string text, bool hold = false, Action? whileHeld = null)
     {
-        // The bar refreshes four times a second (at a high frame rate 20 frames are less than that), and a button it shows gets
-        // its place a frame later.
-        await Frames(20);
+        // A button the bar shows gets its place a frame later.
+        await BarRefresh();
         Button? button = null;
         await Until(() => (button = Find<Button>(GetTree().CurrentScene, b => b.Text == text && b.IsVisibleInTree())) is { Disabled: false }, 120);
         await Frames(3);
@@ -586,23 +585,36 @@ public partial class QaDriver
             return false;
         }
 
-        if (!hold)
-        {
-            await ClickControl(button);
-            return true;
-        }
-
+        var pressed = false;
+        void Pressed() => pressed = true;
+        button.ButtonDown += Pressed;
         var at = button.GetGlobalRect().GetCenter();
         Motion(at);
         MouseButtonEvent(at, MouseButton.Left, true);
-        whileHeld?.Invoke();
-        var until = Time.GetTicksMsec() / 1000.0 + 2 * Campaigns.WorldSwitchBar.RefreshSeconds; // real time, as the bar's refresh
+        try
+        {
+            await Frames(1);
+            whileHeld?.Invoke();
+            if (hold)
+                await BarRefresh();
+        }
+        finally
+        {
+            MouseButtonEvent(at, MouseButton.Left, false);
+            button.ButtonDown -= Pressed;
+        }
+
+        await Frames(3);
+        return pressed;
+    }
+
+    /// <summary>Waits until the transport bar has refreshed at least once (in real time, as it does).</summary>
+    private async Task BarRefresh()
+    {
+        var until = Time.GetTicksMsec() / 1000.0 + Campaigns.WorldSwitchBar.RefreshSeconds;
         while (Time.GetTicksMsec() / 1000.0 < until)
             await Frames(1);
-        await Frames(1); // at a low frame rate the refresh may come only in the frame that ends the wait
-        MouseButtonEvent(at, MouseButton.Left, false);
-        await Frames(2);
-        return true;
+        await Frames(1); // the frame that ends the wait has not reached the bar yet
     }
 
     /// <summary>

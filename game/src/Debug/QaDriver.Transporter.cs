@@ -135,13 +135,25 @@ public partial class QaDriver
         if (baseWorld.ActiveLandingZone(player) is { } baseZone)
         {
             worlds.ShownSelection?.Select([baseZone.Id]);
-            var held = await ClickBar(TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen"), hold: true, whileHeld: () => worlds.SwitchNow(false));
-            var other = Find<Button>(GetTree().CurrentScene, b => b.Text == "✈ " + TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") && b.IsVisibleInTree());
-            Check("a press held while the other world is shown gives no order", held && other is { Disabled: false } && !await Until(() => there.Phase == TransporterPhase.Leaving, 60),
-                $"{there.Phase}, pressed {held}, the button then: {(other == null ? "not shown" : other.Disabled ? "off" : other.Text)}");
-            worlds.ShownSelection?.Select([]);
-            worlds.SwitchNow(true);
-            await Frames(10);
+            foreach (var refreshed in new[] { false, true })
+            {
+                var orders = 0;
+                void Count(Command order) => orders++;
+                var held = await ClickBar(TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen"), hold: refreshed, whileHeld: () =>
+                {
+                    worlds.SwitchNow(false);
+                    if (worlds.ShownSelection is { } selection)
+                        selection.OrderIssued += Count;
+                });
+                if (worlds.ShownSelection is { } inMission)
+                    inMission.OrderIssued -= Count;
+                var other = Find<Button>(GetTree().CurrentScene, b => b.Text == "✈ " + TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") && b.IsVisibleInTree());
+                Check($"a press released {(refreshed ? "after" : "before")} the bar shows the other world gives no order", held && !worlds.BaseShown && other is { Disabled: false } && orders == 0,
+                    $"{orders} orders, pressed {held}, the button then: {(other == null ? "not shown" : other.Disabled ? "off" : other.Text)}");
+                worlds.SwitchNow(true);
+                await Frames(10);
+            }
+
             var called = await ClickBar(TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen")) &&
                          await Until(() => mission.TransporterOf(player) is { Phase: TransporterPhase.Leaving, Destination: var d } && d == worlds.Link.BaseWorldNumber, 60);
             Check("\"Transporter rufen\" at the base calls it back", called, mission.TransporterOf(player)?.Phase.ToString() ?? "not in the mission");
@@ -150,5 +162,6 @@ public partial class QaDriver
 
         worlds.SwitchNow(false);
         await Frames(10);
+        worlds.ShownSelection?.Select([]);
     }
 }
