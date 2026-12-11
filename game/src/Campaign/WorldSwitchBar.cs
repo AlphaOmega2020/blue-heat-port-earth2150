@@ -29,6 +29,7 @@ public partial class WorldSwitchBar : VBoxContainer
     private Label _flights = null!, _info = null!;
     private Button _action = null!, _secondary = null!, _launch = null!;
     private Func<Command?>? _actionCommand, _secondaryCommand, _launchCommand;
+    private (int World, int Unit) _launchFor;
     private double _nextRefresh;
     private double _alertUntil;
     private bool _alertToBase;
@@ -209,7 +210,7 @@ public partial class WorldSwitchBar : VBoxContainer
             _actionCommand = () => new TransporterCreditsCommand(player, id, 5000);
             _secondaryCommand = () => new TransporterCreditsCommand(player, id, -5000);
             var toBase = !Worlds.BaseShown;
-            Show(_launch, "✈ " + (toBase ? TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") : TransporterText.Lan("translateCommandMoveToMission", "Zur Mission")),
+            ShowLaunch(id, "✈ " + (toBase ? TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") : TransporterText.Lan("translateCommandMoveToMission", "Zur Mission")),
                 !Worlds.HasMission ? NoMissionYet :
                 !there ? (toBase ? UiText.L("In der Hauptbasis gibt es keine Landezone.") : UiText.L("Im Einsatzgebiet gibt es keine Landezone.")) :
                 onBoard > 0 || loading ? UiText.F("Der Transporter startet sofort mit allem, was an Bord ist ({0} Flug).", HudStyle.Duration(link.FlightTicks)) :
@@ -246,6 +247,19 @@ public partial class WorldSwitchBar : VBoxContainer
         button.Visible = true;
     }
 
+    /// <summary>
+    /// Shows the launch button for a transporter or landing zone of the world shown. A press held while the button changes to
+    /// another one, or to the other world, ends without an order: the release would give one the player did not press for.
+    /// </summary>
+    private void ShowLaunch(int unit, string text, string tooltip, bool enabled)
+    {
+        var launchFor = (Worlds.ShownWorldNumber, unit);
+        if (_launchFor != launchFor)
+            _launch.Disabled = true; // Godot ends the press on a disabled button
+        _launchFor = launchFor;
+        Show(_launch, text, tooltip, enabled);
+    }
+
     public override void _ExitTree() => InputBindings.Changed -= Refresh;
 
     private Button Tab(string text, bool toBase)
@@ -265,6 +279,7 @@ public partial class WorldSwitchBar : VBoxContainer
     {
         if (_mission == null)
             return;
+        _nextRefresh = 0; // another world may be shown: its transport section at once
         var key = InputBindings.Label(KeyActions.SwitchWorld);
         var keyText = key.Length > 0 ? $" ({key})" : "";
         Style(_base, Worlds.BaseShown, UiText.F("Hauptbasis: {0}", Worlds.BaseName));

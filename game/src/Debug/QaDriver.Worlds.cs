@@ -568,9 +568,10 @@ public partial class QaDriver
 
     /// <summary>
     /// Clicks one of the transport bar's buttons by its text; returns whether it was there and enabled. With
-    /// <paramref name="hold"/> the press lasts two of the bar's refresh intervals, so the bar refreshes before the release.
+    /// <paramref name="hold"/> the press lasts two of the bar's refresh intervals, so the bar refreshes before the release;
+    /// <paramref name="whileHeld"/> runs right after the press.
     /// </summary>
-    private async Task<bool> ClickBar(string text, bool hold = false)
+    private async Task<bool> ClickBar(string text, bool hold = false, Action? whileHeld = null)
     {
         // The bar refreshes four times a second (at a high frame rate 20 frames are less than that), and a button it shows gets
         // its place a frame later.
@@ -594,6 +595,7 @@ public partial class QaDriver
         var at = button.GetGlobalRect().GetCenter();
         Motion(at);
         MouseButtonEvent(at, MouseButton.Left, true);
+        whileHeld?.Invoke();
         var until = Time.GetTicksMsec() / 1000.0 + 2 * Campaigns.WorldSwitchBar.RefreshSeconds; // real time, as the bar's refresh
         while (Time.GetTicksMsec() / 1000.0 < until)
             await Frames(1);
