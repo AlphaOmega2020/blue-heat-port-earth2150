@@ -43,9 +43,11 @@ public sealed class SightingMemory
 
     /// <summary>
     /// Replaces the memory with that of <paramref name="json"/> (from <see cref="ToJson"/>). Returns false and keeps it as
-    /// it was when the text is not such an object (saves from before it was kept have none).
+    /// it was when the text is not such an object (saves from before it was kept have none). Units seen at no
+    /// possible tick, after <paramref name="now"/> or before 0 (a damaged file), are left out: they would not be reported
+    /// when they come into sight.
     /// </summary>
-    public bool Restore(string? json)
+    public bool Restore(string? json, int now)
     {
         if (string.IsNullOrWhiteSpace(json))
             return false;
@@ -65,7 +67,11 @@ public sealed class SightingMemory
 
         Units.Clear();
         for (var i = 0; i < units.Count; i += 2)
-            Units[units[i]] = units[i + 1];
+        {
+            if (units[i + 1] >= 0 && units[i + 1] <= now)
+                Units[units[i]] = units[i + 1];
+        }
+
         MainBases.Clear();
         MainBases.UnionWith(bases);
         Artefacts.Clear();

@@ -12,9 +12,10 @@ namespace Earth2150.Debug;
 /// <summary>
 /// QA scenario "loadalerts" (start with <c>--level=_Skirmish8 --player=N --ai=off</c>; it needs no pictures and runs
 /// headless too): the player's vehicles drive to the nearest enemy's factory, which reports the enemy and the main base.
-/// A save made back out of sight and loaded must not report the base again when they return; one made with both in sight
-/// must not report them again either, while an enemy that comes into sight right after loading is. Until the second save
-/// everything goes through the player's commands: a save replays those, not what a driver puts into the world.
+/// A save made back out of sight and loaded must not report the base again when they return, and an enemy unit only after
+/// a minute out of sight; one made with both in sight must not report them again either, while an enemy that comes into
+/// sight right after loading is. Until the second save everything goes through the player's commands: a save replays
+/// those, not what a driver puts into the world.
 /// </summary>
 public partial class QaDriver
 {
@@ -48,29 +49,46 @@ public partial class QaDriver
         (units, factories) = EnemiesInSight();
         Check("the enemy is out of sight for the first save", units == 0 && factories == 0, $"{units} units, {factories} factories");
         var bases = MainBases(log);
-        var seen = Seen(session);
-        if (await Reload(session, log, "QA load alerts 1") is not { } away)
+        var savedTick = _world.Tick;
+        var save = session.Snapshot("").ToJson();
+        if (Seen(session) is not { Units.Count: > 0, MainBases.Count: > 0 } seen)
+        {
+            Check("the save has what was seen", false);
             return;
-        (log, session) = away;
+        }
+
+        // Loaded once to return after a minute out of sight, and again to return at once.
+        const int minute = 60 * SimWorld.TicksPerSecond;
+        if (await LoadSave(save, log, "QA load alerts 1") is not { } late)
+            return;
+        (log, session) = late;
         // All of it, so also how long ago the units were seen: they are reported again after a minute out of sight (and not
         // kept longer, hence the same limit for both).
-        var limit = _world.Tick - 60 * SimWorld.TicksPerSecond;
+        var limit = _world.Tick - minute;
         var known = Seen(session);
-        Check("what was seen before the save is known after loading", seen is { Units.Count: > 0, MainBases.Count: > 0 } && known?.ToJson(limit) == seen.ToJson(limit),
-            $"{seen?.ToJson(limit)}, now {known?.ToJson(limit)}");
-        _world.Issue(new MoveCommand(_player, scouts, x, y));
-        await ForGameTime(() => EnemiesInSight().Units > 0 && EnemiesInSight().Factories > 0, 600, 16);
-        await ForGameTime(() => false, 1, 1);
-        (units, factories) = EnemiesInSight();
-        Check("a main base found before the save is not reported again", factories > 0 && MainBases(log) == bases,
-            $"in sight {units} units, {factories} factories, {bases} reports of a base saved, now {string.Join(" | ", Sightings(log))}");
+        Check("what was seen before the save is known after loading", known?.ToJson(limit) == seen.ToJson(limit), $"{seen.ToJson(limit)}, now {known?.ToJson(limit)}");
+        var lastSeen = seen.Units.Values.Max();
+        await ForGameTime(() => _world.Tick > lastSeen + minute, 90, 16);
+        await Return();
+        var again = ReportedAgain(log, seen, savedTick);
+        Check("after a minute out of sight an enemy unit is reported again, the main base is not", factories > 0 && again.Any(r => r.Away > minute) && MainBases(log) == bases,
+            $"in sight {units} units, {factories} factories; reported (unit, ticks away) {string.Join(", ", again)}; {MainBases(log)} reports of a base, {bases} saved");
+
+        if (await LoadSave(save, log, "QA load alerts 1 again") is not { } early)
+            return;
+        (log, session) = early;
+        await Return();
+        again = ReportedAgain(log, seen, savedTick);
+        var back = Seen(session)?.Units.Count(u => u.Value > savedTick && seen.Units.TryGetValue(u.Key, out var tick) && _world.Tick - tick <= minute) ?? 0;
+        Check("within a minute neither is reported again", factories > 0 && back > 0 && again.All(r => r.Away > minute) && MainBases(log) == bases,
+            $"in sight {units} units, {back} of them seen before, {factories} factories; reported (unit, ticks away) {string.Join(", ", again)}; {MainBases(log)} reports of a base, {bases} saved");
 
         // The player's vehicles stand still for the rest (the level's vehicles are unarmed, and without computer players the
         // enemy's stay near their base).
         _world.Issue(new StopCommand(_player, scouts));
         await ForGameTime(() => false, 2, 1);
         var before = Sightings(log);
-        if (await Reload(session, log, "QA load alerts 2") is not { Log: var reloaded })
+        if (await LoadSave(session.Snapshot("").ToJson(), log, "QA load alerts 2") is not { Log: var reloaded })
             return;
         (units, factories) = EnemiesInSight();
         Check("the enemy is still in sight after loading", units > 0 && factories > 0, $"tick {_world.Tick}, {units} units, {factories} factories");
@@ -94,21 +112,48 @@ public partial class QaDriver
         await ForGameTime(() => Sightings(reloaded).Count > before.Count, 2, 1);
         var expected = before.Prepend(UiText.F("Feind gesichtet: {0}", intruder == null ? "" : HudCatalog.DisplayName(intruder.TypeId))).ToList();
         Check("an enemy that comes into sight a second after loading is reported", newcomer != null && Sightings(reloaded).SequenceEqual(expected) &&
-                reloaded.History.NewestFirst.FirstOrDefault(e => e.Kind == HistoryKind.Alert)?.At is { } at && EnemyNearest(at) == newcomer,
+                reloaded.History.NewestFirst.FirstOrDefault(e => e.Kind == HistoryKind.Alert) is { } newest && EnemyReported(newest) == newcomer,
             $"{intruder?.TypeId} next to {spotter?.TypeId}, {_world.Tick - from} ticks after loading: {string.Join(" | ", Sightings(reloaded))}");
 
         // Longer than the five seconds in which a new game reports nothing: the main base's report must not just come later.
         // (Another unit's could not: the report above starts the pause between two of them.)
         await ForGameTime(() => false, 6, 1);
-        Check("and nothing else after it", Sightings(reloaded).SequenceEqual(expected) && _world.Tick - from >= 7 * SimWorld.TicksPerSecond,
+        Check("and no other enemy or main base after it", Sightings(reloaded).SequenceEqual(expected) && _world.Tick - from >= 7 * SimWorld.TicksPerSecond,
             $"{_world.Tick - from} ticks after loading: {string.Join(" | ", Sightings(reloaded))}");
+
+        // The vehicles drive to the factory again, until it and an enemy unit are in sight, and a second longer.
+        async Task Return()
+        {
+            _world.Issue(new MoveCommand(_player, scouts, x, y));
+            await ForGameTime(() => EnemiesInSight().Units > 0 && EnemiesInSight().Factories > 0, 600, 16);
+            await ForGameTime(() => false, 1, 1);
+            (units, factories) = EnemiesInSight();
+        }
     }
 
-    /// <summary>Saves the game and loads it again: the new scene's message history and session (null: it did not load).</summary>
-    private async Task<(HudMessageLog Log, GameSession Session)?> Reload(GameSession session, HudMessageLog log, string name)
+    /// <summary>
+    /// The enemy units of <paramref name="seen"/> that were reported after tick <paramref name="since"/>, and how many ticks
+    /// after they were last seen.
+    /// </summary>
+    private List<(int Unit, long Away)> ReportedAgain(HudMessageLog log, SightingMemory seen, int since)
+    {
+        List<(int, long)> reported = [];
+        foreach (var entry in log.History.NewestFirst)
+        {
+            if (entry.Kind == HistoryKind.Alert && entry.GameTicks > since && entry.Line.StartsWith(UiText.F("Feind gesichtet: {0}", ""), StringComparison.Ordinal) &&
+                EnemyReported(entry) is { } unit && seen.Units.TryGetValue(unit.Id, out var tick))
+                reported.Add((unit.Id, entry.GameTicks - tick));
+        }
+
+        return reported;
+    }
+
+    /// <summary>Loads a save (as JSON) under a name: the new scene's message history and session (null: it did not load).</summary>
+    private async Task<(HudMessageLog Log, GameSession Session)?> LoadSave(string json, HudMessageLog log, string name)
     {
         var saved = _world;
-        var save = SaveGame.FromJson(session.Snapshot(name).ToJson());
+        var save = SaveGame.FromJson(json);
+        save.Name = name;
         if (!GameSession.Load(GetTree(), save, watch: false, out var problem))
         {
             Check($"save loads ({name})", false, problem ?? "");
@@ -123,10 +168,10 @@ public partial class QaDriver
     }
 
     /// <summary>What a save made now would keep of what the player has seen.</summary>
-    private static SightingMemory? Seen(GameSession session)
+    private SightingMemory? Seen(GameSession session)
     {
         var memory = new SightingMemory();
-        return memory.Restore(session.Snapshot("").Seen) ? memory : null;
+        return memory.Restore(session.Snapshot("").Seen, _world.Tick) ? memory : null;
     }
 
     /// <summary>The enemy units and factories the player sees now.</summary>
@@ -136,9 +181,10 @@ public partial class QaDriver
         return (seen.Count(u => !u.IsStructure), seen.Count(u => u.Stats.Structure?.Role == StructureRole.Factory));
     }
 
-    /// <summary>The enemy vehicle nearest to a place of the message history.</summary>
-    private Unit? EnemyNearest(Godot.Vector3 at) =>
-        _world.Units.Where(u => u.IsAlive && !u.IsStructure && _world.AreHostile(u.Owner, _player))
+    /// <summary>The enemy vehicle a report of the message history is about: of the type it names, the nearest to its place.</summary>
+    private Unit? EnemyReported(HistoryEntry entry) => entry.At is not { } at ? null
+        : _world.Units.Where(u => u.IsAlive && !u.IsStructure && _world.AreHostile(u.Owner, _player) &&
+                                  entry.Line == UiText.F("Feind gesichtet: {0}", HudCatalog.DisplayName(u.TypeId)))
             .MinBy(u => _view.ToWorld(u.Position, u.Layer, 0f).DistanceSquaredTo(at));
 
     /// <summary>The history's reports of an enemy unit or main base in sight, newest first.</summary>
