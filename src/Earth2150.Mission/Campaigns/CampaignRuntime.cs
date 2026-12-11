@@ -174,7 +174,6 @@ public sealed class CampaignRuntime
             var player = State.Player(carried.Number);
             player.Research = carried.Research.ToList();
             player.ResearchPermissions = new SortedDictionary<string, bool>(carried.ResearchPermissions, StringComparer.OrdinalIgnoreCase);
-            player.BuildingPermissions = new SortedDictionary<string, bool>(carried.BuildingPermissions, StringComparer.OrdinalIgnoreCase);
             player.ScriptData = new SortedDictionary<int, int>(carried.ScriptData);
         }
 
@@ -364,19 +363,13 @@ public sealed class CampaignRuntime
             foreach (var (topic, enabled) in map)
                 State.Player(number).ResearchPermissions[topic] = enabled;
         }
-
-        foreach (var (number, map) in recorder.BuildingPermissions)
-        {
-            foreach (var (building, enabled) in map)
-                State.Player(number).BuildingPermissions[building] = enabled;
-        }
+        // The script's building permissions are the base world's own (CampaignCarryOver): the running base script sets them.
     }
 
     private static CampaignPlayerState Copy(CampaignPlayerState p) => new()
     {
         Number = p.Number, Race = p.Race, IsAi = p.IsAi, Research = p.Research.ToList(),
         ResearchPermissions = new SortedDictionary<string, bool>(p.ResearchPermissions, StringComparer.OrdinalIgnoreCase),
-        BuildingPermissions = new SortedDictionary<string, bool>(p.BuildingPermissions, StringComparer.OrdinalIgnoreCase),
         ScriptData = new SortedDictionary<int, int>(p.ScriptData),
     };
 

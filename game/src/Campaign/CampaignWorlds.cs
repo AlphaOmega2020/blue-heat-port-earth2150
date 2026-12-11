@@ -23,7 +23,7 @@ namespace Earth2150.Campaigns;
 /// <list type="bullet">
 /// <item>Both worlds step together: the mission's <see cref="SimulationView"/> is the clock; at the end of each of its
 /// ticks (<see cref="SimulationView.Stepped"/>) the base world steps with its script, then the
-/// <see cref="CampaignWorldLink"/> (shared research, permissions). The carried base's world goes on counting its own
+/// <see cref="CampaignWorldLink"/> (shared research and its permissions). The carried base's world goes on counting its own
 /// ticks from where it was left (<see cref="CampaignWorldLink.BaseTickAtStart"/>). The world not shown steps without
 /// presentation.</item>
 /// <item>The player switches with the "Basis / Einsatzgebiet" bar under the HUD's Earth (<see cref="WorldSwitchBar"/>), the

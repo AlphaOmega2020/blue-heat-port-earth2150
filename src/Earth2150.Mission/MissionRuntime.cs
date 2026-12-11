@@ -189,7 +189,7 @@ public sealed partial class MissionRuntime
 
         if (Entry != null && Context.BootstrapCampaign)
             BootstrapCampaign(Entry);
-        // Campaign play: research, permissions and script data carried over from the previous missions.
+        // Campaign play: research, its permissions and script data carried over from the previous missions.
         Context.CarryOver?.ApplyTo(World);
         // Per-level set-up fixes and the units the player would have flown in from the home base (stand-ins, see
         // MissionRuntime.Fixups.cs and MissionRuntime.HomeBase.cs).
