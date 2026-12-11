@@ -1,9 +1,11 @@
 using Earth2150.Camera;
+using Earth2150.Campaigns;
 using Earth2150.Controls;
 using Earth2150.Core;
 using Earth2150.Formats.Par;
 using Earth2150.Mission;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
 using Earth2150.World;
@@ -25,8 +27,9 @@ namespace Earth2150.Audio;
 /// line to the HUD feedback where the HUD shows none of its own, and gives way to mission messages
 /// (<see cref="HoldAdvisor"/>).</item>
 /// </list>
-/// Space moves the camera to the last alert (attack, loss, sighting), as in the original. The advisor's lines, sightings
-/// and calls for help also go into the message history (<see cref="HudMessageLog"/>), with unit voices off too.
+/// Space goes back through the places of the last three alerts (attack, loss, sighting, artefact) with the original's stepping
+/// (<see cref="AlertPlaces"/>; which lines have a place differs in part, see AUDIO_TEXT.md). The advisor's lines,
+/// sightings and calls for help also go into the message history (<see cref="HudMessageLog"/>), with unit voices off too.
 /// Created by Main.SetupGameplay. Debug: "--voice-log" prints every decision; "--voice-demo" runs a scripted sequence
 /// for hidden test runs (VoicePresenter.Demo.cs).
 /// </summary>
@@ -57,7 +60,7 @@ public partial class VoicePresenter : Node
     private const int HeavyFireWindowTicks = 5 * Tps;
     private const float HeavyFireFraction = 0.3f;
     private const float BadlyDamagedFraction = 0.35f;
-    /// <summary>Hits on buildings closer together than this belong to one ongoing attack.</summary>
+    /// <summary>Hits on buildings with the same message closer together than this belong to one ongoing attack.</summary>
     private const int OngoingAttackTicks = 15 * Tps;
     private const int FactoryWaitTicks = 2 * Tps;
     /// <summary>Reminders for a lasting shortage (power, credits) come at this multiple of the message's repeat interval.</summary>
@@ -72,6 +75,8 @@ public partial class VoicePresenter : Node
 
     private readonly HashSet<int> _selection = [];
     private readonly Dictionary<AdvisorEvent, int> _advisorTick = [];
+    /// <summary>The last hit on a building of each attack message (base, lone building, space port).</summary>
+    private readonly Dictionary<AdvisorEvent, int> _structureHitTick = [];
     private readonly Dictionary<int, OwnUnit> _own = [];
     private readonly Dictionary<int, (int Count, int WaitingSince)> _factories = [];
     private readonly Dictionary<int, int> _lastSeen = [];
@@ -83,19 +88,25 @@ public partial class VoicePresenter : Node
     private ParFaction _faction;
     private MissionBridge? _mission;
     private bool _missionChecked, _lowPower, _ended;
-    private int _startTick, _lastEnemyTick = Never, _lastHelpTick = Never, _lastStructureHitTick = Never, _attackAnnouncedTick = Never;
+    private int _startTick, _lastEnemyTick = Never, _lastHelpTick = Never;
     private ulong _lastSelectedMs, _lastOrderMs, _holdUntilMs;
 
     public SimulationView View { get; set; } = null!;
     public SelectionController Selection { get; set; } = null!;
     /// <summary>Receives the German feedback lines (optional).</summary>
     public GameHud? Hud { get; set; }
-    /// <summary>For the on-screen test and the jump to the last alert (optional).</summary>
+    /// <summary>For the on-screen test and the jump to the last alerts (optional).</summary>
     public RtsCamera? Camera { get; set; }
     public int Player { get; set; }
 
-    /// <summary>Where the last attack, loss or enemy sighting happened (Space moves the camera there).</summary>
-    public Vector3? LastAlertPosition { get; private set; }
+    /// <summary>
+    /// Where the last attacks, losses, enemy sightings and artefacts happened (Space goes through them). The base world's presenter
+    /// of a campaign mission gets the mission's: the player has one list for both worlds.
+    /// </summary>
+    public AlertPlaces Alerts { get; init; } = new();
+
+    /// <summary>The clock of <see cref="Alerts"/>: the ticks of the world that leads (the mission's, when two run side by side).</summary>
+    public int AlertTick => (View.Leader ?? View).World.Tick;
 
     public override void _Ready()
     {
@@ -128,14 +139,31 @@ public partial class VoicePresenter : Node
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (RunFlags.IgnoreInput || Camera == null || LastAlertPosition is not { } alert)
+        if (RunFlags.IgnoreInput || Camera == null || @event is not InputEventKey { Pressed: true, Echo: false } key ||
+            !InputBindings.Is(KeyActions.JumpToAlert, key) || Alerts.Step(AlertTick) is not { } alert)
             return;
-        if (@event is InputEventKey { Pressed: true, Echo: false } key && InputBindings.Is(KeyActions.JumpToAlert, key))
-        {
-            Camera.LookAtPoint(alert, instant: false);
-            GetViewport().SetInputAsHandled();
-        }
+        Show(alert, Camera);
+        GetViewport().SetInputAsHandled();
     }
+
+    /// <summary>Moves the camera to an alert's place, changing to its world and its layer too (as Earth2150.exe 0x485C70).</summary>
+    private static void Show(AlertPlace alert, RtsCamera camera)
+    {
+        var at = new Vector3(alert.Position.X.ToFloat(), 0, alert.Position.Y.ToFloat());
+        // While a switch is under way the world shown is not the one the player is going to: the place goes to the switch.
+        if (CampaignWorlds.Current is { HasMission: true } worlds && (alert.InBase != worlds.BaseShown || worlds.Switching))
+        {
+            worlds.SwitchTo(alert.InBase, at, alert.Layer);
+            return;
+        }
+
+        camera.LookAtPoint(at, instant: false);
+        LayerView.Active?.RequestLayer(alert.Layer);
+    }
+
+    /// <summary>A spot in this presenter's world as the place of an alert.</summary>
+    private AlertPlace PlaceOf(FixVec2 position, int layer) =>
+        new(CampaignWorlds.Current is { HasMission: true } worlds && worlds.BaseWorld == View.World, layer, position);
 
     // ------------------------------------------------------------------ selection and orders
 
@@ -261,7 +289,7 @@ public partial class VoicePresenter : Node
                     break;
                 case PlatoonLost lost when lost.Owner == Player:
                     _platoonLostUnit = lost.LastUnitId; // the line for that unit's loss would be a second one for the same event
-                    Advise(AdvisorEvent.PlatoonLost, UiText.F("Zug verloren: {0}", HudCatalog.PlatoonName(_faction, lost.Banner, lost.Number)), HudStyle.Bad, View.ToWorld(lost.At));
+                    Advise(AdvisorEvent.PlatoonLost, UiText.F("Zug verloren: {0}", HudCatalog.PlatoonName(_faction, lost.Banner, lost.Number)), HudStyle.Bad, PlaceOf(lost.At, lost.Layer));
                     break;
                 case CommandRejected rejected when rejected.Player == Player && rejected.Reason == "not enough credits":
                     Advise(AdvisorEvent.LowMaterials);
@@ -348,39 +376,40 @@ public partial class VoicePresenter : Node
         // Enemy fire only (a shooter destroyed before its shot landed still counts).
         if (world.Find(unit.LastAttackerId) is { } attacker && !world.AreHostile(attacker.Owner, Player))
             return;
-        var at = View.ToWorld(unit.Position);
         if (unit.IsStructure)
-            OnStructureHit(unit, at);
+            OnStructureHit(unit);
         else
-            OnUnitHit(unit, damaged, at);
+            OnUnitHit(unit, damaged);
     }
 
     /// <summary>
-    /// Base, building or spaceport under attack. A new attack is announced (each message within its repeat interval);
-    /// one that is going on is announced again only after the base message's interval and while the player is not
-    /// looking at it.
+    /// Base, building or spaceport under attack: three messages, each with its own repeat interval, as in the original
+    /// (Earth2150.exe 0x40D880). The port's own: an attack that is going on is announced again only while the player is not
+    /// looking at it (the original repeats by the interval alone), and a base is told by its neighbours, not by its type.
     /// </summary>
-    private void OnStructureHit(Unit building, Vector3 at)
+    private void OnStructureHit(Unit building)
     {
         if (building.Stats.Works != WorksKind.None)
             return;
+        var message = building.Stats.Structure?.Role == StructureRole.SpacePort ? AdvisorEvent.SpacePortUnderAttack
+            : IsInBase(building) ? AdvisorEvent.BaseUnderAttack : AdvisorEvent.BuildingUnderAttack;
         var tick = View.World.Tick;
-        var ongoing = tick - _lastStructureHitTick <= OngoingAttackTicks;
-        _lastStructureHitTick = tick;
-        if (ongoing && (tick - _attackAnnouncedTick < _catalog.AdvisorDelaySeconds(AdvisorEvent.BaseUnderAttack) * Tps || IsOnScreen(at)))
+        var ongoing = tick - _structureHitTick.GetValueOrDefault(message, Never) <= OngoingAttackTicks;
+        _structureHitTick[message] = tick;
+        // The interval is asked here already: under fire there are hits all the time, and most need no text.
+        if (!MayRepeat(message) || (ongoing && IsOnScreen(building)))
             return;
 
-        var announced = BuildingTypeOf(building.TypeId) == EarthTool.PAR.Enums.BuildingType.SpaceStation
-            ? Advise(AdvisorEvent.SpacePortUnderAttack, UiText.L("Raumhafen wird angegriffen!"), HudStyle.Bad, at)
-            : IsInBase(building)
-                ? Advise(AdvisorEvent.BaseUnderAttack, UiText.L("Unsere Basis wird angegriffen!"), HudStyle.Bad, at)
-                : Advise(AdvisorEvent.BuildingUnderAttack, UiText.F("Gebäude wird angegriffen: {0}", HudCatalog.DisplayName(building.TypeId)), HudStyle.Bad, at);
-        if (announced)
-            _attackAnnouncedTick = tick;
+        Advise(message, message switch
+        {
+            AdvisorEvent.SpacePortUnderAttack => UiText.L("Raumhafen wird angegriffen!"),
+            AdvisorEvent.BaseUnderAttack => UiText.L("Unsere Basis wird angegriffen!"),
+            _ => UiText.F("Gebäude wird angegriffen: {0}", HudCatalog.DisplayName(building.TypeId)),
+        }, HudStyle.Bad, PlaceOf(building.Position, building.Layer));
     }
 
     /// <summary>HELP: the hit took the unit below a third of its health, or it lost 30 % within five seconds.</summary>
-    private void OnUnitHit(Unit unit, UnitDamaged damaged, Vector3 at)
+    private void OnUnitHit(Unit unit, UnitDamaged damaged)
     {
         if (damaged.RemainingHp <= 0)
             return;
@@ -402,7 +431,8 @@ public partial class VoicePresenter : Node
         if (!Say(UnitVoiceEvent.Help, unit, badly ? "badly damaged" : "under heavy fire") && UnitVoicesEnabled)
             return;
         _helpTick[unit.Id] = _lastHelpTick = tick;
-        LastAlertPosition = at;
+        Alerts.Add(PlaceOf(unit.Position, unit.Layer), AlertTick, GameClock.TicksPerRealSecond);
+        var at = View.ToWorld(unit.Position, unit.Layer, 0f);
         var name = HudCatalog.DisplayName(unit.TypeId);
         HudMessageLog.Record(HistoryKind.Alert, badly ? UiText.F("Schwer beschädigt: {0}", name) : UiText.F("Unter schwerem Beschuss: {0}", name), View.World, at,
             badly ? HistoryTone.Bad : HistoryTone.Warn);
@@ -428,7 +458,7 @@ public partial class VoicePresenter : Node
         }
 
         var name = HudCatalog.DisplayName(destroyed.TypeId);
-        var at = View.ToWorld(destroyed.At);
+        var at = PlaceOf(destroyed.At, destroyed.Layer);
         if (own.Structure)
             Advise(AdvisorEvent.BuildingLost, UiText.F("Gebäude verloren: {0}", name), HudStyle.Bad, at);
         else
@@ -493,8 +523,9 @@ public partial class VoicePresenter : Node
 
     /// <summary>
     /// The original's advisor messages about artefacts (Earth2150.exe 0x416A70, 0x416887, 0x416781): "located" the first
-    /// time the player sees one (not for those a script gave a player), "recovered" when one of the player's vehicles
-    /// picks one up; a mission artefact of special type 1 or 2 reports a new area or the enemy's main base instead.
+    /// time the player sees one (not for those a script gave a player), "recovered" when one of the player's units (a
+    /// vehicle, or a building standing there) picks one up; a mission artefact of special type 1 or 2 reports a new area or
+    /// the enemy's main base instead (any other special type gives no line).
     /// </summary>
     private void UpdateArtefactSightings()
     {
@@ -510,13 +541,13 @@ public partial class VoicePresenter : Node
             _artefactsLocated.Add(artefact.Id);
             if (!warmup)
                 Advise(AdvisorEvent.ArtifactLocated, UiText.F("Artefakt entdeckt: {0}", HudCatalog.DisplayName(artefact.Type)), HudStyle.Good,
-                    View.ToWorld(Simulation.Math.FixVec2.CellCenter(artefact.X, artefact.Y), artefact.Layer, 0f));
+                    PlaceOf(FixVec2.CellCenter(artefact.X, artefact.Y), artefact.Layer));
         }
     }
 
     private void OnArtefactTaken(ArtefactTaken taken)
     {
-        var at = View.ToWorld(Simulation.Math.FixVec2.CellCenter(taken.X, taken.Y), taken.Layer, 0f);
+        var at = PlaceOf(FixVec2.CellCenter(taken.X, taken.Y), taken.Layer);
         if ((taken.Effects & ArtefactEffects.Special) == 0)
             Advise(AdvisorEvent.ArtifactRecovered, UiText.F("Artefakt aufgenommen: {0}", HudCatalog.DisplayName(taken.Type)), HudStyle.Good, at);
         else if (taken.SpecialType == 1)
@@ -541,7 +572,7 @@ public partial class VoicePresenter : Node
                 {
                     _basesLocated.Add(unit.Owner);
                     if (!warmup)
-                        Advise(AdvisorEvent.EnemyMainBaseLocated, UiText.L("Feindliche Hauptbasis entdeckt"), HudStyle.Warn, View.ToWorld(unit.Position));
+                        Advise(AdvisorEvent.EnemyMainBaseLocated, UiText.L("Feindliche Hauptbasis entdeckt"), HudStyle.Warn, PlaceOf(unit.Position, unit.Layer));
                 }
 
                 continue;
@@ -561,8 +592,9 @@ public partial class VoicePresenter : Node
         if (contact != null && spotter != null && (Say(UnitVoiceEvent.Enemy, spotter, $"spotted {HudCatalog.ChassisOf(contact.TypeId)} of player {contact.Owner}") || !UnitVoicesEnabled))
         {
             _lastEnemyTick = tick;
-            LastAlertPosition = View.ToWorld(contact.Position);
-            HudMessageLog.Record(HistoryKind.Alert, UiText.F("Feind gesichtet: {0}", HudCatalog.DisplayName(contact.TypeId)), View.World, LastAlertPosition, HistoryTone.Warn);
+            Alerts.Add(PlaceOf(contact.Position, contact.Layer), AlertTick, GameClock.TicksPerRealSecond);
+            HudMessageLog.Record(HistoryKind.Alert, UiText.F("Feind gesichtet: {0}", HudCatalog.DisplayName(contact.TypeId)), View.World,
+                View.ToWorld(contact.Position, contact.Layer, 0f), HistoryTone.Warn);
         }
     }
 
@@ -632,23 +664,27 @@ public partial class VoicePresenter : Node
         return health > 0.6f ? 0 : health > 0.3f ? 1 : 2;
     }
 
+    /// <summary>Whether the repeat interval of an advisor message is over.</summary>
+    private bool MayRepeat(AdvisorEvent e) => View.World.Tick - _advisorTick.GetValueOrDefault(e, Never) >= _catalog.AdvisorDelaySeconds(e) * Tps;
+
     /// <summary>
     /// An advisor message, at most once per its original repeat interval (PLAYERTALKPACKDELAYS). Shows
-    /// <paramref name="text"/> in the HUD feedback and remembers <paramref name="at"/> as the last alert. Returns whether
-    /// it was due.
+    /// <paramref name="text"/> in the HUD feedback and remembers <paramref name="at"/> as the place of an alert. Returns
+    /// whether it was due.
     /// </summary>
-    private bool Advise(AdvisorEvent e, string? text = null, Color color = default, Vector3? at = null)
+    private bool Advise(AdvisorEvent e, string? text = null, Color color = default, AlertPlace? at = null)
     {
         var tick = View.World.Tick;
-        if (tick - _advisorTick.GetValueOrDefault(e, Never) < _catalog.AdvisorDelaySeconds(e) * Tps)
+        if (!MayRepeat(e))
             return false;
         _advisorTick[e] = tick;
-        if (at != null)
-            LastAlertPosition = at;
+        if (at is { } alert)
+            Alerts.Add(alert, AlertTick, GameClock.TicksPerRealSecond);
         if (text != null)
         {
             Hud?.Toast(text, color);
-            HudMessageLog.Record(IsAlert(e) ? HistoryKind.Alert : HistoryKind.Note, text, View.World, at, HudMessageLog.ToneOf(color));
+            HudMessageLog.Record(IsAlert(e) ? HistoryKind.Alert : HistoryKind.Note, text, View.World,
+                at is { } place ? View.ToWorld(place.Position, place.Layer, 0f) : null, HudMessageLog.ToneOf(color));
         }
 
         var pack = _catalog.AdvisorPack(_faction, e);
@@ -700,8 +736,12 @@ public partial class VoicePresenter : Node
         return factions.Count == 0 ? ParFaction.ED : factions.GroupBy(f => f).OrderByDescending(g => g.Count()).First().Key;
     }
 
-    private bool IsOnScreen(Vector3 position)
+    /// <summary>Whether the player is looking at a unit's spot, on its layer (a building over the tunnels shown is not seen).</summary>
+    private bool IsOnScreen(Unit unit)
     {
+        if (!LayerView.Shows(unit.Layer))
+            return false;
+        var position = View.ToWorld(unit.Position, unit.Layer, 0f);
         var camera = Camera?.Camera;
         if (camera == null || !camera.IsInsideTree() || camera.IsPositionBehind(position))
             return false;
@@ -712,8 +752,10 @@ public partial class VoicePresenter : Node
     private bool IsInBase(Unit building)
     {
         var neighbours = 0;
-        foreach (var other in View.World.Units)
+        var units = View.World.Units;
+        for (var i = 0; i < units.Count; i++) // asked at every hit: no enumerator
         {
+            var other = units[i];
             if (other != building && other.Owner == Player && other.IsStructure && other.Stats.Works == WorksKind.None &&
                 DistanceSquared(other, building) <= BaseRadius * BaseRadius && ++neighbours >= BaseNeighbours)
                 return true;

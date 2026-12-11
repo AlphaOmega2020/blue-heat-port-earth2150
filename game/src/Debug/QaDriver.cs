@@ -254,6 +254,101 @@ public partial class QaDriver : Node
         Check($"option '{row}' toggles and toggles back", changed && setting() == before, $"{before} → {!before} → {setting()}");
     }
 
+    /// <summary>
+    /// Space goes through the last three alerts: the loss of an own unit of <paramref name="victim"/>'s type and two places
+    /// put in after it, the middle one underground; newest first, round after three, with the layer of each. The loss is a
+    /// real alert and happens in the tunnels when the level has a tunnels view: only that shows that an alert keeps its layer.
+    /// </summary>
+    private async Task AlertJumps(int victim)
+    {
+        if (Find<Audio.VoicePresenter>(GetTree().CurrentScene) is not { } voices || _world.Find(victim) is not { IsAlive: true } unit)
+        {
+            Check("voices and a unit for the alert jumps", false, $"unit {victim}");
+            return;
+        }
+
+        // The alert is made at the top speed, to see that the advisor's call passes the speed on: a place lasts 30 seconds of
+        // running play at the speed of its alert.
+        if (GameClock.Current is not { } clock)
+        {
+            Check("a place lasts 30 seconds at the speed of its alert", false, "no game clock");
+            return;
+        }
+
+        // The unit lost: one of the same type spawned in the tunnels, so that the game's own handlers have to record the layer.
+        var lostLayer = SimWorld.SurfaceLayer;
+        var lostId = victim;
+        if (LayerView.Active != null)
+        {
+            var (tx, ty) = FreeCellNear(unit.Position.Cell, 3, SimWorld.UndergroundLayer);
+            var tunneller = _world.ScriptSpawnUnit(unit.TypeId, _player, tx, ty, layer: SimWorld.UndergroundLayer);
+            await Frames(5);
+            if (tunneller.IsAlive && tunneller.Layer == SimWorld.UndergroundLayer)
+                (lostId, lostLayer) = (tunneller.Id, SimWorld.UndergroundLayer);
+            else
+                Check("a unit spawned in the tunnels for the alert jumps", false, $"{unit.TypeId}, alive {tunneller.IsAlive}, layer {tunneller.Layer}");
+        }
+
+        var lostUnit = _world.Find(lostId) is { IsAlive: true } found ? found : unit;
+        var lost = lostUnit.Position;
+        var rateBefore = clock.Speed.Rate;
+        clock.SetRate(GameSpeed.MaxRate);
+        try
+        {
+            // The tick of the alert to within one frame: `before` is the last tick at which its place was not yet there, `seen`
+            // the first at which it was.
+            var before = voices.AlertTick;
+            var seen = -1;
+            _world.ScriptKillUnit(lostUnit.Id);
+            for (var frame = 0; frame < 120 && seen < 0; frame++)
+            {
+                await Frames(1);
+                var tick = voices.AlertTick;
+                if (voices.Alerts.Newest(tick) is { } placed && placed.Position == lost && placed.Layer == lostLayer)
+                    seen = tick;
+                else
+                    before = tick;
+            }
+
+            // A loss is announced, and its place kept, once per the message's repeat interval.
+            Check("the loss of a unit is the newest alert", seen >= 0, $"lost at {lost} on layer {lostLayer}, newest {voices.Alerts.Newest(voices.AlertTick)}");
+
+            // A later change of speed leaves the lifetime alone (Newest reads the ticks it is given and changes nothing).
+            clock.SetRate(GameSpeed.DefaultRate);
+            var lifetime = Audio.AlertPlaces.LifetimeSeconds * GameSpeed.MaxRate;
+            var held = voices.Alerts.Newest(before + lifetime)?.Position == lost;
+            var gone = voices.Alerts.Newest(seen + lifetime) == null;
+            Check("a place lasts 30 seconds at the speed of its alert", clock.Available && seen >= 0 && held && gone,
+                $"available {clock.Available}, made after tick {before} and by tick {seen}, kept at tick {before + lifetime} {held}, gone at tick {seen + lifetime} {gone}");
+        }
+        finally
+        {
+            clock.SetRate(rateBefore);
+        }
+
+        var (w, h) = (_world.Nav.Width, _world.Nav.Height);
+        if (LayerView.Active == null)
+            GD.Print("QA NOTE units: the place underground is on the surface here, the level has no tunnels view");
+        var tunnel = new Audio.AlertPlace(false, LayerView.Active != null ? SimWorld.UndergroundLayer : SimWorld.SurfaceLayer, FixVec2.CellCenter(w / 4, h / 2));
+        var newest = new Audio.AlertPlace(false, SimWorld.SurfaceLayer, FixVec2.CellCenter(3 * w / 4, h / 2));
+        voices.Alerts.Add(tunnel, voices.AlertTick, GameClock.TicksPerRealSecond);
+        voices.Alerts.Add(newest, voices.AlertTick, GameClock.TicksPerRealSecond);
+        foreach (var (name, position, layer) in new[]
+                 {
+                     ("the newest alert", newest.Position, newest.Layer), ("the one before it, underground", tunnel.Position, tunnel.Layer),
+                     ("the oldest of three", lost, lostLayer), ("the newest again", newest.Position, newest.Layer),
+                 })
+        {
+            // The focus shown (the camera node), which glides to the place, not the one it is going to (SaveView).
+            float Off() => new Vector2(_camera.GlobalPosition.X - position.X.ToFloat(), _camera.GlobalPosition.Z - position.Y.ToFloat()).Length();
+            Key(InputBindings.PrimaryKey(KeyActions.JumpToAlert));
+            await Frames(60);
+            await Until(() => Off() < 0.5f, 120);
+            var off = Off();
+            Check($"Space shows {name}", off < 2f && LayerView.ActiveLayer == layer, $"{off:0.0} cells off, layer {LayerView.ActiveLayer}");
+        }
+    }
+
     /// <summary>Click, box and double-click selection, control groups, move, attack, attack-move and stop.</summary>
     private async Task Units()
     {
@@ -386,16 +481,7 @@ public partial class QaDriver : Node
         Check("H holds the position", _orders.OfType<HoldPositionCommand>().Any() && !first.AttackMoving, OrderNames());
         _world.Issue(new SetStanceCommand(_player, spawned, Simulation.Units.StanceKind.Movement, (int)Simulation.Units.MovementMode.FollowEnemy));
 
-        // Space jumps to the last alert (enemy sighted / under attack) after the fight above.
-        if (Find<Audio.VoicePresenter>(GetTree().CurrentScene) is { LastAlertPosition: { } alert })
-        {
-            _camera.LookAtPoint(alert + new Vector3(40, 0, 40), 30);
-            await Frames(5);
-            Key(Godot.Key.Space);
-            await Frames(60);
-            var focus = _camera.GlobalPosition;
-            Check("Space jumps to the last alert", new Vector2(focus.X - alert.X, focus.Z - alert.Z).Length() < 30f, $"alert {alert}, camera {focus}");
-        }
+        await AlertJumps(spawned[^1]);
 
         // Minimap: left click jumps the camera there, right click orders the selection there.
         if (Find<Minimap>(GetTree().CurrentScene) is { } minimap)
@@ -411,6 +497,102 @@ public partial class QaDriver : Node
             Check("minimap right click orders a move", _orders.OfType<MoveCommand>().Any(), OrderNames());
             await Shot("minimap");
         }
+
+        await AttackUnderTheTunnelsView(building, enemyOwner, enemyType);
+    }
+
+    /// <summary>
+    /// An attack that goes on is announced again after the message's interval (60 s) only while the player does not see the
+    /// building: not while it is on the screen, but at once when the tunnels under it are shown. An enemy tank fires at
+    /// <paramref name="building"/> all the time; both are kept whole. An attack on a space port meanwhile has its own message
+    /// and interval (30 s).
+    /// </summary>
+    private async Task AttackUnderTheTunnelsView(Unit? building, int enemyOwner, string? enemyType)
+    {
+        if (LayerView.Active is not { } layers)
+        {
+            GD.Print("QA NOTE units: a lasting attack above the tunnels shown: not checked, the level has no tunnels view");
+            return;
+        }
+
+        if (building is not { IsAlive: true } || enemyOwner < 0 || enemyType == null || Find<Audio.VoicePresenter>(GetTree().CurrentScene) is not { } voices ||
+            GameClock.Current is not { } clock)
+        {
+            Check("a building and an enemy for a lasting attack", false, $"building {building?.TypeId}, owner {enemyOwner}, type {enemyType}");
+            return;
+        }
+
+        // How long a place is remembered depends on the game speed, which starts as the player's settings have it.
+        var rateBefore = clock.Speed.Rate;
+        clock.SetRate(GameSpeed.DefaultRate);
+        layers.SetUnderground(false, instant: true);
+        Look(building, 40);
+        // An attack before this one is over and its message may come again.
+        await FastForward(() => false, 61);
+        var (x, y) = FreeCellNear(building.Position.Cell, 4);
+        var tank = _world.SpawnUnit(enemyType, enemyOwner, FixVec2.CellCenter(x, y), 0, RulesAdapter.ForBlueprint(enemyType));
+        _world.Issue(new AttackCommand(enemyOwner, [tank.Id], building.Id));
+        List<Unit> fighting = [building, tank];
+        // The longest time without a hit on the building: over 15 s the attack would count as a new one.
+        var (lastHit, longest) = (-1, 0);
+        Task<bool> Attacked(Func<bool> done, double seconds) => FastForward(() =>
+        {
+            if (building.Hp < building.MaxHp)
+                lastHit = _world.Tick;
+            else if (lastHit >= 0)
+                longest = Math.Max(longest, _world.Tick - lastHit);
+            foreach (var unit in fighting)
+                _world.ScriptSetHp(unit.Id, unit.MaxHp);
+            return done();
+        }, seconds);
+        bool NewestAt(Unit hit) => voices.Alerts.Newest(voices.AlertTick) is { } place && place.Position == hit.Position && place.Layer == hit.Layer;
+        bool Newest() => NewestAt(building);
+
+        var announced = await Attacked(Newest, 60);
+        var began = _world.Tick;
+        await Attacked(() => !Newest(), 40); // the place is forgotten before the message may come again
+        var again = await Attacked(Newest, 40);
+        var seconds = (_world.Tick - began) / SimWorld.TicksPerSecond;
+        Check("an attack that goes on on the screen is not announced again", announced && !again && seconds > 60, $"announced {announced}, again {again} after {seconds} s");
+        // The same spot of the map with the tunnels under it: the building's own place is still in the picture, only not drawn
+        // (far enough out that the camera stays above the ground), so that the layer alone decides.
+        layers.SetUnderground(true, instant: true);
+        Look(building, 40);
+        await Frames(2);
+        var spot = _view.ToWorld(building.Position, building.Layer, 0f);
+        var inPicture = !_camera.Camera.IsPositionBehind(spot) && GetTree().Root.GetVisibleRect().HasPoint(_camera.Camera.UnprojectPosition(spot));
+        var repeated = await Attacked(Newest, 10);
+        var pause = (double)longest / SimWorld.TicksPerSecond;
+        Check("it is announced again while the tunnels under it are shown", inPicture && repeated && pause < 15,
+            $"announced {repeated}, its place in the picture {inPicture}, at most {pause:0.0} s between two hits");
+
+        // The attack on the base was announced just now, so only a message of its own lets the space port's through; its
+        // place is forgotten after 30 s, so it is still there after 35 s only if the message came again. The space port
+        // stands apart from the base, so that the tank has a free line of fire.
+        if (SpawnFinished(_hud.Faction switch { ParFaction.UCS => "UCSBSS", ParFaction.LC => "LCBSS", _ => "EDBSS" }, FreeCellNear(building.Position.Cell, 14)) is { } port)
+        {
+            var (px, py) = FreeCellNear(port.Position.Cell, 5);
+            var second = _world.SpawnUnit(enemyType, enemyOwner, FixVec2.CellCenter(px, py), 0, RulesAdapter.ForBlueprint(enemyType));
+            fighting.AddRange([port, second]);
+            _world.Issue(new AttackCommand(enemyOwner, [second.Id], port.Id));
+            var portAnnounced = await Attacked(() => NewestAt(port), 15);
+            var portTick = _world.Tick;
+            await Attacked(() => false, 35);
+            var portAgain = NewestAt(port);
+            var portSeconds = (_world.Tick - portTick) / SimWorld.TicksPerSecond;
+            Check("an attack on the space port meanwhile has its own message and interval", portAnnounced && portAgain && portSeconds > 30,
+                $"announced {portAnnounced}, again {portAgain} after {portSeconds} s; {port.TypeId} at {port.Position.Cell} last hit by {port.LastAttackerId}, {second.TypeId} {second.Id} at {second.Position.Cell}");
+            _world.ScriptKillUnit(second.Id);
+        }
+        else
+        {
+            Check("a space port for a second attack", false);
+        }
+
+        layers.SetUnderground(false, instant: true);
+        clock.SetRate(rateBefore);
+        _world.ScriptKillUnit(tank.Id);
+        await Frames(5);
     }
 
     /// <summary>

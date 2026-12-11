@@ -11,8 +11,8 @@ Part of the [roadmap](../ROADMAP.md).
   - Test args: `--media-prompt=on|off|auto` (force, suppress, or force and press the main button; "ffmpeg installieren" only together with `--winget=PATH`, so a test never installs ffmpeg), `--ffmpeg=PATH` (pinned: a path that does not exist means "no ffmpeg"), `--winget=PATH` (pinned the same way). Never shown in `--capture` or `--qa` runs unless forced.
 - Voices from the rules' voice tables (`game/src/Audio/VoicePresenter.cs`, see [AUDIO_TEXT.md](../formats/AUDIO_TEXT.md#voice-tables-in-the-rules-high)):
   - unit responses to selection and orders, plus enemy sightings and calls for help, with each unit type's own voice set;
-  - the faction advisor (EDM/UCM/LCM) for attacks on the base, shortages, production, research, losses and a located enemy base, with the original repeat intervals and German HUD lines;
-  - the advisor gives way to mission messages, and Space jumps the camera to the last alert;
+  - the faction advisor (EDM/UCM/LCM) for attacks on the base, shortages, production, research, losses and a located enemy base, with the original repeat intervals (in seconds at the default game speed) and German HUD lines;
+  - the advisor gives way to mission messages, and Space takes the camera back through the places of the last three alerts, in either world and on either layer, each for 30 seconds of running play (counted at the game speed of the alert), with the original's stepping; which lines have a place differs in part (`game/src/Audio/AlertPlaces.cs`, evidence in AUDIO_TEXT.md; tests: `AlertPlacesTests`);
   - the advisor's lines, enemy sightings and calls for help also go into the message history ("Nachrichten und Meldungen", see the HUD instruments below); with unit voices off, sightings and calls for help still count as alerts (the history, Space), as if they had been spoken;
   - what is in sight when a game starts or a loaded save goes on is known: enemies, main bases and artefacts seen in the first five seconds are not reported (`VoicePresenter.StartWarmup`; QA `loadalerts`).
 - The original's films and HUD instruments:
