@@ -527,7 +527,11 @@ msgstr "Переключить вид туннелей"
 
 #: game/src/Controls/KeyActions.cs
 msgid "Zur letzten Meldung springen"
-msgstr "К последнему сообщению"
+msgstr "К последнему оповещению"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Jeder weitere Druck führt eine Meldung weiter zurück, durch die Orte der letzten drei. Bleibt die Spielgeschwindigkeit gleich, ist ein Ort nach 30 Sekunden vergessen, Pausen nicht mitgezählt."
+msgstr "Каждое следующее нажатие ведёт на одно оповещение назад, по местам трёх последних. Если скорость игры не меняется, место забывается через 30 секунд, не считая пауз."
 
 #: game/src/Controls/KeyActions.cs
 msgid "Hilfe ein/aus"

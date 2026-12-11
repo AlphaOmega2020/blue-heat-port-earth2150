@@ -10,6 +10,7 @@ using Earth2150.Mission;
 using Earth2150.Mission.Campaigns;
 using Earth2150.Rendering;
 using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
 using Earth2150.UI;
 using Earth2150.World;
 using Godot;
@@ -27,7 +28,8 @@ namespace Earth2150.Campaigns;
 /// ticks from where it was left (<see cref="CampaignWorldLink.BaseTickAtStart"/>). The world not shown steps without
 /// presentation.</item>
 /// <item>The player switches with the "Basis / Einsatzgebiet" bar under the HUD's Earth (<see cref="WorldSwitchBar"/>), the
-/// world map ("Zur Hauptbasis" / "Zum Einsatzgebiet") or the key <see cref="KeyActions.SwitchWorld"/>. The switch dips
+/// world map ("Zur Hauptbasis" / "Zum Einsatzgebiet") or the key <see cref="KeyActions.SwitchWorld"/>; the key that jumps
+/// to the last alerts (<see cref="KeyActions.JumpToAlert"/>) also switches, to the world and layer of the alert. The switch dips
 /// to black, keeps each world's camera, re-attaches the day/night and weather to the world shown and replays its
 /// scripted weather.</item>
 /// <item>Attacks and losses in the world not shown reach the player as an advisor line and a clickable alert.</item>
@@ -80,6 +82,9 @@ public partial class CampaignWorlds : Node
     private float _dipTime = -1f;
     private bool _target;
     private Vector3? _lookAtAfterSwitch;
+    private int? _layerAfterSwitch;
+    /// <summary>The places of the last alerts in either world (Space goes through them); the mission's presenter's list once the base is built.</summary>
+    private AlertPlaces _alerts = new();
     private int _lastAlertTick = int.MinValue / 2, _lastAlertTickMission = int.MinValue / 2;
     private ParFaction _faction;
     private readonly List<(bool Base, int Tick)> _scriptedSwitches = [];
@@ -113,6 +118,10 @@ public partial class CampaignWorlds : Node
 
     /// <summary>Whether the home base is shown (else the mission area).</summary>
     public bool BaseShown { get; private set; }
+
+    /// <summary>A switch is under way: the world shown is about to change, or the camera to jump in the dark (a switch turned
+    /// back). A new place to look at belongs to the switch then (<see cref="SwitchTo"/>).</summary>
+    public bool Switching => HasMission && (BaseShown != _target || _lookAtAfterSwitch != null);
 
     /// <summary>The world shown changed (true: the base).</summary>
     public event Action<bool>? Switched;
@@ -283,7 +292,12 @@ public partial class CampaignWorlds : Node
             Minimap = _baseMinimap, Terrain = level.Terrain, PickGround = PickGround,
         };
         _baseHud.AddChild(_baseGameHud);
-        _baseRoot.AddChild(new VoicePresenter { Name = "Voices", View = _baseView, Selection = selection, Hud = _baseGameHud, Camera = _camera, Player = localPlayer });
+        // One list of alert places for both worlds (Space): the mission's presenter has it.
+        _alerts = _host.GetNodeOrNull<VoicePresenter>("Voices")?.Alerts ?? new AlertPlaces();
+        _baseRoot.AddChild(new VoicePresenter
+        {
+            Name = "Voices", View = _baseView, Selection = selection, Hud = _baseGameHud, Camera = _camera, Player = localPlayer, Alerts = _alerts,
+        });
         // The base's tunnels and its surface / underground switch (U, the minimap's tunnel button), active while it is shown.
         if (level.Tunnels is { } tunnels)
             _baseLayers = LayerView.Attach(_baseRoot, tunnels, _baseTerrain, statics, underground, _baseView, _camera, _baseMinimap, selection, localPlayer, standby: true);
@@ -466,8 +480,10 @@ public partial class CampaignWorlds : Node
     /// <summary>Shows the other world (without a mission: a hint where missions are chosen).</summary>
     public void Switch() => SwitchTo(!_target);
 
-    /// <summary>Shows the base (true) or the mission area, with a short dip to black; <paramref name="lookAt"/> moves the camera there.</summary>
-    public void SwitchTo(bool toBase, Vector3? lookAt = null)
+    /// <summary>Shows the base (true) or the mission area, with a short dip to black; <paramref name="lookAt"/> moves the
+    /// camera there, on <paramref name="layer"/> when the world changes or a switch under way is turned back. Without a layer
+    /// the layer stays as it is (a world that comes up is on its surface anyway: the world left goes back to it).</summary>
+    public void SwitchTo(bool toBase, Vector3? lookAt = null, int? layer = null)
     {
         if (!HasMission)
         {
@@ -478,7 +494,6 @@ public partial class CampaignWorlds : Node
             return;
         }
 
-        _lookAtAfterSwitch = lookAt;
         if (toBase == _target && _dipTime < 0)
         {
             if (lookAt is { } at && toBase == BaseShown)
@@ -486,6 +501,8 @@ public partial class CampaignWorlds : Node
             return;
         }
 
+        _lookAtAfterSwitch = lookAt;
+        _layerAfterSwitch = layer;
         _target = toBase;
         if (_dipTime < 0)
             _dipTime = 0;
@@ -501,6 +518,7 @@ public partial class CampaignWorlds : Node
         _target = toBase;
         _dipTime = -1;
         _dip.Color = new Color(0, 0, 0, 0);
+        _lookAtAfterSwitch = null; // the place of a switch that did not finish
         if (toBase != BaseShown)
             Apply(toBase);
     }
@@ -515,9 +533,9 @@ public partial class CampaignWorlds : Node
         else
             _missionCameraView = _camera.SaveView();
 
-        // The world left goes back to the surface; the world shown takes over the layer switch (U, the minimap's tunnel button).
-        if (LayerView.IsUnderground)
-            LayerView.Active?.SetUnderground(false, instant: true);
+        // The world left goes back to the surface (this also ends a dip under way, which would stay frozen over the other
+        // world); the world shown takes over the layer switch (U, the minimap's tunnel button).
+        LayerView.Active?.SetUnderground(false, instant: true);
         if (toBase)
         {
             HideMission();
@@ -545,13 +563,28 @@ public partial class CampaignWorlds : Node
         }
 
         BaseShown = toBase;
-        if (_lookAtAfterSwitch is { } at)
-            _camera.LookAtPoint(at, instant: true);
-        _lookAtAfterSwitch = null;
+        LookAfterSwitch();
         _bar?.ClearAlert(toBase);
         _bar?.Refresh();
         GD.Print($"Campaign worlds: {(toBase ? BaseName : MissionName)} shown (tick {Link.Ticks}).");
         Switched?.Invoke(toBase);
+    }
+
+    /// <summary>
+    /// Takes the camera to the place a switch asked for (<see cref="SwitchTo"/>), on its layer, at the ground height there
+    /// (a place has none: the camera would rise to the ground during the fade-in). Does nothing when none is waiting.
+    /// </summary>
+    private void LookAfterSwitch()
+    {
+        if (_lookAtAfterSwitch is not { } at)
+            return;
+        // The layer first: the camera's ground follows it (none given: it stays).
+        if (_layerAfterSwitch is { } layer)
+            (BaseShown ? _baseLayers : _missionLayers)?.RequestLayer(layer, instant: true);
+        if (_camera.HeightSampler is { } sampler)
+            at.Y = sampler(at.X, at.Z);
+        _camera.LookAtPoint(at, instant: true);
+        _lookAtAfterSwitch = null;
     }
 
     private void ShowBase(bool shown)
@@ -668,6 +701,8 @@ public partial class CampaignWorlds : Node
         {
             if (BaseShown != _target)
                 Apply(_target);
+            else
+                LookAfterSwitch(); // a switch turned back in the dark: the world shown stays, the camera goes to its place
             darkness = 1f - (_dipTime - DipOutSeconds) / DipInSeconds;
         }
 
@@ -708,25 +743,27 @@ public partial class CampaignWorlds : Node
                     var where = aboutBase ? UiText.L("Hauptbasis") : UiText.L("Einsatzgebiet");
                     var text = spacePort ? UiText.L("Raumhafen wird angegriffen!")
                         : unit.IsStructure ? UiText.F("{0}: Basis wird angegriffen!", where) : UiText.F("{0}: Einheiten unter Beschuss!", where);
-                    Alert(aboutBase, text, view.ToWorld(unit.Position), spacePort ? AdvisorEvent.SpacePortUnderAttack : AdvisorEvent.BaseUnderAttack);
+                    Alert(aboutBase, text, view, unit.Position, unit.Layer, spacePort ? AdvisorEvent.SpacePortUnderAttack : AdvisorEvent.BaseUnderAttack);
                     break;
                 }
                 case UnitDestroyed destroyed when destroyed.Owner == LocalPlayer:
                     Alert(aboutBase, UiText.F("{0}: {1} verloren", aboutBase ? UiText.L("Hauptbasis") : UiText.L("Einsatzgebiet"), HudCatalog.DisplayName(destroyed.TypeId)),
-                        view.ToWorld(destroyed.At), HudCatalog.BuildingType(destroyed.TypeId).Length > 0 ? AdvisorEvent.BuildingLost : AdvisorEvent.UnitLost);
+                        view, destroyed.At, destroyed.Layer, HudCatalog.BuildingType(destroyed.TypeId).Length > 0 ? AdvisorEvent.BuildingLost : AdvisorEvent.UnitLost);
                     break;
             }
         }
     }
 
-    private void Alert(bool aboutBase, string text, Vector3? at, AdvisorEvent advisor)
+    private void Alert(bool aboutBase, string text, SimulationView view, FixVec2 position, int layer, AdvisorEvent advisor)
     {
         var tick = Link.Ticks;
         ref var last = ref aboutBase ? ref _lastAlertTick : ref _lastAlertTickMission;
         if (tick - last < AlertCooldownTicks)
             return;
         last = tick;
-        _bar?.ShowAlert(text, aboutBase, at);
+        var at = view.ToWorld(position, layer, 0f);
+        _alerts.Add(new AlertPlace(aboutBase, layer, position), _missionView.World.Tick, GameClock.TicksPerRealSecond);
+        _bar?.ShowAlert(text, aboutBase, at, layer);
         HudMessageLog.Record(HistoryKind.Alert, text, WorldOf(aboutBase), at, HistoryTone.Bad);
         ShownHud?.Toast(aboutBase ? UiText.F("{0} (zur Hauptbasis: {1})", text, SwitchKeyText()) : UiText.F("{0} (zum Einsatzgebiet: {1})", text, SwitchKeyText()),
             HudStyle.Bad);

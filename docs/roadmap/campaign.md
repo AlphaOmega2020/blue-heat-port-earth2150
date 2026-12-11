@@ -403,7 +403,8 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   scripted weather, and shows the world's name top left. Ways to switch: the bar under the HUD's Earth ("Einsatzgebiet ⇄
   Hauptbasis", the world shown highlighted), the world map ("Zur Hauptbasis" / "Zum Einsatzgebiet", also on the base
   and mission markers) and the key "Hauptbasis / Einsatzgebiet wechseln" (Ansicht; default `` ` `` / ^ left of 1, and
-  F8; Q is the camera's, its description says how to bind Q). Key names come from `InputBindings.Label` on the player's
+  F8; Q is the camera's, its description says how to bind Q). The key that jumps to the last
+  alerts (Space) also switches, to the world and layer of the alert. Key names come from `InputBindings.Label` on the player's
   layout; Godot reports a dead key unchanged (the German "^" left of 1 came out as "`"), so dead keys are named from
   Windows' own character map (`Controls/DeadKeys.cs`). The bar also lists transporters in the air ("✈ 6 Einheiten
   → Hauptbasis · 0:45", "✈ 2 Einheiten + 5.000 CR → Einsatzgebiet", "wird beladen", "⬆ 2.000 CR → Raumhafen"), the
@@ -465,4 +466,4 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   (`--base-autostart=20`: 34 of 78 inputs in the base). With the original transporter it sends its commands instead (boarding, "Zur Mission / Zur Basis", "Entladen", "5000 ein/aus", "Transporter rufen") and passes in both models (`!211` from the base, 600 s: original 145 inputs, 68 in the base; per flight 141, 66 in the base; 60 + 63 checkpoints matched on load and replay). With the base carried exactly (version 3) it passes in a base carried from a mission, whose world goes on counting from tick 3,321 (`!baseED`, 300 s, 74 inputs, 33 checkpoints), and in `!212` started from that base's globe (600 s, 136 inputs, 56 in the base, 63 checkpoints), all matched on load and replay. The QA `campaign` scenario plays the flow: the campaign starts in
   its base, the globe starts the mission next to it, the switch, the base's underground view, credits on board, a flight
   with the transporter on screen and "Restzeit", an alert with its key, the end question, then back to the base and the
-  next mission from the globe (62-64 checks, see QA).
+  next mission from the globe (see QA).
