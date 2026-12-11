@@ -432,9 +432,7 @@ public partial class GameSession : Node
         {
             _mode = Mode.Replay;
             _view.StopAtTick = pending.Save.Ticks; // playback ends exactly where the recording does
-            RememberForAll(_view);
-            if (_worlds is { BaseView: { } baseView })
-                RememberForAll(baseView);
+            RememberForAll();
             _bar = new ReplayBar { Name = "ReplayBar", Session = this, Save = pending.Save };
             GetParent().AddChild(_bar);
             // Watching: the command HUD is off (orders are dropped anyway), the camera and selection stay free.
@@ -616,13 +614,27 @@ public partial class GameSession : Node
             baseFog.Player = p;
     }
 
-    /// <summary>Every player of the view's world can be watched (<see cref="ViewAs"/>) and then finds the buildings they have seen.</summary>
-    private static void RememberForAll(SimulationView view)
+    /// <summary>
+    /// Every player can be watched (<see cref="ViewAs"/>) and then finds the buildings they have seen, in a campaign in both worlds. The
+    /// players there are when the replay starts, as the bar offers them (<see cref="ReplayBar.Views"/>).
+    /// </summary>
+    private void RememberForAll()
     {
-        foreach (var player in view.World.Players)
+        var baseView = _worlds?.BaseView;
+        _view.RememberFor = PlayersOf(_world) | (baseView != null ? PlayersOf(baseView.World) : 0);
+        if (baseView != null)
+            baseView.RememberFor = _view.RememberFor;
+
+        static int PlayersOf(SimWorld world)
         {
-            if (Simulation.Vision.VisionGrid.IsPlayer(player.Id))
-                view.RememberFor |= 1 << player.Id;
+            var players = 0;
+            foreach (var player in world.Players)
+            {
+                if (Simulation.Vision.VisionGrid.IsPlayer(player.Id))
+                    players |= 1 << player.Id;
+            }
+
+            return players;
         }
     }
 

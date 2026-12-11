@@ -3,12 +3,14 @@ using Earth2150.Persistence;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
 using Earth2150.World;
+using Godot;
 
 namespace Earth2150.Debug;
 
 /// <summary>
 /// QA scenario "fog", part two: what each player remembers as seen under the fog of war (<see cref="SimulationView"/>): looking through
-/// another player's eyes or without fog teaches the own player nothing, and what was seen stays remembered meanwhile.
+/// another player's eyes or without fog teaches the own player no building, and which buildings were seen stays remembered meanwhile
+/// (their look follows the world while the views are live, without fog).
 /// </summary>
 public partial class QaDriver
 {
@@ -113,6 +115,18 @@ public partial class QaDriver
             return _view.ViewOf(tower.Id) is { Visible: true };
         }
 
+        // Seen by the third player within one frame only, as happens at a replay's higher speeds; before anybody who sees the tower is watched,
+        // so its view has not been placed yet.
+        var withinOneFrame = await GlimpsedWithinOneFrame(third, onMinimap);
+        var notPlacedYet = _view.ViewOf(onMinimap.Id) is { Placed: false };
+        var glimpseToThird = await ShownTo(third, onMinimap);
+        var glimpsePlace = _view.ViewOf(onMinimap.Id)?.Position ?? default;
+        var glimpseAt = _view.ToWorld(onMinimap.Position);
+        var glimpseToOwn = await ShownTo(_player, onMinimap);
+        Check("a building seen only between two frames is remembered at its place", withinOneFrame && notPlacedYet && !glimpseToOwn && glimpseToThird &&
+            Math.Abs(glimpsePlace.X - glimpseAt.X) < 0.1f && Math.Abs(glimpsePlace.Z - glimpseAt.Z) < 0.1f,
+            $"in sight within one frame {withinOneFrame}, not placed before {notPlacedYet}, shown to player {third} {glimpseToThird} at {glimpsePlace} ({onMinimap.Position.Cell}), to the own player {glimpseToOwn}");
+
         // Each player's own memory: seen by the own player only.
         await ShowTo(_player, seen);
         await ShowTo(_player, both);
@@ -123,10 +137,12 @@ public partial class QaDriver
         // A replay keeps the memory of the players not watched too: the third one sees a tower and its refit while the own player is
         // watched, loses sight of it, and finds it at its place as seen last, after another refit out of their sight.
         var rememberFor = _view.RememberFor;
+        var money = _world.Player(owner).Money;
         try
         {
-            _view.RememberFor = 1 << third;
+            _view.RememberFor = 1 << _player | 1 << third | 1 << owner; // the owner too, as in a replay: always seeing it, they must not keep it up to date
             var built = _view.ViewOf(never.Id);
+            var weapon = BlueprintParts.Parse(never.TypeId).At(0).ToList(); // to be fitted again below
             var (nx, ny) = never.Position.Cell;
             _world.ScriptShowArea(1 << third, nx, ny, 1);
             await FastForward(() => _world.IsVisibleTo(third, never), 5);
@@ -142,16 +158,39 @@ public partial class QaDriver
             var toOwnAgain = await ShownTo(_player, never);
             Check("a replay's player not watched remembers what they saw", refitted != built && !toOwn && toThird && placed && !toOwnAgain && !_world.IsVisibleTo(third, never),
                 $"view built anew in player {third}'s sight {refitted != built}, shown to them {toThird} at {place} ({never.Position.Cell}), to the own player {toOwn}, {toOwnAgain}");
+
+            // Fitted with its weapon again, out of everybody's sight but its owner's: it is the third player's view still, as they saw it.
+            var typeSeen = refitted?.BuiltType;
+            _world.SetMoney(owner, money + 100000); // the refit is paid for
+            foreach (var part in weapon)
+            {
+                foreach (var id in RulesAdapter.PartOf(part)?.RequiredResearch ?? [])
+                    _world.GrantResearch(owner, id);
+            }
+
+            _world.Issue(new ChangeWeaponCommand(owner, never.Id, 0, string.Join('@', weapon)));
+            var refitAgain = await FastForward(() => !never.IsRefitting && never.TypeId != typeSeen, 90, 8);
+            var kept = _view.ViewOf(never.Id) == refitted;
+            var shownAgain = await ShownTo(third, never);
+            var keptAfter = _view.ViewOf(never.Id) == refitted;
+            Check("a building refitted again out of sight stays as the player not watched saw it", refitAgain && never.TypeId != typeSeen && kept && shownAgain && keptAfter &&
+                !_world.IsVisibleTo(third, never) && !_world.IsVisibleTo(_player, never),
+                $"{typeSeen} → {never.TypeId} in the simulation {refitAgain}, view kept {kept}, shown to player {third} {shownAgain}, view kept then {keptAfter}");
         }
         finally
         {
             _view.RememberFor = rememberFor;
+            _world.SetMoney(owner, money);
             session.ViewAs(_player);
         }
 
         // Destroyed while another player is watched: the own player keeps its ghost, nobody else gets one.
+        var healthBars = GameSettings.HealthBars;
+        GameSettings.HealthBars = HealthBarMode.Damaged; // not the player's own choice
         session.ViewAs(third);
         await Frames(3);
+        _view.ViewOf(seen.Id)?.SetHovered(true, enemy: true); // a health bar only for the pointer: it goes with the building
+        var barBefore = _view.ViewOf(seen.Id)?.HealthBarShown;
         _world.ScriptKillUnit(seen.Id);
         await FastForward(() => _world.Find(seen.Id) == null, 5);
         await Frames(3);
@@ -159,6 +198,13 @@ public partial class QaDriver
             ghostAll = await ShownTo(null, seen), ghostAgain = await ShownTo(_player, seen);
         Check("the ghost of a building destroyed meanwhile belongs to who saw it", _world.Find(seen.Id) == null && !ghostOthers && ghostOwn && !ghostOwner && !ghostAll && ghostAgain &&
             _view.ViewOf(seen.Id) is { Ghost: true }, $"shown to player {third} {ghostOthers}, to the own player {ghostOwn}, to its owner {ghostOwner}, without fog {ghostAll}, to the own player again {ghostAgain}");
+        var barAfter = _view.ViewOf(seen.Id)?.HealthBarShown;
+        _selection.Deselect([]); // a change of the selection, and the pointer over it, must not draw the destroyed building's hit points
+        _view.ViewOf(seen.Id)?.SetHovered(true, enemy: true);
+        _view.ViewOf(seen.Id)?.SetHovered(false);
+        Check("the ghost of an undamaged building shows no health bar", barBefore == true && barAfter == false && _view.ViewOf(seen.Id) is { Ghost: true, Visible: true, HealthBarShown: false },
+            $"health bar under the pointer before {barBefore}, as a ghost {barAfter}, after the pointer was over it again {_view.ViewOf(seen.Id)?.HealthBarShown}");
+        GameSettings.HealthBars = healthBars;
         SetFogOption(off: true);
         await Frames(3);
         var ghostOff = _view.ViewOf(seen.Id) is { Visible: true };
@@ -198,5 +244,223 @@ public partial class QaDriver
         await Frames(3);
         Check("what was seen with the minimap's fog alone is remembered with the fog on", _view.ViewOf(onMinimap.Id) is { Visible: true } && _view.ViewOf(never.Id) is { Visible: false },
             $"seen {_view.ViewOf(onMinimap.Id)?.Visible}, never seen {_view.ViewOf(never.Id)?.Visible}");
+
+        // Out of the way for the scenarios after this, in everybody's sight, so that no ghost is left.
+        var towersLeft = new[] { never, both, onMinimap };
+        foreach (var tower in towersLeft)
+            _world.ScriptShowArea(0xFFFF, tower.Position.Cell.X, tower.Position.Cell.Y, 1);
+        await FastForward(() => towersLeft.All(t => _world.IsVisibleTo(_player, t) && _world.IsVisibleTo(third, t)), 5);
+        foreach (var tower in towersLeft)
+            _world.ScriptRemoveUnit(tower.Id);
+        await FastForward(() => towersLeft.All(t => _view.ViewOf(t.Id) == null), 5);
+        foreach (var tower in towersLeft)
+            _world.ScriptHideArea(0xFFFF, tower.Position.Cell.X, tower.Position.Cell.Y);
+    }
+
+    /// <summary>
+    /// Shows a building to a player whose memory is kept and takes the sight away a tick later, within a single frame. Returns whether that
+    /// worked: what is remembered afterwards was seen between two frames.
+    /// </summary>
+    private async Task<bool> GlimpsedWithinOneFrame(int player, Unit building)
+    {
+        ulong? seen = null, lost = null;
+        var (x, y) = building.Position.Cell;
+        void Watch(IReadOnlyList<SimEvent> events)
+        {
+            var visible = _world.IsVisibleTo(player, building);
+            if (seen == null && visible)
+            {
+                seen = Engine.GetProcessFrames();
+                _world.ScriptHideArea(1 << player, x, y);
+            }
+            else if (seen != null && lost == null && !visible)
+            {
+                lost = Engine.GetProcessFrames();
+            }
+        }
+
+        var (speed, rememberFor) = (_view.TimeScale, _view.RememberFor);
+        _view.TickEvents += Watch;
+        try
+        {
+            _view.RememberFor = 1 << player;
+            _view.TimeScale = 8;
+            OS.DelayMsec(200); // the next frame has to make up for it: it takes many ticks
+            await Frames(1);
+            _world.ScriptShowArea(1 << player, x, y, 0);
+            await Frames(2);
+        }
+        finally
+        {
+            _view.TickEvents -= Watch;
+            (_view.TimeScale, _view.RememberFor) = (speed, rememberFor);
+        }
+
+        return seen != null && seen == lost;
+    }
+
+    /// <summary>
+    /// Fog: a bridge's deck lies while its pieces exist or their ghosts are shown to the player watched. A bridge a third player (a replay's
+    /// memory) has seen is destroyed out of their sight: its ghosts lay no deck for the own player watched, but for the third player
+    /// watched; a new bridge on the same cells keeps its deck when that player sees the place again and the ghosts go.
+    /// </summary>
+    private async Task BridgeGhostDeck()
+    {
+        if (GameSession.Current is not { } session || GetTree().CurrentScene?.GetNodeOrNull<TerrainRenderer>("Terrain") is not { } terrain)
+        {
+            Check("the game session and the terrain are there", false);
+            return;
+        }
+
+        var builder = _world.Units.FirstOrDefault(u => u.Owner == _player && u.IsAlive && !u.UnderConstruction && u.Layer == SimWorld.SurfaceLayer && u.Stats.Builder?.Bridge != null);
+        var set = builder?.Stats.Builder?.Bridge;
+        if (builder == null || set == null)
+        {
+            GD.Print($"QA NOTE {_scenario}: bridge ghost deck: not checked, the player has no builder of bridges");
+            return;
+        }
+
+        foreach (var piece in new[] { set.NarrowEnd, set.NarrowSpan })
+        {
+            foreach (var research in RulesAdapter.ForBlueprint(piece).RequiredResearch)
+                _world.GrantResearch(_player, research);
+        }
+
+        var money = _world.Player(_player).Money;
+        var rememberFor = _view.RememberFor;
+        List<(int X, int Y)> cells = [];
+        try
+        {
+            _world.SetMoney(_player, money + 1000000);
+            if (FindLine(builder.Position.Cell, 0, (a, b) => _world.PlanBridge(_player, a, b, set, false).CanBuild, maxRadius: 60, water: true) is not { } crossing)
+            {
+                Check("a crossing for a bridge", false, "no crossing within 60 cells");
+                return;
+            }
+
+            cells = _world.PlanBridge(_player, crossing.A, crossing.B, set, false).Pieces.Select(p => (p.X, p.Y)).ToList();
+            var third = Enumerable.Range(0, Simulation.Vision.VisionGrid.MaxPlayers).Last(p => p != _player && !_world.SharesVision(_player, p) && !cells.Any(c => _world.IsCellVisible(p, c.X, c.Y)));
+            var testCell = cells[cells.Count / 2];
+            _view.RememberFor = 1 << third;
+
+            async Task<bool> Build()
+            {
+                _world.Issue(new BuildBridgeCommand(_player, [builder.Id], crossing.A, crossing.B, Wide: false));
+                var done = await FastForward(() => cells.All(c => _world.WorksAt(c.X, c.Y) is { IsAlive: true, UnderConstruction: false }), 400);
+                await Frames(3);
+                return done;
+            }
+
+            // A bridge that collapses takes the units on it along: the builder stands off it.
+            async Task StandOff()
+            {
+                var (x, y) = FreeCellNear(crossing.A, 4);
+                _world.Issue(new MoveCommand(_player, [builder.Id], x, y));
+                await FastForward(() => !builder.IsAlive || !cells.Contains(builder.Position.Cell), 60);
+            }
+
+            async Task ThirdSees(bool sees)
+            {
+                foreach (var (x, y) in cells)
+                {
+                    if (sees)
+                        _world.ScriptShowArea(1 << third, x, y, 0);
+                    else
+                        _world.ScriptHideArea(1 << third, x, y);
+                }
+
+                await FastForward(() => cells.All(c => _world.IsCellVisible(third, c.X, c.Y) == sees), 5);
+                await Frames(3);
+            }
+
+            bool Deck((int X, int Y) cell) => !float.IsNaN(terrain.DeckAt(cell.X, cell.Y));
+            bool DecksEverywhere() => cells.All(Deck);
+            bool NoDeck() => cells.All(c => !Deck(c));
+
+            var built = await Build();
+            var pieces = cells.Select(c => _world.WorksAt(c.X, c.Y)).ToList();
+            Check("a bridge is built and lays its decks", built && DecksEverywhere() && pieces.All(p => p != null), $"{cells.Count} cells from {crossing.A} to {crossing.B}, built {built}, decks {cells.Count(Deck)}");
+            if (!built || pieces.Any(p => p == null))
+            {
+                foreach (var piece in pieces)
+                {
+                    if (piece != null)
+                        _world.ScriptRemoveUnit(piece.Id);
+                }
+
+                return;
+            }
+
+            var oldIds = pieces.Select(p => p!.Id).ToList(); // none is null: checked above
+            var oldTest = oldIds[cells.IndexOf(testCell)];
+
+            // Seen by the third player, then destroyed out of their sight: their ghosts, not the own player's.
+            await ThirdSees(true);
+            await ThirdSees(false);
+            await StandOff();
+            foreach (var id in oldIds)
+                _world.ScriptKillUnit(id);
+            await FastForward(() => oldIds.All(id => _world.Find(id) == null), 5);
+            await Frames(5);
+            var ghost = _view.ViewOf(oldTest) is { Ghost: true };
+            bool toOwn = _view.IsShownOnItsLayer(oldTest), noDeck = NoDeck();
+            session.ViewAs(third);
+            await Frames(5);
+            bool toThird = _view.IsShownOnItsLayer(oldTest), deckThird = DecksEverywhere();
+            session.ViewAs(_player);
+            await Frames(5);
+            var noDeckAgain = NoDeck();
+            Check("the ghost of a bridge piece not shown to the player watched lays no deck", ghost && !toOwn && noDeck && toThird && deckThird && noDeckAgain,
+                $"ghost {ghost}, shown to the own player {toOwn}, decks then {cells.Count(Deck)}/{cells.Count} (none expected), to player {third} {toThird}, decks then {deckThird}, own again {noDeckAgain}");
+
+            // A new bridge on the same cells while the ghosts are shown (the third player watched): they go when the place is seen again,
+            // and the decks stay with the new pieces.
+            session.ViewAs(third);
+            var rebuilt = await Build();
+            var newIds = cells.Select(c => _world.WorksAt(c.X, c.Y)?.Id ?? 0).ToList();
+            // One new deck gets a height of its own, as another bridge's may have: the ghosts, hidden and shown again, must not lay theirs over it.
+            session.ViewAs(_player);
+            await Frames(5);
+            var height = terrain.DeckAt(testCell.X, testCell.Y) + 1;
+            terrain.SetDeck(testCell.X, testCell.Y, height);
+            session.ViewAs(third);
+            await Frames(5);
+            bool ghostAgain = _view.IsShownOnItsLayer(oldTest), heightKept = terrain.DeckAt(testCell.X, testCell.Y) == height;
+            // Another cell's deck is laid by the ghost itself (none lies there), then the new piece's over it: the ghost leaves that one when it goes.
+            var ownCell = cells.First(c => c != testCell);
+            terrain.SetDeck(ownCell.X, ownCell.Y, null);
+            await Frames(3);
+            var ghostLaid = Deck(ownCell);
+            terrain.SetDeck(ownCell.X, ownCell.Y, height);
+            var before = ghostLaid && DecksEverywhere();
+            var ghostsBefore = oldIds.Count(id => _view.ViewOf(id) != null);
+            await ThirdSees(true);
+            await FastForward(() => oldIds.All(id => _view.ViewOf(id) == null), 5);
+            await Frames(3);
+            var ghostsLeft = oldIds.Count(id => _view.ViewOf(id) != null);
+            var after = DecksEverywhere();
+            session.ViewAs(_player);
+            await Frames(3);
+            Check("the ghost of a bridge piece shown again keeps the height of the new deck", ghostAgain && heightKept && terrain.DeckAt(testCell.X, testCell.Y) == height,
+                $"ghost shown again {ghostAgain}, height kept then {heightKept}, once the ghost is gone {terrain.DeckAt(testCell.X, testCell.Y)} of {height}");
+            Check("the ghost of a bridge piece goes and leaves the deck of the new piece on its cell", rebuilt && newIds.All(id => id != 0 && !oldIds.Contains(id)) && before && ghostsBefore > 0 && ghostsLeft == 0 && after && DecksEverywhere() && terrain.DeckAt(ownCell.X, ownCell.Y) == height,
+                $"rebuilt {rebuilt}, ghosts {ghostsBefore} → {ghostsLeft}, decks before {before}, after {after} ({cells.Count(Deck)}/{cells.Count} with the own player watched)");
+
+            // Out of the way: the new bridge goes too, in the third player's sight, so that no ghost of it is left.
+            await StandOff();
+            await ThirdSees(true);
+            foreach (var id in newIds.Where(id => id != 0))
+                _world.ScriptKillUnit(id);
+            await FastForward(() => newIds.All(id => _world.Find(id) == null), 5);
+            await Frames(5);
+        }
+        finally
+        {
+            foreach (var (x, y) in cells)
+                _world.ScriptHideArea(_view.RememberFor, x, y);
+            _view.RememberFor = rememberFor;
+            _world.SetMoney(_player, money);
+            session.ViewAs(_player);
+        }
     }
 }

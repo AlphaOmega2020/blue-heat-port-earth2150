@@ -99,6 +99,9 @@ public partial class ReplayBar : CanvasLayer
         SetSpeed(1);
     }
 
+    /// <summary>The players the replay can be watched as (null: everything).</summary>
+    internal IReadOnlyList<int?> Views => _visionPlayers;
+
     private static string PauseTooltip() => UiText.F("Pause / Weiter · Taste: {0}", InputBindings.Labels(KeyActions.ReplayPause));
 
     private static string SpeedTooltip() =>

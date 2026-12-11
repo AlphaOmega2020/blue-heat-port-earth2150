@@ -94,9 +94,28 @@ public partial class GameSession
                 if (_world.Tick >= _test.ContinueUntil)
                     SaveAndLoad("selftest-2", watch: true, nextPhase: 3);
                 break;
-            case 3 when _mode == Mode.Replay && _view.TimeScale > 0 && _view.TimeScale < SelfTestSpeed && !_cursor!.AtEnd(_world):
-                _view.TimeScale = SelfTestSpeed;
+            case 3 when _mode == Mode.Replay:
+                if (_view.TimeScale > 0 && _view.TimeScale < SelfTestSpeed && !_cursor!.AtEnd(_world))
+                    _view.TimeScale = SelfTestSpeed;
+                CheckReplayMemory(_view);
+                if (_worlds is { BaseView: { } baseView })
+                    CheckReplayMemory(baseView);
                 break;
+        }
+    }
+
+    /// <summary>A replay keeps the memory of the buildings seen for every player it can be watched as (<see cref="SimulationView.RememberFor"/>).</summary>
+    private void CheckReplayMemory(Earth2150.World.SimulationView view)
+    {
+        if (_bar == null)
+            return;
+        for (var i = 0; i < _bar.Views.Count; i++)
+        {
+            if (_bar.Views[i] is { } player && Simulation.Vision.VisionGrid.IsPlayer(player) && (view.RememberFor & (1 << player)) == 0)
+            {
+                Fail($"the replay does not keep the memory of player {player} (remembered: {view.RememberFor:X})");
+                return;
+            }
         }
     }
 

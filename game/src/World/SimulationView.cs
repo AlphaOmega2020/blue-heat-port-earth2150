@@ -282,6 +282,7 @@ public partial class SimulationView : Node3D
 
         if (!present)
             return;
+        RememberTick();
         foreach (var e in World.Events)
         {
             if (e is WeaponFired fired)
@@ -801,6 +802,7 @@ public partial class SimulationView : Node3D
                 // Unit animation: weapons recoil (MSH class C) when they fire.
                 if (_presenting)
                 {
+                    RememberTick();
                     foreach (var e in World.Events)
                     {
                         if (e is WeaponFired fired)
@@ -1003,24 +1005,40 @@ public partial class SimulationView : Node3D
 
     /// <summary>
     /// Whether a view that is not live is kept up to date all the same: a building the player watched has never seen, so it is hidden,
-    /// and that another player whose memory is kept has in sight (a replay). That player, watched later, then finds it as they saw it last.
+    /// and that another player whose memory is kept has in sight (a replay). That player, watched later, then finds it as they saw it last
+    /// (but for a look that followed the world meanwhile: without fog every view is live). Its owner and their allies always see it, so they
+    /// count only until somebody who remembers it has lost sight of it: the one view then keeps what that player saw.
     /// </summary>
     private bool IsFollowedForOthers(UnitView view)
     {
         if (RememberFor == 0 || !view.Unit.IsStructure || view.Ghost || view.Seen)
             return false;
+        var friendly = false;
         for (var players = RememberFor; players != 0; players &= players - 1)
         {
-            if (World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), view.Unit))
+            var player = System.Numerics.BitOperations.TrailingZeroCount(players);
+            if (!World.IsVisibleTo(player, view.Unit))
+                continue;
+            if (view.Unit.Owner != player && !World.SharesVision(view.Unit.Owner, player))
                 return true;
+            friendly = true;
         }
 
-        return false;
+        if (!friendly)
+            return false;
+        for (var players = view.SeenBy; players != 0; players &= players - 1)
+        {
+            if (!World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), view.Unit))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
     /// Notes who has the building in sight now, for the player watched and those in <see cref="RememberFor"/>. It asks the simulation,
-    /// not what is on screen: looking through another player's eyes (a replay) or with the fog option off teaches nobody anything.
+    /// not what is on screen: looking through another player's eyes (a replay) or with the fog option off teaches nobody which buildings
+    /// there are (how a known one looks follows the world meanwhile, its views being live).
     /// </summary>
     private void Remember(UnitView view)
     {
@@ -1030,6 +1048,36 @@ public partial class SimulationView : Node3D
         {
             if (World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), view.Unit))
                 view.SeenBy |= players & -players;
+        }
+    }
+
+    /// <summary>
+    /// The memory of a replay's players after each tick: at its higher speeds a frame takes several, and what was in sight only between two
+    /// frames would be remembered or not by the speed. In a game (<see cref="RememberFor"/> 0) the frames are enough. A building placed in
+    /// this frame has its view, and with it a memory, from the frame's end on (<see cref="SyncViews"/>).
+    /// </summary>
+    private void RememberTick()
+    {
+        if (RememberFor == 0)
+            return;
+        foreach (var (id, view) in _views)
+        {
+            if (World.Find(id) == null)
+                Forget(view);
+            else
+                Remember(view);
+        }
+    }
+
+    /// <summary>Takes a building that no longer exists from the memory of who sees its place (its owner and their allies at once).</summary>
+    private void Forget(UnitView view)
+    {
+        if (Fog == null)
+            return;
+        for (var players = view.SeenBy; players != 0; players &= players - 1)
+        {
+            if (World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), view.Unit))
+                view.SeenBy &= ~(players & -players);
         }
     }
 
@@ -1054,7 +1102,7 @@ public partial class SimulationView : Node3D
         if (!live)
         {
             view.FogFrozen = true;
-            return IsFollowedForOthers(view);
+            return IsFollowedForOthers(view) || (view.Seen && !view.Placed); // seen only between two frames: placed once, as it is now
         }
 
         if (view.FogFrozen)
@@ -1074,17 +1122,10 @@ public partial class SimulationView : Node3D
     /// </summary>
     private bool KeepAsGhost(UnitView view)
     {
-        if (Fog == null)
+        Forget(view);
+        if (Fog == null || view.SeenBy == 0)
             return false;
-        for (var players = view.SeenBy; players != 0; players &= players - 1)
-        {
-            if (World.IsVisibleTo(System.Numerics.BitOperations.TrailingZeroCount(players), view.Unit))
-                view.SeenBy &= ~(players & -players);
-        }
-
-        if (view.SeenBy == 0)
-            return false;
-        view.Ghost = true;
+        view.BecomeGhost();
         return true;
     }
 }
@@ -1103,6 +1144,7 @@ public partial class UnitView : Node3D
     private HealthBar? _healthBar;
     private float _shownRatio = float.NaN;
     private bool _barShown = true; // a new health bar is visible
+    private bool _barOnItsOwn; // by the last update the bar would show without the selection or the pointer
 
     /// <summary>Vertical scale of the view (rising placeholder of a building under construction; 1 otherwise).</summary>
     public float HeightScale { get; private set; } = 1f;
@@ -1162,7 +1204,7 @@ public partial class UnitView : Node3D
     /// Fog of war: a building that no longer exists, shown to the players who remember it (<see cref="SeenBy"/>) until they see its
     /// place again.
     /// </summary>
-    public bool Ghost { get; internal set; }
+    public bool Ghost { get; private set; }
 
     /// <summary>
     /// Fog of war: hidden from the player watched or shown as last known, so the view is not updated (unless another player of a replay
@@ -1224,11 +1266,35 @@ public partial class UnitView : Node3D
         get => _selected;
         set
         {
+            if (_selected == value)
+                return; // set for every view at each change of the selection: a building out of sight must not show its state now
             _selected = value;
             UpdateRing();
             UpdateHealthBar();
         }
     }
+
+    /// <summary>
+    /// The building is gone, and this view stays as it was seen last (<see cref="Ghost"/>). It is no longer selected, and a health bar shown
+    /// only because it was selected or under the pointer goes; any other stays as drawn last (<see cref="UpdateHealthBar"/>).
+    /// </summary>
+    internal void BecomeGhost()
+    {
+        if (Ghost)
+            return;
+        Ghost = true;
+        if (!_barOnItsOwn && _healthBar != null)
+        {
+            _barShown = false;
+            _healthBar.Visible = false;
+        }
+
+        Selected = false;
+        SetHovered(false);
+    }
+
+    /// <summary>Whether a health bar is drawn over the unit (QA).</summary>
+    internal bool HealthBarShown => _healthBar != null && _barShown;
 
     private bool _leader;
 
@@ -1624,15 +1690,18 @@ public partial class UnitView : Node3D
 
     private void UpdateHealthBar()
     {
+        if (Ghost)
+            return; // the unit is destroyed: its hit points would tell so
         var ratio = Unit.MaxHp > 0 ? (float)Unit.Hp / Unit.MaxHp : 1f; // a veteran's maximum includes its experience bonus
         // Shown when useful (Menu.GameSettings.HealthBars): selected or hovered, by default also when damaged.
-        var show = _selected || _hovered || Menu.GameSettings.HealthBars switch
+        _barOnItsOwn = Menu.GameSettings.HealthBars switch
         {
             Menu.HealthBarMode.Always => true,
             Menu.HealthBarMode.Selected => false,
             // shield down, heated or disabled count as damaged
             _ => ratio < 0.999f || (OwnerView != null ? HealthBar.HasStatus(OwnerView.World, Unit) : Unit.Shield < Unit.MaxShield || Unit.IsDisabled),
         };
+        var show = _selected || _hovered || _barOnItsOwn;
         // Wall and bridge sites grow their health as they are built; a bar on each of them would only clutter the line.
         if (!Selected && Unit.UnderConstruction && Unit.Stats.Works is WorksKind.Wall or WorksKind.Bridge)
             show = false;
