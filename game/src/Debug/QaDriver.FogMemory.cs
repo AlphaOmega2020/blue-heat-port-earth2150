@@ -221,9 +221,10 @@ public partial class QaDriver
         var barAfter = _view.ViewOf(seen.Id)?.HealthBarShown;
         _selection.Deselect([]); // a change of the selection, and the pointer over it, must not draw the destroyed building's hit points
         _view.ViewOf(seen.Id)?.SetHovered(true, enemy: true);
+        var barHovered = _view.ViewOf(seen.Id)?.HealthBarShown;
         _view.ViewOf(seen.Id)?.SetHovered(false);
-        Check("the ghost of an undamaged building shows no health bar", barBefore == true && barAfter == false && _view.ViewOf(seen.Id) is { Ghost: true, Visible: true, HealthBarShown: false },
-            $"health bar under the pointer before {barBefore}, as a ghost {barAfter}, after the pointer was over it again {_view.ViewOf(seen.Id)?.HealthBarShown}");
+        Check("the ghost of an undamaged building shows no health bar", barBefore == true && barAfter == false && barHovered == false && _view.ViewOf(seen.Id) is { Ghost: true, Visible: true, HealthBarShown: false },
+            $"health bar under the pointer before {barBefore}, as a ghost {barAfter}, under the pointer again {barHovered}, then {_view.ViewOf(seen.Id)?.HealthBarShown}");
         GameSettings.HealthBars = healthBars;
         SetFogOption(off: true);
         await Frames(3);

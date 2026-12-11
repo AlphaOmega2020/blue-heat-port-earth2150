@@ -304,13 +304,19 @@ public partial class SimulationView : Node3D
 
     public long StepCount { get; set; }
 
-    /// <summary>After a fast-forward: creates and removes models to match the world and snaps every view to its unit.</summary>
+    /// <summary>
+    /// After a fast-forward, or when the world is shown again: creates and removes models to match the world and snaps every view to its
+    /// unit, but for those out of sight, which keep what was seen last (<see cref="ApplyFog"/> snaps them once they are in sight).
+    /// </summary>
     public void CatchUp()
     {
         _accumulator = 0;
         SyncViews();
         foreach (var view in _views.Values)
-            view.Snap();
+        {
+            if (!view.FogFrozen)
+                view.Snap();
+        }
     }
 
     /// <summary>Builds the model for a unit, whose type id is a designer blueprint ("CHASSIS # WEAPON@SUB ...") or a type without equipment.</summary>
@@ -935,12 +941,13 @@ public partial class SimulationView : Node3D
         List<int>? finished = null;
         foreach (var (id, view) in _views)
         {
+            // Not for one changed and then destroyed since the last frame: its ghost stays as it was seen.
             if (!view.Unit.UnderConstruction && view.Unit.IsStructure && (view.IsConstructionSite || view.HeightScale < 0.999f) &&
-                (IsLive(view) || IsFollowedForOthers(view)))
+                (IsLive(view) || IsFollowedForOthers(view)) && World.Find(id) != null)
                 (finished ??= []).Add(id);
             // Refitted (other weapons, an upgrade copula), taken over or repainted (SimWorld.Refit): build the model anew.
             else if (!view.IsConstructionSite && (view.BuiltType != view.Unit.TypeId || view.BuiltColor != view.Unit.ColorOwner) &&
-                     (IsLive(view) || IsFollowedForOthers(view)))
+                     (IsLive(view) || IsFollowedForOthers(view)) && World.Find(id) != null)
                 (finished ??= []).Add(id);
         }
 
@@ -1055,13 +1062,13 @@ public partial class SimulationView : Node3D
 
     /// <summary>
     /// The memory of a replay's players after each tick: at its higher speeds a frame takes several, and what was in sight only between two
-    /// frames would be remembered or not by the speed. Also in the world of a campaign that is not shown. In a game
-    /// (<see cref="RememberFor"/> 0) the frames are enough. A building placed since the last frame shown has its view, and with it a memory,
-    /// from the next one on (<see cref="SyncViews"/>).
+    /// frames would be remembered or not by the speed. Also in the world of a campaign that is not shown, there in a game too. In the one
+    /// shown in a game (<see cref="RememberFor"/> 0) the frames are enough. A building placed since the last frame shown has its view, and
+    /// with it a memory, from the next one on (<see cref="SyncViews"/>).
     /// </summary>
     private void RememberTick()
     {
-        if (RememberFor == 0)
+        if (RememberFor == 0 && _presenting)
             return;
         foreach (var (id, view) in _views)
         {

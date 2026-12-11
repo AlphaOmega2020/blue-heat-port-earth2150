@@ -1767,6 +1767,7 @@ public partial class QaDriver : Node
 
         // Seen again, by the other player too: nothing of the destroyed posts is left (A's ghost takes its beams with it).
         _world.ScriptShowArea(1 << other, postX, postY, 0);
+        _world.ScriptShowArea(1 << other, partnerX, partnerY, 0);
         var (sx, sy) = FreeCellNear(towerA.Position.Cell, 3);
         var scout = _world.SpawnUnit(scoutType, _player, FixVec2.CellCenter(sx, sy), 0, RulesAdapter.ForBlueprint(scoutType));
         var destroyed = new[] { towerA, towerB, towerC, towerE };
@@ -1776,11 +1777,12 @@ public partial class QaDriver : Node
         Check("fence seen again: no ghost of the destroyed posts", _world.IsVisibleTo(_player, towerD) && destroyed.All(Forgotten),
             $"the last post in sight {_world.IsVisibleTo(_player, towerD)}, ghosts {destroyed.Count(t => !Forgotten(t))}");
         // The last post goes too, in sight of both.
-        await FastForward(() => _world.IsVisibleTo(other, towerD), 5);
+        var seenByBoth = await FastForward(() => _world.IsVisibleTo(other, towerD) && _world.IsVisibleTo(_player, towerD), 5);
         _world.ScriptRemoveUnit(towerD.Id);
-        await FastForward(() => Forgotten(towerD), 5);
+        Check("the last post removed in sight of both players leaves no ghost", await FastForward(() => Forgotten(towerD), 5) && seenByBoth, $"in sight of both {seenByBoth}");
         _world.ScriptHideArea(1 << other, cellD.X, cellD.Y);
         _world.ScriptHideArea(1 << other, postX, postY);
+        _world.ScriptHideArea(1 << other, partnerX, partnerY);
         _world.ScriptRemoveUnit(scout.Id);
     }
 

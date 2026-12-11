@@ -237,16 +237,26 @@ public partial class QaDriver
         var homeGiven = home.PlaceArtefact(type, 0, 0, player: other);
         var homeFound = home.PlaceArtefact(type, 1, 0);
         var homeOwn = home.PlaceArtefact(type, 2, 0, player: worlds.LocalPlayer);
-        // A building of the own player's: the other one, whose memory is kept as in a replay, sees it only while the mission is shown.
-        var homeBuilding = home.Units.Where(u => u.Owner == worlds.LocalPlayer && u.IsStructure && !u.UnderConstruction && !home.IsVisibleTo(other, u)).OrderBy(u => u.Id).First();
+        // Buildings of the own player's, which the other one sees only while the mission is shown: one while their memory is kept as in a
+        // replay, one while they are the player watched, as in a game.
+        var homeBuildings = home.Units.Where(u => u.Owner == worlds.LocalPlayer && u.IsStructure && !u.UnderConstruction && !home.IsVisibleTo(other, u)).OrderBy(u => u.Id).Take(2).ToArray();
         var rememberFor = worlds.BaseView.RememberFor;
+        async Task<bool> Glimpse(Unit building)
+        {
+            var (x, y) = building.Position.Cell;
+            home.ScriptShowArea(1 << other, x, y, 0);
+            var shown = await Until(() => home.IsVisibleTo(other, building), 120);
+            home.ScriptHideArea(1 << other, x, y);
+            return shown && await Until(() => !home.IsVisibleTo(other, building), 120);
+        }
+
         (bool Mine, bool Given) InMission() => (worlds.MissionView.GetNode<MinePresenter>("Mines").ShownAs(missionMine.Id).Visible,
             worlds.MissionView.GetNode<ArtefactPresenter>("Artefacts").IsShown(missionGiven.Id));
-        (bool Mine, bool Given, bool Found, bool Own, bool Building) AtHome()
+        (bool Mine, bool Given, bool Found, bool Own, bool Buildings) AtHome()
         {
             var artefacts = worlds.BaseView.GetNode<ArtefactPresenter>("Artefacts");
             return (worlds.BaseView.GetNode<MinePresenter>("Mines").ShownAs(homeMine.Id).Visible, artefacts.IsShown(homeGiven.Id), artefacts.IsShown(homeFound.Id),
-                artefacts.IsShown(homeOwn.Id), worlds.BaseView.IsShownOnItsLayer(homeBuilding.Id));
+                artefacts.IsShown(homeOwn.Id), homeBuildings.All(b => worlds.BaseView.IsShownOnItsLayer(b.Id)));
         }
 
         var stopAt = worlds.MissionView.StopAtTick;
@@ -254,14 +264,16 @@ public partial class QaDriver
         try
         {
             worlds.SwitchNow(false);
-            worlds.BaseView.RememberFor = 1 << other;
-            var (buildingX, buildingY) = homeBuilding.Position.Cell;
             home.ScriptShowArea(1 << other, homeFound.X, homeFound.Y, 0);
-            home.ScriptShowArea(1 << other, buildingX, buildingY, 0);
-            var seen = await Until(() => home.IsCellVisible(other, homeFound.X, homeFound.Y) && home.IsVisibleTo(other, homeBuilding), 120);
+            var seen = await Until(() => home.IsCellVisible(other, homeFound.X, homeFound.Y), 120);
             home.ScriptHideArea(1 << other, homeFound.X, homeFound.Y);
-            home.ScriptHideArea(1 << other, buildingX, buildingY);
-            seen &= await Until(() => !home.IsCellVisible(other, homeFound.X, homeFound.Y) && !home.IsVisibleTo(other, homeBuilding), 120);
+            seen &= await Until(() => !home.IsCellVisible(other, homeFound.X, homeFound.Y), 120);
+            worlds.BaseView.RememberFor = 1 << other;
+            seen &= homeBuildings.Length == 2 && await Glimpse(homeBuildings[0]);
+            worlds.BaseView.RememberFor = 0;
+            session.ViewAs(other);
+            seen &= homeBuildings.Length == 2 && await Glimpse(homeBuildings[1]);
+            session.ViewAs(worlds.LocalPlayer);
             worlds.MissionView.StopAtTick = missionWorld.Tick; // the clock of both worlds
             await Frames(2);
             var ownMission = InMission();
@@ -287,7 +299,7 @@ public partial class QaDriver
                 seen && ownMission == (false, false) && otherMission == (true, true) && otherHome == (true, true, true, false, true) &&
                 allHome == (true, true, true, true, true) && againHome == otherHome && ownHome == (false, false, false, true, true) && backMission == (false, false),
                 $"(mine, artefact) of player {other} in the mission: own view {ownMission}, that player watched {otherMission}, back {backMission}; at the base, with an artefact " +
-                $"seen while the mission was shown ({seen}), one of the own player's and a building of theirs seen meanwhile too: that player watched {otherHome}, the whole map {allHome}, that player again {againHome}, own view {ownHome}");
+                $"seen while the mission was shown ({seen}), one of the own player's and two buildings of theirs seen meanwhile too: that player watched {otherHome}, the whole map {allHome}, that player again {againHome}, own view {ownHome}");
         }
         finally
         {
