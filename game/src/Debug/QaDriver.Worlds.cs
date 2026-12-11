@@ -566,12 +566,15 @@ public partial class QaDriver
         All<Node3D>(GetTree().CurrentScene).Where(n => n.Name.ToString().StartsWith("Transporter_", StringComparison.Ordinal) && n.IsVisibleInTree() &&
                                                       n.GetParent() is Campaigns.TransporterPresenter p && (p.WorldNumber != 0) == inBase).ToList();
 
-    /// <summary>Clicks one of the transport bar's buttons by its text; returns whether it was there and enabled.</summary>
-    private async Task<bool> ClickBar(string text)
+    /// <summary>
+    /// Clicks one of the transport bar's buttons by its text; returns whether it was there, enabled and took the press.
+    /// <paramref name="whileHeld"/> runs while the button is held; with <paramref name="hold"/> the bar refreshes after it and
+    /// before the release, else the release follows at once.
+    /// </summary>
+    private async Task<bool> ClickBar(string text, bool hold = false, Action? whileHeld = null)
     {
-        // The bar refreshes four times a second (at a high frame rate 20 frames are less than that), and a button it shows gets
-        // its place a frame later.
-        await Frames(20);
+        // A button the bar shows gets its place a frame later.
+        await BarRefresh();
         Button? button = null;
         await Until(() => (button = Find<Button>(GetTree().CurrentScene, b => b.Text == text && b.IsVisibleInTree())) is { Disabled: false }, 120);
         await Frames(3);
@@ -582,8 +585,40 @@ public partial class QaDriver
             return false;
         }
 
-        await ClickControl(button);
-        return true;
+        var pressed = false;
+        void Pressed() => pressed = true;
+        button.ButtonDown += Pressed;
+        var at = button.GetGlobalRect().GetCenter();
+        Motion(at);
+        MouseButtonEvent(at, MouseButton.Left, true);
+        try
+        {
+            await Frames(1);
+            whileHeld?.Invoke();
+            if (hold)
+            {
+                await BarRefresh();
+                at = button.GetGlobalRect().GetCenter(); // the bar may have moved it: the release is on the button
+                Motion(at, MouseButtonMask.Left);
+            }
+        }
+        finally
+        {
+            MouseButtonEvent(at, MouseButton.Left, false);
+            button.ButtonDown -= Pressed;
+        }
+
+        await Frames(3);
+        return pressed;
+    }
+
+    /// <summary>Waits until the transport bar has refreshed at least once (in real time, as it does).</summary>
+    private async Task BarRefresh()
+    {
+        var until = Time.GetTicksMsec() / 1000.0 + Campaigns.WorldSwitchBar.RefreshSeconds;
+        while (Time.GetTicksMsec() / 1000.0 < until)
+            await Frames(1);
+        await Frames(1); // the frame that ends the wait has not reached the bar yet
     }
 
     /// <summary>
@@ -645,7 +680,7 @@ public partial class QaDriver
         baseWorld.SetMoney(player, Math.Max(baseWorld.Player(player).Money, 12000));
         worlds.ShownSelection?.Select([baseZone.Id]);
         var money = baseWorld.Player(player).Money;
-        var stored = await ClickBar("5000 ein") && await Until(() => baseWorld.TransporterCredits(player) == 5000, 60);
+        var stored = await ClickBar(TransporterText.Lan("translateCommandGetMoneyToTransporter", "5000 ein")) && await Until(() => baseWorld.TransporterCredits(player) == 5000, 60);
         Check("\"5000 ein\" puts credits on board the base's transporter", stored && Math.Abs(baseWorld.Player(player).Money - (money - 5000)) <= 1000, // the base earns meanwhile (LC)
             $"on board {baseWorld.TransporterCredits(player)}, money {money} → {baseWorld.Player(player).Money}");
         Look(baseZone, 26);
@@ -655,7 +690,8 @@ public partial class QaDriver
 
         var units = baseWorld.Units.Where(u => u.Owner == player && !u.IsStructure && u.Weapons.Count > 0 && !IsScriptUnit(baseWorld, u.Id)).OrderBy(u => u.Id).Take(2).Select(u => u.Id).ToList();
         worlds.ShownSelection?.Select(units);
-        await Frames(30);
+        await BarRefresh();
+        await Frames(3);
         var fly = Find<Button>(GetTree().CurrentScene, b => b.Text.StartsWith("✈", StringComparison.Ordinal) && b.IsVisibleInTree());
         Check("transport order offered for the selection", fly is { Disabled: false }, fly == null ? "no button" : $"{fly.Text}: {fly.TooltipText}");
         await ClickControl(fly);
@@ -702,7 +738,7 @@ public partial class QaDriver
         Check("the credits arrived on board in the mission", mission.TransporterCredits(player) == 5000 && flight != null, $"{mission.TransporterCredits(player)} CR on board");
         worlds.ShownSelection?.Select([missionZone.Id]);
         money = mission.Player(player).Money;
-        var paid = await ClickBar("5000 aus") && await Until(() => mission.TransporterCredits(player) == 0, 60);
+        var paid = await ClickBar(TransporterText.Lan("translateCommandPutMoneyFromTransporter", "5000 aus")) && await Until(() => mission.TransporterCredits(player) == 0, 60);
         Check("\"5000 aus\" pays them out in the mission", paid && Math.Abs(mission.Player(player).Money - (money + 5000)) <= 1000, $"money {money} → {mission.Player(player).Money}");
         worlds.ShownSelection?.Select([]);
         if (mission.Units.Where(u => u.Owner == player && !u.IsStructure).OrderByDescending(u => u.Id).FirstOrDefault() is { } arrived)
