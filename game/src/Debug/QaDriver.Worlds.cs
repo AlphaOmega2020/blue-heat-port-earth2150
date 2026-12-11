@@ -368,8 +368,11 @@ public partial class QaDriver
         All<Node3D>(GetTree().CurrentScene).Where(n => n.Name.ToString().StartsWith("Transporter_", StringComparison.Ordinal) && n.IsVisibleInTree() &&
                                                       n.GetParent() is Campaigns.TransporterPresenter p && (p.WorldNumber != 0) == inBase).ToList();
 
-    /// <summary>Clicks one of the transport bar's buttons by its text; returns whether it was there and enabled.</summary>
-    private async Task<bool> ClickBar(string text)
+    /// <summary>
+    /// Clicks one of the transport bar's buttons by its text; returns whether it was there and enabled. With
+    /// <paramref name="hold"/> the press lasts half a second, so the bar refreshes (four times a second) before the release.
+    /// </summary>
+    private async Task<bool> ClickBar(string text, bool hold = false)
     {
         await Frames(20); // the bar refreshes four times a second
         var button = Find<Button>(GetTree().CurrentScene, b => b.Text == text && b.IsVisibleInTree());
@@ -380,7 +383,21 @@ public partial class QaDriver
             return false;
         }
 
-        await ClickControl(button);
+        if (!hold)
+        {
+            await ClickControl(button);
+            return true;
+        }
+
+        var at = button.GetGlobalRect().GetCenter();
+        Motion(at);
+        MouseButtonEvent(at, MouseButton.Left, true);
+        var until = Time.GetTicksMsec() + 500; // real time, as the bar's refresh
+        while (Time.GetTicksMsec() < until)
+            await Frames(1);
+        await Frames(1); // at a low frame rate the refresh may come only in the frame that ends the wait
+        MouseButtonEvent(at, MouseButton.Left, false);
+        await Frames(2);
         return true;
     }
 

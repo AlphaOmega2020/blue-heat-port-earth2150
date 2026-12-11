@@ -63,10 +63,10 @@ public partial class QaDriver
         await DismissMessages();
         await Shot("transporter_boarded");
 
-        // "Zur Mission": it closes, rises and flies off.
+        // "Zur Mission": it closes, rises and flies off. The press is held while the bar refreshes, which must not cancel it.
         worlds.ShownSelection?.Select([craft.UnitId]);
-        var go = await ClickBar("✈ " + TransporterText.Lan("translateCommandMoveToMission", "Zur Mission"));
-        Check("\"Zur Mission\" sends it off", go && await Until(() => craft.Phase == TransporterPhase.Leaving, 60),
+        var go = await ClickBar("✈ " + TransporterText.Lan("translateCommandMoveToMission", "Zur Mission"), hold: true);
+        Check("\"Zur Mission\", held while the bar refreshes, sends it off", go && await Until(() => craft.Phase == TransporterPhase.Leaving, 60),
             $"{craft.Phase}, clicked {go}, selected {string.Join(",", worlds.ShownSelection?.SelectedIds ?? [])}, base shown {worlds.BaseShown}, " +
             $"mission zone {mission.ActiveLandingZone(player)?.Id}, base tick {baseWorld.Tick}");
         worlds.ShownSelection?.Select([]);

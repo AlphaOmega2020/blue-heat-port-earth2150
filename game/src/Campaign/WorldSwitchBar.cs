@@ -140,7 +140,7 @@ public partial class WorldSwitchBar : VBoxContainer
         _flights.Visible = lines.Count > 0;
 
         _actionCommand = _secondaryCommand = _launchCommand = null;
-        _launch.Visible = false;
+        // Godot cancels the press on a button that is hidden, even for a moment: each branch shows or hides a button once.
         string? info = null;
         var world = Worlds.ShownWorld;
         var player = Worlds.LocalPlayer;
@@ -226,6 +226,9 @@ public partial class WorldSwitchBar : VBoxContainer
             _action.Visible = _secondary.Visible = false;
         }
 
+        // Only the landing zone offers it here.
+        if (_launchCommand == null)
+            _launch.Visible = false;
         _info.Text = info ?? "";
         _info.Visible = info != null;
     }
