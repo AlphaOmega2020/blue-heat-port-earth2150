@@ -1,0 +1,326 @@
+using Earth2150.Campaigns;
+using Earth2150.Persistence;
+using Earth2150.Simulation;
+using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Units;
+using Earth2150.Simulation.Vision;
+using Earth2150.World;
+using Godot;
+
+namespace Earth2150.Debug;
+
+/// <summary>
+/// Checks shared by the scenarios "mines", "stealth", "artefacts" and "campaign": what only one side knows (its mines, its hidden vehicles,
+/// the artefacts it has seen or a script gave it) follows the player watched in a replay (<see cref="GameSession.ViewAs"/>), and "Sicht:
+/// alles" shows everybody's.
+/// </summary>
+public partial class QaDriver
+{
+    /// <summary>
+    /// Runs a check with the fog of war on, whatever the player's options or <c>--fog</c> say, and puts both back. The units' views, which
+    /// remember what was seen whoever was watched (#136), forget again what the check showed, for the scenarios after it (in a campaign the
+    /// mission's; the home base's are built anew with the next scene).
+    /// </summary>
+    private async Task WithFog(Func<Task> check)
+    {
+        var unseen = _view.Views.Where(v => !v.Seen).Select(v => v.Unit.Id).ToList();
+        var option = FogOfWar.HiddenByOption;
+        FogOfWar.HiddenByOption = false; // first: Enabled reads it
+        var fog = FogOfWar.Enabled;
+        FogOfWar.Enabled = true;
+        try
+        {
+            await check();
+        }
+        finally
+        {
+            foreach (var id in unseen)
+            {
+                if (_view.ViewOf(id) is { } view)
+                    view.Seen = false;
+            }
+
+            await Frames(2); // the views are shown or hidden for the own player again
+            FogOfWar.Enabled = fog;
+            FogOfWar.HiddenByOption = option;
+        }
+    }
+
+    /// <summary>A mine like <paramref name="stats"/> that does no damage: no call takes a check's mine away, only a vehicle (<see cref="SetOff"/>).</summary>
+    private static MineStats Blank(MineStats stats) => new(stats.Id, 0, Mesh: stats.Mesh);
+
+    /// <summary>
+    /// What <paramref name="shown"/> reads while the world stands still, as in a paused replay: for the own player, with
+    /// <paramref name="other"/> watched, with the whole map shown, with <paramref name="other"/> watched again (the whole map must teach the
+    /// player watched last nothing either), and for the own player again. Each on the first frame after the change.
+    /// </summary>
+    private async Task<(T Own, T Other, T All, T Again, T Back)> AsWatched<T>(int other, Func<T> shown)
+    {
+        if (GameSession.Current is not { } session)
+            throw new InvalidOperationException("no game session");
+        var stopAt = _view.StopAtTick;
+        try
+        {
+            _view.StopAtTick = _world.Tick;
+            await Frames(2);
+            var own = shown();
+            session.ViewAs(other);
+            await Frames(1);
+            var watched = shown();
+            session.ViewAs(null);
+            await Frames(1);
+            var all = shown();
+            session.ViewAs(other);
+            await Frames(1);
+            var again = shown();
+            session.ViewAs(_player);
+            await Frames(1);
+            return (own, watched, all, again, shown());
+        }
+        finally
+        {
+            session.ViewAs(_player);
+            _view.StopAtTick = stopAt;
+        }
+    }
+
+    /// <summary>Mines: each side's own are shown while it is watched, everybody's with the whole map, none of those with the warning ring.</summary>
+    private async Task MinesOfThePlayerWatched(int enemy, Mine own, MinePresenter presenter)
+    {
+        if (_world.PlaceMine(Blank(own.Stats), enemy, 0, 0) is not { } theirs)
+        {
+            Check("an enemy mine on the map's corner", false);
+            return;
+        }
+
+        var seen = await AsWatched(enemy, () => (Own: presenter.ShownAs(own.Id), Theirs: presenter.ShownAs(theirs.Id)));
+        (bool, bool) plain = (true, false), hidden = (false, false);
+        Check("mines are shown as the player watched knows them", seen.Own == (plain, hidden) && seen.Other == (hidden, plain) &&
+                                                                  seen.All == (plain, plain) && seen.Again == seen.Other && seen.Back == (plain, hidden),
+            $"(shown, ringed) of the own mine and of player {enemy}'s: own view {seen.Own}, player {enemy} watched {seen.Other}, " +
+            $"the whole map {seen.All}, player {enemy} again {seen.Again}, back {seen.Back}");
+        // The option that takes the fog away in a game is not a replay's whole map: it gives no mines away.
+        var option = FogOfWar.HiddenByOption;
+        FogOfWar.HiddenByOption = true;
+        await Frames(2);
+        var (ownMine, enemyMine) = (presenter.ShownAs(own.Id), presenter.ShownAs(theirs.Id));
+        FogOfWar.HiddenByOption = option;
+        Check("a game's fog option shows no enemy mines", ownMine == plain && enemyMine == hidden, $"own {ownMine}, player {enemy}'s {enemyMine}");
+        Check("the check's mine is gone again", await SetOff(_world, theirs, _player));
+    }
+
+    /// <summary>Mines: one an enemy minelayer uncovered has the warning ring for that enemy only.</summary>
+    private async Task UncoveredMineOfThePlayerWatched(int enemy, Mine uncovered, MinePresenter presenter)
+    {
+        var seen = await AsWatched(enemy, () => presenter.ShownAs(uncovered.Id));
+        Check("an uncovered mine is ringed for the enemy watched only", seen is { Own: (true, false), Other: (true, true), All: (true, false), Again: (true, true), Back: (true, false) },
+            $"(shown, ringed): own view {seen.Own}, player {enemy} watched {seen.Other}, the whole map {seen.All}, player {enemy} again {seen.Again}, back {seen.Back}");
+    }
+
+    /// <summary>Stealth: the hidden vehicles of the side watched are drawn see-through, those of every side with the whole map.</summary>
+    private async Task HiddenVehiclesOfThePlayerWatched(int enemy, Unit own, StealthPresenter presenter)
+    {
+        var spot = FreeCellNear((own.Position.Cell.X - 14, own.Position.Cell.Y + 4), 4); // out of the other units' way
+        var theirs = _world.SpawnUnit(own.TypeId, enemy, FixVec2.CellCenter(spot.X, spot.Y), 0, own.Stats);
+        await FastForward(() => _world.IsCloaked(theirs) && _world.IsCloaked(own), 4);
+        Check("a hidden shadow generator on either side", _world.IsCloaked(theirs) && _world.IsCloaked(own),
+            $"own {_world.IsCloaked(own)}, player {enemy}'s {_world.IsCloaked(theirs)}");
+        (bool Drawn, bool SeeThrough) Shown(Unit unit) => (_view.IsShownOnItsLayer(unit.Id), presenter.ShowsCloaked(unit.Id));
+        var seen = await AsWatched(enemy, () => (Own: Shown(own), Theirs: Shown(theirs)));
+        (bool, bool) seeThrough = (true, true), hidden = (false, false);
+        Check("hidden vehicles are drawn see-through for the player watched",
+            seen.Own == (seeThrough, hidden) && seen.Other == (hidden, seeThrough) && seen.All == (seeThrough, seeThrough) && seen.Again == seen.Other && seen.Back == seen.Own,
+            $"(drawn, see-through) the own one and player {enemy}'s: own view {seen.Own}, player {enemy} watched {seen.Other}, the whole map {seen.All}, " +
+            $"player {enemy} again {seen.Again}, back {seen.Back}");
+        _world.ScriptRemoveUnit(theirs.Id);
+    }
+
+    /// <summary>
+    /// Artefacts: one a script gave a player is shown while that player is watched, and one a player has seen stays shown to that player,
+    /// also when they saw it while another was watched; the whole map shows all, also one nobody has seen, and teaches nobody.
+    /// </summary>
+    private async Task ArtefactsOfThePlayerWatched(string type, ArtefactPresenter presenter)
+    {
+        var other = Enumerable.Range(0, VisionGrid.MaxPlayers).Where(p => p != _player && !_world.SharesVision(p, _player)).FirstOrDefault(-1);
+        // Four cells neither of the two has in sight.
+        var cells = FreeCells((_world.Nav.Width / 2, _world.Nav.Height / 2), 2000, 1)
+            .Where(c => !_world.IsCellVisible(_player, c.X, c.Y) && !_world.IsCellVisible(other, c.X, c.Y)).Take(4).ToList();
+        if (other < 0 || cells.Count < 4)
+        {
+            Check("a player to watch and four cells out of sight", false, $"player {other}, {cells.Count} cells");
+            return;
+        }
+
+        var own = _world.PlaceArtefact(type, cells[0].X, cells[0].Y, player: _player);
+        var theirs = _world.PlaceArtefact(type, cells[1].X, cells[1].Y, player: other);
+        var (found, glimpsed) = await Glimpse(other, type, cells[2].X, cells[2].Y);
+        if (found == null)
+        {
+            Check("a cell shown to the player to watch", false, $"player {other}, {cells[2]}");
+            _world.RemoveArtefact(own.Id);
+            _world.RemoveArtefact(theirs.Id);
+            return;
+        }
+
+        var unseen = _world.PlaceArtefact(type, cells[3].X, cells[3].Y);
+        var seen = await AsWatched(other, () => (Own: presenter.IsShown(own.Id), Theirs: presenter.IsShown(theirs.Id), Found: presenter.IsShown(found.Id),
+            Unseen: presenter.IsShown(unseen.Id)));
+        Check("artefacts are shown as the player watched knows them",
+            glimpsed && seen is { Own: (true, false, false, false), Other: (false, true, true, false), All: (true, true, true, true),
+                Again: (false, true, true, false), Back: (true, false, false, false) },
+            $"given to the own player, given to player {other}, seen by player {other} within one frame ({glimpsed}), seen by nobody: own view {seen.Own}, " +
+            $"player {other} watched {seen.Other}, the whole map {seen.All}, player {other} again {seen.Again}, back {seen.Back}");
+        foreach (var artefact in new[] { own, theirs, found, unseen })
+            _world.RemoveArtefact(artefact.Id);
+    }
+
+    /// <summary>
+    /// Places an artefact in the sight of <paramref name="player"/>, as a mission script does within a tick, and takes the sight away on the
+    /// next one, within a single frame, as can happen at a replay's higher speeds. Returns the artefact and whether that worked: what
+    /// shows it afterwards is the memory.
+    /// </summary>
+    private async Task<(Artefact? Found, bool WithinOneFrame)> Glimpse(int player, string type, int x, int y)
+    {
+        Artefact? found = null;
+        ulong? seen = null, lost = null;
+        void Watch(IReadOnlyList<SimEvent> events)
+        {
+            var visible = _world.IsCellVisible(player, x, y);
+            if (seen == null && visible)
+            {
+                seen = Engine.GetProcessFrames();
+                found = _world.PlaceArtefact(type, x, y);
+                _world.ScriptHideArea(1 << player, x, y);
+            }
+            else if (seen != null && lost == null && !visible)
+            {
+                lost = Engine.GetProcessFrames();
+            }
+        }
+
+        var speed = _view.TimeScale;
+        _view.TickEvents += Watch;
+        try
+        {
+            _view.TimeScale = 8;
+            OS.DelayMsec(200); // the next frame, in which the cell is shown, has to make up for it: it takes many ticks
+            await Frames(1);
+            _world.ScriptShowArea(1 << player, x, y, 0);
+            await Frames(2);
+        }
+        finally
+        {
+            _view.TickEvents -= Watch;
+            _view.TimeScale = speed;
+        }
+
+        return (found, seen != null && seen == lost);
+    }
+
+    /// <summary>
+    /// Campaign: a mine and an artefact of another player's in both worlds, and one that player saw at the home base while the mission was
+    /// shown, are on screen while that player is watched, also after a switch of the world, and not in the own view; an artefact of the own
+    /// player's at the base the other way round; the whole map shows all. The worlds stand still meanwhile, as in a paused replay.
+    /// </summary>
+    private async Task KnownInBothWorlds(CampaignWorlds worlds, SimWorld missionWorld)
+    {
+        var home = worlds.BaseWorld;
+        var other = Enumerable.Range(0, VisionGrid.MaxPlayers).FirstOrDefault(p => missionWorld.AreHostile(p, worlds.LocalPlayer) && home.AreHostile(p, worlds.LocalPlayer), -1); // SetOff needs an enemy
+        if (other < 0 || GameSession.Current is not { } session || RulesAdapter.ForBlueprint("EDUMI1").Sapper is not { } sapper ||
+            missionWorld.PlaceMine(Blank(sapper.Mine), other, 0, 0) is not { } missionMine)
+        {
+            Check("another player's mine in both worlds", false, $"player {other}");
+            return;
+        }
+
+        if (home.PlaceMine(Blank(sapper.Mine), other, 0, 0) is not { } homeMine)
+        {
+            Check("another player's mine in both worlds", false, $"player {other}, none at the base");
+            await SetOff(missionWorld, missionMine, worlds.LocalPlayer);
+            return;
+        }
+
+        const string type = "NEASPECIAL1";
+        var missionGiven = missionWorld.PlaceArtefact(type, 0, 0, player: other);
+        var homeGiven = home.PlaceArtefact(type, 0, 0, player: other);
+        var homeFound = home.PlaceArtefact(type, 1, 0);
+        var homeOwn = home.PlaceArtefact(type, 2, 0, player: worlds.LocalPlayer);
+        (bool Mine, bool Given) InMission() => (worlds.MissionView.GetNode<MinePresenter>("Mines").ShownAs(missionMine.Id).Visible,
+            worlds.MissionView.GetNode<ArtefactPresenter>("Artefacts").IsShown(missionGiven.Id));
+        (bool Mine, bool Given, bool Found, bool Own) AtHome()
+        {
+            var artefacts = worlds.BaseView.GetNode<ArtefactPresenter>("Artefacts");
+            return (worlds.BaseView.GetNode<MinePresenter>("Mines").ShownAs(homeMine.Id).Visible, artefacts.IsShown(homeGiven.Id), artefacts.IsShown(homeFound.Id),
+                artefacts.IsShown(homeOwn.Id));
+        }
+
+        var stopAt = worlds.MissionView.StopAtTick;
+
+        try
+        {
+            worlds.SwitchNow(false);
+            home.ScriptShowArea(1 << other, homeFound.X, homeFound.Y, 0);
+            var seen = await Until(() => home.IsCellVisible(other, homeFound.X, homeFound.Y), 120);
+            home.ScriptHideArea(1 << other, homeFound.X, homeFound.Y);
+            seen &= await Until(() => !home.IsCellVisible(other, homeFound.X, homeFound.Y), 120);
+            worlds.MissionView.StopAtTick = missionWorld.Tick; // the clock of both worlds
+            await Frames(2);
+            var ownMission = InMission();
+            session.ViewAs(other);
+            await Frames(1);
+            var otherMission = InMission();
+            worlds.SwitchNow(true);
+            await Frames(1);
+            var otherHome = AtHome();
+            session.ViewAs(null);
+            await Frames(1);
+            var allHome = AtHome();
+            session.ViewAs(other);
+            await Frames(1);
+            var againHome = AtHome();
+            session.ViewAs(worlds.LocalPlayer);
+            await Frames(1);
+            var ownHome = AtHome();
+            worlds.SwitchNow(false);
+            await Frames(1);
+            var backMission = InMission();
+            Check("the mines and artefacts shown follow the player watched in both worlds",
+                seen && ownMission == (false, false) && otherMission == (true, true) && otherHome == (true, true, true, false) &&
+                allHome == (true, true, true, true) && againHome == otherHome && ownHome == (false, false, false, true) && backMission == (false, false),
+                $"(mine, artefact) of player {other} in the mission: own view {ownMission}, that player watched {otherMission}, back {backMission}; at the base, with an artefact " +
+                $"seen while the mission was shown ({seen}) and one of the own player's: that player watched {otherHome}, the whole map {allHome}, that player again {againHome}, own view {ownHome}");
+        }
+        finally
+        {
+            worlds.MissionView.StopAtTick = stopAt;
+            session.ViewAs(worlds.LocalPlayer);
+            worlds.SwitchNow(false);
+            missionWorld.RemoveArtefact(missionGiven.Id);
+            home.RemoveArtefact(homeOwn.Id);
+            home.RemoveArtefact(homeGiven.Id);
+            home.RemoveArtefact(homeFound.Id);
+        }
+
+        // The base goes on into the next mission: no mine is left in it.
+        var (missionGone, homeGone) = (await SetOff(missionWorld, missionMine, worlds.LocalPlayer), await SetOff(home, homeMine, worlds.LocalPlayer));
+        Check("the check's mines are gone again", missionGone && homeGone, $"mission {missionGone}, base {homeGone}");
+        // As in a game: the base's artefacts taken while the mission is shown rise when the player is back.
+        var baseArtefacts = worlds.BaseView.GetNode<ArtefactPresenter>("Artefacts");
+        var before = baseArtefacts.Rising;
+        worlds.SwitchNow(true);
+        await Frames(1);
+        var rising = baseArtefacts.Rising;
+        worlds.SwitchNow(false);
+        Check("artefacts taken at the base rise when it is shown again", before == 0 && rising == 3, $"{before} before, {rising} of 3 after");
+    }
+
+    /// <summary>Takes a check's mine away: a vehicle of <paramref name="player"/>'s sets it off (it does no damage) and is removed again.</summary>
+    private async Task<bool> SetOff(SimWorld world, Mine mine, int player)
+    {
+        // One that cannot drive (a vehicle leaves a closed cell, as the map's corner may be one, before the mine looks for it) and explores no more than the cell.
+        var unit = world.SpawnUnit("EDUMI1", player, FixVec2.CellCenter(mine.X, mine.Y), 0, new UnitStats { MaxHp = 100, Speed = Fix.Zero, SightRadius = 0 });
+        var gone = await Until(() => !world.Mines.Contains(mine), 120);
+        world.ScriptRemoveUnit(unit.Id);
+        return gone;
+    }
+}

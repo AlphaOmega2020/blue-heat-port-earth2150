@@ -606,11 +606,15 @@ public partial class GameSession : Node
         if (_view.Fog is not { } fog)
             return;
         FogOfWar.Enabled = player != null;
-        if (player is not { } p)
-            return;
-        fog.Player = p;
+        Watch(fog, player);
         if (_worlds is { BaseView.Fog: { } baseFog })
-            baseFog.Player = p;
+            Watch(baseFog, player);
+    }
+
+    private static void Watch(FogOfWar fog, int? player)
+    {
+        fog.WholeMap = player == null;
+        fog.Player = player ?? fog.Player;
     }
 
     public int ReplayEndTick => _source?.Ticks ?? _world.Tick;

@@ -13,7 +13,8 @@ namespace Earth2150.Debug;
 /// first one selected; a tank sent onto the first one's pad with a right click comes out at the second one's door. Then
 /// a UCS shadow generator (objdef's "UCSUML1 # UCSWSH1") stands next to an armed enemy tank: it is hidden from the
 /// enemy, not shot at and drawn see-through for its owner, until an enemy screamer (objdef's "EDUOH1 # EDSCREAMER1",
-/// radar and jammer) drives up: then it is seen, shot at and jammed. Screenshots: stealth_linked, stealth_teleported,
+/// radar and jammer) drives up: then it is seen, shot at and jammed. The vehicles drawn see-through follow the player
+/// watched, as in a replay (QaDriver.WatchedPlayer.cs). Screenshots: stealth_linked, stealth_teleported,
 /// stealth_hidden, stealth_detected.
 /// </summary>
 public partial class QaDriver
@@ -98,6 +99,8 @@ public partial class QaDriver
         var presenter = _view.GetNodeOrNull<StealthPresenter>("Stealth");
         await Frames(4);
         Check("its owner sees it drawn see-through", presenter is { CloakedShown: >= 1 }, $"{presenter?.CloakedShown}");
+        if (presenter != null)
+            await WithFog(() => HiddenVehiclesOfThePlayerWatched(enemy, hidden, presenter));
         _selection.Select([hidden.Id]);
         Look(hidden, 16);
         await Frames(10);
