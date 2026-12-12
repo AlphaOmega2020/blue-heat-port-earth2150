@@ -233,17 +233,23 @@ public partial class QaDriver
         return units;
     }
 
-    /// <summary>A finished building of the local player at a free site near <paramref name="near"/>.</summary>
+    /// <summary>
+    /// A finished building of the local player at a free site near <paramref name="near"/>: one the game would let a player
+    /// build on (Simulation.SimWorld.SiteProblem, the ground's level included), with passable ground beside it. A site that is
+    /// only passable may lie on a slope, and next to a centre there no add-on fits: the game refuses an add-on whose level is
+    /// more than SimWorld.SiteNeighbourLimit from its building's (Earth2150.exe 0x428630).
+    /// </summary>
     private Unit? SpawnFinished(string type, (int X, int Y) near)
     {
         var blueprint = RulesAdapter.BuildingBlueprint(type, []);
         var stats = RulesAdapter.ForBlueprint(blueprint);
+        var heading = LevelLoader.SimHeading(128);
         var site = FreeCells(near, 200, 0).FirstOrDefault(c =>
-            LevelLoader.FootprintCells(blueprint, c.X, c.Y, 128).All(f => _world.Nav.IsPassable(f.X, f.Y)) &&
+            _world.SiteProblem(stats, LevelLoader.FootprintCells(blueprint, c.X, c.Y, 128), heading, c) == null &&
             Enumerable.Range(-2, 5).All(d => _world.Nav.IsPassable(c.X + d, c.Y + 3) && _world.Nav.IsPassable(c.X + 3, c.Y + d)));
         if (site == default)
             return null;
-        return _world.SpawnStructure(blueprint, _player, site, LevelLoader.SimHeading(128), stats, LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128));
+        return _world.SpawnStructure(blueprint, _player, site, heading, stats, LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128));
     }
 
     /// <summary>Selects the centre, takes its add-on command from the card and clicks the first touching site; returns the finished add-on.</summary>
