@@ -95,8 +95,14 @@ public partial class QaDriver
 
         // One ballistic missile of the player's own on the silo field.
         var near = centres[0].Position.Cell;
-        var bbc = SpawnFinished("EDBBC", (near.X - 22, near.Y));
-        if (bbc != null && await AddOnThroughHud(bbc, "Silos") is { } silo)
+        var bbc = SpawnFinished("EDBBC", (near.X - 22, near.Y), withAddOn: true);
+        var silo = bbc != null ? await AddOnThroughHud(bbc, "Silos") : null;
+        // Without the centre or its silo the shot through the HUD is not tested: a failure, not a skip.
+        if (bbc == null || silo == null)
+        {
+            Check("own missile control centre with a silo through the HUD", false, $"centre {bbc?.TypeId}, silo {silo?.TypeId}");
+        }
+        else
         {
             foreach (var id in RulesAdapter.ForBlueprint(silo.TypeId).Weapons.SelectMany(w => w.RoundResearch))
                 _world.GrantResearch(_player, id);

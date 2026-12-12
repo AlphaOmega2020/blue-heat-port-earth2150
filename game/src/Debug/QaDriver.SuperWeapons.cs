@@ -48,7 +48,7 @@ public partial class QaDriver
             SpawnFinished("EDBRA", (camp.X - 19, camp.Y));
 
         // ---- ED: missile control centre, a silo through the HUD, the missile by supply, the shot through the HUD
-        var bbc = SpawnFinished("EDBBC", (home.X - 10, home.Y + 8));
+        var bbc = SpawnFinished("EDBBC", (home.X - 10, home.Y + 8), withAddOn: true);
         Check("missile control centre", bbc != null);
         if (bbc == null)
             return;
@@ -134,7 +134,7 @@ public partial class QaDriver
             $"launched {second != null}, intercepted {intercepted}, impact {impacted}");
 
         // ---- UCS: plasma control centre, a cannon through the HUD, 4000 ticks of charge, the shot
-        var plasma = SpawnFinished("UCSBPB", (home.X - 10, home.Y - 8));
+        var plasma = SpawnFinished("UCSBPB", (home.X - 10, home.Y - 8), withAddOn: true);
         Check("plasma control centre", plasma != null);
         var cannon = plasma != null ? await AddOnThroughHud(plasma, "PlasmaCannon") : null;
         if (plasma != null)
@@ -148,8 +148,11 @@ public partial class QaDriver
             await Frames(8);
             await Shot("ucs_ready");
             var hpA = targetsA.Sum(u => u.IsAlive ? u.Hp : 0);
+            // At what the missile left of the camp: the strongest survivor's cell (the missile may have killed what stood at
+            // the camp's centre, and a blast on an empty cell hurts nobody farther than its radius).
+            var aim = targetsA.Where(u => u.IsAlive).OrderByDescending(u => u.Hp).Select(u => u.Position.Cell).DefaultIfEmpty(campA).First();
             events = _events.Count;
-            await FireThroughHud(plasma, campA);
+            await FireThroughHud(plasma, aim);
             await ForGameTime(() => _events.Skip(events).OfType<SuperWeaponLaunched>().Any(), 10, 2);
             Look(cannon, 16);
             await Frames(6);
@@ -159,11 +162,11 @@ public partial class QaDriver
             Check("the cannon launches its blast", blast != null);
             if (blast != null)
                 await DiveOf(blast);
-            LookCell(campA.X, campA.Y, 26);
+            LookCell(aim.X, aim.Y, 26);
             await ForGameTime(() => blast == null || _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == blast.Id), 20, 2);
             await Frames(10);
             await Shot("ucs_impact");
-            var blastImpact = blast != null && _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == blast.Id && Near(e.At, campA));
+            var blastImpact = blast != null && _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == blast.Id && Near(e.At, aim));
             Check("the plasma blast hits the camp", blastImpact && targetsA.Sum(u => u.IsAlive ? u.Hp : 0) < hpA,
                 $"impact {blastImpact}, hp {hpA} → {targetsA.Sum(u => u.IsAlive ? u.Hp : 0)}");
         }
@@ -235,21 +238,123 @@ public partial class QaDriver
 
     /// <summary>
     /// A finished building of the local player at a free site near <paramref name="near"/>: one the game would let a player
-    /// build on (Simulation.SimWorld.SiteProblem, the ground's level included), with passable ground beside it. A site that is
-    /// only passable may lie on a slope, and next to a centre there no add-on fits: the game refuses an add-on whose level is
-    /// more than SimWorld.SiteNeighbourLimit from its building's (Earth2150.exe 0x428630).
+    /// build on (Simulation.SimWorld.SiteProblem, the ground's level included), with passable ground beside it, its ground levelled
+    /// as for a level's or a starting kit's building put down complete (SimWorld.LevelBuildingGround), in the simulation and on
+    /// the terrain shown. The game refuses an add-on whose level differs from its building's by more than
+    /// SimWorld.SiteNeighbourLimit (Earth2150.exe 0x428630): a building on a site that is only passable, or one left at its
+    /// anchor vertex on a slope, may have no add-on site beside it. So with <paramref name="withAddOn"/> (a building the
+    /// scenario gives its add-on) it stays only where the game accepts one beside it once its ground is levelled
+    /// (SimWorld.AddOnSiteProblem); elsewhere it is removed again (its levelled ground stays) and the next site tried. A mine
+    /// stands within its reach of ore, as the starting kit puts it down. Without a site the check fails: the scenarios rely
+    /// on these buildings.
     /// </summary>
-    private Unit? SpawnFinished(string type, (int X, int Y) near)
+    private Unit? SpawnFinished(string type, (int X, int Y) near, bool withAddOn = false)
     {
         var blueprint = RulesAdapter.BuildingBlueprint(type, []);
         var stats = RulesAdapter.ForBlueprint(blueprint);
         var heading = LevelLoader.SimHeading(128);
-        var site = FreeCells(near, 200, 0).FirstOrDefault(c =>
-            _world.SiteProblem(stats, LevelLoader.FootprintCells(blueprint, c.X, c.Y, 128), heading, c) == null &&
-            Enumerable.Range(-2, 5).All(d => _world.Nav.IsPassable(c.X + d, c.Y + 3) && _world.Nav.IsPassable(c.X + 3, c.Y + d)));
-        if (site == default)
+        var mine = MineCatchment.Applies(stats.Structure);
+        var addOnType = withAddOn ? stats.Structure?.AddOn : null;
+        var addOnBlueprint = addOnType != null ? RulesAdapter.BuildingBlueprint(addOnType, []) : null;
+        var addOnStats = addOnBlueprint != null ? RulesAdapter.ForBlueprint(addOnBlueprint) : null;
+        // 1600 passable candidates: some 20 cells around on open ground, farther (FreeCells stops at 40) where it is broken.
+        // A site with no add-on site that looks good beside it on the ground as it is now comes last: levelling the building
+        // moves the vertices they share, so it may still do.
+        var later = new List<(int X, int Y)>();
+        foreach (var site in FreeCells(near, 1600, 0))
+        {
+            if (!Fits(site))
+                continue;
+            if (addOnBlueprint != null && addOnStats != null)
+            {
+                var footprint = LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128);
+                if (!AddOnSiteBeside(addOnBlueprint, addOnStats, footprint, site, heading, null, _world.SiteGroundLevel(stats, footprint, site, heading)))
+                {
+                    later.Add(site);
+                    continue;
+                }
+            }
+
+            if (PutDown(site) is { } building)
+                return building;
+        }
+
+        // At most 50 of them: each refused one leaves its levelled ground behind.
+        var tries = 0;
+        foreach (var site in later)
+        {
+            if (!Fits(site))
+                continue;
+            if (PutDown(site) is { } building)
+                return building;
+            if (++tries == 50)
+                break;
+        }
+
+        Check($"a site for {type} near {near}", false);
+        return null;
+
+        // The site's own checks.
+        bool Fits((int X, int Y) site) =>
+            _world.SiteProblem(stats, LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128), heading, site) == null &&
+            Enumerable.Range(-2, 5).All(d => _world.Nav.IsPassable(site.X + d, site.Y + 3) && _world.Nav.IsPassable(site.X + 3, site.Y + d)) &&
+            (!mine || _world.Resources.HasAny(site.X, site.Y, SimWorld.MineRadius));
+
+        // The building put down and levelled; removed again (its levelled ground stays) when the game then refuses every add-on beside it.
+        Unit? PutDown((int X, int Y) site)
+        {
+            var footprint = LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128);
+            var building = _world.SpawnStructure(blueprint, _player, site, heading, stats, footprint);
+            LevelShown(building);
+            if (addOnBlueprint == null || addOnStats == null || AddOnSiteBeside(addOnBlueprint, addOnStats, footprint, site, heading, building, null))
+                return building;
+            _world.ScriptRemoveUnit(building.Id);
             return null;
-        return _world.SpawnStructure(blueprint, _player, site, heading, stats, LevelLoader.FootprintCells(blueprint, site.X, site.Y, 128));
+        }
+    }
+
+    /// <summary>
+    /// Levels a building's ground (SimWorld.LevelBuildingGround). Its TerrainChanged event is cleared by the next tick before
+    /// the terrain sees it (the driver runs between ticks), so the new heights go to the terrain mesh and the grid the HUD and
+    /// camera read here, as TerraformPresenter does.
+    /// </summary>
+    private void LevelShown(Unit building)
+    {
+        if (_world.LevelBuildingGround(building) is { } rect && _world.Heights is { } heights && WorksVisuals.TerrainOf(_view) is { } terrain)
+        {
+            terrain.SetHeights(rect.X0, rect.Y0, rect.X1, rect.Y1, (x, y) => heights[x, y] / 256f);
+            terrain.RebuildStaleChunks();
+        }
+    }
+
+    /// <summary>
+    /// Whether an add-on fits on a site touching a building's <paramref name="footprint"/>. With the building put down
+    /// (<paramref name="master"/>), the game's own rule (SimWorld.AddOnSiteProblem), the HUD's. Before that, on the ground as
+    /// it is now: the site is free (SimWorld.SiteProblem) and its level within SimWorld.SiteNeighbourLimit of the building's
+    /// <paramref name="level"/> to be (null: the level not compared). Levelling moves the vertices they share, so that answer
+    /// only orders the sites tried; the answer with the master decides.
+    /// </summary>
+    private bool AddOnSiteBeside(string addOnBlueprint, UnitStats addOnStats, IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) at, int heading,
+        Unit? master, int? level)
+    {
+        var cells = footprint.ToHashSet();
+        for (var dy = -4; dy <= 4; dy++)
+        {
+            for (var dx = -4; dx <= 4; dx++)
+            {
+                var anchor = (X: at.X + dx, Y: at.Y + dy);
+                var addOn = LevelLoader.FootprintCells(addOnBlueprint, anchor.X, anchor.Y, 128);
+                if (addOn.Count == 0 || addOn.Any(cells.Contains) ||
+                    !addOn.Any(c => cells.Contains((c.X + 1, c.Y)) || cells.Contains((c.X - 1, c.Y)) || cells.Contains((c.X, c.Y + 1)) || cells.Contains((c.X, c.Y - 1))))
+                    continue;
+                if (master != null ? _world.AddOnSiteProblem(master, addOnStats, addOn, heading, anchor) == null :
+                    _world.SiteProblem(addOnStats, addOn, heading, anchor) == null &&
+                    (level is not { } own || _world.SiteGroundLevel(addOnStats, addOn, anchor, heading) is not { } addOnLevel || Math.Abs(addOnLevel - own) <= SimWorld.SiteNeighbourLimit))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Selects the centre, takes its add-on command from the card and clicks the first touching site; returns the finished add-on.</summary>
