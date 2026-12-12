@@ -97,16 +97,47 @@ public class MessageHistoryTests
     }
 
     [Fact]
+    public void Entries_with_an_escaped_lone_surrogate_are_skipped()
+    {
+        // System.Text.Json reports a lone surrogate escaped in a string or a property name with InvalidOperationException:
+        // only that entry is lost.
+        var history = new MessageHistory();
+        history.Add(Note("replaced"));
+        Assert.True(history.Restore("[{\"kind\":\"note\",\"line\":\"\\ud800\"},{\"kind\":\"note\",\"line\":\"good\"}," +
+                                    "{\"kind\":\"note\",\"line\":\"x\",\"\\ud800\":1}]"));
+        Assert.Equal("good", Assert.Single(history.NewestFirst).Line);
+    }
+
+    [Fact]
     public void Text_that_is_no_valid_utf16_leaves_the_history_alone()
     {
-        // System.Text.Json reports a lone surrogate not with JsonException but with InvalidOperationException
-        // (escaped in a string or a property name) or ArgumentException (raw in the text itself).
+        // Raw in the text itself, a lone surrogate fails JsonDocument.Parse with ArgumentException.
         var history = new MessageHistory();
         history.Add(Note("kept"));
-        Assert.False(history.Restore("[{\"kind\":\"note\",\"line\":\"\\ud800\"}]"));
-        Assert.False(history.Restore("[{\"kind\":\"note\",\"line\":\"x\",\"\\ud800\":1}]"));
         Assert.False(history.Restore("[{\"kind\":\"note\",\"line\":\"\ud800\"}]"));
         Assert.Equal("kept", Assert.Single(history.NewestFirst).Line);
+    }
+
+    [Fact]
+    public void Fields_of_the_wrong_type_are_ignored()
+    {
+        var history = new MessageHistory();
+        Assert.True(history.Restore("[{\"kind\":\"note\",\"line\":\"x\",\"ticks\":\"600\"},{\"kind\":\"note\",\"line\":\"y\",\"ticks\":null}," +
+                                    "{\"kind\":\"note\",\"line\":\"z\",\"at\":[\"1\",2,3]}]"));
+        Assert.Equal(3, history.Count);
+        Assert.All(history.NewestFirst, e => Assert.Equal(-1, e.GameTicks));
+        Assert.All(history.NewestFirst, e => Assert.False(e.HasLocation));
+    }
+
+    [Fact]
+    public void Coordinates_outside_the_float_range_are_ignored()
+    {
+        // (float)1e39 is an infinity, which ToJson cannot write: it would make every later save fail.
+        var history = new MessageHistory();
+        Assert.True(history.Restore("[{\"kind\":\"alert\",\"line\":\"x\",\"at\":[1e39,0,0]}]"));
+        var entry = Assert.Single(history.NewestFirst);
+        Assert.False(entry.HasLocation);
+        Assert.True(new MessageHistory().Restore(history.ToJson()));
     }
 
     [Fact]
