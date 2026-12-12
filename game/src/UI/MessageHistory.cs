@@ -184,6 +184,12 @@ public sealed class MessageHistory
         {
             return false;
         }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        {
+            // System.Text.Json reports text that is no valid UTF-16 (a lone surrogate) this way: escaped in a
+            // string or property name as InvalidOperationException, raw in the text itself as ArgumentException.
+            return false;
+        }
 
         _entries.Clear();
         foreach (var entry in read.Skip(Math.Max(0, read.Count - Capacity)))

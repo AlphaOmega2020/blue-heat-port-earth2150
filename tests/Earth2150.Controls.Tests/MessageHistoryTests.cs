@@ -97,6 +97,19 @@ public class MessageHistoryTests
     }
 
     [Fact]
+    public void Text_that_is_no_valid_utf16_leaves_the_history_alone()
+    {
+        // System.Text.Json reports a lone surrogate not with JsonException but with InvalidOperationException
+        // (escaped in a string or a property name) or ArgumentException (raw in the text itself).
+        var history = new MessageHistory();
+        history.Add(Note("kept"));
+        Assert.False(history.Restore("[{\"kind\":\"note\",\"line\":\"\\ud800\"}]"));
+        Assert.False(history.Restore("[{\"kind\":\"note\",\"line\":\"x\",\"\\ud800\":1}]"));
+        Assert.False(history.Restore("[{\"kind\":\"note\",\"line\":\"\ud800\"}]"));
+        Assert.Equal("kept", Assert.Single(history.NewestFirst).Line);
+    }
+
+    [Fact]
     public void A_message_has_more_to_read_than_its_line()
     {
         Assert.False(new HistoryEntry(HistoryKind.Message, 0, "Kurz", Text: "Kurz").HasText);
