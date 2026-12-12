@@ -83,7 +83,7 @@ msgstr ""
 msgid "Energie knapp: {0} / {1}"
 msgstr ""
 
-#: game/src/Audio/VoicePresenter.cs
+#: game/src/Audio/VoicePresenter.cs game/src/Debug/QaDriver.LoadAlerts.cs
 msgid "Artefakt entdeckt: {0}"
 msgstr ""
 
@@ -91,11 +91,11 @@ msgstr ""
 msgid "Artefakt aufgenommen: {0}"
 msgstr ""
 
-#: game/src/Audio/VoicePresenter.cs
+#: game/src/Audio/VoicePresenter.cs game/src/Debug/QaDriver.LoadAlerts.cs
 msgid "Feindliche Hauptbasis entdeckt"
 msgstr ""
 
-#: game/src/Audio/VoicePresenter.cs
+#: game/src/Audio/VoicePresenter.cs game/src/Debug/QaDriver.LoadAlerts.cs
 msgid "Feind gesichtet: {0}"
 msgstr ""
 
