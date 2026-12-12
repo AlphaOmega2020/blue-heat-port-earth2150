@@ -35,7 +35,7 @@ public partial class SelectionController
             // Repair units over a disabled enemy they can take over: the repair cursor (SelectionController.Support.CaptureOrder).
             foreach (var id in mobile)
             {
-                if (world.Find(id) is { Stats.Repair: not null } u && world.CanCapture(u, enemy.Unit))
+                if (world.Find(id) is { Stats.Repair: not null } u && CanCapture(u, enemy))
                     return CursorKind.Repair;
             }
 

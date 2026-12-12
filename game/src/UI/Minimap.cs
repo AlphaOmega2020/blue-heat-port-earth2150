@@ -1,5 +1,6 @@
 using Earth2150.Core;
 using Earth2150.Formats.Lnd;
+using Earth2150.Simulation.Units;
 using Earth2150.World;
 using Godot;
 
@@ -109,16 +110,31 @@ public partial class Minimap : Control
         if (Simulation?.World != null)
         {
             var dot = Mathf.Max(area.Size.X / _mapCells.X * 1.6f, 2.5f);
-            foreach (var unit in Simulation.World.Units)
+            // Buildings destroyed out of sight keep their dots until their place is seen, as their models do, and their place among the
+            // others: drawn in the order of their ids, as the world's units are, so that dots on top of each other do not tell either.
+            var ghosts = Simulation.Ghosts;
+            var units = Simulation.World.Units;
+            var g = 0;
+            for (var i = 0; i < units.Count; i++)
             {
-                if (!Simulation.IsShownOnMinimap(unit))
-                    continue;
-                var p = ToScreen(new Vector2(unit.Position.X.ToFloat(), unit.Position.Y.ToFloat()));
-                DrawRect(new Rect2(p - Vector2.One * dot / 2, Vector2.One * dot), GameAssets.PlayerColor(unit.Owner));
+                for (; g < ghosts.Count && ghosts[g].Unit.Id < units[i].Id; g++)
+                    DrawDot(Simulation, ghosts[g].Unit, dot);
+                DrawDot(Simulation, units[i], dot);
             }
+
+            for (; g < ghosts.Count; g++)
+                DrawDot(Simulation, ghosts[g].Unit, dot);
         }
 
         // The view footprint and the frame are drawn on top by the overlay child (see MinimapFootprint).
+    }
+
+    private void DrawDot(SimulationView simulation, Unit unit, float size)
+    {
+        if (!simulation.IsShownOnMinimap(unit))
+            return;
+        var p = ToScreen(new Vector2(unit.Position.X.ToFloat(), unit.Position.Y.ToFloat()));
+        DrawRect(new Rect2(p - Vector2.One * size / 2, Vector2.One * size), GameAssets.PlayerColor(simulation.OwnerOnMinimap(unit)));
     }
 
     /// <summary>The overlay's drawing (every frame): view footprint, then the map frame.</summary>

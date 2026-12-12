@@ -71,7 +71,7 @@ public partial class CombatPresenter : Node3D
         if (_view?.World == null)
             return;
         NoteClock();
-        if (_status.Count > 0)
+        if (_status.Count > 0 || _viewsMade != _view.ViewsMade)
             UpdateStatus();
         if (_beams.Count > 0)
             UpdateBeams();
