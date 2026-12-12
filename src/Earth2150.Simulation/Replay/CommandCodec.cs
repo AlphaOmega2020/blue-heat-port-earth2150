@@ -175,8 +175,12 @@ public static class CommandCodec
             return value.GetInt32();
         if (type == typeof(long))
             return value.GetInt64();
+        // Out-of-range numbers in a damaged file throw FormatException or InvalidDataException, not OverflowException
+        // (see CommandLog.Read).
         if (type == typeof(ulong))
-            return ulong.Parse(value.GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+            return ulong.TryParse(value.GetString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var u)
+                ? u
+                : throw new FormatException($"{value.GetRawText()} is not a {type.Name}");
         if (type == typeof(bool))
             return value.GetBoolean();
         if (type == typeof(string))
@@ -184,10 +188,22 @@ public static class CommandCodec
         if (type.IsEnum)
             return Enum.ToObject(type, value.GetInt64());
         if (type.IsPrimitive)
-            return Convert.ChangeType(value.GetInt64(), type, System.Globalization.CultureInfo.InvariantCulture);
+        {
+            try
+            {
+                return Convert.ChangeType(value.GetInt64(), type, System.Globalization.CultureInfo.InvariantCulture);
+            }
+            catch (OverflowException e)
+            {
+                throw new InvalidDataException($"{value.GetRawText()} does not fit a {type.Name}", e);
+            }
+        }
         if (type.IsValueType && typeof(ITuple).IsAssignableFrom(type))
         {
             var types = type.GetGenericArguments();
+            // A damaged file's array of the wrong length would otherwise fail with an index error or a missing constructor.
+            if (value.GetArrayLength() != types.Length)
+                throw new InvalidDataException($"{value.GetRawText()} does not have the {types.Length} values of a {type.Name}");
             var items = value.EnumerateArray().Select((item, i) => ReadValue(item, types[i])).ToArray();
             return Activator.CreateInstance(type, items);
         }

@@ -228,6 +228,49 @@ public class ReplayTests
         }
     }
 
+    private const string WallCommand = """{"type":"BuildWallCommand","Player":1,"BuilderIds":[4],"From":[1,2],"To":[9,2]}""";
+
+    private static string LogJson(string checkpoints = """[[200,"00000000000000ab"]]""", string endHash = "0000000000000001", string command = WallCommand) =>
+        $$"""{"interval":200,"endTick":400,"endHash":"{{endHash}}","entries":[{"t":12,"c":{{command}}}],"checkpoints":{{checkpoints}}}""";
+
+    /// <summary>
+    /// A damaged log (a hand-edited or cut-off save file) is rejected with an error the save list counts as "unreadable"
+    /// (<see cref="InvalidDataException"/> or <see cref="FormatException"/>), never with an overflow or an index error:
+    /// those would escape <c>SaveStore.Read</c> and one bad file would break the whole list of saves.
+    /// </summary>
+    [Fact]
+    public void A_damaged_log_is_rejected_as_unreadable()
+    {
+        var log = CommandLog.FromJson(LogJson());
+        Assert.Equal(0xabUL, log.Checkpoints[200]);
+        Assert.Equal(ulong.MaxValue, CommandLog.ParseHex("ffffffffffffffff"));
+
+        (string Damage, string Json)[] damaged =
+        [
+            ("checkpoint hash over 64 bits", LogJson(checkpoints: """[[200,"10000000000000000"]]""")),
+            ("checkpoint without hash", LogJson(checkpoints: "[[200]]")),
+            ("empty checkpoint", LogJson(checkpoints: "[[]]")),
+            ("checkpoint that is not a pair", LogJson(checkpoints: "[200]")),
+            ("checkpoint interval of zero", LogJson().Replace("\"interval\":200", "\"interval\":0")),
+            ("end hash over 64 bits", LogJson(endHash: "10000000000000000")),
+            ("end hash not hex", LogJson(endHash: "xyz")),
+            ("cell with three coordinates", LogJson(command: WallCommand.Replace("[1,2]", "[1,2,3]"))),
+            ("cell with one coordinate", LogJson(command: WallCommand.Replace("[1,2]", "[1]"))),
+        ];
+        var escaped = new List<string>();
+        foreach (var (damage, json) in damaged)
+        {
+            var error = Xunit.Record.Exception(() => CommandLog.FromJson(json));
+            if (error is not (InvalidDataException or FormatException))
+                escaped.Add($"{damage}: {error?.GetType().Name ?? "no error"} {error?.Message}");
+        }
+
+        Assert.Empty(escaped);
+
+        // The save's own start hash and the network's hashes go through the same parser.
+        Assert.Throws<FormatException>(() => CommandLog.ParseHex("10000000000000000"));
+    }
+
     [Fact]
     public void Replayed_log_reproduces_the_game_tick_for_tick()
     {
