@@ -31,6 +31,7 @@ public partial class CombatPresenter
     private readonly Dictionary<int, ulong> _lastShieldFlash = new();
     private readonly HashSet<int> _heatKills = [];
     private readonly List<int> _statusDone = [];
+    private int _viewsMade = -1; // SimulationView.ViewsMade at the last look at the new views
     private static readonly Dictionary<string, string?> ShieldVariantCache = new(StringComparer.OrdinalIgnoreCase);
 
     private void ResetStatus()
@@ -40,6 +41,7 @@ public partial class CombatPresenter
         _status.Clear();
         _lastShieldFlash.Clear();
         _heatKills.Clear();
+        _viewsMade = -1;
     }
 
     private void OnUnitDamaged(UnitDamaged damaged)
@@ -76,17 +78,22 @@ public partial class CombatPresenter
     /// </summary>
     private void UpdateStatus()
     {
+        if (_viewsMade != _view.ViewsMade)
+            TrackNewViews();
         _statusDone.Clear();
         foreach (var (id, visual) in _status)
         {
             var view = visual.View;
-            if (!IsInstanceValid(view) || !view.IsInsideTree())
+            if (!IsInstanceValid(view) || !view.IsInsideTree() || view != _view.ViewOf(id))
             {
                 _statusDone.Add(id);
                 continue;
             }
 
-            if (!_view.Follows(view))
+            // What is shown as seen last keeps its effects, and so does a building remembered while it is hidden (on the other layer, with
+            // the fog switched off, while another player is watched). A hidden vehicle follows the world, so that an effect ended there is
+            // let go: nobody remembers it.
+            if (!_view.Follows(view) && (view.Visible || view.Unit.IsStructure))
                 continue;
             var unit = view.Unit;
             if (!unit.IsAlive || (!_view.World.IsHeated(unit) && !unit.IsDisabled))
@@ -104,11 +111,25 @@ public partial class CombatPresenter
         }
 
         foreach (var id in _statusDone)
-        {
             _status.Remove(id);
-            // Its model was built anew (refitted or taken over, for a remembered building when it came back into sight).
-            if (_view.World.Find(id) is { IsAlive: true } unit && (_view.World.IsHeated(unit) || unit.IsDisabled) && _view.ViewOf(id) is { } view)
-                Track(unit, view);
+    }
+
+    /// <summary>
+    /// Views were made or brought up to date since the last look. Their units may be heated or disabled already, without a hit that
+    /// would tell: a model built anew (refitted or taken over, for a remembered building when it comes back into sight), a building a
+    /// script handed over (a new unit with the old one's state), a game loaded, a world of the campaign shown again.
+    /// </summary>
+    private void TrackNewViews()
+    {
+        _viewsMade = _view.ViewsMade;
+        var units = _view.World.Units;
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            if (!unit.IsAlive || (!_view.World.IsHeated(unit) && !unit.IsDisabled) || _view.ViewOf(unit.Id) is not { } view)
+                continue;
+            if (!_status.TryGetValue(unit.Id, out var visual) || visual.View != view)
+                _status[unit.Id] = new StatusVisual(view); // the old view takes its glow and sparks with it
         }
     }
 

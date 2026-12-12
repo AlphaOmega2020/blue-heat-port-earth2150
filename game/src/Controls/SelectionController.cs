@@ -74,20 +74,30 @@ public partial class SelectionController : Control
     }
 
     /// <summary>
-    /// The attack order of a click on an enemy, with its mark. A remembered building may no longer exist (<see cref="UnitView.Ghost"/>):
-    /// the units then do what they do for any target out of sight (SimWorld.UpdateMovement), drive to where it was last seen and give up
-    /// there. They answer as to an attack, so nothing in the order tells that the building is gone.
+    /// The attack order of a click on an enemy, with its mark. A remembered building may no longer exist (<see cref="UnitView.Ghost"/>)
+    /// or have gone to a player who is no enemy, whom the simulation does not let them attack: the units then do what they do for any
+    /// target out of sight (SimWorld.UpdateMovement), drive to where it was last seen and give up there. One last seen with a player who
+    /// is no enemy is not attacked, whoever has it now; the player's own one is (lost there, it is attacked as an enemy's). They answer as to an attack, so the order does not tell. The armed units move, and with
+    /// them the selected members of their platoons: an attack names every unit, so a move that left the unarmed ones out would set the
+    /// named ones apart from their platoon (SimWorld.NotePlatoonOrder); loose unarmed units stay where they are, as at an attack.
     /// </summary>
     internal void IssueAttack(UnitView target, List<int> ids, OrderQueue queue)
     {
         var attack = new AttackCommand(Player, ids, target.Unit.Id, queue);
-        if (target.Ghost)
+        var world = View.World;
+        // Seen as an enemy's, or as the own one: an own building lost to an enemy out of sight, or while its world was not shown, is
+        // attacked as an enemy's would be (its pick asks the owner now).
+        var hostileAsSeen = target.SeenOwner == Player || world.AreHostile(Player, target.SeenOwner);
+        if (target.Ghost || (target.FogFrozen && !(hostileAsSeen && world.AreHostile(Player, target.Unit.Owner))))
         {
-            var world = View.World;
             var (x, y) = target.Unit.Position.Cell;
-            var armed = world.AreHostile(Player, target.Unit.Owner) ? ids.Where(id => world.Find(id) is { Weapons.Count: > 0 }).ToList() : [];
-            if (armed.Count > 0)
-                world.Issue(new MoveCommand(Player, armed, x, y, target.Unit.Layer, queue));
+            var movers = hostileAsSeen ? ArmedWithPlatoons(world, ids) : [];
+            MoveEach(world, movers, x, y, target.Unit.Layer, queue);
+            // The unarmed others get the attack itself. It does nothing but what an order always does, to their order lists: without it
+            // the list would tell. Armed ones that stay (one last seen with no enemy) get nothing, standing or not: it may be an enemy's now.
+            var others = ids.Except(movers).Where(id => world.Find(id) is { Weapons.Count: 0 }).ToList();
+            if (others.Count > 0)
+                world.Issue(attack with { UnitIds = others });
             OrderIssued?.Invoke(attack);
         }
         else
@@ -96,6 +106,31 @@ public partial class SelectionController : Control
         }
 
         MoveMarker.Spawn(View, target.GlobalPosition, new Color(1f, 0.3f, 0.25f));
+    }
+
+    /// <summary>
+    /// Sends units to a place as to a target there: each loose unit with a move of its own, since one move for several would spread
+    /// them in formation (SimWorld.FormationCells), which an attack or a take-over does not. The members of platoons go together, as a
+    /// platoon is moved.
+    /// </summary>
+    private void MoveEach(SimWorld world, List<int> ids, int x, int y, int layer, OrderQueue queue = OrderQueue.Now)
+    {
+        var together = ids.Where(id => world.Find(id) is { PlatoonId: not 0 }).ToList();
+        if (together.Count > 0)
+            world.Issue(new MoveCommand(Player, together, x, y, layer, queue));
+        foreach (var id in ids)
+        {
+            if (world.Find(id) is { PlatoonId: 0 })
+                world.Issue(new MoveCommand(Player, [id], x, y, layer, queue));
+        }
+    }
+
+    /// <summary>The armed units among <paramref name="ids"/> and the other members of their platoons among them.</summary>
+    private static List<int> ArmedWithPlatoons(SimWorld world, List<int> ids)
+    {
+        var units = ids.Select(world.Find).OfType<Unit>().ToList();
+        var platoons = units.Where(u => u.Weapons.Count > 0 && u.PlatoonId != 0).Select(u => u.PlatoonId).ToHashSet();
+        return units.Where(u => u.Weapons.Count > 0 || (u.PlatoonId != 0 && platoons.Contains(u.PlatoonId))).Select(u => u.Id).ToList();
     }
 
     public override void _Ready()
@@ -696,8 +731,10 @@ public partial class SelectionController : Control
         var groundDepth = float.NaN; // NaN: not looked up yet; infinity: no ground under the cursor
         foreach (var view in View.Views)
         {
-            var isOwn = view.Unit.Owner == Player;
-            if (!(isOwn ? own : enemies) || !view.Visible || (isOwn && (view.Ghost || view.Unit.DeliveryRole != DeliveryRole.None)))
+            // A remembered building is nobody's own, standing or a ghost: in a replay one of the recording player's buildings may be
+            // remembered by the player watched (an own building is never remembered by its owner, who always sees it).
+            var isOwn = view.Unit.Owner == Player && !view.Ghost && !view.FogFrozen;
+            if (!(isOwn ? own : enemies) || !view.Visible || (isOwn && view.Unit.DeliveryRole != DeliveryRole.None))
                 continue;
             var center = view.PickPoint;
             if (camera.IsPositionBehind(center))

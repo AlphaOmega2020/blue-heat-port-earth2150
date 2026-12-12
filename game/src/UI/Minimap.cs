@@ -110,12 +110,20 @@ public partial class Minimap : Control
         if (Simulation?.World != null)
         {
             var dot = Mathf.Max(area.Size.X / _mapCells.X * 1.6f, 2.5f);
-            // Buildings destroyed out of sight keep their dots until their place is seen, as their models do; below the living.
+            // Buildings destroyed out of sight keep their dots until their place is seen, as their models do, and their place among the
+            // others: drawn in the order of their ids, as the world's units are, so that dots on top of each other do not tell either.
             var ghosts = Simulation.Ghosts;
-            for (var i = 0; i < ghosts.Count; i++)
-                DrawDot(Simulation, ghosts[i].Unit, dot);
-            foreach (var unit in Simulation.World.Units)
-                DrawDot(Simulation, unit, dot);
+            var units = Simulation.World.Units;
+            var g = 0;
+            for (var i = 0; i < units.Count; i++)
+            {
+                for (; g < ghosts.Count && ghosts[g].Unit.Id < units[i].Id; g++)
+                    DrawDot(Simulation, ghosts[g].Unit, dot);
+                DrawDot(Simulation, units[i], dot);
+            }
+
+            for (; g < ghosts.Count; g++)
+                DrawDot(Simulation, ghosts[g].Unit, dot);
         }
 
         // The view footprint and the frame are drawn on top by the overlay child (see MinimapFootprint).

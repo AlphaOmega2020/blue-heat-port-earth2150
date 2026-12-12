@@ -186,7 +186,8 @@ public static class WorksVisuals
 }
 
 /// <summary>
-/// An ED/UCS wall segment; ED segments re-pick their variant whenever their neighbours change. Out of sight a remembered segment keeps its
+/// An ED/UCS wall segment; ED segments re-pick their variant whenever their neighbours change,
+/// as far as the player knows them (<see cref="SimulationView.WorksJoinedAt"/>). Out of sight a remembered segment keeps its
 /// variant and its site's progress as seen last (<see cref="SimulationView.Follows"/>).
 /// </summary>
 public partial class WallModel : Node3D
@@ -198,6 +199,7 @@ public partial class WallModel : Node3D
     private Node3D? _mesh;
     private (int Variant, int Heading) _shown = (-1, 0);
     private double _recheck;
+    private int _watched = -1;
 
     public WallModel(Unit unit)
     {
@@ -227,9 +229,13 @@ public partial class WallModel : Node3D
         }
 
         _recheck -= delta;
-        if (_recheck <= 0)
+        // Who is watched: a player (a replay), the whole map (-2) or nobody with the fog switched off (-3).
+        var fog = _ownView?.OwnerView?.Fog;
+        var watched = fog == null ? -1 : !FogOfWar.Enabled ? -3 : fog.Watched ?? -2;
+        if (_recheck <= 0 || watched != _watched)
         {
             _recheck = 0.25;
+            _watched = watched; // another one remembers other neighbours: at once
             Refresh();
         }
 
@@ -246,10 +252,14 @@ public partial class WallModel : Node3D
         if (variants.Count > 1 && _world != null)
         {
             var (x, y) = _unit.Position.Cell;
+            // A segment the player sees joins the neighbours they remember, whatever became of them, and those never seen as they are.
+            // One hidden from them follows the world, for another player of a replay who has it in sight
+            // (SimulationView.IsFollowedForOthers).
+            var shownBy = _ownView is { ShownOnItsLayer: true, OwnerView: { } view } ? view : null;
             var neighbours = 0;
             foreach (var (dx, dy, bit) in new[] { (0, -1, WorksVisuals.North), (1, 0, WorksVisuals.East), (0, 1, WorksVisuals.South), (-1, 0, WorksVisuals.West) })
             {
-                if (_world.WorksAt(x + dx, y + dy) is { Stats.Works: WorksKind.Wall } other && other.TypeId == _unit.TypeId)
+                if ((shownBy != null ? shownBy.WorksJoinedAt(x + dx, y + dy) : _world.WorksAt(x + dx, y + dy)) is { Stats.Works: WorksKind.Wall } other && other.TypeId == _unit.TypeId)
                     neighbours |= bit;
             }
 

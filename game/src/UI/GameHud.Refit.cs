@@ -72,14 +72,17 @@ public partial class GameHud
     {
         if ((Selection.UnitAtScreen(screen, enemies: true) ?? Selection.UnitAtScreen(screen)) is { } view)
         {
-            // A remembered building out of sight is refused as one that is not disabled, whatever became of it (SelectionController.CanCapture).
+            // A remembered building out of sight is judged by what was seen last, whatever became of it (SelectionController.CanCapture).
             var target = view.Unit;
             var capturers = Capturers(Current).Where(r => Selection.CanCapture(r, view)).Select(r => r.Id).ToList();
             if (capturers.Count == 0)
-                Toast((target.IsDisabled && !view.FogFrozen) || target.Owner == Player ? UiText.L("Kann nicht übernommen werden") : UiText.L("Nur gelähmte feindliche Einheiten und Gebäude"), HudStyle.Warn);
+            {
+                var disabled = view.FogFrozen || view.Ghost ? view.SeenDisabled : target.IsDisabled;
+                Toast(disabled || view.SeenOwner == Player ? UiText.L("Kann nicht übernommen werden") : UiText.L("Nur gelähmte feindliche Einheiten und Gebäude"), HudStyle.Warn);
+            }
             else
             {
-                Selection.IssueOrder(new CaptureCommand(Player, capturers, target.Id));
+                Selection.IssueCapture(view, capturers);
                 MoveMarker.Spawn(View, View.ToWorld(target.Position), HudStyle.Good);
             }
         }
@@ -338,15 +341,31 @@ public partial class GameHud
     /// <summary>Cursor while picking a target for a take-over, upgrade or repaint.</summary>
     private CursorKind RefitCursor(Vector2 mouse)
     {
-        var target = Mode == HudMode.Capture ? null : TargetAt(mouse);
-        var ok = Mode switch
+        if (Mode == HudMode.Capture)
+            return Selection.UnitAtScreen(mouse, enemies: true) is { } enemy && AnyCanCapture(enemy) ? CursorKind.Attack : CursorKind.Forbidden;
+        return CanRefit(TargetAt(mouse)) ? CursorKind.Repair : CursorKind.Forbidden;
+    }
+
+    /// <summary>Whether a selected repair unit can upgrade or repaint the target, whichever is being picked for.</summary>
+    private bool CanRefit(Unit? target) =>
+        Mode switch
         {
-            HudMode.Capture => Selection.UnitAtScreen(mouse, enemies: true) is { } enemy && Capturers(Current).Any(r => Selection.CanCapture(r, enemy)),
             HudMode.Upgrade => target != null && Upgraders(Current).Any(r => World.CanUpgrade(r, target)),
             HudMode.Repaint => target != null && Repainters(Current).Any(r => World.CanRepaint(r, target) && target.ColorOwner != World.RepaintColorOf(r)),
             _ => false,
         };
-        return !ok ? CursorKind.Forbidden : Mode == HudMode.Capture ? CursorKind.Attack : CursorKind.Repair;
+
+    /// <summary>Whether a selected repair unit can take the target over (a loop: the cursor is polled).</summary>
+    private bool AnyCanCapture(UnitView target)
+    {
+        var repairers = Current.Repairers;
+        for (var i = 0; i < repairers.Count; i++)
+        {
+            if (Selection.CanCapture(repairers[i], target))
+                return true;
+        }
+
+        return false;
     }
 
     // ------------------------------------------------------------------ feedback

@@ -254,6 +254,66 @@ public partial class QaDriver
             bool keptRebuilt = _view.IsShownOnMinimap(both), sinceRebuilt = _view.IsShownOnMinimap(onMinimap);
             Check("a building refitted out of sight stays on the minimap", Rebuilt() && !_world.IsVisibleTo(_player, both) && !_world.IsVisibleTo(_player, onMinimap) && keptRebuilt && sinceRebuilt,
                 $"views built anew {Rebuilt()}, seen with the fog on {keptRebuilt}, seen since {sinceRebuilt}");
+
+            // A tower only the third player saw, destroyed out of their sight: its ghost is a dot of the third player's minimap alone, not of its
+            // owner's nor of the own player's, whom the fog's friendly and in-sight answers (the empty place seen) would give one.
+            Unit? doomed = null;
+            foreach (var cell in FreeCells(near.Position.Cell, 4000, 8))
+            {
+                if (_world.IsExplored(_player, cell.X, cell.Y) || towers.Any(t => Math.Max(Math.Abs(t.Position.Cell.X - cell.X), Math.Abs(t.Position.Cell.Y - cell.Y)) < 5))
+                    continue;
+                if (SpawnFinishedAt("EDBST", cell, owner) is { } extra)
+                {
+                    doomed = extra;
+                    break;
+                }
+            }
+
+            if (doomed == null || EverSeen(_player, doomed))
+            {
+                Check("a tower never seen for the ghost on the minimap", false, doomed == null ? "no free cell" : $"seen by the own player at {doomed.Position.Cell}");
+                if (doomed != null)
+                    _world.ScriptRemoveUnit(doomed.Id);
+            }
+            else
+            {
+                var (doomedX, doomedY) = doomed.Position.Cell;
+                var remembered = _view.RememberFor;
+                try
+                {
+                    _view.RememberFor = 1 << third;
+                    await ShowTo(third, doomed);
+                    _world.ScriptKillUnit(doomed.Id);
+                    await FastForward(() => _world.Find(doomed.Id) == null, 5);
+                    _world.ScriptShowArea(1 << _player, doomedX, doomedY, 1);
+                    await FastForward(() => _world.IsCellVisible(_player, doomedX, doomedY), 5);
+                    await Frames(3);
+                    var isGhost = _view.ViewOf(doomed.Id) is { Ghost: true };
+                    session.ViewAs(third);
+                    await Frames(3);
+                    var dotThird = _view.IsShownOnMinimap(doomed);
+                    session.ViewAs(owner);
+                    await Frames(3);
+                    var dotOwner = _view.IsShownOnMinimap(doomed);
+                    session.ViewAs(_player);
+                    await Frames(3);
+                    var dotOwn = _view.IsShownOnMinimap(doomed);
+                    Check("the minimap alone shows a destroyed tower's ghost to who remembers it only",
+                        isGhost && dotThird && !dotOwner && !dotOwn && _world.IsCellVisible(_player, doomedX, doomedY),
+                        $"ghost {isGhost}, dot for player {third} {dotThird}, for its owner {dotOwner}, for the own player seeing the empty place {dotOwn}");
+                }
+                finally
+                {
+                    _view.RememberFor = remembered;
+                    session.ViewAs(_player);
+                    _world.ScriptHideArea(1 << _player, doomedX, doomedY);
+                }
+
+                // The ghost goes when its place is seen again by the player who remembers it.
+                _world.ScriptShowArea(1 << third, doomedX, doomedY, 1);
+                await FastForward(() => _view.ViewOf(doomed.Id) == null, 5);
+                _world.ScriptHideArea(1 << third, doomedX, doomedY);
+            }
         }
         finally
         {
@@ -406,14 +466,19 @@ public partial class QaDriver
                 await FastForward(() => cells.All(c => _world.WorksAt(c.X, c.Y) != null), 10, 1);
                 await ThirdSees(true);
                 session.ViewAs(third);
-                await FastForward(() => Work() != null, 120, 1);
-                var site = Work();
+                // The way there fast, the work at the game's own pace: FastForward counts frames too, and a piece starts within a few ticks.
+                await FastForward(() => cells.Any(c => Math.Abs(c.X - builder.Position.Cell.X) <= 3 && Math.Abs(c.Y - builder.Position.Cell.Y) <= 3), 120);
+                Unit? site = null;
+                await FastForward(() => (site ??= Work()) != null, 60, 1);
+                // The script's reveal lasts 10 s and the wait for a site at work may take longer: renewed, so that the site is seen at work.
+                if (site != null)
+                    await ThirdSees(true);
                 foreach (var (x, y) in cells)
                     _world.ScriptHideArea(1 << third, x, y);
-                await FastForward(() => site == null || !_world.IsVisibleTo(third, site), 5, 1);
-                var (frame, progress) = site == null ? (-1f, default) : (SiteFrame(site), site.BuildProgress);
+                var frame = site == null ? -1f : await LastFrameSeen(site, third);
+                var progress = site?.BuildProgress ?? default;
                 await FastForward(() => site is not { UnderConstruction: true } || site.BuildProgress > progress + Simulation.Math.Fix.FromInt(site.Stats.BuildTicks / 3), 30, 1);
-                Check("a bridge's site keeps the progress seen last", site != null && frame >= 0 && Mathf.IsEqualApprox(SiteFrame(site), frame) &&
+                Check("a bridge's site keeps the progress seen last", site != null && frame > 0 && Mathf.IsEqualApprox(SiteFrame(site), frame) &&
                     (!site.UnderConstruction || site.BuildProgress > progress) && !_world.IsVisibleTo(third, site),
                     site == null ? "no piece under construction" : $"frame {frame} → {SiteFrame(site)}, progress {progress.ToFloat():0} → {site.BuildProgress.ToFloat():0} of {site.Stats.BuildTicks}");
                 session.ViewAs(_player);

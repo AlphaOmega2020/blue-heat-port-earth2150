@@ -4,6 +4,7 @@ using Earth2150.Formats.Par;
 using Earth2150.Rendering;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Scripting;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
 using Earth2150.World;
@@ -41,9 +42,21 @@ public partial class QaDriver
                 await HeatAndDestructionUntold(heated, rival, designs, spawned);
             else
                 Check("a place for a tower never seen (heat)", false);
+            await SiteTakeOverUntold(near, rival, designs, spawned);
+            if (Remote(near, owner, spawned) is { } unshown)
+                await DisabledWhileNotShown(unshown, rival, designs, spawned);
+            else
+                Check("a place for a tower never seen (not shown)", false);
+            if (Remote(near, _player, spawned) is { } ownTower)
+                await OwnLostWhileNotShown(ownTower, rival, designs, spawned);
+            else
+                Check("a place for an own tower out of sight", false);
             await WallUntold(near, spawned);
             for (var phase = 0; phase < 4; phase++)
+            {
                 await ScriptTransferShowsOne(near, rival, phase, spawned);
+                await LateAllyShowsOne(near, rival, phase, spawned);
+            }
         }
         finally
         {
@@ -57,14 +70,14 @@ public partial class QaDriver
     }
 
     /// <summary>An enemy tower at a place nobody of the own side sees, away from the others of these checks.</summary>
-    private Unit? Remote(Unit near, int owner, List<int> spawned)
+    private Unit? Remote(Unit near, int owner, List<int> spawned, Func<(int X, int Y), bool>? fits = null)
     {
         foreach (var cell in FreeCells(near.Position.Cell, 6000, 10))
         {
             if (_world.IsCellVisible(_player, cell.X, cell.Y) ||
                 spawned.Select(_world.Find).OfType<Unit>().Any(u => Math.Max(Math.Abs(u.Position.Cell.X - cell.X), Math.Abs(u.Position.Cell.Y - cell.Y)) < 12))
                 continue;
-            if (SpawnFinishedAt("EDBST", cell, owner) is not { } tower)
+            if (fits?.Invoke(cell) == false || SpawnFinishedAt("EDBST", cell, owner) is not { } tower)
                 continue;
             spawned.Add(tower.Id);
             return tower;
@@ -111,7 +124,7 @@ public partial class QaDriver
         await Frames(5);
         var unseen = Sparks(_view.ViewOf(tower.Id));
 
-        // A repair unit that takes disabled buildings over: the cursor offers it only where the building is in sight.
+        // A repair unit that takes disabled buildings over: the cursor offers it only for a building seen disabled.
         const string RepairBlueprint = "EDUOH1 # EDREPAIR2";
         var home = FreeCellNear(Home().Cell, 4);
         var repairer = _world.SpawnUnit(RepairBlueprint, _player, FixVec2.CellCenter(home.X, home.Y), 0, RulesAdapter.ForBlueprint(RepairBlueprint));
@@ -129,15 +142,258 @@ public partial class QaDriver
 
         await Sight(cell, false);
         var before = _view.OwnerOnMinimap(tower);
+        var cursorRemembered = _selection.CursorAt(at); // seen disabled, out of sight now
+        // It is disabled still: the order is a take-over in the simulation too.
+        await Click(at, MouseButton.Right);
+        await FastForward(() => repairer.CurrentPath.Count > 0, 3, 1);
+        var accepted = repairer.RepairOperation == RepairOperation.Capture && repairer.RepairTargetId == tower.Id;
+        var endAccepted = repairer.CurrentPath.LastOrDefault();
+        await Halt(repairer);
         _world.Capture(tower, rival); // its electronics work again
         await Frames(10);
         var (owner, sparks) = (_view.OwnerOnMinimap(tower), Sparks(_view.ViewOf(tower.Id)));
+        var cursorTaken = _selection.CursorAt(at);
+        // The order click goes by what was seen too: the repair unit drives to the building, which it cannot take over any more.
+        _orders.Clear();
+        await Click(at, MouseButton.Right);
+        await FastForward(() => repairer.CurrentPath.Count > 0, 3, 1);
+        var end = repairer.CurrentPath.LastOrDefault();
+        var driving = _orders.OfType<CaptureCommand>().Any(c => c.TargetUnitId == tower.Id) && repairer.CurrentPath.Count > 0 &&
+                      Math.Abs(end.X - endAccepted.X) <= 3 && Math.Abs(end.Y - endAccepted.Y) <= 3;
+        await Halt(repairer);
+
+        // An attack goes by the owner seen last: at peace with the one who has it now the tank drives there all the same, at peace with the
+        // one it was seen with it stays, although an enemy has it now.
+        var tankDesign = designs.First(d => d.Stats.Weapons.Any(w => w.Effect == WeaponEffect.Heat));
+        var tank = _world.SpawnUnit(tankDesign.Blueprint, _player, FixVec2.CellCenter(home.X, home.Y), 0, tankDesign.Stats);
+        spawned.Add(tank.Id);
+        var (newAtPeace, oldAtPeace) = (await DrivesAtPeaceWith(rival), await DrivesAtPeaceWith(before));
+        Check("an attack order on a building taken over out of sight goes by the owner seen last", newAtPeace && !oldAtPeace,
+            $"at peace with its new owner the tank drives there {newAtPeace}, at peace with the old one {oldAtPeace}");
+        _selection.Select([repairer.Id]);
+
+        async Task<bool> DrivesAtPeaceWith(int other)
+        {
+            _world.Issue(new DeclareRelationCommand(_player, other, Relation.Neutral));
+            await FastForward(() => !_world.AreHostile(_player, other), 3, 1);
+            if (_view.ViewOf(tower.Id) is { } target)
+                _selection.IssueAttack(target, [tank.Id], OrderQueue.Now);
+            await FastForward(() => tank.CurrentPath.Count > 0, 2, 1);
+            var drives = tank.CurrentPath.Count > 0;
+            await Halt(tank);
+            _world.Issue(new DeclareRelationCommand(_player, other, Relation.Enemy));
+            await FastForward(() => _world.AreHostile(_player, other), 3, 1);
+            return drives;
+        }
+
         await Sight(cell, true);
-        var (ownerSeen, sparksSeen) = (_view.OwnerOnMinimap(tower), Sparks(_view.ViewOf(tower.Id)));
+        var (ownerSeen, sparksSeen, cursorAgain) = (_view.OwnerOnMinimap(tower), Sparks(_view.ViewOf(tower.Id)), _selection.CursorAt(at));
         Check("a building taken over out of sight keeps its dot's colour and its sparks until it is seen",
             before != rival && owner == before && sparks && ownerSeen == rival && !sparksSeen && !tower.IsDisabled,
             $"minimap owner {before}, taken over by {rival}: {owner}, seen {ownerSeen}; sparks {sparks}, seen {sparksSeen}");
+        Check("the take-over is offered out of sight by what was seen last, and in sight by what the simulation says",
+            cursorRemembered == CursorKind.Repair && accepted && cursorTaken == CursorKind.Repair && driving && cursorAgain == CursorKind.Attack,
+            $"seen disabled, out of sight {cursorRemembered}, right click takes it over {accepted}, taken over meanwhile {cursorTaken}, right click answered as a take-over with the same way {driving}, in sight again {cursorAgain}");
         await Sight(cell, false);
+
+        // "Nur Minikarte": the world shows who owns it now, the minimap who owned it when its place was in sight.
+        try
+        {
+            SetFogOption(off: true, keepMinimap: true);
+            await Frames(3);
+            var view = _view.ViewOf(tower.Id);
+            _world.Capture(tower, before);
+            await FastForward(() => _view.ViewOf(tower.Id) != view, 5);
+            await Frames(3);
+            var (hidden, shown) = (_view.OwnerOnMinimap(tower), _view.IsShownOnMinimap(tower));
+            await Sight(cell, true);
+            var inSight = _view.OwnerOnMinimap(tower);
+            await Sight(cell, false);
+            Check("with the minimap's fog alone a building taken over out of sight keeps its dot's colour", view != _view.ViewOf(tower.Id) && shown && hidden == rival && inSight == before,
+                $"dot {shown}, minimap owner {rival}, taken over by {before}: {hidden}, seen {inSight}");
+        }
+        finally
+        {
+            SetFogOption(off: false);
+        }
+
+        await Frames(3);
+    }
+
+    private async Task Halt(Unit own)
+    {
+        _world.Issue(new StopCommand(_player, [own.Id]));
+        await FastForward(() => own.Order == UnitOrder.Idle && own.CurrentPath.Count == 0, 5, 1);
+    }
+
+    /// <summary>A building in sight disabled in ticks nobody was shown (a game loading, a world of the campaign not shown) has its sparks afterwards.</summary>
+    private async Task DisabledWhileNotShown(Unit tower, int rival, List<UnitDesign> designs, List<int> spawned)
+    {
+        var cell = tower.Position.Cell;
+        var owner = tower.Owner;
+        await Sight(cell, true);
+        var design = designs.First(d => d.Stats.Weapons.Any(w => w.Effect == WeaponEffect.Disable));
+        var (x, y) = FreeCellNear((cell.X + 3, cell.Y), 3);
+        var gun = _world.SpawnUnit(design.Blueprint, rival, FixVec2.CellCenter(x, y), 0, design.Stats);
+        spawned.Add(gun.Id);
+        await Frames(3); // its view is made now, not afterwards
+        _view.Hold = true;
+        try
+        {
+            _world.Issue(new AttackCommand(rival, [gun.Id], tower.Id));
+            for (var i = 0; i < 3000 && !tower.ElectronicsDestroyed; i++)
+                _view.StepHeadless(SimulationView.IsSimulationSide);
+            _world.ScriptRemoveUnit(gun.Id);
+            _view.CatchUp();
+        }
+        finally
+        {
+            _view.Hold = false;
+        }
+
+        await Sight(cell, true);
+        await Frames(10);
+        var sparks = Sparks(_view.ViewOf(tower.Id));
+        Check("a building disabled while its world was not shown has its sparks afterwards", tower.IsDisabled && sparks, $"disabled {tower.IsDisabled}, sparks {sparks}");
+        await Sight(cell, false);
+
+        // It works again out of sight while the other layer is shown: back on the surface it has the sparks seen last.
+        if (LayerView.Active is { } layers)
+        {
+            layers.SetUnderground(true, instant: true);
+            await Frames(5);
+            _world.Capture(tower, rival); // its electronics work again
+            await Frames(20);
+            layers.SetUnderground(false, instant: true);
+            await Frames(5);
+            var kept = Sparks(_view.ViewOf(tower.Id));
+            Check("a remembered building that works again while the other layer is shown keeps its sparks", !tower.IsDisabled && kept,
+                $"disabled {tower.IsDisabled}, sparks {kept}");
+        }
+
+        // A vehicle seen disabled that works again out of sight: hidden, nobody remembers it, so its sparks go.
+        var victimDesign = designs.OrderBy(d => d.Stats.Weapons.Count).First(d => d.Group == DesignGroup.Land && !d.Stats.ElectronicsRecover); // one that does not shoot back
+        var (vx, vy) = FreeCellNear((cell.X - 4, cell.Y), 3);
+        var vehicle = _world.SpawnUnit(victimDesign.Blueprint, owner, FixVec2.CellCenter(vx, vy), 0, victimDesign.Stats);
+        spawned.Add(vehicle.Id);
+        _world.Issue(new StopCommand(owner, [vehicle.Id]));
+        await Sight((vx, vy), true, 3);
+        var ion = _world.SpawnUnit(design.Blueprint, rival, FixVec2.CellCenter(vx + 3, vy), 0, design.Stats);
+        spawned.Add(ion.Id);
+        _world.Issue(new AttackCommand(rival, [ion.Id], vehicle.Id));
+        // Disabled below the cap, not for good: its electronics recover by themselves (SimWorld.Combat).
+        var knocked = await FastForward(() => vehicle.IsDisabled, 60, 1);
+        var ticks = vehicle.DisabledTicks;
+        _world.ScriptRemoveUnit(ion.Id);
+        await Frames(3);
+        var seen = Sparks(_view.ViewOf(vehicle.Id));
+        await Sight((vx, vy), false);
+        await FastForward(() => !vehicle.IsDisabled, 60, 4);
+        await Frames(10);
+        var left = Sparks(_view.ViewOf(vehicle.Id));
+        Check("a vehicle that works again out of sight loses its sparks", knocked && ticks < int.MaxValue && seen && !vehicle.IsDisabled && _view.ViewOf(vehicle.Id) is { Visible: false } && !left,
+            $"disabled {knocked} for {ticks} ticks, sparks in sight {seen}, hidden {_view.ViewOf(vehicle.Id) is { Visible: false }}, sparks afterwards {left}");
+        _world.ScriptRemoveUnit(vehicle.Id);
+    }
+
+    /// <summary>An own building taken by an enemy while its world was not shown, out of sight now: an attack order on it is carried out.</summary>
+    private async Task OwnLostWhileNotShown(Unit tower, int rival, List<UnitDesign> designs, List<int> spawned)
+    {
+        await Frames(5);
+        _view.Hold = true;
+        try
+        {
+            _world.Capture(tower, rival);
+            for (var i = 0; i < 8; i++)
+                _view.StepHeadless(SimulationView.IsSimulationSide);
+            _view.CatchUp();
+        }
+        finally
+        {
+            _view.Hold = false;
+        }
+
+        await Frames(5);
+        var frozen = _view.ViewOf(tower.Id) is { FogFrozen: true, SeenOwner: var seen } && seen == _player && !_world.IsVisibleTo(_player, tower);
+        var design = designs.First(d => d.Stats.Weapons.Any(w => w.Effect == WeaponEffect.Heat));
+        var home = FreeCellNear(Home().Cell, 4);
+        var tank = _world.SpawnUnit(design.Blueprint, _player, FixVec2.CellCenter(home.X, home.Y), 0, design.Stats);
+        spawned.Add(tank.Id);
+        await Frames(3);
+        if (_view.ViewOf(tower.Id) is { } target)
+            _selection.IssueAttack(target, [tank.Id], OrderQueue.Now);
+        await FastForward(() => tank.CurrentPath.Count > 0, 2, 1);
+        var drives = tank.CurrentPath.Count > 0 && tank.Order == UnitOrder.Attack;
+        _world.Issue(new StopCommand(_player, [tank.Id]));
+        Check("an own building lost to an enemy while its world was not shown is attacked as seen", frozen && drives,
+            $"kept as the own one out of sight {frozen}, the tank goes to attack it {drives} ({tank.Order})");
+    }
+
+    /// <summary>
+    /// A building that rises out of the ground has no site model of its own: seen disabled and unfinished, it is offered for a take-over
+    /// out of sight as little as in sight.
+    /// </summary>
+    private async Task SiteTakeOverUntold(Unit near, int rival, List<UnitDesign> designs, List<int> spawned)
+    {
+        var owner = near.Owner;
+        var blueprint = RulesAdapter.BuildingBlueprint("UCSBPP", []);
+        var stats = RulesAdapter.ForBlueprint(blueprint);
+        var heading = LevelLoader.SimHeading(128);
+        // Its place: one marked by a tower that is taken away again, with room for the larger building.
+        if (Remote(near, owner, spawned, c => _world.SiteProblem(stats, SimWorld.FootprintOf(stats, c, heading), heading, c) == null) is not { } mark)
+        {
+            Check("a place for a site never seen", false);
+            return;
+        }
+
+        var cell = mark.Position.Cell;
+        _world.ScriptRemoveUnit(mark.Id);
+        var money = _world.Player(owner).Money;
+        foreach (var research in stats.RequiredResearch)
+            _world.GrantResearch(owner, research);
+        _world.SetMoney(owner, money + 100000);
+        var known = _world.Units.Select(u => u.Id).ToHashSet();
+        _world.Issue(new BuildCommand(owner, [], blueprint, cell.X, cell.Y, heading)); // nobody builds it: it stays a site
+        Unit? site = null;
+        await FastForward(() => (site = _world.Units.FirstOrDefault(u => !known.Contains(u.Id) && u.Owner == owner && u.UnderConstruction && u.TypeId == blueprint)) != null, 5, 1);
+        _world.SetMoney(owner, money);
+        if (site == null)
+        {
+            Check("a UCS construction site", false, $"at {cell}");
+            return;
+        }
+
+        spawned.Add(site.Id);
+        var design = designs.First(d => d.Stats.Weapons.Any(w => w.Effect == WeaponEffect.Disable));
+        var (x, y) = FreeCellNear((cell.X + 4, cell.Y), 4);
+        var gun = _world.SpawnUnit(design.Blueprint, rival, FixVec2.CellCenter(x, y), 0, design.Stats);
+        spawned.Add(gun.Id);
+        _world.Issue(new AttackCommand(rival, [gun.Id], site.Id));
+        var knocked = await FastForward(() => site.ElectronicsDestroyed, 90, 4);
+        _world.ScriptRemoveUnit(gun.Id);
+        const string RepairBlueprint = "EDUOH1 # EDREPAIR2";
+        var home = FreeCellNear(Home().Cell, 4);
+        var repairer = _world.SpawnUnit(RepairBlueprint, _player, FixVec2.CellCenter(home.X, home.Y), 0, RulesAdapter.ForBlueprint(RepairBlueprint));
+        spawned.Add(repairer.Id);
+        await Sight(cell, true);
+        _selection.Select([repairer.Id]);
+        var at = await PointerOn(site);
+        var inSight = _selection.CursorAt(at);
+        await Sight(cell, false);
+        var view = _view.ViewOf(site.Id);
+        var outOfSight = _selection.CursorAt(at);
+        Check("a disabled construction site is not offered for a take-over out of sight either",
+            knocked && view is { FogFrozen: true, IsConstructionSite: false, SeenDisabled: true } && inSight == CursorKind.Attack && outOfSight == CursorKind.Attack,
+            $"disabled {knocked}, under construction {site.UnderConstruction}, in sight {inSight}, out of sight {outOfSight}");
+        _selection.Select([]);
+
+        // Handed over by a script it is a new unit that nobody has hit: disabled all the same, and its new owner sees it.
+        var copy = _world.ScriptTransferUnit(site.Id, _player);
+        if (copy != null)
+            spawned.Add(copy.Id);
+        await Frames(10);
+        var sparks = copy != null && Sparks(_view.ViewOf(copy.Id));
+        Check("a disabled building handed over by a script keeps its sparks", copy is { IsDisabled: true } && sparks, $"disabled {copy?.IsDisabled}, sparks {sparks}");
     }
 
     private async Task HeatAndDestructionUntold(Unit tower, int rival, List<UnitDesign> designs, List<int> spawned)
@@ -178,11 +434,17 @@ public partial class QaDriver
         var at = await PointerOn(tower);
         var dot = _view.OwnerOnMinimap(tower);
         var alive = (Hit: _selection.HoverAt(at)?.Unit.Id, Cursor: _selection.CursorAt(at), Dot: _view.IsShownOnMinimap(tower));
+        var ownerAlive = HitAs(tower.Owner);
         var (headingAlive, endAlive) = await AttackClick(at, tower, own);
+        var unarmed = _world.SpawnUnit("EDUBU1", _player, FixVec2.CellCenter(home.X, home.Y), 0, RulesAdapter.ForBlueprint("EDUBU1"));
+        spawned.Add(unarmed.Id);
+        var listsAlive = await OrderLists(tower, unarmed);
+        var peaceAlive = await AtPeace();
         _world.ScriptKillUnit(tower.Id);
         await FastForward(() => _world.Find(tower.Id) == null, 5);
         await Frames(3);
         var gone = (Hit: _selection.HoverAt(at)?.Unit.Id, Cursor: _selection.CursorAt(at), Dot: _view.IsShownOnMinimap(tower));
+        var ownerGone = HitAs(tower.Owner);
         var listed = _view.Ghosts.Any(g => g.Unit.Id == tower.Id);
         Check("a glow seen last stays when the building cools down and is destroyed out of sight", left && cooled && kept && Glows(_view.ViewOf(tower.Id)),
             $"glow as sight ends {left}, cooled down {cooled}, then {kept}, destroyed {Glows(_view.ViewOf(tower.Id))}");
@@ -193,14 +455,64 @@ public partial class QaDriver
 
         // The place may be out of reach: the way then ends as near as it gets, beside the building while it stands.
         var (headingGone, endGone) = await AttackClick(at, tower, own);
+        // In a replay the player whose controls they are may own a building the player watched remembers.
+        Check("the pointer and the cursor find a building destroyed out of sight as before, also for the player whose controls they are",
+            ownerAlive.Hit == tower.Id && ownerGone == ownerAlive, $"alive {ownerAlive}, destroyed {ownerGone}");
         Check("an attack order on a building destroyed out of sight sends the units to its place",
             headingAlive && headingGone && Math.Abs(endAlive.X - endGone.X) <= 3 && Math.Abs(endAlive.Y - endGone.Y) <= 3,
             $"answered as an attack: alive {headingAlive}, destroyed {headingGone}; way to {endAlive}, then to {endGone}, building at {cell}");
+
+        var listsGone = await OrderLists(tower, unarmed);
+        var peaceGone = await AtPeace();
+        Check("an attack order on a building destroyed out of sight goes into the list of an unarmed unit as before", listsAlive == (1, 0) && listsGone == listsAlive,
+            $"orders listed with Shift, then after one given at once: alive {listsAlive}, destroyed {listsGone}");
+        Check("an attack order on a building of a player at peace destroyed out of sight leaves an armed unit alone as before", peaceAlive == (0, 0) && peaceGone == peaceAlive,
+            $"orders listed with Shift, then after one given at once: alive {peaceAlive}, destroyed {peaceGone}");
+
+        (int? Hit, CursorKind? Cursor) HitAs(int player)
+        {
+            var controls = _selection.Player;
+            _selection.Player = player;
+            var answer = (_selection.HoverAt(at)?.Unit.Id, _selection.CursorAt(at));
+            _selection.Player = controls;
+            return answer;
+        }
+
+        async Task<(int Shift, int Now)> AtPeace()
+        {
+            _world.Issue(new DeclareRelationCommand(_player, tower.Owner, Relation.Neutral));
+            var peace = await FastForward(() => !_world.AreHostile(_player, tower.Owner), 3, 1);
+            var lists = await OrderLists(tower, own);
+            _world.Issue(new DeclareRelationCommand(_player, tower.Owner, Relation.Enemy));
+            await FastForward(() => _world.AreHostile(_player, tower.Owner), 3, 1);
+            return peace ? lists : (-1, -1);
+        }
 
         await Sight(cell, true);
         Check("the place in sight ends what was remembered", _view.ViewOf(tower.Id) == null && _view.Ghosts.All(g => g.Unit.Id != tower.Id) && _selection.HoverAt(at)?.Unit.Id != tower.Id,
             $"view left {_view.ViewOf(tower.Id) != null}, under the pointer {_selection.HoverAt(at)?.Unit.Id}");
         await Sight(cell, false);
+    }
+
+    /// <summary>How many attacks on the target a unit under way lists after one given with Shift, and then after one given at once.</summary>
+    private async Task<(int Shift, int Now)> OrderLists(Unit target, Unit unit)
+    {
+        if (_view.ViewOf(target.Id) is not { } view)
+            return (-1, -1);
+        var (x, y) = FreeCellNear((unit.Position.Cell.X + 8, unit.Position.Cell.Y), 6);
+        _world.Issue(new MoveCommand(_player, [unit.Id], x, y));
+        await FastForward(() => unit.CurrentPath.Count > 0, 3, 1);
+        _selection.IssueAttack(view, [unit.Id], OrderQueue.Append);
+        await Frames(10);
+        var shift = Attacks();
+        _selection.IssueAttack(view, [unit.Id], OrderQueue.Now);
+        await Frames(10);
+        var now = Attacks();
+        _world.Issue(new StopCommand(_player, [unit.Id]));
+        await FastForward(() => unit.Order == UnitOrder.Idle && unit.CurrentPath.Count == 0, 5, 1);
+        return (shift, now);
+
+        int Attacks() => unit.Behaviour.QueuedOrders.Count(c => c is AttackCommand a && a.TargetUnitId == target.Id);
     }
 
     /// <summary>Right-clicks an attack on a building: whether the unit answers to an attack and drives off, and where its way ends. It is stopped then.</summary>
@@ -222,8 +534,34 @@ public partial class QaDriver
     /// <summary>The frame of its construction animation that a wall or bridge site shows, -1 without one.</summary>
     private float SiteFrame(Unit site) => WorksMesh(_view.ViewOf(site.Id)) is { } mesh && MeshAnimation.Of(mesh) is { } animation ? animation.GetFrame(2) : -1;
 
-    /// <summary>An ED wall: the site under work keeps the progress seen last, a segment keeps its shape when its neighbour is destroyed.</summary>
+    /// <summary>Waits until sight of a site ends: the frame of its construction animation shown last while the player saw it.</summary>
+    private async Task<float> LastFrameSeen(Unit site, int player)
+    {
+        var frame = SiteFrame(site);
+        for (var i = 0; i < 600 && _world.IsVisibleTo(player, site); i++)
+        {
+            frame = SiteFrame(site);
+            await Frames(1);
+        }
+
+        return frame;
+    }
+
+    /// <summary>An ED wall: the site under work keeps the progress seen last, a segment keeps its shape when its neighbour is destroyed, and one at the edge of sight goes on to a neighbour never seen.</summary>
     private async Task WallUntold(Unit near, List<int> spawned)
+    {
+        var money = _world.Player(near.Owner).Money; // the wall is paid for by its owner: given back
+        try
+        {
+            await WallUntoldChecks(near, spawned);
+        }
+        finally
+        {
+            _world.SetMoney(near.Owner, money);
+        }
+    }
+
+    private async Task WallUntoldChecks(Unit near, List<int> spawned)
     {
         var owner = near.Owner;
         const string BuilderBlueprint = "EDUBU1";
@@ -255,28 +593,64 @@ public partial class QaDriver
         await FastForward(() => cells.All(c => _world.WorksAt(c.X, c.Y) != null), 10, 1);
         var sites = cells.Select(c => _world.WorksAt(c.X, c.Y)).OfType<Unit>().ToList();
         spawned.AddRange(sites.Select(s => s.Id));
+
+        // The last segment but one in sight alone, its neighbours never seen: the wall goes on, also at the edge of sight.
+        if (sites.Count >= 5)
+        {
+            var edge = sites[^2];
+            await Sight(edge.Position.Cell, true, 0);
+            await Frames(30);
+            var edgeMesh = WorksMesh(_view.ViewOf(edge.Id));
+            var unseen = new[] { sites[^1], sites[^3] }.All(s => _view.ViewOf(s.Id) is { Visible: false, Seen: false });
+            await Sight(middle, true, 5);
+            await Frames(30);
+            Check("a wall segment at the edge of sight joins a neighbour never seen", unseen && edgeMesh != null && WorksMesh(_view.ViewOf(edge.Id)) == edgeMesh,
+                $"neighbours never seen {unseen}, the same shape with them in sight {WorksMesh(_view.ViewOf(edge.Id)) == edgeMesh}");
+            await Sight(edge.Position.Cell, false, 0);
+        }
+
         await Sight(middle, true, 5);
 
         // Sight ends while a segment is being built.
         Unit? Work() => _world.Find(builder.BuildSiteId) is { UnderConstruction: true } s && s.BuildProgress > Fix.Zero && s.BuildProgress < Fix.FromInt(s.Stats.BuildTicks / 3) ? s : null;
-        await FastForward(() => Work() != null, 60, 1);
-        var site = Work();
+        Unit? site = null;
+        await FastForward(() => (site ??= Work()) != null, 60, 1); // kept once found: the wait asks again two frames later
+        // The script's reveal lasts 10 s and the wait for a site at work may take longer: renewed, so that the site is seen at work.
+        if (site != null)
+            await Sight(middle, true, 5);
         _world.ScriptHideArea(1 << _player, middle.X, middle.Y);
-        await FastForward(() => site == null || !_world.IsVisibleTo(_player, site), 5, 1);
         if (site == null)
         {
-            Check("an enemy wall under construction", false, $"{sites.Count} sites, builder {builder.Order}");
+            Check("an enemy wall under construction", false, $"{sites.Count} sites from {line.A} to {line.B}, builder {builder.Order} at {builder.Position.Cell}, way {builder.CurrentPath.Count}, tick {_world.Tick}, at {_world.Find(builder.BuildSiteId)?.Position.Cell}, built {string.Join(' ', sites.Select(s => $"{s.BuildProgress.ToFloat():0}/{s.Stats.BuildTicks}{(s.UnderConstruction ? "" : "!")}"))}");
             return;
         }
 
-        var (frame, progress) = (SiteFrame(site), site.BuildProgress);
+        var (frame, progress) = (await LastFrameSeen(site, _player), site.BuildProgress);
         await FastForward(() => !site.UnderConstruction || site.BuildProgress > progress + Fix.FromInt(site.Stats.BuildTicks / 3), 20, 1);
-        Check("a wall's site keeps the progress seen last", frame >= 0 && Mathf.IsEqualApprox(SiteFrame(site), frame) && (!site.UnderConstruction || site.BuildProgress > progress),
+        Check("a wall's site keeps the progress seen last", frame > 0 && Mathf.IsEqualApprox(SiteFrame(site), frame) && (!site.UnderConstruction || site.BuildProgress > progress),
             $"frame {frame} → {SiteFrame(site)}, progress {progress.ToFloat():0} → {site.BuildProgress.ToFloat():0} of {site.Stats.BuildTicks}");
 
         var built = await FastForward(() => sites.All(s => !s.UnderConstruction), 120);
         await Sight(middle, true, 5);
         await Frames(30);
+
+        // One segment in sight, its neighbour destroyed out of sight: the one seen keeps the shape that goes with the remembered one.
+        var (last, beside) = (sites[^1], sites[^2]);
+        var besideMesh = WorksMesh(_view.ViewOf(beside.Id));
+        await Sight(middle, false);
+        _world.ScriptKillUnit(last.Id);
+        await FastForward(() => _world.Find(last.Id) == null, 5);
+        await Sight(beside.Position.Cell, true, 0);
+        await Frames(60);
+        var alone = _view.ViewOf(beside.Id) is { FogFrozen: false } && _view.ViewOf(last.Id) is { Ghost: true, Visible: true };
+        var besideKept = besideMesh != null && WorksMesh(_view.ViewOf(beside.Id)) == besideMesh;
+        await Sight(middle, true, 5);
+        await Frames(30);
+        var besideAfter = WorksMesh(_view.ViewOf(beside.Id));
+        Check("a wall segment in sight does not tell that its neighbour out of sight was destroyed", alone && besideKept && besideAfter != null && besideAfter != besideMesh,
+            $"only the one in sight {alone}, its shape kept {besideKept}, new shape with both in sight {besideAfter != null && besideAfter != besideMesh}");
+        await Sight(beside.Position.Cell, false, 0);
+
         var (gap, neighbour) = (sites[sites.Count / 2], sites[sites.Count / 2 - 1]);
         await Sight(middle, false);
         var mesh = WorksMesh(_view.ViewOf(neighbour.Id));
@@ -284,12 +658,78 @@ public partial class QaDriver
         await FastForward(() => _world.Find(gap.Id) == null, 5);
         await Frames(60); // the segments look at their neighbours four times a second
         var kept = mesh != null && WorksMesh(_view.ViewOf(neighbour.Id)) == mesh && _view.ViewOf(gap.Id) is { Ghost: true, Visible: true };
+        // An earlier segment destroyed later: the minimap still draws their dots in the order of their ids.
+        // A standing segment before the gap, not the neighbour looked at below (the wall has five at least, FindLine above).
+        if (sites.FirstOrDefault(s => s.IsAlive && s != neighbour && s.Id < gap.Id) is not { } first)
+        {
+            Check("ghosts keep their place among the minimap's dots", false, $"no segment before {gap.Id} but its neighbour");
+            return;
+        }
+
+        _world.ScriptKillUnit(first.Id);
+        await FastForward(() => _world.Find(first.Id) == null, 5);
+        await Frames(3);
+        var ghostIds = _view.Ghosts.Select(v => v.Unit.Id).ToList();
+        Check("ghosts keep their place among the minimap's dots", ghostIds.Contains(first.Id) && ghostIds.Contains(gap.Id) && ghostIds.SequenceEqual(ghostIds.Order()),
+            $"ghosts {string.Join(' ', ghostIds)}, destroyed {gap.Id} before {first.Id}");
         await Sight(middle, true, 5);
         await Frames(10);
         var after = WorksMesh(_view.ViewOf(neighbour.Id));
         Check("a wall keeps its shape when a segment is destroyed out of sight", built && kept && after != null && after != mesh && _view.ViewOf(gap.Id) == null,
             $"built {built} ({sites.Count(s => !s.UnderConstruction)} of {sites.Count} from {line.A} to {line.B}, {sites.Count(s => !s.IsAlive)} destroyed, builder {builder.Order} at {builder.Position.Cell}), shape kept {kept}, new shape in sight {after != null && after != mesh}, ghost left {_view.ViewOf(gap.Id) != null}");
         await Sight(middle, false);
+    }
+
+    /// <summary>
+    /// A remembered building handed to somebody who becomes an ally later, in each tick of the vision's rhythm: the new one is shown from
+    /// then on, the remembered one no longer.
+    /// </summary>
+    private async Task LateAllyShowsOne(Unit near, int rival, int phase, List<int> spawned)
+    {
+        if (Remote(near, near.Owner, spawned) is not { } tower)
+        {
+            Check("a place for a tower never seen (late ally)", false);
+            return;
+        }
+
+        var cell = tower.Position.Cell;
+        await Frames(2);
+        await Sight(cell, true);
+        await Sight(cell, false);
+        if (_world.ScriptTransferUnit(tower.Id, rival) is not { } copy)
+        {
+            Check("a building handed over by a script", false);
+            return;
+        }
+
+        spawned.Add(copy.Id);
+        await Frames(20);
+        var ghost = _view.ViewOf(tower.Id) is { Ghost: true, Visible: true } && _view.ViewOf(copy.Id) is { Visible: false };
+        for (var i = 0; i < 300 && _world.Tick % 4 != phase; i++)
+            await Frames(1);
+        var from = _world.Tick % 4;
+        int both = 0, none = 0;
+        _world.Scripting.SetRelation(rival, _player, Relation.Ally);
+        try
+        {
+            for (var i = 0; i < 30; i++)
+            {
+                await Frames(1);
+                var (old, now) = (_view.ViewOf(tower.Id) is { Visible: true }, _view.ViewOf(copy.Id) is { Visible: true });
+                both += old && now ? 1 : 0;
+                none += old || now ? 0 : 1;
+            }
+
+            Check($"a remembered building handed to a later ally shows once (tick {from} of 4)",
+                from == phase && ghost && both == 0 && none == 0 && _view.ViewOf(tower.Id) == null && _view.ViewOf(copy.Id) is { Visible: true },
+                $"remembered before {ghost}, both in {both} frames, none in {none} of 30");
+        }
+        finally
+        {
+            _world.Scripting.SetRelation(rival, _player, Relation.Enemy);
+        }
+
+        await Frames(10);
     }
 
     /// <summary>
