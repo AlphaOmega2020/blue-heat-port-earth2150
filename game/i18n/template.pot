@@ -299,7 +299,7 @@ msgid_plural "Die Einheiten fahren zum Transporter und steigen ein (noch {0} Pl√
 msgstr[0] ""
 msgstr[1] ""
 
-#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Campaign/WorldSwitchBar.cs game/src/Debug/QaDriver.Transporter.cs
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Campaign/WorldSwitchBar.cs game/src/Debug/QaDriver.Transporter.cs game/src/Debug/QaDriver.Worlds.cs
 msgid "5000 ein"
 msgstr ""
 
@@ -311,7 +311,7 @@ msgstr ""
 msgid "5000 Credits speichern"
 msgstr ""
 
-#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Campaign/WorldSwitchBar.cs game/src/Debug/QaDriver.Transporter.cs
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Campaign/WorldSwitchBar.cs game/src/Debug/QaDriver.Transporter.cs game/src/Debug/QaDriver.Worlds.cs
 msgid "5000 aus"
 msgstr ""
 
@@ -331,7 +331,7 @@ msgstr ""
 msgid "Transporter entladen"
 msgstr ""
 
-#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Campaign/WorldSwitchBar.cs
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Campaign/WorldSwitchBar.cs game/src/Debug/QaDriver.Transporter.cs
 msgid "Zur Basis"
 msgstr ""
 
