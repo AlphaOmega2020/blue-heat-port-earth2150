@@ -176,12 +176,24 @@ public sealed class MessageHistory
                 return false;
             foreach (var item in document.RootElement.EnumerateArray())
             {
-                if (ReadEntry(item) is { } entry)
-                    read.Add(entry);
+                try
+                {
+                    if (ReadEntry(item) is { } entry)
+                        read.Add(entry);
+                }
+                catch (InvalidOperationException)
+                {
+                    // System.Text.Json reports a lone surrogate escaped in a string or a property name this way: skip the entry.
+                }
             }
         }
         catch (JsonException)
         {
+            return false;
+        }
+        catch (ArgumentException)
+        {
+            // Raw text that is no valid UTF-16 (a lone surrogate): JsonDocument.Parse fails when it transcodes the string.
             return false;
         }
 
@@ -198,14 +210,24 @@ public sealed class MessageHistory
         if (item.ValueKind != JsonValueKind.Object || Text(item, "line") is not { Length: > 0 } line ||
             !Enum.TryParse<HistoryKind>(Text(item, "kind"), ignoreCase: true, out var kind))
             return null;
-        var ticks = item.TryGetProperty("ticks", out var t) && t.TryGetInt64(out var value) ? value : -1;
+        var ticks = item.TryGetProperty("ticks", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt64(out var value) ? value : -1;
         var world = Enum.TryParse<HistoryWorld>(Text(item, "world"), ignoreCase: true, out var w) ? w : HistoryWorld.None;
         var tone = Enum.TryParse<HistoryTone>(Text(item, "tone"), ignoreCase: true, out var c) ? c : HistoryTone.Info;
         Vector3? at = null;
         if (item.TryGetProperty("at", out var a) && a.ValueKind == JsonValueKind.Array && a.GetArrayLength() == 3 &&
-            a[0].TryGetDouble(out var x) && a[1].TryGetDouble(out var y) && a[2].TryGetDouble(out var z))
-            at = new Vector3((float)x, (float)y, (float)z);
+            Coordinate(a[0], out var x) && Coordinate(a[1], out var y) && Coordinate(a[2], out var z))
+            at = new Vector3(x, y, z);
         return new HistoryEntry(kind, ticks, line, world, Text(item, "title"), Text(item, "text"), at, tone);
+    }
+
+    // A number that is finite as a float: one beyond the float range would become an infinity, which ToJson cannot write.
+    private static bool Coordinate(JsonElement element, out float value)
+    {
+        value = 0;
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out var d) || !float.IsFinite((float)d))
+            return false;
+        value = (float)d;
+        return true;
     }
 
     private static string? Text(JsonElement item, string name) =>
