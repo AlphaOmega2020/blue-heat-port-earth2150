@@ -59,7 +59,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 ### Known bugs
 
-- The LC hero is taken for dead, and the campaign is lost, in the next game after he boarded a transporter: the base's snapshot loses his script unit slot (see [LC campaign](docs/roadmap/campaign-lc.md#the-hero); issue to open)
 - [#15](https://github.com/N2Devil/blue-heat-port-earth2150/issues/15) Edge scrolling in windowed mode and in the editor's embedded game view
 - [#16](https://github.com/N2Devil/blue-heat-port-earth2150/issues/16) Buildings handed over by mission scripts lose shield and energy state
 - [#17](https://github.com/N2Devil/blue-heat-port-earth2150/issues/17) Research tree: the leftmost column can be cut off
@@ -69,6 +68,9 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#72](https://github.com/N2Devil/blue-heat-port-earth2150/issues/72) Repair units take vehicles of neutral players, not only own and allied ones (the original's rule to check first)
 - [#73](https://github.com/N2Devil/blue-heat-port-earth2150/issues/73) Vehicle lights on automatic stay off underground by day
 - [#74](https://github.com/N2Devil/blue-heat-port-earth2150/issues/74) A unit given to another player by a script loses its behaviour settings (lights, modes)
+- [#145](https://github.com/N2Devil/blue-heat-port-earth2150/issues/145) Transporters per flight: units that land in the mission area in the 2.5 seconds between its end and the debriefing are lost
+- [#146](https://github.com/N2Devil/blue-heat-port-earth2150/issues/146) A unit a mission script gave to the player counts as dead once it boards a transporter (ED 215 is lost, UCS 142 fails its second goal)
+- [#154](https://github.com/N2Devil/blue-heat-port-earth2150/issues/154) A damaged command still breaks a game when it is loaded or carried out: a missing builder list, a damaged campaign base restored halfway, a pending command without a type
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later
@@ -82,6 +84,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#24](https://github.com/N2Devil/blue-heat-port-earth2150/issues/24) Remove one-time hitches
 - [#25](https://github.com/N2Devil/blue-heat-port-earth2150/issues/25) Large group orders: shared paths and spread-out re-planning
 - [#31](https://github.com/N2Devil/blue-heat-port-earth2150/issues/31) Try ReadyToRun compilation to cut JIT hitches
+- [#147](https://github.com/N2Devil/blue-heat-port-earth2150/issues/147) Scripts asking about a unit in the campaign's other world allocate on every call
 
 ## Multiplayer
 

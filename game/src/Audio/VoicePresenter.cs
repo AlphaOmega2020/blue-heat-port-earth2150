@@ -76,8 +76,7 @@ public partial class VoicePresenter : Node
     private readonly Dictionary<AdvisorEvent, int> _structureHitTick = [];
     private readonly Dictionary<int, OwnUnit> _own = [];
     private readonly Dictionary<int, (int Count, int WaitingSince)> _factories = [];
-    private readonly Dictionary<int, int> _lastSeen = [];
-    private readonly HashSet<int> _basesLocated = [];
+    private readonly SightingMemory _seen = new();
     private readonly Dictionary<int, int> _helpTick = [];
     private readonly Dictionary<int, Queue<(int Tick, int Amount)>> _hits = [];
     private readonly Dictionary<string, bool> _hasWaves = new(StringComparer.OrdinalIgnoreCase);
@@ -313,6 +312,28 @@ public partial class VoicePresenter : Node
         DemoTick();
     }
 
+    /// <summary>What the player has seen of this world, for a save game.</summary>
+    public string SeenToJson() => _seen.ToJson(Player, View.World.Tick - ContactForgetTicks);
+
+    /// <summary>
+    /// A save was loaded: the player knows what they had seen before saving (<see cref="SeenToJson"/>). The fast-forward ran
+    /// without this node (<see cref="SimulationView.IsSimulationSide"/>), so all in sight would be reported again otherwise.
+    /// Without it (<paramref name="json"/> null: a save from an older build, or one that replayed differently, whose ids may
+    /// now be other units' and artefacts'; or another player's): what is in sight now is taken as known, except in
+    /// a world that is not shown (a campaign's home base next to a mission), where no sighting is reported until it is.
+    /// </summary>
+    public void RestoreSeen(string? json)
+    {
+        var restored = _seen.Restore(json, Player, View.World.Tick);
+        if (!restored && View.Presenting)
+        {
+            UpdateSightings(known: true);
+            UpdateArtefactSightings(known: true);
+        }
+
+        Log($"loaded, seen before ({(restored ? "from the save" : "not from the save")}): {_seen.Units.Count} units, {_seen.MainBases.Count} main bases, {_seen.Artefacts.Count} artefacts");
+    }
+
     /// <summary>The game is over for the local player: the end screen takes over, so voices stop.</summary>
     private void End(string outcome)
     {
@@ -419,7 +440,7 @@ public partial class VoicePresenter : Node
 
     private void OnDestroyed(UnitDestroyed destroyed)
     {
-        _lastSeen.Remove(destroyed.UnitId);
+        _seen.Units.Remove(destroyed.UnitId);
         _helpTick.Remove(destroyed.UnitId);
         _hits.Remove(destroyed.UnitId);
         _factories.Remove(destroyed.UnitId);
@@ -495,30 +516,25 @@ public partial class VoicePresenter : Node
     }
 
     /// <summary>
-    /// ENEMY: the first enemy unit to come into the local player's sight (or back after a long absence) is reported by the
-    /// nearest own unit that sees it. The first enemy headquarters, base or factory seen locates that enemy's main base.
-    /// </summary>
-    private readonly HashSet<int> _artefactsLocated = [];
-
-    /// <summary>
     /// The original's advisor messages about artefacts (Earth2150.exe 0x416A70, 0x416887, 0x416781): "located" the first
     /// time the player sees one (not for those a script gave a player), "recovered" when one of the player's units (a
     /// vehicle, or a building standing there) picks one up; a mission artefact of special type 1 or 2 reports a new area or
-    /// the enemy's main base instead (any other special type gives no line).
+    /// the enemy's main base instead (any other special type gives no line). <paramref name="known"/>: take those in
+    /// sight as known without a message.
     /// </summary>
-    private void UpdateArtefactSightings()
+    private void UpdateArtefactSightings(bool known = false)
     {
         var world = View.World;
         if (world.Artefacts.Count == 0)
             return;
-        var warmup = world.Tick - _startTick < WarmupTicks;
+        known |= world.Tick - _startTick < WarmupTicks;
         foreach (var artefact in world.Artefacts)
         {
-            if (artefact.Player >= 0 || _artefactsLocated.Contains(artefact.Id) || !world.IsCellVisible(Player, artefact.X, artefact.Y, artefact.Layer))
+            if (artefact.Player >= 0 || _seen.Artefacts.Contains(artefact.Id) || !world.IsCellVisible(Player, artefact.X, artefact.Y, artefact.Layer))
                 continue;
             // Those in sight at the start are known without a message (as the enemy bases, see UpdateSightings).
-            _artefactsLocated.Add(artefact.Id);
-            if (!warmup)
+            _seen.Artefacts.Add(artefact.Id);
+            if (!known)
                 Advise(AdvisorEvent.ArtifactLocated, UiText.F("Artefakt entdeckt: {0}", HudCatalog.DisplayName(artefact.Type)), HudStyle.Good,
                     PlaceOf(FixVec2.CellCenter(artefact.X, artefact.Y), artefact.Layer));
         }
@@ -535,11 +551,16 @@ public partial class VoicePresenter : Node
             Advise(AdvisorEvent.EnemyMainBaseLocated, null, default, at);
     }
 
-    private void UpdateSightings()
+    /// <summary>
+    /// ENEMY: the first enemy unit to come into the local player's sight (or back after a long absence) is reported by the
+    /// nearest own unit that sees it. The first enemy headquarters, base or factory seen locates that enemy's main base.
+    /// <paramref name="known"/>: take those in sight as known without a report.
+    /// </summary>
+    private void UpdateSightings(bool known = false)
     {
         var world = View.World;
         var tick = world.Tick;
-        var warmup = tick - _startTick < WarmupTicks;
+        known |= tick - _startTick < WarmupTicks;
         Unit? contact = null, spotter = null;
         foreach (var unit in world.Units)
         {
@@ -547,19 +568,19 @@ public partial class VoicePresenter : Node
                 continue;
             if (unit.IsStructure)
             {
-                if (!_basesLocated.Contains(unit.Owner) && IsMainBuilding(unit.TypeId))
+                if (!_seen.MainBases.Contains(unit.Owner) && IsMainBuilding(unit.TypeId))
                 {
-                    _basesLocated.Add(unit.Owner);
-                    if (!warmup)
+                    _seen.MainBases.Add(unit.Owner);
+                    if (!known)
                         Advise(AdvisorEvent.EnemyMainBaseLocated, UiText.L("Feindliche Hauptbasis entdeckt"), HudStyle.Warn, PlaceOf(unit.Position, unit.Layer));
                 }
 
                 continue;
             }
 
-            var lastSeen = _lastSeen.GetValueOrDefault(unit.Id, Never);
-            _lastSeen[unit.Id] = tick;
-            if (!warmup && contact == null && tick - lastSeen > ContactForgetTicks && tick - _lastEnemyTick >= EnemyCooldownTicks &&
+            var lastSeen = _seen.Units.GetValueOrDefault(unit.Id, Never);
+            _seen.Units[unit.Id] = tick;
+            if (!known && contact == null && tick - lastSeen > ContactForgetTicks && tick - _lastEnemyTick >= EnemyCooldownTicks &&
                 Spotter(unit) is { } nearest)
             {
                 contact = unit;
@@ -689,7 +710,7 @@ public partial class VoicePresenter : Node
     private static bool IsAlert(AdvisorEvent e) => e is AdvisorEvent.BaseUnderAttack or AdvisorEvent.BuildingUnderAttack or AdvisorEvent.SpacePortUnderAttack or
         AdvisorEvent.EnemyLandInBase or AdvisorEvent.UnitLost or AdvisorEvent.BuildingLost or AdvisorEvent.PlatoonLost or AdvisorEvent.EnemyMainBaseLocated;
 
-    private bool HasWaves(string pack)
+    public bool HasWaves(string pack)
     {
         if (_hasWaves.TryGetValue(pack, out var has))
             return has;

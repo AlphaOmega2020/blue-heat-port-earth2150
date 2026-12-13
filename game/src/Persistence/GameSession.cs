@@ -297,7 +297,12 @@ public partial class GameSession : Node
         Log = _recorder.Snapshot(_world), Result = _result,
         // The message history comes back when a save is loaded; a replay is watched from the start and builds its own.
         Messages = kind == SaveGame.KindReplay ? null : UI.HudMessageLog.Current?.History.ToJson(),
+        Seen = kind == SaveGame.KindReplay ? null : Voices?.SeenToJson(),
+        SeenHomeBase = kind == SaveGame.KindReplay ? null : _worlds?.BaseVoices?.SeenToJson(),
     };
+
+    /// <summary>The voices of the level's own world (a campaign mission's home base has its own, see CampaignWorlds.BaseVoices).</summary>
+    private Audio.VoicePresenter? Voices => GetParent()?.GetNodeOrNull<Audio.VoicePresenter>("Voices");
 
     /// <summary>Saves the running game under <paramref name="name"/> (file name from the name). Returns the path or null.</summary>
     public string? Save(string name, string? path = null, string kind = SaveGame.KindSave)
@@ -432,6 +437,7 @@ public partial class GameSession : Node
         {
             _mode = Mode.Replay;
             _view.StopAtTick = pending.Save.Ticks; // playback ends exactly where the recording does
+            RememberForAll();
             _bar = new ReplayBar { Name = "ReplayBar", Session = this, Save = pending.Save };
             GetParent().AddChild(_bar);
             // Watching: the command HUD is off (orders are dropped anyway), the camera and selection stay free.
@@ -577,6 +583,9 @@ public partial class GameSession : Node
         // The message history as it was when saved (older saves: the mission messages replayed during the load).
         if (UI.HudMessageLog.Current is { } messages && !messages.Restore(_source.Messages))
             messages.History.MarkRead();
+        // What was seen before saving is not reported again. After a deviation the kept ids may be other units' and artefacts'.
+        Voices?.RestoreSeen(_desync == null ? _source.Seen : null);
+        _worlds?.BaseVoices?.RestoreSeen(_desync == null ? _source.SeenHomeBase : null);
         Notify(_desync == null ? UiText.F("Spielstand geladen ({0})", SaveGame.FormatTime(target)) : UiText.L("Spielstand geladen, aber mit Abweichung"), _desync == null ? HudStyle.Good : HudStyle.Warn);
         LoadFinishedSelfTest();
     }
@@ -599,7 +608,7 @@ public partial class GameSession : Node
 
     /// <summary>
     /// Replay: show the game through <paramref name="player"/>'s eyes (fog of war), or everything (null); in a campaign the home base too,
-    /// which has a view and a fog of its own.
+    /// which has a view and a fog of its own. Every player has their own memory of the buildings seen (<see cref="SimulationView.RememberFor"/>).
     /// </summary>
     public void ViewAs(int? player)
     {
@@ -615,6 +624,30 @@ public partial class GameSession : Node
     {
         fog.WholeMap = player == null;
         fog.Player = player ?? fog.Player;
+    }
+
+    /// <summary>
+    /// Every player can be watched (<see cref="ViewAs"/>) and then finds the buildings they have seen, in a campaign in both worlds. The
+    /// players there are when the replay starts, as the bar offers them (<see cref="ReplayBar.Views"/>).
+    /// </summary>
+    private void RememberForAll()
+    {
+        var baseView = _worlds?.BaseView;
+        _view.RememberFor = PlayersOf(_world) | (baseView != null ? PlayersOf(baseView.World) : 0);
+        if (baseView != null)
+            baseView.RememberFor = _view.RememberFor;
+
+        static int PlayersOf(SimWorld world)
+        {
+            var players = 0;
+            foreach (var player in world.Players)
+            {
+                if (Simulation.Vision.VisionGrid.IsPlayer(player.Id))
+                    players |= 1 << player.Id;
+            }
+
+            return players;
+        }
     }
 
     public int ReplayEndTick => _source?.Ticks ?? _world.Tick;

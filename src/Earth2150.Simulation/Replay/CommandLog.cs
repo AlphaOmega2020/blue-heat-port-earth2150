@@ -113,12 +113,20 @@ public sealed class CommandLog
         writer.WriteEndObject();
     }
 
+    /// <summary>
+    /// Reads a log written by <see cref="Write"/>. Damaged input (a hand-edited or cut-off save) throws
+    /// <see cref="InvalidDataException"/>, <see cref="FormatException"/> or one of the JSON reader's errors
+    /// (<see cref="JsonException"/>, <see cref="InvalidOperationException"/>, <see cref="KeyNotFoundException"/>), never an
+    /// overflow or an index error, so the save list can skip such a file.
+    /// </summary>
     public static CommandLog Read(JsonElement element)
     {
         var log = new CommandLog
         {
             CheckpointInterval = element.TryGetProperty("interval", out var interval) ? interval.GetInt32() : DefaultCheckpointInterval,
         };
+        if (log.CheckpointInterval <= 0)
+            throw new InvalidDataException($"checkpoint interval {log.CheckpointInterval} is not positive");
         foreach (var item in element.GetProperty("entries").EnumerateArray())
         {
             var tick = item.GetProperty("t").GetInt32();
@@ -130,7 +138,12 @@ public sealed class CommandLog
         }
 
         foreach (var item in element.GetProperty("checkpoints").EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Array || item.GetArrayLength() != 2)
+                throw new InvalidDataException($"checkpoint {CommandCodec.Clip(item.GetRawText())} is not a [tick, hash] pair");
             log._checkpoints[item[0].GetInt32()] = ParseHex(item[1].GetString());
+        }
+
         log.EndTick = element.TryGetProperty("endTick", out var end) ? end.GetInt32() : log.EndTick;
         log.EndHash = element.TryGetProperty("endHash", out var endHash) ? ParseHex(endHash.GetString()) : 0;
         return log;
@@ -152,6 +165,19 @@ public sealed class CommandLog
 
     public static string Hex(ulong value) => value.ToString("x16", CultureInfo.InvariantCulture);
 
-    public static ulong ParseHex(string? text) =>
-        string.IsNullOrEmpty(text) ? 0 : ulong.Parse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+    /// <summary>
+    /// Reads a hash written by <see cref="Hex"/> (empty = 0). It accepts what <c>ulong.Parse</c> with <see cref="NumberStyles.HexNumber"/>
+    /// accepted (surrounding whitespace, upper case, short values, leading zeros); a value above 64 bits or text that is not hex
+    /// throws <see cref="FormatException"/>, where Parse threw an <see cref="OverflowException"/> for the former.
+    /// </summary>
+    public static ulong ParseHex(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return 0;
+        // TryParse rather than Parse: Parse's OverflowException for a value above 64 bits is not what the save list's catch
+        // (SaveStore.Read) expects from a damaged file.
+        if (!ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
+            throw new FormatException($"'{CommandCodec.Clip(text)}' is not a 64-bit hex value");
+        return value;
+    }
 }

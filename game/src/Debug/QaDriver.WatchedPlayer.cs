@@ -17,13 +17,11 @@ namespace Earth2150.Debug;
 public partial class QaDriver
 {
     /// <summary>
-    /// Runs a check with the fog of war on, whatever the player's options or <c>--fog</c> say, and puts both back. The units' views, which
-    /// remember what was seen whoever was watched (#136), forget again what the check showed, for the scenarios after it (in a campaign the
-    /// mission's; the home base's are built anew with the next scene).
+    /// Runs a check with the fog of war on, whatever the player's options or <c>--fog</c> say, and puts both back. The memory of buildings
+    /// needs nothing: each player has their own (<see cref="UnitView.SeenBy"/>), and watching another one teaches the own player none.
     /// </summary>
     private async Task WithFog(Func<Task> check)
     {
-        var unseen = _view.Views.Where(v => !v.Seen).Select(v => v.Unit.Id).ToList();
         var option = FogOfWar.HiddenByOption;
         FogOfWar.HiddenByOption = false; // first: Enabled reads it
         var fog = FogOfWar.Enabled;
@@ -34,12 +32,6 @@ public partial class QaDriver
         }
         finally
         {
-            foreach (var id in unseen)
-            {
-                if (_view.ViewOf(id) is { } view)
-                    view.Seen = false;
-            }
-
             await Frames(2); // the views are shown or hidden for the own player again
             FogOfWar.Enabled = fog;
             FogOfWar.HiddenByOption = option;
@@ -431,13 +423,26 @@ public partial class QaDriver
         var homeGiven = home.PlaceArtefact(type, 0, 0, player: other);
         var homeFound = home.PlaceArtefact(type, 1, 0);
         var homeOwn = home.PlaceArtefact(type, 2, 0, player: worlds.LocalPlayer);
+        // Buildings of the own player's, which the other one sees only while the mission is shown: one while their memory is kept as in a
+        // replay, one while they are the player watched, as in a game.
+        var homeBuildings = home.Units.Where(u => u.Owner == worlds.LocalPlayer && u.IsStructure && !u.UnderConstruction && !home.IsVisibleTo(other, u)).OrderBy(u => u.Id).Take(2).ToArray();
+        var rememberFor = worlds.BaseView.RememberFor;
+        async Task<bool> Glimpse(Unit building)
+        {
+            var (x, y) = building.Position.Cell;
+            home.ScriptShowArea(1 << other, x, y, 0);
+            var shown = await Until(() => home.IsVisibleTo(other, building), 120);
+            home.ScriptHideArea(1 << other, x, y);
+            return shown && await Until(() => !home.IsVisibleTo(other, building), 120);
+        }
+
         (bool Mine, bool Given) InMission() => (worlds.MissionView.GetNode<MinePresenter>("Mines").ShownAs(missionMine.Id).Visible,
             worlds.MissionView.GetNode<ArtefactPresenter>("Artefacts").IsShown(missionGiven.Id));
-        (bool Mine, bool Given, bool Found, bool Own) AtHome()
+        (bool Mine, bool Given, bool Found, bool Own, bool Buildings) AtHome()
         {
             var artefacts = worlds.BaseView.GetNode<ArtefactPresenter>("Artefacts");
             return (worlds.BaseView.GetNode<MinePresenter>("Mines").ShownAs(homeMine.Id).Visible, artefacts.IsShown(homeGiven.Id), artefacts.IsShown(homeFound.Id),
-                artefacts.IsShown(homeOwn.Id));
+                artefacts.IsShown(homeOwn.Id), homeBuildings.All(b => worlds.BaseView.IsShownOnItsLayer(b.Id)));
         }
 
         var stopAt = worlds.MissionView.StopAtTick;
@@ -449,6 +454,12 @@ public partial class QaDriver
             var seen = await Until(() => home.IsCellVisible(other, homeFound.X, homeFound.Y), 120);
             home.ScriptHideArea(1 << other, homeFound.X, homeFound.Y);
             seen &= await Until(() => !home.IsCellVisible(other, homeFound.X, homeFound.Y), 120);
+            worlds.BaseView.RememberFor = 1 << other;
+            seen &= homeBuildings.Length == 2 && await Glimpse(homeBuildings[0]);
+            worlds.BaseView.RememberFor = 0;
+            session.ViewAs(other);
+            seen &= homeBuildings.Length == 2 && await Glimpse(homeBuildings[1]);
+            session.ViewAs(worlds.LocalPlayer);
             worlds.MissionView.StopAtTick = missionWorld.Tick; // the clock of both worlds
             await Frames(2);
             var ownMission = InMission();
@@ -470,15 +481,16 @@ public partial class QaDriver
             worlds.SwitchNow(false);
             await Frames(1);
             var backMission = InMission();
-            Check("the mines and artefacts shown follow the player watched in both worlds",
-                seen && ownMission == (false, false) && otherMission == (true, true) && otherHome == (true, true, true, false) &&
-                allHome == (true, true, true, true) && againHome == otherHome && ownHome == (false, false, false, true) && backMission == (false, false),
+            Check("the mines, artefacts and buildings shown follow the player watched in both worlds",
+                seen && ownMission == (false, false) && otherMission == (true, true) && otherHome == (true, true, true, false, true) &&
+                allHome == (true, true, true, true, true) && againHome == otherHome && ownHome == (false, false, false, true, true) && backMission == (false, false),
                 $"(mine, artefact) of player {other} in the mission: own view {ownMission}, that player watched {otherMission}, back {backMission}; at the base, with an artefact " +
-                $"seen while the mission was shown ({seen}) and one of the own player's: that player watched {otherHome}, the whole map {allHome}, that player again {againHome}, own view {ownHome}");
+                $"seen while the mission was shown ({seen}), one of the own player's and two buildings of theirs seen meanwhile too: that player watched {otherHome}, the whole map {allHome}, that player again {againHome}, own view {ownHome}");
         }
         finally
         {
             worlds.MissionView.StopAtTick = stopAt;
+            worlds.BaseView.RememberFor = rememberFor;
             session.ViewAs(worlds.LocalPlayer);
             worlds.SwitchNow(false);
             missionWorld.RemoveArtefact(missionGiven.Id);

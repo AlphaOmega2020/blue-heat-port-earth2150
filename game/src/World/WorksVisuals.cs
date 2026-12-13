@@ -185,15 +185,21 @@ public static class WorksVisuals
     }
 }
 
-/// <summary>An ED/UCS wall segment; ED segments re-pick their variant whenever their neighbours change.</summary>
+/// <summary>
+/// An ED/UCS wall segment; ED segments re-pick their variant whenever their neighbours change,
+/// as far as the player knows them (<see cref="SimulationView.WorksJoinedAt"/>). Out of sight a remembered segment keeps its
+/// variant and its site's progress as seen last (<see cref="SimulationView.Follows"/>).
+/// </summary>
 public partial class WallModel : Node3D
 {
     private readonly Unit _unit;
     private readonly bool _site;
     private SimWorld? _world;
+    private UnitView? _ownView;
     private Node3D? _mesh;
     private (int Variant, int Heading) _shown = (-1, 0);
     private double _recheck;
+    private int _watched = -1;
 
     public WallModel(Unit unit)
     {
@@ -210,15 +216,26 @@ public partial class WallModel : Node3D
     public override void _Ready()
     {
         _world = WorksVisuals.WorldOf(this);
+        _ownView = GetParent() as UnitView;
         Refresh();
     }
 
     public override void _Process(double delta)
     {
+        if (_ownView is { OwnerView: { } view } && !view.Follows(_ownView))
+        {
+            _recheck = 0; // back in sight: the neighbours at once
+            return;
+        }
+
         _recheck -= delta;
-        if (_recheck <= 0)
+        // Who is watched: a player (a replay), the whole map (-2) or nobody with the fog switched off (-3).
+        var fog = _ownView?.OwnerView?.Fog;
+        var watched = fog == null ? -1 : !FogOfWar.Enabled ? -3 : fog.Watched ?? -2;
+        if (_recheck <= 0 || watched != _watched)
         {
             _recheck = 0.25;
+            _watched = watched; // another one remembers other neighbours: at once
             Refresh();
         }
 
@@ -235,10 +252,14 @@ public partial class WallModel : Node3D
         if (variants.Count > 1 && _world != null)
         {
             var (x, y) = _unit.Position.Cell;
+            // A segment the player sees joins the neighbours they remember, whatever became of them, and those never seen as they are.
+            // One hidden from them follows the world, for another player of a replay who has it in sight
+            // (SimulationView.IsFollowedForOthers).
+            var shownBy = _ownView is { ShownOnItsLayer: true, OwnerView: { } view } ? view : null;
             var neighbours = 0;
             foreach (var (dx, dy, bit) in new[] { (0, -1, WorksVisuals.North), (1, 0, WorksVisuals.East), (0, 1, WorksVisuals.South), (-1, 0, WorksVisuals.West) })
             {
-                if (_world.WorksAt(x + dx, y + dy) is { Stats.Works: WorksKind.Wall } other && other.TypeId == _unit.TypeId)
+                if ((shownBy != null ? shownBy.WorksJoinedAt(x + dx, y + dy) : _world.WorksAt(x + dx, y + dy)) is { Stats.Works: WorksKind.Wall } other && other.TypeId == _unit.TypeId)
                     neighbours |= bit;
             }
 
@@ -268,6 +289,8 @@ public partial class BridgePieceModel : Node3D
     private readonly bool _site;
     private Node3D? _mesh;
     private TerrainRenderer? _terrain;
+    private SimWorld? _world;
+    private UnitView? _ownView;
     private float _deck;
     private bool _laid;
 
@@ -293,30 +316,63 @@ public partial class BridgePieceModel : Node3D
         _terrain = WorksVisuals.TerrainOf(this);
         if (WorksVisuals.WorldOf(this) is not { } world || _terrain == null)
             return;
+        _world = world;
+        _ownView = GetParent() as UnitView;
         _deck = WorksVisuals.DeckHeight(world, _terrain, _unit);
-        if (_site)
+        SyncDeck();
+    }
+
+    public override void _ExitTree() => TakeDeckAway();
+
+    /// <summary>
+    /// The deck lies while the finished piece exists, or while its ghost is shown to the player watched (a ghost they don't remember must
+    /// not carry ships over a bridge that is gone for them). A cell has one deck: a ghost lays its own only where none lies, so that the
+    /// height of a newer bridge there stays.
+    /// </summary>
+    private void SyncDeck()
+    {
+        if (_site || _terrain == null)
+            return;
+        var ghost = _ownView is { Ghost: true };
+        if (ghost && !_ownView!.ShownOnItsLayer) // not null: a ghost is a view
+        {
+            TakeDeckAway();
+            return;
+        }
+
+        if (_laid && !ghost)
             return;
         var (x, y) = _unit.Position.Cell;
+        if (ghost && !float.IsNaN(_terrain.DeckAt(x, y)))
+            return;
         _terrain.SetDeck(x, y, _deck);
         _laid = true;
     }
 
-    public override void _ExitTree()
+    /// <summary>
+    /// Removes the deck this piece laid, unless another finished bridge piece stands on its cell and keeps it (one still shown as the site
+    /// seen last has laid none; it lays its own once its model is built).
+    /// </summary>
+    private void TakeDeckAway()
     {
         if (!_laid || _terrain == null || !IsInstanceValid(_terrain))
             return;
-        var (x, y) = _unit.Position.Cell;
-        _terrain.SetDeck(x, y, null);
         _laid = false;
+        var (x, y) = _unit.Position.Cell;
+        if (_world?.WorksAt(x, y) is { IsAlive: true, UnderConstruction: false, Stats.Works: WorksKind.Bridge } other && other.Id != _unit.Id &&
+            _ownView?.OwnerView?.ViewOf(other.Id) is { IsConstructionSite: false })
+            return;
+        _terrain.SetDeck(x, y, null);
     }
 
     public override void _Process(double delta)
     {
+        SyncDeck();
         if (_mesh == null || _terrain == null)
             return;
         // The view stands on the terrain (sites) or the deck (finished); the mesh origin is the deck surface.
         _mesh.Position = new Vector3(0, _deck - GlobalPosition.Y, 0);
-        if (_site)
+        if (_site && !(_ownView is { OwnerView: { } view } && !view.Follows(_ownView))) // out of sight as seen last
             WorksVisuals.ShowProgress(_mesh, _unit);
     }
 }
@@ -399,6 +455,9 @@ public partial class LaserTowerModel : Node3D
         // While the world is not presented its views keep what they last showed, and so do the beams.
         if (_world == null || _view == null || _unit.UnderConstruction || !_view.Presenting || _view.Hold || _view.Leader?.Hold == true)
             return;
+        // A destroyed tower's ghost that is not shown (without fog, or another player is watched) keeps the beams it was last seen with.
+        if (_ownView is { Ghost: true, ShownOnItsLayer: false })
+            return;
         // At once when a link switched on or off, or the player's sight of the layer or of the fence posts changed, or another player is
         // watched (a replay), as the edge grid's copy (EdgeGridMemory.Follow): a beam that leaves sight then keeps what was seen last, not
         // a state from some time before. Five times a second besides, as a safeguard.
@@ -419,11 +478,15 @@ public partial class LaserTowerModel : Node3D
         for (var i = 0; i < links.Count; i++)
         {
             // Only to a partner whose view has been placed at its tower (one never shown keeps its view at the origin, and a beam aimed
-            // there would run elsewhere and give the link away); the edge grid counts such a beam as hidden (EdgeGridMasks.MarkHiddenBeams).
+            // there would run elsewhere and give the link away), nor to one the player watched has never seen (a replay places it for the
+            // player who has); the edge grid counts such a beam as hidden (EdgeGridMasks.MarkHiddenBeams). One drawn before is kept for who
+            // remembers both posts, hidden below: its link still stands.
             var link = links[i];
-            if (link.TowerA != _unit.Id || !link.Active || _view.ViewOf(link.TowerB) is not { Placed: true } partner)
+            if (link.TowerA != _unit.Id || !link.Active)
                 continue;
             _active.Add(link.TowerB);
+            if (_view.ViewOf(link.TowerB) is not { Placed: true, ShownOnItsLayer: true } partner)
+                continue;
             if (_beams.TryGetValue(link.TowerB, out var aimed))
             {
                 // Aimed again at every check: the partner's view may have been replaced (Target is a plain value, nothing is allocated).
@@ -463,6 +526,16 @@ public partial class LaserTowerModel : Node3D
             foreach (var beam in _beams[_gone[i]].Effects)
                 beam.QueueFree();
             _beams.Remove(_gone[i]);
+        }
+
+        // A beam shows only while its partner is shown to the player watched: one drawn without the fog or through another player's eyes to a
+        // post this player never saw is hidden, not removed, for whoever remembers both posts.
+        foreach (var (partner, beams) in _beams)
+        {
+            if (_view.ViewOf(partner) is not { } partnerView)
+                continue;
+            foreach (var beam in beams.Effects)
+                beam.Visible = partnerView.ShownOnItsLayer;
         }
     }
 

@@ -16,7 +16,9 @@ namespace Earth2150.World;
 /// recovers (the executable loads the meshes "Disable" and "Noise" for the interface);</item>
 /// <item>heat kills: a brighter, hotter blast on top of the unit's destruction.</item>
 /// </list>
-/// Effects are children of the unit's view, so they follow it and hide with it under fog of war.
+/// Effects are children of the unit's view, so they follow it and hide with it under fog of war. A remembered building keeps the heat
+/// and the sparks it was last seen with, also as a ghost. The original draws no object its player does not see, and with it none of
+/// these effects (Earth2150.exe 0x5D3020 fills the list of the objects drawn, 0x5D41E0 draws them and their effects).
 /// </summary>
 public partial class CombatPresenter
 {
@@ -29,6 +31,7 @@ public partial class CombatPresenter
     private readonly Dictionary<int, ulong> _lastShieldFlash = new();
     private readonly HashSet<int> _heatKills = [];
     private readonly List<int> _statusDone = [];
+    private int _viewsMade = -1; // SimulationView.ViewsMade at the last look at the new views
     private static readonly Dictionary<string, string?> ShieldVariantCache = new(StringComparer.OrdinalIgnoreCase);
 
     private void ResetStatus()
@@ -38,6 +41,7 @@ public partial class CombatPresenter
         _status.Clear();
         _lastShieldFlash.Clear();
         _heatKills.Clear();
+        _viewsMade = -1;
     }
 
     private void OnUnitDamaged(UnitDamaged damaged)
@@ -52,11 +56,12 @@ public partial class CombatPresenter
             ShieldFlash(view, damaged.WeaponId);
     }
 
-    /// <summary>Forgets a destroyed unit; true if lasers made it explode.</summary>
+    /// <summary>
+    /// Forgets a destroyed unit; true if lasers made it explode. Its glow and sparks go with its view (<see cref="UpdateStatus"/>) or stay
+    /// with the ghost of a remembered building: to end them here would tell that it was destroyed.
+    /// </summary>
     private bool OnStatusUnitDestroyed(int unitId)
     {
-        if (_status.Remove(unitId, out var visual))
-            visual.Clear();
         _lastShieldFlash.Remove(unitId);
         return _heatKills.Remove(unitId);
     }
@@ -67,19 +72,29 @@ public partial class CombatPresenter
             _status[unit.Id] = new StatusVisual(view);
     }
 
-    /// <summary>Per frame for heated or disabled units: glow with the heat, sparks while disabled, cleanup when over.</summary>
+    /// <summary>
+    /// Per frame for heated or disabled units: glow with the heat, sparks while disabled, cleanup when over. A building out of sight
+    /// keeps what was seen last, nothing at all if it was hit there, and shows its state now once it is in sight again.
+    /// </summary>
     private void UpdateStatus()
     {
+        if (_viewsMade != _view.ViewsMade)
+            TrackNewViews();
         _statusDone.Clear();
         foreach (var (id, visual) in _status)
         {
             var view = visual.View;
-            if (!IsInstanceValid(view) || !view.IsInsideTree())
+            if (!IsInstanceValid(view) || !view.IsInsideTree() || view != _view.ViewOf(id))
             {
                 _statusDone.Add(id);
                 continue;
             }
 
+            // What is shown as seen last keeps its effects, and so does a building remembered while it is hidden (on the other layer, with
+            // the fog switched off, while another player is watched). A hidden vehicle follows the world, so that an effect ended there is
+            // let go: nobody remembers it.
+            if (!_view.Follows(view) && (view.Visible || view.Unit.IsStructure))
+                continue;
             var unit = view.Unit;
             if (!unit.IsAlive || (!_view.World.IsHeated(unit) && !unit.IsDisabled))
             {
@@ -97,6 +112,25 @@ public partial class CombatPresenter
 
         foreach (var id in _statusDone)
             _status.Remove(id);
+    }
+
+    /// <summary>
+    /// Views were made or brought up to date since the last look. Their units may be heated or disabled already, without a hit that
+    /// would tell: a model built anew (refitted or taken over, for a remembered building when it comes back into sight), a building a
+    /// script handed over (a new unit with the old one's state), a game loaded, a world of the campaign shown again.
+    /// </summary>
+    private void TrackNewViews()
+    {
+        _viewsMade = _view.ViewsMade;
+        var units = _view.World.Units;
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            if (!unit.IsAlive || (!_view.World.IsHeated(unit) && !unit.IsDisabled) || _view.ViewOf(unit.Id) is not { } view)
+                continue;
+            if (!_status.TryGetValue(unit.Id, out var visual) || visual.View != view)
+                _status[unit.Id] = new StatusVisual(view); // the old view takes its glow and sparks with it
+        }
     }
 
     /// <summary>The shield bubble around a unit whose shield absorbed a hit (the weapon's "5" explosion variant).</summary>

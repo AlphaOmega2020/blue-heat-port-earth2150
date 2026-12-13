@@ -169,6 +169,12 @@ public class LockstepTests
 
         Assert.Null(NetProtocol.Decode("not json"u8));
         Assert.Null(NetProtocol.Decode("{\"k\":\"nope\"}"u8));
+
+        // A damaged command inside a batch (a cell with three coordinates) is no message, not an index error out of Decode.
+        var wallBatch = System.Text.Encoding.UTF8.GetString(NetProtocol.Encode(
+            new BatchMessage(new TurnBatch(1, 12, [new BuildWallCommand(1, [4], (1, 2), (9, 2))]))));
+        Assert.Contains("[1,2]", wallBatch);
+        Assert.Null(NetProtocol.Decode(System.Text.Encoding.UTF8.GetBytes(wallBatch.Replace("[1,2]", "[1,2,3]"))));
     }
 
     // ------------------------------------------------------------------ two peers over a simulated link

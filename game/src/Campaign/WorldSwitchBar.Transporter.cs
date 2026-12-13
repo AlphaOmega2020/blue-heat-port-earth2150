@@ -92,7 +92,7 @@ public partial class WorldSwitchBar
             var toBase = !Worlds.BaseShown;
             var destination = Worlds.OtherWorldNumber;
             var there = link.World(destination)?.ActiveLandingZone(player) != null;
-            Show(_launch, "✈ " + (toBase ? TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") : TransporterText.Lan("translateCommandMoveToMission", "Zur Mission")),
+            ShowLaunch(id, "✈ " + (toBase ? TransporterText.Lan("translateCommandMoveToBase", "Zur Basis") : TransporterText.Lan("translateCommandMoveToMission", "Zur Mission")),
                 !Worlds.HasMission ? NoMissionYet :
                 !there ? (toBase ? UiText.L("In der Hauptbasis gibt es keine Landezone.") : UiText.L("Im Einsatzgebiet gibt es keine Landezone.")) :
                 UiText.F("{0}: mit allem an Bord ({1} Flug).", toBase ? TransporterText.Lan("translateCommandMoveToBaseDescription", "Zurück zur Hauptbasis fliegen")
@@ -114,7 +114,7 @@ public partial class WorldSwitchBar
         info = TransporterText.Whereabouts(link, Worlds.ShownWorldNumber, player, active);
         var away = here == null && link.Routes.TransitOf(player) == null && link.Routes.Locate(player) != null;
         var leaving = here is { Phase: TransporterPhase.Leaving };
-        Show(_launch, TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen"),
+        ShowLaunch(zoneId, TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen"),
             !active ? UiText.L("Nur die aktive Landezone kann den Transporter rufen.")
             : here != null && !leaving ? UiText.L("Der Transporter ist hier.")
             : link.Routes.TransitOf(player) != null ? UiText.L("Der Transporter ist unterwegs.")

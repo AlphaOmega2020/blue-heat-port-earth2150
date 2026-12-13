@@ -41,6 +41,7 @@
     <Compile Include="../../game/src/Audio/MusicRules.cs" Link="Linked/MusicRules.cs" />
     <!-- The places of the last alerts that Space goes through. -->
     <Compile Include="../../game/src/Audio/AlertPlaces.cs" Link="Linked/AlertPlaces.cs" />
+    <Compile Include="../../game/src/Audio/SightingMemory.cs" Link="Linked/SightingMemory.cs" />
   </ItemGroup>
 
   <ItemGroup>

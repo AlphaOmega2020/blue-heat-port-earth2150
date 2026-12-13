@@ -794,8 +794,7 @@ public partial class GameHud : Control
                 var queue = Selection.QueueFor(keep);
                 if (Selection.UnitAtScreen(screen, enemies: true) is { } enemy)
                 {
-                    Selection.IssueOrder(new AttackCommand(Player, Current.Armed.Select(u => u.Id).ToList(), enemy.Unit.Id, queue));
-                    MoveMarker.Spawn(View, enemy.GlobalPosition, new Color(1f, 0.3f, 0.25f));
+                    Selection.IssueAttack(enemy, Current.Armed.Select(u => u.Id).ToList(), queue);
                 }
                 else if (PickGround(screen) is { } ground && _ctrlClick)
                 {

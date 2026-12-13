@@ -108,6 +108,9 @@ public partial class CampaignWorlds : Node
     public SimulationView BaseView => _baseView;
     /// <summary>The base world's command HUD (the mission's is Main's <c>Hud/GameHud</c>).</summary>
     public GameHud BaseHud => _baseGameHud;
+
+    /// <summary>The base's own voices next to a mission (null between missions: the level's are the base's then).</summary>
+    public VoicePresenter? BaseVoices { get; private set; }
     /// <summary>The base world's surface / underground switch (null without tunnels).</summary>
     public LayerView? BaseLayers => _baseLayers;
     public int LocalPlayer => Link.LocalPlayer;
@@ -294,10 +297,11 @@ public partial class CampaignWorlds : Node
         _baseHud.AddChild(_baseGameHud);
         // One list of alert places for both worlds (Space): the mission's presenter has it.
         _alerts = _host.GetNodeOrNull<VoicePresenter>("Voices")?.Alerts ?? new AlertPlaces();
-        _baseRoot.AddChild(new VoicePresenter
+        BaseVoices = new VoicePresenter
         {
             Name = "Voices", View = _baseView, Selection = selection, Hud = _baseGameHud, Camera = _camera, Player = localPlayer, Alerts = _alerts,
-        });
+        };
+        _baseRoot.AddChild(BaseVoices);
         // The base's tunnels and its surface / underground switch (U, the minimap's tunnel button), active while it is shown.
         if (level.Tunnels is { } tunnels)
             _baseLayers = LayerView.Attach(_baseRoot, tunnels, _baseTerrain, statics, underground, _baseView, _camera, _baseMinimap, selection, localPlayer, standby: true);
