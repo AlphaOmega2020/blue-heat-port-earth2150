@@ -11,11 +11,11 @@ namespace Earth2150.Debug;
 /// QA scenario "stealth" (Simulation SimWorld.Teleport and SimWorld.Stealth; start with a skirmish level and
 /// <c>--ai=off</c>): two teleporters (UCSBTE) with a power plant beside each are connected by a right click with the
 /// first one selected; a tank sent onto the first one's pad with a right click comes out at the second one's door. Then
-/// a UCS shadow generator (objdef's "UCSUML1 # UCSWSH1") stands next to an armed enemy tank: it is hidden from the
-/// enemy, not shot at and drawn see-through for its owner, until an enemy screamer (objdef's "EDUOH1 # EDSCREAMER1",
-/// radar and jammer) drives up: then it is seen, shot at and jammed. The vehicles drawn see-through follow the player
-/// watched, as in a replay (QaDriver.WatchedPlayer.cs). Screenshots: stealth_linked, stealth_teleported,
-/// stealth_hidden, stealth_detected.
+/// a UCS shadow generator (objdef's "UCSUML1 # UCSWSH1") stands next to an armed enemy tank that holds its position: it is
+/// hidden from the enemy, not shot at and drawn see-through for its owner, until an enemy screamer (objdef's
+/// "EDUOH1 # EDSCREAMER1", radar and jammer) drives up: then it is seen, shot at and jammed. The vehicles drawn
+/// see-through follow the player watched, as in a replay (QaDriver.WatchedPlayer.cs). Screenshots: stealth_linked,
+/// stealth_teleported, stealth_hidden, stealth_detected.
 /// </summary>
 public partial class QaDriver
 {
@@ -52,7 +52,10 @@ public partial class QaDriver
         _selection.Select([a.Id]);
         Look(b, 26);
         await Frames(6);
-        await Click(ScreenOf(b), MouseButton.Right);
+        // On the pad's cell, not the middle of the model: from a flatter view the ray passes through the model there and meets the
+        // ground behind it.
+        var padB = _world.TeleporterPad(b);
+        await Click(CellScreen(padB.X, padB.Y), MouseButton.Right);
         await FastForward(() => a.TeleportDestinationId == b.Id, 2);
         Check("a right click on another teleporter connects the selected one", a.TeleportDestinationId == b.Id && b.TeleportDestinationId == 0,
             $"a → {a.TeleportDestinationId}, b → {b.TeleportDestinationId}");
@@ -70,13 +73,16 @@ public partial class QaDriver
         _view.TickEvents += Jumps;
         _selection.Select([tank.Id]);
         await Frames(4);
-        await Click(ScreenOf(a), MouseButton.Right);
+        _orders.Clear();
+        var padA = _world.TeleporterPad(a);
+        await Click(CellScreen(padA.X, padA.Y), MouseButton.Right);
         await FastForward(() => jumps.Any(j => j.UnitId == tank.Id), 30);
         _view.TickEvents -= Jumps;
         var door = _world.ExitCell(b);
         Check("a tank sent onto the pad comes out at the other teleporter", jumps.Any(j => j.UnitId == tank.Id && j.ToId == b.Id) &&
             Math.Abs(tank.Position.Cell.X - door.X) <= 2 && Math.Abs(tank.Position.Cell.Y - door.Y) <= 2,
-            $"tank at {tank.Position.Cell}, door {door}, {jumps.Count} jumps");
+            $"tank at {tank.Position.Cell}, door {door}, {jumps.Count} jumps, pad {padA}, " +
+            (_orders.OfType<MoveCommand>().FirstOrDefault() is { } move ? $"sent to ({move.TargetX}, {move.TargetY})" : OrderNames()));
         Look(b, 18);
         _selection.Select([tank.Id]);
         await Frames(12);
@@ -92,9 +98,15 @@ public partial class QaDriver
         var guardSpot = FreeCellNear((spot.X + 4, spot.Y), 2);
         var guardBlueprint = _world.Units.Any(u => u.Owner == enemy && u.TypeId.StartsWith("UCS", StringComparison.Ordinal)) ? "UCSUSL1 # UCSWTCH1" : "EDUST1 # EDWCA1";
         var guard = _world.SpawnUnit(guardBlueprint, enemy, FixVec2.CellCenter(guardSpot.X, guardSpot.Y), 32768, RulesAdapter.ForBlueprint(guardBlueprint));
+        // It holds its position: an idle tank goes after the nearest enemy in its sight, and the player's base is in sight in some
+        // start slots. It would be busy there, out of range of the generator, by the time that is revealed.
+        _world.Issue(new HoldPositionCommand(enemy, [guard.Id]));
         await FastForward(() => false, 3);
         Check("the shadowed unit is hidden from the enemy", !_world.IsVisibleTo(enemy, hidden) && _world.IsHiddenFrom(enemy, hidden) &&
                                                             _world.IsCellVisible(enemy, spot.X, spot.Y), $"hidden from {hidden.HiddenFrom:X}");
+        var guardRange = guard.Weapons.Max(w => w.Stats.Range);
+        Check("an armed enemy tank stands in range of it", guard.Position.Cell == guardSpot && (guard.Position - hidden.Position).Length <= guardRange,
+            $"tank at {guard.Position.Cell}, unit at {hidden.Position.Cell}, range {guardRange}");
         Check("and the enemy does not shoot at it", hidden.Hp == hidden.MaxHp, $"{hidden.Hp}/{hidden.MaxHp}");
         var presenter = _view.GetNodeOrNull<StealthPresenter>("Stealth");
         await Frames(4);
@@ -108,13 +120,15 @@ public partial class QaDriver
 
         var screamerStats = RulesAdapter.ForBlueprint("EDUOH1 # EDSCREAMER1");
         Check("EDSCREAMER1 detects and jams", screamerStats.Sensor is { DetectRange: 1, JamRange: 1 }, $"{screamerStats.Sensor}");
-        var screamerSpot = FreeCellNear((spot.X + 2, spot.Y + 2), 2);
+        // Behind the generator as the tank to the east sees it: an own unit in the line of fire would hold the tank's shots. Straight
+        // west, as the reach of one block of 4 × 4 cells leaves out the diagonal blocks.
+        var screamerSpot = FreeCellNear((spot.X - 2, spot.Y), 0);
         _world.SpawnUnit("EDUOH1 # EDSCREAMER1", enemy, FixVec2.CellCenter(screamerSpot.X, screamerSpot.Y), 0, screamerStats);
         await FastForward(() => _world.IsVisibleTo(enemy, hidden), 4);
         Check("an enemy screamer reveals it", _world.IsVisibleTo(enemy, hidden) && !_world.IsHiddenFrom(enemy, hidden));
         Check("and jams it", hidden.IsJammed);
         await FastForward(() => hidden.Hp < hidden.MaxHp, 15);
-        Check("then it is shot at", hidden.Hp < hidden.MaxHp, $"{hidden.Hp}/{hidden.MaxHp}");
+        Check("then it is shot at", hidden.Hp < hidden.MaxHp, $"{hidden.Hp}/{hidden.MaxHp}, the tank at {guard.Position.Cell} aims at {guard.TargetId} (the unit is {hidden.Id})");
         await Frames(10);
         await Shot("detected");
         Check("the guard stands", guard.IsAlive);
