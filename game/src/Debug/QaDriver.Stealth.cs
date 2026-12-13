@@ -1,3 +1,5 @@
+using Earth2150.Camera;
+using Earth2150.Menu;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Math;
 using Earth2150.Simulation.Units;
@@ -14,8 +16,9 @@ namespace Earth2150.Debug;
 /// a UCS shadow generator (objdef's "UCSUML1 # UCSWSH1") stands next to an armed enemy tank: it is hidden from the
 /// enemy, not shot at and drawn see-through for its owner, until an enemy screamer (objdef's "EDUOH1 # EDSCREAMER1",
 /// radar and jammer) drives up: then it is seen, shot at and jammed. The vehicles drawn see-through follow the player
-/// watched, as in a replay (QaDriver.WatchedPlayer.cs). Screenshots: stealth_linked, stealth_teleported,
-/// stealth_hidden, stealth_detected.
+/// watched, as in a replay (QaDriver.WatchedPlayer.cs). Zoomed out far while it is hidden, its far model is see-through too, and
+/// opaque once the screamer has revealed it. Screenshots: stealth_linked, stealth_teleported, stealth_hidden, stealth_hidden_far,
+/// stealth_detected.
 /// </summary>
 public partial class QaDriver
 {
@@ -109,8 +112,11 @@ public partial class QaDriver
         var screamerStats = RulesAdapter.ForBlueprint("EDUOH1 # EDSCREAMER1");
         Check("EDSCREAMER1 detects and jams", screamerStats.Sensor is { DetectRange: 1, JamRange: 1 }, $"{screamerStats.Sensor}");
         var screamerSpot = FreeCellNear((spot.X + 2, spot.Y + 2), 2);
-        _world.SpawnUnit("EDUOH1 # EDSCREAMER1", enemy, FixVec2.CellCenter(screamerSpot.X, screamerSpot.Y), 0, screamerStats);
-        await FastForward(() => _world.IsVisibleTo(enemy, hidden), 4);
+        await SeeThroughFromAfar(hidden, async () =>
+        {
+            _world.SpawnUnit("EDUOH1 # EDSCREAMER1", enemy, FixVec2.CellCenter(screamerSpot.X, screamerSpot.Y), 0, screamerStats);
+            await FastForward(() => _world.IsVisibleTo(enemy, hidden), 4);
+        });
         Check("an enemy screamer reveals it", _world.IsVisibleTo(enemy, hidden) && !_world.IsHiddenFrom(enemy, hidden));
         Check("and jams it", hidden.IsJammed);
         await FastForward(() => hidden.Hp < hidden.MaxHp, 15);
@@ -118,6 +124,49 @@ public partial class QaDriver
         await Frames(10);
         await Shot("detected");
         Check("the guard stands", guard.IsAlive);
+    }
+
+    /// <summary>
+    /// Zooms out until a hidden vehicle, drawn in full and see-through so far, shows its far model, which is made only then
+    /// (<see cref="UnitView.SetFarModel"/>): it is as see-through as the full one, and the same far model is opaque after
+    /// <paramref name="reveal"/>. Without far models (<c>--no-far-models</c>) it only reveals the vehicle.
+    /// </summary>
+    private async Task SeeThroughFromAfar(Unit hidden, Func<Task> reveal)
+    {
+        if (!FarModels.Enabled)
+        {
+            GD.Print($"QA NOTE {_scenario}: a hidden vehicle is see-through from afar: not checked, far models are off");
+            await reveal();
+            return;
+        }
+
+        MeshInstance3D? Far() => _view.ViewOf(hidden.Id) is { ShowsFarModel: true } view ? Find<MeshInstance3D>(view, m => m.Name == "FarModel") : null;
+        // The player's own zoom limit may keep the camera below the height the far models start at.
+        var maxDistance = GameSettings.CameraMaxDistance;
+        try
+        {
+            GameSettings.CameraMaxDistance = RtsCamera.FarthestZoom;
+            GameSettings.Apply(display: false);
+            var full = Far() == null && _view.ViewOf(hidden.Id) is { CloakTransparency: > 0f };
+            Look(hidden, SimulationView.FarModelHeight * 1.4f);
+            await Until(() => Far() != null, 120);
+            await Frames(4);
+            var far = Far();
+            var wanted = _view.ViewOf(hidden.Id)?.CloakTransparency ?? 0f;
+            Check("a hidden vehicle is see-through from afar", full && far != null && wanted > 0f && far.Transparency == wanted,
+                $"see-through and in full before {full}, far model {(far == null ? "none" : $"{far.Transparency:0.00}")}, wanted {wanted:0.00}");
+            await Shot("hidden_far");
+            await reveal();
+            await Frames(2);
+            Check("revealed, the same far model is opaque", far != null && far == Far() && far.Transparency == 0f,
+                far == null || far != Far() ? "the far model is another one or none" : $"{far.Transparency:0.00}");
+        }
+        finally
+        {
+            GameSettings.CameraMaxDistance = maxDistance;
+            GameSettings.Apply(display: false);
+            Look(hidden, 16);
+        }
     }
 
     /// <summary>An own teleporter on open ground near <paramref name="near"/> with a UCS power plant beside it.</summary>

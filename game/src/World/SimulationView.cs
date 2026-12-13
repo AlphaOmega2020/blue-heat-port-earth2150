@@ -1729,8 +1729,9 @@ public partial class UnitView : Node3D
             }
 
             // A child of the model: it follows the model's pose (tilt, altitude) and its tunnel render layer. It exists only
-            // while shown: a hidden instance would still be moved with the unit every frame.
-            _far = new MeshInstance3D { Name = "FarModel", Mesh = mesh, Visible = false };
+            // while shown: a hidden instance would still be moved with the unit every frame. Made while a shadow generator hides
+            // the vehicle, it is see-through from the start: StealthPresenter sets the parts the view has when that begins and ends.
+            _far = new MeshInstance3D { Name = "FarModel", Mesh = mesh, Visible = false, Transparency = CloakTransparency };
             if (IsInstanceValid(_detailMeshes[0]))
                 _far.Layers = _detailMeshes[0].Layers;
             _model.AddChild(_far);
