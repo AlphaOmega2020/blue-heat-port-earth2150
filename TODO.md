@@ -70,6 +70,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#74](https://github.com/N2Devil/blue-heat-port-earth2150/issues/74) A unit given to another player by a script loses its behaviour settings (lights, modes)
 - [#145](https://github.com/N2Devil/blue-heat-port-earth2150/issues/145) Transporters per flight: units that land in the mission area in the 2.5 seconds between its end and the debriefing are lost
 - [#146](https://github.com/N2Devil/blue-heat-port-earth2150/issues/146) A unit a mission script gave to the player counts as dead once it boards a transporter (ED 215 is lost, UCS 142 fails its second goal)
+- [#154](https://github.com/N2Devil/blue-heat-port-earth2150/issues/154) A damaged command still breaks a game when it is loaded or carried out: a missing builder list, a damaged campaign base restored halfway, a pending command without a type
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 
 ### Later
