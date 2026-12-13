@@ -60,6 +60,9 @@ public sealed partial class SimWorld
     /// <summary>Whether a cell of the map was never explored by the player whose knowledge is asked (never without one).</summary>
     private bool Unexplored(int x, int y, SiteKnowledge? known) => known != null && Nav.InBounds(x, y) && !known.IsExplored(x, y);
 
+    /// <summary>The same on a layer (the mine preview underground).</summary>
+    private bool Unexplored(int x, int y, int layer, SiteKnowledge? known) => known != null && Nav.InBounds(x, y) && !known.IsExplored(x, y, layer);
+
     private bool Unexplored(IReadOnlyList<(int X, int Y)> footprint, SiteKnowledge? known)
     {
         if (known == null)

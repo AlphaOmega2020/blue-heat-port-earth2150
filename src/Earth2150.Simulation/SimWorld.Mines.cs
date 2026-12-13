@@ -183,22 +183,24 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// The cells a minelayer would mine for an order, in its order (the HUD's preview; changes nothing). The 25 % field
-    /// shows every cell it may pick, as the picks are drawn when it gets there.
+    /// shows every cell it may pick, as the picks are drawn when it gets there. With <paramref name="known"/> the cells are
+    /// judged by what that player knows of the map (see <see cref="IsGoodMinePoint"/>); the order itself is planned again by
+    /// the map alone, the same on every peer.
     /// </summary>
     public IReadOnlyList<(int X, int Y)> PlanMines(Unit unit, MinePattern pattern, (int X, int Y) from, (int X, int Y) to, int layer = SurfaceLayer,
-        int limit = 400)
+        int limit = 400, SiteKnowledge? known = null)
     {
         var cells = new List<(int X, int Y)>();
         var plan = pattern switch
         {
-            MinePattern.Point => ListPlan(unit, MinePattern.Point, [from], layer),
-            MinePattern.Line => ListPlan(unit, MinePattern.Line, MineLine(from, to), layer),
-            _ => AreaPlan(unit, pattern == MinePattern.Far ? MinePattern.Close : pattern, from.X, from.Y, to.X, to.Y, layer),
+            MinePattern.Point => ListPlan(unit, MinePattern.Point, [from], layer, known),
+            MinePattern.Line => ListPlan(unit, MinePattern.Line, MineLine(from, to), layer, known),
+            _ => AreaPlan(unit, pattern == MinePattern.Far ? MinePattern.Close : pattern, from.X, from.Y, to.X, to.Y, layer, known),
         };
         while (plan != null && cells.Count < limit)
         {
             cells.Add((plan.X, plan.Y));
-            if (!NextMinePoint(unit, plan))
+            if (!NextMinePoint(unit, plan, known))
                 break;
         }
 
@@ -210,14 +212,19 @@ public sealed partial class SimWorld
     /// <summary>
     /// A cell a minelayer may mine (Earth2150.exe 0x533BF0): on the map, ground it can stand on, and nothing else
     /// standing there (mines are no obstacle here; a cell with one is skipped when the minelayer gets there).
+    /// <para>With <paramref name="known"/> (only the HUD's preview while the fog of war is on; a port decision, see
+    /// docs/roadmap/interface.md "Building placement", under the fog of war): a cell the player never explored is not good,
+    /// the ground and the buildings count as the player last saw them, and a unit only while the player sees it. The original's
+    /// preview refuses unexplored land and judges the rest by the cells as they are, in sight or not (0x53BAD0, 0x53C430).</para>
     /// </summary>
-    public bool IsGoodMinePoint(Unit unit, int x, int y, int layer)
+    public bool IsGoodMinePoint(Unit unit, int x, int y, int layer, SiteKnowledge? known = null)
     {
-        if (!Nav.InBounds(x, y) || !NavFor(layer).IsPassable(x, y, unit.Stats.Movement))
+        if (!Nav.InBounds(x, y) || Unexplored(x, y, layer, known) || !SiteNav(layer, known).IsPassable(x, y, unit.Stats.Movement))
             return false;
         foreach (var other in _units)
         {
-            if (other.Id != unit.Id && other.IsAlive && other.Layer == layer && !other.IsAirborne && !other.IsStructure && other.Position.Cell == (x, y))
+            if (other.Id != unit.Id && other.IsAlive && other.Layer == layer && !other.IsAirborne && !other.IsStructure && other.Position.Cell == (x, y) &&
+                (known == null || known.Sees(other)))
                 return false;
         }
 
@@ -228,7 +235,7 @@ public sealed partial class SimWorld
     /// The plan of an area (Earth2150.exe 0x532F50): it starts in the corner nearest to the minelayer and walks along the
     /// longer side (rows along x when the area is at least as wide as it is high); null when no cell of it is good.
     /// </summary>
-    private MinePlan? AreaPlan(Unit unit, MinePattern pattern, int x1, int y1, int x2, int y2, int layer)
+    private MinePlan? AreaPlan(Unit unit, MinePattern pattern, int x1, int y1, int x2, int y2, int layer, SiteKnowledge? known = null)
     {
         int minX = System.Math.Clamp(System.Math.Min(x1, x2), 0, Nav.Width - 1), maxX = System.Math.Clamp(System.Math.Max(x1, x2), 0, Nav.Width - 1);
         int minY = System.Math.Clamp(System.Math.Min(y1, y2), 0, Nav.Height - 1), maxY = System.Math.Clamp(System.Math.Max(y1, y2), 0, Nav.Height - 1);
@@ -247,29 +254,30 @@ public sealed partial class SimWorld
                 _ => rows ? 3 : 7,
             },
         };
-        return IsGoodMinePoint(unit, plan.X, plan.Y, layer) || NextAreaPoint(unit, plan) ? plan : null;
+        return IsGoodMinePoint(unit, plan.X, plan.Y, layer, known) || NextAreaPoint(unit, plan, known) ? plan : null;
     }
 
     /// <summary>The plan of a line or of single points: the first good cell of the list; null when none is.</summary>
-    private MinePlan? ListPlan(Unit unit, MinePattern pattern, IReadOnlyList<(int X, int Y)> cells, int layer)
+    private MinePlan? ListPlan(Unit unit, MinePattern pattern, IReadOnlyList<(int X, int Y)> cells, int layer, SiteKnowledge? known = null)
     {
         if (cells.Count == 0)
             return null;
         var plan = new MinePlan { Pattern = pattern, Layer = layer, X = cells[0].X, Y = cells[0].Y };
         plan.Points.AddRange(cells.Skip(1));
-        return IsGoodMinePoint(unit, plan.X, plan.Y, layer) || NextListPoint(unit, plan) ? plan : null;
+        return IsGoodMinePoint(unit, plan.X, plan.Y, layer, known) || NextListPoint(unit, plan, known) ? plan : null;
     }
 
     /// <summary>The next point of a plan (the original's NextMinePoint); false when it is done.</summary>
-    private bool NextMinePoint(Unit unit, MinePlan plan) => plan.IsArea ? NextAreaPoint(unit, plan) : NextListPoint(unit, plan);
+    private bool NextMinePoint(Unit unit, MinePlan plan, SiteKnowledge? known = null) =>
+        plan.IsArea ? NextAreaPoint(unit, plan, known) : NextListPoint(unit, plan, known);
 
-    private bool NextListPoint(Unit unit, MinePlan plan)
+    private bool NextListPoint(Unit unit, MinePlan plan, SiteKnowledge? known)
     {
         while (plan.Points.Count > 0)
         {
             var (x, y) = plan.Points[0];
             plan.Points.RemoveAt(0);
-            if (!IsGoodMinePoint(unit, x, y, plan.Layer))
+            if (!IsGoodMinePoint(unit, x, y, plan.Layer, known))
                 continue;
             plan.X = x;
             plan.Y = y;
@@ -283,12 +291,12 @@ public sealed partial class SimWorld
     /// Walks an area to its next good point: every cell (100 %, 0x533200), every second with the rows offset (50 %,
     /// 0x533480), or every cell taken with a chance of one in three, at most three skipped in a row (25 %, 0x533880).
     /// </summary>
-    private bool NextAreaPoint(Unit unit, MinePlan plan)
+    private bool NextAreaPoint(Unit unit, MinePlan plan, SiteKnowledge? known)
     {
         var skipped = 0;
         while (StepArea(plan))
         {
-            if (plan.X < plan.MinX || plan.X > plan.MaxX || plan.Y < plan.MinY || plan.Y > plan.MaxY || !IsGoodMinePoint(unit, plan.X, plan.Y, plan.Layer))
+            if (plan.X < plan.MinX || plan.X > plan.MaxX || plan.Y < plan.MinY || plan.Y > plan.MaxY || !IsGoodMinePoint(unit, plan.X, plan.Y, plan.Layer, known))
                 continue;
             if (plan.Pattern != MinePattern.Far || Random.Next(3) == 0 || ++skipped >= 4)
                 return true;
