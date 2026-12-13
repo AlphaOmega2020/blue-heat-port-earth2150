@@ -89,6 +89,7 @@ public partial class QaDriver : Node
                     "defeat" => GameEnd(victory: false),
                     "campaign" => Campaign(),
                     "campaign-lost" => CampaignLost(),
+                    "campaign-reload" => CampaignReload(), // a mission loaded after the campaign went on: retry, restart, saves (QaDriver.CampaignReload.cs)
                     "aigame" => AiGame(),
                     "camera" => CameraScenario(), // WASD + Shift, zoom limit, fog off (QaDriver.Camera.cs)
                     "compass" => CompassScenario(), // the compass against the camera's view (QaDriver.Compass.cs)

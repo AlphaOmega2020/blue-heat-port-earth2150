@@ -262,7 +262,11 @@ script or record, **[H]** consistent evidence (texts, rules), **[M]** inferred.
   transport bases collected to the space port [port: the transport bases' collected credits stand for the original's
   resources]. A defeat offers "Mission wiederholen" (from the mission's start, the base as it was then: the original's
   restart point) or "Niederlage akzeptieren" (failed, back to the base). The pause menu's "Neustart" asks the original's
-  question for the worlds loaded ("Mission wiederholen?" / "Neustart in der Hauptbasis?"); leaving the base for the menu
+  question for the worlds loaded ("Mission wiederholen?" / "Neustart in der Hauptbasis?"). A mission loaded from a save
+  belongs to the campaign in that save, wherever the faction's campaign is by now: a retry, "Neustart" and the saves
+  made in it start from the state before the mission in the save (`CampaignLaunchContext.BeforeMission`). None of them
+  changes the faction's campaign on disk [port]; the mission's result does, won or accepted as lost, and the campaign
+  then goes on from the one in the save (issue #155, QA `campaign-reload`). Leaving the base for the menu
   keeps it as it is for "Fortsetzen", and so does closing the window there (`NOTIFICATION_WM_CLOSE_REQUEST`: the base is
   captured and the campaign saved before Godot quits, a fraction of a second; only where campaign saves are written,
   never under `--no-save` without `--campaign-dir`); closing it on a debriefing keeps the base as leaving the debriefing

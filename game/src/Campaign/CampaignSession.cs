@@ -25,6 +25,17 @@ public sealed class CampaignLaunchContext
     /// <summary>The campaign advanced by StartMission (null for free play).</summary>
     public CampaignRuntime? Runtime { get; init; }
     public CampaignMissionLaunch? Mission { get; init; }
+    /// <summary>
+    /// The campaign from before this mission (this attempt counted): a retry starts from it and the mission's saves carry
+    /// it. Not the committed state: that is another one when the mission was loaded from a save. Null without a campaign
+    /// mission.
+    /// </summary>
+    public CampaignState? BeforeMission { get; init; }
+    /// <summary>
+    /// The mission was loaded from a save (or is a retry of one that was): the committed campaign, which may be further
+    /// on, stays as it is until the mission has a result.
+    /// </summary>
+    public bool FromSave { get; init; }
     /// <summary>Videos to show before the level loads (campaign intro, chapter video).</summary>
     public IReadOnlyList<string> VideosBefore { get; init; } = [];
     public GameLaunch Launch { get; internal set; } = null!;
@@ -53,7 +64,8 @@ public sealed class CampaignLaunchContext
 /// <para>Save points: the state before a mission is saved when the mission starts, with the base as it was then (so
 /// quitting or crashing during it keeps the mission available); a won mission is committed when its debriefing opens;
 /// a lost one only when the player accepts the defeat; retrying restarts from the state before the mission (the
-/// original's "Mission wiederholen?"); leaving the base for the menu keeps the base as it is (<see cref="CommitBase"/>).</para>
+/// original's "Mission wiederholen?"), for a mission loaded from a save from the state in that save, without committing
+/// it; leaving the base for the menu keeps the base as it is (<see cref="CommitBase"/>).</para>
 /// </summary>
 public static class CampaignSession
 {
@@ -209,16 +221,20 @@ public static class CampaignSession
         return context;
     }
 
-    /// <summary>Starts an available mission of <paramref name="committed"/>: the save point, then the campaign script's StartMission.</summary>
-    private static CampaignLaunchContext LaunchMission(ParFaction faction, CampaignState committed, int missionNumber, bool fresh)
+    /// <summary>
+    /// Starts an available mission of <paramref name="before"/> (kept by the context): the save point, then the campaign
+    /// script's StartMission. <paramref name="fromSave"/>: a retry of a mission loaded from a save, which commits nothing.
+    /// </summary>
+    private static CampaignLaunchContext LaunchMission(ParFaction faction, CampaignState before, int missionNumber, bool fresh, bool fromSave = false)
     {
-        var target = committed.Mission(missionNumber) ?? throw new ArgumentException($"no mission {missionNumber}", nameof(missionNumber));
-        if (committed.StatusOf(target) != CampaignMissionStatus.Available)
+        var target = before.Mission(missionNumber) ?? throw new ArgumentException($"no mission {missionNumber}", nameof(missionNumber));
+        if (before.StatusOf(target) != CampaignMissionStatus.Available)
             throw new InvalidOperationException($"mission {target.Level} is not available");
         target.Attempts++; // the save point counts the attempt, so retries add up
-        Commit(faction, committed); // save point: the campaign as it was before this mission
+        if (!fromSave)
+            Commit(faction, before); // save point: the campaign as it was before this mission
 
-        var runtime = CampaignRuntime.Load(GameAssets.RequireFiles(), Get(faction)!.Clone(), Log);
+        var runtime = CampaignRuntime.Load(GameAssets.RequireFiles(), before.Clone(), Log);
         var mission = runtime.StartMission(missionNumber);
         mission.Mission.Attempts = target.Attempts;
         var videos = new List<string>();
@@ -228,7 +244,7 @@ public static class CampaignSession
         var context = new CampaignLaunchContext
         {
             Faction = faction, LevelId = mission.Mission.Level, CampaignName = runtime.State.Campaign, LocalPlayer = runtime.State.LocalPlayer,
-            Difficulty = runtime.State.Difficulty, Runtime = runtime, Mission = mission, VideosBefore = videos,
+            Difficulty = runtime.State.Difficulty, Runtime = runtime, Mission = mission, BeforeMission = before, FromSave = fromSave, VideosBefore = videos,
         };
         context.Launch = new GameLaunch(context.LevelId, LocalPlayer: context.LocalPlayer) { OriginalUnitLimit = GameSettings.OriginalUnitLimit };
         Active = context;
@@ -276,9 +292,10 @@ public static class CampaignSession
         return report;
     }
 
-    /// <summary>Starts the same mission again from the committed state (retry after a defeat).</summary>
+    /// <summary>Starts the same mission again from the campaign as it was before it (retry after a defeat).</summary>
     public static CampaignLaunchContext Retry(CampaignLaunchContext context) =>
-        context.Mission is { } mission ? StartMission(context.Faction, mission.Mission.Number, context.Difficulty)
+        context is { Mission: { } mission, BeforeMission: { } before }
+            ? LaunchMission(context.Faction, before.Clone(), mission.Mission.Number, fresh: !before.HasStarted, context.FromSave)
             : FreePlay(context.Faction, context.LevelId, context.LocalPlayer, context.Difficulty);
 
     /// <summary>Asks the menu to open the campaign page of <paramref name="faction"/> when it loads next.</summary>
