@@ -1521,6 +1521,7 @@ public partial class QaDriver : Node
 
         await NothingToldOutOfSight(enemyBuilding);
         await BridgeGhostDeck();
+        await RecoilOutOfSight(enemyBuilding); // QaDriver.FogRecoil.cs
     }
 
     /// <summary>
