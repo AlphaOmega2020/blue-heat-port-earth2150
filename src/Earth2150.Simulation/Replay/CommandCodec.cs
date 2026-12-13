@@ -75,7 +75,7 @@ public static class CommandCodec
         lock (Gate)
             ByName.TryGetValue(name, out shape);
         if (shape == null)
-            throw new InvalidDataException($"unknown command type '{name}'");
+            throw new InvalidDataException($"unknown command type '{Clip(name)}'");
         var args = new object?[shape.Parameters.Length];
         for (var i = 0; i < args.Length; i++)
         {
@@ -88,8 +88,20 @@ public static class CommandCodec
                 args[i] = parameter.ParameterType.IsValueType ? Activator.CreateInstance(parameter.ParameterType) : null;
         }
 
-        return (Command)shape.Constructor.Invoke(args);
+        try
+        {
+            return (Command)shape.Constructor.Invoke(args);
+        }
+        catch (TargetInvocationException e)
+        {
+            // Reflection wraps whatever a record's constructor throws; SaveStore.Read and NetProtocol.Decode do not catch that.
+            throw new InvalidDataException($"command {Clip(name)} rejected its fields: {Clip(e.InnerException?.Message ?? e.Message)}", e.InnerException ?? e);
+        }
     }
+
+    /// <summary>Cuts a text from a damaged file or packet for an error message (the save list logs the message).</summary>
+    internal static string Clip(string text) =>
+        text.Length <= 64 ? text : text[..(char.IsHighSurrogate(text[63]) ? 63 : 64)] + "...";
 
     /// <summary>One command as a JSON string (for logs and tests).</summary>
     public static string ToJson(Command command)
@@ -166,8 +178,12 @@ public static class CommandCodec
 
     private static object? ReadValue(JsonElement value, Type type)
     {
+        // A value type (a number, an enum, a cell) is never written as null. In a damaged file reflection would read such a
+        // null as 0, and a List of a value type would refuse it with an ArgumentNullException.
         if (value.ValueKind == JsonValueKind.Null)
-            return null;
+            return !type.IsValueType || Nullable.GetUnderlyingType(type) != null
+                ? null
+                : throw new InvalidDataException($"null is not a {type.Name}");
         var underlying = Nullable.GetUnderlyingType(type);
         if (underlying != null)
             return ReadValue(value, underlying);
@@ -175,19 +191,34 @@ public static class CommandCodec
             return value.GetInt32();
         if (type == typeof(long))
             return value.GetInt64();
+        // Out-of-range numbers in a damaged file throw FormatException or InvalidDataException, not OverflowException
+        // (see CommandLog.Read).
         if (type == typeof(ulong))
-            return ulong.Parse(value.GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+            return ulong.TryParse(value.GetString(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var u)
+                ? u
+                : throw new FormatException($"{Clip(value.GetRawText())} is not a {type.Name}");
         if (type == typeof(bool))
             return value.GetBoolean();
         if (type == typeof(string))
             return value.GetString();
         if (type.IsEnum)
-            return Enum.ToObject(type, value.GetInt64());
+        {
+            // Enum.ToObject would silently truncate an out-of-range number to the enum's underlying type.
+            var number = value.GetInt64();
+            return FitsEnum(number, Type.GetTypeCode(type))
+                ? Enum.ToObject(type, number)
+                : throw new InvalidDataException($"{Clip(value.GetRawText())} does not fit a {type.Name}");
+        }
+
         if (type.IsPrimitive)
-            return Convert.ChangeType(value.GetInt64(), type, System.Globalization.CultureInfo.InvariantCulture);
+            return ConvertNumber(value, type);
+
         if (type.IsValueType && typeof(ITuple).IsAssignableFrom(type))
         {
             var types = type.GetGenericArguments();
+            // A damaged file's array of the wrong length would otherwise fail with an index error or a missing constructor.
+            if (value.GetArrayLength() != types.Length)
+                throw new InvalidDataException($"{Clip(value.GetRawText())} does not have the {types.Length} values of a {type.Name}");
             var items = value.EnumerateArray().Select((item, i) => ReadValue(item, types[i])).ToArray();
             return Activator.CreateInstance(type, items);
         }
@@ -208,6 +239,32 @@ public static class CommandCodec
         }
 
         throw new NotSupportedException($"command field of type {type.Name} cannot be read");
+    }
+
+    /// <summary>Whether an enum's underlying type (<paramref name="code"/>) holds <paramref name="number"/>; checked without boxing.</summary>
+    private static bool FitsEnum(long number, TypeCode code) => code switch
+    {
+        TypeCode.SByte => number is >= sbyte.MinValue and <= sbyte.MaxValue,
+        TypeCode.Byte => number is >= byte.MinValue and <= byte.MaxValue,
+        TypeCode.Int16 => number is >= short.MinValue and <= short.MaxValue,
+        TypeCode.UInt16 => number is >= ushort.MinValue and <= ushort.MaxValue,
+        TypeCode.Int32 => number is >= int.MinValue and <= int.MaxValue,
+        TypeCode.UInt32 => number is >= uint.MinValue and <= uint.MaxValue,
+        // Write stores an enum as a long, so a ulong enum is never written negative.
+        TypeCode.UInt64 => number >= 0,
+        _ => true,
+    };
+
+    private static object ConvertNumber(JsonElement value, Type type)
+    {
+        try
+        {
+            return Convert.ChangeType(value.GetInt64(), type, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (OverflowException e)
+        {
+            throw new InvalidDataException($"{Clip(value.GetRawText())} does not fit a {type.Name}", e);
+        }
     }
 
     /// <summary>Element type of an array or a generic sequence (IReadOnlyList&lt;T&gt;, List&lt;T&gt;, ...), else null.</summary>
