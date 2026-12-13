@@ -256,6 +256,11 @@ public class ReplayTests
             ("end hash not hex", LogJson(endHash: "xyz")),
             ("cell with three coordinates", LogJson(command: WallCommand.Replace("[1,2]", "[1,2,3]"))),
             ("cell with one coordinate", LogJson(command: WallCommand.Replace("[1,2]", "[1]"))),
+            ("unit id null", LogJson(command: WallCommand.Replace("[4]", "[null]"))),
+            ("cell coordinate null", LogJson(command: WallCommand.Replace("[1,2]", "[null,2]"))),
+            ("player null", LogJson(command: WallCommand.Replace("\"Player\":1", "\"Player\":null"))),
+            ("supply reaction beyond a byte", LogJson(command: """{"type":"SetSupplyReactionCommand","Player":1,"StructureId":7,"Reaction":300}""")),
+            ("supply reaction below zero", LogJson(command: """{"type":"SetSupplyReactionCommand","Player":1,"StructureId":7,"Reaction":-1}""")),
         ];
         var escaped = new List<string>();
         foreach (var (damage, json) in damaged)

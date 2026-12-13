@@ -117,7 +117,7 @@ public sealed class CommandLog
     /// Reads a log written by <see cref="Write"/>. Damaged input (a hand-edited or cut-off save) throws
     /// <see cref="InvalidDataException"/>, <see cref="FormatException"/> or one of the JSON reader's errors
     /// (<see cref="JsonException"/>, <see cref="InvalidOperationException"/>, <see cref="KeyNotFoundException"/>), never an
-    /// overflow or an index error, so the save list can show such a file as unreadable.
+    /// overflow or an index error, so the save list can skip such a file.
     /// </summary>
     public static CommandLog Read(JsonElement element)
     {
@@ -140,7 +140,7 @@ public sealed class CommandLog
         foreach (var item in element.GetProperty("checkpoints").EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Array || item.GetArrayLength() != 2)
-                throw new InvalidDataException($"checkpoint {item.GetRawText()} is not a [tick, hash] pair");
+                throw new InvalidDataException($"checkpoint {CommandCodec.Clip(item.GetRawText())} is not a [tick, hash] pair");
             log._checkpoints[item[0].GetInt32()] = ParseHex(item[1].GetString());
         }
 
@@ -165,15 +165,19 @@ public sealed class CommandLog
 
     public static string Hex(ulong value) => value.ToString("x16", CultureInfo.InvariantCulture);
 
-    /// <summary>Reads a hash written by <see cref="Hex"/> (empty = 0); anything else, too long ones included, throws <see cref="FormatException"/>.</summary>
+    /// <summary>
+    /// Reads a hash written by <see cref="Hex"/> (empty = 0). It accepts what <c>ulong.Parse</c> with <see cref="NumberStyles.HexNumber"/>
+    /// accepted (surrounding whitespace, upper case, short values, leading zeros); a value above 64 bits or text that is not hex
+    /// throws <see cref="FormatException"/>, where Parse threw an <see cref="OverflowException"/> for the former.
+    /// </summary>
     public static ulong ParseHex(string? text)
     {
         if (string.IsNullOrEmpty(text))
             return 0;
-        // TryParse rather than Parse: Parse throws an OverflowException for more than 16 digits, which the save list's catch
-        // (SaveStore.Read) does not expect from a damaged file.
+        // TryParse rather than Parse: Parse's OverflowException for a value above 64 bits is not what the save list's catch
+        // (SaveStore.Read) expects from a damaged file.
         if (!ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value))
-            throw new FormatException($"'{text}' is not a 64-bit hex value");
+            throw new FormatException($"'{CommandCodec.Clip(text)}' is not a 64-bit hex value");
         return value;
     }
 }
