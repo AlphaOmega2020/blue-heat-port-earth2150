@@ -99,8 +99,8 @@ public sealed class SiteKnowledge
         _trenchOrders.Clear();
     }
 
-    /// <summary>Whether the player has explored the surface cell (false outside the map).</summary>
-    public bool IsExplored(int x, int y) => _world != null && _world.IsExplored(Player, x, y);
+    /// <summary>Whether the player has explored the cell of the layer, the surface's by default (false outside the map).</summary>
+    public bool IsExplored(int x, int y, int layer = SimWorld.SurfaceLayer) => _world != null && _world.IsExplored(Player, x, y, layer);
 
     /// <summary>Whether a wall segment or bridge piece, finished or not, stands on the surface cell as far as the player knows.</summary>
     internal bool HasWorks(int x, int y) => Nav(SimWorld.SurfaceLayer).InBounds(x, y) && _works[y * Nav(SimWorld.SurfaceLayer).Width + x] > 0;
