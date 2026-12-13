@@ -12,8 +12,9 @@ namespace Earth2150.UI;
 /// (option „Werftplätze anzeigen“, its interface.DrawWaterBasePlaces, on by default). The original marked the spots for
 /// the heading the player had turned the shipyard to; the port turns a shipyard towards the water by itself
 /// (UI.PlacementGhost), so a spot is marked when the shipyard fits there at any heading. Every cell in view near the
-/// shore is checked, a few per frame, with the simulation's own rule (SimWorld.SiteProblem), and checked again every two
-/// seconds, when the map changes and when the view moves; spots that leave the view are taken off. Presentation only.
+/// shore is checked, a few per frame, with the simulation's own rule (SimWorld.SiteProblem, by what the player knows of the map),
+/// and checked again every two seconds, when the map changes and when the view moves; spots that leave the view are taken
+/// off. Presentation only.
 /// </summary>
 public sealed class ShipyardSpots
 {
@@ -26,6 +27,7 @@ public sealed class ShipyardSpots
 
     private readonly SimWorld _world;
     private readonly Func<PlacementMarks?> _marks;
+    private readonly Func<SiteKnowledge?> _known;
     private readonly List<(int X, int Y)> _footprint = [];
     private int[] _checked = [];
     // Water cells above and left of each corner ((width + 1) × (height + 1)), for the shore test in constant time.
@@ -35,9 +37,10 @@ public sealed class ShipyardSpots
     private UnitStats? _stats;
     private bool _active;
 
-    public ShipyardSpots(SimWorld world, Func<PlacementMarks?> marks)
+    public ShipyardSpots(SimWorld world, Func<PlacementMarks?> marks, Func<SiteKnowledge?> known)
     {
         _world = world;
+        _known = known;
         _marks = marks;
     }
 
@@ -83,6 +86,7 @@ public sealed class ShipyardSpots
             return;
 
         var checks = 0;
+        var known = _known();
         for (var looked = 0; looked < Math.Min(CellsPerFrame, cells) && checks < ChecksPerFrame; looked++)
         {
             _cursor = (_cursor + 1) % cells;
@@ -98,7 +102,7 @@ public sealed class ShipyardSpots
             }
 
             checks++;
-            marks.SetSpot(x, y, Fits(stats, x, y)
+            marks.SetSpot(x, y, Fits(stats, x, y, known)
                 ? PlacementMarks.Mark(PlacementMarks.VerdictFrame(true, _world.PlacementPower(player, FixVec2.CellCenter(x, y), stats)))
                 : (byte)0);
         }
@@ -161,7 +165,7 @@ public sealed class ShipyardSpots
     }
 
     /// <summary>Whether the shipyard stands at (<paramref name="x"/>, <paramref name="y"/>) at one of the four headings (the rule with the anchor, as the ghost asks it).</summary>
-    private bool Fits(UnitStats stats, int x, int y)
+    private bool Fits(UnitStats stats, int x, int y, SiteKnowledge? known)
     {
         var shape = stats.Structure?.Footprint ?? FootprintShape.Single;
         for (var quarter = 0; quarter < 4; quarter++)
@@ -171,7 +175,7 @@ public sealed class ShipyardSpots
             _footprint.Clear();
             for (var i = 0; i < offsets.Count; i++)
                 _footprint.Add((x + offsets[i].X, y + offsets[i].Y));
-            if (_world.SiteProblem(stats, _footprint, heading, (x, y)) == null)
+            if (_world.SiteProblem(stats, _footprint, heading, (x, y), known) == null)
                 return true;
         }
 

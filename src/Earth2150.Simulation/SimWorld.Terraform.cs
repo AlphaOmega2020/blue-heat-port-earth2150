@@ -53,8 +53,9 @@ public sealed partial class SimWorld
     /// <summary>
     /// Levelling the rectangle between two corner cells (at most <see cref="MaxFlattenSize"/> per side, measured from
     /// <paramref name="from"/>): every dry cell without buildings or works, levelled to the mean of their corners.
+    /// <paramref name="known"/>: as for <see cref="PlanWall"/>.
     /// </summary>
-    public WorksPlan PlanFlatten(int player, (int X, int Y) from, (int X, int Y) to)
+    public WorksPlan PlanFlatten(int player, (int X, int Y) from, (int X, int Y) to, SiteKnowledge? known = null)
     {
         if (Heights == null)
             return new WorksPlan(WorksKind.Flatten, [], 0, "no terrain");
@@ -67,40 +68,46 @@ public sealed partial class SimWorld
                 cells.Add((x, y));
         }
 
-        var open = cells.Where(c => CanTerraform(c.X, c.Y)).ToHashSet();
+        var open = cells.Where(c => CanTerraform(c.X, c.Y, known)).ToHashSet();
         var target = FlattenHeight(open);
         // Levelling must not sink a corner under its water level.
         var pieces = cells.Select(c => new WorksPiece("FLATTEN", c.X, c.Y, 0,
-            open.Contains(c) && Corners(c).All(v => !ChangeableVertex(v) || Heights.WaterAt(v.X, v.Y) <= target))).ToList();
-        return new WorksPlan(WorksKind.Flatten, pieces, 0, pieces.Any(p => p.Valid) ? null : "site blocked");
+            open.Contains(c) && Corners(c).All(v => !ChangeableVertex(v, known) || Heights.WaterAt(v.X, v.Y) <= target))).ToList();
+        return new WorksPlan(WorksKind.Flatten, pieces, 0, pieces.Any(p => p.Valid) ? null : BlockedLine(pieces, known));
     }
 
-    /// <summary>A trench along a straight line: every open cell that is not a trench yet and stays above the water.</summary>
-    public WorksPlan PlanTrench(int player, (int X, int Y) from, (int X, int Y) to)
+    /// <summary>
+    /// A trench along a straight line: every open cell that is not a trench yet and stays above the water. <paramref name="known"/>: as
+    /// for <see cref="PlanWall"/>.
+    /// </summary>
+    public WorksPlan PlanTrench(int player, (int X, int Y) from, (int X, int Y) to, SiteKnowledge? known = null)
     {
         if (Heights == null)
             return new WorksPlan(WorksKind.Trench, [], 0, "no terrain");
         var pieces = WorksLine(from, to, axisOnly: false, MaxWorksLength)
-            .Select(c => new WorksPiece("TRENCH", c.X, c.Y, 0, CanTerraform(c.X, c.Y) && !_trenchCells.Contains(c) &&
+            .Select(c => new WorksPiece("TRENCH", c.X, c.Y, 0, CanTerraform(c.X, c.Y, known) && !HasTrench(c, known) &&
                                                                Corners(c).All(v => Heights[v.X, v.Y] - TrenchDepth >= System.Math.Max(Heights.WaterAt(v.X, v.Y), 0))))
             .ToList();
-        return new WorksPlan(WorksKind.Trench, pieces, 0, pieces.Any(p => p.Valid) ? null : "site blocked");
+        return new WorksPlan(WorksKind.Trench, pieces, 0, pieces.Any(p => p.Valid) ? null : BlockedLine(pieces, known));
     }
 
     /// <summary>Dry, inside the map (not its edge row), without buildings, walls or bridges.</summary>
-    private bool CanTerraform(int x, int y) =>
-        Heights != null && x >= 1 && y >= 1 && x < Nav.Width - 1 && y < Nav.Height - 1 && !Nav.IsOccupied(x, y) &&
-        !_worksCells.ContainsKey((x, y)) && Corners((x, y)).All(v => !Heights.IsWet(v.X, v.Y));
+    private bool CanTerraform(int x, int y, SiteKnowledge? known) =>
+        Heights != null && x >= 1 && y >= 1 && x < Nav.Width - 1 && y < Nav.Height - 1 && !Unexplored(x, y, known) &&
+        !SiteNav(SurfaceLayer, known).IsOccupied(x, y) && !HasWorks(x, y, known) && Corners((x, y)).All(v => !Heights.IsWet(v.X, v.Y));
 
     /// <summary>A vertex may move unless a cell around it holds a building, wall or bridge (they keep their ground).</summary>
-    private bool ChangeableVertex((int X, int Y) v)
+    private bool ChangeableVertex((int X, int Y) v) => ChangeableVertex(v, null);
+
+    private bool ChangeableVertex((int X, int Y) v, SiteKnowledge? known)
     {
+        var nav = SiteNav(SurfaceLayer, known);
         for (var dy = -1; dy <= 0; dy++)
         {
             for (var dx = -1; dx <= 0; dx++)
             {
                 int x = v.X + dx, y = v.Y + dy;
-                if (Nav.IsOccupied(x, y) || _worksCells.ContainsKey((x, y)))
+                if (nav.IsOccupied(x, y) || HasWorks(x, y, known))
                     return false;
             }
         }

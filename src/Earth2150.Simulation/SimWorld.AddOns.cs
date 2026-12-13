@@ -76,13 +76,15 @@ public sealed partial class SimWorld
     /// Why an add-on of <paramref name="master"/> can't stand on <paramref name="footprint"/>, or null: the building
     /// rules (<see cref="SiteProblem"/>), and it must touch the master or one of its add-ons (Earth2150.exe 0x41E210:
     /// a cell orthogonally next to one of theirs). LC add-ons still on order or on their way down count as the master's
-    /// (0x41E6E0 looks through its pending cells), and their cells are taken (0x41E4C0).
+    /// (0x41E6E0 looks through its pending cells), and their cells are taken (0x41E4C0). <paramref name="known"/>: as for
+    /// <see cref="SiteProblem"/>.
     /// </summary>
-    public string? AddOnSiteProblem(Unit master, UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int heading, (int X, int Y)? anchor = null)
+    public string? AddOnSiteProblem(Unit master, UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int heading, (int X, int Y)? anchor = null,
+        SiteKnowledge? known = null)
     {
         if (footprint.Count == 0)
             return "not a building";
-        if (SiteProblem(stats, footprint, heading, anchor) is { } problem)
+        if (SiteProblem(stats, footprint, heading, anchor, known) is { } problem)
             return problem;
         var pending = PendingAddOnCells(master.Id).ToHashSet(); // SimWorld.LcDelivery
         if (footprint.Any(pending.Contains))

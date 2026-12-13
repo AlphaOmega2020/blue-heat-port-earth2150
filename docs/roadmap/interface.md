@@ -490,6 +490,17 @@ What the player sees while placing a building in the original, and how the port 
   with more units and buildings, on and off [V: rows 0x742424 and 0x742438 of the key table at 0x7422A8, and the command
   switch at 0x483E22; H: what F11 adds]. Both are on at first (set in the constructor, 0x5381F0) [V], and the display's
   state is kept in saves (0x538790).
+- **Under the fog of war** (read from Earth2150.exe's code, not tried in the running game). On land the player has never
+  explored a plan is always refused; on explored land it is judged by what stands there now, in sight or not:
+  - the plan under the cursor (0x539A20) first asks the mask of unexplored land (0x767F70: a bit per player for every
+    4 × 4 cells of a level, cleared by the vision at 0x40ED90) at the building's own cell only. Set: refused, without the
+    site check. Otherwise the site check decides (0x428630, shipyards 0x4292D0, add-ons 0x41E4C0). It reads the live cells
+    (0x8DC8A0, units included), takes no player and asks for no sight [V]; a footprint reaching into unexplored land from an
+    explored cell is judged live as well [V];
+  - lines (0x53BAD0, 0x53BD80), areas (0x53C430) and bridges (0x53C190, 0x53D270): every cell in an unexplored block is
+    painted as refused, every other one by the live cells; plans in order lists as the plan under the cursor (0x5401A0,
+    0x53F480) [V]. The shipyard's spots are not tested at all (0x5439C0) [V];
+  - a refused plan takes no click (0x53AE20); the orders never read the mask (0x43C4C0, 0x43CBB0, 0x471870, 0x555A50) [V].
 - **Not confirmed:** whether the building's model is shown at the cursor too. This section describes the ground marks
   only.
 - **In the port** (2026-10-29, [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44)):
@@ -534,5 +545,29 @@ What the player sees while placing a building in the original, and how the port 
     way down keeps its place marked until it touches down, with no site check (its place was taken at the launch) [port:
     whether the original marks it was not traced]; laser fence
     posts are left out. QA scenarios `planned`, `lcstart` and `economy` (as LC);
+  - under the fog of war (2026-12-10, [#159](https://github.com/N2Devil/blue-heat-port-earth2150/issues/159), a port decision: the original judges explored land by the live cells, see above, which
+    tells of what was built there out of sight): while the fog is on, the plan under the cursor with its tinted cells, the
+    lines and areas (walls, laser fence, bridge, trench, levelling), the planned buildings and the shipyard's spots are judged
+    by what the player has seen (`SiteKnowledge`, followed every frame by `GameHud.KnownSites.cs`). The rules are the
+    simulation's own, which read either the map or that copy (`SimWorld.SiteKnowledge.cs`):
+    - land never explored (cell by cell, every cell of a footprint) is refused: „Gelände noch unerforscht“;
+    - a cell in sight counts as it is; out of sight its ground, bridge deck, trench and laser beam count as last seen (a beam
+      only when both its posts are known); a trench that is only ordered counts when the order is the player's own;
+    - a building, wall or bridge piece, with its exit, landing pad and loading points, counts once the player has seen it, whole,
+      and stays until its place is seen without it, as the screen keeps it; a wall's preview joins the walls known this way;
+    - a unit counts only while the player sees it, so a hidden one no longer gives itself away either;
+    - the ground's heights are read live, as the terrain is drawn;
+    - the copy is not saved: after a load it starts from what the player sees then, over the ground and bridge decks as they are, as
+      the remembered buildings on screen do.
+
+    Orders are not judged by it: the simulation decides them by the map alone, the same on every peer. So a plan shown as fine can
+    be refused once it is ordered: ED and UCS sites are checked when the order is given ("Bauplatz blockiert" at once), an LC site
+    when its transporter sets out, and a wall leaves out the cells it cannot take. The other way round, a wall, trench or area
+    that is only partly refused can be ordered, and the order covers every cell of it that is free on the map: also one in the
+    mist or under a remembered wall that is gone, which the preview left out and did not count in the price. With the fog off („Aus“, „Nur Minikarte“) the
+    map as it is counts; looking at it so teaches the copy nothing, as the screen too remembers only the buildings the
+    player saw itself ([#136](https://github.com/N2Devil/blue-heat-port-earth2150/issues/136)). Cost: one look at the buildings a tick, and the cells in sight copied when the vision, the grid or the
+    beams change, without allocating. Tests: `SiteKnowledgeTests` (with everything in sight, every site and line of random maps
+    judged as by the map); QA scenario `fog`;
   - not shown yet: a tunnel entrance's plan underground (the port places no buildings while the tunnels are shown);
     still open in [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44).

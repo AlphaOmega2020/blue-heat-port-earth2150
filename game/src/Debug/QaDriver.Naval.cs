@@ -74,6 +74,7 @@ public partial class QaDriver
             await Frames(1);
         }
 
+        await Explore((site.X, site.Y), 12);
         LookCell(site.X, site.Y, 28);
         await Frames(3);
         _hud.Ghost.MoveTo(site.X, site.Y); // the ghost follows the mouse in a real game

@@ -3209,6 +3209,10 @@ msgid "Bauplatz blockiert"
 msgstr "Место занято"
 
 #: game/src/UI/GameHud.cs
+msgid "Gelände noch unerforscht"
+msgstr "Местность не разведана"
+
+#: game/src/UI/GameHud.cs
 msgid "Nicht genug Credits"
 msgstr "Недостаточно кредитов"
 

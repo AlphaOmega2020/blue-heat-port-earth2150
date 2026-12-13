@@ -216,7 +216,7 @@ public sealed partial class SimWorld
     /// <see cref="ServiceSpreadLimit"/> or twist more than <see cref="ServiceTwistLimit"/> (0x6AF180). The original shows no
     /// message; the existing refusals stand in. Without heights (test worlds) nothing is refused.
     /// </summary>
-    private string? SiteGroundProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor)
+    private string? SiteGroundProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor, SiteKnowledge? known)
     {
         if (Heights is not { } h)
             return null;
@@ -229,20 +229,20 @@ public sealed partial class SimWorld
         // bounds, in practice well within FootprintReach), so far ones are skipped unseen. A shipyard is compared by its mean,
         // not the level its water bounds give it, as 0x4292D0 compares with 0x6AE180's mean.
         int rx0 = rect.X0 - 1, ry0 = rect.Y0 - 1, rx1 = rect.X1, ry1 = rect.Y1;
-        foreach (var unit in _units)
+        for (int u = 0, n = SiteBuildingSlots(known); u < n; u++)
         {
-            if (!unit.IsAlive || !unit.IsStructure || unit.Layer != SurfaceLayer)
+            if (!SiteBuildingAt(u, SurfaceLayer, known, out var building))
                 continue;
-            var (ax, ay) = unit.Position.Cell;
+            var (ax, ay) = building.Anchor;
             if (ax < rx0 - FootprintReach || ax > rx1 + FootprintReach || ay < ry0 - FootprintReach || ay > ry1 + FootprintReach)
                 continue;
-            var cells = unit.Footprint;
+            var cells = building.Footprint;
             for (var i = 0; i < cells.Count; i++)
             {
                 var (x, y) = cells[i];
                 if (x < rx0 || x > rx1 || y < ry0 || y > ry1)
                     continue;
-                if (System.Math.Abs(StandingLevel(unit) - level) > SiteNeighbourLimit)
+                if (System.Math.Abs(building.Level - level) > SiteNeighbourLimit)
                     return "site blocked";
                 break;
             }
@@ -316,7 +316,7 @@ public sealed partial class SimWorld
     /// itself under rules of its own (a skirmish's starting kit).
     /// </summary>
     public string? GroundProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int heading, (int X, int Y) anchor) =>
-        stats.Structure == null || footprint.Count == 0 ? null : SiteGroundProblem(stats, footprint, heading, anchor);
+        stats.Structure == null || footprint.Count == 0 ? null : SiteGroundProblem(stats, footprint, heading, anchor, null);
 
     /// <summary>
     /// Earth2150.exe 0x6AF180 on a cell's corners in ring order (x, y), (x+1, y), (x+1, y+1), (x, y+1): the spread at most

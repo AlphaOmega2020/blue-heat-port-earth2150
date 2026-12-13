@@ -42,13 +42,16 @@ public sealed class PlannedBuildings
 
     private readonly SimWorld _world;
     private readonly Func<PlacementMarks?> _marks;
+    private readonly Func<SiteKnowledge?> _known;
     private readonly List<Plan> _plans = [];
     private readonly List<(int X, int Y, byte Mark)> _next = [], _shown = [];
     private int _tick = -1, _checkTick;
 
-    public PlannedBuildings(SimWorld world, Func<PlacementMarks?> marks)
+    /// <summary>Plans judged by what the player knows of the map (<paramref name="known"/>, GameHud.KnownSites; null from it: the map as it is).</summary>
+    public PlannedBuildings(SimWorld world, Func<PlacementMarks?> marks, Func<SiteKnowledge?> known)
     {
         _world = world;
+        _known = known;
         _marks = marks;
     }
 
@@ -85,6 +88,7 @@ public sealed class PlannedBuildings
             return;
         _checkTick = tick;
 
+        var known = _known();
         _next.Clear();
         for (var i = 0; i < _plans.Count; i++)
         {
@@ -94,10 +98,10 @@ public sealed class PlannedBuildings
             // SimWorld.AddOnSiteProblem) and its power through its master, as the placement plan of an add-on shows it.
             var problem = plan.InFlight ? null
                 : plan.Parent != 0 && _world.Find(plan.Parent) is not { IsAlive: true } ? "not a building"
-                : _world.SiteProblem(plan.Stats, plan.Footprint, plan.Heading, anchor);
+                : _world.SiteProblem(plan.Stats, plan.Footprint, plan.Heading, anchor, known);
             var power = plan.Parent != 0 ? SitePower.Ok : _world.PlacementPower(player, FixVec2.CellCenter(plan.X, plan.Y), plan.Stats);
             PlacementMarks.AddPlan(_world, plan.Stats, plan.Footprint, anchor, plan.Heading, PlacementMarks.VerdictFrame(problem == null, power),
-                problem, _next, checkCells: !plan.InFlight);
+                problem, _next, known, checkCells: !plan.InFlight);
         }
 
         if (_next.Count == _shown.Count)

@@ -91,10 +91,10 @@ public sealed partial class SimWorld
     /// stands there (also one the navigation grid lets units onto: a finished tunnel entrance, a teleporter's pad). A unit
     /// on it does not count.
     /// </summary>
-    public bool ServiceCellBlocked(int x, int y) => ServiceCellBlocked(x, y, OpenBuildingCells(SurfaceLayer, _openCells));
+    public bool ServiceCellBlocked(int x, int y) => ServiceCellBlocked(x, y, OpenBuildingCells(SurfaceLayer, _openCells, null), null);
 
-    private bool ServiceCellBlocked(int x, int y, List<(int X, int Y)> open) =>
-        !Nav.IsPassable(x, y) || _worksCells.ContainsKey((x, y)) || Covers(open, (x, y));
+    private bool ServiceCellBlocked(int x, int y, List<(int X, int Y)> open, SiteKnowledge? known) =>
+        !SiteNav(SurfaceLayer, known).IsPassable(x, y) || HasWorks(x, y, known) || Covers(open, (x, y));
 
     /// <summary>
     /// Whether a service <paramref name="cell"/> of a building with <paramref name="stats"/> is unusable, as Earth2150.exe
@@ -103,21 +103,26 @@ public sealed partial class SimWorld
     /// lies on the water: only a building stands in its way (0x4292D0 refuses a building on the MV cell), here also works,
     /// a bridge deck or the map's edge. A tunnel entrance's exit is checked underground too: with a tunnel under it, no
     /// building may stand there below; without one, it may not lie over hard rock (0x428630, building type 25: tile flag
-    /// 0x80000, tunnel plane 0x41).
+    /// 0x80000, tunnel plane 0x41). <paramref name="known"/>: as for <see cref="SiteProblem"/>.
     /// </summary>
-    public bool ServiceCellBlocked(UnitStats stats, ServiceCell cell) => ServiceCellBlocked(stats, cell, OpenBuildingCells(SurfaceLayer, _openCells));
+    public bool ServiceCellBlocked(UnitStats stats, ServiceCell cell, SiteKnowledge? known = null) =>
+        ServiceCellBlocked(stats, cell, OpenBuildingCells(SurfaceLayer, _openCells, known), known);
 
-    private bool ServiceCellBlocked(UnitStats stats, ServiceCell cell, List<(int X, int Y)> open)
+    private bool ServiceCellBlocked(UnitStats stats, ServiceCell cell, List<(int X, int Y)> open, SiteKnowledge? known)
     {
         var (x, y) = (cell.X, cell.Y);
         if (cell.Kind == ServiceKind.Exit && stats.Structure is { Shipyard: true })
-            return !Nav.InBounds(x, y) || Nav.IsOccupied(x, y) || Nav.IsDeck(x, y) || _worksCells.ContainsKey((x, y)) || Covers(open, (x, y));
-        if (ServiceCellBlocked(x, y, open))
+        {
+            var nav = SiteNav(SurfaceLayer, known);
+            return !nav.InBounds(x, y) || nav.IsOccupied(x, y) || nav.IsDeck(x, y) || HasWorks(x, y, known) || Covers(open, (x, y));
+        }
+
+        if (ServiceCellBlocked(x, y, open, known))
             return true;
         if (cell.Kind != ServiceKind.Exit || stats.Structure is not { Role: StructureRole.TunnelEntrance } || !HasUnderground)
             return false;
         return IsTunnelCell(x, y)
-            ? Underground.IsOccupied(x, y) || Covers(OpenBuildingCells(UndergroundLayer, _openCellsBelow), (x, y))
+            ? SiteNav(UndergroundLayer, known).IsOccupied(x, y) || Covers(OpenBuildingCells(UndergroundLayer, _openCellsBelow, known), (x, y))
             : TunnelValueAt(x, y) == HardRock;
     }
 
@@ -125,19 +130,19 @@ public sealed partial class SimWorld
     /// The cells of the buildings on <paramref name="layer"/> that the navigation grid keeps open, written to
     /// <paramref name="cells"/> (cleared first): a finished tunnel entrance's cells (on either layer), a teleporter's pad.
     /// </summary>
-    private List<(int X, int Y)> OpenBuildingCells(int layer, List<(int X, int Y)> cells)
+    private List<(int X, int Y)> OpenBuildingCells(int layer, List<(int X, int Y)> cells, SiteKnowledge? known)
     {
         cells.Clear();
-        foreach (var unit in _units)
+        for (int u = 0, n = SiteBuildingSlots(known); u < n; u++)
         {
-            if (!unit.IsAlive || unit.Layer != layer || unit.Stats.Structure is not { } s)
+            if (!SiteBuildingAt(u, layer, known, out var building) || building.Stats.Structure is not { } s)
                 continue;
             if (s.Role == StructureRole.Teleporter)
-                cells.Add(TeleporterPad(unit));
-            if (s.Role != StructureRole.TunnelEntrance || unit.Footprint.Count > 0)
+                cells.Add(TeleporterPadOf(building.Stats, building.Anchor, building.Heading));
+            if (s.Role != StructureRole.TunnelEntrance || building.Footprint.Count > 0)
                 continue;
-            var offsets = (s.Footprint ?? FootprintShape.Single).Offsets(FootprintShape.Bucket(unit.Heading));
-            var (ax, ay) = unit.Position.Cell;
+            var offsets = (s.Footprint ?? FootprintShape.Single).Offsets(FootprintShape.Bucket(building.Heading));
+            var (ax, ay) = building.Anchor;
             for (var i = 0; i < offsets.Count; i++)
                 cells.Add((ax + offsets[i].X, ay + offsets[i].Y));
         }
@@ -146,11 +151,12 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The first of a site's service cells that is unusable (<see cref="ServiceCellBlocked(UnitStats, ServiceCell)"/>), as a
+    /// The first of a site's service cells that is unusable (<see cref="ServiceCellBlocked(UnitStats, ServiceCell, SiteKnowledge?)"/>), as a
     /// problem, or null; none without the site's <paramref name="heading"/> and <paramref name="anchor"/>. <paramref name="open"/>:
     /// the surface's <see cref="OpenBuildingCells"/>.
     /// </summary>
-    private string? ServiceProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor, List<(int X, int Y)> open)
+    private string? ServiceProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor, List<(int X, int Y)> open,
+        SiteKnowledge? known)
     {
         if (heading is not { } h || anchor is not { } a)
             return null;
@@ -159,7 +165,7 @@ public sealed partial class SimWorld
         for (var i = 0; i < count; i++)
         {
             var cell = cells[i];
-            if (ServiceCellBlocked(stats, cell, open))
+            if (ServiceCellBlocked(stats, cell, open, known))
             {
                 return cell.Kind switch
                 {
@@ -179,22 +185,29 @@ public sealed partial class SimWorld
     /// (0x428630), works are planned there,
     /// a unit stands there, a building the grid lets units onto (a finished tunnel entrance, a teleporter's pad), or
     /// another building's exit, landing pad or loading point (<see cref="TakenServiceCells"/>); for a tunnel entrance also
-    /// what lies below the cell (<see cref="EntranceCellBlockedBelow"/>).
+    /// what lies below the cell (<see cref="EntranceCellBlockedBelow"/>). <paramref name="known"/>: as for
+    /// <see cref="SiteProblem"/>.
     /// </summary>
-    public bool SiteCellBlocked(UnitStats stats, int x, int y)
+    public bool SiteCellBlocked(UnitStats stats, int x, int y, SiteKnowledge? known = null)
     {
-        var open = OpenBuildingCells(SurfaceLayer, _openCells);
-        var taken = TakenServiceCells(SurfaceLayer, x, y, x, y, _takenCells);
-        if (stats.Structure is { Shipyard: true } ? !ShipyardCellFree(x, y, open) : SiteCellBlocked(x, y, open))
+        if (Unexplored(x, y, known))
+            return true;
+        var open = OpenBuildingCells(SurfaceLayer, _openCells, known);
+        var taken = TakenServiceCells(SurfaceLayer, x, y, x, y, _takenCells, known);
+        if (stats.Structure is { Shipyard: true } ? !ShipyardCellFree(x, y, open, known) : SiteCellBlocked(x, y, open, known))
             return true;
         if (Covers(taken, (x, y)))
             return true;
         return stats.Structure is { Role: StructureRole.TunnelEntrance } && HasUnderground &&
-            EntranceCellBlockedBelow(x, y, OpenBuildingCells(UndergroundLayer, _openCellsBelow), TakenServiceCells(UndergroundLayer, x, y, x, y, _takenCellsBelow));
+            EntranceCellBlockedBelow(x, y, OpenBuildingCells(UndergroundLayer, _openCellsBelow, known),
+                TakenServiceCells(UndergroundLayer, x, y, x, y, _takenCellsBelow, known), known);
     }
 
-    private bool SiteCellBlocked(int x, int y, List<(int X, int Y)> open) =>
-        !Nav.IsPassable(x, y) || Nav.IsDeck(x, y) || _worksCells.ContainsKey((x, y)) || UnitAt(SurfaceLayer, x, y) != 0 || Covers(open, (x, y));
+    private bool SiteCellBlocked(int x, int y, List<(int X, int Y)> open, SiteKnowledge? known)
+    {
+        var nav = SiteNav(SurfaceLayer, known);
+        return !nav.IsPassable(x, y) || nav.IsDeck(x, y) || HasWorks(x, y, known) || UnitStandsAt(SurfaceLayer, x, y, known) || Covers(open, (x, y));
+    }
 
     /// <summary>
     /// The service cells (<see cref="ServiceCells"/>) of the buildings on <paramref name="layer"/>, construction sites
@@ -204,18 +217,18 @@ public sealed partial class SimWorld
     /// that is the exit (MV), the landing pad (LN) or a loading point (TR1, TR2) of a building or a construction site
     /// standing nearby on that level (0x42A640, 0x42A790).
     /// </summary>
-    private List<(int X, int Y)> TakenServiceCells(int layer, int minX, int minY, int maxX, int maxY, List<(int X, int Y)> cells)
+    private List<(int X, int Y)> TakenServiceCells(int layer, int minX, int minY, int maxX, int maxY, List<(int X, int Y)> cells, SiteKnowledge? known)
     {
         cells.Clear();
         Span<ServiceCell> service = stackalloc ServiceCell[MaxServiceCells];
-        foreach (var unit in _units)
+        for (int u = 0, n = SiteBuildingSlots(known); u < n; u++)
         {
-            if (!unit.IsAlive || unit.Layer != layer || unit.Stats.Structure == null)
+            if (!SiteBuildingAt(u, layer, known, out var building))
                 continue;
-            var (ax, ay) = unit.Position.Cell;
+            var (ax, ay) = building.Anchor;
             if (ax < minX - ServiceReach || ax > maxX + ServiceReach || ay < minY - ServiceReach || ay > maxY + ServiceReach)
                 continue;
-            var count = ServiceCells(unit.Stats, (ax, ay), unit.Heading, unit.Footprint, service);
+            var count = ServiceCells(building.Stats, (ax, ay), building.Heading, building.Footprint, service);
             for (var i = 0; i < count; i++)
                 cells.Add((service[i].X, service[i].Y));
         }
@@ -223,8 +236,8 @@ public sealed partial class SimWorld
         return cells;
     }
 
-    /// <summary><see cref="TakenServiceCells(int, int, int, int, int, List{ValueTuple{int, int}})"/> near a footprint.</summary>
-    private List<(int X, int Y)> TakenServiceCells(int layer, IReadOnlyList<(int X, int Y)> footprint, List<(int X, int Y)> cells)
+    /// <summary><see cref="TakenServiceCells(int, int, int, int, int, List{ValueTuple{int, int}}, SiteKnowledge?)"/> near a footprint.</summary>
+    private List<(int X, int Y)> TakenServiceCells(int layer, IReadOnlyList<(int X, int Y)> footprint, List<(int X, int Y)> cells, SiteKnowledge? known)
     {
         int minX = int.MaxValue, minY = int.MaxValue, maxX = int.MinValue, maxY = int.MinValue;
         for (var i = 0; i < footprint.Count; i++)
@@ -236,7 +249,7 @@ public sealed partial class SimWorld
             maxY = System.Math.Max(maxY, y);
         }
 
-        return TakenServiceCells(layer, minX, minY, maxX, maxY, cells);
+        return TakenServiceCells(layer, minX, minY, maxX, maxY, cells, known);
     }
 
     /// <summary>
@@ -260,15 +273,15 @@ public sealed partial class SimWorld
     /// (tile flag 0x80000, tunnel plane 0x41), with a unit or a building below (flags 0x38000), or that is the exit,
     /// landing pad or loading point of a building below (0x42A240 on level 1). Without an underground, none.
     /// </summary>
-    private string? EntranceBelowProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint)
+    private string? EntranceBelowProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, SiteKnowledge? known)
     {
         if (stats.Structure is not { Role: StructureRole.TunnelEntrance } || !HasUnderground)
             return null;
-        var open = OpenBuildingCells(UndergroundLayer, _openCellsBelow);
-        var taken = TakenServiceCells(UndergroundLayer, footprint, _takenCellsBelow);
+        var open = OpenBuildingCells(UndergroundLayer, _openCellsBelow, known);
+        var taken = TakenServiceCells(UndergroundLayer, footprint, _takenCellsBelow, known);
         for (var i = 0; i < footprint.Count; i++)
         {
-            if (EntranceCellBlockedBelow(footprint[i].X, footprint[i].Y, open, taken))
+            if (EntranceCellBlockedBelow(footprint[i].X, footprint[i].Y, open, taken, known))
                 return "site blocked";
         }
 
@@ -276,9 +289,9 @@ public sealed partial class SimWorld
     }
 
     /// <summary>A tunnel entrance's footprint cell, below (see <see cref="EntranceBelowProblem"/>).</summary>
-    private bool EntranceCellBlockedBelow(int x, int y, List<(int X, int Y)> open, List<(int X, int Y)> taken) =>
-        (!IsTunnelCell(x, y) && TunnelValueAt(x, y) == HardRock) || Underground.IsOccupied(x, y) ||
-        UnitAt(UndergroundLayer, x, y) != 0 || Covers(open, (x, y)) || Covers(taken, (x, y));
+    private bool EntranceCellBlockedBelow(int x, int y, List<(int X, int Y)> open, List<(int X, int Y)> taken, SiteKnowledge? known) =>
+        (!IsTunnelCell(x, y) && TunnelValueAt(x, y) == HardRock) || SiteNav(UndergroundLayer, known).IsOccupied(x, y) ||
+        UnitStandsAt(UndergroundLayer, x, y, known) || Covers(open, (x, y)) || Covers(taken, (x, y));
 
     /// <summary>
     /// The arrow in front of a building that shows which way it faces: in front of the footprint's front row (its cells

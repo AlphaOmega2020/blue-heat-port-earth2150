@@ -78,8 +78,7 @@ public partial class GameHud
     {
         if (!_ghost.Valid)
         {
-            Toast(RejectionText(World.AddOnSiteProblem(master, design.Stats, _ghost.Footprint, LevelLoader.SimHeading(_ghost.MisHeading), _ghost.Anchor) ??
-                                "site blocked"), HudStyle.Bad);
+            Toast(RejectionText(_ghost.SiteProblem ?? "site blocked"), HudStyle.Bad);
             return false;
         }
 

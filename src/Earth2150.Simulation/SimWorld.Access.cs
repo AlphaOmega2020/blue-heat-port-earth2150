@@ -371,9 +371,9 @@ public sealed partial class SimWorld
     /// whose <see cref="_floodWall"/> mark is <paramref name="wall"/> (0: none), counted up to <paramref name="limit"/>.
     /// The cells found are left in <see cref="_floodCells"/>.
     /// </summary>
-    private int Flood((int X, int Y) start, int wall, int limit)
+    private int Flood((int X, int Y) start, int wall, int limit, NavGrid nav)
     {
-        int width = Nav.Width, height = Nav.Height;
+        int width = nav.Width, height = nav.Height;
         var stamp = NextFloodStamp();
         _floodCells.Clear();
         var first = start.Y * width + start.X;
@@ -398,22 +398,22 @@ public sealed partial class SimWorld
 
         void Visit(int index, int x, int y)
         {
-            if (_floodSeen[index] == stamp || (wall != 0 && _floodWall[index] == wall) || !Nav.IsPassable(x, y))
+            if (_floodSeen[index] == stamp || (wall != 0 && _floodWall[index] == wall) || !nav.IsPassable(x, y))
                 return;
             _floodSeen[index] = stamp;
             _floodCells.Add(index);
         }
     }
 
-    private List<(int X, int Y)> ExitLanes()
+    private List<(int X, int Y)> ExitLanes(SiteKnowledge? known)
     {
         _exitLanes.Clear();
-        foreach (var unit in _units)
+        for (int u = 0, n = SiteBuildingSlots(known); u < n; u++)
         {
-            if (unit.IsAlive && unit.Layer == SurfaceLayer && unit.Stats.Structure is { Role: StructureRole.Factory, Shipyard: false })
+            if (SiteBuildingAt(u, SurfaceLayer, known, out var building) && building.Stats.Structure is { Role: StructureRole.Factory, Shipyard: false })
             {
-                var exit = ExitCell(unit);
-                var (dx, dy) = ExitDirection(unit.Heading);
+                var exit = ExitCellOf(building.Stats, building.Anchor, building.Heading, building.Footprint);
+                var (dx, dy) = ExitDirection(building.Heading);
                 _exitLanes.Add(exit);
                 _exitLanes.Add((exit.X + dx, exit.Y + dy));
             }
@@ -427,9 +427,10 @@ public sealed partial class SimWorld
     /// building's own door opens onto open ground (with <paramref name="heading"/> and <paramref name="anchor"/>), and no
     /// pocket cut off by the building holds a ground unit or a production exit. Surface, ground units.
     /// </summary>
-    private string? AccessProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor)
+    private string? AccessProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor, SiteKnowledge? known)
     {
-        var lanes = ExitLanes();
+        var nav = SiteNav(SurfaceLayer, known);
+        var lanes = ExitLanes(known);
         foreach (var lane in lanes)
         {
             if (Covers(footprint, lane))
@@ -449,7 +450,7 @@ public sealed partial class SimWorld
         if (stats.Structure is { Role: StructureRole.Factory, Shipyard: false } && heading is { } h && anchor is { } a)
         {
             var exit = ExitCellOf(stats, a, h, footprint);
-            if (!Nav.IsPassable(exit.X, exit.Y) || _worksCells.ContainsKey(exit) || Flood(exit, wall, OpenAreaCells) < OpenAreaCells)
+            if (!nav.IsPassable(exit.X, exit.Y) || HasWorks(exit.X, exit.Y, known) || Flood(exit, wall, OpenAreaCells, nav) < OpenAreaCells)
                 return "exit blocked";
         }
 
@@ -457,18 +458,18 @@ public sealed partial class SimWorld
         var done = wall;
         foreach (var cell in RingCells(footprint, diagonals: false, _ringCells))
         {
-            if (!Nav.IsPassable(cell.X, cell.Y) || _floodDone[cell.Y * Nav.Width + cell.X] == done)
+            if (!nav.IsPassable(cell.X, cell.Y) || _floodDone[cell.Y * Nav.Width + cell.X] == done)
                 continue;
-            var size = Flood(cell, wall, OpenAreaCells);
+            var size = Flood(cell, wall, OpenAreaCells, nav);
             foreach (var i in _floodCells)
                 _floodDone[i] = done;
             if (size >= OpenAreaCells)
                 continue;
             _pocketCells.Clear();
             _pocketCells.AddRange(_floodCells);
-            if (Flood(cell, 0, OpenAreaCells) < OpenAreaCells)
+            if (Flood(cell, 0, OpenAreaCells, nav) < OpenAreaCells)
                 continue; // a pocket already: the building does not make it one
-            if (PocketProblem(_pocketCells, lanes) is { } problem)
+            if (PocketProblem(_pocketCells, lanes, known) is { } problem)
                 return problem;
         }
 
@@ -500,14 +501,14 @@ public sealed partial class SimWorld
         {
             if (!Nav.IsPassable(cell.X, cell.Y) || _floodDone[cell.Y * Nav.Width + cell.X] == done)
                 continue;
-            var size = Flood(cell, wall, OpenAreaCells);
+            var size = Flood(cell, wall, OpenAreaCells, Nav);
             foreach (var i in _floodCells)
                 _floodDone[i] = done;
             if (size >= OpenAreaCells)
                 continue;
             _pocketCells.Clear();
             _pocketCells.AddRange(_floodCells);
-            if (Flood(cell, 0, OpenAreaCells) < OpenAreaCells)
+            if (Flood(cell, 0, OpenAreaCells, Nav) < OpenAreaCells)
                 continue; // a pocket already: the building does not make it one
             _cutOffCells.AddRange(_pocketCells);
         }
@@ -516,7 +517,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>Why a pocket (surface cell indices) may not be cut off: a ground unit or a production exit in it.</summary>
-    private string? PocketProblem(List<int> pocket, List<(int X, int Y)> lanes)
+    private string? PocketProblem(List<int> pocket, List<(int X, int Y)> lanes, SiteKnowledge? known)
     {
         var width = Nav.Width;
         foreach (var unit in _units)
@@ -524,7 +525,7 @@ public sealed partial class SimWorld
             if (!unit.IsAlive || unit.Layer != SurfaceLayer || unit.IsStructure || unit.Stats.Movement != MovementClass.Ground)
                 continue;
             var (x, y) = unit.Position.Cell;
-            if (pocket.Contains(y * width + x))
+            if (pocket.Contains(y * width + x) && (known == null || known.Sees(unit)))
                 return "would trap units";
         }
 

@@ -196,6 +196,14 @@ public sealed class NavGrid
         Version++;
     }
 
+    /// <summary>Takes over a cell's ground from another grid of the same size: its cost, water, shallow shore and bridge deck, not what occupies it.</summary>
+    internal void CopyGround(NavGrid from, int x, int y)
+    {
+        var i = y * Width + x;
+        (_terrainCost[i], _water[i], _shallow[i], _deck[i]) = (from._terrainCost[i], from._water[i], from._shallow[i], from._deck[i]);
+        Version++;
+    }
+
     /// <summary>
     /// Marks cells as occupied/freed by a building footprint, a wall or a laser beam (reference counted). A cell that nothing blocks
     /// any more loses its open corners; a building that goes away while something else still blocks the cell clears its own
