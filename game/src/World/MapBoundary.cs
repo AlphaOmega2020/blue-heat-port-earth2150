@@ -101,8 +101,9 @@ public partial class MapBoundary : Node
     }
 
     /// <summary>
-    /// Marks the edge near the local player's units (surface units, no buildings) within <see cref="UnitReach"/> cells
-    /// of it: closer means brighter, spread along the edge over a few cells, eased in quickly and out slowly.
+    /// Marks the edge near the units (surface units, no buildings) of the player watched (<see cref="FogOfWar.Watched"/>: the
+    /// local player, in a replay the one chosen, with its whole map everybody's) within <see cref="UnitReach"/> cells of it:
+    /// closer means brighter, spread along the edge over a few cells, eased in quickly and out slowly.
     /// </summary>
     private void UpdateUnits(float dt)
     {
@@ -110,13 +111,14 @@ public partial class MapBoundary : Node
         if (_view != null && !IsInstanceValid(_view))
             _view = null;
         _view ??= _terrain.GetParent()?.GetNodeOrNull<SimulationView>("Simulation");
-        if (_view?.LocalPlayer is { } player)
+        if (_view?.Fog is { } fog)
         {
+            var watched = fog.Watched; // null: everybody's units
             float w = _width, h = _height;
             foreach (var view in _view.Views)
             {
                 var unit = view.Unit;
-                if (unit.Owner != player || !unit.IsAlive || unit.IsStructure || unit.Layer != SimWorld.SurfaceLayer || !view.IsInsideTree())
+                if ((watched is { } player && unit.Owner != player) || !unit.IsAlive || unit.IsStructure || unit.Layer != SimWorld.SurfaceLayer || !view.IsInsideTree())
                     continue;
                 var at = view.GlobalPosition;
                 float x = at.X, z = at.Z;
@@ -147,6 +149,9 @@ public partial class MapBoundary : Node
         _image!.SetData(_perimeter, 1, false, Image.Format.Rgf, _bytes);
         _profile!.Update(_image);
     }
+
+    /// <summary>How close the nearest marked unit is to the map's first row at a column (0 out of reach, 1 at the edge; for QaDriver's checks).</summary>
+    internal float ClosenessAtTop(int x) => _wanted[x];
 
     /// <summary>A unit <paramref name="distance"/> cells inside an edge, at loop position <paramref name="u"/>.</summary>
     private void Mark(float distance, float u)

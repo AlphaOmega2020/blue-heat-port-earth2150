@@ -1473,7 +1473,10 @@ public partial class QaDriver : Node
         Check("enemies out of sight are hidden", enemies.Count > 0 && shownWrongly.Count == 0, $"{enemies.Count} enemies, {shownWrongly.Count} shown out of sight");
         await Shot("start");
         if (enemies.Count > 0)
+        {
             await WatchedPlayerInPausedWorld(enemies[0].Owner);
+            await WithFog(() => BarrierOfThePlayerWatched(enemies[0].Owner)); // QaDriver.WatchedPlayer.cs
+        }
 
         // Reveal an enemy base with a scout, then leave: its buildings stay as remembered ghosts.
         var enemyBuilding = enemies.Where(u => u.IsStructure).OrderBy(u => (u.Position - Home()).Length.Raw).FirstOrDefault();

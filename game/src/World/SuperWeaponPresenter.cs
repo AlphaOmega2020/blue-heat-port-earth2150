@@ -12,7 +12,9 @@ namespace Earth2150.World;
 /// (SMOKE_HR), the plasma blast (NEMPLB) after the cannon's muzzle effect (SHT_PL_BIG), meteors (NEMMETEOR*) with their
 /// trails (SMOKE_METEOR*), the impacts' explosions (EXP_AT_SM1, EXP_PL_BIG1, EXP_FIRE_BIG1, lightning EXP_EL1) and their
 /// sounds; SDI lasers and anti-rocket launchers firing at a missile draw a beam to it. Lightning bolts themselves are
-/// the weather system's (EnvironmentController.SimWeather). Fog of war: strikes and impacts show where the player sees.
+/// the weather system's (EnvironmentController.SimWeather). Fog of war: strikes and impacts show where the player sees; the
+/// missiles and launches of the player watched (<see cref="FogOfWar.Watched"/>: the local player, in a replay the one chosen)
+/// show under the fog too. A replay's whole map has no fog, so everybody's show there.
 /// </summary>
 public partial class SuperWeaponPresenter : Node3D, IExplosionHost
 {
@@ -27,8 +29,15 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
     /// <summary>Plays sounds (off for the menu's background battle).</summary>
     public bool Sounds { get; set; } = true;
 
-    /// <summary>The local player (own missiles show in flight even under the fog).</summary>
-    public int LocalPlayer { get; set; }
+    /// <summary>Launches of silos and cannons shown since the start (for QaDriver's checks).</summary>
+    internal int LaunchesShown { get; private set; }
+
+    /// <summary>Whether a missile is shown now, and whether its smoke trail is (for QaDriver's checks).</summary>
+    internal (bool Missile, bool Smoke) ShownAs(int missileId) =>
+        _missiles.TryGetValue(missileId, out var visual) ? (visual.Node.Visible, visual.Trail is { Visible: true }) : (false, false);
+
+    /// <summary>Whether something of <paramref name="owner"/>'s at a place on the surface is shown: the watched player's own, or in sight.</summary>
+    private bool IsShownOf(int owner, FixVec2 at) => owner == _view.Fog?.Watched || _view.Reveals(at, SimWorld.SurfaceLayer);
 
     private static Formats.Par.ParDatabase Rules => Core.GameAssets.Rules;
 
@@ -56,6 +65,9 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
     private int _clockTick = -1;
     private float _clockAlpha = -1f;
 
+    /// <summary>Whose view the previous frame showed (null: everybody's, a replay's whole map).</summary>
+    private int? _shownFor;
+
     private void NoteClock()
     {
         var clock = _view.Leader ?? _view;
@@ -73,6 +85,9 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
         _alive.Clear();
         var live = Live;
         var drawn = 0; // the missiles in flight that have a visual
+        var watched = _view.Fog?.Watched;
+        var switched = watched != _shownFor; // a replay shows another player's view
+        _shownFor = watched;
         foreach (var missile in world.SuperMissiles)
         {
             _alive.Add(missile.Id);
@@ -94,8 +109,12 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
             if (ahead.DistanceSquaredTo(at) > 1e-6f)
                 visual.Node.LookAt(ahead, Mathf.Abs((ahead - at).Normalized().Dot(Vector3.Up)) > 0.98f ? Vector3.Forward : Vector3.Up);
             // Hidden at the top of its climb (the original's ballistic wait): not drawn.
-            var shown = !missile.IsHidden && (missile.Owner == LocalPlayer || _view.Reveals(missile.Position, SimWorld.SurfaceLayer));
+            var shown = !missile.IsHidden && IsShownOf(missile.Owner, missile.Position);
             visual.Node.Visible = shown;
+            // A missile that flies out of sight leaves its last puffs to fade. A change of the player watched takes them away with it:
+            // they would give its place away, and in a paused replay they would not fade.
+            if (visual.Trail is { } smoke && (shown || switched))
+                smoke.Visible = shown;
             UpdateTrail(visual, at, shown);
         }
 
@@ -165,6 +184,7 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
 
         // The puffs stay where they were left (the emitter's particles are in world space), up to speed × lifetime behind it.
         trail.ExtendVisibility(perTick * EffectTiming.TicksPerSecond * trail.Duration);
+        trail.Visible = false; // until the missile is shown (_Process)
         AddChild(trail);
         return trail;
     }
@@ -318,8 +338,9 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
         }
 
         var at = _view.ToWorld(launched.From, 1.2f);
-        if (!_view.Reveals(launched.From, SimWorld.SurfaceLayer) && building.Owner != LocalPlayer)
+        if (!IsShownOf(building.Owner, launched.From))
             return;
+        LaunchesShown++;
         var rules = Rules.Find(building.TypeId.Split('#')[0].Trim())?.Model as Building;
         if (!SpawnEffect(EffectMesh(rules?.ShootExplosionId), at))
         {

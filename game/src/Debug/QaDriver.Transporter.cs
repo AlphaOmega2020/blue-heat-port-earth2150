@@ -78,6 +78,7 @@ public partial class QaDriver
             worlds.Link.Routes!.TransitOf(player) is { } t ? $"{t.Cargo.Count} units, {t.Credits} CR, due at {t.Arrives}" : "not in the air");
         await FastForward(() => false, 2, scale: 1);
         await Shot("transporter_away");
+        await TransporterOfThePlayerWatched(worlds, "the transporter flying off the map", () => Transporters(inBase: true).Count > 0);
 
         // In the mission: "Restzeit" over the landing zone, then it flies in and comes down.
         worlds.SwitchNow(false);
@@ -93,6 +94,7 @@ public partial class QaDriver
         await Frames(15);
         var remaining = Find<Label3D>(GetTree().CurrentScene, l => l.Text.Contains(TransporterText.Lan("translateBuildingLandingTimeLong", "Restzeit").TrimEnd(' ', ':')) && l.IsVisibleInTree());
         Check("the mission's landing zone shows \"Restzeit m - ss\"", remaining != null, remaining?.Text.Replace('\n', ' ') ?? "no label");
+        await TransporterOfThePlayerWatched(worlds, "\"Restzeit\" over the landing zone", RemainingTimeShown);
         var arriving = await FastForward(() => mission.TransporterOf(player) != null, 30, scale: 2);
         await FastForward(() => false, 3.8, scale: 1); // coming down over the zone
         await DismissMessages();
