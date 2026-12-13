@@ -41,6 +41,7 @@ public partial class QaDriver
         await ClockGroupsAndCamera(squad);
         await ClockSelectVisible(squad);
         await ClockAutosave(session);
+        await ClockMovement(clock);
         await ClockAnimations(clock);
         await ClockMusic(squad);
     }

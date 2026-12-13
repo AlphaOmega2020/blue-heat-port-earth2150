@@ -1524,7 +1524,26 @@ public partial class UnitView : Node3D
     /// <summary>The distance in one tick (cells) from which a change of position is a jump, not movement.</summary>
     private const float JumpCells = 3f;
 
+    private static bool IsJump(Vector2 from, Vector2 to) => (to - from).LengthSquared() > JumpCells * JumpCells;
+
+    // An earlier tick of this frame set the unit down elsewhere: Present compares only the states around the last tick.
+    private bool _jumped;
+
+    /// <summary>
+    /// Right before every tick: the unit's state now is where the frame interpolates from if no other tick follows in it. It is
+    /// read from the unit, not taken from the last frame: a frame may run several ticks (a slow PC, a replay at 8x), and the view
+    /// shows the way of the last one only. Every view is read, also one out of sight: a building only another player of a replay
+    /// sees is presented while it counts as out of sight (SimulationView.ApplyFog), with no snap before.
+    /// </summary>
     public void StorePrevious()
+    {
+        var last = _current; // the state before the tick before this one, or as presented last when this is the frame's first tick
+        ReadPose();
+        _jumped |= IsJump(last, _current);
+        KeepAsPrevious();
+    }
+
+    private void KeepAsPrevious()
     {
         _previous = _current;
         _previousYaw = _currentYaw;
@@ -1543,9 +1562,8 @@ public partial class UnitView : Node3D
     public void Snap(bool settleWork = true)
     {
         Read();
-        _previous = _current;
-        _previousYaw = _currentYaw;
-        Array.Copy(_currentTurretYaw, _previousTurretYaw, 4);
+        KeepAsPrevious();
+        _jumped = false;
         _motion?.Restart();
         if (settleWork && OwnerView != null)
         {
@@ -1577,9 +1595,11 @@ public partial class UnitView : Node3D
         Read();
         _movedAfterPresent = false;
         // A unit set down elsewhere (a teleporter, a lift, a move out of a crowded cell) appears there; it does not slide across the
-        // map. Steps and flight never come near this far in one tick.
-        var jumped = (_current - _previous).LengthSquared() > JumpCells * JumpCells;
-        var p = jumped ? _current : _previous.Lerp(_current, alpha);
+        // map. Steps and flight never come near this far in one tick. After a jump in an earlier tick of the frame it may have moved on.
+        var jumpedLast = IsJump(_previous, _current);
+        var jumped = jumpedLast || _jumped;
+        _jumped = false;
+        var p = jumpedLast ? _current : _previous.Lerp(_current, alpha);
         var yaw = Mathf.LerpAngle(_previousYaw, _currentYaw, alpha);
         var position = new Vector3(p.X, height(p.X, p.Y), p.Y);
         // ---- movement presentation + model animation (UnitMotion, UnitAnimator) ----
@@ -1861,25 +1881,37 @@ public partial class UnitView : Node3D
         _shownYaw = float.NaN; // written again next frame
     }
 
+    /// <summary>Reads the unit's state for a frame: its pose, and the fold of an LC solar cell's panel.</summary>
     private void Read()
+    {
+        var panelFrame = ReadPose();
+        if (panelFrame >= 0)
+            _animator?.HoldPanel(panelFrame);
+    }
+
+    /// <summary>
+    /// Reads what the view interpolates: position, heading and turrets. Runs for every unit before every tick, so it writes
+    /// nothing to the model and allocates nothing. Returns the frame of an LC solar cell's panel, -1 for other units.
+    /// </summary>
+    private int ReadPose()
     {
         _current = new Vector2(Unit.Position.X.ToFloat(), Unit.Position.Y.ToFloat());
         // Game heading turns from +X towards +Y (Godot +Z), i.e. clockwise seen from above: negative Godot yaw.
         _currentYaw = -BinaryAngle.ToRadians(Unit.Heading);
-        foreach (var weapon in Unit.Weapons)
+        var weapons = Unit.Weapons;
+        for (var i = 0; i < weapons.Count; i++) // by index: a foreach over the interface allocates its enumerator
         {
-            var slot = weapon.Stats.Slot;
+            var slot = weapons[i].Stats.Slot;
             if (slot is >= 0 and < 4)
-                _currentTurretYaw[slot] = -BinaryAngle.ToRadians(weapon.TurretYaw);
+                _currentTurretYaw[slot] = -BinaryAngle.ToRadians(weapons[i].TurretYaw);
         }
 
         // An LC solar cell's panel follows the game's clock: folded at night, turned to the sun and unfolded by day.
-        if (_panelTurnRate > 0 && OwnerView?.World is { } world && _animator?.PanelLastFrame() is >= 0 and var last)
-        {
-            var (yaw, frame) = SolarPanelPose.Of(world, Unit, last, _panelTurnRate);
-            _currentTurretYaw[0] = -BinaryAngle.ToRadians(yaw);
-            _animator.HoldPanel(frame);
-        }
+        if (_panelTurnRate <= 0 || OwnerView?.World is not { } world || _animator?.PanelLastFrame() is not (>= 0 and var last))
+            return -1;
+        var (yaw, frame) = SolarPanelPose.Of(world, Unit, last, _panelTurnRate);
+        _currentTurretYaw[0] = -BinaryAngle.ToRadians(yaw);
+        return frame;
     }
 
     /// <summary>An LC solar cell: how fast its panel turns (<see cref="SolarPanelPose.TurnRateOf"/>), 0 for other units; set at creation.</summary>

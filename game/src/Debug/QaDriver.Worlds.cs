@@ -161,6 +161,7 @@ public partial class QaDriver
         Check("both worlds keep running", worlds.BaseWorld.Tick > baseTick && worlds.BaseWorld.Tick - missionWorld.Tick == worlds.Link.BaseTickAtStart,
             $"mission {missionWorld.Tick}, base {worlds.BaseWorld.Tick}");
         await Shot("base_world");
+        await BaseDriving(worlds);
         await BaseUnderground(worlds);
 
         // 2. Back with the bar under the HUD's Earth.
