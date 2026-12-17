@@ -1821,7 +1821,7 @@ public partial class UnitView : Node3D
 
     /// <summary>
     /// The transparency <see cref="StealthPresenter"/> gives the view's geometry (0 = opaque); <see cref="Atmosphere.UnitLights"/>
-    /// dims the view's flares and beams by it.
+    /// dims the view's flares and beams by it, and a far model made meanwhile takes it over (<see cref="SetFarModel"/>).
     /// </summary>
     internal float CloakTransparency { get; set; }
 
