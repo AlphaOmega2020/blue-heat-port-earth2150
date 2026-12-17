@@ -49,8 +49,13 @@ public partial class QaDriver
             return;
         var origin = Attempt();
         await FastForward(() => false, 5);
-        if (await SaveAndRead("first") is not { Launch.Campaign: { } firstCampaign } first)
+        var firstSave = await SaveAndRead("first");
+        if (firstSave is not { Launch.Campaign: { } firstCampaign } first)
+        {
+            if (firstSave != null)
+                Check("the first save carries the campaign", false);
             return;
+        }
 
         // 2. The campaign goes on: back to the base (as by the menu and "Fortsetzen"), which runs on, and the same mission again.
         if (await EnterCommittedBase(faction) is not { } later)
@@ -101,7 +106,8 @@ public partial class QaDriver
             return;
         var won = CampaignSession.Get(faction);
         Check("a win is committed on the save's campaign", won?.MissionForLevel(level) is { State: CampaignMissionResult.Accomplished } &&
-                                                          won.History is [{ Won: true }], HistoryOf(won));
+                                                          won.History is [{ Won: true, Attempt: var wonAttempt }] &&
+                                                          wonAttempt == firstCampaign.Attempts + 1, HistoryOf(won));
 
         // 6. The old save once more: the mission is no longer available in the committed campaign.
         committed = CommittedJson(faction);
@@ -150,7 +156,13 @@ public partial class QaDriver
     private async Task<bool> StartFromBase(CampaignWorlds home, int number)
     {
         var old = _view;
-        return home.StartMission(number) && await NextGame("the mission starts from the base", old);
+        if (!home.StartMission(number))
+        {
+            Check("the base starts the mission", false, $"mission {number}");
+            return false;
+        }
+
+        return await NextGame("the mission starts from the base", old);
     }
 
     private async Task<CampaignWorlds?> EnterCommittedBase(ParFaction faction)
@@ -164,7 +176,13 @@ public partial class QaDriver
     private async Task<bool> RestartGame(string what)
     {
         var old = _view;
-        return GameLaunch.Restart(GetTree()) && await NextGame($"{what} restarts", old);
+        if (!GameLaunch.Restart(GetTree()))
+        {
+            Check($"{what} restarts", false, "no game to restart");
+            return false;
+        }
+
+        return await NextGame($"{what} restarts", old);
     }
 
     private async Task<bool> LoadSave(SaveGame save, string what)

@@ -9,7 +9,8 @@ namespace Earth2150.Campaigns;
 /// <summary>
 /// A level of a campaign: the campaign's home base on its own (<see cref="IsBasePhase"/>: where the campaign starts and
 /// goes on between missions, with its <see cref="CampaignRuntime"/> as it was when the base was entered), a campaign
-/// mission (with its runtime after StartMission and the committed state from before, for retries), or free play of a
+/// mission (with its runtime after StartMission and the campaign state from before it, for retries and the mission's
+/// saves: the committed state, or the save's for a mission loaded from one), or free play of a
 /// campaign level (tutorial, home base, a locked or finished mission) that only needs the campaign's name and
 /// difficulty. Matched to the running game by its <see cref="GameLaunch"/> instance, so restarts from the pause menu
 /// keep it.
