@@ -160,11 +160,10 @@ public partial class GameSession : Node
             }
             else if (context is { IsCampaignMission: true, Mission: { } mission })
             {
-                // The committed state is the one from before this mission (saved when it started; a won mission is
-                // committed only at its end, after any save made during it).
-                var state = CampaignSession.Get(context.Faction);
+                // The state from before this mission as the context keeps it, not the committed one: a mission loaded from
+                // a save and restarted belongs to the campaign in that save.
                 campaign = new SaveCampaign(context.Faction.ToString(), context.Difficulty, mission.Mission.Number, mission.Mission.Attempts,
-                    context.Report == null ? state?.ToJson() : null);
+                    context.Report == null ? context.BeforeMission?.ToJson() : null);
             }
             else
             {
@@ -407,6 +406,7 @@ public partial class GameSession : Node
             {
                 Faction = faction, LevelId = mission.Mission.Level, CampaignName = runtime.State.Campaign, LocalPlayer = runtime.State.LocalPlayer,
                 Difficulty = runtime.State.Difficulty, Runtime = runtime, Mission = mission, Launch = launch,
+                BeforeMission = CampaignState.FromJson(json), FromSave = true, // a copy: the runtime above advances its own
             };
             CampaignSession.Resume(context);
         }
