@@ -17,7 +17,8 @@ namespace Earth2150.Debug;
 /// stops the ticks while an order is still given, recorded at the paused tick and carried out on resume; control group
 /// 10 on the 0 key; the camera to the selection (Num 0) and the follow camera (End); "select visible" (all, military,
 /// civil, air); the autosave writes its slot after the interval and rotates; the music turns to night by the clock and
-/// to war when the player is hit; the model animations follow the clock (QaDriver.Animations.cs). Screenshots: clock_speed,
+/// to war when the player is hit; the model animations follow the clock (QaDriver.Animations.cs); units are shown between their
+/// last two ticks in frames that run several ticks (QaDriver.Movement.cs). Screenshots: clock_speed,
 /// clock_paused, clock_follow, clock_walker_paused.
 /// </summary>
 public partial class QaDriver

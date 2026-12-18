@@ -913,12 +913,18 @@ public partial class SimulationView : Node3D
         foreach (var view in _views.Values)
         {
             Remember(view);
+            var wasKept = view.KeptAsSeen;
             view.KeptAsSeen = !ApplyFog(view);
             if (view.KeptAsSeen)
             {
                 view.SetFarModel(false); // hidden or remembered as last seen: the full model
                 continue;
             }
+
+            // Every way out of being kept as seen (in sight, followed for another player of a replay, the fog off) passes here: its
+            // pose was not read meanwhile (UnitView.StorePrevious), so it is set to the unit's state now, not interpolated.
+            if (wasKept)
+                view.Snap();
 
             NoteSeen(view);
 
@@ -1532,11 +1538,13 @@ public partial class UnitView : Node3D
     /// <summary>
     /// Right before every tick: the unit's state now is where the frame interpolates from if no other tick follows in it. It is
     /// read from the unit, not taken from the last frame: a frame may run several ticks (a slow PC, a replay at 8x), and the view
-    /// shows the way of the last one only. Every view is read, also one out of sight: a building only another player of a replay
-    /// sees is presented while it counts as out of sight (SimulationView.ApplyFog), with no snap before.
+    /// shows the way of the last one only. A view kept as seen is not read: it is snapped before it is shown again, by whichever
+    /// way (SimulationView._Process, CatchUp), so nothing read here would be used.
     /// </summary>
     public void StorePrevious()
     {
+        if (KeptAsSeen)
+            return;
         var last = _current; // the state before the tick before this one, or as presented last when this is the frame's first tick
         ReadPose();
         _jumped |= IsJump(last, _current);
@@ -1891,7 +1899,7 @@ public partial class UnitView : Node3D
     }
 
     /// <summary>
-    /// Reads what the view interpolates: position, heading and turrets. Runs for every unit before every tick, so it writes
+    /// Reads what the view interpolates: position, heading and turrets. Runs before every tick for every view not kept as seen (StorePrevious), so it writes
     /// nothing to the model and allocates nothing. Returns the frame of an LC solar cell's panel, -1 for other units.
     /// </summary>
     private int ReadPose()
@@ -1902,9 +1910,10 @@ public partial class UnitView : Node3D
         var weapons = Unit.Weapons;
         for (var i = 0; i < weapons.Count; i++) // by index: a foreach over the interface allocates its enumerator
         {
-            var slot = weapons[i].Stats.Slot;
+            var weapon = weapons[i];
+            var slot = weapon.Stats.Slot;
             if (slot is >= 0 and < 4)
-                _currentTurretYaw[slot] = -BinaryAngle.ToRadians(weapons[i].TurretYaw);
+                _currentTurretYaw[slot] = -BinaryAngle.ToRadians(weapon.TurretYaw);
         }
 
         // An LC solar cell's panel follows the game's clock: folded at night, turned to the sun and unfolded by day.

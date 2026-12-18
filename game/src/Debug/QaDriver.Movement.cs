@@ -19,7 +19,7 @@ public partial class QaDriver
     /// <summary>The part of a unit's state its view interpolates, in the view's terms (cells, Godot radians).</summary>
     private readonly record struct UnitPose(Vector2 Position, float Yaw, float TurretYaw);
 
-    private static UnitPose PoseOf(Unit unit) => new(
+    private static UnitPose SimPoseOf(Unit unit) => new(
         new Vector2(unit.Position.X.ToFloat(), unit.Position.Y.ToFloat()),
         -BinaryAngle.ToRadians(unit.Heading),
         unit.Weapons.Count > 0 ? -BinaryAngle.ToRadians(unit.Weapons[0].TurretYaw) : 0f);
@@ -50,48 +50,54 @@ public partial class QaDriver
     private async Task<ShownMovement> FollowMovement(SimulationView view, Unit unit, int delay, bool aims, Action everyFrame)
     {
         var run = new ShownMovement();
-        var before = PoseOf(unit);
-        void Store(SimWorld world) => before = PoseOf(unit);
+        var before = SimPoseOf(unit);
+        void Store(SimWorld world) => before = SimPoseOf(unit);
         view.PreTick += Store;
-        var tick = view.World.Tick;
-        for (var i = 0; i < 400 && unit.IsAlive && !run.Seen(aims); i++)
+        try
         {
-            everyFrame();
-            OS.DelayMsec(delay); // the next frame steps several ticks
-            await Frames(1);
-            var ticks = view.World.Tick - tick;
-            tick = view.World.Tick;
-            if (ticks < 3 || view.ViewOf(unit.Id) is not { Model: { } model } shown)
-                continue;
-            var after = PoseOf(unit);
-            var alpha = view.Alpha;
-            run.Frames++;
-            run.MostTicks = Math.Max(run.MostTicks, ticks);
-
-            var position = new Vector2(shown.Position.X, shown.Position.Z);
-            run.Cells = Math.Max(run.Cells, position.DistanceTo(before.Position.Lerp(after.Position, alpha)));
-            var step = after.Position - before.Position;
-            if (step.Length() > 0.02f)
+            var tick = view.World.Tick;
+            for (var i = 0; i < 400 && unit.IsAlive && !run.Seen(aims); i++)
             {
-                run.Driving++;
-                var late = (after.Position - position).Dot(step) / step.LengthSquared() - (1f - alpha);
-                if (Math.Abs(late) > Math.Abs(run.Ticks))
-                    run.Ticks = late;
-            }
+                everyFrame();
+                OS.DelayMsec(delay); // the next frame steps several ticks
+                await Frames(1);
+                var ticks = view.World.Tick - tick;
+                tick = view.World.Tick;
+                if (ticks < 3 || view.ViewOf(unit.Id) is not { Model: { } model } shown)
+                    continue;
+                var after = SimPoseOf(unit);
+                var alpha = view.Alpha;
+                run.Frames++;
+                run.MostTicks = Math.Max(run.MostTicks, ticks);
 
-            if (after.Yaw != before.Yaw)
-                run.Turning++;
-            run.Yaw = Math.Max(run.Yaw, Math.Abs(Mathf.AngleDifference(shown.Rotation.Y, Mathf.LerpAngle(before.Yaw, after.Yaw, alpha))));
-            if (unit.Weapons.Count == 0 || model.GetNodeOrNull<Node3D>($"Turret{unit.Weapons[0].Stats.Slot + 1}") is not { } turret)
-                continue;
-            if (after.TurretYaw != before.TurretYaw)
-                run.Aiming++;
-            var mount = turret.HasMeta(UnitComposer.BaseYawMeta) ? (float)turret.GetMeta(UnitComposer.BaseYawMeta) : 0f;
-            run.TurretYaw = Math.Max(run.TurretYaw,
-                Math.Abs(Mathf.AngleDifference(turret.Rotation.Y, mount + Mathf.LerpAngle(before.TurretYaw, after.TurretYaw, alpha))));
+                var position = new Vector2(shown.Position.X, shown.Position.Z);
+                run.Cells = Math.Max(run.Cells, position.DistanceTo(before.Position.Lerp(after.Position, alpha)));
+                var step = after.Position - before.Position;
+                if (step.Length() > 0.02f)
+                {
+                    run.Driving++;
+                    var late = (after.Position - position).Dot(step) / step.LengthSquared() - (1f - alpha);
+                    if (Math.Abs(late) > Math.Abs(run.Ticks))
+                        run.Ticks = late;
+                }
+
+                if (after.Yaw != before.Yaw)
+                    run.Turning++;
+                run.Yaw = Math.Max(run.Yaw, Math.Abs(Mathf.AngleDifference(shown.Rotation.Y, Mathf.LerpAngle(before.Yaw, after.Yaw, alpha))));
+                if (unit.Weapons.Count == 0 || model.GetNodeOrNull<Node3D>($"Turret{unit.Weapons[0].Stats.Slot + 1}") is not { } turret)
+                    continue;
+                if (after.TurretYaw != before.TurretYaw)
+                    run.Aiming++;
+                var mount = turret.HasMeta(UnitComposer.BaseYawMeta) ? (float)turret.GetMeta(UnitComposer.BaseYawMeta) : 0f;
+                run.TurretYaw = Math.Max(run.TurretYaw,
+                    Math.Abs(Mathf.AngleDifference(turret.Rotation.Y, mount + Mathf.LerpAngle(before.TurretYaw, after.TurretYaw, alpha))));
+            }
+        }
+        finally
+        {
+            view.PreTick -= Store;
         }
 
-        view.PreTick -= Store;
         return run;
     }
 
@@ -173,7 +179,7 @@ public partial class QaDriver
         var crowd = Enumerable.Range(0, 70).Select(_ => _world.SpawnUnit(blueprint, _player, FixVec2.CellCenter(cell.X, cell.Y), 0, stats)).ToList();
         Look(crowd[0], 16);
         await Frames(3);
-        var start = PoseOf(crowd[0]).Position;
+        var start = SimPoseOf(crowd[0]).Position;
         var together = crowd.All(u => _view.ViewOf(u.Id) is { } v && new Vector2(v.Position.X, v.Position.Z).DistanceTo(start) < 0.01f);
 
         // The wait makes the next frame long; the pause ends in it, before the view runs its ticks.
@@ -183,7 +189,7 @@ public partial class QaDriver
         clock.TogglePause();
         await Frames(1);
         var ticks = _world.Tick - tick;
-        var far = crowd.Where(u => PoseOf(u).Position.DistanceTo(start) > 3f && !u.IsMoving).ToList();
+        var far = crowd.Where(u => SimPoseOf(u).Position.DistanceTo(start) > 3f && !u.IsMoving).ToList();
         var (off, walking) = (0f, 0);
         for (var i = 0; i < 60; i++)
         {
@@ -191,7 +197,7 @@ public partial class QaDriver
             {
                 if (_view.ViewOf(unit.Id) is not { Model: { } model } shown)
                     continue;
-                off = Math.Max(off, new Vector2(shown.Position.X, shown.Position.Z).DistanceTo(PoseOf(unit).Position));
+                off = Math.Max(off, new Vector2(shown.Position.X, shown.Position.Z).DistanceTo(SimPoseOf(unit).Position));
                 if (MeshAnimation.Find(model)?.IsPlaying(AnimationB) == true)
                     walking++;
             }
