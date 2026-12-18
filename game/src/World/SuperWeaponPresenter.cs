@@ -21,6 +21,8 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
     private readonly Dictionary<int, MissileVisual> _missiles = [];
     private readonly HashSet<int> _alive = [];
     private readonly List<int> _gone = [];
+    /// <summary>The trail emitters of missiles that are gone and still fade (see <see cref="EndTrail"/>).</summary>
+    private readonly List<EffectInstance> _ended = [];
     private SimulationView _view = null!;
 
     /// <summary>The slowest game speed an effect is run at (as CombatPresenter's): a paused clock must not stretch it endlessly.</summary>
@@ -111,10 +113,17 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
             // Hidden at the top of its climb (the original's ballistic wait): not drawn.
             var shown = !missile.IsHidden && IsShownOf(missile.Owner, missile.Position);
             visual.Node.Visible = shown;
-            // A missile that flies out of sight leaves its last puffs to fade. A change of the player watched takes them away with it:
-            // they would give its place away, and in a paused replay they would not fade.
-            if (visual.Trail is { } smoke && (shown || switched))
-                smoke.Visible = shown;
+            // A missile that flies out of sight leaves its last puffs to fade. A change of the player watched takes every puff laid
+            // so far away (they would give the missile's path away, and in a paused replay they would not fade): a trail that stays
+            // shown puffs anew from here, the trails of missiles already gone go in DropEndedTrails.
+            if (visual.Trail is { } smoke)
+            {
+                if (switched)
+                    smoke.ClearParticles();
+                if (shown || switched)
+                    smoke.Visible = shown;
+            }
+
             UpdateTrail(visual, at, shown);
         }
 
@@ -128,8 +137,15 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
             _explosions?.Clear();
 
         // Every visual belongs to a missile in flight: nothing to remove (a missile without a visual yet is in _alive only).
-        if (_missiles.Count == drawn)
-            return;
+        if (_missiles.Count != drawn)
+            RemoveGone();
+        if (switched)
+            DropEndedTrails();
+    }
+
+    /// <summary>Frees the visuals of the missiles that are gone (the ones in <see cref="_missiles"/> but not in <see cref="_alive"/>).</summary>
+    private void RemoveGone()
+    {
         // Collected into a reused list (no allocation per frame), then removed.
         _gone.Clear();
         foreach (var id in _missiles.Keys)
@@ -234,6 +250,30 @@ public partial class SuperWeaponPresenter : Node3D, IExplosionHost
         trail.SetSpeed(Math.Max((float)(_view.Leader ?? _view).TimeScale, MinEffectSpeed));
         trail.AutoFree = true;
         trail.Stop();
+        // Kept until it frees itself (a few seconds): a change of the player watched takes it away. The ones that have freed themselves
+        // are forgotten here, so the list stays as long as the trails that fade.
+        for (var i = _ended.Count - 1; i >= 0; i--)
+        {
+            if (!IsInstanceValid(_ended[i]))
+                _ended.RemoveAt(i);
+        }
+
+        _ended.Add(trail);
+    }
+
+    /// <summary>
+    /// A change of the player watched takes the fading trails of the missiles already gone with it: their puffs were laid in the
+    /// previous view and would stay on the ground (twenty times longer in a pause, see <see cref="EndTrail"/>).
+    /// </summary>
+    private void DropEndedTrails()
+    {
+        foreach (var trail in _ended)
+        {
+            if (IsInstanceValid(trail))
+                trail.QueueFree();
+        }
+
+        _ended.Clear();
     }
 
     /// <summary>Where a missile is at a fractional tick of its flight (Godot space; heights are cells).</summary>

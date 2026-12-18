@@ -261,13 +261,13 @@ public partial class QaDriver
         async Task Follow(SuperMissile missile, bool inSight)
         {
             var other = missile.Owner == _player ? QaEnemy : _player;
-            bool Sees(int player) => _world.IsCellVisible(player, missile.Position.Cell.X, missile.Position.Cell.Y);
-            var placed = !missile.IsHidden && _world.SuperMissiles.Contains(missile) && Sees(missile.Owner) == inSight && !Sees(other);
+            bool SeesMissile(int player) => _world.IsCellVisible(player, missile.Position.Cell.X, missile.Position.Cell.Y);
+            var placed = !missile.IsHidden && _world.SuperMissiles.Contains(missile) && SeesMissile(missile.Owner) == inSight && !SeesMissile(other);
             var seen = await AsWatched(QaEnemy, () => presenter.ShownAs(missile.Id));
             (bool, bool) shown = (true, true), hidden = (false, false);
-            var (own, enemy) = missile.Owner == _player ? (shown, hidden) : (hidden, shown);
+            var (forOwnView, forEnemyView) = missile.Owner == _player ? (shown, hidden) : (hidden, shown);
             Check($"player {missile.Owner}'s missile {(inSight ? "climbing in" : "diving out of")} its owner's sight is shown for the player watched",
-                placed && seen == (own, enemy, shown, enemy, own),
+                placed && seen == (forOwnView, forEnemyView, shown, forEnemyView, forOwnView),
                 $"in flight and in sight as meant {placed}; (missile, smoke): own view {seen.Own}, player {QaEnemy} watched {seen.Other}, the whole map {seen.All}, " +
                 $"player {QaEnemy} again {seen.Again}, back {seen.Back}");
         }
@@ -275,6 +275,9 @@ public partial class QaDriver
         // Loads both silos and fires one after the other with a player watched: how many launches of each were shown (-1: none took place).
         async Task<(int Own, int Theirs)> Volley(int? watched)
         {
+            // A silo is taken up by its first tick, which empties it (SimWorld.SuperWeapons StateFor): load it only after that,
+            // or the missile set here is gone before it is ready. A count of frames does not promise a tick.
+            await ForGameTime(() => _world.SuperStateOf(own) != null && _world.SuperStateOf(theirs) != null, 5, 1);
             foreach (var silo in new[] { own, theirs })
                 _world.ScriptSetAmmo(silo.Id, 100); // the driver plays the supply transporter
             await ForGameTime(() => _world.IsSuperReady(own) && _world.IsSuperReady(theirs), 60, 4);
@@ -367,19 +370,27 @@ public partial class QaDriver
             _world.SpawnUnit("EDUMI1", player, FixVec2.CellCenter(x, 2), 0, new UnitStats { MaxHp = 100, Speed = Fix.Zero, SightRadius = 0 });
         var (own, theirs) = (Place(_player, columns[0]), Place(other, columns[^1]));
         await Until(() => _view.ViewOf(own.Id) != null && _view.ViewOf(theirs.Id) != null, 60);
-        // Two frames: a vehicle out of sight gets its place on screen on the first frame it is shown, and the barrier, which eases in anyway, reads it on the next.
-        var seen = await AsWatched(other, () => (Own: barrier.ClosenessAtTop(columns[0]) > 0.5f, Theirs: barrier.ClosenessAtTop(columns[^1]) > 0.5f), frames: 2);
-        Check("the map's barrier marks the units of the player watched", seen is { Own: (true, false), Other: (false, true), All: (true, true), Again: (false, true), Back: (true, false) },
-            $"(near the own unit, near player {other}'s): own view {seen.Own}, player {other} watched {seen.Other}, the whole map {seen.All}, " +
-            $"player {other} again {seen.Again}, back {seen.Back}");
-        _world.ScriptRemoveUnit(own.Id);
-        _world.ScriptRemoveUnit(theirs.Id);
+        // The barrier reads the profile as drawn, which eases in for the own view (the first reading); a change of the view must show at once.
+        await Until(() => barrier.ClosenessAtTop(columns[0]) > 0.5f, 120);
+        try
+        {
+            // Two frames, so that the barrier's own frame has come after each change whichever frame the check wakes in.
+            var seen = await AsWatched(other, () => (Own: barrier.ClosenessAtTop(columns[0]) > 0.5f, Theirs: barrier.ClosenessAtTop(columns[^1]) > 0.5f), frames: 2);
+            Check("the map's barrier marks the units of the player watched", seen is { Own: (true, false), Other: (false, true), All: (true, true), Again: (false, true), Back: (true, false) },
+                $"(near the own unit, near player {other}'s): own view {seen.Own}, player {other} watched {seen.Other}, the whole map {seen.All}, " +
+                $"player {other} again {seen.Again}, back {seen.Back}");
+        }
+        finally
+        {
+            _world.ScriptRemoveUnit(own.Id);
+            _world.ScriptRemoveUnit(theirs.Id);
+        }
     }
 
-    /// <summary>Campaign: the player's transporter, or its display over a landing zone, is not shown while an enemy without sight of it is watched.</summary>
-    private Task TransporterOfThePlayerWatched(CampaignWorlds worlds, string what, Func<bool> shown) => WithFog(async () =>
+    /// <summary>Campaign: the player's transporter, or its display over a landing zone, is not shown while a hostile player (the first one found, whatever it sees) is watched.</summary>
+    private Task TransporterOfThePlayerWatched(CampaignWorlds worlds, SimWorld mission, string what, Func<bool> shown) => WithFog(async () =>
     {
-        var other = Enumerable.Range(0, VisionGrid.MaxPlayers).FirstOrDefault(p => worlds.MissionWorld!.AreHostile(p, worlds.LocalPlayer) && worlds.BaseWorld.AreHostile(p, worlds.LocalPlayer), -1);
+        var other = Enumerable.Range(0, VisionGrid.MaxPlayers).FirstOrDefault(p => mission.AreHostile(p, worlds.LocalPlayer) && worlds.BaseWorld.AreHostile(p, worlds.LocalPlayer), -1);
         if (other < 0)
         {
             Check("an enemy to watch", false);

@@ -26,8 +26,9 @@ namespace Earth2150.Campaigns;
 /// <c>…MinSec</c>) while a transporter is on its way to it, and "Status: warte" with the units on board while one
 /// loads there.</item>
 /// </list>
-/// The transporters are the campaign player's. In a replay with another player watched (<see cref="FogOfWar.Watched"/>) they show
-/// only where that player sees, and the zones' displays not at all.
+/// The transporters are the campaign player's. In a replay with another player watched (<see cref="FogOfWar.Watched"/>) the original
+/// model's, while it is a unit of the world, shows like any unit (where that player sees its landing zone), a model drawn here
+/// where that player sees the place drawn, and the zones' displays not at all.
 /// Every pose is a function of the current tick and a few anchor ticks per transporter, so a world shown again after a
 /// while (or a save being fast-forwarded) simply shows the right moment.
 /// </summary>
