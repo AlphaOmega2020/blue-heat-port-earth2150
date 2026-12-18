@@ -15,7 +15,7 @@ namespace Earth2150.Debug;
 /// first one selected; a tank sent onto the first one's pad with a right click comes out at the second one's door. Then
 /// a UCS shadow generator (objdef's "UCSUML1 # UCSWSH1") stands next to an armed enemy tank that holds its position: it is
 /// hidden from the enemy, not shot at and drawn see-through for its owner, until an enemy screamer (objdef's
-/// "EDUOH1 # EDSCREAMER1", radar and jammer) drives up: then it is seen, shot at and jammed. The vehicles drawn
+/// "EDUOH1 # EDSCREAMER1", radar and jammer) is placed beside it: then it is seen, shot at and jammed. The vehicles drawn
 /// see-through follow the player watched, as in a replay (QaDriver.WatchedPlayer.cs). Zoomed out far while it is hidden, its far
 /// model is see-through too, and opaque once the screamer has revealed it. Screenshots: stealth_linked, stealth_teleported,
 /// stealth_hidden, stealth_hidden_far, stealth_detected.
@@ -98,18 +98,27 @@ public partial class QaDriver
         var hidden = _world.SpawnUnit("UCSUML1 # UCSWSH1", _player, FixVec2.CellCenter(spot.X, spot.Y), 0, shadowStats);
         // The generator looks around every 21 ticks: the guard comes once it has.
         await FastForward(() => hidden.HiddenFrom != 0, 3);
-        var guardSpot = FreeCellNear((spot.X + 4, spot.Y), 2);
         var guardBlueprint = _world.Units.Any(u => u.Owner == enemy && u.TypeId.StartsWith("UCS", StringComparison.Ordinal)) ? "UCSUSL1 # UCSWTCH1" : "EDUST1 # EDWCA1";
-        var guard = _world.SpawnUnit(guardBlueprint, enemy, FixVec2.CellCenter(guardSpot.X, guardSpot.Y), 32768, RulesAdapter.ForBlueprint(guardBlueprint));
+        var guard = SpawnTankReaching(guardBlueprint, RulesAdapter.ForBlueprint(guardBlueprint), enemy, hidden);
+        if (guard == null)
+        {
+            Check("a cell east of the generator from which an armed enemy tank reaches it and nothing else", false, $"generator at {spot}");
+            return;
+        }
+
+        var guardSpot = guard.Position.Cell;
         // It holds its position: an idle tank goes after the nearest enemy in its sight, and the player's base is in sight in some
-        // start slots. It would be busy there, out of range of the generator, by the time that is revealed.
+        // start slots. It would be busy there, out of range of the generator, by the time that is revealed. A tank on hold keeps the
+        // target it has (SimWorld.IdleEngage), so it was also placed where the generator is the only one it reaches.
         _world.Issue(new HoldPositionCommand(enemy, [guard.Id]));
         await FastForward(() => false, 3);
         Check("the shadowed unit is hidden from the enemy", !_world.IsVisibleTo(enemy, hidden) && _world.IsHiddenFrom(enemy, hidden) &&
                                                             _world.IsCellVisible(enemy, spot.X, spot.Y), $"hidden from {hidden.HiddenFrom:X}");
-        var guardRange = guard.Weapons.Max(w => w.Stats.Range);
-        Check("an armed enemy tank stands in range of it", guard.Position.Cell == guardSpot && (guard.Position - hidden.Position).Length <= guardRange,
-            $"tank at {guard.Position.Cell}, unit at {hidden.Position.Cell}, range {guardRange}");
+        // As the game fires (SimWorld.CanEngage): in range, as it measures it, and with a clear line of fire.
+        var reach = TargetsInReach(guard);
+        Check("an armed enemy tank stands in range of it, with a clear line of fire", guard.Position.Cell == guardSpot && reach.Contains(hidden.Id),
+            $"tank at {guard.Position.Cell}, unit at {hidden.Position.Cell}, reaches {string.Join(", ", reach)} (the unit is {hidden.Id})");
+        Check("and nothing else is within its reach", reach.Count == 1 && guard.Behaviour.FireTarget == 0, $"reaches {string.Join(", ", reach)}, aims at {guard.Behaviour.FireTarget}");
         Check("and the enemy does not shoot at it", hidden.Hp == hidden.MaxHp, $"{hidden.Hp}/{hidden.MaxHp}");
         var presenter = _view.GetNodeOrNull<StealthPresenter>("Stealth");
         await Frames(4);
@@ -123,12 +132,31 @@ public partial class QaDriver
 
         var screamerStats = RulesAdapter.ForBlueprint("EDUOH1 # EDSCREAMER1");
         Check("EDSCREAMER1 detects and jams", screamerStats.Sensor is { DetectRange: 1, JamRange: 1 }, $"{screamerStats.Sensor}");
-        // Behind the generator as the tank to the east sees it: an own unit in the line of fire would hold the tank's shots. Straight
-        // west, as the reach of one block of 4 × 4 cells leaves out the diagonal blocks.
-        var screamerSpot = FreeCellNear((spot.X - 2, spot.Y), 0);
+        // West of the generator, the guard stands east of it: the line of fire stops at its target (SimWorld.LineOfFire.cs,
+        // FirstInLine), so the screamer behind the target does not hold the tank's shots. Straight west, as the reach of one block
+        // of 4 × 4 cells leaves out the diagonal blocks: no free cell there fails the check. The screamer stays where it is put, so
+        // the cell need only be open ground for it and free.
+        var occupied = _world.Units.Where(u => u.Layer == SimWorld.SurfaceLayer).SelectMany(u => u.Footprint.Count > 0 ? u.Footprint : [u.Position.Cell]).ToHashSet();
+        (int X, int Y)? screamerSpot = null;
+        foreach (var dx in new[] { -2, -3, -1 })
+        {
+            var cell = (X: spot.X + dx, Y: spot.Y);
+            if (_world.Nav.IsPassable(cell.X, cell.Y, screamerStats.Movement) && !occupied.Contains(cell))
+            {
+                screamerSpot = cell;
+                break;
+            }
+        }
+
+        if (screamerSpot is not { } screamerCell)
+        {
+            Check("a free cell straight west of the generator for the screamer", false, $"generator at {spot}");
+            return;
+        }
+
         await SeeThroughFromAfar(hidden, async () =>
         {
-            _world.SpawnUnit("EDUOH1 # EDSCREAMER1", enemy, FixVec2.CellCenter(screamerSpot.X, screamerSpot.Y), 0, screamerStats);
+            _world.SpawnUnit("EDUOH1 # EDSCREAMER1", enemy, FixVec2.CellCenter(screamerCell.X, screamerCell.Y), 0, screamerStats);
             await FastForward(() => _world.IsVisibleTo(enemy, hidden), 4);
         });
         Check("an enemy screamer reveals it", _world.IsVisibleTo(enemy, hidden) && !_world.IsHiddenFrom(enemy, hidden));
@@ -138,6 +166,44 @@ public partial class QaDriver
         await Frames(10);
         await Shot("detected");
         Check("the guard stands", guard.IsAlive);
+    }
+
+    /// <summary>
+    /// The units hostile to <paramref name="tank"/> that one of its weapons fires at from where it stands: in range as the game
+    /// measures it and with a clear line of fire (what SimWorld.CanEngage asks, without the fall-back for weapons that cannot hit
+    /// the target at all, and leaving out the weapons that never fire at units, as the weapons phase does).
+    /// </summary>
+    private List<int> TargetsInReach(Unit tank) =>
+        _world.Units.Where(u => u.IsAlive && u.Id != tank.Id && u.Layer == tank.Layer && _world.AreHostile(tank.Owner, u.Owner) &&
+                                tank.Weapons.Any(w => !w.Stats.NoUnitTargets && (!u.IsAirborne || w.Stats.CanTargetAir) &&
+                                                      _world.InWeaponRange(tank, w.Stats, u) && _world.HasLineOfFire(tank, w.Stats, u)))
+            .Select(u => u.Id).ToList();
+
+    /// <summary>
+    /// Spawns an armed unit of <paramref name="owner"/> on the free cell east of <paramref name="target"/> nearest to 4 cells east of
+    /// it (up to 6 rings out) from which it reaches the target and no other unit (<see cref="TargetsInReach"/>), or null. The range
+    /// and the line of fire are the unit's own, so every candidate is spawned to be measured and removed again when it fails (no
+    /// tick runs in between).
+    /// </summary>
+    private Unit? SpawnTankReaching(string blueprint, UnitStats stats, int owner, Unit target)
+    {
+        var cell = target.Position.Cell;
+        var occupied = _world.Units.Where(u => u.Layer == SimWorld.SurfaceLayer).SelectMany(u => u.Footprint.Count > 0 ? u.Footprint : [u.Position.Cell]).ToHashSet();
+        for (var r = 0; r <= 6; r++)
+        {
+            foreach (var (x, y) in Ring((cell.X + 4, cell.Y), r))
+            {
+                if (x <= cell.X || !_world.Nav.IsPassable(x, y, stats.Movement) || !_world.IsOpenCell(x, y, stats.Movement) || occupied.Contains((x, y)))
+                    continue;
+                var tank = _world.SpawnUnit(blueprint, owner, FixVec2.CellCenter(x, y), 32768, stats);
+                var reach = TargetsInReach(tank);
+                if (reach.Count == 1 && reach[0] == target.Id)
+                    return tank;
+                _world.ScriptRemoveUnit(tank.Id);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
