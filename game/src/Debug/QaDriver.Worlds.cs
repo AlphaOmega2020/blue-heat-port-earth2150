@@ -715,6 +715,7 @@ public partial class QaDriver
         Check("the transporter takes off with the units and the credits on board", takeOff && Flight() is { CreditsOnBoard: 5000 } && Transporters(inBase: true).Count > 0,
             Flight() is { } f ? $"{f.Units.Count} units, {f.CreditsOnBoard} CR" : "no flight");
         await Shot("transporter_takeoff");
+        await TransporterOfThePlayerWatched(worlds, mission, "the transporter taking off", () => Transporters(inBase: true).Count > 0);
 
         // In the mission: "Restzeit" over the landing zone, the transporter flies in and lands as the units land.
         worlds.SwitchNow(false);
@@ -724,8 +725,8 @@ public partial class QaDriver
         await DismissMessages();
         var flight = Flight();
         await FastForward(() => Flight() is not { } f || f.Arrives - worlds.Link.Ticks <= 22, worlds.Link.FlightTicks / (double)Simulation.SimWorld.TicksPerSecond + 60);
-        var remaining = Find<Label3D>(GetTree().CurrentScene, l => l.Text.Contains(TransporterText.Lan("translateBuildingLandingTimeLong", "Restzeit").TrimEnd(' ', ':')) && l.IsVisibleInTree());
-        Check("the mission's landing zone shows \"Restzeit m - ss\"", remaining != null, remaining?.Text.Replace('\n', ' ') ?? "no label");
+        Check("the mission's landing zone shows \"Restzeit m - ss\"", RemainingTimeShown());
+        await TransporterOfThePlayerWatched(worlds, mission, "\"Restzeit\" over the landing zone", RemainingTimeShown);
         Check("a transporter flies in to the mission's landing zone", Transporters(inBase: false).Count > 0);
         await DismissMessages();
         await Shot("transporter_landing");

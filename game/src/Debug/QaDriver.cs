@@ -1470,6 +1470,7 @@ public partial class QaDriver : Node
         if (enemies.Count > 0)
         {
             await WatchedPlayerInPausedWorld(enemies[0].Owner);
+            await WithFog(() => BarrierOfThePlayerWatched(enemies[0].Owner)); // QaDriver.WatchedPlayer.cs
             await NothingLearnedFromOtherViews(enemies[0].Owner);
         }
 

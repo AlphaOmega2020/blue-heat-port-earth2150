@@ -15,7 +15,7 @@ public enum FogOfWarStyle
 }
 
 /// <summary>
-/// Presents the simulation's vision (<see cref="SimWorld.Vision"/>) for the local player as a full-screen pass over the
+/// Presents the simulation's vision (<see cref="SimWorld.Vision"/>) for the player whose vision is shown (<see cref="Player"/>) as a full-screen pass over the
 /// world, in one of two styles (<see cref="Style"/>):
 /// <list type="bullet">
 /// <item><see cref="FogOfWarStyle.Original"/> (shaders/fog_of_war_mist.gdshader): unexplored cells lie under a soft,
@@ -147,7 +147,8 @@ public partial class FogOfWar : Node3D
     public bool WholeMap { get; set; }
 
     /// <summary>
-    /// The player whose own knowledge is shown (mines, hidden vehicles, artefacts), or null while a replay shows everybody's
+    /// The player whose own knowledge is shown (mines, hidden vehicles, artefacts, super-weapon missiles, the map barrier, the campaign
+    /// transporter), or null while a replay shows everybody's
     /// (<see cref="WholeMap"/>).
     /// </summary>
     public int? Watched => WholeMap ? null : Player;
@@ -223,19 +224,19 @@ public partial class FogOfWar : Node3D
         return pass;
     }
 
-    /// <summary>Whether the local player currently sees the unit (always true while fog is off).</summary>
+    /// <summary>Whether the player whose vision is shown (<see cref="Player"/>) currently sees the unit (always true while fog is off).</summary>
     public bool Reveals(Unit unit) => !Enabled || World.IsVisibleTo(Player, unit);
 
-    /// <summary>Whether a map position is currently visible to the local player (effects, projectiles).</summary>
+    /// <summary>Whether a map position is currently visible to the player whose vision is shown (effects, projectiles).</summary>
     public bool Reveals(FixVec2 position) => !Enabled || World.IsCellVisible(Player, position.Cell.X, position.Cell.Y);
 
-    /// <summary>Whether a position on a layer is currently visible to the local player.</summary>
+    /// <summary>Whether a position on a layer is currently visible to the player whose vision is shown.</summary>
     public bool Reveals(FixVec2 position, int layer) => !Enabled || World.IsCellVisible(Player, position.Cell.X, position.Cell.Y, layer);
 
     /// <summary>Whether the minimap shows the unit live: always without minimap fog, else friendly or in sight.</summary>
     public bool RevealsOnMinimap(Unit unit) => !MinimapEnabled || IsFriendly(unit) || World.IsVisibleTo(Player, unit);
 
-    /// <summary>Whether the unit belongs to the local player or an ally sharing vision (never hidden).</summary>
+    /// <summary>Whether the unit belongs to the player whose vision is shown or to an ally sharing vision (never hidden).</summary>
     public bool IsFriendly(Unit unit) => World.SharesVision(unit.Owner, Player) || unit.Owner == Player;
 
     public override void _Process(double delta)

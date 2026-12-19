@@ -10,16 +10,16 @@ namespace Earth2150.World;
 /// the black void marks the edge and nothing changes. The playable square's edge shows as a faint, soft, cool white-cyan
 /// survey line on the ground, the water and lava (<c>shaders/map_boundary.gdshaderinc</c>, drawn by the surfaces'
 /// own shaders, so the fog of war and weather passes cover it like the ground), stronger close to the camera and a
-/// barely visible thread at whole-map zoom, brightening where the local player's units are within
+/// barely visible thread at whole-map zoom, brightening where the units of the player watched (everybody's with the whole map shown) are within
 /// <see cref="UnitReach"/> cells of the edge; the land and sea beyond are a little greyer and darker over about
 /// <see cref="CueWidth"/> cells (a soft gradient). Presentation only; switched off in the menu background.
 /// <para>The shaders get one texel per vertex of the edge loop (<see cref="OutskirtField.EdgeVertex"/>): R = how close
-/// the player's units are (eased in and out over time), G = the edge's water level (the ground's line fades out below
-/// it and the water's surface draws it instead).</para>
+/// the units of the player watched are (eased in and out over time, snapping when the player watched changes), G = the
+/// edge's water level (the ground's line fades out below it and the water's surface draws it instead).</para>
 /// </summary>
 public partial class MapBoundary : Node
 {
-    /// <summary>Cells from the edge within which the player's units brighten the line.</summary>
+    /// <summary>Cells from the edge within which the units of the player watched brighten the line.</summary>
     public const float UnitReach = 8f;
     /// <summary>Desaturation and darkening beyond the edge, reached this many cells out, while the barrier is shown.</summary>
     public const float Desaturate = 0.3f, Darken = 0.14f, CueWidth = 16f;
@@ -27,6 +27,8 @@ public partial class MapBoundary : Node
     private const float PlainDesaturate = 0.2f, PlainDarken = 0.1f, PlainCueWidth = 24f;
     /// <summary>Marker for a dry edge vertex in the profile's water level channel.</summary>
     private const float Dry = -1000f;
+    /// <summary>Marker for "no player watched yet" (-1 stands for everybody).</summary>
+    private const int NotYet = -2;
 
     private static readonly bool? Forced = OS.GetCmdlineUserArgs()
         .Select(a => a.StartsWith("--map-boundary=", StringComparison.OrdinalIgnoreCase) ? a[15..] : null)
@@ -61,6 +63,8 @@ public partial class MapBoundary : Node
     private readonly ShaderMaterial?[] _materials = new ShaderMaterial?[4];
     private SimulationView? _view;
     private bool _inMenu;
+    /// <summary>The player (-1: everybody) whose units <see cref="_wanted"/> was last built from; <see cref="NotYet"/> before the first.</summary>
+    private int _shownFor = NotYet;
 
     /// <summary>The barrier of a level's outskirts (added as their child).</summary>
     public static MapBoundary Create(TerrainRenderer terrain, Outskirts outskirts, OutskirtField field)
@@ -101,25 +105,35 @@ public partial class MapBoundary : Node
     }
 
     /// <summary>
-    /// Marks the edge near the local player's units (surface units, no buildings) within <see cref="UnitReach"/> cells
-    /// of it: closer means brighter, spread along the edge over a few cells, eased in quickly and out slowly.
+    /// Marks the edge near the units (surface units, no buildings) of the player watched (<see cref="FogOfWar.Watched"/>: the
+    /// local player, in a replay the one chosen, with its whole map everybody's) within <see cref="UnitReach"/> cells of it:
+    /// closer means brighter, spread along the edge over a few cells, eased in quickly and out slowly.
     /// </summary>
     private void UpdateUnits(float dt)
     {
         Array.Clear(_wanted);
+        var switched = false;
         if (_view != null && !IsInstanceValid(_view))
             _view = null;
         _view ??= _terrain.GetParent()?.GetNodeOrNull<SimulationView>("Simulation");
-        if (_view?.LocalPlayer is { } player)
+        if (_view?.Fog is { } fog)
         {
+            var watched = fog.Watched; // null: everybody's units
+            // Another player watched (a replay's view): the barrier snaps to theirs, as the fog does, with nothing of the previous view left, also
+            // while the world stands still. The first one is no switch: a level starts with the barrier easing in.
+            var key = watched ?? -1;
+            switched = _shownFor != NotYet && _shownFor != key;
+            _shownFor = key;
             float w = _width, h = _height;
             foreach (var view in _view.Views)
             {
                 var unit = view.Unit;
-                if (unit.Owner != player || !unit.IsAlive || unit.IsStructure || unit.Layer != SimWorld.SurfaceLayer || !view.IsInsideTree())
+                if ((watched is { } player && unit.Owner != player) || !unit.IsAlive || unit.IsStructure || unit.Layer != SimWorld.SurfaceLayer || !view.IsInsideTree())
                     continue;
-                var at = view.GlobalPosition;
-                float x = at.X, z = at.Z;
+                // The unit's own place, not its node's: a node is presented only after this check, and in a world that was hidden it stands
+                // where it was when the world was hidden. So a model drawn away from its unit (the original transporter in flight) does not
+                // move the mark: it stays at the unit's place.
+                float x = unit.Position.X.ToFloat(), z = unit.Position.Y.ToFloat();
                 Mark(z, x);
                 Mark(w - x, w + z);
                 Mark(h - z, 2 * w + h - x);
@@ -134,7 +148,10 @@ public partial class MapBoundary : Node
             var wanted = _wanted[i];
             if (shown == wanted)
                 continue;
-            shown = shown < wanted ? MathF.Min(shown + dt * 2.5f, wanted) : MathF.Max(shown - dt * 0.8f, wanted);
+            if (switched)
+                shown = wanted;
+            else
+                shown = shown < wanted ? MathF.Min(shown + dt * 2.5f, wanted) : MathF.Max(shown - dt * 0.8f, wanted);
             changed |= MathF.Abs(shown - _data[i * 2]) > 1f / 256f || shown == wanted;
             _shown[i] = shown;
         }
@@ -147,6 +164,9 @@ public partial class MapBoundary : Node
         _image!.SetData(_perimeter, 1, false, Image.Format.Rgf, _bytes);
         _profile!.Update(_image);
     }
+
+    /// <summary>How close the nearest marked unit is on the map's first row at a column, as drawn (0 out of reach, 1 at the edge; for QaDriver's checks).</summary>
+    internal float ClosenessAtTop(int x) => _shown[x];
 
     /// <summary>A unit <paramref name="distance"/> cells inside an edge, at loop position <paramref name="u"/>.</summary>
     private void Mark(float distance, float u)

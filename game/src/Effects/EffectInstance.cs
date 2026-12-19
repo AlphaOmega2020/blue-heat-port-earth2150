@@ -93,6 +93,19 @@ public partial class EffectInstance : Node3D, IPooledNode
     }
 
     /// <summary>
+    /// Removes the particles an emitter has in flight, keeping whether it emits (a trail's puffs laid so far; <see cref="Emitting"/>
+    /// goes on as it was). No effect on other effects, or outside the tree.
+    /// </summary>
+    public void ClearParticles()
+    {
+        if (_emitter == null || !IsInsideTree())
+            return;
+        var emitting = _emitter.Emitting;
+        _emitter.Restart(); // clears the particles, and starts emitting
+        _emitter.Emitting = emitting;
+    }
+
+    /// <summary>
     /// An emitter stops by itself after this many seconds (scaled by <see cref="SpeedScale"/>), its particles in flight
     /// living on; 0 keeps it emitting until <see cref="Stop"/> (a trail). Set after <see cref="Rearm"/>.
     /// </summary>
