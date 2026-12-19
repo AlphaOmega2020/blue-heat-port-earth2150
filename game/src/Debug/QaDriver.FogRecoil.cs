@@ -33,49 +33,55 @@ public partial class QaDriver
         void Show() => _world.ScriptShowArea(1 << _player, x, y, 0, ticks: 600 * SimWorld.TicksPerSecond);
         void Hide() => _world.ScriptHideArea(1 << _player, x, y);
         var hiddenBefore = !_world.IsVisibleTo(_player, tower);
-        Show();
-        Look(tower, 16);
-        await FastForward(() => _view.ViewOf(tower.Id) is { Seen: true, Visible: true }, 5);
-        var view = _view.ViewOf(tower.Id);
-        var gun = view?.Model is { } built ? All<MeshAnimation>(built).FirstOrDefault(a => a != MeshAnimation.Find(built) && a.HasTracks(AnimationC)) : null;
-        if (view?.Model is not { } model || gun == null)
-        {
-            Check("an enemy tower whose gun recoils", false, tower.TypeId);
-            return;
-        }
-
+        var stopAt = _view.StopAtTick;
+        Unit? target = null;
         // Every shot with what the player saw of the tower at the end of its tick, before the view handles it.
         var shots = new List<(int Tick, bool InSight, bool Remembered)>();
+        UnitView? watched = null; // set before Collect is subscribed
         void Collect(IReadOnlyList<SimEvent> events)
         {
             foreach (var e in events)
             {
                 if (e is WeaponFired fired && fired.UnitId == tower.Id)
-                    shots.Add((fired.Tick, _world.IsVisibleTo(_player, tower), view.FogFrozen));
+                    shots.Add((fired.Tick, _world.IsVisibleTo(_player, tower), watched?.FogFrozen ?? false));
             }
         }
 
-        var stopAt = _view.StopAtTick;
-        _view.TickEvents += Collect;
-        var chassis = EnemyChassis(_hud.Faction);
-        var (tx, ty) = FreeCellNear((x, y + 4), 1);
-        var target = _world.SpawnUnit(chassis, third, FixVec2.CellCenter(tx, ty), 0, RulesAdapter.ForBlueprint(chassis));
-        // One frame with the target kept alive; whether the gun is in its recoil.
-        async Task<bool> Recoils()
-        {
-            _world.ScriptSetHp(target.Id, target.MaxHp);
-            _world.ScriptSetHp(tower.Id, tower.MaxHp);
-            await Frames(1);
-            return gun.IsPlaying(AnimationC);
-        }
-
+        // From here on the tower, the sight given to the player and the target are taken away again on every way out, so that a
+        // scenario run after this one in the same process (--qa=fog,night) does not find them.
         try
         {
+            Show();
+            Look(tower, 16);
+            await FastForward(() => _view.ViewOf(tower.Id) is { Seen: true, Visible: true }, 5);
+            var view = _view.ViewOf(tower.Id);
+            var gun = view?.Model is { } built ? All<MeshAnimation>(built).FirstOrDefault(a => a != MeshAnimation.Find(built) && a.HasTracks(AnimationC)) : null;
+            if (view?.Model is not { } model || gun == null)
+            {
+                Check("an enemy tower whose gun recoils", false, tower.TypeId);
+                return;
+            }
+
+            watched = view;
+            _view.TickEvents += Collect;
+            var chassis = EnemyChassis(_hud.Faction);
+            var (tx, ty) = FreeCellNear((x, y + 4), 1);
+            var shotAt = _world.SpawnUnit(chassis, third, FixVec2.CellCenter(tx, ty), 0, RulesAdapter.ForBlueprint(chassis));
+            target = shotAt;
+            // One frame with the target kept alive; whether the gun is in its recoil.
+            async Task<bool> Recoils()
+            {
+                _world.ScriptSetHp(shotAt.Id, shotAt.MaxHp);
+                _world.ScriptSetHp(tower.Id, tower.MaxHp);
+                await Frames(1);
+                return gun.IsPlaying(AnimationC);
+            }
+
             var recoiled = false;
             for (var i = 0; i < 3000 && !recoiled; i++)
                 recoiled = await Recoils();
             Check("an enemy tower in sight recoils as it fires", hiddenBefore && recoiled && shots is [{ InSight: true }, ..],
-                $"{tower.TypeId} at {tower.Position.Cell} of player {owner}, target of player {third} at {target.Position.Cell}, {shots.Count} shots, powered {tower.HasPower}");
+                $"{tower.TypeId} at {tower.Position.Cell} of player {owner}, target of player {third} at {shotAt.Position.Cell}, {shots.Count} shots, powered {tower.HasPower}");
             if (!recoiled)
                 return;
 
@@ -129,8 +135,13 @@ public partial class QaDriver
         {
             _view.TickEvents -= Collect;
             _view.StopAtTick = stopAt;
-            _world.ScriptRemoveUnit(target.Id);
+            // In sight of the player, so that the removed tower's view goes and is not kept as a ghost; the sight ends after it.
+            Show();
+            await FastForward(() => _world.IsVisibleTo(_player, tower), 5);
+            if (target != null)
+                _world.ScriptRemoveUnit(target.Id);
             _world.ScriptRemoveUnit(tower.Id);
+            await FastForward(() => _view.ViewOf(tower.Id) == null, 5);
             Hide();
         }
     }
