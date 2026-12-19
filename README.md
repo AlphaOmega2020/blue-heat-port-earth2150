@@ -6,7 +6,7 @@
 - HEAVY AI/LLM USE WITH CLAUDE OPUS 5.5 <b>
 - I'm a professional software developer focused on web and game design and the port follows conventional software architecture practices
 
-C#/Godot 4.7 reimplementation of *Earth 2150: Escape from the Blue Planet*, running the original missions, campaigns and rules from their own data and scripts. **No game assets are shipped; you need your own copy of the game (GOG or Steam).**
+C#/Godot 4.8 reimplementation of *Earth 2150: Escape from the Blue Planet*, running the original missions, campaigns and rules from their own data and scripts. **No game assets are shipped; you need your own copy of the game (GOG or Steam).**
 Playable: all 109 levels, the three campaigns in their home bases, skirmish against computer players driven by the original AI settings, saves and replays, and a LAN multiplayer prototype, with a modern camera, controls and look.
 
 Architecture, status and every run/test command: [roadmap](docs/ROADMAP.md) · file formats and how they were verified: [docs/formats](docs/formats/)
@@ -48,7 +48,7 @@ Needs Windows 10 or 11 (64-bit), a graphics card with Vulkan support, and *Earth
 
 ## Build and run
 
-Requirements: [Godot 4.7.1 .NET](https://godotengine.org/download) and the .NET 8 SDK or newer. Clone with `--recursive`, because `third_party/EarthTool` is a submodule.
+Requirements: [Godot 4.8 .NET](https://godotengine.org/download) and the .NET 11 SDK. Clone with `--recursive`, because `third_party/EarthTool` is a submodule.
 
 ```text
 git clone --recursive https://github.com/N2Devil/blue-heat-port-earth2150.git
@@ -59,7 +59,7 @@ godot --path game -- --level=_Skirmish8    # straight into a map ("Summer Bay")
 tools\installer\build.ps1                  # installer and portable zip
 ```
 
-Or open `game/project.godot` in Godot 4.7.1 .NET and press Play. Some tests need the game installed. Automated and visual test runs, the QA driver, the AI and balance runners and the performance benchmark are described in the [roadmap](docs/ROADMAP.md). The installer build needs Inno Setup 6 and rcedit (see the script's header).
+Or open `game/project.godot` in Godot 4.8 .NET and press Play. Some tests need the game installed. Automated and visual test runs, the QA driver, the AI and balance runners and the performance benchmark are described in the [roadmap](docs/ROADMAP.md). The installer build needs Inno Setup 6 and rcedit (see the script's header).
 
 ## What is in the game
 

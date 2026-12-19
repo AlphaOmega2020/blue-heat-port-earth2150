@@ -17,7 +17,7 @@
   pwsh tools/balance/Run-AiSeries.ps1 -Legacy   # the conversion before the combat-model review
 #>
 param(
-    # The Godot 4.7.1 .NET console executable: the GODOT environment variable, else godot on PATH.
+    # The Godot 4.8 .NET console executable: the GODOT environment variable, else godot on PATH.
     [string]$Godot = $(if ($env:GODOT) { $env:GODOT } else { "godot" }),
     [string]$Map = "_Skirmish8",
     [int]$Seeds = 2,

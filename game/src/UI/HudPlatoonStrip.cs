@@ -164,7 +164,7 @@ public partial class PlatoonIcon : Control
         QueueRedraw();
     }
 
-    public override Control? _MakeCustomTooltip(string forText) => TooltipFactory?.Invoke();
+    public override GodotObject? _MakeCustomTooltip(string forText) => TooltipFactory?.Invoke();
 
     public override void _GuiInput(InputEvent @event)
     {

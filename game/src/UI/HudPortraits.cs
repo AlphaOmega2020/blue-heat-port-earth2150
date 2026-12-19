@@ -16,6 +16,10 @@ public partial class PortraitCache : Node
     private const int Slots = 4;
     private const int FramesToRender = 2;
 
+    /// <summary>The headless display server renders nothing, so its portraits stay transparent. Since Godot 4.8 its dummy
+    /// texture storage also logs an error for every read-back, hundreds per run, so they are not read back there.</summary>
+    private static readonly bool Headless = DisplayServer.GetName().Equals("headless", StringComparison.OrdinalIgnoreCase);
+
     private readonly Dictionary<string, ImageTexture> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<(string Key, string Blueprint, int Color)> _pending = new();
     private readonly List<Slot> _slots = [];
@@ -107,7 +111,7 @@ public partial class PortraitCache : Node
 
     private void Finish(Slot slot)
     {
-        var image = slot.Viewport.GetTexture().GetImage();
+        var image = Headless ? null : slot.Viewport.GetTexture().GetImage();
         if (image != null && _cache.TryGetValue(slot.Key!, out var texture))
         {
             if (image.GetFormat() != Image.Format.Rgba8)

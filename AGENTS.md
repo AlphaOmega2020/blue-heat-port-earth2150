@@ -4,7 +4,7 @@ Instructions for AI coding agents (and the people running them) working on Blue 
 
 ## The project
 
-Blue Heat Port is an engine port of *Earth 2150: Escape from the Blue Planet* in Godot 4.7.1 .NET (C#). The goal is parity with the original, as close as possible ([FEATURES.md](FEATURES.md)). The port contains no original content: it reads the game's data from the player's own installation at runtime.
+Blue Heat Port is an engine port of *Earth 2150: Escape from the Blue Planet* in Godot 4.8 .NET (C#) on .NET 11. The goal is parity with the original, as close as possible ([FEATURES.md](FEATURES.md)). The port contains no original content: it reads the game's data from the player's own installation at runtime.
 
 | Path | What |
 |---|---|
@@ -26,7 +26,7 @@ dotnet test Earth2150.sln      # must be green
 
 Tests that read the original game look for an installation (GOG registry or `EARTH2150_DIR`). Without one, several of them pass with a note instead of testing, so a green run without the game proves less.
 
-With the game installed, Godot runs check the whole game (`$godot` is the Godot 4.7.1 .NET executable):
+With the game installed, Godot runs check the whole game (`$godot` is the Godot 4.8 .NET executable):
 
 ```powershell
 & $godot --path game --headless --audio-driver Dummy -- --smoke-levels --no-save *> smoke.log
