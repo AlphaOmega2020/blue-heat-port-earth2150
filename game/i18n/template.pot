@@ -4800,6 +4800,10 @@ msgid "Forschung abgeschlossen: {0}"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
+msgid "Gelände noch unerforscht"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
 msgid "Kein Gebäude"
 msgstr ""
 

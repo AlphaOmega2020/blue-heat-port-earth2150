@@ -183,11 +183,11 @@ public partial class GameHud : Control
         _ghost = new PlacementGhost
         {
             Name = "PlacementGhost", World = World, Terrain = Terrain, Height = View.HeightSampler,
-            KnownOre = (x, y) => View.Ore?.ShownOre(x, y) ?? 0, Marks = () => View.Marks,
+            KnownOre = (x, y) => View.Ore?.ShownOre(x, y) ?? 0, Marks = () => View.Marks, KnownSites = () => KnownSites,
         };
         _worldRoot.AddChild(_ghost);
-        _shipyardSpots = new ShipyardSpots(World, () => View.Marks);
-        _plannedBuildings = new PlannedBuildings(World, () => View.Marks);
+        _shipyardSpots = new ShipyardSpots(World, () => View.Marks, () => KnownSites);
+        _plannedBuildings = new PlannedBuildings(World, () => View.Marks, () => KnownSites);
         _rally = new RallyMarkers { Name = "RallyMarkers", World = World, Height = View.HeightSampler, Color = HudStyle.Accent.Lightened(0.2f) };
         _worldRoot.AddChild(_rally);
         SetupWorks();
@@ -196,6 +196,7 @@ public partial class GameHud : Control
         Selection.DragCancel = StepBackDrag;
         Selection.SelectionChanged += OnSelectionChanged;
         View.TickEvents += OnTickEvents;
+        View.Stepped += OnViewStepped; // GameHud.KnownSites.cs
         InputBindings.Changed += OnBindingsChanged;
         UiText.Changed += OnBindingsChanged; // "Sprache der Oberfläche" changed in the pause menu: rebuild the panels
         Menu.GameSettings.MouseSchemeChanged += OnBindingsChanged; // "Maussteuerung": the hints name the click that orders
@@ -212,7 +213,11 @@ public partial class GameHud : Control
         UiText.Changed -= OnBindingsChanged;
         Menu.GameSettings.MouseSchemeChanged -= OnBindingsChanged;
         if (View != null)
+        {
             View.TickEvents -= OnTickEvents;
+            View.Stepped -= OnViewStepped;
+        }
+
         if (Selection != null)
         {
             Selection.SelectionChanged -= OnSelectionChanged;
@@ -360,6 +365,7 @@ public partial class GameHud : Control
             _rallyIds.Add(centre.Id);
         _rally.Show(_rallyIds);
         _rally.ShowRoutes(Current.Harvesters); // GameHud.Routes.cs
+        UpdateKnownSites(); // what the previews judge by (GameHud.KnownSites.cs), before them
         UpdateMode();
         UpdatePowerOverlay(); // the power networks' reach, the building upgrade window (GameHud.Power.cs)
         UpdateEdgeGrid(); // the original's edge grid: held key or the minimap's switch (GameHud.EdgeGrid.cs)
@@ -883,7 +889,7 @@ public partial class GameHud : Control
             return PlaceAddOn(master, design); // GameHud.Economy.cs
         if (!_ghost.Valid)
         {
-            Toast(UiText.L("Bauplatz blockiert"), HudStyle.Bad);
+            Toast(_ghost.SiteProblem == "unexplored" ? RejectionText("unexplored") : UiText.L("Bauplatz blockiert"), HudStyle.Bad);
             return false;
         }
 
@@ -1033,6 +1039,7 @@ public partial class GameHud : Control
     {
         "not enough credits" => UiText.L("Nicht genug Credits"),
         "site blocked" => UiText.L("Bauplatz blockiert"),
+        "unexplored" => UiText.L("Gelände noch unerforscht"), // a preview's own (SiteKnowledge), never the simulation's
         "not a building" => UiText.L("Kein Gebäude"),
         "research required" => UiText.L("Forschung erforderlich"),
         "research not available" => UiText.L("Forschung nicht verfügbar"),
@@ -1342,7 +1349,7 @@ public partial class GameHud : Control
                     if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r)
                         continue;
                     var cells = LevelLoader.FootprintCells(design.Blueprint, x0 + dx, y0 + dy, _ghost.MisHeading);
-                    if (World.SiteProblem(design.Stats, cells, LevelLoader.SimHeading(_ghost.MisHeading)) == null)
+                    if (World.SiteProblem(design.Stats, cells, LevelLoader.SimHeading(_ghost.MisHeading), known: KnownSites) == null)
                         return (x0 + dx, y0 + dy);
                 }
             }

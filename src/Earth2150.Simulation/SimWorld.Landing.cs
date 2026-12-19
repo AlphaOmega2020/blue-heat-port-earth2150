@@ -268,7 +268,7 @@ public sealed partial class SimWorld
     /// </summary>
     private bool LandingCellOpen(int layer, int x, int y) =>
         layer == SurfaceLayer && Nav.InBounds(x, y) && Nav.ClassAt(x, y) < NavGrid.ClassWater && Nav.IsPassable(x, y) &&
-        !Covers(OpenBuildingCells(SurfaceLayer, _openCells), (x, y));
+        !Covers(OpenBuildingCells(SurfaceLayer, _openCells, null), (x, y));
 
     /// <summary>
     /// Whether an aircraft holds the ground cell below it like a ground unit: landed or spinning up, and while it climbs through band 0

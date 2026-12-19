@@ -12,8 +12,8 @@ public sealed record WorksPiece(string Blueprint, int X, int Y, int Heading, boo
 
 /// <summary>
 /// Builder works planned between two cells: the pieces in build order, the price of the new ones, and why it can't be
-/// built (a <see cref="CommandRejected"/> reason) if so. A pure function of the current state, so the HUD preview and
-/// the command agree.
+/// built if so (a <see cref="CommandRejected"/> reason, or "unexplored" in a preview). A pure function of the current state; the HUD's
+/// preview may be planned by what its player knows of the map (<see cref="SiteKnowledge"/>) and then differ from the command.
 /// </summary>
 public sealed record WorksPlan(WorksKind Kind, IReadOnlyList<WorksPiece> Pieces, int Cost, string? Problem)
 {
@@ -117,30 +117,32 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// A wall line of <paramref name="blueprint"/> (a wall segment, or LCLASERWALL for a laser fence). Wall cells must be
-    /// open ground; blocked cells are skipped. Fence posts must all be placeable (or be own posts, which are reused).
+    /// open ground; blocked cells are skipped. Fence posts must all be placeable (or be own posts, which are reused). With
+    /// <paramref name="known"/> (the line's preview) the plan is what that player's knowledge of the map gives, and land never
+    /// explored takes no piece; orders are planned without it.
     /// </summary>
-    public WorksPlan PlanWall(int player, (int X, int Y) from, (int X, int Y) to, string blueprint)
+    public WorksPlan PlanWall(int player, (int X, int Y) from, (int X, int Y) to, string blueprint, SiteKnowledge? known = null)
     {
         var stats = Resolve(blueprint);
         if (stats.Works == WorksKind.LaserWall)
         {
             return stats.Structure?.DeliveredBy != null
-                ? PlanDeliveredFence(player, from, to, blueprint, stats)
-                : PlanLaserFence(player, from, to, blueprint, stats);
+                ? PlanDeliveredFence(player, from, to, blueprint, stats, known)
+                : PlanLaserFence(player, from, to, blueprint, stats, known);
         }
 
         if (stats.Works != WorksKind.Wall)
             return new WorksPlan(WorksKind.Wall, [], 0, "not a wall");
 
         var pieces = WorksLine(from, to, axisOnly: false, MaxWorksLength)
-            .Select(c => new WorksPiece(blueprint, c.X, c.Y, 0, IsOpenGround(c.X, c.Y)))
+            .Select(c => new WorksPiece(blueprint, c.X, c.Y, 0, IsOpenGround(c.X, c.Y, known)))
             .ToList();
         var count = pieces.Count(p => p.Valid);
-        var problem = count == 0 ? "site blocked" : RequirementProblem(player, blueprint, stats);
+        var problem = count == 0 ? BlockedLine(pieces, known) : RequirementProblem(player, blueprint, stats);
         return new WorksPlan(WorksKind.Wall, pieces, count * stats.Cost, problem);
     }
 
-    private WorksPlan PlanLaserFence(int player, (int X, int Y) from, (int X, int Y) to, string blueprint, UnitStats stats)
+    private WorksPlan PlanLaserFence(int player, (int X, int Y) from, (int X, int Y) to, string blueprint, UnitStats stats, SiteKnowledge? known)
     {
         var line = WorksLine(from, to, axisOnly: false, MaxWorksLength);
         var last = line.Count - 1;
@@ -162,12 +164,12 @@ public sealed partial class SimWorld
                 continue;
             }
 
-            var valid = IsOpenGround(x, y);
+            var valid = IsOpenGround(x, y, known);
             pieces.Add(new WorksPiece(blueprint, x, y, 0, valid));
             cost += stats.Cost;
         }
 
-        var problem = pieces.Any(p => !p.Valid) ? "site blocked" : RequirementProblem(player, blueprint, stats);
+        var problem = pieces.Any(p => !p.Valid) ? BlockedLine(pieces, known) : RequirementProblem(player, blueprint, stats);
         return new WorksPlan(WorksKind.LaserWall, pieces, cost, problem);
     }
 
@@ -183,22 +185,22 @@ public sealed partial class SimWorld
     /// <see cref="FenceCellOpen(int, int)"/>); posts too far apart for a beam simply stay unlinked (see
     /// LinkDeliveredPost). The line is cut to <see cref="MaxWorksLength"/> cells [port].
     /// </summary>
-    private WorksPlan PlanDeliveredFence(int player, (int X, int Y) from, (int X, int Y) to, string blueprint, UnitStats stats)
+    private WorksPlan PlanDeliveredFence(int player, (int X, int Y) from, (int X, int Y) to, string blueprint, UnitStats stats, SiteKnowledge? known)
     {
         int dx = to.X - from.X, dy = to.Y - from.Y, longest = System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy));
         if (longest > MaxWorksLength - 1)
             to = (from.X + dx * (MaxWorksLength - 1) / longest, from.Y + dy * (MaxWorksLength - 1) / longest);
 
         var line = FenceLine(from, to);
-        var open = OpenBuildingCells(SurfaceLayer, _openCells);
+        var open = OpenBuildingCells(SurfaceLayer, _openCells, known);
         var taken = TakenServiceCells(SurfaceLayer, System.Math.Min(from.X, to.X), System.Math.Min(from.Y, to.Y), System.Math.Max(from.X, to.X),
-            System.Math.Max(from.Y, to.Y), _takenCells);
+            System.Math.Max(from.Y, to.Y), _takenCells, known);
         var pieces = new List<WorksPiece>();
         var previous = (X: 0, Y: 0);
         for (var i = 0; i < line.Count; i++)
         {
             var (x, y) = line[i];
-            if (!FenceCellOpen(x, y, open, taken))
+            if (!FenceCellOpen(x, y, open, taken, known))
                 continue;
             int ax = System.Math.Abs(x - previous.X), ay = System.Math.Abs(y - previous.Y);
             if (i < line.Count - 1 && System.Math.Max(ax, ay) + System.Math.Min(ax, ay) / 2 < DeliveredFenceSpacing)
@@ -207,7 +209,7 @@ public sealed partial class SimWorld
             previous = (x, y);
         }
 
-        var problem = pieces.Count == 0 ? "site blocked" : RequirementProblem(player, blueprint, stats);
+        var problem = pieces.Count == 0 ? Unexplored(line, known) ? "unexplored" : "site blocked" : RequirementProblem(player, blueprint, stats);
         return new WorksPlan(WorksKind.LaserWall, pieces, pieces.Count * stats.Cost, problem);
     }
 
@@ -266,21 +268,23 @@ public sealed partial class SimWorld
     /// A cell that can take a laser fence post (0x43FC90 as the player's fence command calls it, mode 2): dry passable
     /// ground with nothing on it, neither a unit nor a building the grid lets units onto (a finished tunnel entrance, a
     /// teleporter's pad), and not the exit, landing pad or loading point of a building nearby (0x42A240, see
-    /// <see cref="TakenServiceCells(int, int, int, int, int, List{ValueTuple{int, int}})"/>).
+    /// <see cref="TakenServiceCells(int, int, int, int, int, List{ValueTuple{int, int}}, SiteKnowledge?)"/>).
     /// </summary>
     private bool FenceCellOpen(int x, int y) =>
-        FenceCellOpen(x, y, OpenBuildingCells(SurfaceLayer, _openCells), TakenServiceCells(SurfaceLayer, x, y, x, y, _takenCells));
+        FenceCellOpen(x, y, OpenBuildingCells(SurfaceLayer, _openCells, null), TakenServiceCells(SurfaceLayer, x, y, x, y, _takenCells, null), null);
 
-    private bool FenceCellOpen(int x, int y, List<(int X, int Y)> open, List<(int X, int Y)> taken) =>
-        IsOpenGround(x, y) && UnitAt(SurfaceLayer, x, y) == 0 && !Covers(open, (x, y)) && !Covers(taken, (x, y));
+    private bool FenceCellOpen(int x, int y, List<(int X, int Y)> open, List<(int X, int Y)> taken, SiteKnowledge? known) =>
+        IsOpenGround(x, y, known) && !UnitStandsAt(SurfaceLayer, x, y, known) && !Covers(open, (x, y)) && !Covers(taken, (x, y));
 
     /// <summary>
     /// A bridge from shore cell <paramref name="from"/> to shore cell <paramref name="to"/> along x or y. Both ends must be
     /// dry and free; every cell must be free of buildings and other bridges, and the span must cross water.
-    /// Wide bridges add a second lane on the +x/+y side (two rows of pieces, as on the original maps).
+    /// Wide bridges add a second lane on the +x/+y side (two rows of pieces, as on the original maps). <paramref name="known"/>:
+    /// as for <see cref="PlanWall"/>.
     /// </summary>
-    public WorksPlan PlanBridge(int player, (int X, int Y) from, (int X, int Y) to, BridgePieces set, bool wide)
+    public WorksPlan PlanBridge(int player, (int X, int Y) from, (int X, int Y) to, BridgePieces set, bool wide, SiteKnowledge? known = null)
     {
+        var nav = SiteNav(SurfaceLayer, known);
         var line = WorksLine(from, to, axisOnly: true, MaxBridgeLength);
         if (line.Count < 3)
             return new WorksPlan(WorksKind.Bridge, [], 0, "bridge too short");
@@ -319,20 +323,20 @@ public sealed partial class SimWorld
                 }
 
                 bool valid;
-                if (!Nav.InBounds(x, y) || Nav.IsOccupied(x, y) || _worksCells.ContainsKey((x, y)))
+                if (!nav.InBounds(x, y) || Unexplored(x, y, known) || nav.IsOccupied(x, y) || HasWorks(x, y, known))
                     valid = false;
                 else if (end)
-                    valid = !Nav.IsWater(x, y);
+                    valid = !nav.IsWater(x, y);
                 else
-                    valid = !(Nav.IsWater(x, y) && Nav.IsPassable(x, y)); // water that ground units can cross is bridged already
+                    valid = !(nav.IsWater(x, y) && nav.IsPassable(x, y)); // water that ground units can cross is bridged already
 
-                crossesWater |= !end && Nav.IsWater(x, y);
+                crossesWater |= !end && nav.IsWater(x, y);
                 pieces.Add(new WorksPiece(blueprint, x, y, heading, valid));
             }
         }
 
         var cost = pieces.Sum(p => Resolve(p.Blueprint).Cost);
-        string? problem = pieces.Any(p => !p.Valid) ? "site blocked"
+        string? problem = pieces.Any(p => !p.Valid) ? BlockedLine(pieces, known)
             : !crossesWater ? "bridge needs water"
             : pieces.Select(p => p.Blueprint).Distinct().Select(b => RequirementProblem(player, b, Resolve(b))).FirstOrDefault(r => r != null);
         return new WorksPlan(WorksKind.Bridge, pieces, cost, problem);
@@ -348,8 +352,11 @@ public sealed partial class SimWorld
     };
 
     /// <summary>Dry, passable ground without buildings, walls or bridges.</summary>
-    private bool IsOpenGround(int x, int y) =>
-        Nav.InBounds(x, y) && !Nav.IsWater(x, y) && Nav.IsPassable(x, y) && !_worksCells.ContainsKey((x, y));
+    private bool IsOpenGround(int x, int y, SiteKnowledge? known)
+    {
+        var nav = SiteNav(SurfaceLayer, known);
+        return nav.InBounds(x, y) && !Unexplored(x, y, known) && !nav.IsWater(x, y) && nav.IsPassable(x, y) && !HasWorks(x, y, known);
+    }
 
     private string? RequirementProblem(int player, string blueprint, UnitStats stats)
     {
@@ -571,7 +578,7 @@ public sealed partial class SimWorld
         if (links >= 2 || otherLinks >= 2 || 2 * System.Math.Max(ax, ay) + System.Math.Min(ax, ay) > 10)
             return;
         var taken = TakenServiceCells(SurfaceLayer, System.Math.Min(a.X, b.X), System.Math.Min(a.Y, b.Y), System.Math.Max(a.X, b.X),
-            System.Math.Max(a.Y, b.Y), _takenCells);
+            System.Math.Max(a.Y, b.Y), _takenCells, null);
         foreach (var cell in BeamCells(a, b))
         {
             if (Covers(taken, cell))

@@ -44,16 +44,17 @@ public partial class PlacementMarks : Node
     /// in a unit's order list (0x5432C0, kind 0) with the same painter (0x53CA20): the verdict symbol on every footprint
     /// cell, a pad on each exit, landing or loading cell (SimWorld.ServiceCells), the facing arrow. Port: a cell that keeps
     /// the building off the site carries the blocking bit. <paramref name="heading"/> is the simulation's binary angle,
-    /// <paramref name="problem"/> the reason the site is refused (SimWorld.SiteProblem), if it is.
+    /// <paramref name="problem"/> the reason the site is refused (SimWorld.SiteProblem), if it is. <paramref name="known"/>: what the
+    /// player knows of the map, by which the verdict was found (null: the map as it is).
     /// </summary>
     public static void AddPlan(SimWorld world, UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) anchor, int heading,
-        int verdict, string? problem, List<(int X, int Y, byte Mark)> marks, bool checkCells = true)
+        int verdict, string? problem, List<(int X, int Y, byte Mark)> marks, SiteKnowledge? known, bool checkCells = true)
     {
         // Without the cell checks (a building whose place is taken already, an LC building on its way down) no cell is tinted.
         for (var i = 0; i < footprint.Count; i++)
         {
             var (x, y) = footprint[i];
-            marks.Add((x, y, Mark(verdict, checkCells && world.SiteCellBlocked(stats, x, y))));
+            marks.Add((x, y, Mark(verdict, checkCells && world.SiteCellBlocked(stats, x, y, known))));
         }
 
         Span<ServiceCell> service = stackalloc ServiceCell[SimWorld.MaxServiceCells];
@@ -63,7 +64,7 @@ public partial class PlacementMarks : Node
             var cell = service[i];
             // A factory's door also blocks when it opens into a pocket (SimWorld.AccessProblem); a cell whose corners the level
             // puts out of true (SimWorld.SiteGround) blocks too.
-            var blocking = checkCells && (world.ServiceCellBlocked(stats, cell) || world.ServiceCellGroundBlocked(stats, footprint, cell) ||
+            var blocking = checkCells && (world.ServiceCellBlocked(stats, cell, known) || world.ServiceCellGroundBlocked(stats, footprint, cell) ||
                                           (cell.Kind == ServiceKind.Exit && problem == "exit blocked"));
             marks.Add((cell.X, cell.Y, Mark(PadFrame, blocking)));
         }

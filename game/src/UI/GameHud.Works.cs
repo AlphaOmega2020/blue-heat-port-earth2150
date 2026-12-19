@@ -143,7 +143,7 @@ public partial class GameHud
         _lineDragging = false;
         if (_worksGhost == null)
         {
-            _worksGhost = new WorksGhost { Name = "WorksGhost", World = World, Terrain = Terrain, Height = View.HeightSampler };
+            _worksGhost = new WorksGhost { Name = "WorksGhost", World = World, Terrain = Terrain, Height = View.HeightSampler, KnownSites = () => KnownSites };
             _worldRoot.AddChild(_worksGhost);
         }
 
@@ -172,12 +172,14 @@ public partial class GameHud
         if (_line == null || _worksGhost == null)
             return;
         var from = _lineStart ?? _lineCursor;
+        // By what the player knows of the map (GameHud.KnownSites.cs); the simulation plans the order itself again, by the map as it is.
+        var known = KnownSites;
         _linePlan = _line.Kind switch
         {
-            WorksKind.Bridge => World.PlanBridge(Player, from, _lineCursor, _line.Bridge!, _line.Wide),
-            WorksKind.Flatten => World.PlanFlatten(Player, from, _lineCursor),
-            WorksKind.Trench => World.PlanTrench(Player, from, _lineCursor),
-            _ => World.PlanWall(Player, from, _lineCursor, _line.Blueprint!),
+            WorksKind.Bridge => World.PlanBridge(Player, from, _lineCursor, _line.Bridge!, _line.Wide, known),
+            WorksKind.Flatten => World.PlanFlatten(Player, from, _lineCursor, known),
+            WorksKind.Trench => World.PlanTrench(Player, from, _lineCursor, known),
+            _ => World.PlanWall(Player, from, _lineCursor, _line.Blueprint!, known),
         };
         _worksGhost.Show(_lineStart == null && _line.Kind == WorksKind.Bridge ? new WorksPlan(WorksKind.Bridge, [], 0, null) : _linePlan, _lineCursor, Player);
 
@@ -491,7 +493,7 @@ public partial class GameHud
                         if (length < 3 || length >= 16)
                             continue;
                         (int X, int Y) end = (x + sx * length, y + sy * length);
-                        var plan = World.PlanBridge(Player, (x, y), end, set, wide: true);
+                        var plan = World.PlanBridge(Player, (x, y), end, set, wide: true, KnownSites);
                         var lanes = plan.Pieces.Count / (length + 1);
                         var middleIsWater = plan.Pieces.Skip(lanes).Take(plan.Pieces.Count - 2 * lanes).All(p => World.Nav.IsWater(p.X, p.Y));
                         if (plan.CanBuild && middleIsWater && World.Nav.IsPassable(x - sx, y - sy) && World.Nav.IsPassable(end.X + sx, end.Y + sy))
@@ -514,7 +516,7 @@ public partial class GameHud
         {
             for (var x = bx - 20; x <= bx + 20; x++)
             {
-                var plan = World.PlanFlatten(Player, (x, y), (x + 4, y + 4));
+                var plan = World.PlanFlatten(Player, (x, y), (x + 4, y + 4), KnownSites);
                 if (plan.Pieces.Count != 25 || plan.Pieces.Any(p => !p.Valid) || !World.Nav.IsPassable(x - 1, y + 2))
                     continue;
                 var score = plan.Pieces.Count(p => World.Nav.TerrainCost(p.X, p.Y) != Simulation.Navigation.NavGrid.Normal);
@@ -533,8 +535,8 @@ public partial class GameHud
         if (blueprint == null && demo != "works-trench")
             return [];
         bool Open((int X, int Y) c) => demo == "works-trench"
-            ? World.PlanTrench(Player, c, c).Pieces is [{ Valid: true }]
-            : World.PlanWall(Player, c, c, blueprint!).Pieces is [{ Valid: true }];
+            ? World.PlanTrench(Player, c, c, KnownSites).Pieces is [{ Valid: true }]
+            : World.PlanWall(Player, c, c, blueprint!, KnownSites).Pieces is [{ Valid: true }];
         var (cx, cy) = constructor.Position.Cell;
         for (var radius = 4; radius <= 30; radius++)
         {

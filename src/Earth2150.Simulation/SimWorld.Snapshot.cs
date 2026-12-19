@@ -1453,6 +1453,7 @@ public sealed partial class SimWorld
                 ReturnStruck(projectile);
             _projectiles.Clear();
             _terraformJobs.Clear();
+            _trenchJobs.Clear();
             _digOrders.Clear();
             _travelling.Clear();
             _shipStores.Clear();
@@ -1717,6 +1718,8 @@ public sealed partial class SimWorld
                 Targets = targets, Index = j.Index, Progress = j.Progress,
             };
         }
+
+        RebuildTrenchJobs();
 
         foreach (var d in snapshot.DigOrders)
         {

@@ -3210,6 +3210,10 @@ msgid "Bauplatz blockiert"
 msgstr "Miejsce budowy zablokowane"
 
 #: game/src/UI/GameHud.cs
+msgid "Gelände noch unerforscht"
+msgstr "Teren jeszcze niezbadany"
+
+#: game/src/UI/GameHud.cs
 msgid "Nicht genug Credits"
 msgstr "Za mało kredytów"
 

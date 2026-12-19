@@ -45,6 +45,8 @@ public partial class PlacementGhost : Node3D
     public Func<int, int, int>? KnownOre { get; init; }
     /// <summary>Where the plan goes on the ground (World.SimulationView.Marks); none without it.</summary>
     public Func<PlacementMarks?>? Marks { get; init; }
+    /// <summary>What the player knows of the map (GameHud.KnownSites); without it, or while it gives none, the map as it is.</summary>
+    public Func<SiteKnowledge?>? KnownSites { get; init; }
     /// <summary>The player placing the building (whose power networks the plan shows).</summary>
     public int Player { get; private set; }
     /// <summary>Whether the building would get power there, as the plan's symbol shows it.</summary>
@@ -72,6 +74,8 @@ public partial class PlacementGhost : Node3D
     public (int X, int Y) Anchor { get; private set; }
     public List<(int X, int Y)> Footprint { get; private set; } = [];
     public bool Valid { get; private set; }
+    /// <summary>Why the site is refused (SimWorld.SiteProblem, as far as the player knows), or null.</summary>
+    public string? SiteProblem => _problem;
     public bool HasPosition { get; private set; }
 
     public override void _Ready()
@@ -226,11 +230,14 @@ public partial class PlacementGhost : Node3D
     private bool SiteFits(int x, int y, int misHeading) =>
         Design != null && Problem(LevelLoader.FootprintCells(Design.Blueprint, x, y, misHeading), misHeading, (x, y)) == null;
 
-    /// <summary>The simulation's rule for the site: a building's, or an add-on's (next to its building).</summary>
+    /// <summary>
+    /// The simulation's rule for the site: a building's, or an add-on's (next to its building), judged by what the player knows of the
+    /// map; the order itself is decided by the simulation alone.
+    /// </summary>
     private string? Problem(IReadOnlyList<(int X, int Y)> footprint, int misHeading, (int X, int Y) anchor) =>
         Design == null ? "not a building"
-        : AddOnMaster is { } master ? World.AddOnSiteProblem(master, Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor)
-        : World.SiteProblem(Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor);
+        : AddOnMaster is { } master ? World.AddOnSiteProblem(master, Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor, KnownSites?.Invoke())
+        : World.SiteProblem(Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor, KnownSites?.Invoke());
 
     /// <summary>Validity changes as units/buildings move, so it is re-checked every frame (the catchment's ore and the plan too).</summary>
     private void UpdateValidity(bool rebuild = false)
@@ -272,7 +279,7 @@ public partial class PlacementGhost : Node3D
             return;
         _marks.Clear();
         PlacementMarks.AddPlan(World, Design.Stats, Footprint, Anchor, LevelLoader.SimHeading(MisHeading), PlacementMarks.VerdictFrame(Valid, Power),
-            _problem, _marks);
+            _problem, _marks, KnownSites?.Invoke());
 
         if (_marks.Count == _shownMarks.Count)
         {

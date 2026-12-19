@@ -28,6 +28,8 @@ public partial class WorksGhost : Node3D
     public SimWorld World { get; init; } = null!;
     public TerrainGrid Terrain { get; init; } = null!;
     public Func<float, float, float> Height { get; init; } = null!;
+    /// <summary>What the player knows of the map (GameHud.KnownSites), for the walls a piece joins; null from it: the map as it is.</summary>
+    public Func<SiteKnowledge?>? KnownSites { get; init; }
 
     public override void _Ready()
     {
@@ -122,7 +124,7 @@ public partial class WorksGhost : Node3D
         foreach (var (dx, dy, bit) in new[] { (0, -1, WorksVisuals.North), (1, 0, WorksVisuals.East), (0, 1, WorksVisuals.South), (-1, 0, WorksVisuals.West) })
         {
             var cell = (piece.X + dx, piece.Y + dy);
-            if (wallCells.Contains(cell) || World.WorksAt(cell.Item1, cell.Item2) is { Stats.Works: WorksKind.Wall } wall && wall.TypeId == piece.Blueprint)
+            if (wallCells.Contains(cell) || World.WallStandsAt(cell.Item1, cell.Item2, piece.Blueprint, KnownSites?.Invoke()))
                 neighbours |= bit;
         }
 

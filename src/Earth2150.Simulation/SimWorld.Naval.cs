@@ -29,54 +29,63 @@ public sealed partial class SimWorld
     /// 0x428630, for shipyards 0x4292D0). No footprint cell may hold a building, also not one the grid lets units onto (a
     /// finished tunnel entrance, a teleporter's pad: 0x428630 refuses a building's cell), nor another building's exit,
     /// landing pad or loading point (<see cref="TakenServiceCells"/>, checked with or without the anchor). A tunnel
-    /// entrance's cells are checked below as well (<see cref="EntranceBelowProblem"/>).
+    /// entrance's cells are checked below as well (<see cref="EntranceBelowProblem"/>). With <paramref name="known"/> (a
+    /// placement preview) the same rules judge what that player knows of the map, and land the player never explored takes
+    /// nothing ("unexplored"); orders are decided without it.
     /// </summary>
-    public string? SiteProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading = null, (int X, int Y)? anchor = null)
+    public string? SiteProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading = null, (int X, int Y)? anchor = null,
+        SiteKnowledge? known = null)
     {
         if (stats.Structure == null || footprint.Count == 0)
             return "not a building";
-        var open = OpenBuildingCells(SurfaceLayer, _openCells);
+        if (Unexplored(footprint, known))
+            return "unexplored";
+        var open = OpenBuildingCells(SurfaceLayer, _openCells, known);
         if (stats.Structure.Shipyard)
         {
-            return ShipyardSiteProblem(footprint, heading, open) ?? SiteGroundProblem(stats, footprint, heading, anchor) ??
-                ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor) ??
-                TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
+            return ShipyardSiteProblem(footprint, heading, open, known) ?? SiteGroundProblem(stats, footprint, heading, anchor, known) ??
+                ServiceProblem(stats, footprint, heading, anchor, open, known) ?? AccessProblem(stats, footprint, heading, anchor, known) ??
+                TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells, known));
         }
 
         for (var i = 0; i < footprint.Count; i++)
         {
             var c = footprint[i];
-            if (SiteCellBlocked(c.X, c.Y, open))
+            if (SiteCellBlocked(c.X, c.Y, open, known))
                 return "site blocked"; // a unit on a cell stops the site: the original's builders give up, 0x428630
         }
 
         // The ground (SimWorld.SiteGround) reports after the cells, as 0x428630 checks the level once its cells are clear, and
         // before the service cells; another building's exit lane (AccessProblem) reports after those, as it did before the
         // other service cells were kept.
-        return EntranceBelowProblem(stats, footprint) ?? SiteGroundProblem(stats, footprint, heading, anchor) ??
-            ServiceProblem(stats, footprint, heading, anchor, open) ?? AccessProblem(stats, footprint, heading, anchor) ??
-            TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells));
+        return EntranceBelowProblem(stats, footprint, known) ?? SiteGroundProblem(stats, footprint, heading, anchor, known) ??
+            ServiceProblem(stats, footprint, heading, anchor, open, known) ?? AccessProblem(stats, footprint, heading, anchor, known) ??
+            TakenProblem(footprint, TakenServiceCells(SurfaceLayer, footprint, _takenCells, known));
     }
 
     /// <summary>
     /// Whether a footprint cell can carry a shipyard: free dry ground or water (shore or open, no bridge deck), no building on
     /// it (also not a finished tunnel entrance or a teleporter's pad).
     /// </summary>
-    public bool ShipyardCellFree(int x, int y) => ShipyardCellFree(x, y, OpenBuildingCells(SurfaceLayer, _openCells));
+    public bool ShipyardCellFree(int x, int y) => ShipyardCellFree(x, y, OpenBuildingCells(SurfaceLayer, _openCells, null), null);
 
-    private bool ShipyardCellFree(int x, int y, List<(int X, int Y)> open) =>
-        !_worksCells.ContainsKey((x, y)) && !Nav.IsOccupied(x, y) && UnitAt(SurfaceLayer, x, y) == 0 && !Covers(open, (x, y)) &&
-        !Nav.IsDeck(x, y) && (Nav.IsPassable(x, y) || Nav.IsWater(x, y));
-
-    private string? ShipyardSiteProblem(IReadOnlyList<(int X, int Y)> footprint, int? heading, List<(int X, int Y)> open)
+    private bool ShipyardCellFree(int x, int y, List<(int X, int Y)> open, SiteKnowledge? known)
     {
+        var nav = SiteNav(SurfaceLayer, known);
+        return !HasWorks(x, y, known) && !nav.IsOccupied(x, y) && !UnitStandsAt(SurfaceLayer, x, y, known) && !Covers(open, (x, y)) &&
+            !nav.IsDeck(x, y) && (nav.IsPassable(x, y) || nav.IsWater(x, y));
+    }
+
+    private string? ShipyardSiteProblem(IReadOnlyList<(int X, int Y)> footprint, int? heading, List<(int X, int Y)> open, SiteKnowledge? known)
+    {
+        var nav = SiteNav(SurfaceLayer, known);
         int water = 0, land = 0;
         for (var i = 0; i < footprint.Count; i++)
         {
             var (x, y) = footprint[i];
-            if (!ShipyardCellFree(x, y, open))
+            if (!ShipyardCellFree(x, y, open, known))
                 return "site blocked";
-            if (Nav.IsWater(x, y))
+            if (nav.IsWater(x, y))
                 water++;
             else
                 land++;
@@ -104,8 +113,8 @@ public sealed partial class SimWorld
             {
                 var (x, y) = footprint[i];
                 var along = x * dx + y * dy;
-                frontWater |= along == front && Nav.IsWater(x, y);
-                backLand |= along == back && !Nav.IsWater(x, y);
+                frontWater |= along == front && nav.IsWater(x, y);
+                backLand |= along == back && !nav.IsWater(x, y);
             }
 
             if (!frontWater)
@@ -114,7 +123,7 @@ public sealed partial class SimWorld
                 return "shipyard needs a shore";
         }
 
-        return DockWater(footprint) >= ShipyardMinWater ? null : "shipyard needs open water";
+        return DockWater(footprint, nav) >= ShipyardMinWater ? null : "shipyard needs open water";
     }
 
     /// <summary>How far from the footprint a ship may leave the dock (the shore next to it is often shallow).</summary>
@@ -128,16 +137,16 @@ public sealed partial class SimWorld
     /// Runs on the placement flood buffers (see SimWorld.Access) without allocating: the HUD asks it for many spots along a
     /// coast while a shipyard is being placed.
     /// </remarks>
-    private int DockWater(IReadOnlyList<(int X, int Y)> footprint)
+    private int DockWater(IReadOnlyList<(int X, int Y)> footprint, NavGrid nav)
     {
         BeginFloods();
-        int width = Nav.Width, height = Nav.Height;
+        int width = nav.Width, height = nav.Height;
         var inside = NextFloodStamp();
         int minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
         for (var i = 0; i < footprint.Count; i++)
         {
             var (x, y) = footprint[i];
-            if (Nav.InBounds(x, y))
+            if (nav.InBounds(x, y))
                 _floodWall[y * width + x] = inside;
             minX = System.Math.Min(minX, x);
             maxX = System.Math.Max(maxX, x);
@@ -155,7 +164,7 @@ public sealed partial class SimWorld
                 for (var x = minX - d; x <= maxX + d; x++)
                 {
                     var ring = System.Math.Max(System.Math.Max(minX - x, x - maxX), System.Math.Max(minY - y, y - maxY));
-                    if (ring == d && Nav.IsPassable(x, y, MovementClass.Naval) && _floodSeen[y * width + x] != seen)
+                    if (ring == d && nav.IsPassable(x, y, MovementClass.Naval) && _floodSeen[y * width + x] != seen)
                     {
                         _floodSeen[y * width + x] = seen;
                         _floodCells.Add(y * width + x);
@@ -183,7 +192,7 @@ public sealed partial class SimWorld
 
         void Visit(int index, int x, int y)
         {
-            if (_floodWall[index] == inside || _floodSeen[index] == seen || !Nav.IsPassable(x, y, MovementClass.Naval))
+            if (_floodWall[index] == inside || _floodSeen[index] == seen || !nav.IsPassable(x, y, MovementClass.Naval))
                 return;
             _floodSeen[index] = seen;
             _floodCells.Add(index);

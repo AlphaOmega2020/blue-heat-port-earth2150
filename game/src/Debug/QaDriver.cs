@@ -1024,6 +1024,7 @@ public partial class QaDriver : Node
             var crossing = FindLine(origin, 0, (a, b) => _world.PlanBridge(_player, a, b, set, true).CanBuild, maxRadius: 60, water: true);
             if (crossing is { } c)
             {
+                await Explore(((c.A.X + c.B.X) / 2, (c.A.Y + c.B.Y) / 2), 12);
                 LookCell((c.A.X + c.B.X) / 2, (c.A.Y + c.B.Y) / 2, 30);
                 await Frames(3);
                 _orders.Clear();
@@ -1524,6 +1525,7 @@ public partial class QaDriver : Node
         await NothingToldOutOfSight(enemyBuilding);
         await BridgeGhostDeck();
         await RecoilOutOfSight(enemyBuilding); // QaDriver.FogRecoil.cs
+        await PreviewsOutOfSight(enemyBuilding, type); // QaDriver.FogPreviews.cs
     }
 
     /// <summary>
