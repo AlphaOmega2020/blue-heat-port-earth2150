@@ -282,12 +282,24 @@ public partial class SimulationView : Node3D
 
         if (!headless)
             RememberTick();
-        if (!present)
-            return;
-        foreach (var e in World.Events)
+        if (present)
+            PlayRecoils(Leader?._tickEndSeconds ?? 0);
+    }
+
+    /// <summary>
+    /// Unit animation: the weapons that fired in the tick just run recoil (MSH class C), unless the view keeps what the player saw last
+    /// (<see cref="UnitView.KeptAsSeen"/>): a remembered building out of sight must not give its shot away with its barrel. The sight at the
+    /// end of that tick decides, as in <see cref="CatchUp"/>, not <see cref="UnitView.KeptAsSeen"/>, which <see cref="ApplyFog"/> sets only
+    /// later in the frame: a unit that comes into sight in the tick of its shot recoils. <paramref name="after"/>: the game seconds of this
+    /// frame up to the end of the tick.
+    /// </summary>
+    private void PlayRecoils(double after)
+    {
+        var events = World.Events;
+        for (var i = 0; i < events.Count; i++) // not foreach: over the interface it would allocate its enumerator every tick
         {
-            if (e is WeaponFired fired)
-                ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex, (float)(Leader?._tickEndSeconds ?? 0));
+            if (events[i] is WeaponFired fired && ViewOf(fired.UnitId) is { } view && (IsLive(view) || IsFollowedForOthers(view)))
+                view.OnWeaponFired(fired.WeaponIndex, (float)after);
         }
     }
 
@@ -878,15 +890,8 @@ public partial class SimulationView : Node3D
 
                 RememberTick();
 
-                // Unit animation: weapons recoil (MSH class C) when they fire.
                 if (_presenting)
-                {
-                    foreach (var e in World.Events)
-                    {
-                        if (e is WeaponFired fired)
-                            ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex, (float)_tickEndSeconds);
-                    }
-                }
+                    PlayRecoils(_tickEndSeconds);
 
                 _accumulator -= tickLength;
                 advanced += tickLength;
