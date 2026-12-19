@@ -10,9 +10,9 @@ using Godot;
 namespace Earth2150.Debug;
 
 /// <summary>
-/// Checks shared by the scenarios "mines", "stealth", "artefacts" and "campaign": what only one side knows (its mines, its hidden vehicles,
-/// the artefacts it has seen or a script gave it) follows the player watched in a replay (<see cref="GameSession.ViewAs"/>), and "Sicht:
-/// alles" shows everybody's.
+/// Checks shared by the scenarios "mines", "stealth", "artefacts", "superweapons", "fog" and "campaign": what only one side knows (its mines,
+/// its hidden vehicles, the artefacts it has seen or a script gave it, its super weapons' missiles and launches, its units near the map's edge,
+/// its transporter) follows the player watched in a replay (<see cref="GameSession.ViewAs"/>), and "Sicht: alles" shows everybody's.
 /// </summary>
 public partial class QaDriver
 {
@@ -44,9 +44,9 @@ public partial class QaDriver
     /// <summary>
     /// What <paramref name="shown"/> reads while the world stands still, as in a paused replay: for the own player, with
     /// <paramref name="other"/> watched, with the whole map shown, with <paramref name="other"/> watched again (the whole map must teach the
-    /// player watched last nothing either), and for the own player again. Each on the first frame after the change.
+    /// player watched last nothing either), and for the own player again. Each on the first frame after the change, or <paramref name="frames"/> later.
     /// </summary>
-    private async Task<(T Own, T Other, T All, T Again, T Back)> AsWatched<T>(int other, Func<T> shown)
+    private async Task<(T Own, T Other, T All, T Again, T Back)> AsWatched<T>(int other, Func<T> shown, int frames = 1)
     {
         if (GameSession.Current is not { } session)
             throw new InvalidOperationException("no game session");
@@ -57,16 +57,16 @@ public partial class QaDriver
             await Frames(2);
             var own = shown();
             session.ViewAs(other);
-            await Frames(1);
+            await Frames(frames);
             var watched = shown();
             session.ViewAs(null);
-            await Frames(1);
+            await Frames(frames);
             var all = shown();
             session.ViewAs(other);
-            await Frames(1);
+            await Frames(frames);
             var again = shown();
             session.ViewAs(_player);
-            await Frames(1);
+            await Frames(frames);
             return (own, watched, all, again, shown());
         }
         finally
@@ -208,6 +208,203 @@ public partial class QaDriver
 
         return (found, seen != null && seen == lost);
     }
+
+    /// <summary>
+    /// Super weapons: the launches and the missiles in flight of the player watched are shown under the fog, the other side's not, and the
+    /// whole map shows both. An enemy silo out of the player's sight and the player's own out of the enemy's fire one missile each for every
+    /// view: nothing of a launch is left to look at when the view changes afterwards.
+    /// </summary>
+    private async Task MissilesOfThePlayerWatched(Unit own)
+    {
+        var presenter = GetTree().CurrentScene?.GetNodeOrNull<SuperWeaponPresenter>("SuperWeapons");
+        if (presenter == null || GameSession.Current is not { } session || EnemySilo() is not { } theirs)
+        {
+            Check("an enemy silo out of sight", false, $"presenter {presenter != null}");
+            return;
+        }
+
+        await Frames(2);
+        bool Sees(int player, Unit silo) => _world.IsCellVisible(player, silo.Position.Cell.X, silo.Position.Cell.Y);
+        Check("neither side sees the other's silo", !Sees(_player, theirs) && !Sees(QaEnemy, own), $"own at {own.Position.Cell}, player {QaEnemy}'s at {theirs.Position.Cell}");
+        try
+        {
+            var ownView = await Volley(_player);
+            SuperMissile? Flying(Unit silo) => _world.SuperMissiles.LastOrDefault(m => m.ShooterId == silo.Id);
+            if (Flying(own) is { } ours && Flying(theirs) is { } enemys)
+            {
+                // Over its silo each is in its owner's sight, in its dive over a place neither side sees.
+                await Follow(ours, inSight: true);
+                await Follow(enemys, inSight: true);
+                foreach (var missile in new[] { ours, enemys }.OrderBy(m => m.Path is { } path ? path.ClimbTicks + path.WaitTicks - m.Elapsed : 0))
+                {
+                    await DiveOf(missile, 40);
+                    await Follow(missile, inSight: false);
+                }
+            }
+            else
+            {
+                Check("both missiles fly", false, $"own {Flying(own)?.Elapsed}, player {QaEnemy}'s {Flying(theirs)?.Elapsed}");
+            }
+
+            var (enemyView, all) = (await Volley(QaEnemy), await Volley(null));
+            Check("launches are shown for the player watched", ownView == (1, 0) && enemyView == (0, 1) && all == (1, 1),
+                $"(own, player {QaEnemy}'s): own view {ownView}, player {QaEnemy} watched {enemyView}, the whole map {all}");
+        }
+        finally
+        {
+            session.ViewAs(_player);
+            await ForGameTime(() => _world.SuperMissiles.Count == 0, 60, 8);
+            _world.ScriptRemoveUnit(theirs.Id);
+            _world.ScriptRemoveUnit(theirs.AddOnOf);
+        }
+
+        async Task Follow(SuperMissile missile, bool inSight)
+        {
+            var other = missile.Owner == _player ? QaEnemy : _player;
+            bool SeesMissile(int player) => _world.IsCellVisible(player, missile.Position.Cell.X, missile.Position.Cell.Y);
+            var placed = !missile.IsHidden && _world.SuperMissiles.Contains(missile) && SeesMissile(missile.Owner) == inSight && !SeesMissile(other);
+            var seen = await AsWatched(QaEnemy, () => presenter.ShownAs(missile.Id));
+            (bool, bool) shown = (true, true), hidden = (false, false);
+            var (forOwnView, forEnemyView) = missile.Owner == _player ? (shown, hidden) : (hidden, shown);
+            Check($"player {missile.Owner}'s missile {(inSight ? "climbing in" : "diving out of")} its owner's sight is shown for the player watched",
+                placed && seen == (forOwnView, forEnemyView, shown, forEnemyView, forOwnView),
+                $"in flight and in sight as meant {placed}; (missile, smoke): own view {seen.Own}, player {QaEnemy} watched {seen.Other}, the whole map {seen.All}, " +
+                $"player {QaEnemy} again {seen.Again}, back {seen.Back}");
+        }
+
+        // Loads both silos and fires one after the other with a player watched: how many launches of each were shown (-1: none took place).
+        async Task<(int Own, int Theirs)> Volley(int? watched)
+        {
+            // A silo is taken up by its first tick, which empties it (SimWorld.SuperWeapons StateFor): load it only after that,
+            // or the missile set here is gone before it is ready. A count of frames does not promise a tick.
+            await ForGameTime(() => _world.SuperStateOf(own) != null && _world.SuperStateOf(theirs) != null, 5, 1);
+            foreach (var silo in new[] { own, theirs })
+                _world.ScriptSetAmmo(silo.Id, 100); // the driver plays the supply transporter
+            await ForGameTime(() => _world.IsSuperReady(own) && _world.IsSuperReady(theirs), 60, 4);
+            session.ViewAs(watched);
+            await Frames(2);
+            return (await Fire(own), await Fire(theirs));
+        }
+
+        async Task<int> Fire(Unit silo)
+        {
+            var (shown, events) = (presenter.LaunchesShown, _events.Count);
+            if (EmptyTarget(silo) is { } target)
+                _world.Issue(new SuperWeaponFireCommand(silo.Owner, silo.Id, target.X, target.Y));
+            var launched = await ForGameTime(() => _events.Skip(events).OfType<SuperWeaponLaunched>().Any(l => l.BuildingId == silo.Id), 10, 1);
+            return launched ? presenter.LaunchesShown - shown : -1;
+        }
+    }
+
+    /// <summary>A missile control centre with one silo of <see cref="QaEnemy"/>'s where the player sees nothing, or null without room.</summary>
+    private Unit? EnemySilo()
+    {
+        var centreType = RulesAdapter.BuildingBlueprint("EDBBC", []);
+        var centreStats = RulesAdapter.ForBlueprint(centreType);
+        if (centreStats.Structure?.AddOn is not { } siloName)
+            return null;
+        var siloType = RulesAdapter.BuildingBlueprint(siloName, []);
+        var siloStats = RulesAdapter.ForBlueprint(siloType);
+        var heading = LevelLoader.SimHeading(128);
+        foreach (var site in FreeCells((_world.Nav.Width / 2, _world.Nav.Height / 2), 4000, 0))
+        {
+            var footprint = LevelLoader.FootprintCells(centreType, site.X, site.Y, 128);
+            if (Ring(site, 6).Concat(Ring(site, 3)).Any(c => _world.IsCellVisible(_player, c.X, c.Y)) || _world.SiteProblem(centreStats, footprint, heading, site) != null)
+                continue;
+            var centre = _world.SpawnStructure(centreType, QaEnemy, site, heading, centreStats, footprint);
+            for (var r = 1; r <= 6; r++)
+            {
+                foreach (var cell in Ring(site, r))
+                {
+                    var cells = LevelLoader.FootprintCells(siloType, cell.X, cell.Y, 128);
+                    if (_world.AddOnSiteProblem(centre, siloStats, cells, heading, cell) != null)
+                        continue;
+                    var silo = _world.SpawnStructure(siloType, QaEnemy, cell, heading, siloStats, cells);
+                    if (_world.AttachAddOn(silo.Id, centre.Id))
+                        return silo;
+                    _world.ScriptRemoveUnit(silo.Id);
+                }
+            }
+
+            _world.ScriptRemoveUnit(centre.Id);
+        }
+
+        return null;
+    }
+
+    /// <summary>A cell in a silo's reach with nobody within 12 cells, out of the player's and of <see cref="QaEnemy"/>'s sight, or null.</summary>
+    private (int X, int Y)? EmptyTarget(Unit silo)
+    {
+        var taken = _world.Units.Where(u => u.IsAlive).Select(u => u.Position.Cell).ToList();
+        for (var y = 2; y < _world.Nav.Height; y += 4)
+        {
+            for (var x = 2; x < _world.Nav.Width; x += 4)
+            {
+                if (_world.SuperFireProblem(silo, x, y) == null && !_world.IsCellVisible(_player, x, y) && !_world.IsCellVisible(QaEnemy, x, y) && taken.All(c => Math.Max(Math.Abs(c.X - x), Math.Abs(c.Y - y)) > 12))
+                    return (x, y);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The map's barrier brightens near the units of the player watched, with the whole map near everybody's.</summary>
+    private async Task BarrierOfThePlayerWatched(int other)
+    {
+        if (Find<MapBoundary>(GetTree().CurrentScene) is not { } barrier || !MapBoundary.Enabled)
+        {
+            GD.Print($"QA NOTE {_scenario}: no barrier at the map's edge (an option), its check is left out");
+            return;
+        }
+
+        // Two columns of the first row with nobody near, for a vehicle each that cannot drive (as in SetOff).
+        bool Empty(int x) => _world.Units.All(u => !u.IsAlive || u.IsStructure || u.Position.Cell.Y > 12 || Math.Abs(u.Position.Cell.X - x) > 24);
+        var columns = Enumerable.Range(0, _world.Nav.Width / 8).Select(i => i * 8 + 4).Where(Empty).ToList();
+        if (columns.Count == 0 || columns[^1] - columns[0] < 48)
+        {
+            Check("two empty places at the map's edge", false, $"{columns.Count} columns");
+            return;
+        }
+
+        Unit Place(int player, int x) =>
+            _world.SpawnUnit("EDUMI1", player, FixVec2.CellCenter(x, 2), 0, new UnitStats { MaxHp = 100, Speed = Fix.Zero, SightRadius = 0 });
+        var (own, theirs) = (Place(_player, columns[0]), Place(other, columns[^1]));
+        await Until(() => _view.ViewOf(own.Id) != null && _view.ViewOf(theirs.Id) != null, 60);
+        // The barrier reads the profile as drawn, which eases in for the own view (the first reading); a change of the view must show at once.
+        await Until(() => barrier.ClosenessAtTop(columns[0]) > 0.5f, 120);
+        try
+        {
+            // Two frames, so that the barrier's own frame has come after each change whichever frame the check wakes in.
+            var seen = await AsWatched(other, () => (Own: barrier.ClosenessAtTop(columns[0]) > 0.5f, Theirs: barrier.ClosenessAtTop(columns[^1]) > 0.5f), frames: 2);
+            Check("the map's barrier marks the units of the player watched", seen is { Own: (true, false), Other: (false, true), All: (true, true), Again: (false, true), Back: (true, false) },
+                $"(near the own unit, near player {other}'s): own view {seen.Own}, player {other} watched {seen.Other}, the whole map {seen.All}, " +
+                $"player {other} again {seen.Again}, back {seen.Back}");
+        }
+        finally
+        {
+            _world.ScriptRemoveUnit(own.Id);
+            _world.ScriptRemoveUnit(theirs.Id);
+        }
+    }
+
+    /// <summary>Campaign: the player's transporter, or its display over a landing zone, is not shown while a hostile player (the first one found, whatever it sees) is watched.</summary>
+    private Task TransporterOfThePlayerWatched(CampaignWorlds worlds, SimWorld mission, string what, Func<bool> shown) => WithFog(async () =>
+    {
+        var other = Enumerable.Range(0, VisionGrid.MaxPlayers).FirstOrDefault(p => mission.AreHostile(p, worlds.LocalPlayer) && worlds.BaseWorld.AreHostile(p, worlds.LocalPlayer), -1);
+        if (other < 0)
+        {
+            Check("an enemy to watch", false);
+            return;
+        }
+
+        var seen = await AsWatched(other, shown);
+        Check($"{what} is hidden while an enemy is watched", seen == (true, false, true, false, true),
+            $"own view {seen.Own}, player {other} watched {seen.Other}, the whole map {seen.All}, player {other} again {seen.Again}, back {seen.Back}");
+    });
+
+    /// <summary>Whether a landing zone shows "Restzeit" now.</summary>
+    private bool RemainingTimeShown() => Find<Label3D>(GetTree().CurrentScene, l =>
+        l.Text.Contains(TransporterText.Lan("translateBuildingLandingTimeLong", "Restzeit").TrimEnd(' ', ':')) && l.IsVisibleInTree()) != null;
 
     /// <summary>
     /// Campaign: a mine and an artefact of another player's in both worlds, and one that player saw at the home base while the mission was

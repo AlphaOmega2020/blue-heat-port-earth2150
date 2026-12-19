@@ -30,9 +30,9 @@ public partial class CampaignWorlds
         var name = mode.ToString().ToLowerInvariant();
         if (state != null)
             state.TransportMode = name;
-        // The committed state (the save point of this game) is what its saves carry.
-        if (CampaignSession.Get(context.Faction) is { } committed)
-            committed.TransportMode = name;
+        // Next to a mission, the state from before it is what the game's saves carry.
+        if (context.BeforeMission is { } before)
+            before.TransportMode = name;
         GD.Print($"Campaign worlds: transport between the worlds: {name}.");
         return mode;
     }
