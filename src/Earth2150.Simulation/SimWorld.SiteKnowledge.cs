@@ -20,18 +20,31 @@ public sealed partial class SimWorld
     /// <summary>Whether a trench is dug or ordered on the cell (<see cref="SiteKnowledge"/>).</summary>
     internal bool IsTrenchCell(int x, int y) => _trenchCells.Count > 0 && _trenchCells.Contains((x, y));
 
-    /// <summary>The trench orders still being worked on, into <paramref name="orders"/> (<see cref="SiteKnowledge"/>).</summary>
-    internal void TrenchOrders(List<TerraformJob> orders)
+    /// <summary>
+    /// Copies a surface cell's ground into <paramref name="known"/> for a cell the player does not see: only what follows from the
+    /// terrain, never what was built or dug there. A bridge deck laid by a piece (not a level's own) is left out, and the cell has the
+    /// cost its live heights give a cell without one, as when the bridge goes (<see cref="CollapseBridgePiece"/>), or the cost it had
+    /// when the piece was laid where it is wet or there are no heights (water and the ground of a map without heights never change).
+    /// The one place the previews' copy takes ground out of sight (<see cref="SiteKnowledge"/>: the copy's start, a cell explored
+    /// unseen); a cell in sight is copied as it is.
+    /// </summary>
+    internal void CopyUnseenGround(NavGrid known, int x, int y)
     {
-        orders.Clear();
-        if (_terraformJobs.Count == 0)
-            return; // the sorted dictionary's enumerator allocates
-        foreach (var job in _terraformJobs.Values)
+        known.CopyGround(Nav, x, y);
+        if (!Nav.IsDeck(x, y))
+            return;
+        foreach (var deck in _bridgeDecks.Values) // a struct enumerator: nothing allocated
         {
-            if (job.Kind == WorksKind.Trench)
-                orders.Add(job);
+            if (deck.X != x || deck.Y != y)
+                continue;
+            known.SetDeck(x, y, false);
+            known.SetTerrainCost(x, y, Heights is { } h && h.CellRule(x, y) is (var cost, false) ? cost : deck.Cost);
+            return;
         }
     }
+
+    /// <summary>The trench orders still being worked on, in id order (<see cref="SiteKnowledge"/>; read by index, nothing allocated).</summary>
+    internal IReadOnlyList<TerraformJob> TrenchOrders => _trenchJobs;
 
     /// <summary>
     /// Whether a wall segment of the type stands on the surface cell, so that one beside it joins it: on the map, or as far as the
@@ -100,6 +113,6 @@ public sealed partial class SimWorld
     {
         var cell = unit.Position.Cell;
         return new SiteBuilding(unit, unit.Stats, unit.Owner, unit.Layer, cell, unit.Heading, unit.Footprint, StandingLevel(unit),
-            unit.Stats.Works != WorksKind.None && _worksCells.TryGetValue(cell, out var id) && id == unit.Id);
+            unit.Stats.Works != WorksKind.None && _worksCells.TryGetValue(cell, out var id) && id == unit.Id, unit.AddOnOf);
     }
 }

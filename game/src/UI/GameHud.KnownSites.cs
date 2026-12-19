@@ -16,8 +16,10 @@ public partial class GameHud
     public SiteKnowledge? KnownSites => FogOfWar.Enabled && _siteKnowledge.Player >= 0 ? _siteKnowledge : null;
 
     /// <summary>
-    /// Per frame, before the previews: the copy follows the player the fog shows, whether the fog is on or not (as the screen remembers
-    /// buildings seen without it), and is dropped while a load's fast-forward holds the view (see UpdateEdgeGrid).
+    /// Each frame before the previews, and after every tick the view steps (<see cref="OnViewStepped"/>): the copy follows the player the
+    /// fog shows, whether the fog is on or not (as the screen remembers buildings seen without it), and is dropped while a load's
+    /// fast-forward holds the view (see UpdateEdgeGrid). In the shown game the screen remembers per frame, so in a frame that runs
+    /// several ticks the copy can know a building the screen never drew.
     /// </summary>
     private void UpdateKnownSites()
     {
@@ -25,5 +27,19 @@ public partial class GameHud
             _siteKnowledge.Forget();
         else
             _siteKnowledge.Follow(World, fog.Player);
+    }
+
+    /// <summary>
+    /// After every tick the view steps (<see cref="SimulationView.Stepped"/>), shown or not, so that the copy holds every building the
+    /// screen remembers: the screen remembers per tick while its world is not shown (SimulationView.RememberTick), and the frames
+    /// of a HUD that is disabled with its hidden campaign world do not run. A fast-forward step (a load) drops the copy, as the frames
+    /// do while the view holds, so that it starts from what the player sees then.
+    /// </summary>
+    private void OnViewStepped(bool headless)
+    {
+        if (headless)
+            _siteKnowledge.Forget();
+        else
+            UpdateKnownSites();
     }
 }

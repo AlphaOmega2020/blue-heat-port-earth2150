@@ -24,6 +24,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 ### From the original, still missing
 
 - [#9](https://github.com/N2Devil/blue-heat-port-earth2150/issues/9) Fog of war as the original's "fog box"
+- [#176](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/176) Under the fog: the placement preview's height and picked cell, and the tunnel-digging preview, still follow the map as it is
 - Ship platoons for the computer players (the navy is still ordered ship by ship; issue to open)
 - The advisor's message when a world cannot pay its share of research (the original's 0x4CB420, codes 4 and 5; issue to open)
 - [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor

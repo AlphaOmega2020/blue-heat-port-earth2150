@@ -38,6 +38,8 @@ public sealed partial class SimWorld
     public const int TrenchDepth = 320;
 
     private readonly SortedDictionary<int, TerraformJob> _terraformJobs = new();
+    /// <summary>The trench orders of <see cref="_terraformJobs"/> in id order, so that a read does not enumerate the dictionary (derived: not in the snapshot or the state hash).</summary>
+    private readonly List<TerraformJob> _trenchJobs = [];
     private readonly HashSet<(int X, int Y)> _trenchCells = [];
     /// <summary>Cells whose ground cost a finished terraform cell re-derived (y * width + x): carried in world snapshots.</summary>
     private readonly SortedSet<int> _rederivedCells = [];
@@ -96,7 +98,12 @@ public sealed partial class SimWorld
         Heights != null && x >= 1 && y >= 1 && x < Nav.Width - 1 && y < Nav.Height - 1 && !Unexplored(x, y, known) &&
         !SiteNav(SurfaceLayer, known).IsOccupied(x, y) && !HasWorks(x, y, known) && Corners((x, y)).All(v => !Heights.IsWet(v.X, v.Y));
 
-    /// <summary>A vertex may move unless a cell around it holds a building, wall or bridge (they keep their ground).</summary>
+    /// <summary>
+    /// A vertex may move unless a cell around it holds a building, wall or bridge (they keep their ground). A cell the player never
+    /// explored (<paramref name="known"/>) holds none that the player knows of: it does not freeze the vertex, so that the water check
+    /// of <see cref="PlanFlatten"/> still applies to it (the target height may still differ from the order's, which levels the
+    /// unexplored cells too: next to the mist the preview is a guess either way, see <see cref="SiteKnowledge"/>).
+    /// </summary>
     private bool ChangeableVertex((int X, int Y) v) => ChangeableVertex(v, null);
 
     private bool ChangeableVertex((int X, int Y) v, SiteKnowledge? known)
@@ -107,7 +114,7 @@ public sealed partial class SimWorld
             for (var dx = -1; dx <= 0; dx++)
             {
                 int x = v.X + dx, y = v.Y + dy;
-                if (nav.IsOccupied(x, y) || HasWorks(x, y, known))
+                if (!Unexplored(x, y, known) && (nav.IsOccupied(x, y) || HasWorks(x, y, known)))
                     return false;
             }
         }
@@ -163,7 +170,11 @@ public sealed partial class SimWorld
             Id = _nextWorksJobId++, Player = player, Kind = plan.Kind, Cells = cells, Targets = targets,
             TicksPerCell = System.Math.Max(flatten ? stats.FlattenTicks : stats.TrenchTicks, 1),
         };
+        if (_terraformJobs.TryGetValue(job.Id, out var replaced) && replaced.Kind == WorksKind.Trench)
+            _trenchJobs.Remove(replaced); // only a malformed save reuses an id; the derived list must not keep the old job
         _terraformJobs[job.Id] = job;
+        if (job.Kind == WorksKind.Trench)
+            _trenchJobs.Add(job); // ids rise, so the list stays in id order
         foreach (var builder in builders)
         {
             if (queue && _builderJobs.TryGetValue(builder.Id, out var queued) && queued.Count > 0)
@@ -313,7 +324,21 @@ public sealed partial class SimWorld
         }
 
         foreach (var id in gone ?? [])
-            _terraformJobs.Remove(id);
+        {
+            if (_terraformJobs.Remove(id, out var job) && job.Kind == WorksKind.Trench)
+                _trenchJobs.Remove(job);
+        }
+    }
+
+    /// <summary>Fills <see cref="_trenchJobs"/> from <see cref="_terraformJobs"/> (a snapshot load).</summary>
+    private void RebuildTrenchJobs()
+    {
+        _trenchJobs.Clear();
+        foreach (var job in _terraformJobs.Values)
+        {
+            if (job.Kind == WorksKind.Trench)
+                _trenchJobs.Add(job);
+        }
     }
 
     /// <summary>Terraform state for <see cref="StateHash"/>.</summary>

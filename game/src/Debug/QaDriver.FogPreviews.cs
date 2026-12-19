@@ -125,6 +125,7 @@ public partial class QaDriver
         }
         finally
         {
+            FogOfWar.Enabled = true; // the scenario runs with the fog on; an early return or a failed wait must not leave it off
             ghost.End();
         }
 

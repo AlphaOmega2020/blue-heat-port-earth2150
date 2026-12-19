@@ -467,13 +467,32 @@ public sealed partial class SimWorld
                 continue;
             _pocketCells.Clear();
             _pocketCells.AddRange(_floodCells);
-            if (Flood(cell, 0, OpenAreaCells, nav) < OpenAreaCells)
-                continue; // a pocket already: the building does not make it one
+            // A pocket already: the building does not make it one. In the known copy the mist counts as closed, so an area that
+            // borders land never explored may be open on the map: it is not taken for a pocket, and the preview judges it as one
+            // the building makes (what lies in the mist, a unit or an exit there, still tells nothing: next to the mist the
+            // preview may judge either way from the order, see SiteKnowledge).
+            if (Flood(cell, 0, OpenAreaCells, nav) < OpenAreaCells && !BordersUnexplored(_floodCells, known))
+                continue;
             if (PocketProblem(_pocketCells, lanes, known) is { } problem)
                 return problem;
         }
 
         return null;
+    }
+
+    /// <summary>Whether a cell beside one of the flooded cells is land the player never explored (always false for the map).</summary>
+    private bool BordersUnexplored(List<int> cells, SiteKnowledge? known)
+    {
+        if (known == null)
+            return false;
+        for (var k = 0; k < cells.Count; k++)
+        {
+            int x = cells[k] % Nav.Width, y = cells[k] / Nav.Width;
+            if (Unexplored(x - 1, y, known) || Unexplored(x + 1, y, known) || Unexplored(x, y - 1, known) || Unexplored(x, y + 1, known))
+                return true;
+        }
+
+        return false;
     }
 
     private readonly List<int> _cutOffCells = [];

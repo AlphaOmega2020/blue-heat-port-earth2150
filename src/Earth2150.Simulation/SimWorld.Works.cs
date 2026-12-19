@@ -209,7 +209,7 @@ public sealed partial class SimWorld
             previous = (x, y);
         }
 
-        var problem = pieces.Count == 0 ? line.Any(c => Unexplored(c.X, c.Y, known)) ? "unexplored" : "site blocked" : RequirementProblem(player, blueprint, stats);
+        var problem = pieces.Count == 0 ? Unexplored(line, known) ? "unexplored" : "site blocked" : RequirementProblem(player, blueprint, stats);
         return new WorksPlan(WorksKind.LaserWall, pieces, pieces.Count * stats.Cost, problem);
     }
 

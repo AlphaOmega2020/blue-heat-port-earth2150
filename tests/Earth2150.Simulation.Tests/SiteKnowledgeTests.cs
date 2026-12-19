@@ -29,6 +29,10 @@ public class SiteKnowledgeTests
     private static readonly UnitStats Piece = Building(new StructureStats(), WorksKind.Bridge);
     private static readonly UnitStats Tower = Building(new StructureStats(), WorksKind.LaserWall);
     private static readonly UnitStats Tank = new() { MaxHp = 200, Speed = Fix.Zero };
+    private static readonly UnitStats Radar = new() { MaxHp = 100, Speed = Fix.Zero, SightRadius = 2, Sensor = new SensorStats(15, 0, 0) };
+    private static readonly UnitStats Plant = Building(new StructureStats { Footprint = FootprintShape.Rect(2, 2), AddOn = "LCCELL", MaxAddOns = 4 });
+    private static readonly UnitStats LcCell = Building(new StructureStats { Footprint = FootprintShape.Single, IsAddOn = true, DeliveredBy = "LCUBU" });
+    private static readonly UnitStats Carrier = new() { MaxHp = 600, Movement = MovementClass.Air, VehicleSpeed = 5, Speed = Fix.Zero };
     private static readonly BridgePieces Pieces = new("BR1", "BR2", "BR4", "BR6", "BR7");
     private static readonly UnitStats Builder = new()
     {
@@ -50,7 +54,7 @@ public class SiteKnowledgeTests
 
         var world = new SimWorld(nav, seed: 7)
         {
-            StatsResolver = blueprint => blueprint switch { "WALL" => Wall, "TOWER" => Tower, "TANK" => Tank, "BUILDER" => Builder, _ when blueprint.StartsWith("BR", StringComparison.Ordinal) => Piece, _ => House },
+            StatsResolver = blueprint => blueprint switch { "WALL" => Wall, "TOWER" => Tower, "TANK" => Tank, "BUILDER" => Builder, "PLANT" => Plant, "LCCELL" => LcCell, "LCUBU" => Carrier, _ when blueprint.StartsWith("BR", StringComparison.Ordinal) => Piece, _ => House },
         };
         if (heights)
         {
@@ -142,6 +146,33 @@ public class SiteKnowledgeTests
         Assert.Equal("unexplored", world.PlanTrench(Me, (8, 8), (12, 8), known).Problem);
         Assert.Equal("unexplored", world.PlanBridge(Me, (39, 8), (46, 8), Pieces, wide: false, known).Problem);
         Assert.Null(world.PlanBridge(Me, (39, 8), (46, 8), Pieces, wide: false).Problem);
+    }
+
+    [Theory]
+    [InlineData(950, "X")] // the vertex's water stands above the level the cell is levelled to (325): the order refuses
+    [InlineData(300, ".")] // under it: both allow
+    public void Levelling_next_to_unexplored_land_keeps_the_water_check_of_the_vertex_it_shares_with_the_mist(int water, string line)
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 6);
+        Step(world, known, 10);
+        Assert.True(world.IsExplored(Me, 26, 20)); // the cell to level lies in sight, the cell beside it in the mist
+        Assert.False(world.IsExplored(Me, 27, 20));
+
+        // Corners of cell (26, 20): the shared vertex (27, 20) is high with water standing below its ground, the others low: the cell levels to 325.
+        var ground = new int[(Size + 1) * (Size + 1)];
+        var levels = new int[ground.Length];
+        Array.Fill(ground, 100);
+        ground[20 * (Size + 1) + 27] = 1000;
+        levels[20 * (Size + 1) + 27] = water;
+        world.Heights = new TerrainHeights(Size + 1, Size + 1, ground, levels);
+
+        var order = world.PlanFlatten(Me, (26, 20), (26, 20));
+        var preview = world.PlanFlatten(Me, (26, 20), (26, 20), known);
+        Assert.Equal(line, Line(order));
+        Assert.Equal(line, Line(preview));
+        Assert.Equal(order.Problem, preview.Problem);
     }
 
     [Fact]
@@ -238,10 +269,7 @@ public class SiteKnowledgeTests
         var known = new SiteKnowledge();
         Look(world, 24, 24, 48);
         Step(world, known, 30);
-        world.SpawnUnit("RADAR", Me, FixVec2.CellCenter(10, 20), stats: new UnitStats
-        {
-            MaxHp = 100, Speed = Fix.Zero, SightRadius = 2, Sensor = new SensorStats(15, 0, 0),
-        });
+        world.SpawnUnit("RADAR", Me, FixVec2.CellCenter(10, 20), stats: Radar);
         var house = world.SpawnStructure("HOUSE", Enemy, (20, 20), 0, House, [(20, 20)]);
         Step(world, known, 40);
         Assert.False(world.IsCellVisible(Me, 20, 20));
@@ -301,7 +329,7 @@ public class SiteKnowledgeTests
     {
         var world = World();
         var known = new SiteKnowledge();
-        Look(world, 20, 20, 8, 200);
+        Look(world, 20, 20, 24, 200);
         var hall = world.SpawnStructure("HALL", Enemy, (20, 20), 0, Hall);
         Step(world, known, 10);
         Assert.Equal(1, known.BuildingCount);
@@ -310,6 +338,392 @@ public class SiteKnowledgeTests
         Step(world, known, 10);
         Assert.Equal(1, known.BuildingCount);
         AssertAsTheMap(world, known, explored: false);
+    }
+
+    [Fact]
+    public void A_building_rebuilt_in_its_place_is_known_once_whatever_reveals_it()
+    {
+        // The old one destroyed out of sight, the new one found by the radar: the old one is never in sight, but the screen forgets it
+        // (SimulationView.ForgetReplaced).
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 8, 20);
+        var hall = world.SpawnStructure("HALL", Enemy, (20, 20), 0, Hall);
+        Step(world, known, 10);
+        Assert.Equal(1, known.BuildingCount);
+        Step(world, known, 30);
+        Assert.False(world.IsCellVisible(Me, 20, 20));
+        world.ScriptRemoveUnit(hall.Id);
+        var rebuilt = world.SpawnStructure("HALL", Enemy, (20, 20), 0, Hall);
+        world.SpawnUnit("RADAR", Me, FixVec2.CellCenter(10, 20), stats: Radar);
+        Step(world, known, 40);
+        Assert.True(world.IsVisibleTo(Me, rebuilt));
+        Assert.False(world.IsCellVisible(Me, 20, 20));
+        Assert.Equal(1, known.BuildingCount);
+
+        // A hand-over to the player out of sight: its own copy is seen at once, the old one (still the enemy's) never.
+        var other = new SiteKnowledge();
+        var lost = World();
+        Look(lost, 20, 20, 8, 20);
+        var given = lost.SpawnStructure("HALL", Enemy, (20, 20), 0, Hall);
+        Step(lost, other, 10);
+        Step(lost, other, 30);
+        Assert.Equal(1, other.BuildingCount);
+        Assert.False(lost.IsCellVisible(Me, 20, 20));
+        Assert.NotNull(lost.ScriptTransferUnit(given.Id, Me));
+        Step(lost, other, 1);
+        Assert.Equal(1, other.BuildingCount);
+        Assert.Equal("site blocked", Site(lost, House, 20, 20, other));
+    }
+
+    [Fact]
+    public void A_dock_into_water_never_explored_needs_open_water()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 36, 20, 4);
+        Step(world, known, 10);
+        Assert.True(world.IsExplored(Me, 40, 21));
+        Assert.False(world.IsExplored(Me, 41, 20)); // the open water the map has past the dock lies in the mist
+        Assert.Null(Site(world, Shipyard, 39, 20, null));
+        Assert.Equal("shipyard needs open water", Site(world, Shipyard, 39, 20, known));
+
+        Look(world, 40, 20, 6);
+        Step(world, known, 10);
+        Assert.Null(Site(world, Shipyard, 39, 20, known));
+    }
+
+    [Fact]
+    public void A_service_cell_on_land_never_explored_blocks_the_site()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 5);
+        Step(world, known, 10);
+        Assert.True(world.IsExplored(Me, 25, 20));
+        Assert.False(world.IsExplored(Me, 26, 20)); // the factory's exit, where the map has open ground
+        Assert.Null(Site(world, Factory, 24, 19, null));
+        Assert.Equal("exit blocked", Site(world, Factory, 24, 19, known));
+        Look(world, 26, 20, 5);
+        Step(world, known, 10);
+        Assert.Null(Site(world, Factory, 24, 19, known));
+    }
+
+    [Fact]
+    public void The_open_ground_round_a_door_counts_only_where_it_is_explored()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 2);
+        Step(world, known, 10);
+        Assert.Null(Site(world, Factory, 19, 20, null));
+        Assert.Equal("exit blocked", Site(world, Factory, 19, 20, known)); // the door's cell is known, the ground it opens onto is not
+        Look(world, 20, 20, 8);
+        Step(world, known, 10);
+        Assert.Null(Site(world, Factory, 19, 20, known));
+    }
+
+    [Fact]
+    public void Land_explored_out_of_sight_takes_the_ground_it_has_then()
+    {
+        // A map revealed (the ShowMap artefact) explores cells nobody sees: the copy opens them at once, not when they come in sight.
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 4, 400);
+        Step(world, known, 10);
+        Assert.Equal("unexplored", Site(world, Shipyard, 39, 20, known));
+        world.PlaceArtefact("NEASHOWMAP0", 20, 20, stats: new ArtefactStats(ArtefactEffects.ShowMap, 0, -1));
+        world.SpawnUnit("TANK", Me, FixVec2.CellCenter(20, 20), stats: Tank);
+        Step(world, known, 2 * SimWorld.ArtefactCheckInterval);
+        Assert.True(world.IsExplored(Me, 41, 20));
+        Assert.False(world.IsCellVisible(Me, 41, 20));
+        Assert.Null(Site(world, Shipyard, 39, 20, null));
+        Assert.Null(Site(world, Shipyard, 39, 20, known));
+    }
+
+    [Fact]
+    public void Land_explored_out_of_sight_takes_no_bridge_deck_put_there_since()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 4);
+        Step(world, known, 10);
+        Bridge(world);
+        Step(world, known, 400);
+        Assert.True(world.Nav.IsDeck(42, 20)); // the trigger: a deck on land the player has not explored
+        Assert.False(world.IsExplored(Me, 42, 20));
+        Assert.False(world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false).CanBuild); // the order's rule: bridged already
+
+        world.PlaceArtefact("NEASHOWMAP0", 20, 20, stats: new ArtefactStats(ArtefactEffects.ShowMap, 0, -1));
+        world.SpawnUnit("TANK", Me, FixVec2.CellCenter(20, 20), stats: Tank);
+        Step(world, known, 2 * SimWorld.ArtefactCheckInterval);
+        Assert.True(world.IsExplored(Me, 42, 20));
+        Assert.False(world.IsCellVisible(Me, 42, 20));
+        Assert.True(world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false, known).CanBuild); // the copy has the river, not the deck
+
+        Look(world, 42, 20, 6);
+        Step(world, known, 10);
+        Assert.False(world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false, known).CanBuild); // seen, the deck counts
+    }
+
+    [Fact]
+    public void Land_explored_out_of_sight_takes_no_trench_dug_there_since()
+    {
+        var world = World(heights: true);
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 4);
+        Step(world, known, 10);
+        var enemy = world.SpawnUnit("BUILDER", Enemy, FixVec2.CellCenter(4, 40), stats: Builder);
+        world.Issue(new DigTrenchCommand(Enemy, [enemy.Id], (25, 34), (28, 34)));
+        for (var i = 0; i < 4000 && (i == 0 || world.TerraformJobs.Any(job => job.Kind == WorksKind.Trench)); i++)
+            Step(world, known, 1);
+        Assert.DoesNotContain(world.TerraformJobs, job => job.Kind == WorksKind.Trench); // dug, not only ordered
+        Assert.True(world.Heights![26, 34] < 1000);
+        Assert.False(world.IsExplored(Me, 26, 34));
+        Assert.Equal("XXXX", Line(world.PlanTrench(Me, (25, 34), (28, 34)))); // the order's rule
+
+        world.PlaceArtefact("NEASHOWMAP0", 20, 20, stats: new ArtefactStats(ArtefactEffects.ShowMap, 0, -1));
+        world.SpawnUnit("TANK", Me, FixVec2.CellCenter(20, 20), stats: Tank);
+        Step(world, known, 2 * SimWorld.ArtefactCheckInterval);
+        Assert.True(world.IsExplored(Me, 26, 34));
+        Assert.False(world.IsCellVisible(Me, 26, 34));
+        Assert.Equal("....", Line(world.PlanTrench(Me, (25, 34), (28, 34), known)));
+
+        Look(world, 26, 34, 6);
+        Step(world, known, 10);
+        Assert.Equal("XXXX", Line(world.PlanTrench(Me, (25, 34), (28, 34), known))); // seen, the trench counts
+    }
+
+    // The two tests below start the copy over ground explored earlier and out of sight now, as after a load or a switch of player
+    // (the copy is not saved): nobody follows while the world steps, so the look is over when the copy starts.
+    [Fact]
+    public void A_trench_dug_out_of_sight_on_land_explored_before_the_copy_began_is_not_known()
+    {
+        var world = World(heights: true);
+        Look(world, 26, 34, 6);
+        for (var i = 0; i < 20; i++)
+            world.Step();
+        var enemy = world.SpawnUnit("BUILDER", Enemy, FixVec2.CellCenter(4, 40), stats: Builder);
+        world.Issue(new DigTrenchCommand(Enemy, [enemy.Id], (25, 34), (28, 34)));
+        for (var i = 0; i < 4000 && (i == 0 || world.TerraformJobs.Any(job => job.Kind == WorksKind.Trench)); i++)
+            world.Step();
+        Assert.DoesNotContain(world.TerraformJobs, job => job.Kind == WorksKind.Trench); // dug, not only ordered
+        Assert.True(world.Heights![26, 34] < 1000);
+        Assert.True(world.IsExplored(Me, 26, 34)); // the trigger: explored before the copy began, and
+        Assert.False(world.IsCellVisible(Me, 26, 34)); // out of sight when it does
+        Assert.Equal("XXXX", Line(world.PlanTrench(Me, (25, 34), (28, 34)))); // the order's rule
+
+        var known = new SiteKnowledge();
+        known.Follow(world, Me);
+        Assert.Equal("....", Line(world.PlanTrench(Me, (25, 34), (28, 34), known)));
+
+        Look(world, 26, 34, 6);
+        Step(world, known, 10);
+        Assert.Equal("XXXX", Line(world.PlanTrench(Me, (25, 34), (28, 34), known))); // seen, the trench counts
+    }
+
+    [Fact]
+    public void A_bridge_deck_laid_out_of_sight_on_land_explored_before_the_copy_began_is_not_known()
+    {
+        var world = World();
+        Look(world, 42, 20, 6);
+        for (var i = 0; i < 20; i++)
+            world.Step();
+        Bridge(world);
+        for (var i = 0; i < 400; i++)
+            world.Step();
+        Assert.True(world.Nav.IsDeck(42, 20)); // the trigger: a deck on explored land out of sight
+        Assert.True(world.IsExplored(Me, 42, 20));
+        Assert.False(world.IsCellVisible(Me, 42, 20));
+        Assert.False(world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false).CanBuild); // the order's rule: bridged already
+
+        var known = new SiteKnowledge();
+        known.Follow(world, Me);
+        Assert.True(world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false, known).CanBuild); // the copy has the river, not the deck
+
+        Look(world, 42, 20, 6);
+        Step(world, known, 10);
+        Assert.False(world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false, known).CanBuild); // seen, the deck counts
+    }
+
+    [Fact]
+    public void A_dry_cell_under_a_deck_revealed_out_of_sight_has_the_cost_of_its_live_heights()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 4);
+        Step(world, known, 10);
+        Bridge(world);
+        Step(world, known, 400);
+        Assert.True(world.Nav.IsDeck(39, 20)); // the end pieces stand on dry land: the decks were laid over the normal cost
+        Assert.True(world.Nav.IsDeck(46, 20));
+        Assert.Equal(NavGrid.Normal, world.Nav.TerrainCost(39, 20));
+        // The ground under the end piece at 39 has moved since the deck was laid (levelling beside it moves the shared vertices;
+        // here the heights are set as they come out): too steep for ground units. The one at 46 stands on flat ground.
+        var heights = new int[(Size + 1) * (Size + 1)];
+        Array.Fill(heights, 1000);
+        heights[21 * (Size + 1) + 39] = heights[21 * (Size + 1) + 40] = 600;
+        world.Heights = new TerrainHeights(Size + 1, Size + 1, heights);
+        Assert.Equal(NavGrid.Blocked, world.Heights.CellRule(39, 20).Cost);
+        Assert.Equal(NavGrid.Normal, world.Heights.CellRule(46, 20).Cost);
+        Assert.False(world.IsExplored(Me, 39, 20));
+
+        world.PlaceArtefact("NEASHOWMAP0", 20, 20, stats: new ArtefactStats(ArtefactEffects.ShowMap, 0, -1));
+        world.SpawnUnit("TANK", Me, FixVec2.CellCenter(20, 20), stats: Tank);
+        Step(world, known, 2 * SimWorld.ArtefactCheckInterval);
+        Assert.True(world.IsExplored(Me, 39, 20));
+        Assert.False(world.IsCellVisible(Me, 39, 20));
+        // The cell alone (SiteProblem would refuse it by the live heights' slope as well, whatever the copy's cost): as a cell without the
+        // deck and with these heights, not at the cost stored when the deck was laid.
+        Assert.True(world.SiteCellBlocked(House, 39, 20, known));
+        Assert.False(world.SiteCellBlocked(House, 46, 20, known)); // the control: flat ground under the other end piece, its deck not known either
+    }
+
+    /// <summary>A power plant of the owner on the cells (x, y) to (x + 1, y + 1), taking add-ons of LC's kind.</summary>
+    private static Unit PlantOf(SimWorld world, int owner, int x, int y) => world.SpawnStructure("PLANT", owner, (x, y), 0, Plant);
+
+    [Fact]
+    public void An_add_on_counts_for_its_master_only_when_the_player_has_seen_it()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 8);
+        Step(world, known, 30);
+        var plant = PlantOf(world, Enemy, 20, 20);
+        var cell = world.SpawnStructure("LCCELL", Enemy, (22, 20), 0, LcCell);
+        Assert.True(world.AttachAddOn(cell.Id, plant.Id));
+        Look(world, 20, 20, 1, 200);
+        Step(world, known, 5);
+        Assert.True(world.IsVisibleTo(Me, plant));
+        Assert.False(world.IsVisibleTo(Me, cell)); // the trigger: the add-on stands, out of sight
+        var site = new List<(int X, int Y)> { (23, 20) };
+        Assert.Null(world.AddOnSiteProblem(plant, House, site, 0, (23, 20))); // the map: it touches the add-on
+        Assert.Equal("add-on must touch its building", world.AddOnSiteProblem(plant, House, site, 0, (23, 20), known));
+
+        Look(world, 22, 20, 1, 200);
+        Step(world, known, 5);
+        Assert.True(world.IsVisibleTo(Me, cell));
+        Assert.Null(world.AddOnSiteProblem(plant, House, site, 0, (23, 20), known));
+    }
+
+    [Fact]
+    public void Only_the_players_own_add_on_orders_count_for_a_master()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 8);
+        Look(world, 10, 10, 8);
+        Step(world, known, 30);
+        var plant = PlantOf(world, Enemy, 20, 20);
+        var mine = PlantOf(world, Me, 10, 10);
+        world.Issue(new AddOnCommand(Enemy, plant.Id, 22, 20, 0));
+        world.Issue(new AddOnCommand(Me, mine.Id, 12, 10, 0));
+        Look(world, 20, 20, 1, 200);
+        Step(world, known, 5);
+        Assert.Equal(1, world.PendingAddOns(plant.Id)); // the trigger: both are on order
+        Assert.Equal(1, world.PendingAddOns(mine.Id));
+        Assert.True(world.IsVisibleTo(Me, plant));
+        Assert.Equal("site blocked", world.AddOnSiteProblem(plant, House, [(22, 20)], 0, (22, 20))); // the map: the cell is taken
+        Assert.Null(world.AddOnSiteProblem(plant, House, [(22, 20)], 0, (22, 20), known)); // the other player's queue is unseen
+        Assert.Equal("site blocked", world.AddOnSiteProblem(mine, House, [(12, 10)], 0, (12, 10), known));
+    }
+
+    [Fact]
+    public void Only_the_players_own_add_on_on_its_way_down_counts_for_a_master()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 8);
+        Step(world, known, 30);
+        var plant = PlantOf(world, Enemy, 20, 20);
+        world.SetMoney(Enemy, 5000);
+        world.Issue(new AddOnCommand(Enemy, plant.Id, 22, 20, 0));
+        Look(world, 20, 20, 1, 1000);
+        for (var i = 0; i < 300 && !world.DeliveryFlights.Any(f => f.BuildingId != 0); i++)
+            Step(world, known, 1);
+        var flight = Assert.Single(world.DeliveryFlights);
+        Assert.NotEqual(0, flight.BuildingId); // the trigger: an add-on of the enemy is on its way down
+        Assert.Equal(1, world.PendingAddOns(plant.Id));
+        Assert.False(world.IsVisibleTo(Me, world.Find(flight.BuildingId)!));
+        Assert.Equal("site blocked", world.AddOnSiteProblem(plant, House, [(22, 20)], 0, (22, 20)));
+        Assert.Null(world.AddOnSiteProblem(plant, House, [(22, 20)], 0, (22, 20), known));
+    }
+
+    [Fact]
+    public void A_building_seen_for_a_few_ticks_is_known_only_to_a_copy_followed_every_tick()
+    {
+        // The contract GameHud.OnViewStepped relies on: a hidden campaign world's copy follows each tick (its frames do not run), as the
+        // screen remembers per tick (SimulationView.RememberTick); one followed only afterwards never learns what was in sight between.
+        var world = World();
+        var everyTick = new SiteKnowledge();
+        var afterwards = new SiteKnowledge();
+        world.SpawnStructure("HALL", Enemy, (20, 20), 0, Hall);
+        Look(world, 20, 20, 8, 10);
+        Step(world, everyTick, 40);
+        Assert.False(world.IsCellVisible(Me, 20, 20));
+        afterwards.Follow(world, Me);
+        Assert.Equal(1, everyTick.BuildingCount);
+        Assert.Equal(0, afterwards.BuildingCount);
+        Assert.Equal("site blocked", Site(world, House, 20, 20, everyTick));
+        Assert.Null(Site(world, House, 20, 20, afterwards));
+    }
+
+    [Theory]
+    [InlineData(false, "would trap units")] // an enemy tank in sight stands in the cut-off part
+    [InlineData(true, "would block a factory exit")] // an enemy factory's exit lane lies in it
+    public void A_site_that_cuts_off_a_pocket_is_refused_by_the_preview_when_the_way_out_lies_in_the_mist(bool factory, string problem)
+    {
+        // A corridor two cells wide between cliffs, closed at its west end (x 15) and open to the map at its east end. The hall at
+        // (20, 20) cuts the west part (x 16..19) off from the rest. On the map that is a pocket the building makes (the part is small
+        // with the hall, the corridor with it is not). In the known copy the corridor beyond x 25 is mist, which counts as closed: the
+        // corridor with the hall in it looks like a small area already, and the preview must not take that for a pocket there already.
+        var world = World();
+        for (var x = 15; x <= 35; x++)
+        {
+            world.Nav.SetTerrainCost(x, 19, NavGrid.Blocked);
+            world.Nav.SetTerrainCost(x, 22, NavGrid.Blocked);
+        }
+
+        world.Nav.SetTerrainCost(15, 20, NavGrid.Blocked);
+        world.Nav.SetTerrainCost(15, 21, NavGrid.Blocked);
+        if (factory)
+            world.SpawnStructure("FACTORY", Enemy, (16, 20), 0, Factory);
+        else
+            world.SpawnUnit("TANK", Enemy, FixVec2.CellCenter(17, 20), stats: Tank);
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 5, 400);
+        Step(world, known, 10);
+
+        // The trigger: the pocket and the hall's cells are explored and seen, the corridor's way out lies in the mist, and the
+        // corridor is one open area on the map (the hall removed), so that nothing is a pocket there already.
+        var footprint = SimWorld.FootprintOf(Hall, (20, 20), 0);
+        Assert.Equal([(20, 20), (21, 20), (20, 21), (21, 21)], footprint.OrderBy(c => c.Y).ThenBy(c => c.X));
+        foreach (var (x, y) in footprint.Concat([(16, 20), (19, 20), (16, 21), (19, 21), (25, 20)]))
+        {
+            Assert.True(world.IsExplored(Me, x, y));
+            Assert.True(world.IsCellVisible(Me, x, y));
+        }
+
+        Assert.False(world.IsExplored(Me, 26, 20));
+        Assert.True(world.Nav.IsPassable(26, 20));
+        Assert.True(world.AreaSize(19, 20, MovementClass.Ground) >= SimWorld.OpenAreaCells);
+        if (!factory)
+        {
+            var tank = world.Units.Single(u => u.TypeId == "TANK");
+            Assert.Equal((17, 20), tank.Position.Cell);
+            Assert.True(world.IsVisibleTo(Me, tank));
+        }
+
+        // The order's own rule refuses the site, and the preview must not allow what the order refuses.
+        Assert.Equal(problem, Site(world, Hall, 20, 20, null));
+        Assert.Equal(problem, Site(world, Hall, 20, 20, known));
+
+        // With the whole corridor explored the copy is the map: the same answer.
+        Look(world, 28, 20, 10, 400);
+        Step(world, known, 10);
+        Assert.True(world.IsExplored(Me, 35, 20));
+        Assert.Equal(problem, Site(world, Hall, 20, 20, null));
+        Assert.Equal(problem, Site(world, Hall, 20, 20, known));
     }
 
     [Fact]
@@ -357,12 +771,23 @@ public class SiteKnowledgeTests
     {
         var world = World(heights: true);
         var twin = World(heights: true);
+        var plain = World(heights: true); // the same map without the orders: what the trench preview costs when no order is there
         var known = new SiteKnowledge();
-        foreach (var w in new[] { world, twin })
+        var plainKnown = new SiteKnowledge();
+        foreach (var w in new[] { world, twin, plain })
         {
             w.SpawnStructure("HALL", Enemy, (20, 20), 0, Factory);
             w.SpawnUnit("TANK", Enemy, FixVec2.CellCenter(25, 25), stats: Tank);
             Look(w, 24, 24, 30, 400);
+        }
+
+        // The player's trench and levelling orders, far from their builders: both are still in progress after the loops.
+        foreach (var w in new[] { world, twin })
+        {
+            var trencher = w.SpawnUnit("BUILDER", Me, FixVec2.CellCenter(4, 44), stats: Builder);
+            var leveller = w.SpawnUnit("BUILDER", Me, FixVec2.CellCenter(4, 4), stats: Builder);
+            w.Issue(new DigTrenchCommand(Me, [trencher.Id], (22, 10), (38, 10)));
+            w.Issue(new FlattenCommand(Me, [leveller.Id], (10, 30), (17, 37)));
         }
 
         var footprint = SimWorld.FootprintOf(Factory, (28, 28), 0);
@@ -370,9 +795,13 @@ public class SiteKnowledgeTests
         {
             world.Step();
             twin.Step();
+            plain.Step();
             known.Follow(world, Me);
+            plainKnown.Follow(plain, Me);
             world.SiteProblem(Factory, footprint, 0, (28, 28), known);
             world.PlanWall(Me, (18, 20), (24, 20), "WALL", known);
+            world.PlanTrench(Me, (22, 20), (38, 20), known);
+            plain.PlanTrench(Me, (22, 20), (38, 20), plainKnown);
         }
 
         Assert.Equal(twin.StateHash(), world.StateHash());
@@ -389,6 +818,23 @@ public class SiteKnowledgeTests
         }
 
         Assert.Equal(0, allocated);
+        Assert.Contains(world.TerraformJobs, job => job.Kind == WorksKind.Trench && job.Index < job.Cells.Count);
+        Assert.Contains(world.TerraformJobs, job => job.Kind == WorksKind.Flatten && job.Index < job.Cells.Count);
+
+        // The trench preview asks every cell of its line what the player knows of trenches: with the orders in progress it costs what
+        // it costs without any (it builds its plan with LINQ, so only the difference says what the knowledge allocates).
+        plain.Step();
+        plainKnown.Follow(plain, Me);
+        known.Follow(world, Me);
+        long Cost(SimWorld w, SiteKnowledge k)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            w.PlanTrench(Me, (22, 20), (38, 20), k);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        Assert.Equal(Line(plain.PlanTrench(Me, (22, 20), (38, 20), plainKnown)), Line(world.PlanTrench(Me, (22, 20), (38, 20), known)));
+        Assert.Equal(Cost(plain, plainKnown), Cost(world, known));
     }
 
     [Fact]
@@ -413,6 +859,14 @@ public class SiteKnowledgeTests
         Assert.Equal(-1, known.Player);
     }
 
+    /// <summary>
+    /// Whether the cells a site at (x, y) reads are all in sight: its service cells and the floods round it reach a few cells out,
+    /// and a cell never explored is closed to the previews (the sight is a disc: its square's corners tell).
+    /// </summary>
+    private static bool InSightAround(SimWorld world, int x, int y) =>
+        world.IsCellVisible(Me, x - 8, y - 8) && world.IsCellVisible(Me, x + 8, y - 8) && world.IsCellVisible(Me, x - 8, y + 8) &&
+        world.IsCellVisible(Me, x + 8, y + 8);
+
     /// <summary>Every site and line of the map judged by the player's knowledge as by the map itself.</summary>
     private static void AssertAsTheMap(SimWorld world, SiteKnowledge known, bool explored = true)
     {
@@ -421,7 +875,7 @@ public class SiteKnowledgeTests
         {
             for (var x = 0; x < Size; x++)
             {
-                if (!world.IsCellVisible(Me, x, y) && !explored)
+                if (!explored && !InSightAround(world, x, y))
                     continue;
                 foreach (var stats in kinds)
                 {

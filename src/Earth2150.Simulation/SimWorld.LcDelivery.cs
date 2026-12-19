@@ -221,11 +221,16 @@ public sealed partial class SimWorld
         return count;
     }
 
-    /// <summary>The cells of a master's pending add-ons (the master's list at +320, 0x41E6E0).</summary>
-    private IEnumerable<(int X, int Y)> PendingAddOnCells(int masterId)
+    /// <summary>
+    /// The cells of a master's pending add-ons (the master's list at +320, 0x41E6E0); for a player's knowledge only the player's own
+    /// (a master taken over keeps the old owner's queue, which the new one has not seen).
+    /// </summary>
+    private IEnumerable<(int X, int Y)> PendingAddOnCells(int masterId, SiteKnowledge? known = null)
     {
         foreach (var player in _players.Values)
         {
+            if (known != null && player.Id != known.Player)
+                continue;
             foreach (var order in player.DeliveryOrders)
             {
                 if (order.Parent != masterId)
@@ -237,7 +242,7 @@ public sealed partial class SimWorld
 
         foreach (var flight in _deliveryFlights)
         {
-            if (!PendingAddOn(flight, masterId) || Find(flight.BuildingId) is not { } hull)
+            if (!PendingAddOn(flight, masterId) || (known != null && flight.Owner != known.Player) || Find(flight.BuildingId) is not { } hull)
                 continue;
             foreach (var cell in hull.Footprint)
                 yield return cell;

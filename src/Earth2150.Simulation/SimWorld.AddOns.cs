@@ -86,11 +86,11 @@ public sealed partial class SimWorld
             return "not a building";
         if (SiteProblem(stats, footprint, heading, anchor, known) is { } problem)
             return problem;
-        var pending = PendingAddOnCells(master.Id).ToHashSet(); // SimWorld.LcDelivery
+        var pending = PendingAddOnCells(master.Id, known).ToHashSet(); // SimWorld.LcDelivery
         if (footprint.Any(pending.Contains))
             return "site blocked";
         var neighbours = new HashSet<(int X, int Y)>();
-        foreach (var (x, y) in AddOnsOf(master).Prepend(master).SelectMany(o => o.Footprint.Count > 0 ? o.Footprint : [o.Position.Cell]).Concat(pending))
+        foreach (var (x, y) in AddOnCells(master, known).Concat(pending))
         {
             neighbours.Add((x + 1, y));
             neighbours.Add((x - 1, y));
@@ -99,6 +99,37 @@ public sealed partial class SimWorld
         }
 
         return footprint.Any(neighbours.Contains) ? null : "add-on must touch its building";
+    }
+
+    /// <summary>
+    /// The cells of a master and of its add-ons: the live ones, or with <paramref name="known"/> the add-ons the player has seen, as
+    /// last seen (<see cref="SiteKnowledge"/>): another player's add-ons on a master taken over, or one destroyed out of sight, tell
+    /// nothing.
+    /// </summary>
+    private IEnumerable<(int X, int Y)> AddOnCells(Unit master, SiteKnowledge? known)
+    {
+        foreach (var cell in master.Footprint.Count > 0 ? master.Footprint : [master.Position.Cell])
+            yield return cell;
+        if (known == null)
+        {
+            foreach (var addOn in AddOnsOf(master))
+            {
+                foreach (var cell in addOn.Footprint.Count > 0 ? addOn.Footprint : [addOn.Position.Cell])
+                    yield return cell;
+            }
+
+            yield break;
+        }
+
+        var buildings = known.Buildings;
+        for (var i = 0; i < buildings.Count; i++) // no foreach: it would box the enumerator
+        {
+            var building = buildings[i];
+            if (building.AddOnOf != master.Id)
+                continue;
+            foreach (var cell in building.Footprint.Count > 0 ? building.Footprint : [building.Anchor])
+                yield return cell;
+        }
     }
 
     private void PlaceAddOn(AddOnCommand add)

@@ -11,12 +11,23 @@ namespace Earth2150.Simulation;
 /// is, so a preview does not tell what was put up or torn down out of sight. A port decision: the original reads the live cells on
 /// explored ground (docs/roadmap/interface.md, "Building placement").
 /// <list type="bullet">
-/// <item>A cell the player has never explored takes nothing ("unexplored").</item>
-/// <item>A cell in sight is as it is; one out of sight keeps the ground and the beams it had when last seen, and one explored
-/// before the copy began (a loaded game: the copy is not saved) the ground it had then.</item>
+/// <item>A cell the player has never explored takes nothing ("unexplored") and tells nothing: whether inside a footprint or beside it
+/// (a service cell, the open ground and pockets round a site, the water at a dock), the copy holds it occupied and without ground, and
+/// every check reads it so. That keeps the mist from telling anything, not from differing with the order: a check that floods or
+/// averages over the land beside a site (the pockets a building cuts off, the height a levelled area takes) can come out stricter
+/// or looser than the order, which judges the map, where that land reaches into the mist.</item>
+/// <item>A cell in sight is as it is, except that an active beam over it counts only when both its posts are known (the screen draws
+/// no other); one out of sight keeps the ground, the trench and the beams it had when last seen. A cell explored but never seen by
+/// the copy (explored before it began, a loaded game: the copy is not saved; or a map revealed) takes from the map only what the
+/// terrain gives, its cost following the live heights: no bridge deck, trench or other work put there, which count once the cell is
+/// seen (<see cref="SimWorld.CopyUnseenGround"/>).</item>
 /// <item>A building is known once the player sees it (<see cref="SimWorld.IsVisibleTo"/>: sight, or the radar's marks), whole, and stays
-/// as last seen until its place is seen without it, as the screen keeps it (World.SimulationView).</item>
-/// <item>A trench is known once dug; one only ordered, when the order is the player's own (the HUD draws no other).</item>
+/// as last seen until its place is seen without it or another building in its place is seen, as the screen keeps it
+/// (World.SimulationView). Switching to watch another player starts the copy afresh from what that player has in sight and has
+/// explored.</item>
+/// <item>A trench is known once dug and seen; one only ordered, when the order is the player's own (the HUD draws no other).</item>
+/// <item>An add-on counts for its master only when the player knows it; of the orders for add-ons below the transporters (LC), only
+/// the player's own (<see cref="SimWorld.AddOnSiteProblem"/>).</item>
 /// <item>Units count only while the player sees them.</item>
 /// </list>
 /// The ground's heights are read live: the terrain is drawn as it is, in sight or not.
@@ -35,9 +46,10 @@ public sealed class SiteKnowledge
     private bool[] _beams = [];
     // Surface cells with a known wall segment or bridge piece (how many).
     private int[] _works = [];
+    // Surface cells the player never explored: held occupied and without ground until they are explored (Start, FollowCells).
+    private bool[] _closed = [];
     private readonly List<SiteBuilding> _buildings = [];
     private readonly Dictionary<int, int> _index = new();
-    private readonly List<TerraformJob> _trenchOrders = [];
     private (int Tick, int Vision, int VisionBelow, int Nav, int NavBelow, int Links) _followed;
     private bool _buildingsChanged;
 
@@ -53,9 +65,10 @@ public sealed class SiteKnowledge
     internal NavGrid Nav(int layer) => _nav[layer & 1] ?? throw new InvalidOperationException("The site knowledge follows no player.");
 
     /// <summary>
-    /// Brings the copy up to date with what <paramref name="player"/> sees now; another world, player or map size starts it over. Only
-    /// the player's own sight counts, also while the fog of war is off: looking at the map without it teaches nothing, as for the
-    /// buildings the screen remembers (World.SimulationView.Remember).
+    /// Brings the copy up to date with what <paramref name="player"/> sees now; another world, player or map size starts it over, so
+    /// after a switch to another player it holds only what that player sees and has explored, although the screen still draws the
+    /// buildings it remembered (World.SimulationView.RememberFor). Only the player's own sight counts, also while the fog of war is
+    /// off: looking at the map without it teaches nothing, as for the buildings the screen remembers (World.SimulationView.Remember).
     /// </summary>
     public void Follow(SimWorld world, int player)
     {
@@ -96,7 +109,6 @@ public sealed class SiteKnowledge
         _nav[0] = _nav[1] = null;
         _buildings.Clear();
         _index.Clear();
-        _trenchOrders.Clear();
     }
 
     /// <summary>Whether the player has explored the surface cell (false outside the map).</summary>
@@ -127,10 +139,10 @@ public sealed class SiteKnowledge
             return false;
         if ((_cells[0][y * nav.Width + x] & Trench) != 0)
             return true;
-        _world.TrenchOrders(_trenchOrders);
-        foreach (var order in _trenchOrders)
+        var orders = _world.TrenchOrders;
+        for (var i = 0; i < orders.Count; i++) // no foreach: it would box the list's enumerator
         {
-            if (order.Player == Player && Undug(order, x, y))
+            if (orders[i].Player == Player && Undug(orders[i], x, y))
                 return true;
         }
 
@@ -149,14 +161,15 @@ public sealed class SiteKnowledge
         return false;
     }
 
-    /// <summary>Whether a trench is dug on the cell, an order for it not counted (<see cref="_trenchOrders"/> is up to date).</summary>
-    private bool IsDug(SimWorld world, int x, int y)
+    /// <summary>Whether a trench is dug on the cell, an order for it not counted.</summary>
+    private static bool IsDug(SimWorld world, int x, int y)
     {
         if (!world.IsTrenchCell(x, y))
             return false;
-        foreach (var order in _trenchOrders)
+        var orders = world.TrenchOrders;
+        for (var i = 0; i < orders.Count; i++)
         {
-            if (Undug(order, x, y))
+            if (Undug(orders[i], x, y))
                 return false;
         }
 
@@ -172,7 +185,7 @@ public sealed class SiteKnowledge
         (_world, Player) = (world, player);
         _followed = (-1, -1, -1, -1, -1, -1);
         _works = new int[world.Nav.Width * world.Nav.Height];
-        world.TrenchOrders(_trenchOrders);
+        _closed = new bool[_works.Length];
         for (var layer = 0; layer < 2; layer++)
         {
             var live = world.NavFor(layer);
@@ -209,11 +222,20 @@ public sealed class SiteKnowledge
             for (var i = 0; i < cells.Length; i++)
             {
                 int x = i % live.Width, y = i / live.Width;
-                nav.CopyGround(live, x, y);
                 if (live.OccupancyCount(x, y) > others[i])
                     nav.Occupy(x, y, true);
-                if (layer == SimWorld.SurfaceLayer && IsDug(world, x, y))
-                    cells[i] = Trench;
+                if (layer == SimWorld.SurfaceLayer && !world.IsExplored(player, x, y))
+                {
+                    _closed[i] = true; // no ground: nothing of what lies there is read, whatever asks (FollowCells opens it)
+                    nav.Occupy(x, y, true);
+                    continue;
+                }
+
+                // Out of sight as far as is known: FollowCells copies the cells in sight as they are, straight after.
+                if (layer == SimWorld.SurfaceLayer)
+                    world.CopyUnseenGround(nav, x, y);
+                else
+                    nav.CopyGround(live, x, y);
             }
         }
     }
@@ -233,9 +255,26 @@ public sealed class SiteKnowledge
             // A building that is gone goes as its model does (SimulationView.KeepAsGhost): the player's own and its allies' and one
             // under the radar at once, others when a cell of theirs is in sight.
             var unit = _buildings[i].Unit;
-            if (world.Find(unit.Id) == null && Sees(unit))
+            if (world.Find(unit.Id) == null && (Sees(unit) || ReplacedInSight(world, unit)))
                 RemoveAt(i);
         }
+    }
+
+    /// <summary>
+    /// Whether a building that is gone has another one in its place that the player sees: the screen forgets the old one as soon as it
+    /// sees the new, a rebuilt or handed-over building, by whatever it sees it (SimulationView.ForgetReplaced). The new one, seen, is
+    /// known already (<see cref="FollowBuildings"/> sets it first).
+    /// </summary>
+    private bool ReplacedInSight(SimWorld world, Unit gone)
+    {
+        for (var i = 0; i < _buildings.Count; i++)
+        {
+            var unit = _buildings[i].Unit;
+            if (unit.IsStructure && unit.Layer == gone.Layer && unit.Position == gone.Position && world.Find(unit.Id) != null && Sees(unit))
+                return true;
+        }
+
+        return false;
     }
 
     private void Set(int id, in SiteBuilding building)
@@ -282,7 +321,7 @@ public sealed class SiteKnowledge
             _works[building.Anchor.Y * nav.Width + building.Anchor.X] += stands ? 1 : -1;
     }
 
-    /// <summary>Copies the ground, the trenches and the beams of the layer's cells in sight.</summary>
+    /// <summary>Copies the ground, the trenches and the beams of the layer's cells in sight, and opens the surface cells explored since.</summary>
     private void FollowCells(SimWorld world, int layer)
     {
         var live = world.NavFor(layer);
@@ -290,15 +329,24 @@ public sealed class SiteKnowledge
         var cells = _cells[layer];
         var surface = layer == SimWorld.SurfaceLayer;
         if (surface)
-        {
             MarkKnownBeams(world, live);
-            world.TrenchOrders(_trenchOrders);
-        }
 
         var visible = world.VisionFor(layer).VisibleMasks;
+        var explored = world.VisionFor(layer).ExploredMasks;
         var bit = 1 << Player;
         for (var i = 0; i < cells.Length; i++)
         {
+            if (surface && _closed[i] && (explored[i] & bit) != 0)
+            {
+                // Explored now, in sight or not (a map revealed): the ground as for any cell out of sight (Start); what is built or dug
+                // there counts once the cell is seen (just below). A beam over it stays marked: its occupancy is counted already.
+                int ex = i % live.Width, ey = i / live.Width;
+                _closed[i] = false;
+                nav.Occupy(ex, ey, false);
+                world.CopyUnseenGround(nav, ex, ey);
+                cells[i] = (byte)(cells[i] & Beam);
+            }
+
             if ((visible[i] & bit) == 0)
                 continue;
             int x = i % live.Width, y = i / live.Width;
@@ -338,7 +386,7 @@ public sealed class SiteKnowledge
 /// <summary>
 /// A building, wall segment or bridge piece as the site rules read it: from the world itself, or as a player last saw it
 /// (<see cref="SiteKnowledge"/>). <paramref name="Level"/> is the height it stands at; <paramref name="Works"/>: it takes its
-/// anchor cell as a wall segment or bridge piece.
+/// anchor cell as a wall segment or bridge piece; <paramref name="AddOnOf"/>: the master it is attached to (0 = none).
 /// </summary>
 internal readonly record struct SiteBuilding(Unit Unit, UnitStats Stats, int Owner, int Layer, (int X, int Y) Anchor, int Heading,
-    IReadOnlyList<(int X, int Y)> Footprint, int Level, bool Works);
+    IReadOnlyList<(int X, int Y)> Footprint, int Level, bool Works, int AddOnOf);

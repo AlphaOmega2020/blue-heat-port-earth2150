@@ -196,6 +196,7 @@ public partial class GameHud : Control
         Selection.DragCancel = StepBackDrag;
         Selection.SelectionChanged += OnSelectionChanged;
         View.TickEvents += OnTickEvents;
+        View.Stepped += OnViewStepped; // GameHud.KnownSites.cs
         InputBindings.Changed += OnBindingsChanged;
         UiText.Changed += OnBindingsChanged; // "Sprache der Oberfläche" changed in the pause menu: rebuild the panels
         Menu.GameSettings.MouseSchemeChanged += OnBindingsChanged; // "Maussteuerung": the hints name the click that orders
@@ -212,7 +213,11 @@ public partial class GameHud : Control
         UiText.Changed -= OnBindingsChanged;
         Menu.GameSettings.MouseSchemeChanged -= OnBindingsChanged;
         if (View != null)
+        {
             View.TickEvents -= OnTickEvents;
+            View.Stepped -= OnViewStepped;
+        }
+
         if (Selection != null)
         {
             Selection.SelectionChanged -= OnSelectionChanged;
