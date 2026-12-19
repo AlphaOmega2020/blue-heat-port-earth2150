@@ -9,7 +9,7 @@ param(
 #   2. stamps the exe with the icon and version (rcedit),
 #   3. checks the export with the headless level smoke test,
 #   4. writes the portable zip and the Inno Setup installer.
-# Tools: Godot 4.7.1 .NET ($env:GODOT, "godot" on PATH, or a Godot_v4.7.1-stable_mono_win64_console.exe found under
+# Tools: Godot 4.8 .NET ($env:GODOT, "godot" on PATH, or a Godot_v4.8-stable_mono_win64_console.exe found under
 # the user's Desktop, Programs or C:\Godot), the .NET SDK, Inno Setup 6 (winget JRSoftware.InnoSetup) and rcedit
 # (winget ElectronCommunity.rcedit). Run from anywhere: paths are relative to this script.
 $ErrorActionPreference = 'Stop'
@@ -38,14 +38,14 @@ Write-Host "Blue Heat Port $Version"
 
 # ---------------------------------------------------------------- 1. export
 if (-not $SkipExport) {
-    $godotCandidates = @($env:GODOT, 'godot', 'godot-mono', 'Godot_v4.7.1-stable_mono_win64_console.exe')
+    $godotCandidates = @($env:GODOT, 'godot', 'godot-mono', 'Godot_v4.8-stable_mono_win64_console.exe')
     foreach ($dir in @("$env:USERPROFILE\Desktop", "$env:LOCALAPPDATA\Programs", 'C:\Godot')) {
         if (Test-Path $dir) {
-            $godotCandidates += Get-ChildItem $dir -Recurse -Depth 2 -Filter 'Godot_v4.7*mono_win64_console.exe' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+            $godotCandidates += Get-ChildItem $dir -Recurse -Depth 2 -Filter 'Godot_v4.8*mono_win64_console.exe' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
         }
     }
     $godot = Find-Tool $godotCandidates
-    if (-not $godot) { throw 'Godot 4.7 .NET not found: set $env:GODOT to the console executable.' }
+    if (-not $godot) { throw 'Godot 4.8 .NET not found: set $env:GODOT to the console executable.' }
     Write-Host "Exporting with $godot ..."
     if (Test-Path $out) { Remove-Item $out -Recurse -Force }
     New-Item -ItemType Directory -Force $out | Out-Null

@@ -6,7 +6,7 @@ Part of the [roadmap](../ROADMAP.md).
 
 ```
 dotnet build game/Earth2150.csproj
-"<Godot 4.7.1 mono>/Godot_v4.7.1-stable_mono_win64.exe" --path game                        # default view
+"<Godot 4.8 mono>/Godot_v4.8-stable_mono_win64.exe" --path game                            # default view
 "<Godot>" --path game -- --gallery=EDB                                                     # model gallery, filtered
 "<Godot>" --path game --headless -- --export-glb=EDBHQ --out=DIR                           # export originals as .glb for Blender
 "<Godot>" --path game -- --mods=DIR                                                        # load replacement models from DIR/<mod>/meshes/*.glb

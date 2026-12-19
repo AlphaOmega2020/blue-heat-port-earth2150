@@ -71,7 +71,7 @@ public partial class HudTile : Button
         }
     }
 
-    public override Control? _MakeCustomTooltip(string forText) => TooltipFactory?.Invoke();
+    public override GodotObject? _MakeCustomTooltip(string forText) => TooltipFactory?.Invoke();
 
     public override void _Draw()
     {
