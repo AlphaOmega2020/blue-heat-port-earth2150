@@ -27,7 +27,7 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 - ✅ [#89](https://github.com/N2Devil/blue-heat-port-earth2150/issues/89) Weapons fire at the original's pace: an aimed weapon looks for its shot every 11 ticks, turns again after a quarter cell's move, lasers and electro cannons hold their beam before their delay starts, only whole salvos are fired; units hold the air's laser heat by season and time of day (SDI's interception keeps its own loop until [#84](https://github.com/N2Devil/blue-heat-port-earth2150/issues/84)).
 - ✅ [#102](https://github.com/N2Devil/blue-heat-port-earth2150/issues/102) The plasma shots of the UCS units and towers glow as in the original: they stay bright at night and cast no shadow.
 - ✅ Experience levels from kills, and banners.
-- ✅ Mines and minelayers (single mines, fields, lines; only enemy minelayers uncover them).
+- ✅ Mines and minelayers (single mines, fields, lines; only enemy minelayers uncover them). Under the fog of war their preview judges by what the player knows and shows no mine the player cannot see ([#171](https://github.com/N2Devil/blue-heat-port-earth2150/issues/171), a port decision like the placement's).
 - ✅ Unit scripts and stances: Normal and Profi scripts, fire modes, hold area/position, target choice, automatic retreat; patrol, escort, retreat, ground fire; recording and repeating orders; Shift order queue.
 - ✅ Repair units: repair, capture of paralysed enemies, upgrade to the best researched parts, repaint.
 - ✅ Changing and upgrading building weapons.

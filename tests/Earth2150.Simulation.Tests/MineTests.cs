@@ -107,6 +107,60 @@ public class MineTests
     }
 
     [Fact]
+    public void The_preview_under_the_fog_judges_by_what_the_player_knows()
+    {
+        // The HUD's preview with SiteKnowledge (docs/roadmap/interface.md "Building placement", under the fog of war): a unit or
+        // building out of sight does not shape it, land never explored drops out; the order's own plan reads the map.
+        const int me = 1, enemy = 2;
+        var world = World();
+        var known = new SiteKnowledge();
+        void Step(int ticks)
+        {
+            for (var i = 0; i < ticks; i++)
+            {
+                world.Step();
+                known.Follow(world, me);
+            }
+        }
+
+        var sapper = world.SpawnUnit("FAST", me, FixVec2.CellCenter(5, 5), stats: Sapper(10, 3, 2));
+        world.ScriptShowArea(1 << me, 40, 40, 6, 10);
+        Step(30);
+        Assert.True(world.IsExplored(me, 40, 40));
+        Assert.False(world.IsCellVisible(me, 40, 40));
+        Assert.False(world.IsExplored(me, 52, 40));
+
+        var tank = world.SpawnUnit("TANK", enemy, FixVec2.CellCenter(41, 40), stats: Tank());
+        world.SpawnStructure("CENTRE", enemy, (43, 40), 0, SupplyCentre(), [(43, 40)]);
+        Step(5);
+        Assert.Equal(new[] { (38, 40), (39, 40), (40, 40), (42, 40), (44, 40) }, world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40)));
+        Assert.Equal(7, world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40), known: known).Count);
+        Assert.Equal(9, world.PlanMines(sapper, MinePattern.Close, (40, 39), (42, 41), known: known).Count);
+        Assert.Contains((52, 40), world.PlanMines(sapper, MinePattern.Line, (38, 40), (52, 40)));
+        var mist = world.PlanMines(sapper, MinePattern.Line, (38, 40), (52, 40), known: known);
+        Assert.All(mist, c => Assert.True(world.IsExplored(me, c.X, c.Y), $"{c} never explored"));
+        Assert.Empty(world.PlanMines(sapper, MinePattern.Point, (52, 40), (52, 40), known: known));
+        Assert.Equal(new[] { (52, 40) }, world.PlanMines(sapper, MinePattern.Point, (52, 40), (52, 40)));
+
+        // In sight, the tank and the building count; the building stays known once the sight is gone, the tank does not.
+        world.ScriptShowArea(1 << me, 41, 40, 4, 40);
+        Step(20);
+        Assert.Equal(world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40)), world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40), known: known));
+        Assert.Equal(world.PlanMines(sapper, MinePattern.Medium, (39, 38), (43, 42)), world.PlanMines(sapper, MinePattern.Medium, (39, 38), (43, 42), known: known));
+        Step(60);
+        Assert.False(world.IsCellVisible(me, 41, 40));
+        Assert.True(tank.IsAlive);
+        Assert.Equal(new[] { (38, 40), (39, 40), (40, 40), (41, 40), (42, 40), (44, 40) },
+            world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40), known: known));
+
+        // The order is planned by the map, whatever the player knows.
+        world.Issue(new LayMinesCommand(me, [sapper.Id], MinePattern.Line, 38, 40, 44, 40));
+        var issued = world.Tick;
+        RunUntil(world, () => world.Tick > issued + 5 && sapper.Order == UnitOrder.Idle);
+        Assert.Equal(new[] { (38, 40), (39, 40), (40, 40), (42, 40), (44, 40) }, world.Mines.Select(m => (m.X, m.Y)).Order().ToArray());
+    }
+
+    [Fact]
     public void The_quarter_field_takes_cells_at_random_but_never_skips_more_than_three_in_a_row()
     {
         var world = World();
