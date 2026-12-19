@@ -19,6 +19,6 @@
     defines them implicitly, so the version is not offered to it.
   -->
   <ItemGroup Label="Godot" Condition=" '$(UsingGodotNETSdk)' != 'true' ">
-    <PackageVersion Include="GodotSharp" Version="4.7.1" />
+    <PackageVersion Include="GodotSharp" Version="4.8.0" />
   </ItemGroup>
 </Project>

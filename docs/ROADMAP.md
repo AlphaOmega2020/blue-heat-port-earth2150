@@ -1,6 +1,6 @@
 # Blue Heat Port: roadmap
 
-Goal: a modern reimplementation of *Earth 2150: Escape from the Blue Planet* in Godot 4.7 (C#), with a modern camera and controls, much further zoom, and support for upgraded Blender models. The remake contains no original assets. It reads them at runtime from the player's own installation (GOG/Steam), like OpenRA/OpenE2140.
+Goal: a modern reimplementation of *Earth 2150: Escape from the Blue Planet* in Godot 4.8 (C#), with a modern camera and controls, much further zoom, and support for upgraded Blender models. The remake contains no original assets. It reads them at runtime from the player's own installation (GOG/Steam), like OpenRA/OpenE2140.
 
 The roadmap is split by area. Each file has the status of its area (what works, how, and the evidence from the
 original) and the area's detailed sections. Code comments that cite a part by name (e.g. "docs/ROADMAP.md,

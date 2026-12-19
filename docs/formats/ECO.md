@@ -711,7 +711,7 @@ is only what executes the script logic.
 
 ## Implementation
 
-`src/Earth2150.Scripting` is an engine-agnostic .NET 8 library (no Godot, no packages; references `Earth2150.Formats` only for `EcoLoader`). It runs
+`src/Earth2150.Scripting` is an engine-agnostic .NET 11 library (no Godot, no packages; references `Earth2150.Formats` only for `EcoLoader`). It runs
 the original `.eco` files from the user's install. The engine plugs in through `IScriptHost`.
 
 | File | Contents |
@@ -827,7 +827,7 @@ explicit object), `Arg(i)`, `GetString(i)`/`GetStringOrNull(i)` (scripts pass `n
 
 ## Mission runtime (`src/Earth2150.Mission`)
 
-Runs the original mission script of a loaded level against the live `SimWorld`. Engine-agnostic (.NET 8, no Godot);
+Runs the original mission script of a loaded level against the live `SimWorld`. Engine-agnostic (.NET 11, no Godot);
 references Formats, Simulation and Scripting. Tests: `tests/Earth2150.Mission.Tests`.
 
 ### Which script runs for a level

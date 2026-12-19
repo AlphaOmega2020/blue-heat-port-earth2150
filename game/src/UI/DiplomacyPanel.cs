@@ -542,7 +542,7 @@ public partial class DiplomacyPanel : CanvasLayer
         var amount = _amounts.GetValueOrDefault(ally, 1000);
         var box = new SpinBox
         {
-            Name = $"Amount{ally}", MinValue = 0, MaxValue = 1_000_000, Step = 100, Value = amount, Rounded = true, Suffix = "CR",
+            Name = $"Amount{ally}", MinValue = 0, MaxValue = 1_000_000, Step = 100, Value = amount, Rounded = true, Format = "%d CR",
             CustomMinimumSize = new Vector2(HudStyle.Pxf(120), 0), Editable = act && moneyAllowed,
             TooltipText = MenuText.T("translateDialogGiveMoneyToAlly", "Credits an Verbündete"),
         };
