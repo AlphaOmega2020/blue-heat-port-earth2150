@@ -306,7 +306,7 @@ public partial class AiSkirmishDebug : Node3D
         var combat = new CombatPresenter { Name = "Combat" };
         AddChild(combat);
         combat.Attach(view);
-        var super = new SuperWeaponPresenter { Name = "SuperWeapons", LocalPlayer = -2 };
+        var super = new SuperWeaponPresenter { Name = "SuperWeapons" };
         AddChild(super);
         super.Attach(view); // super weapons (SimWorld.SuperWeapons)
         foreach (var host in _hosts)

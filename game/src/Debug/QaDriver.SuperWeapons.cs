@@ -15,6 +15,7 @@ namespace Earth2150.Debug;
 /// <item>ED: a missile control centre; "Silo hinzu" places a silo next to it; a supply transporter brings the ballistic
 /// missile; "Angreifen" on the centre fires it at an enemy camp: launch, flight, impact.</item>
 /// <item>SDI: an enemy LC SDI tower next to a second target shoots the reloaded silo's missile down.</item>
+/// <item>The missiles and launches shown follow the player watched, as in a replay (QaDriver.WatchedPlayer.cs).</item>
 /// <item>UCS: a plasma control centre; "Kanone hinzu"; the cannon charges for 4000 ticks and fires.</item>
 /// <item>LC: a weather control centre charges fully and makes a thunderstorm over the camp (seasons with rain), then,
 /// with the season switched to volcanic for the test, a meteor shower.</item>
@@ -132,6 +133,9 @@ public partial class QaDriver
         var impacted = second != null && _events.Skip(events).OfType<SuperMissileImpact>().Any(e => e.MissileId == second.Id);
         Check("the SDI laser shoots the missile down before it lands", intercepted && !impacted && targetsB.Sum(u => u.IsAlive ? u.Hp : 0) == hpB,
             $"launched {second != null}, intercepted {intercepted}, impact {impacted}");
+
+        // ---- another player watched, as in a replay: whose missiles and launches are shown (QaDriver.WatchedPlayer.cs)
+        await WithFog(() => MissilesOfThePlayerWatched(silo));
 
         // ---- UCS: plasma control centre, a cannon through the HUD, 4000 ticks of charge, the shot
         var plasma = SpawnFinished("UCSBPB", (home.X - 10, home.Y - 8), withAddOn: true);

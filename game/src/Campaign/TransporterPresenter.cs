@@ -26,6 +26,9 @@ namespace Earth2150.Campaigns;
 /// <c>…MinSec</c>) while a transporter is on its way to it, and "Status: warte" with the units on board while one
 /// loads there.</item>
 /// </list>
+/// The transporters are the campaign player's. In a replay with another player watched (<see cref="FogOfWar.Watched"/>) the original
+/// model's, while it is a unit of the world, shows like any unit (where that player sees its landing zone), a model drawn here
+/// where that player sees the place drawn, and the zones' displays not at all.
 /// Every pose is a function of the current tick and a few anchor ticks per transporter, so a world shown again after a
 /// while (or a save being fast-forwarded) simply shows the right moment.
 /// </summary>
@@ -51,6 +54,10 @@ public partial class TransporterPresenter : Node3D
     private readonly HashSet<int> _finished = [];
     private readonly Dictionary<int, Label3D> _labels = [];
     private double _labelRefresh;
+    private bool _labelsShown;
+
+    /// <summary>Whether what the campaign's player knows is shown: that player is watched, or a replay shows the whole map.</summary>
+    private bool OwnerWatched => View.Fog?.Watched is not { } player || player == LocalPlayer;
 
     /// <summary>One transporter on screen: its model and the ticks that anchor its timeline.</summary>
     private sealed class Craft
@@ -105,9 +112,10 @@ public partial class TransporterPresenter : Node3D
         }
 
         _labelRefresh -= delta;
-        if (_labelRefresh <= 0)
+        if (_labelRefresh <= 0 || OwnerWatched != _labelsShown)
         {
             _labelRefresh = 0.2;
+            _labelsShown = OwnerWatched;
             RefreshLabels();
         }
     }
@@ -433,7 +441,7 @@ public partial class TransporterPresenter : Node3D
                 return true;
         }
 
-        model.Visible = true;
+        model.Visible = OwnerWatched || View.Reveals(Simulation.Math.FixVec2.CellCenter(Mathf.FloorToInt(position.X), Mathf.FloorToInt(position.Z)));
         model.Position = position;
         model.Rotation = new Vector3(0, Mathf.Atan2(-facing.Z, facing.X), 0);
         Animate(c, t);
@@ -511,7 +519,7 @@ public partial class TransporterPresenter : Node3D
         var seen = new HashSet<int>();
         foreach (var zone in World.Units)
         {
-            if (!IsZone(zone) || zone.Owner != LocalPlayer)
+            if (!_labelsShown || !IsZone(zone) || zone.Owner != LocalPlayer)
                 continue;
             var text = Link.Routes != null
                 ? World.ActiveLandingZone(LocalPlayer)?.Id == zone.Id ? TransporterText.OriginalZoneStatus(Link, World, WorldNumber, LocalPlayer) : null

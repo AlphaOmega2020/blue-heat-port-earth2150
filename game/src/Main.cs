@@ -328,7 +328,7 @@ public partial class Main : Node3D
         AddChild(combat);
         combat.Attach(view);
         // Super weapons' missiles, impacts and interceptions, meteors (SimWorld.SuperWeapons, SimWorld.Weather).
-        var super = new SuperWeaponPresenter { Name = "SuperWeapons", LocalPlayer = localPlayer };
+        var super = new SuperWeaponPresenter { Name = "SuperWeapons" };
         AddChild(super);
         super.Attach(view);
         // The level's and the scripts' artefacts (SimWorld.Artefacts).

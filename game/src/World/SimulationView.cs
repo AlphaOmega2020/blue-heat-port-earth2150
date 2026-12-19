@@ -282,12 +282,24 @@ public partial class SimulationView : Node3D
 
         if (!headless)
             RememberTick();
-        if (!present)
-            return;
-        foreach (var e in World.Events)
+        if (present)
+            PlayRecoils(Leader?._tickEndSeconds ?? 0);
+    }
+
+    /// <summary>
+    /// Unit animation: the weapons that fired in the tick just run recoil (MSH class C), unless the view keeps what the player saw last
+    /// (<see cref="UnitView.KeptAsSeen"/>): a remembered building out of sight must not give its shot away with its barrel. The sight at the
+    /// end of that tick decides, as in <see cref="CatchUp"/>, not <see cref="UnitView.KeptAsSeen"/>, which <see cref="ApplyFog"/> sets only
+    /// later in the frame: a unit that comes into sight in the tick of its shot recoils. <paramref name="after"/>: the game seconds of this
+    /// frame up to the end of the tick.
+    /// </summary>
+    private void PlayRecoils(double after)
+    {
+        var events = World.Events;
+        for (var i = 0; i < events.Count; i++) // not foreach: over the interface it would allocate its enumerator every tick
         {
-            if (e is WeaponFired fired)
-                ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex, (float)(Leader?._tickEndSeconds ?? 0));
+            if (events[i] is WeaponFired fired && ViewOf(fired.UnitId) is { } view && (IsLive(view) || IsFollowedForOthers(view)))
+                view.OnWeaponFired(fired.WeaponIndex, (float)after);
         }
     }
 
@@ -878,15 +890,8 @@ public partial class SimulationView : Node3D
 
                 RememberTick();
 
-                // Unit animation: weapons recoil (MSH class C) when they fire.
                 if (_presenting)
-                {
-                    foreach (var e in World.Events)
-                    {
-                        if (e is WeaponFired fired)
-                            ViewOf(fired.UnitId)?.OnWeaponFired(fired.WeaponIndex, (float)_tickEndSeconds);
-                    }
-                }
+                    PlayRecoils(_tickEndSeconds);
 
                 _accumulator -= tickLength;
                 advanced += tickLength;
@@ -913,12 +918,18 @@ public partial class SimulationView : Node3D
         foreach (var view in _views.Values)
         {
             Remember(view);
+            var wasKept = view.KeptAsSeen;
             view.KeptAsSeen = !ApplyFog(view);
             if (view.KeptAsSeen)
             {
                 view.SetFarModel(false); // hidden or remembered as last seen: the full model
                 continue;
             }
+
+            // Every way out of being kept as seen (in sight, followed for another player of a replay, the fog off) passes here: its
+            // pose was not read meanwhile (UnitView.StorePrevious), so it is set to the unit's state now, not interpolated.
+            if (wasKept)
+                view.Snap();
 
             NoteSeen(view);
 
@@ -1524,7 +1535,28 @@ public partial class UnitView : Node3D
     /// <summary>The distance in one tick (cells) from which a change of position is a jump, not movement.</summary>
     private const float JumpCells = 3f;
 
+    private static bool IsJump(Vector2 from, Vector2 to) => (to - from).LengthSquared() > JumpCells * JumpCells;
+
+    // An earlier tick of this frame set the unit down elsewhere: Present compares only the states around the last tick.
+    private bool _jumped;
+
+    /// <summary>
+    /// Right before every tick: the unit's state now is where the frame interpolates from if no other tick follows in it. It is
+    /// read from the unit, not taken from the last frame: a frame may run several ticks (a slow PC, a replay at 8x), and the view
+    /// shows the way of the last one only. A view kept as seen is not read: it is snapped before it is shown again, by whichever
+    /// way (SimulationView._Process, CatchUp), so nothing read here would be used.
+    /// </summary>
     public void StorePrevious()
+    {
+        if (KeptAsSeen)
+            return;
+        var last = _current; // the state before the tick before this one, or as presented last when this is the frame's first tick
+        ReadPose();
+        _jumped |= IsJump(last, _current);
+        KeepAsPrevious();
+    }
+
+    private void KeepAsPrevious()
     {
         _previous = _current;
         _previousYaw = _currentYaw;
@@ -1543,9 +1575,8 @@ public partial class UnitView : Node3D
     public void Snap(bool settleWork = true)
     {
         Read();
-        _previous = _current;
-        _previousYaw = _currentYaw;
-        Array.Copy(_currentTurretYaw, _previousTurretYaw, 4);
+        KeepAsPrevious();
+        _jumped = false;
         _motion?.Restart();
         if (settleWork && OwnerView != null)
         {
@@ -1577,9 +1608,11 @@ public partial class UnitView : Node3D
         Read();
         _movedAfterPresent = false;
         // A unit set down elsewhere (a teleporter, a lift, a move out of a crowded cell) appears there; it does not slide across the
-        // map. Steps and flight never come near this far in one tick.
-        var jumped = (_current - _previous).LengthSquared() > JumpCells * JumpCells;
-        var p = jumped ? _current : _previous.Lerp(_current, alpha);
+        // map. Steps and flight never come near this far in one tick. After a jump in an earlier tick of the frame it may have moved on.
+        var jumpedLast = IsJump(_previous, _current);
+        var jumped = jumpedLast || _jumped;
+        _jumped = false;
+        var p = jumpedLast ? _current : _previous.Lerp(_current, alpha);
         var yaw = Mathf.LerpAngle(_previousYaw, _currentYaw, alpha);
         var position = new Vector3(p.X, height(p.X, p.Y), p.Y);
         // ---- movement presentation + model animation (UnitMotion, UnitAnimator) ----
@@ -1729,8 +1762,9 @@ public partial class UnitView : Node3D
             }
 
             // A child of the model: it follows the model's pose (tilt, altitude) and its tunnel render layer. It exists only
-            // while shown: a hidden instance would still be moved with the unit every frame.
-            _far = new MeshInstance3D { Name = "FarModel", Mesh = mesh, Visible = false };
+            // while shown: a hidden instance would still be moved with the unit every frame. Made while a shadow generator hides
+            // the vehicle, it is see-through from the start: StealthPresenter sets the parts the view has when that begins and ends.
+            _far = new MeshInstance3D { Name = "FarModel", Mesh = mesh, Visible = false, Transparency = CloakTransparency };
             if (IsInstanceValid(_detailMeshes[0]))
                 _far.Layers = _detailMeshes[0].Layers;
             _model.AddChild(_far);
@@ -1820,7 +1854,7 @@ public partial class UnitView : Node3D
 
     /// <summary>
     /// The transparency <see cref="StealthPresenter"/> gives the view's geometry (0 = opaque); <see cref="Atmosphere.UnitLights"/>
-    /// dims the view's flares and beams by it.
+    /// dims the view's flares and beams by it, and a far model made meanwhile takes it over (<see cref="SetFarModel"/>).
     /// </summary>
     internal float CloakTransparency { get; set; }
 
@@ -1861,25 +1895,38 @@ public partial class UnitView : Node3D
         _shownYaw = float.NaN; // written again next frame
     }
 
+    /// <summary>Reads the unit's state for a frame: its pose, and the fold of an LC solar cell's panel.</summary>
     private void Read()
+    {
+        var panelFrame = ReadPose();
+        if (panelFrame >= 0)
+            _animator?.HoldPanel(panelFrame);
+    }
+
+    /// <summary>
+    /// Reads what the view interpolates: position, heading and turrets. Runs before every tick for every view not kept as seen (StorePrevious), so it writes
+    /// nothing to the model and allocates nothing. Returns the frame of an LC solar cell's panel, -1 for other units.
+    /// </summary>
+    private int ReadPose()
     {
         _current = new Vector2(Unit.Position.X.ToFloat(), Unit.Position.Y.ToFloat());
         // Game heading turns from +X towards +Y (Godot +Z), i.e. clockwise seen from above: negative Godot yaw.
         _currentYaw = -BinaryAngle.ToRadians(Unit.Heading);
-        foreach (var weapon in Unit.Weapons)
+        var weapons = Unit.Weapons;
+        for (var i = 0; i < weapons.Count; i++) // by index: a foreach over the interface allocates its enumerator
         {
+            var weapon = weapons[i];
             var slot = weapon.Stats.Slot;
             if (slot is >= 0 and < 4)
                 _currentTurretYaw[slot] = -BinaryAngle.ToRadians(weapon.TurretYaw);
         }
 
         // An LC solar cell's panel follows the game's clock: folded at night, turned to the sun and unfolded by day.
-        if (_panelTurnRate > 0 && OwnerView?.World is { } world && _animator?.PanelLastFrame() is >= 0 and var last)
-        {
-            var (yaw, frame) = SolarPanelPose.Of(world, Unit, last, _panelTurnRate);
-            _currentTurretYaw[0] = -BinaryAngle.ToRadians(yaw);
-            _animator.HoldPanel(frame);
-        }
+        if (_panelTurnRate <= 0 || OwnerView?.World is not { } world || _animator?.PanelLastFrame() is not (>= 0 and var last))
+            return -1;
+        var (yaw, frame) = SolarPanelPose.Of(world, Unit, last, _panelTurnRate);
+        _currentTurretYaw[0] = -BinaryAngle.ToRadians(yaw);
+        return frame;
     }
 
     /// <summary>An LC solar cell: how fast its panel turns (<see cref="SolarPanelPose.TurnRateOf"/>), 0 for other units; set at creation.</summary>
