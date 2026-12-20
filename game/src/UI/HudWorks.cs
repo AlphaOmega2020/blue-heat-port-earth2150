@@ -11,8 +11,9 @@ namespace Earth2150.UI;
 /// <summary>
 /// Line placement preview for walls, laser fences and bridges: translucent original pieces along the planned line
 /// (ED walls already in their connected variants, bridges at their deck height), tinted green or red, plus the cells
-/// as a ground overlay (blocked cells red, laser beam cells blue). Without a start cell it marks the cell under the
-/// cursor.
+/// as a ground overlay (blocked cells red, laser beam cells blue). A plan without pieces (a bridge before its start cell is set,
+/// or no cell left to work) marks the cell under the cursor, red when the plan is refused (has a problem), green otherwise; the same
+/// for every works tool (walls, bridges, levelling, trenches) and for the mines.
 /// </summary>
 public partial class WorksGhost : Node3D
 {
@@ -179,7 +180,7 @@ public partial class WorksGhost : Node3D
         }
 
         if (!any)
-            Cell(cursor.X, cursor.Y, ValidColor with { A = 0.4f }, 0.12f);
+            Cell(cursor.X, cursor.Y, (plan.CanBuild ? ValidColor : BlockedColor) with { A = 0.4f }, 0.12f);
 
         st.SetMaterial(_overlayMaterial);
         _overlay.Mesh = st.Commit();

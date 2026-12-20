@@ -15,7 +15,8 @@ namespace Earth2150.Debug;
 /// higher maximum hit points, the rank pips over its health bar); a banner carrier next to a fresh tank raises it by two
 /// levels; a minelayer is selected and, with the "Minenlinie" key and two clicks, lays a line of mines (shown by the
 /// MinePresenter to its owner only); an enemy minelayer uncovers one; an enemy tank driving over the line sets a mine off.
-/// The mines shown follow the player watched, as in a replay (QaDriver.WatchedPlayer.cs).
+/// The mines shown follow the player watched, as in a replay (QaDriver.WatchedPlayer.cs); the mine preview under the fog judges by
+/// what the player knows (QaDriver.MinePreviewFog.cs).
 /// Screenshots: mines_veteran, mines_banner, mines_laid, mines_blast.
 /// </summary>
 public partial class QaDriver
@@ -110,6 +111,8 @@ public partial class QaDriver
         await Shot("laid");
         if (presenter != null && own.Count > 0)
             await WithFog(() => MinesOfThePlayerWatched(enemy, own[0], presenter));
+        if (own.Count > 0)
+            await WithFog(() => MinePreviewOutOfSight(sapper, enemy, own[0], EnemyChassis(faction))); // QaDriver.MinePreviewFog.cs
 
         // ---- an enemy minelayer uncovers a mine; an enemy tank sets one off
         var enemySapper = _world.SpawnUnit("EDUMI1", enemy, FixVec2.CellCenter(lane.X + 1, lane.Y + 2), 0, RulesAdapter.ForBlueprint("EDUMI1"));

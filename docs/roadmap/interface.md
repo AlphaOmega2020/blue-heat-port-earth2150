@@ -500,6 +500,16 @@ What the player sees while placing a building in the original, and how the port 
   - lines (0x53BAD0, 0x53BD80), areas (0x53C430) and bridges (0x53C190, 0x53D270): every cell in an unexplored block is
     painted as refused, every other one by the live cells; plans in order lists as the plan under the cursor (0x5401A0,
     0x53F480) [V]. The shipyard's spots are not tested at all (0x5439C0) [V];
+  - the minelayers' field and line (commands 37–40, `MineTerrainClose/Medium/Far/Line`) take the same area and line plans
+    (the command's mode, 0x48C900: an area through 0x5394D0, a line through 0x539290), which 0x5396C0 sets for these
+    commands to judge every cell for the movement of the minelayers selected, with their own symbols (27 free, 28
+    refused). Every cell of a field is painted, not only those the 50 % or 25 % walk takes; a cell in an unexplored block
+    is refused, every other one judged by the live cells (0x53C430, 0x53BAD0 → 0x53BD80): its ground and what stands on
+    it, units and buildings out of sight included. Mines are not read (they are marked in another grid, 0x8080A0), so a
+    mined cell shows like any other, the player's own mine or an enemy's. „Mine legen“ (`UserPoint0`, command 82) gets
+    the point plan without a cell check (0x5396C0 gives it no verdict): refused on unexplored land only (0x539A20, mode 0)
+    [V]. Port (decisions): the 50 % preview shows only the cells its walk takes; the cells are judged for the first minelayer selected only;
+    „Mine legen“ refuses a point known to be blocked;
   - a refused plan takes no click (0x53AE20); the orders never read the mask (0x43C4C0, 0x43CBB0, 0x471870, 0x555A50) [V].
 - **Not confirmed:** whether the building's model is shown at the cursor too. This section describes the ground marks
   only.
@@ -563,7 +573,7 @@ What the player sees while placing a building in the original, and how the port 
       closed check by check (2026-12-19). The cell opens once
       it is explored, in sight or not (a revealed map), and takes the ground as any cell not yet seen does (below); underground, only the surface's exploration counts, as the hard rock
       under an explored entrance is level data and shows no digging;
-    - a cell in sight counts as it is, but an active laser beam over it only when both its posts are known; out of sight its ground, bridge deck, trench and laser beam count as last seen; a trench that is only ordered counts when the order is the player's own. A cell explored but never seen by the copy (explored before it began, or by a revealed map) takes from the map only what the terrain gives, its cost following the live heights: no bridge deck or trench put there (`SimWorld.CopyUnseenGround`, the one place); they count once the cell is seen. A bridge piece the level itself carries is terrain;
+    - a cell in sight counts as it is, but an active laser beam over it only when both its posts are known; out of sight its ground, bridge deck, trench and laser beam count as last seen; a trench that is only ordered counts when the order is the player's own. A cell explored but never seen by the copy (explored before it began, or by a revealed map) takes from the map only what the terrain gives, its cost following the live heights: no bridge deck or trench put there, and underground a tunnel dug since the level began is rock (`SimWorld.CopyUnseenGround`, the one place); they count once the cell is seen. A bridge piece the level itself carries is terrain;
     - a building, wall or bridge piece, with its exit, landing pad and loading points, counts once the player has seen it, whole,
       and stays until its place is seen without it or another building in its place is seen (a rebuilt or handed-over one, by
       sight or radar), as the screen keeps it (switching to watch another player starts the copy
@@ -577,7 +587,23 @@ What the player sees while placing a building in the original, and how the port 
       draws it, and the presentation lays every finished bridge deck whatever the fog, so the model's height and the picked cell
       can follow a bridge finished out of sight ([#176](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/176), with the tunnel preview);
     - the copy is not saved: after a load it starts from what the player sees then, over the ground as the terrain gives it (the
-      cells out of sight with no bridge deck or trench built or dug since the level began), as the remembered buildings on screen do.
+      cells out of sight with no bridge deck, trench or tunnel built or dug since the level began), as the remembered buildings on screen do;
+    - the minelayers' preview („Mine legen“, „Minenfeld“, „Minenlinie“; `GameHud.MinePreview`, [#171](https://github.com/N2Devil/blue-heat-port-earth2150/issues/171))
+      shows the cells the first minelayer would mine by the same copy (`SimWorld.PlanMines` and `IsGoodMinePoint` take it): a cell never
+      explored takes no mine (below the surface the underground's own exploration counts, unlike the sites above; a click there that leaves no
+      cell is refused with „Gelände noch unerforscht“), a building counts as last seen, a unit only while seen. A cell with a mine is marked
+      as one the minelayer will skip only when the player sees that mine (their own, their allies', an enemy's a minelayer uncovered), as
+      the screen shows mines (`World/MinePresenter.cs`), with the fog off too, as the screen keeps the enemy's mines from the player then as
+      well (the original marks no mine at all, see above). With no cell left the preview draws the cursor cell red, as every works tool
+      (walls, bridges, levelling, trenches) does for a refused plan (`UI/HudWorks.cs`). A mine order the preview leaves without a cell is
+      not given; one it shows is planned by the map: a cell under a unit out of sight is skipped, a cell in the mist is mined. Known limits:
+      a click the preview accepts but the map refuses entirely (every cell under units out of sight, or under a building put up out of
+      sight) still reaches the order (by design: the QA scenario `mines` clicks the cell of an enemy tank out of sight with „Mine legen“ and
+      requires the order without the refusal toast that would give the tank away); a refused line or field stops the mine laying under way
+      (`SimWorld.Mines.cs`, `StopLayingMines`); and the other way round, after a load, a switch of the watched player or a re-created world
+      the copy starts afresh, so the player's own tunnels and bridge decks out of sight count as rock and as the ground or water below the
+      deck (`SimWorld.CopyUnseenGround`, the deck rule above): the preview and the click refuse mines there until the cells are seen again,
+      while the screen still draws them (before #171 the click judged by the map).
 
     Orders are not judged by it: the simulation decides them by the map alone, the same on every peer. So a plan shown as fine can
     be refused once it is ordered: ED and UCS sites are checked when the order is given ("Bauplatz blockiert" at once), an LC site
@@ -587,6 +613,6 @@ What the player sees while placing a building in the original, and how the port 
     map as it is counts; looking at it so teaches the copy nothing, as the screen too remembers only the buildings the
     player saw itself ([#136](https://github.com/N2Devil/blue-heat-port-earth2150/issues/136)). Cost: one look at the buildings a tick, and the cells in sight copied when the vision, the grid or the
     beams change, allocating nothing unless the copy starts over or a building is new. Tests: `SiteKnowledgeTests` (with everything in sight,
-    on flat ground, every site's verdict and which cells of a wall, bridge, levelling and trench plan are valid, as by the map); QA scenario `fog`;
+    on flat ground, every site's verdict and which cells of a wall, bridge, levelling and trench plan are valid, as by the map); `MineTests.The_preview_under_the_fog_judges_by_what_the_player_knows`, `MineTests.The_preview_below_the_surface_refuses_land_never_explored_there`, `MineTests.A_tunnel_dug_out_of_sight_before_the_copy_began_is_rock_to_the_mine_preview_until_seen`; QA scenarios `fog` and `mines`;
   - not shown yet: a tunnel entrance's plan underground (the port places no buildings while the tunnels are shown);
     still open in [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44).

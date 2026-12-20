@@ -5,8 +5,8 @@ using Earth2150.Simulation.Vision;
 namespace Earth2150.Simulation;
 
 /// <summary>
-/// What one player knows of the map for the placement previews: the ground of every cell, the buildings, the walls and bridge
-/// pieces and the laser beams as the player last saw them. The site and line rules (<see cref="SimWorld.SiteProblem"/>,
+/// What one player knows of the map for the placement previews and the mine preview with its click check: the ground of every
+/// cell, the buildings, the walls and bridge pieces and the laser beams as the player last saw them. The site and line rules (<see cref="SimWorld.SiteProblem"/>,
 /// <see cref="SimWorld.PlanWall"/> and the others) take one as their last argument and then judge by it instead of by the map as it
 /// is, so a preview does not tell what was put up or torn down out of sight. A port decision: the original reads the live cells on
 /// explored ground (docs/roadmap/interface.md, "Building placement").
@@ -19,7 +19,7 @@ namespace Earth2150.Simulation;
 /// <item>A cell in sight is as it is, except that an active beam over it counts only when both its posts are known (the screen draws
 /// no other); one out of sight keeps the ground, the trench and the beams it had when last seen. A cell explored but never seen by
 /// the copy (explored before it began, a loaded game: the copy is not saved; or a map revealed) takes from the map only what the
-/// terrain gives, its cost following the live heights: no bridge deck, trench or other work put there, which count once the cell is
+/// terrain gives, its cost following the live heights: no bridge deck, trench, tunnel or other work put there, which count once the cell is
 /// seen (<see cref="SimWorld.CopyUnseenGround"/>).</item>
 /// <item>A building is known once the player sees it (<see cref="SimWorld.IsVisibleTo"/>: sight, or the radar's marks), whole, and stays
 /// as last seen until its place is seen without it or another building in its place is seen, as the screen keeps it
@@ -111,8 +111,8 @@ public sealed class SiteKnowledge
         _index.Clear();
     }
 
-    /// <summary>Whether the player has explored the surface cell (false outside the map).</summary>
-    public bool IsExplored(int x, int y) => _world != null && _world.IsExplored(Player, x, y);
+    /// <summary>Whether the player has explored the cell of the layer, the surface's by default (false outside the map).</summary>
+    public bool IsExplored(int x, int y, int layer = SimWorld.SurfaceLayer) => _world != null && _world.IsExplored(Player, x, y, layer);
 
     /// <summary>Whether a wall segment or bridge piece, finished or not, stands on the surface cell as far as the player knows.</summary>
     internal bool HasWorks(int x, int y) => Nav(SimWorld.SurfaceLayer).InBounds(x, y) && _works[y * Nav(SimWorld.SurfaceLayer).Width + x] > 0;
@@ -232,10 +232,7 @@ public sealed class SiteKnowledge
                 }
 
                 // Out of sight as far as is known: FollowCells copies the cells in sight as they are, straight after.
-                if (layer == SimWorld.SurfaceLayer)
-                    world.CopyUnseenGround(nav, x, y);
-                else
-                    nav.CopyGround(live, x, y);
+                world.CopyUnseenGround(nav, layer, x, y);
             }
         }
     }
@@ -343,7 +340,7 @@ public sealed class SiteKnowledge
                 int ex = i % live.Width, ey = i / live.Width;
                 _closed[i] = false;
                 nav.Occupy(ex, ey, false);
-                world.CopyUnseenGround(nav, ex, ey);
+                world.CopyUnseenGround(nav, layer, ex, ey);
                 cells[i] = (byte)(cells[i] & Beam);
             }
 

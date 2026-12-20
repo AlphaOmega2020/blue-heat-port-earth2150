@@ -107,6 +107,132 @@ public class MineTests
     }
 
     [Fact]
+    public void The_preview_under_the_fog_judges_by_what_the_player_knows()
+    {
+        // The HUD's preview with SiteKnowledge (docs/roadmap/interface.md "Building placement", under the fog of war): a unit or
+        // building out of sight does not shape it, land never explored drops out; the order's own plan reads the map.
+        const int me = 1, enemy = 2;
+        var world = World();
+        var known = new SiteKnowledge();
+        void Step(int ticks)
+        {
+            for (var i = 0; i < ticks; i++)
+            {
+                world.Step();
+                known.Follow(world, me);
+            }
+        }
+
+        var sapper = world.SpawnUnit("FAST", me, FixVec2.CellCenter(5, 5), stats: Sapper(10, 3, 2));
+        world.ScriptShowArea(1 << me, 40, 40, 6, 10);
+        Step(30);
+        Assert.True(world.IsExplored(me, 40, 40));
+        Assert.False(world.IsCellVisible(me, 40, 40));
+        Assert.False(world.IsExplored(me, 52, 40));
+
+        var tank = world.SpawnUnit("TANK", enemy, FixVec2.CellCenter(41, 40), stats: Tank());
+        world.SpawnStructure("CENTRE", enemy, (43, 40), 0, SupplyCentre(), [(43, 40)]);
+        Step(5);
+        Assert.Equal(new[] { (38, 40), (39, 40), (40, 40), (42, 40), (44, 40) }, world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40)));
+        Assert.Equal(7, world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40), known: known).Count);
+        Assert.Equal(9, world.PlanMines(sapper, MinePattern.Close, (40, 39), (42, 41), known: known).Count);
+        Assert.Contains((52, 40), world.PlanMines(sapper, MinePattern.Line, (38, 40), (52, 40)));
+        var mist = world.PlanMines(sapper, MinePattern.Line, (38, 40), (52, 40), known: known);
+        Assert.All(mist, c => Assert.True(world.IsExplored(me, c.X, c.Y), $"{c} never explored"));
+        Assert.Empty(world.PlanMines(sapper, MinePattern.Point, (52, 40), (52, 40), known: known));
+        Assert.Equal(new[] { (52, 40) }, world.PlanMines(sapper, MinePattern.Point, (52, 40), (52, 40)));
+
+        // In sight, the tank and the building count; the building stays known once the sight is gone, the tank does not.
+        world.ScriptShowArea(1 << me, 41, 40, 4, 40);
+        Step(20);
+        Assert.Equal(world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40)), world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40), known: known));
+        Assert.Equal(world.PlanMines(sapper, MinePattern.Medium, (39, 38), (43, 42)), world.PlanMines(sapper, MinePattern.Medium, (39, 38), (43, 42), known: known));
+        Step(60);
+        Assert.False(world.IsCellVisible(me, 41, 40));
+        Assert.True(tank.IsAlive);
+        Assert.Equal(new[] { (38, 40), (39, 40), (40, 40), (41, 40), (42, 40), (44, 40) },
+            world.PlanMines(sapper, MinePattern.Line, (38, 40), (44, 40), known: known));
+
+        // The order is planned by the map, whatever the player knows.
+        world.Issue(new LayMinesCommand(me, [sapper.Id], MinePattern.Line, 38, 40, 44, 40));
+        var issued = world.Tick;
+        RunUntil(world, () => world.Tick > issued + 5 && sapper.Order == UnitOrder.Idle);
+        Assert.Equal(new[] { (38, 40), (39, 40), (40, 40), (42, 40), (44, 40) }, world.Mines.Select(m => (m.X, m.Y)).Order().ToArray());
+    }
+
+    [Fact]
+    public void The_preview_below_the_surface_refuses_land_never_explored_there()
+    {
+        // The explored check keeps the mist out of the preview below the surface; a cell explored on the surface alone must not count.
+        const int me = 1;
+        var world = World();
+        world.SetUnderground(new NavGrid(64, 64));
+        var known = new SiteKnowledge();
+        var sapper = world.SpawnUnit("FAST", me, FixVec2.CellCenter(5, 5), stats: Sapper(10, 3, 2), layer: SimWorld.UndergroundLayer);
+        world.ScriptShowArea(1 << me, 40, 40, 6, 10, SimWorld.UndergroundLayer);
+        world.ScriptShowArea(1 << me, 52, 40, 2, 10);
+        for (var i = 0; i < 30; i++)
+        {
+            world.Step();
+            known.Follow(world, me);
+        }
+
+        Assert.True(world.IsExplored(me, 40, 40, SimWorld.UndergroundLayer));
+        Assert.True(known.IsExplored(52, 40));
+        Assert.False(known.IsExplored(52, 40, SimWorld.UndergroundLayer));
+
+        var map = world.PlanMines(sapper, MinePattern.Line, (38, 40), (52, 40), SimWorld.UndergroundLayer);
+        var mist = world.PlanMines(sapper, MinePattern.Line, (38, 40), (52, 40), SimWorld.UndergroundLayer, known: known);
+        Assert.Contains((52, 40), map);
+        Assert.NotEmpty(mist);
+        Assert.DoesNotContain((52, 40), mist);
+        Assert.All(mist, c => Assert.True(world.IsExplored(me, c.X, c.Y, SimWorld.UndergroundLayer), $"{c} never explored below"));
+    }
+
+    [Fact]
+    public void A_tunnel_dug_out_of_sight_before_the_copy_began_is_rock_to_the_mine_preview_until_seen()
+    {
+        // The copy starts afresh after a load or a switch of the watched player: a cell out of sight takes the ground as the level
+        // had it, so a tunnel the enemy dug there (explored before, as rock) gives nothing away; one in sight is as it is.
+        const int me = 1, enemy = 2;
+        var rock = new NavGrid(64, 64, NavGrid.Blocked);
+        for (var x = 36; x <= 40; x++)
+            rock.SetTerrainCost(x, 40, NavGrid.Normal);
+        rock.SetTerrainCost(5, 5, NavGrid.Normal);
+        var world = World();
+        world.SetUnderground(rock);
+        var sapper = world.SpawnUnit("FAST", me, FixVec2.CellCenter(5, 5), stats: Sapper(100, 3, 2), layer: SimWorld.UndergroundLayer);
+        var digger = world.SpawnUnit("DIGGER", enemy, FixVec2.CellCenter(40, 40), stats: new UnitStats
+        {
+            MaxHp = 1800, CanBuild = true, Speed = Fix.FromInt(3), Builder = new BuilderStats { TunnelId = 36, TunnelTicks = 1 },
+        }, layer: SimWorld.UndergroundLayer);
+
+        // The player explores the rock, which then goes out of sight; the enemy digs five cells into it.
+        world.ScriptShowArea(1 << me, 43, 40, 6, 10, SimWorld.UndergroundLayer);
+        Run(world, 30);
+        world.Issue(new DigTunnelCommand(enemy, [digger.Id], (41, 40), (45, 40)));
+        RunUntil(world, () => world.Underground.IsPassable(45, 40));
+
+        // Only the last cell is in sight when the copy begins.
+        world.ScriptShowArea(1 << me, 45, 40, 1, 600, SimWorld.UndergroundLayer);
+        var known = new SiteKnowledge();
+        for (var i = 0; i < 3; i++)
+        {
+            world.Step();
+            known.Follow(world, me);
+        }
+
+        Assert.True(world.Underground.IsPassable(41, 40), "the tunnel is dug");
+        Assert.True(known.IsExplored(41, 40, SimWorld.UndergroundLayer));
+        Assert.False(world.IsCellVisible(me, 41, 40, SimWorld.UndergroundLayer));
+        Assert.True(world.IsCellVisible(me, 45, 40, SimWorld.UndergroundLayer));
+
+        Assert.Empty(world.PlanMines(sapper, MinePattern.Point, (41, 40), (41, 40), SimWorld.UndergroundLayer, known: known));
+        Assert.Equal(new[] { (45, 40) }, world.PlanMines(sapper, MinePattern.Point, (45, 40), (45, 40), SimWorld.UndergroundLayer, known: known));
+        Assert.Equal(new[] { (41, 40) }, world.PlanMines(sapper, MinePattern.Point, (41, 40), (41, 40), SimWorld.UndergroundLayer));
+    }
+
+    [Fact]
     public void The_quarter_field_takes_cells_at_random_but_never_skips_more_than_three_in_a_row()
     {
         var world = World();

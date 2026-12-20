@@ -5,8 +5,9 @@ namespace Earth2150.UI;
 
 /// <summary>
 /// What the player knows of the map for the placement previews (Simulation.SiteKnowledge): the building being placed, the lines and
-/// areas of the works orders, the planned buildings and the shipyard spots are judged by it while the fog of war is on, so none of
-/// them tells what stands out of sight (a port decision; docs/roadmap/interface.md, "Building placement"). The orders are not.
+/// areas of the works orders, the planned buildings, the shipyard spots, and the mine preview with the check of its click are judged
+/// by it while the fog of war is on, so none of them tells what stands out of sight (a port decision; docs/roadmap/interface.md,
+/// "Building placement"). The orders are not.
 /// </summary>
 public partial class GameHud
 {

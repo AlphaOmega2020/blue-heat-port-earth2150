@@ -671,7 +671,8 @@ comment suggests a counter); several minelayers given one order each work throug
 when they get there, as in the original); the 25 % field draws from the world's random generator; units do not drive
 around mines they know of (no avoidance was found in the executable). HUD: „Mine legen“ (Ctrl+M; the original's M is a
 tray key here), „Minenfeld“ (Ctrl+F; pressing it again switches 100 / 50 / 25 %), „Minenlinie“ (Ctrl+L), with a preview
-of the cells; mines on board in the unit info; minelayers ask for supply like other ammunition units („Munition“,
+of the cells (under the fog of war judged by what the player knows; only the mines the player sees are marked: see
+[interface](../roadmap/interface.md), „Building placement“); mines on board in the unit info; minelayers ask for supply like other ammunition units („Munition“,
 „Nachladen“). Mines are part of world snapshots (`WorldSnapshot.Mines`), the mines on board go with the unit, the
 points with its activity, all in the state hash. Not modelled: the put smoke; whether the ammunition artefact refills mines was not checked (the port's does not).
 
