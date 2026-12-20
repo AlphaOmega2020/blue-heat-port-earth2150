@@ -26,6 +26,7 @@ public partial class GameHud
     private bool _mineDragging;
     private string _mineHint = "";
     private WorksGhost? _mineGhost;
+    private readonly List<WorksPiece> _minePieces = [];
 
     /// <summary>The pattern of the current mine mode (meaningful while <see cref="HudMode.Mines"/> is on).</summary>
     public MinePattern MinePattern => _minePattern;
@@ -103,18 +104,21 @@ public partial class GameHud
     /// <summary>
     /// The preview of the current mine mode from <paramref name="from"/> to <paramref name="to"/> (QA asks it too): the cells the first
     /// selected minelayer would mine, in its order, judged by what the player knows of the map (GameHud.KnownSites.cs) and with the
-    /// mines the player sees marked; the simulation plans the order itself again, by the map as it is.
+    /// mines the player sees marked; the simulation plans the order itself again, by the map as it is. The plan's pieces list is
+    /// reused: it holds until the next call.
     /// </summary>
     internal WorksPlan MinePreview((int X, int Y) from, (int X, int Y) to)
     {
-        var sapper = Current.Minelayers.FirstOrDefault();
+        var sapper = Current.Minelayers.Count > 0 ? Current.Minelayers[0] : null;
         var known = KnownSites;
         IReadOnlyList<(int X, int Y)> cells = sapper == null
             ? []
             : World.PlanMines(sapper, _minePattern, from, to, LayerView.ActiveLayer, MinePreviewLimit, known);
         var type = sapper?.Stats.Sapper?.Mine.Id ?? "EDMINE";
-        var pieces = cells.Select(c => new WorksPiece(type, c.X, c.Y, 0, !MineShownAt(c.X, c.Y, LayerView.ActiveLayer))).ToList();
-        return new WorksPlan(WorksKind.Flatten, pieces, 0, cells.Count == 0 ? MineProblem(to, known) : null);
+        _minePieces.Clear();
+        for (var i = 0; i < cells.Count; i++)
+            _minePieces.Add(new WorksPiece(type, cells[i].X, cells[i].Y, 0, !MineShownAt(cells[i].X, cells[i].Y, LayerView.ActiveLayer)));
+        return new WorksPlan(WorksKind.Flatten, _minePieces, 0, cells.Count == 0 ? MineProblem(to, known) : null);
     }
 
     /// <summary>

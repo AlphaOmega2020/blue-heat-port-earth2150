@@ -179,7 +179,7 @@ public partial class WorksGhost : Node3D
         }
 
         if (!any)
-            Cell(cursor.X, cursor.Y, ValidColor with { A = 0.4f }, 0.12f);
+            Cell(cursor.X, cursor.Y, (plan.CanBuild ? ValidColor : BlockedColor) with { A = 0.4f }, 0.12f);
 
         st.SetMaterial(_overlayMaterial);
         _overlay.Mesh = st.Commit();

@@ -5,8 +5,8 @@ namespace Earth2150.Simulation;
 
 /// <summary>
 /// What the site and line rules read, from the map itself (no <see cref="SiteKnowledge"/>: every order, the computer players and
-/// the scripts) or as one player knows it (the placement previews): one set of rules for both, so a preview differs from the order
-/// only by what the player has not seen.
+/// the scripts) or as one player knows it (the placement previews, the mine preview and its click check): one set of rules for
+/// both, so a preview differs from the order only by what the player has not seen.
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -21,15 +21,24 @@ public sealed partial class SimWorld
     internal bool IsTrenchCell(int x, int y) => _trenchCells.Count > 0 && _trenchCells.Contains((x, y));
 
     /// <summary>
-    /// Copies a surface cell's ground into <paramref name="known"/> for a cell the player does not see: only what follows from the
-    /// terrain, never what was built or dug there. A bridge deck laid by a piece (not a level's own) is left out, and the cell has the
+    /// Copies a cell's ground into <paramref name="known"/> for a cell the player does not see: only what follows from the
+    /// terrain, never what was built or dug there. Underground a tunnel dug since the level began is rock again (<see cref="DugCells"/>).
+    /// On the surface, a bridge deck laid by a piece (not a level's own) is left out, and the cell has the
     /// cost its live heights give a cell without one, as when the bridge goes (<see cref="CollapseBridgePiece"/>), or the cost it had
     /// when the piece was laid where it is wet or there are no heights (water and the ground of a map without heights never change).
     /// The one place the previews' copy takes ground out of sight (<see cref="SiteKnowledge"/>: the copy's start, a cell explored
     /// unseen); a cell in sight is copied as it is.
     /// </summary>
-    internal void CopyUnseenGround(NavGrid known, int x, int y)
+    internal void CopyUnseenGround(NavGrid known, int layer, int x, int y)
     {
+        if (layer == UndergroundLayer)
+        {
+            known.CopyGround(Underground, x, y);
+            if (_dugCells.ContainsKey(y * Nav.Width + x))
+                known.SetTerrainCost(x, y, NavGrid.Blocked); // rock, as the level had it: a tunnel dug since counts once the cell is seen
+            return;
+        }
+
         known.CopyGround(Nav, x, y);
         if (!Nav.IsDeck(x, y))
             return;

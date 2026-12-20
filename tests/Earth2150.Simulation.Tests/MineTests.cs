@@ -161,6 +161,78 @@ public class MineTests
     }
 
     [Fact]
+    public void The_preview_below_the_surface_refuses_land_never_explored_there()
+    {
+        // The explored check keeps the mist out of the preview below the surface; a cell explored on the surface alone must not count.
+        const int me = 1;
+        var world = World();
+        world.SetUnderground(new NavGrid(64, 64));
+        var known = new SiteKnowledge();
+        var sapper = world.SpawnUnit("FAST", me, FixVec2.CellCenter(5, 5), stats: Sapper(10, 3, 2), layer: SimWorld.UndergroundLayer);
+        world.ScriptShowArea(1 << me, 40, 40, 6, 10, SimWorld.UndergroundLayer);
+        world.ScriptShowArea(1 << me, 52, 40, 2, 10);
+        for (var i = 0; i < 30; i++)
+        {
+            world.Step();
+            known.Follow(world, me);
+        }
+
+        Assert.True(world.IsExplored(me, 40, 40, SimWorld.UndergroundLayer));
+        Assert.True(known.IsExplored(52, 40));
+        Assert.False(known.IsExplored(52, 40, SimWorld.UndergroundLayer));
+
+        var map = world.PlanMines(sapper, MinePattern.Line, (38, 40), (52, 40), SimWorld.UndergroundLayer);
+        var mist = world.PlanMines(sapper, MinePattern.Line, (38, 40), (52, 40), SimWorld.UndergroundLayer, known: known);
+        Assert.Contains((52, 40), map);
+        Assert.NotEmpty(mist);
+        Assert.DoesNotContain((52, 40), mist);
+        Assert.All(mist, c => Assert.True(world.IsExplored(me, c.X, c.Y, SimWorld.UndergroundLayer), $"{c} never explored below"));
+    }
+
+    [Fact]
+    public void A_tunnel_dug_out_of_sight_before_the_copy_began_is_rock_to_the_mine_preview_until_seen()
+    {
+        // The copy starts afresh after a load or a switch of the watched player: a cell out of sight takes the ground as the level
+        // had it, so a tunnel the enemy dug there (explored before, as rock) gives nothing away; one in sight is as it is.
+        const int me = 1, enemy = 2;
+        var rock = new NavGrid(64, 64, NavGrid.Blocked);
+        for (var x = 36; x <= 40; x++)
+            rock.SetTerrainCost(x, 40, NavGrid.Normal);
+        rock.SetTerrainCost(5, 5, NavGrid.Normal);
+        var world = World();
+        world.SetUnderground(rock);
+        var sapper = world.SpawnUnit("FAST", me, FixVec2.CellCenter(5, 5), stats: Sapper(100, 3, 2), layer: SimWorld.UndergroundLayer);
+        var digger = world.SpawnUnit("DIGGER", enemy, FixVec2.CellCenter(40, 40), stats: new UnitStats
+        {
+            MaxHp = 1800, CanBuild = true, Speed = Fix.FromInt(3), Builder = new BuilderStats { TunnelId = 36, TunnelTicks = 1 },
+        }, layer: SimWorld.UndergroundLayer);
+
+        // The player explores the rock, which then goes out of sight; the enemy digs five cells into it.
+        world.ScriptShowArea(1 << me, 43, 40, 6, 10, SimWorld.UndergroundLayer);
+        Run(world, 30);
+        world.Issue(new DigTunnelCommand(enemy, [digger.Id], (41, 40), (45, 40)));
+        RunUntil(world, () => world.Underground.IsPassable(45, 40));
+
+        // Only the last cell is in sight when the copy begins.
+        world.ScriptShowArea(1 << me, 45, 40, 1, 600, SimWorld.UndergroundLayer);
+        var known = new SiteKnowledge();
+        for (var i = 0; i < 3; i++)
+        {
+            world.Step();
+            known.Follow(world, me);
+        }
+
+        Assert.True(world.Underground.IsPassable(41, 40), "the tunnel is dug");
+        Assert.True(known.IsExplored(41, 40, SimWorld.UndergroundLayer));
+        Assert.False(world.IsCellVisible(me, 41, 40, SimWorld.UndergroundLayer));
+        Assert.True(world.IsCellVisible(me, 45, 40, SimWorld.UndergroundLayer));
+
+        Assert.Empty(world.PlanMines(sapper, MinePattern.Point, (41, 40), (41, 40), SimWorld.UndergroundLayer, known: known));
+        Assert.Equal(new[] { (45, 40) }, world.PlanMines(sapper, MinePattern.Point, (45, 40), (45, 40), SimWorld.UndergroundLayer, known: known));
+        Assert.Equal(new[] { (41, 40) }, world.PlanMines(sapper, MinePattern.Point, (41, 40), (41, 40), SimWorld.UndergroundLayer));
+    }
+
+    [Fact]
     public void The_quarter_field_takes_cells_at_random_but_never_skips_more_than_three_in_a_row()
     {
         var world = World();

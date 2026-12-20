@@ -1207,8 +1207,24 @@ msgstr ""
 msgid "Earth 2150: Escape from the Blue Planet wurde auf diesem PC nicht gefunden (GOG oder Steam)."
 msgstr ""
 
+#: game/src/Debug/QaDriver.CampaignReload.cs game/src/Debug/QaDriver.cs game/src/UI/DebriefingScreen.cs
+msgid "Niederlage akzeptieren"
+msgstr ""
+
+#: game/src/Debug/QaDriver.CampaignReload.cs game/src/Debug/QaDriver.cs game/src/Menu/PauseMenu.cs game/src/UI/DebriefingScreen.cs
+msgid "Mission wiederholen?"
+msgstr ""
+
 #: game/src/Debug/QaDriver.Clock.cs game/src/Persistence/GameSession.Autosave.cs
 msgid "Automatisch gespeichert"
+msgstr ""
+
+#: game/src/Debug/QaDriver.MinePreviewFog.cs game/src/UI/GameHud.cs
+msgid "Gelände noch unerforscht"
+msgstr ""
+
+#: game/src/Debug/QaDriver.MinePreviewFog.cs game/src/UI/GameHud.Mines.cs
+msgid "Hier können keine Minen gelegt werden"
 msgstr ""
 
 #: game/src/Debug/QaDriver.Resources.cs game/src/UI/HudWorld.cs
@@ -1227,7 +1243,7 @@ msgstr ""
 msgid "Zurück"
 msgstr ""
 
-#: game/src/Debug/QaDriver.Transporter.cs game/src/Debug/QaDriver.Worlds.cs
+#: game/src/Debug/QaDriver.WatchedPlayer.cs
 msgid "Restzeit"
 msgstr ""
 
@@ -1285,14 +1301,6 @@ msgstr ""
 
 #: game/src/Debug/QaDriver.cs game/src/UI/DebriefingScreen.cs game/src/UI/WorldMapOverlay.cs
 msgid "Zur Hauptbasis"
-msgstr ""
-
-#: game/src/Debug/QaDriver.cs game/src/UI/DebriefingScreen.cs
-msgid "Niederlage akzeptieren"
-msgstr ""
-
-#: game/src/Debug/QaDriver.cs game/src/Menu/PauseMenu.cs game/src/UI/DebriefingScreen.cs
-msgid "Mission wiederholen?"
 msgstr ""
 
 #: game/src/Main.cs
@@ -4426,10 +4434,6 @@ msgid "Minen an Bord: {0}"
 msgstr ""
 
 #: game/src/UI/GameHud.Mines.cs
-msgid "Hier können keine Minen gelegt werden"
-msgstr ""
-
-#: game/src/UI/GameHud.Mines.cs
 msgid "Keine Minen an Bord: Munition anfordern"
 msgstr ""
 
@@ -4797,10 +4801,6 @@ msgstr ""
 
 #: game/src/UI/GameHud.cs
 msgid "Forschung abgeschlossen: {0}"
-msgstr ""
-
-#: game/src/UI/GameHud.cs
-msgid "Gelände noch unerforscht"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
