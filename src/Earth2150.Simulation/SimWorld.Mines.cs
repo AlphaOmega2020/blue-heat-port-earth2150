@@ -182,7 +182,7 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The cells a minelayer would mine for an order, in its order (the HUD's preview; changes nothing). The 25 % field
+    /// The cells a minelayer would mine for an order, in its order (the HUD's preview and its click check; changes nothing). The 25 % field
     /// shows every cell it may pick, as the picks are drawn when it gets there. With <paramref name="known"/> the cells are
     /// judged by what that player knows of the map (see <see cref="IsGoodMinePoint"/>); the order itself is planned again by
     /// the map alone, the same on every peer.
@@ -212,7 +212,7 @@ public sealed partial class SimWorld
     /// <summary>
     /// A cell a minelayer may mine (Earth2150.exe 0x533BF0): on the map, ground it can stand on, and nothing else
     /// standing there (mines are no obstacle here; a cell with one is skipped when the minelayer gets there).
-    /// <para>With <paramref name="known"/> (only the HUD's preview while the fog of war is on; a port decision, see
+    /// <para>With <paramref name="known"/> (only the HUD's preview and its click check while the fog of war is on; a port decision, see
     /// docs/roadmap/interface.md "Building placement", under the fog of war): a cell the player never explored is not good,
     /// the ground and the buildings count as the player last saw them, and a unit only while the player sees it. The original's
     /// preview refuses unexplored land and judges the rest by the cells as they are, in sight or not (0x53BAD0, 0x53C430).</para>

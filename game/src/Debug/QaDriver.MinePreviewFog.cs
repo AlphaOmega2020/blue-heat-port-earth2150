@@ -14,8 +14,8 @@ namespace Earth2150.Debug;
 /// Simulation.SiteKnowledge). On explored ground out of sight an enemy tank stands on a mine line and an enemy mine lies on it: the
 /// preview keeps the tank's cell, which the simulation's own plan skips, and does not mark the mine; the player's own mine is marked;
 /// land never explored gets no cell ("unexplored") and a click on it gives no order, with the toast that says why; a click on the hidden
-/// tank's cell, which the map refuses, orders the mine without a refusal; a line over known land is ordered. With the fog off the tank's cell drops out, as the map has it, and the enemy mine is still not marked, as the screen does
-/// not show it.
+/// tank's cell, which the map refuses, orders the mine without a refusal; a line over known land is ordered. With the fog off the tank's
+/// cell drops out, as the map has it, and the enemy mine is still not marked, as the screen does not show it.
 /// </summary>
 public partial class QaDriver
 {
@@ -59,15 +59,15 @@ public partial class QaDriver
         await FastForward(() => !_world.IsCellVisible(_player, from.X, from.Y) && !_world.IsCellVisible(_player, to.X, to.Y), 5);
         var tank = _world.SpawnUnit(tankType, enemy, FixVec2.CellCenter(tankCell.X, tankCell.Y), 0, RulesAdapter.ForBlueprint(tankType));
         var mine = _world.PlaceMine(Blank(laying.Mine), enemy, mineCell.X, mineCell.Y); // QaDriver.WatchedPlayer.cs: taken away again below
-        await FastForward(() => false, 0.5);
-        await Frames(3);
-
-        _selection.Select([sapper.Id]);
-        await Frames(3);
-        Key(InputBindings.PrimaryKey(KeyActions.MineLine), ctrl: true);
-        await Frames(3);
         try
         {
+            await FastForward(() => false, 0.5);
+            await Frames(3);
+
+            _selection.Select([sapper.Id]);
+            await Frames(3);
+            Key(InputBindings.PrimaryKey(KeyActions.MineLine), ctrl: true);
+            await Frames(3);
             Check("Ctrl+L starts a mine line again", _hud.Mode == HudMode.Mines && _hud.MinePattern == MinePattern.Line, $"mode {_hud.Mode}");
             var map = _world.PlanMines(sapper, MinePattern.Line, from, to);
             var preview = _hud.MinePreview(from, to);

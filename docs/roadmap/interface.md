@@ -508,7 +508,8 @@ What the player sees while placing a building in the original, and how the port 
     it, units and buildings out of sight included. Mines are not read (they are marked in another grid, 0x8080A0), so a
     mined cell shows like any other, the player's own mine or an enemy's. „Mine legen“ (`UserPoint0`, command 82) gets
     the point plan without a cell check (0x5396C0 gives it no verdict): refused on unexplored land only (0x539A20, mode 0)
-    [V];
+    [V]. Port (decisions): the 50 % preview shows only the cells its walk takes; the cells are judged for the first minelayer selected only;
+    „Mine legen“ refuses a point known to be blocked;
   - a refused plan takes no click (0x53AE20); the orders never read the mask (0x43C4C0, 0x43CBB0, 0x471870, 0x555A50) [V].
 - **Not confirmed:** whether the building's model is shown at the cursor too. This section describes the ground marks
   only.
@@ -589,15 +590,20 @@ What the player sees while placing a building in the original, and how the port 
       cells out of sight with no bridge deck, trench or tunnel built or dug since the level began), as the remembered buildings on screen do;
     - the minelayers' preview („Mine legen“, „Minenfeld“, „Minenlinie“; `GameHud.MinePreview`, [#171](https://github.com/N2Devil/blue-heat-port-earth2150/issues/171))
       shows the cells the first minelayer would mine by the same copy (`SimWorld.PlanMines` and `IsGoodMinePoint` take it): a cell never
-      explored takes no mine („Gelände noch unerforscht“ when the cursor is there and no cell is left), a building counts as last seen,
-      a unit only while seen. A cell with a mine is marked as one the minelayer will skip only when the player sees that mine (their own,
-      their allies', an enemy's a minelayer uncovered), as the screen shows mines (`World/MinePresenter.cs`), with the fog off too, as
-      the screen keeps the enemy's mines from the player then as well (the original marks no mine at all, see above). A mine order the
-      preview leaves without a cell is not given; one it shows is planned by the map: a cell under a unit out of sight is skipped, a cell
-      in the mist is mined. Known limits: a click the preview accepts but the map refuses entirely (every cell under units out of sight, or
-      under a building put up out of sight) still reaches the order (by design: the QA scenario `mines` clicks the cell of an enemy tank out of
-      sight with „Mine legen“ and requires the order without the refusal toast that would give the tank away), and a refused line or field stops the mine laying under way (`SimWorld.Mines.cs`,
-      `StopLayingMines`).
+      explored takes no mine (below the surface the underground's own exploration counts, unlike the sites above; a click there that leaves no
+      cell is refused with „Gelände noch unerforscht“), a building counts as last seen, a unit only while seen. A cell with a mine is marked
+      as one the minelayer will skip only when the player sees that mine (their own, their allies', an enemy's a minelayer uncovered), as
+      the screen shows mines (`World/MinePresenter.cs`), with the fog off too, as the screen keeps the enemy's mines from the player then as
+      well (the original marks no mine at all, see above). With no cell left the preview draws the cursor cell red, as every works tool
+      (walls, bridges, levelling, trenches) does for a refused plan (`UI/HudWorks.cs`). A mine order the preview leaves without a cell is
+      not given; one it shows is planned by the map: a cell under a unit out of sight is skipped, a cell in the mist is mined. Known limits:
+      a click the preview accepts but the map refuses entirely (every cell under units out of sight, or under a building put up out of
+      sight) still reaches the order (by design: the QA scenario `mines` clicks the cell of an enemy tank out of sight with „Mine legen“ and
+      requires the order without the refusal toast that would give the tank away); a refused line or field stops the mine laying under way
+      (`SimWorld.Mines.cs`, `StopLayingMines`); and the other way round, after a load, a switch of the watched player or a re-created world
+      the copy starts afresh, so the player's own tunnels and bridge decks out of sight count as rock and as the ground or water below the
+      deck (`SimWorld.CopyUnseenGround`, the deck rule above): the preview and the click refuse mines there until the cells are seen again,
+      while the screen still draws them (before #171 the click judged by the map).
 
     Orders are not judged by it: the simulation decides them by the map alone, the same on every peer. So a plan shown as fine can
     be refused once it is ordered: ED and UCS sites are checked when the order is given ("Bauplatz blockiert" at once), an LC site
