@@ -67,10 +67,7 @@ public partial class WorldMapOverlay : CanvasLayer
         row.AddChild(BuildInfo());
 
         _globe.SetMarkers(Map.Markers);
-        if (Map.Here is { } here)
-            _globe.Face(here.Longitude, here.Latitude, instant: true);
-        else
-            _globe.Face(20, 25, instant: true);
+        _globe.Face(Map.Here.Longitude, Map.Here.Latitude, instant: true);
     }
 
     private Control BuildInfo()
@@ -78,21 +75,13 @@ public partial class WorldMapOverlay : CanvasLayer
         var info = new VBoxContainer { CustomMinimumSize = new Vector2(HudStyle.Px(380), 0) };
         info.AddThemeConstantOverride("separation", HudStyle.Px(8));
         info.AddChild(Text(UiText.L("WELTKARTE"), 13, HudStyle.FactionAccent(Map.Faction)));
-        info.AddChild(Text(Map.IsCampaign ? UiText.F("Kapitel {0}", Map.Chapter) : UiText.L("Erde, 2150"), 24, HudStyle.Text));
+        info.AddChild(Text(UiText.F("Kapitel {0}", Map.Chapter), 24, HudStyle.Text));
 
-        if (Map.Here is { } here)
-        {
-            // In the home base between missions the place is the base itself ("Hauptbasis …").
-            var atBase = Menu.LevelCatalog.Find(here.Id)?.IsBase == true;
-            info.AddChild(Text(atBase ? WorldMap.NameOf(here.Id) : UiText.F("Einsatzgebiet: {0}", WorldMap.NameOf(here.Id)), 15, HudStyle.Text));
-            info.AddChild(Text(WorldMap.Coordinates(here.Longitude, here.Latitude), 13, HudStyle.TextDim));
-        }
-        else
-        {
-            var note = Text(UiText.L("Skirmish-Karten haben keinen Ort auf dem Globus. Die drei Hauptbasen sind auf der Erde markiert."), 14, HudStyle.TextDim);
-            note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            info.AddChild(note);
-        }
+        // In the home base between missions the place is the base itself ("Hauptbasis …").
+        var here = Map.Here;
+        var atBase = Menu.LevelCatalog.Find(here.Id)?.IsBase == true;
+        info.AddChild(Text(atBase ? WorldMap.NameOf(here.Id) : UiText.F("Einsatzgebiet: {0}", WorldMap.NameOf(here.Id)), 15, HudStyle.Text));
+        info.AddChild(Text(WorldMap.Coordinates(here.Longitude, here.Latitude), 13, HudStyle.TextDim));
 
         if (Map.Markers.Count > 0)
         {

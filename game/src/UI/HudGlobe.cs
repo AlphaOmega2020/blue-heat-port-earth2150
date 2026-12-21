@@ -4,8 +4,8 @@ using Godot;
 namespace Earth2150.UI;
 
 /// <summary>
-/// The original's small spinning Earth below the compass. It marks where the level being played lies (campaign
-/// missions) and opens the world map (<see cref="WorldMapOverlay"/>) when clicked.
+/// The original's small spinning Earth below the compass, on campaign levels only. It marks where the level being played
+/// lies and opens the world map (<see cref="WorldMapOverlay"/>) when clicked.
 /// </summary>
 public partial class HudGlobe : Control
 {
@@ -22,14 +22,11 @@ public partial class HudGlobe : Control
         _globe = new GlobeView { Name = "Globe", Chapter = Map.Chapter, SpinSpeed = 0.035f, CameraDistance = 2.05f };
         _globe.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _globe.MouseDefaultCursorShape = CursorShape.PointingHand;
-        _globe.TooltipText = Map.Here is { } here
-            ? UiText.F("Weltkarte öffnen\nEinsatzgebiet: {0}", WorldMap.NameOf(here.Id))
-            : UiText.L("Weltkarte öffnen");
+        _globe.TooltipText = UiText.F("Weltkarte öffnen\nEinsatzgebiet: {0}", WorldMap.NameOf(Map.Here.Id));
         _globe.Pressed += Open;
         AddChild(_globe);
-        _globe.SetMarkers(Map.Here is { } h ? [h] : []);
-        if (Map.Here is { } place)
-            _globe.Face(place.Longitude, place.Latitude, instant: true);
+        _globe.SetMarkers([Map.Here]);
+        _globe.Face(Map.Here.Longitude, Map.Here.Latitude, instant: true);
 
         // Debug: --world-map opens the world map at the start (hidden capture runs ignore clicks).
         if (OS.GetCmdlineUserArgs().Contains("--world-map"))

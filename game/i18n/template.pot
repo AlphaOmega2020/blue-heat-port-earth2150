@@ -6914,14 +6914,6 @@ msgid "Kapitel {0}"
 msgstr ""
 
 #: game/src/UI/WorldMapOverlay.cs
-msgid "Erde, 2150"
-msgstr ""
-
-#: game/src/UI/WorldMapOverlay.cs
-msgid "Skirmish-Karten haben keinen Ort auf dem Globus. Die drei Hauptbasen sind auf der Erde markiert."
-msgstr ""
-
-#: game/src/UI/WorldMapOverlay.cs
 msgid "Ein verfügbares Einsatzgebiet anklicken, dann „Mission starten“: Der Einsatz beginnt, die Hauptbasis läuft daneben weiter."
 msgstr ""
 
