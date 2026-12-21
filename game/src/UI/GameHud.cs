@@ -188,7 +188,7 @@ public partial class GameHud : Control
         _worldRoot.AddChild(_ghost);
         _shipyardSpots = new ShipyardSpots(World, () => View.Marks, () => KnownSites);
         _plannedBuildings = new PlannedBuildings(World, () => View.Marks, () => KnownSites);
-        _rally = new RallyMarkers { Name = "RallyMarkers", World = World, Height = View.HeightSampler, Color = HudStyle.Accent.Lightened(0.2f) };
+        _rally = new RallyMarkers { Name = "RallyMarkers", World = World, HeightOn = View.HeightOn, Color = HudStyle.Accent.Lightened(0.2f) };
         _worldRoot.AddChild(_rally);
         SetupWorks();
 
@@ -284,7 +284,10 @@ public partial class GameHud : Control
         {
             HudMode.Place => UiText.F("{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   " +
                              "{2}Shift+Mausrad: drehen   ·   Rechtsklick / Esc: abbrechen", _ghost.Design?.Name, HudStyle.Number(_ghost.Design?.Stats.Cost ?? 0), RotateHint()),
-            HudMode.Attack => UiText.L("Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"),
+            // Armed buildings alone fire at a unit they see: no ground fire, no order list (IssueAttack).
+            HudMode.Attack => Current.Armed.Count == 0
+                ? UiText.L("Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen")
+                : UiText.L("Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Patrol or HudMode.Escort => OrderModeHint(), // GameHud.Orders.cs
             HudMode.Rally => UiText.L("Linksklick: Zielort setzen   ·   Rechtsklick / Esc: abbrechen"),
             HudMode.Repair => UiText.L("Linksklick auf eigene Einheit oder Gebäude: reparieren   ·   Rechtsklick / Esc: abbrechen"),
@@ -363,6 +366,12 @@ public partial class GameHud : Control
             _rallyIds.Add(factory.Id);
         foreach (var centre in Current.SupplyCentres)
             _rallyIds.Add(centre.Id);
+        for (var i = 0; i < Current.Units.Count; i++)
+        {
+            if (IsPassage(Current.Units[i]))
+                _rallyIds.Add(Current.Units[i].Id);
+        }
+
         _rally.Show(_rallyIds);
         _rally.ShowRoutes(Current.Harvesters); // GameHud.Routes.cs
         UpdateKnownSites(); // what the previews judge by (GameHud.KnownSites.cs), before them
@@ -411,6 +420,8 @@ public partial class GameHud : Control
         BuildMenuRequested = false;
         if (Mode == HudMode.Place && !ConstructorsAvailable())
             CancelMode();
+        if (Mode == HudMode.Attack)
+            UpdateHint(); // the hint names what the selected kind can do
         OnPanelSelectionChanged(); // back to "Selektiert" (GameHud.Panels.cs)
     }
 
@@ -499,14 +510,14 @@ public partial class GameHud : Control
 
     public void BeginAttack()
     {
-        if (Current.Armed.Count == 0)
+        if (Current.Armed.Count == 0 && !HasArmedBuilding(Current))
             return;
         EnterMode(HudMode.Attack);
     }
 
     public void BeginRally()
     {
-        if (Current.Factories.Count + Current.SupplyCentres.Count == 0)
+        if (!HasDestination(Current))
             return;
         EnterMode(HudMode.Rally);
     }
@@ -800,7 +811,12 @@ public partial class GameHud : Control
                 var queue = Selection.QueueFor(keep);
                 if (Selection.UnitAtScreen(screen, enemies: true) is { } enemy)
                 {
-                    Selection.IssueAttack(enemy, Current.Armed.Select(u => u.Id).ToList(), queue);
+                    // Armed buildings fire at the unit (the original's building command 8) if the simulation takes it; they keep no order list.
+                    Selection.IssueAttack(enemy, Current.Armed.Select(u => u.Id).ToList(), queue, Current.Units);
+                }
+                else if (Current.Armed.Count == 0)
+                {
+                    // Buildings alone: attack-move and fire at the ground are the units' (the original's case 9 for buildings is not here).
                 }
                 else if (PickGround(screen) is { } ground && _ctrlClick)
                 {
@@ -867,13 +883,22 @@ public partial class GameHud : Control
         }
     }
 
-    /// <summary>Factories' rally point for new units, supply centres' for their transporters (SimWorld.SupplyAssemblyOf).</summary>
+    /// <summary>
+    /// Factories' rally point for new units, supply centres' for their transporters (SimWorld.SupplyAssemblyOf), teleporters' and
+    /// tunnel entrances' for the units that come out of them; on the layer shown (the original's 0xFB carries it).
+    /// </summary>
     public void SetRally(int x, int y)
     {
+        var layer = LayerView.ActiveLayer;
         foreach (var factory in Current.Factories)
-            World.Issue(new SetRallyPointCommand(Player, factory.Id, x, y));
+            World.Issue(new SetRallyPointCommand(Player, factory.Id, x, y, layer));
         foreach (var centre in Current.SupplyCentres)
-            World.Issue(new SetRallyPointCommand(Player, centre.Id, x, y));
+            World.Issue(new SetRallyPointCommand(Player, centre.Id, x, y, layer));
+        foreach (var unit in Current.Units)
+        {
+            if (IsPassage(unit))
+                World.Issue(new SetRallyPointCommand(Player, unit.Id, x, y, layer));
+        }
     }
 
     /// <summary>Issues the BuildCommand for the ghost's site; false (with a toast) when it can't be placed.</summary>
@@ -949,14 +974,18 @@ public partial class GameHud : Control
         }
         else if (Current.Mobile.Count > 0 && InputBindings.Is(KeyActions.Stop, key))
             Stop();
-        else if (Current.Armed.Count > 0 && InputBindings.Is(KeyActions.Attack, key))
+        else if ((Current.Armed.Count > 0 || HasArmedBuilding(Current)) && InputBindings.Is(KeyActions.Attack, key))
             BeginAttack();
         else if (Current.Harvesters.Count > 0 && InputBindings.Is(KeyActions.Harvest, key))
             Harvest();
         else if ((Current.Constructors.Count > 0 || LcBuildPanel) && InputBindings.Is(KeyActions.Build, key))
             ToggleBuildMenu();
-        else if (Current.Factories.Count > 0 && InputBindings.Is(KeyActions.Rally, key))
+        else if (HasDestination(Current) && InputBindings.Is(KeyActions.Rally, key))
             BeginRally();
+        else if (HandleBuildingKey(key))
+        {
+            // add-on, super weapon shot, show destination (GameHud.BuildingCommands.cs)
+        }
         else if (HandleOrderKey(key))
         {
             // hold position, patrol, escort, retreat, the state buttons and the order lists (GameHud.Orders.cs)

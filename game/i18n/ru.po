@@ -450,10 +450,6 @@ msgid "Zielort setzen"
 msgstr "Задать точку сбора"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Fabriken: Zielort für neue Einheiten."
-msgstr "Заводы: точка сбора для новых единиц."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Reparieren"
 msgstr "Ремонт"
 
@@ -5686,10 +5682,6 @@ msgid "Licht wechseln"
 msgstr "Переключить свет"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
-msgstr "Свет машин: авто, вкл. или выкл. По правилам оригинала машину с выключенным светом ночью видно только с половины дальности обзора, и она едет медленнее."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"
 msgstr "Сменить скрипт"
 
@@ -5756,6 +5748,10 @@ msgstr "Повтор приказов: вкл."
 #: game/src/UI/GameHud.Orders.cs
 msgid "Befehle wiederholen: aus"
 msgstr "Повтор приказов: выкл."
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "ЛКМ по противнику: атаковать   ·   ПКМ / Esc: отмена"
 
 #: game/src/UI/GameHud.cs
 msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
@@ -7023,3 +7019,67 @@ msgstr "Пути"
 #: game/src/UI/GameHud.EdgeGrid.cs
 msgid "Gedrückt halten: {0}"
 msgstr "Удерживать: {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Fabriken: Zielort für neue Einheiten. Versorgungsdepots: wo ihre Transporter warten. Teleporter und Tunneleingänge: wohin Einheiten fahren, die dort herauskommen."
+msgstr "Заводы: точка сбора для новых единиц. Склады снабжения: где ждут их транспорты. Телепорты и входы в туннели: куда едут вышедшие из них единицы."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielort zeigen"
+msgstr "Показать точку сбора"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Kamera zum Zielort des ausgewählten Gebäudes. Im Original S."
+msgstr "Камера к точке сбора выбранного здания. В оригинале S."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Superwaffe abfeuern"
+msgstr "Выстрел суперорудия"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Raketen- und Plasmakontrollzentren, Silos und Plasmakanonen: Zielpunkt anklicken. Im Original A."
+msgstr "Центры управления ракетами и плазмой, шахты и плазменные пушки: щёлкните точку цели. В оригинале A."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Anbau hinzufügen"
+msgstr "Добавить пристройку"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kraftwerke, Raketen- und Plasmakontrollzentren: den Anbau platzieren, den das Gebäude anbietet. Im Original B."
+msgstr "Электростанции, центры управления ракетами и плазмой: поставить пристройку, которую предлагает здание. В оригинале B."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kampagne: dasselbe wie „Transporter rufen“ auf der Weltenleiste. Im Original T."
+msgstr "Кампания: то же, что «Вызвать транспорт» на панели миров. В оригинале T."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Licht der Fahrzeuge und Gebäude: automatisch, an oder aus. Nach den Regeln des Originals sind sie ohne Licht nachts nur aus halber Sichtweite zu sehen; Fahrzeuge fahren dann langsamer."
+msgstr "Свет машин и зданий: авто, вкл. или выкл. По правилам оригинала без света их ночью видно только с половины дальности обзора; машины тогда едут медленнее."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Feindliche Einheit oder Gebäude anklicken: Die bewaffneten Gebäude feuern darauf, solange es in Reichweite ist, bis es zerstört ist."
+msgstr "Щёлкните вражескую единицу или здание: вооружённые здания стреляют по цели, пока она в зоне досягаемости, до её уничтожения."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Linksklick auf den Boden)."
+msgstr "Задать точку сбора для единиц, выходящих из телепорта или входа в туннель (также: ЛКМ по земле)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Rechtsklick auf den Boden)."
+msgstr "Задать точку сбора для единиц, выходящих из телепорта или входа в туннель (также: ПКМ по земле)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Die Kamera zum Zielort des Gebäudes, sobald einer gesetzt ist."
+msgstr "Камера к точке сбора здания, если она задана."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Munition anfordern: Das Gebäude bittet sein Versorgungsdepot um Munition, es schickt einen Transporter."
+msgstr "Запрос боеприпасов: здание просит боеприпасы у своего склада снабжения, и он посылает транспорт."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Öffnet die Allianzen beim Betrag für den ersten Verbündeten."
+msgstr "Открывает союзы на сумме для первого союзника."
+
+#: game/src/UI/GameHud.BuildingCommands.cs
+msgid "Kein Zielort festgelegt"
+msgstr "Точка сбора не задана"

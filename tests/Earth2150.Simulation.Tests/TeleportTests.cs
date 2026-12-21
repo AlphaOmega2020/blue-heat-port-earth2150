@@ -28,6 +28,13 @@ public class TeleportTests
 
     private static UnitStats Tank(MovementClass movement = MovementClass.Ground) => new() { MaxHp = 600, Speed = Fix.FromInt(2), SightRadius = 8, Movement = movement };
 
+    /// <summary>A vehicle that can be in a platoon (they take units with weapons).</summary>
+    private static UnitStats ArmedTank() => new()
+    {
+        MaxHp = 600, Speed = Fix.FromInt(2), SightRadius = 8,
+        Weapons = [new WeaponStats { Id = "GUN", Range = Fix.FromInt(5), Damage = 40, ShootDelay = 10 }],
+    };
+
     private static List<(int X, int Y)> Footprint(int x, int y) => [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1), (x, y + 2), (x + 1, y + 2)];
 
     private static SimWorld World() => new(new NavGrid(64, 64), seed: 7)
@@ -140,6 +147,125 @@ public class TeleportTests
         Assert.Null(world.TeleportDestinationOf(a));
         Assert.False(world.IsTeleporterOpen(a));
         Assert.True(plant.IsAlive);
+    }
+
+    /// <summary>Steps until <paramref name="unit"/> comes out of a teleporter; its order and where its path ends at that tick.</summary>
+    private static (UnitOrder Order, (int X, int Y)? End) RunUntilTeleported(SimWorld world, Unit unit, int ticks)
+    {
+        for (var i = 0; i < ticks; i++)
+        {
+            world.Step();
+            if (world.Events.OfType<UnitTeleported>().Any(t => t.UnitId == unit.Id))
+                return (unit.Order, unit.CurrentPath.Count > 0 ? unit.CurrentPath[^1] : null);
+        }
+
+        throw new Xunit.Sdk.XunitException($"unit {unit.Id} never went through a teleporter in {ticks} ticks");
+    }
+
+    [Fact]
+    public void A_vehicle_sent_onto_the_pad_drives_on_to_the_point_of_the_teleporter_it_comes_out_of_whoever_owns_it()
+    {
+        // Earth2150.exe: the mark of a unit sent into the teleporter (0x430570) goes with it to the partner (0x4274E0), which orders
+        // it to its own point on leaving (0x430150), with no owner check.
+        var world = World();
+        var a = Build(world, 1, 10, 10);
+        var b = Build(world, 1, 50, 50);
+        world.LinkTeleporters(a.Id, b.Id);
+        world.Issue(new SetRallyPointCommand(1, a.Id, 5, 30)); // the entrance's point is not the one that counts
+        world.Issue(new SetRallyPointCommand(1, b.Id, 40, 56));
+        var own = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 11), stats: Tank());
+        var enemy = world.SpawnUnit("TANK", 2, FixVec2.CellCenter(16, 14), stats: Tank());
+        Run(world, 1);
+        Assert.Equal((5, 30), a.RallyPoint);
+        Assert.Equal((40, 56), b.RallyPoint);
+        Assert.NotEqual(a.RallyPoint, b.RallyPoint);
+
+        var pad = world.TeleporterPad(a);
+        world.Issue(new MoveCommand(1, [own.Id], pad.X, pad.Y));
+        Assert.Equal((UnitOrder.Move, (40, 56)), RunUntilTeleported(world, own, 10 * SimWorld.TicksPerSecond));
+        world.Issue(new MoveCommand(2, [enemy.Id], pad.X, pad.Y));
+        Assert.Equal((UnitOrder.Move, (40, 56)), RunUntilTeleported(world, enemy, 10 * SimWorld.TicksPerSecond));
+    }
+
+    [Fact]
+    public void A_platoon_sent_onto_the_pad_drives_on_to_the_point_of_the_exit_and_is_not_led_back_to_the_entrance()
+    {
+        // The platoon's move ends at the pad it was sent to; the members' way out of the partner is their own (DriveOnFrom).
+        var world = World();
+        var a = Build(world, 1, 10, 10);
+        var b = Build(world, 1, 50, 50);
+        world.LinkTeleporters(a.Id, b.Id);
+        world.Issue(new SetRallyPointCommand(1, b.Id, 40, 56));
+        var first = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 11), stats: ArmedTank());
+        var second = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 13), stats: ArmedTank());
+        world.Issue(new CreatePlatoonCommand(1, [first.Id, second.Id]));
+        Run(world, 1);
+        Assert.NotEqual(0, first.PlatoonId);
+        Assert.Equal(first.PlatoonId, second.PlatoonId);
+
+        var pad = world.TeleporterPad(a);
+        world.Issue(new MoveCommand(1, [first.Id, second.Id], pad.X, pad.Y));
+        var through = new HashSet<int>();
+        for (var i = 0; i < 30 * SimWorld.TicksPerSecond; i++)
+        {
+            world.Step();
+            foreach (var t in world.Events.OfType<UnitTeleported>())
+                through.Add(t.UnitId);
+        }
+
+        Assert.Contains(first.Id, through); // the trigger: the leader came out of the partner
+        Assert.True(System.Math.Max(System.Math.Abs(first.Position.Cell.X - 40), System.Math.Abs(first.Position.Cell.Y - 56)) <= 3, $"the leader ended at {first.Position.Cell}");
+    }
+
+    [Fact]
+    public void A_vehicle_with_more_orders_in_its_list_goes_on_with_them_and_one_without_a_point_stays_at_the_door()
+    {
+        var world = World();
+        var a = Build(world, 1, 10, 10);
+        var b = Build(world, 1, 50, 50);
+        var c = Build(world, 1, 30, 50);
+        world.LinkTeleporters(a.Id, b.Id);
+        world.LinkTeleporters(b.Id, c.Id);
+        world.Issue(new SetRallyPointCommand(1, b.Id, 40, 56));
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(16, 11), stats: Tank());
+        Run(world, 1);
+
+        var pad = world.TeleporterPad(a);
+        world.Issue(new MoveCommand(1, [tank.Id], pad.X, pad.Y));
+        world.Issue(new MoveCommand(1, [tank.Id], 56, 40, Queue: OrderQueue.Append));
+        Run(world, 1);
+        Assert.Single(tank.Behaviour.QueuedOrders);
+        var (order, _) = RunUntilTeleported(world, tank, 10 * SimWorld.TicksPerSecond);
+        Assert.Equal(UnitOrder.Idle, order); // not sent on to b's point
+        Run(world, 2);
+        Assert.Equal((56, 40), tank.CurrentPath[^1]); // its next order
+
+        // c has no point (the port keeps no default): a vehicle sent through b stays at c's door.
+        world.Issue(new MoveCommand(1, [tank.Id], world.TeleporterPad(b).X, world.TeleporterPad(b).Y));
+        Assert.Equal((UnitOrder.Idle, null), RunUntilTeleported(world, tank, 10 * SimWorld.TicksPerSecond));
+    }
+
+    [Fact]
+    public void Only_the_owner_sets_the_point_of_a_finished_teleporter()
+    {
+        var world = World();
+        world.SetMoney(1, 1000);
+        var finished = Build(world, 1, 10, 10);
+        world.Issue(new BuildCommand(1, [], "UCSBTE", 40, 40, 0));
+        world.Step();
+        var site = Assert.Single(world.Units, u => u.UnderConstruction);
+        Assert.Equal(StructureRole.Teleporter, site.Stats.Structure?.Role);
+
+        world.Issue(new SetRallyPointCommand(2, finished.Id, 5, 30)); // somebody else's teleporter
+        world.Issue(new SetRallyPointCommand(1, site.Id, 6, 31)); // not finished
+        Run(world, 1);
+        Assert.Null(finished.RallyPoint);
+        Assert.Null(site.RallyPoint);
+
+        world.Issue(new SetRallyPointCommand(1, finished.Id, 5, 30)); // the owner's finished one takes it
+        Run(world, 1);
+        Assert.Equal((5, 30), finished.RallyPoint);
+        Assert.Null(site.RallyPoint);
     }
 
     [Fact]

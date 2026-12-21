@@ -67,7 +67,13 @@ public sealed record CancelProductionCommand(int Player, int FactoryId, int? Ind
 /// <summary>Moves to a cell but engages enemies met on the way, then continues to the destination.</summary>
 public sealed record AttackMoveCommand(int Player, IReadOnlyList<int> UnitIds, int TargetX, int TargetY, int TargetLayer = 0, OrderQueue Queue = OrderQueue.Now) : Command(Player);
 
-public sealed record SetRallyPointCommand(int Player, int FactoryId, int X, int Y) : Command(Player);
+/// <summary>
+/// A building's destination (the original's building command 0xFB with cell and layer, Earth2150.exe 0x424100): where a
+/// factory's new units drive, where a supply centre's transporters wait, where units that came out of a teleporter or a tunnel
+/// entrance drive on (SimWorld.Teleport, SimWorld.Underground). <paramref name="Layer"/>: null keeps the building's own layer
+/// (commands of older replays).
+/// </summary>
+public sealed record SetRallyPointCommand(int Player, int FactoryId, int X, int Y, int? Layer = null) : Command(Player);
 
 /// <summary>
 /// Places a building at the anchor cell (<paramref name="X"/>, <paramref name="Y"/>). The cells it takes follow from its

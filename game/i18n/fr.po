@@ -449,10 +449,6 @@ msgid "Zielort setzen"
 msgstr "Placer le point de ralliement"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Fabriken: Zielort für neue Einheiten."
-msgstr "Usines : point de ralliement des nouvelles unités."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Reparieren"
 msgstr "Réparer"
 
@@ -5646,10 +5642,6 @@ msgid "Licht wechseln"
 msgstr "Changer les phares"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
-msgstr "Phares des véhicules : automatiques, allumés ou éteints. Selon les règles de l’original, un véhicule tous feux éteints n’est visible la nuit qu’à la moitié de la portée de vue et roule plus lentement."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"
 msgstr "Changer de script"
 
@@ -5716,6 +5708,10 @@ msgstr "Répéter les ordres : activé"
 #: game/src/UI/GameHud.Orders.cs
 msgid "Befehle wiederholen: aus"
 msgstr "Répéter les ordres : désactivé"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Clic gauche sur un ennemi : attaquer   ·   clic droit / Esc : annuler"
 
 #: game/src/UI/GameHud.cs
 msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
@@ -6974,3 +6970,67 @@ msgstr "Chemins"
 #: game/src/UI/GameHud.EdgeGrid.cs
 msgid "Gedrückt halten: {0}"
 msgstr "Maintenir : {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Fabriken: Zielort für neue Einheiten. Versorgungsdepots: wo ihre Transporter warten. Teleporter und Tunneleingänge: wohin Einheiten fahren, die dort herauskommen."
+msgstr "Usines : point de ralliement des nouvelles unités. Dépôts de ravitaillement : où leurs ravitailleurs attendent. Téléporteurs et entrées de tunnel : où vont les unités qui en sortent."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielort zeigen"
+msgstr "Montrer le point de ralliement"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Kamera zum Zielort des ausgewählten Gebäudes. Im Original S."
+msgstr "Amène la caméra au point de ralliement du bâtiment sélectionné. Dans l’original S."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Superwaffe abfeuern"
+msgstr "Tirer avec la superarme"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Raketen- und Plasmakontrollzentren, Silos und Plasmakanonen: Zielpunkt anklicken. Im Original A."
+msgstr "Centres de contrôle des missiles et du plasma, silos et canons à plasma : cliquer sur le point visé. Dans l’original A."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Anbau hinzufügen"
+msgstr "Ajouter une extension"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kraftwerke, Raketen- und Plasmakontrollzentren: den Anbau platzieren, den das Gebäude anbietet. Im Original B."
+msgstr "Centrales, centres de contrôle des missiles et du plasma : placer l’extension que propose le bâtiment. Dans l’original B."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kampagne: dasselbe wie „Transporter rufen“ auf der Weltenleiste. Im Original T."
+msgstr "Campagne : comme « Appeler le transporteur » sur la barre des mondes. Dans l’original T."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Licht der Fahrzeuge und Gebäude: automatisch, an oder aus. Nach den Regeln des Originals sind sie ohne Licht nachts nur aus halber Sichtweite zu sehen; Fahrzeuge fahren dann langsamer."
+msgstr "Feux des véhicules et des bâtiments : automatiques, allumés ou éteints. Selon les règles de l’original, tous feux éteints, ils ne sont visibles la nuit qu’à la moitié de la portée de vue ; les véhicules roulent alors plus lentement."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Feindliche Einheit oder Gebäude anklicken: Die bewaffneten Gebäude feuern darauf, solange es in Reichweite ist, bis es zerstört ist."
+msgstr "Cliquer sur une unité ou un bâtiment ennemi : les bâtiments armés tirent dessus tant qu’il est à portée, jusqu’à sa destruction."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Linksklick auf den Boden)."
+msgstr "Placer le point de ralliement des unités qui sortent du téléporteur ou de l’entrée de tunnel (ou clic gauche sur le sol)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Rechtsklick auf den Boden)."
+msgstr "Placer le point de ralliement des unités qui sortent du téléporteur ou de l’entrée de tunnel (ou clic droit sur le sol)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Die Kamera zum Zielort des Gebäudes, sobald einer gesetzt ist."
+msgstr "Amène la caméra au point de ralliement du bâtiment, dès qu’il en a un."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Munition anfordern: Das Gebäude bittet sein Versorgungsdepot um Munition, es schickt einen Transporter."
+msgstr "Demander des munitions : le bâtiment en demande à son dépôt de ravitaillement, qui envoie un ravitailleur."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Öffnet die Allianzen beim Betrag für den ersten Verbündeten."
+msgstr "Ouvre les alliances au montant destiné au premier allié."
+
+#: game/src/UI/GameHud.BuildingCommands.cs
+msgid "Kein Zielort festgelegt"
+msgstr "Aucun point de ralliement défini"

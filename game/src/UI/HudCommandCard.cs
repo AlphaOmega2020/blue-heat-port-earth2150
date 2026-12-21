@@ -9,7 +9,8 @@ namespace Earth2150.UI;
 /// memory works (Stop Z, Angreifen X, Ernten C / Bauen B, Zielort V / Abbrechen Esc at their default physical keys;
 /// rebindable, corner letters show the current binding); unavailable commands stay as faint placeholders. A slot can
 /// hold alternatives for different unit kinds: slot 2 Ernten / Reparieren / Nachladen (transporters) / Munition
-/// anfordern, slot 5 Einebnen / Auto-Reparatur / Nachladen; the first available one is shown.
+/// anfordern, slot 5 Einebnen / Auto-Reparatur / Nachladen; the first available one is shown (the buildings' Angreifen and
+/// Munition fall back to slot 5, see the list).
 /// </summary>
 public partial class HudCommandCard : PanelContainer
 {
@@ -18,16 +19,24 @@ public partial class HudCommandCard : PanelContainer
 
     public GameHud Hud { get; set; } = null!;
 
-    /// <summary><paramref name="Hotkey"/>: a Controls.KeyActions id, null for the fixed Esc, or <see cref="NoKey"/>.</summary>
-    private sealed record CommandDef(int Slot, string Glyph, string Caption, string? Hotkey, string Description, Func<HudSelection, bool> Available, Action Run, Func<GameHud, bool>? Active = null);
+    /// <summary><paramref name="Hotkey"/>: a Controls.KeyActions id, null for the fixed Esc, or <see cref="NoKey"/>. <paramref name="Short"/>: the tile's caption where the name is too long for it; the tooltip keeps the name.</summary>
+    private sealed record CommandDef(int Slot, string Glyph, string Caption, string? Hotkey, string Description, Func<HudSelection, bool> Available, Action Run, Func<GameHud, bool>? Active = null, string? Short = null);
 
-    /// <summary>A command without a key (the original had none for self-destruction, the production loop and add-ons).</summary>
+    /// <summary>A command without a key (the original binds none to self-destruction, the production loop or the power switch).</summary>
     private const string NoKey = "";
 
     private CommandDef[] _commands = [];
     /// <summary>The command each slot currently shows (alternatives share a slot).</summary>
     private readonly CommandDef?[] _shown = new CommandDef?[9];
+    /// <summary>The first available command of each slot in this pass of <see cref="Refresh"/> (null: none; unlike <see cref="_shown"/>, never stale).</summary>
+    private readonly CommandDef?[] _available = new CommandDef?[9];
     private CommandDef[][] _bySlot = [];
+
+    /// <summary>
+    /// Whether the slot, evaluated earlier in this pass (slots go in ascending order), shows a command of another key: the fallback
+    /// entries of the buildings' "Angreifen" and "Munition" show when it does. The units' own entry of the same key serves buildings too.
+    /// </summary>
+    private bool ShownByOtherCommand(int slot, string hotkey) => _available[slot] is { } held && held.Hotkey != hotkey;
 
     public override void _Ready()
     {
@@ -38,6 +47,14 @@ public partial class HudCommandCard : PanelContainer
         static string T(string id, string fallback) => Menu.MenuText.T(id, fallback, raw: true);
         // The order click of the mouse scheme in force (the HUD is rebuilt when "Maussteuerung" changes): the hints name it.
         var originalClick = SelectionController.OriginalMouse;
+        // The buildings' "Angreifen" and "Munition": on slots 1 and 2, and again on slot 5 where those are taken (see the list).
+        var buildingAttack = new CommandDef(1, "attack", T("translateCommandAttack", "Angreifen"), KeyActions.Attack,
+            T("translateCommandAttackDescription", "Objekt oder Punkt angreifen") + ": " +
+            UiText.L("Feindliche Einheit oder Gebäude anklicken: Die bewaffneten Gebäude feuern darauf, solange es in Reichweite ist, bis es zerstört ist."),
+            GameHud.HasArmedBuilding, () => Hud.BeginAttack(), h => h.Mode == HudMode.Attack);
+        var buildingAmmo = new CommandDef(2, "ammo", T("translateCommandSendSupplyRequest", "Munition"), KeyActions.SupplyRequest,
+            UiText.L("Munition anfordern: Das Gebäude bittet sein Versorgungsdepot um Munition, es schickt einen Transporter."),
+            GameHud.HasAmmoBuilding, () => Hud.RequestSupply());
         _commands =
         [
             new(0, "stop", T("translateCommandStop", "Stop"), KeyActions.Stop, T("translateCommandStopDescription", "Alle laufenden Aktionen abbrechen"), s => s.Mobile.Count > 0, () => Hud.Stop()),
@@ -81,9 +98,6 @@ public partial class HudCommandCard : PanelContainer
             new(5, "reload", T("translateCommandGetSupply", "Nachladen"), KeyActions.FetchSupply,
                 UiText.L("Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."),
                 s => s.AmmoUnits.Count > 0, () => Hud.FetchSupply()),
-            new(6, "escort", T("translateCommandShowSuppliersLandingZone", "Zeigen"), NoKey,
-                T("translateCommandShowSuppliersLandingZoneDescription", "Zielort der Versorgungstransporter zeigen"),
-                s => s.SupplyCentres.Count > 0, () => Hud.ShowSupplyAssembly()),
             // Routes (GameHud.Routes.cs): the original's mining and processing places; it has no keys for them.
             new(4, "harvest", T("translateCommandSetMine", "Abbauort"), NoKey,
                 originalClick
@@ -152,8 +166,9 @@ public partial class HudCommandCard : PanelContainer
                 T("translateCommandPowerOffDescription", "Stromversorgung aus") + " / " + T("translateCommandPowerOnDescription", "Stromversorgung an") + ": " +
                 UiText.L("Ausgeschaltete Gebäude verlassen ihr Energienetz und arbeiten nicht; ihr Strom geht an andere Gebäude im Netz."),
                 s => GameHud.PowerSwitchable(s).Any(), () => Hud.TogglePower(), h => GameHud.PowerSwitchable(h.Current).Any(b => b.PowerOff)),
-            // Building commands (GameHud.Economy.cs) on the slots units use: buildings have no stop, attack or harvest. The
-            // original has no keys for them.
+            // Building commands (GameHud.Economy.cs) on the slots units use: buildings have no stop or harvest. The original binds
+            // no key to self-destruction or the production loop; its add-on key is B (translateShortcutUpgrade, row Upgrade 0x742B04 of
+            // the key table at 0x7422A8: Shift+B here).
             new(0, "destruct", T("translateCommandAutodestruction", "Zerstörung"), NoKey,
                 T("translateCommandAutodestructionDescription", "Selbstzerstörung") + ": " +
                 UiText.L("Das Gebäude zerstört sich nach 10 Sekunden; noch einmal klicken bricht ab. Eine Baustelle wird so aufgegeben, die Credits für den noch nicht gebauten Teil kommen zurück."),
@@ -162,15 +177,16 @@ public partial class HudCommandCard : PanelContainer
                 T("translateCommandProductionContinuousDescription", "Produktionsschleife") + ": " +
                 UiText.L("Die Fabrik baut ihre Warteschlange immer wieder: Jede fertige Einheit wird hinten wieder eingereiht."),
                 s => s.Factories.Count > 0, () => Hud.ToggleProductionLoop(), h => h.Current.Factories.Count > 0 && h.Current.Factories.All(f => f.ProductionLoop)),
-            new(2, "solar", T("translateCommandAddSolarBattery", "Solarzelle"), NoKey,
+            new(2, "solar", T("translateCommandAddSolarBattery", "Solarzelle"), KeyActions.AddOn,
                 T("translateCommandAddSolarBatteryDescription", "Solarzelle hinzufügen") + ": " +
                 UiText.L("Neben dem Kraftwerk oder einer seiner Solarzellen platzieren (höchstens 10). Nur angeschlossene Solarzellen liefern Strom."),
                 s => Hud.AddOnMaster(s, "SolarBattery") != null, () => Hud.BeginAddOn("SolarBattery"), h => h.Ghost.AddOnMaster != null && h.Mode == HudMode.Place),
-            new(2, "reactor", T("translateCommandAddGenerator", "Atomreaktor"), NoKey,
+            new(2, "reactor", T("translateCommandAddGenerator", "Atomreaktor"), KeyActions.AddOn,
                 T("translateCommandAddGeneratorDescription", "Neuen Atomreaktor hinzufügen") + ": " +
                 UiText.L("Neben dem Kraftwerk oder einem seiner Reaktoren platzieren (höchstens 4); jeder Reaktor liefert zusätzlichen Strom."),
                 s => Hud.AddOnMaster(s, "Generator") != null, () => Hud.BeginAddOn("Generator"), h => h.Ghost.AddOnMaster != null && h.Mode == HudMode.Place),
-            // Teleporters (GameHud.Teleport.cs): the original's "Zielort" and "Ziel zeigen" (only with a destination).
+            // Teleporters (GameHud.Teleport.cs): the original's "Ziel festlegen" and "Ziel zeigen" (only with a destination); the
+            // original binds no key to them.
             new(4, "rally", T("translateCommandSetTeleportDestination", "Ziel festlegen"), NoKey,
                 T("translateCommandSetTeleportDestinationDescription", "Zielteleporter festlegen") + ": " +
                 (originalClick
@@ -180,19 +196,46 @@ public partial class HudCommandCard : PanelContainer
             new(5, "escort", T("translateCommandShowTeleportDestination", "Ziel zeigen"), NoKey,
                 T("translateCommandShowTeleportDestinationDescription", "Zielteleporter zeigen"),
                 s => Hud.ConnectedTeleporters(s).Any(), () => Hud.ShowTeleportDestination()),
-            // The mass-destruction line (GameHud.SuperWeapons.cs): add-ons, the shot, the weather control's orders.
-            new(2, "silo", T("translateCommandAddSilos", "Silo hinzu"), NoKey,
+            // The mass-destruction line (GameHud.SuperWeapons.cs): add-ons (the original's B, row Upgrade 0x742B04), the shot (its A,
+            // row SuperAttack 0x742AF0: Ctrl+X here, command 0xF8), the weather control's orders (no keys).
+            new(2, "silo", T("translateCommandAddSilos", "Silo hinzu"), KeyActions.AddOn,
                 T("translateCommandAddSilosDescription", "Silo hinzufügen") + ": " +
                 UiText.L("Neben dem Raketenkontrollzentrum oder einem seiner Silos platzieren (höchstens 4). Ein Versorgungstransporter bringt jedem Silo seine Rakete (5.000 CR, Forschung „ballistische Atomrakete“)."),
                 s => Hud.AddOnMaster(s, "Silos") != null, () => Hud.BeginAddOn("Silos"), h => h.Ghost.AddOnMaster != null && h.Mode == HudMode.Place),
-            new(2, "plasma", T("translateCommandAddPlasmaCannon", "Kanone hinzu"), NoKey,
+            new(2, "plasma", T("translateCommandAddPlasmaCannon", "Kanone hinzu"), KeyActions.AddOn,
                 T("translateCommandAddPlasmaCannonDescription", "Plasmakanone hinzufügen") + ": " +
                 UiText.L("Neben dem Plasmakontrollzentrum oder einer seiner Kanonen platzieren (höchstens 4). Jede Kanone lädt sich nach dem Bau und nach jedem Schuss 200 Sekunden lang auf."),
                 s => Hud.AddOnMaster(s, "PlasmaCannon") != null, () => Hud.BeginAddOn("PlasmaCannon"), h => h.Ghost.AddOnMaster != null && h.Mode == HudMode.Place),
-            new(1, "attack", T("translateCommandAttack", "Angreifen"), NoKey,
+            new(1, "attack", T("translateCommandAttack", "Angreifen"), KeyActions.SuperAttack,
                 T("translateCommandAttackDescription", "Objekt oder Punkt angreifen") + ": " +
                 UiText.L("Zielpunkt anklicken, überall auf der Karte. Das Kontrollzentrum gibt den Schuss an seinen nächsten Anbau weiter (Silo oder Kanone), der feuert, sobald er bereit ist. Trifft alle Einheiten im Umkreis, auch eigene."),
                 s => Hud.SuperShooters(s).Any(), () => Hud.BeginSuperFire(), h => h.Mode == HudMode.SuperFire),
+            // The buildings' share of the units' commands (GameHud.BuildingCommands.cs): armed towers attack a unit (the original's
+            // command 8, row Attack 0x742974), buildings ask for ammunition (0x1A, row SupplyRequest 0x7429C4), the destination of
+            // teleporters (slot 1: 4 and 5 hold their own target) and tunnel entrances (0xFB, row SetAssemblyPoint 0x742B2C), "Zielort
+            // zeigen" (its S, row ShowAssemblyPoint 0x742B40). A slot shows its first available entry, so a building's own commands (a
+            // factory's, headquarters', teleporter's, control centre's, add-ons, "Zielort zeigen") take slot 1 or 2 from "Angreifen" and "Munition": these then show on slot 5 (their second
+            // entries, last of the slot, so that they displace none). Where slot 5 is taken too (a headquarters' mode, the supply
+            // centre's "Reaktion", a connected teleporter's "Ziel zeigen", a factory with both commands shows attack only) there is
+            // no tile and only the key X / F4 works [port].
+            new(1, "rally", T("translateCommandSetDestination", "Zielort"), KeyActions.Rally,
+                originalClick ? UiText.L("Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Linksklick auf den Boden).")
+                    : UiText.L("Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Rechtsklick auf den Boden)."),
+                s => GameHud.HasRole(s, Simulation.Units.StructureRole.Teleporter), () => Hud.BeginRally(), h => h.Mode == HudMode.Rally),
+            new(4, "rally", T("translateCommandSetDestination", "Zielort"), KeyActions.Rally,
+                originalClick ? UiText.L("Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Linksklick auf den Boden).")
+                    : UiText.L("Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Rechtsklick auf den Boden)."),
+                s => GameHud.HasRole(s, Simulation.Units.StructureRole.TunnelEntrance), () => Hud.BeginRally(), h => h.Mode == HudMode.Rally),
+            // "Zeigen" only where the command goes to a supply centre's place; else "Zielort zeigen" (the first building's point).
+            new(2, "escort", T("translateCommandShowSuppliersLandingZone", "Zeigen"), KeyActions.ShowAssemblyPoint,
+                T("translateCommandShowSuppliersLandingZoneDescription", "Zielort der Versorgungstransporter zeigen"),
+                GameHud.ShowsSupplyCentre, () => Hud.ShowAssemblyPoint()),
+            new(2, "escort", T("translateShortcutShowAssemblyPoint", "Zielort zeigen"), KeyActions.ShowAssemblyPoint,
+                UiText.L("Die Kamera zum Zielort des Gebäudes, sobald einer gesetzt ist."),
+                GameHud.HasDestination, () => Hud.ShowAssemblyPoint(), Short: T("translateCommandShowSuppliersLandingZone", "Zeigen")),
+            new(5, "ammo", T("translateShortcutGiveMoneyToAlly", "Credits an Verbündete"), KeyActions.GiveMoneyToAlly,
+                UiText.L("Öffnet die Allianzen beim Betrag für den ersten Verbündeten."),
+                GameHud.HasRefinery, () => DiplomacyPanel.Current?.OpenGiveMoney(), Short: UiText.L("CR senden")),
             new(1, "rain", T("translateCommandRain", "Regen"), NoKey,
                 T("translateCommandRainDescription", "Regen") + ": " +
                 UiText.L("Ab halber Ladung. Regenwolken über dem Ziel (Umkreis 30 Felder, 2 Minuten): Solarzellen darunter liefern bis zu 60 % weniger Strom."),
@@ -209,6 +252,9 @@ public partial class HudCommandCard : PanelContainer
                 T("translateCommandMeteorRainDescription", "Meteoritenschauer starten") + ": " +
                 UiText.L("Volle Ladung. Ein Meteoritenschauer über dem Ziel (Umkreis 30 Felder, anderthalb Minuten): jeder Meteorit trifft alles im Umkreis von 2 bis 4 Feldern (meist 800 Schaden), auch eigene Einheiten."),
                 s => Hud.OffersWeather(s, Simulation.WeatherOrder.MeteorRain), () => Hud.BeginWeather(Simulation.WeatherOrder.MeteorRain), h => h.Mode == HudMode.Weather),
+            // After the weather orders, which have no key: a tower selected with a weather control centre must not hide them.
+            buildingAttack,
+            buildingAmmo,
             new(4, "wind", T("translateCommandWind", "Wind"), NoKey,
                 T("translateCommandWindDescription", "Wind") + ": " +
                 UiText.L("Ab halber Ladung. Wind in Richtung des angeklickten Punkts (anderthalb Minuten): er treibt die Wolken vor sich her."),
@@ -217,6 +263,9 @@ public partial class HudCommandCard : PanelContainer
                 T("translateCommandClearSkyDescription", "Klarer Himmel") + ": " +
                 UiText.L("Volle Ladung. Löst die Regen- oder Schneewolke am angeklickten Ort auf (auch ein Gewitter)."),
                 s => Hud.OffersWeather(s, Simulation.WeatherOrder.ClearSky), () => Hud.BeginWeather(Simulation.WeatherOrder.ClearSky), h => h.Mode == HudMode.Weather),
+            // The buildings' "Angreifen" and "Munition" on slot 5 where slot 1 or 2 shows another command (after every slot-5 entry above).
+            buildingAttack with { Slot = 5, Available = s => GameHud.HasArmedBuilding(s) && ShownByOtherCommand(1, KeyActions.Attack) },
+            buildingAmmo with { Slot = 5, Available = s => GameHud.HasAmmoBuilding(s) && ShownByOtherCommand(2, KeyActions.SupplyRequest) },
             // Minelayers (GameHud.Mines.cs), ahead of the combat orders on the same slots.
             new(3, "mine", T("translateCommandAddPoint", "Mine legen"), KeyActions.LayMine,
                 T("translateCommandAddPointDescription", "Mine legen") + ": " +
@@ -303,7 +352,7 @@ public partial class HudCommandCard : PanelContainer
         _shown[slot] = def;
         var tile = _slots[slot];
         tile.Glyph = def.Glyph;
-        tile.Caption = def.Caption;
+        tile.Caption = def.Short ?? def.Caption;
         // Current binding (the HUD is rebuilt when bindings change); unbound commands show no letter.
         var label = def.Hotkey == null ? HudStyle.KeyLabel(Key.Escape) : def.Hotkey == NoKey ? "" : InputBindings.Label(def.Hotkey);
         tile.Hotkey = label;
@@ -322,6 +371,7 @@ public partial class HudCommandCard : PanelContainer
             if (defs.Length == 0)
                 continue;
             var def = defs.FirstOrDefault(c => c.Available(selection));
+            _available[slot] = def;
             var available = def != null;
             def ??= _shown[slot] ?? defs[0];
             Show(slot, def);

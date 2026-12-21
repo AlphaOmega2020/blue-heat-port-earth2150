@@ -12,6 +12,7 @@ namespace Earth2150.UI;
 /// switches the selected units to the next state their script offers, a right click to the previous one. Settings the
 /// unit's script lacks (Normal: fire modes, target choice, retreat) are shown dimmed. Below: "Licht" (auto, on, off),
 /// which every vehicle's script has, and the order list ("Befehle aufzeichnen", "Befehlsliste ausführen", "Wiederholen").
+/// With only buildings selected the strip shows "Licht" alone, for a building whose lights switch (GameHud.LightsUnit).
 /// </summary>
 public partial class HudStanceStrip : VBoxContainer
 {
@@ -141,10 +142,28 @@ public partial class HudStanceStrip : VBoxContainer
 
     public void Refresh(HudSelection selection)
     {
+        // Buildings have the lights too (SimWorld.HasLights): a selection of buildings shows "Licht" alone.
         var mobile = selection.Mobile.Count > 0;
-        Visible = mobile;
-        if (!mobile)
+        var lit = Hud.LightsUnit(selection);
+        Visible = mobile || lit != null;
+        if (!Visible)
             return;
+        _lit = lit;
+        _lights.Visible = lit != null;
+        if (lit != null)
+        {
+            var states = _lightsSetting.States;
+            var current = Hud.CurrentStance(lit, StanceKind.Lights);
+            _lights.Label = current >= 0 && current < states.Length ? states[current] : "";
+            _lights.Highlight = current != (int)PlatoonLights.Auto;
+        }
+
+        _record.GetParent<Control>().Visible = mobile;
+        if (!mobile)
+        {
+            _grid.Visible = false;
+            return;
+        }
 
         // The primary combat unit (the first whose script has settings at all; computer players' units have none).
         var primary = selection.Armed.FirstOrDefault(u => Hud.StanceValues(u, StanceKind.Movement).Count > 0);
@@ -172,29 +191,6 @@ public partial class HudStanceStrip : VBoxContainer
                 var kind = setting.Kind;
                 button.TooltipFactory = () => StateTip(setting, states, Hud.CurrentStance(primary, kind), Hud.StanceValues(primary, kind));
             }
-        }
-
-        // The lights of the first selected vehicle whose script has them (every human player's vehicle); no allocation per frame
-        // (an indexed loop, no list: the tooltip builds its list when it is shown).
-        Unit? lit = null;
-        var mobileUnits = selection.Mobile;
-        for (var i = 0; i < mobileUnits.Count; i++)
-        {
-            if (Hud.World.Offers(mobileUnits[i], StanceKind.Lights, (int)PlatoonLights.Off))
-            {
-                lit = mobileUnits[i];
-                break;
-            }
-        }
-
-        _lit = lit;
-        _lights.Visible = lit != null;
-        if (lit != null)
-        {
-            var states = _lightsSetting.States;
-            var current = Hud.CurrentStance(lit, StanceKind.Lights);
-            _lights.Label = current >= 0 && current < states.Length ? states[current] : "";
-            _lights.Highlight = current != (int)PlatoonLights.Auto;
         }
 
         _record.Highlight = Hud.RecordingOrders;

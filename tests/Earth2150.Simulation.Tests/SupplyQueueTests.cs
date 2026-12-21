@@ -273,6 +273,22 @@ public class SupplyQueueTests
     private static int Chebyshev((int X, int Y) a, (int X, int Y) b) => System.Math.Max(System.Math.Abs(a.X - b.X), System.Math.Abs(a.Y - b.Y));
 
     [Fact]
+    public void A_tower_short_of_rounds_is_queued_at_its_centre_when_the_player_asks_for_ammunition()
+    {
+        var world = World();
+        var centre = Centre(world, 1, 4, 4);
+        var tower = world.SpawnStructure("TOWER", 1, (12, 8), 0, new UnitStats { MaxHp = 800, Speed = Fix.Zero, Weapons = Tank().Weapons, Structure = new StructureStats() }, [(12, 8)]);
+        world.ScriptSetAmmo(tower.Id, 90); // short of rounds, but above the half at which a tower asks by itself
+        Run(world, 20);
+        Assert.True(SimWorld.NeedsAmmo(tower));
+        Assert.Equal(0, centre.SupplyRequestCount);
+
+        world.Issue(new RequestSupplyCommand(1, [tower.Id])); // "Munition anfordern"
+        Run(world, 20);
+        Assert.Equal(1, centre.SupplyRequestCount);
+    }
+
+    [Fact]
     public void A_transporter_handed_to_another_player_gives_the_giver_back_what_it_paid_for_its_load()
     {
         var world = World();

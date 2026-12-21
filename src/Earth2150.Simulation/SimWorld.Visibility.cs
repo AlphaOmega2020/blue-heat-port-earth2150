@@ -78,8 +78,9 @@ public sealed partial class SimWorld
         // At night a vehicle with its lights off is seen only from within half the sight of who looks (UpdateDark). Only with
         // night sight (a snapshot's mark makes no vehicle dark in a world without it) and only on the surface: a vehicle that
         // went down a lift since the last pass keeps its mark until the next one (the mark stays as it is, so snapshots restore
-        // it exactly), and underground it is seen through that layer's grid as before.
-        if (unit.Dark && unit.Layer == SurfaceLayer && (Rules & PlayRules.NightSight) != 0)
+        // it exactly), and underground it is seen through that layer's grid as before. A destroyed one is no longer passed (UpdateDark
+        // walks the living list), so its last mark says nothing: the cell it stood on is what the display asks about (a building's memory).
+        if (unit.Dark && unit.IsAlive && unit.Layer == SurfaceLayer && (Rules & PlayRules.NightSight) != 0)
             return (unit.DarkSeenBy & (1 << player)) != 0;
 
         var vision = VisionFor(unit.Layer);
@@ -195,11 +196,11 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// Vehicles at night with their lights off (<see cref="LightsOff"/>, on the surface): the original's vision pass marks such
-    /// a vehicle seen by an observer only when it is within half the observer's sight now (Earth2150.exe 0x40ED90,
-    /// loc_40F192–loc_40F1C2: at night, for a vehicle whose byte +0xCE is 2, the distance max(dx, dy) + min(dx, dy) / 2 against
+    /// Vehicles and buildings at night with their lights off (<see cref="LightsOff"/>, on the surface): the original's vision
+    /// pass marks such a unit seen by an observer only when it is within half the observer's sight now (Earth2150.exe 0x40ED90,
+    /// loc_40F192–loc_40F1C2: at night, for a unit whose byte +0xCE is 2, the distance max(dx, dy) + min(dx, dy) / 2 against
     /// half the radius already lowered by night and snow). The underground pass (0x40F650) reads no clock. A script reveal
-    /// over the vehicle's cell shows it as before. Cost: the vehicles with their lights off times the observers.
+    /// over the unit's cell shows it as before. Cost: the units with their lights off times the observers.
     /// </summary>
     private void UpdateDark(bool night)
     {

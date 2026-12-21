@@ -66,7 +66,14 @@ public partial class GameHud
                     _ => CursorKind.Dig,
                 };
             case HudMode.Attack:
-                return Selection.UnitAtScreen(mouse, enemies: true) != null ? CursorKind.Attack : CursorKind.Target;
+            {
+                var enemy = Selection.UnitAtScreen(mouse, enemies: true);
+                // Armed buildings alone get an order only for a unit the simulation takes it against (TowersTakeAttack, as IssueAttack
+                // asks): else the click would do nothing.
+                if (Current.Armed.Count == 0 && (enemy == null || !Selection.TowersTakeAttack(Current.Units, enemy)))
+                    return CursorKind.Forbidden;
+                return enemy != null ? CursorKind.Attack : CursorKind.Target;
+            }
             case HudMode.Rally:
                 return CursorKind.Move;
             case HudMode.PlatoonAdd or HudMode.PlatoonRemove:

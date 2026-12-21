@@ -403,8 +403,8 @@ public sealed partial class SimWorld
     /// </summary>
     public (int X, int Y) SupplyAssemblyOf(Unit centre)
     {
-        if (centre.RallyPoint is { } rally) // set by SetRallyPointCommand without a bounds check: clamped like the default point
-            return (System.Math.Clamp(rally.X, 0, Nav.Width - 1), System.Math.Clamp(rally.Y, 0, Nav.Height - 1));
+        if (centre.RallyPoint is { } rally) // kept on the map where it enters the state (InMap)
+            return rally;
         var pad = PadCellOf(centre);
         var (ox, oy) = Turn((SupplyAssemblyCells, 0), centre.Heading);
         return (System.Math.Clamp(pad.X + ox, 0, Nav.Width - 1), System.Math.Clamp(pad.Y + oy, 0, Nav.Height - 1));

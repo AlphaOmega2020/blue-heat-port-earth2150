@@ -131,12 +131,19 @@ public sealed partial class SimWorld
         _ => 0,
     };
 
-    /// <summary>Whether a unit has lights to switch (every vehicle; buildings keep their lamps).</summary>
-    public static bool HasLights(Unit unit) => !unit.IsStructure;
+    /// <summary>
+    /// Whether a unit has lights to switch: every vehicle, and every finished building but walls, bridges and works sites (LC
+    /// laser fence towers included). The original's building command handler takes the lights order (0x2C) for any building
+    /// and keeps it in the same byte (+0xCE) as a vehicle (Earth2150.exe 0x424100 → 0x410BF0).
+    /// </summary>
+    public static bool HasLights(Unit unit) =>
+        !unit.IsStructure || (!unit.UnderConstruction && unit.Stats.Works is WorksKind.None or WorksKind.LaserWall);
 
     /// <summary>
-    /// A vehicle with its lights switched off (<see cref="UnitBehaviour.Lights"/> Off) while <see cref="PlayRules.NightSight"/>
-    /// applies: only then do the lights change the rules (unseen beyond half range at night, slower at night and underground).
+    /// A vehicle or building with its lights switched off (<see cref="UnitBehaviour.Lights"/> Off) while <see cref="PlayRules.NightSight"/>
+    /// applies: only then do the lights change the rules (unseen beyond half range at night, vehicles slower at night and underground).
+    /// Buildings too: their class flags (0x10101, 0x45D530) pass the vision pass's vehicle test (0x101, 0x40F173), so the darkness
+    /// rule of SimWorld.Visibility holds for them as well.
     /// </summary>
     public bool LightsOff(Unit unit) => HasLights(unit) && unit.Behaviour.Lights == PlatoonLights.Off && (Rules & PlayRules.NightSight) != 0;
 
@@ -419,9 +426,15 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>Whether a computer player's unit refuses an attack (Ai\Tank Attack: nothing left in its ammunition weapons, or an aircraft it cannot hit).</summary>
+    /// <summary>
+    /// Whether a unit refuses an attack. A computer player's unit (Ai\Tank Attack): nothing left in its ammunition weapons, or an aircraft
+    /// it cannot hit. A building [port]: an aircraft it cannot hit, as its ordered target would keep it from firing at anything else
+    /// (SelectTarget) and it cannot move to get in reach.
+    /// </summary>
     private bool RefusesAttack(Unit unit, Unit? target)
     {
+        if (unit.IsStructure)
+            return target is { IsAirborne: true } && !CanTargetAir(unit);
         if (!HasCombatScript(unit) || ScriptOf(unit) != UnitScript.Computer || Combat.LegacyIdleEngage)
             return false;
         if (target is { IsAirborne: true } && !CanTargetAir(unit))
@@ -1277,7 +1290,7 @@ public sealed partial class SimWorld
         b.Targeting = Enum.IsDefined((TargetChoice)s.Targeting) ? (TargetChoice)s.Targeting : TargetChoice.Nearest;
         b.Retreat = Enum.IsDefined((RetreatMode)s.Retreat) ? (RetreatMode)s.Retreat : RetreatMode.None;
         b.AttackRuns = s.AttackRuns;
-        // Buildings keep their lamps: a malformed snapshot's lights on one count as Auto.
+        // A unit without lights (a wall, a bridge, a works site) counts as Auto, as does a malformed value.
         b.Lights = HasLights(unit) && Enum.IsDefined((PlatoonLights)s.Lights) ? (PlatoonLights)s.Lights : PlatoonLights.Auto;
     }
 

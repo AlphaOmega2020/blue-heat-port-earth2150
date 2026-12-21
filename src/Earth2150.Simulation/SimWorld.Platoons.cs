@@ -435,12 +435,18 @@ public sealed partial class SimWorld
             if (!_platoonSeen.Add(id) || Find(id) is not { PlatoonId: not 0 } unit || unit.Owner != command.Player || !_platoons.TryGetValue(unit.PlatoonId, out var platoon) ||
                 IsOrderedPlatoon(platoon) || WouldRefuseOrder(unit, command)) // a member that refuses the order stays with its platoon (SimWorld.Rearm)
                 continue;
-            var members = platoon.MembersInternal;
-            for (var i = 0; i < members.Count; i++)
-            {
-                if (members[i].UnitId == id)
-                    members[i] = members[i] with { Flags = (members[i].Flags & ~StateFlags) | PlatoonMemberFlags.Detached };
-            }
+            DetachMember(platoon, id);
+        }
+    }
+
+    /// <summary>Sets a member apart: it has an order of its own, and the platoon leaves it alone until the next order to the whole platoon.</summary>
+    private static void DetachMember(Platoon platoon, int unitId)
+    {
+        var members = platoon.MembersInternal;
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i].UnitId == unitId)
+                members[i] = members[i] with { Flags = (members[i].Flags & ~StateFlags) | PlatoonMemberFlags.Detached };
         }
     }
 

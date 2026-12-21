@@ -148,6 +148,7 @@ public partial class WorldSwitchBar : VBoxContainer
         _flights.Visible = lines.Count > 0;
 
         _actionCommand = _secondaryCommand = _launchCommand = null;
+        _launchCalls = false;
         _commandsFor = Worlds.ShownSelection;
         // Godot ends the press on a button that is hidden, even for a moment, so each branch shows or hides a button once. The
         // commands are cleared before: hiding sends the button a release (Viewport::_drop_mouse_focus), which can fire Pressed.

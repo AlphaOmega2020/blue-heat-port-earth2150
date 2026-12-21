@@ -113,7 +113,7 @@ public sealed class UnitBehaviour
     /// <summary>Aircraft: attack runs over the target ("*Dyn. Angriff") instead of hovering in range ("*Stat. Angriff", the default).</summary>
     public bool AttackRuns { get; internal set; }
     /// <summary>
-    /// The vehicle's lights (<see cref="StanceKind.Lights"/>; byte +0xCE: 0 auto, 1 on, 2 off). Auto lights them at night and
+    /// The lights of a vehicle or finished building (<see cref="StanceKind.Lights"/>; byte +0xCE: 0 auto, 1 on, 2 off). Auto lights them at night and
     /// underground (0x40E6E0); only Off changes the rules (Earth2150.exe 0x40ED90 loc_40F1C2, 0x4B50C0).
     /// </summary>
     public PlatoonLights Lights { get; internal set; }

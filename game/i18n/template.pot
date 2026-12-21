@@ -359,7 +359,7 @@ msgstr ""
 msgid "Zum Missionsgebiet fliegen"
 msgstr ""
 
-#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Debug/QaDriver.Transporter.cs
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/Controls/KeyActions.cs game/src/Debug/QaDriver.Transporter.cs
 msgid "Transporter rufen"
 msgstr ""
 
@@ -377,6 +377,10 @@ msgstr ""
 
 #: game/src/Campaign/WorldSwitchBar.Transporter.cs
 msgid "Der Transporter kommt aus der anderen Welt hierher ({0} Flug)."
+msgstr ""
+
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudCommandCard.cs game/src/UI/HudRoster.cs game/src/UI/HudStanceStrip.cs game/src/UI/HudTray.cs
+msgid "Taste: {0}"
 msgstr ""
 
 #: game/src/Campaign/WorldSwitchBar.Transporter.cs
@@ -720,7 +724,15 @@ msgid "Zielort setzen"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
-msgid "Fabriken: Zielort für neue Einheiten."
+msgid "Fabriken: Zielort für neue Einheiten. Versorgungsdepots: wo ihre Transporter warten. Teleporter und Tunneleingänge: wohin Einheiten fahren, die dort herauskommen."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs game/src/UI/HudCommandCard.cs
+msgid "Zielort zeigen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Kamera zum Zielort des ausgewählten Gebäudes. Im Original S."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
@@ -785,6 +797,14 @@ msgstr ""
 
 #: game/src/Controls/KeyActions.cs
 msgid "Gebäudewaffen verbessern"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Superwaffe abfeuern"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Raketen- und Plasmakontrollzentren, Silos und Plasmakanonen: Zielpunkt anklicken. Im Original A."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs game/src/UI/GameHud.Mines.cs game/src/UI/HudCommandCard.cs
@@ -888,7 +908,7 @@ msgid "Licht wechseln"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
-msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
+msgid "Licht der Fahrzeuge und Gebäude: automatisch, an oder aus. Nach den Regeln des Originals sind sie ohne Licht nachts nur aus halber Sichtweite zu sehen; Fahrzeuge fahren dann langsamer."
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs game/src/UI/HudStanceStrip.cs
@@ -972,6 +992,14 @@ msgid "Baumenü"
 msgstr ""
 
 #: game/src/Controls/KeyActions.cs
+msgid "Anbau hinzufügen"
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kraftwerke, Raketen- und Plasmakontrollzentren: den Anbau platzieren, den das Gebäude anbietet. Im Original B."
+msgstr ""
+
+#: game/src/Controls/KeyActions.cs
 msgid "Mauer / Laserzaun"
 msgstr ""
 
@@ -1051,6 +1079,10 @@ msgstr ""
 msgid "Kampagne: zwischen Hauptbasis und Einsatzgebiet wechseln. Im Original war es Q; wer das möchte, legt hier Q fest (Q dreht sonst die Kamera nach links: „Tauschen“ legt die Drehung auf die alte Taste)."
 msgstr ""
 
+#: game/src/Controls/KeyActions.cs
+msgid "Kampagne: dasselbe wie „Transporter rufen“ auf der Weltenleiste. Im Original T."
+msgstr ""
+
 #: game/src/Controls/KeyActions.cs game/src/UI/DiplomacyPanel.cs
 msgid "Allianzen"
 msgstr ""
@@ -1059,7 +1091,7 @@ msgstr ""
 msgid "Die Mitspieler mit ihrem Status: Allianz anbieten, neutral oder Feind; Angebote annehmen oder ablehnen; Verbündeten Credits oder Einheiten senden. Im Original F5."
 msgstr ""
 
-#: game/src/Controls/KeyActions.cs game/src/UI/DiplomacyPanel.cs
+#: game/src/Controls/KeyActions.cs game/src/UI/DiplomacyPanel.cs game/src/UI/HudCommandCard.cs
 msgid "Credits an Verbündete"
 msgstr ""
 
@@ -4343,7 +4375,7 @@ msgstr ""
 msgid "Diesen Spieler wieder angreifen."
 msgstr ""
 
-#: game/src/UI/DiplomacyPanel.cs
+#: game/src/UI/DiplomacyPanel.cs game/src/UI/HudCommandCard.cs
 msgid "CR senden"
 msgstr ""
 
@@ -4369,6 +4401,10 @@ msgstr ""
 
 #: game/src/UI/DiplomacyPanel.cs
 msgid "Warte"
+msgstr ""
+
+#: game/src/UI/GameHud.BuildingCommands.cs
+msgid "Kein Zielort festgelegt"
 msgstr ""
 
 #: game/src/UI/GameHud.EdgeGrid.cs
@@ -4741,6 +4777,10 @@ msgstr ""
 
 #: game/src/UI/GameHud.cs
 msgid "{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   {2}Shift+Mausrad: drehen   ·   Rechtsklick / Esc: abbrechen"
+msgstr ""
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
 msgstr ""
 
 #: game/src/UI/GameHud.cs
@@ -5125,16 +5165,24 @@ msgstr ""
 msgid "Zug"
 msgstr ""
 
-#: game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudCommandCard.cs game/src/UI/HudRoster.cs game/src/UI/HudStanceStrip.cs game/src/UI/HudTray.cs
-msgid "Taste: {0}"
+#: game/src/UI/HudCommandCard.cs
+msgid "Angreifen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Objekt oder Punkt angreifen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Feindliche Einheit oder Gebäude anklicken: Die bewaffneten Gebäude feuern darauf, solange es in Reichweite ist, bis es zerstört ist."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Munition anfordern: Das Gebäude bittet sein Versorgungsdepot um Munition, es schickt einen Transporter."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Alle laufenden Aktionen abbrechen"
-msgstr ""
-
-#: game/src/UI/HudCommandCard.cs
-msgid "Angreifen"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5207,14 +5255,6 @@ msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
 msgid "Nachladen: Flugzeuge fliegen zum Versorgungsdepot und laden über seinem Landeplatz nach, andere Einheiten fordern Munition an. Flugzeuge ohne Munition fliegen von selbst zurück."
-msgstr ""
-
-#: game/src/UI/HudCommandCard.cs
-msgid "Zeigen"
-msgstr ""
-
-#: game/src/UI/HudCommandCard.cs
-msgid "Zielort der Versorgungstransporter zeigen"
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
@@ -5474,11 +5514,31 @@ msgid "Neben dem Plasmakontrollzentrum oder einer seiner Kanonen platzieren (hö
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Objekt oder Punkt angreifen"
+msgid "Zielpunkt anklicken, überall auf der Karte. Das Kontrollzentrum gibt den Schuss an seinen nächsten Anbau weiter (Silo oder Kanone), der feuert, sobald er bereit ist. Trifft alle Einheiten im Umkreis, auch eigene."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs
-msgid "Zielpunkt anklicken, überall auf der Karte. Das Kontrollzentrum gibt den Schuss an seinen nächsten Anbau weiter (Silo oder Kanone), der feuert, sobald er bereit ist. Trifft alle Einheiten im Umkreis, auch eigene."
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Linksklick auf den Boden)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Rechtsklick auf den Boden)."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zeigen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort der Versorgungstransporter zeigen"
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Die Kamera zum Zielort des Gebäudes, sobald einer gesetzt ist."
+msgstr ""
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Öffnet die Allianzen beim Betrag für den ersten Verbündeten."
 msgstr ""
 
 #: game/src/UI/HudCommandCard.cs

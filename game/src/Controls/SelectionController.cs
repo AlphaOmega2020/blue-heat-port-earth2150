@@ -1,6 +1,7 @@
 ﻿using Earth2150.Core;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
+using Earth2150.UI;
 using Earth2150.World;
 using Godot;
 
@@ -80,11 +81,25 @@ public partial class SelectionController : Control
     /// is no enemy is not attacked, whoever has it now; the player's own one is (lost there, it is attacked as an enemy's). They answer as to an attack, so the order does not tell. The armed units move, and with
     /// them the selected members of their platoons: an attack names every unit, so a move that left the unarmed ones out would set the
     /// named ones apart from their platoon (SimWorld.NotePlatoonOrder); loose unarmed units stay where they are, as at an attack.
+    /// <paramref name="selection"/>: the selected units, whose armed buildings (the original's building command 8) fire at a target seen
+    /// now and keep no order list; they get the order only where <see cref="TowersTakeAttack"/> says so, as the cursor shows. One mark and
+    /// one <see cref="OrderIssued"/> for the whole selection.
     /// </summary>
-    internal void IssueAttack(UnitView target, List<int> ids, OrderQueue queue)
+    internal void IssueAttack(UnitView target, List<int> ids, OrderQueue queue, IReadOnlyList<Unit>? selection = null)
     {
         var attack = new AttackCommand(Player, ids, target.Unit.Id, queue);
         var world = View.World;
+        List<int>? buildings = null;
+        if (selection != null)
+        {
+            var taking = new List<int>();
+            if (TowersTakeAttack(selection, target, taking))
+                buildings = taking;
+        }
+
+        var towers = buildings != null ? new AttackCommand(Player, buildings, target.Unit.Id, OrderQueue.Now) : null;
+        if (ids.Count == 0 && towers == null)
+            return;
         // Seen as an enemy's, or as the own one: an own building lost to an enemy out of sight, or while its world was not shown, is
         // attacked as an enemy's would be (its pick asks the owner now).
         var hostileAsSeen = target.SeenOwner == Player || world.AreHostile(Player, target.SeenOwner);
@@ -102,10 +117,39 @@ public partial class SelectionController : Control
         }
         else
         {
-            IssueOrder(attack);
+            if (towers != null)
+                world.Issue(towers);
+            if (ids.Count > 0)
+                IssueOrder(attack);
+            else if (towers != null)
+                OrderIssued?.Invoke(towers);
         }
 
         MoveMarker.Spawn(View, target.GlobalPosition, new Color(1f, 0.3f, 0.25f));
+    }
+
+    /// <summary>
+    /// Whether the selected armed buildings take an attack order against a target (the attack cursor and <see cref="IssueAttack"/> both ask
+    /// this): the view is seen now (a ghost or a remembered view is not asked: the building would not go there) and the simulation takes
+    /// the order for a building of the selection (SimWorld.TakesAttackOrder). <paramref name="ids"/> collects those buildings. An indexed
+    /// loop: the cursor asks it many times a second.
+    /// </summary>
+    internal bool TowersTakeAttack(IReadOnlyList<Unit> selection, UnitView target, List<int>? ids = null)
+    {
+        if (target.Ghost || target.FogFrozen)
+            return false;
+        var any = false;
+        for (var i = 0; i < selection.Count; i++)
+        {
+            if (!GameHud.IsArmedBuilding(selection[i]) || !View.World.TakesAttackOrder(selection[i], target.Unit))
+                continue;
+            any = true;
+            if (ids == null)
+                return true;
+            ids.Add(selection[i].Id);
+        }
+
+        return any;
     }
 
     /// <summary>
@@ -323,7 +367,7 @@ public partial class SelectionController : Control
         SetSelection((units.Count > 0 ? units : inBox).Select(u => u.Id), additive);
     }
 
-    /// <summary>Orders the current selection to a map cell (used by the minimap); selected factories and supply centres set their rally point.</summary>
+    /// <summary>Orders the current selection to a map cell (used by the minimap); selected buildings that take a rally point set it.</summary>
     public void OrderMoveToCell(int x, int y)
     {
         if (_selected.Count == 0)
@@ -474,11 +518,15 @@ public partial class SelectionController : Control
     private List<int> MobileSelection() =>
         _selected.Where(id => View.World.Find(id) is { IsStructure: false }).OrderBy(id => id).ToList();
 
-    /// <summary>A finished factory or supply centre (its transporters' rally point): what <see cref="SetRallyPoints"/> and the cursor go by.</summary>
+    /// <summary>
+    /// A finished factory, supply centre (its transporters' rally point), teleporter or tunnel entrance (where units that come out of it
+    /// drive on): what <see cref="SetRallyPoints"/> and the cursor go by. The original's 0xFB takes the same buildings and the LC base.
+    /// </summary>
     private static bool CanSetRallyPoint(Unit unit) =>
-        unit is { IsStructure: true, UnderConstruction: false } && unit.Stats.Structure?.Role is StructureRole.Factory or StructureRole.SupplyCenter;
+        unit is { IsStructure: true, UnderConstruction: false } &&
+        unit.Stats.Structure?.Role is StructureRole.Factory or StructureRole.SupplyCenter or StructureRole.Teleporter or StructureRole.TunnelEntrance;
 
-    /// <summary>Sets the rally point of every selected own factory and supply centre (its transporters'); returns whether there was one.</summary>
+    /// <summary>Sets the rally point of every selected own building that takes one, on the layer in view; returns whether there was one.</summary>
     private bool SetRallyPoints(int x, int y)
     {
         var any = false;
@@ -486,7 +534,7 @@ public partial class SelectionController : Control
         {
             if (View.World.Find(id) is not { } unit || !CanSetRallyPoint(unit))
                 continue;
-            View.World.Issue(new SetRallyPointCommand(Player, id, x, y));
+            View.World.Issue(new SetRallyPointCommand(Player, id, x, y, LayerView.ActiveLayer));
             any = true;
         }
 

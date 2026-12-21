@@ -164,5 +164,40 @@ public sealed partial class SimWorld
         }
 
         _events.Add(new UnitTeleported(Tick, unit.Id, teleporter.Id, destination.Id, from.X, from.Y, cell.X, cell.Y, destination.Layer));
+        // Sent onto the pad: the pad is a dead end inside the building, so a move on it ends there, and one waiting for the way to open
+        // is idle. It drives on to the destination's point unless more orders wait in its list (DriveOnFrom). [port] Any idle unit
+        // that arrives drives on: the original marks only a unit whose last order was to enter (0x430570).
+        if (unit.Order == UnitOrder.Idle)
+            DriveOnFrom(unit, destination);
     }
+
+    /// <summary>
+    /// A unit that was sent into a teleporter or tunnel entrance and came out of <paramref name="exit"/> drives on to the exit's
+    /// point (SetRallyPointCommand), whoever owns the exit or the unit. As Earth2150.exe has it: entering (0x430570) marks the
+    /// unit (+464) only when its order was to enter the building and that was the order's last step; the hand-over to the partner
+    /// (0x4274E0, 0x427A50) takes the mark with the unit, and leaving the partner (0x430150) orders the marked unit to the
+    /// partner's point. The original sets a default point when the building is finished (0x41B520 → 0x433AD0: 3 cells from the
+    /// door), the port none: without a point the unit stays where it came out [port]. False when there is no point.
+    /// </summary>
+    private bool DriveOnFrom(Unit unit, Unit? exit)
+    {
+        if (!IsLastOrder(unit))
+            return false;
+        if (exit?.RallyPoint is not { } point)
+            return false;
+        unit.Order = UnitOrder.Move;
+        unit.AttackMoving = false;
+        PlanPath(unit, point, exit.RallyLayer);
+        // A platoon's move ends at the entrance it sent the member to: the way out is the member's own, the platoon leaves it alone.
+        if (unit.PlatoonId != 0 && _platoons.TryGetValue(unit.PlatoonId, out var platoon))
+            DetachMember(platoon, unit.Id);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the unit's current order is the last of its list (the original's "last step" of the enter order, 0x430570): no
+    /// Shift orders wait behind it, neither its own nor its platoon's.
+    /// </summary>
+    private bool IsLastOrder(Unit unit) =>
+        unit.Behaviour.QueuedOrders.Count == 0 && (unit.PlatoonId == 0 || PlatoonOf(unit.Id)?.QueuedOrders.Count is null or 0);
 }

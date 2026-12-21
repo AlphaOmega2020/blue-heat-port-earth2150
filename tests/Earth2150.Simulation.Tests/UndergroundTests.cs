@@ -165,6 +165,83 @@ public class UndergroundTests
     }
 
     [Fact]
+    public void A_unit_sent_onto_the_lift_drives_on_to_the_point_of_the_entrance_it_comes_out_of()
+    {
+        // Earth2150.exe 0x430570 / 0x4274E0 / 0x430150, as for teleporters (SimWorld.Teleport, DriveOnFrom): the point that counts is
+        // the one of the entrance on the other layer.
+        var world = World();
+        var upper = world.Units.Single(u => u.Position.Cell == (6, 20) && u.Layer == SimWorld.SurfaceLayer);
+        var lower = world.Units.Single(u => u.Position.Cell == (6, 20) && u.Layer == SimWorld.UndergroundLayer);
+        world.Issue(new SetRallyPointCommand(1, upper.Id, 3, 22, SimWorld.SurfaceLayer));
+        world.Issue(new SetRallyPointCommand(1, lower.Id, 12, 20, SimWorld.UndergroundLayer));
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(3, 18), stats: Tank());
+        Run(world, 1);
+        Assert.Equal(((3, 22), SimWorld.SurfaceLayer), (upper.RallyPoint, upper.RallyLayer));
+        Assert.Equal(((12, 20), SimWorld.UndergroundLayer), (lower.RallyPoint, lower.RallyLayer));
+
+        world.Issue(new MoveCommand(1, [tank.Id], 6, 20, TargetLayer: SimWorld.UndergroundLayer));
+        var log = new List<SimEvent>();
+        for (var i = 0; i < 20 * SimWorld.TicksPerSecond && !log.OfType<UnitLayerChanged>().Any(); i++)
+        {
+            world.Step();
+            log.AddRange(world.Events);
+        }
+
+        Assert.Contains(log, e => e is UnitLayerChanged c && c.UnitId == tank.Id && c.Layer == SimWorld.UndergroundLayer);
+        for (var i = 0; i < 5 * SimWorld.TicksPerSecond && tank.LiftTicks > 0; i++)
+            world.Step();
+        world.Step();
+        Assert.Equal(UnitOrder.Move, tank.Order);
+        Run(world, 15 * SimWorld.TicksPerSecond);
+        Assert.Equal((SimWorld.UndergroundLayer, (12, 20)), (tank.Layer, tank.Position.Cell));
+    }
+
+    [Fact]
+    public void A_unit_that_comes_out_of_an_entrance_drives_on_to_its_point_on_the_other_layer()
+    {
+        // The lower entrance's point lies on the surface behind the wall, at a cell that is open underground too: only the point's
+        // layer tells the two apart.
+        var world = World();
+        var lower = world.Units.Single(u => u.Position.Cell == (6, 20) && u.Layer == SimWorld.UndergroundLayer);
+        world.Issue(new SetRallyPointCommand(1, lower.Id, 30, 20, SimWorld.SurfaceLayer));
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(3, 18), stats: Tank());
+        Run(world, 1);
+        Assert.Equal(((30, 20), SimWorld.SurfaceLayer), (lower.RallyPoint, lower.RallyLayer));
+        Assert.True(world.Underground.IsPassable(30, 20));
+
+        world.Issue(new MoveCommand(1, [tank.Id], 6, 20, TargetLayer: SimWorld.UndergroundLayer));
+        var log = new List<SimEvent>();
+        Run(world, 60 * SimWorld.TicksPerSecond, log);
+
+        Assert.Equal([SimWorld.UndergroundLayer, SimWorld.SurfaceLayer], log.OfType<UnitLayerChanged>().Select(e => e.Layer)); // the trigger: down, then up again
+        Assert.Equal((SimWorld.SurfaceLayer, (30, 20)), (tank.Layer, tank.Position.Cell));
+    }
+
+    [Fact]
+    public void A_platoon_sent_onto_the_lift_drives_on_to_the_point_of_the_entrance_and_is_not_led_back_to_the_lift()
+    {
+        var world = World();
+        var lower = world.Units.Single(u => u.Position.Cell == (6, 20) && u.Layer == SimWorld.UndergroundLayer);
+        world.Issue(new SetRallyPointCommand(1, lower.Id, 30, 20, SimWorld.UndergroundLayer));
+        var first = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(3, 18), stats: Tank(8, Gun())); // platoons take units with weapons
+        var second = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(3, 19), stats: Tank(8, Gun()));
+        world.Issue(new CreatePlatoonCommand(1, [first.Id, second.Id]));
+        Run(world, 1);
+        Assert.NotEqual(0, first.PlatoonId);
+        Assert.Equal(first.PlatoonId, second.PlatoonId);
+
+        world.Issue(new MoveCommand(1, [first.Id, second.Id], 6, 20, TargetLayer: SimWorld.UndergroundLayer));
+        var log = new List<SimEvent>();
+        Run(world, 60 * SimWorld.TicksPerSecond, log);
+
+        var down = log.OfType<UnitLayerChanged>().Where(e => e.Layer == SimWorld.UndergroundLayer).Select(e => e.UnitId).ToHashSet();
+        // The leader's move ends on the lift, so it drives on; the follower's goes on to its place in the platoon's shape, as before.
+        Assert.Contains(first.Id, down); // the trigger: the leader rode down
+        Assert.Equal(SimWorld.UndergroundLayer, first.Layer);
+        Assert.True(System.Math.Abs(first.Position.Cell.X - 30) <= 3, $"the leader ended at {first.Position.Cell}");
+    }
+
+    [Fact]
     public void Surface_paths_detour_through_the_tunnel_when_the_surface_is_cut()
     {
         var world = World();
@@ -369,5 +446,149 @@ public class UndergroundTests
 
         Assert.Equal(Run(true), Run(true));
         Assert.NotEqual(Run(true), Run(false));
+    }
+
+    private static readonly UnitStats FactoryStats = new()
+    {
+        MaxHp = 2000, Speed = Fix.Zero, BuildTicks = 10,
+        Structure = new StructureStats { Role = StructureRole.Factory, Footprint = FootprintShape.Rect(3, 3) },
+    };
+
+    private static Unit Factory(SimWorld world)
+    {
+        world.StatsResolver = id => id == "FACTORY" ? FactoryStats : Tank();
+        world.SetMoney(1, 1000);
+        return world.SpawnStructure("FACTORY", 1, (2, 14), 0, FactoryStats, Enumerable.Range(0, 9).Select(i => (2 + i % 3, 14 + i / 3)).ToList());
+    }
+
+    [Fact]
+    public void A_factorys_point_on_the_other_layer_sends_its_units_there_and_one_without_an_underground_stays_on_the_surface()
+    {
+        var world = World();
+        var factory = Factory(world);
+        world.Issue(new SetRallyPointCommand(1, factory.Id, 12, 20, SimWorld.UndergroundLayer));
+        world.Issue(new ProduceCommand(1, factory.Id, "TANK"));
+        Run(world, 1);
+        Assert.Equal(((12, 20), SimWorld.UndergroundLayer), (factory.RallyPoint, factory.RallyLayer));
+
+        Run(world, 40 * SimWorld.TicksPerSecond);
+        var tank = Assert.Single(world.Units, u => u.TypeId == "TANK");
+        Assert.Equal((SimWorld.UndergroundLayer, (12, 20)), (tank.Layer, tank.Position.Cell)); // through the tunnel entrance, not along the surface
+
+        // A level with no underground has no second layer to name: the point is on the surface.
+        var (surface, _) = Grids();
+        var flat = new SimWorld(surface, seed: 7);
+        var flatFactory = Factory(flat);
+        flat.Issue(new SetRallyPointCommand(1, flatFactory.Id, 12, 20, SimWorld.UndergroundLayer));
+        Run(flat, 1);
+        Assert.Equal(((12, 20), SimWorld.SurfaceLayer), (flatFactory.RallyPoint, flatFactory.RallyLayer));
+    }
+
+    [Fact]
+    public void A_points_layer_is_kept_by_the_command_and_a_snapshot_and_an_old_snapshot_takes_the_buildings()
+    {
+        var a = World();
+        var upper = a.Units.Single(u => u.Position.Cell == (6, 20) && u.Layer == SimWorld.SurfaceLayer);
+        a.Issue(new SetRallyPointCommand(1, upper.Id, 12, 20, SimWorld.UndergroundLayer)); // down the tunnel
+        Run(a, 1);
+        Assert.Equal(((12, 20), SimWorld.UndergroundLayer), (upper.RallyPoint, upper.RallyLayer));
+
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<WorldSnapshot>(System.Text.Json.JsonSerializer.Serialize(a.CaptureSnapshot()))!;
+        var b = World(entrances: false);
+        var restored = b.ApplySnapshot(snapshot).Single(u => u.Id == upper.Id);
+        Assert.Equal(((12, 20), SimWorld.UndergroundLayer), (restored.RallyPoint, restored.RallyLayer));
+
+        // A snapshot written before the layer was kept ([x, y]): the point is on the building's layer.
+        snapshot.Entities.Single(e => e.Id == upper.Id).Rally = [12, 20];
+        var c = World(entrances: false);
+        var old = c.ApplySnapshot(snapshot).Single(u => u.Id == upper.Id);
+        Assert.Equal(((12, 20), SimWorld.SurfaceLayer), (old.RallyPoint, old.RallyLayer));
+
+        // A layer that does not exist (a damaged file) is the surface.
+        snapshot.Entities.Single(e => e.Id == upper.Id).Rally = [12, 20, 7];
+        var d = World(entrances: false);
+        var damaged = d.ApplySnapshot(snapshot).Single(u => u.Id == upper.Id);
+        Assert.Equal(((12, 20), SimWorld.SurfaceLayer), (damaged.RallyPoint, damaged.RallyLayer));
+    }
+
+    [Fact]
+    public void A_buildings_point_keeps_its_layer_when_a_script_hands_the_building_to_another_player()
+    {
+        var world = World();
+        var entrance = world.Units.Single(u => u.Position.Cell == (6, 20) && u.Layer == SimWorld.SurfaceLayer);
+        world.Issue(new SetRallyPointCommand(1, entrance.Id, 12, 20, SimWorld.UndergroundLayer));
+        Run(world, 1);
+        Assert.Equal(((12, 20), SimWorld.UndergroundLayer), (entrance.RallyPoint, entrance.RallyLayer)); // the trigger: a point below the building's own layer
+
+        var given = world.ScriptTransferUnit(entrance.Id, 2);
+        Assert.NotNull(given); // the trigger: the building was re-created under a new id
+        Assert.NotEqual(entrance.Id, given.Id);
+        Assert.Equal(((12, 20), SimWorld.UndergroundLayer), (given.RallyPoint, given.RallyLayer));
+    }
+
+    [Fact]
+    public void Two_worlds_that_differ_only_in_the_layer_of_a_buildings_point_hash_differently()
+    {
+        (SimWorld World, Unit Entrance) Pointed(int layer)
+        {
+            var world = World();
+            var entrance = world.Units.Single(u => u.Position.Cell == (6, 20) && u.Layer == SimWorld.SurfaceLayer);
+            world.Issue(new SetRallyPointCommand(1, entrance.Id, 12, 20, layer));
+            Run(world, 1);
+            return (world, entrance);
+        }
+
+        var (surface, onSurface) = Pointed(SimWorld.SurfaceLayer);
+        var (sameSurface, _) = Pointed(SimWorld.SurfaceLayer);
+        var (underground, underFloor) = Pointed(SimWorld.UndergroundLayer);
+        Assert.Equal(((12, 20), SimWorld.SurfaceLayer), (onSurface.RallyPoint, onSurface.RallyLayer)); // the trigger: the same point, two layers
+        Assert.Equal(((12, 20), SimWorld.UndergroundLayer), (underFloor.RallyPoint, underFloor.RallyLayer));
+        Assert.Equal(surface.StateHash(), sameSurface.StateHash());
+        Assert.NotEqual(surface.StateHash(), underground.StateHash());
+    }
+
+    [Fact]
+    public void A_points_numbers_are_kept_on_the_map_by_the_command_and_a_snapshot()
+    {
+        var world = World();
+        var upper = world.Units.Single(u => u.Position.Cell == (6, 20) && u.Layer == SimWorld.SurfaceLayer);
+        var factory = Factory(world);
+        var centre = world.SpawnStructure("DEPOT", 1, (8, 14), 0, CentreStats, [(8, 14)]);
+        world.Issue(new SetRallyPointCommand(1, factory.Id, int.MaxValue, -7));
+        world.Issue(new SetRallyPointCommand(1, upper.Id, -3, int.MaxValue));
+        world.Issue(new SetRallyPointCommand(1, centre.Id, int.MinValue, 5));
+        Run(world, 1);
+        Assert.Equal((39, 0), factory.RallyPoint);
+        Assert.Equal((0, 39), upper.RallyPoint);
+        Assert.Equal((0, 5), centre.RallyPoint);
+
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<WorldSnapshot>(System.Text.Json.JsonSerializer.Serialize(world.CaptureSnapshot()))!;
+        snapshot.Entities.Single(e => e.Id == upper.Id).Rally = [int.MinValue, int.MaxValue, 0];
+        var restored = World(entrances: false).ApplySnapshot(snapshot).Single(u => u.Id == upper.Id);
+        Assert.Equal((0, 39), restored.RallyPoint);
+    }
+
+    private static readonly UnitStats CentreStats = new()
+    {
+        MaxHp = 1000, Speed = Fix.Zero,
+        Structure = new StructureStats { Role = StructureRole.SupplyCenter },
+    };
+
+    [Fact]
+    public void A_supply_centres_point_keeps_the_centres_own_layer_whatever_the_command_or_a_snapshot_names()
+    {
+        // Its transporters wait on the centre's layer (SupplyAssemblyOf), so a layer of the point that nobody reads is not kept.
+        var world = World();
+        var centre = world.SpawnStructure("DEPOT", 1, (2, 14), 0, CentreStats, [(2, 14)]);
+        world.Issue(new SetRallyPointCommand(1, centre.Id, 12, 20, SimWorld.UndergroundLayer));
+        Run(world, 1);
+        Assert.Equal(((12, 20), SimWorld.SurfaceLayer), (centre.RallyPoint, centre.RallyLayer));
+
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<WorldSnapshot>(System.Text.Json.JsonSerializer.Serialize(world.CaptureSnapshot()))!;
+        snapshot.Entities.Single(e => e.Id == centre.Id).Rally = [12, 20, SimWorld.UndergroundLayer];
+        var other = World(entrances: false);
+        other.StatsResolver = id => id == "DEPOT" ? CentreStats : Tank();
+        var restored = other.ApplySnapshot(snapshot).Single(u => u.Id == centre.Id);
+        Assert.Equal(((12, 20), SimWorld.SurfaceLayer), (restored.RallyPoint, restored.RallyLayer));
     }
 }

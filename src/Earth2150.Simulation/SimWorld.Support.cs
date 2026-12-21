@@ -42,12 +42,14 @@ public sealed partial class SimWorld
     /// <summary>Whether a unit has received ammunition within the last two seconds.</summary>
     public bool IsBeingSupplied(Unit unit) => Tick - unit.LastSuppliedTick <= 2 * TicksPerSecond;
 
-    /// <summary>Rounds an entity's ammunition weapons carry now and at most (both 0 without such weapons).</summary>
+    /// <summary>Rounds an entity's ammunition weapons carry now and at most (both 0 without such weapons). Index loops: the HUD asks it every frame.</summary>
     public static (int Rounds, int Max) AmmoOf(Unit unit)
     {
         int rounds = 0, max = 0;
-        foreach (var weapon in unit.Weapons)
+        var weapons = unit.Weapons;
+        for (var i = 0; i < weapons.Count; i++)
         {
+            var weapon = weapons[i];
             if (!weapon.Stats.NeedsSupply)
                 continue;
             rounds += weapon.Ammo;
@@ -67,8 +69,10 @@ public sealed partial class SimWorld
     /// <summary>Any ammunition weapon short of rounds.</summary>
     public static bool NeedsAmmo(Unit unit)
     {
-        foreach (var weapon in unit.Weapons)
+        var weapons = unit.Weapons;
+        for (var i = 0; i < weapons.Count; i++)
         {
+            var weapon = weapons[i];
             if (weapon.Stats.NeedsSupply && weapon.Ammo < weapon.Stats.MagazineSize)
                 return true;
         }

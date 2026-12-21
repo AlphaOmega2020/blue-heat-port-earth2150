@@ -70,6 +70,29 @@ Assert.Equal(new KeyChord(Key.P, KeyMods.Alt), map.Primary(KeyActions.Tray(4)));
     }
 
     [Fact]
+    public void The_building_commands_have_the_originals_keys_and_texts()
+    {
+        // Earth2150.exe's key table at 0x7422A8: the rows of the add-on, the super attack, "show destination" and "call transporter",
+        // each with its own language line (UpgradeAllWeapons has the command's line, the add-on the shortcut's).
+        var map = NewMap();
+        Assert.Equal(new KeyChord(Key.B, KeyMods.Shift), map.Primary(KeyActions.AddOn));
+        Assert.Equal(new KeyChord(Key.X, KeyMods.Ctrl), map.Primary(KeyActions.SuperAttack));
+        Assert.Equal(new KeyChord(Key.V, KeyMods.Shift), map.Primary(KeyActions.ShowAssemblyPoint));
+        Assert.Equal(new KeyChord(Key.T, KeyMods.Alt), map.Primary(KeyActions.CallTransporter));
+        Assert.Empty(map.AllConflicts());
+
+        string? Lan(string id) => KeyActions.All.Single(a => a.Id == id).Lan;
+        Assert.Equal("translateShortcutUpgrade", Lan(KeyActions.AddOn));
+        Assert.Equal("translateShortcutSuperAttack", Lan(KeyActions.SuperAttack));
+        Assert.Equal("translateShortcutShowAssemblyPoint", Lan(KeyActions.ShowAssemblyPoint));
+        Assert.Equal("translateShortcutCallTransporter", Lan(KeyActions.CallTransporter));
+        Assert.Equal("translateCommandUpgradeAllWeapons", Lan(KeyActions.UpgradeAllWeapons));
+        // No two actions take their name from one line.
+        var lans = KeyActions.All.Where(a => a.Lan != null).Select(a => a.Lan).ToList();
+        Assert.Equal(lans.Count, lans.Distinct().Count());
+    }
+
+    [Fact]
     public void Scopes_decide_what_clashes()
     {
         var map = NewMap();
@@ -83,8 +106,8 @@ Assert.Equal(new KeyChord(Key.P, KeyMods.Alt), map.Primary(KeyActions.Tray(4)));
         Assert.Equal(KeyActions.CameraForward, Assert.Single(conflicts).Action.Id);
         // Two HUD commands clash.
         Assert.Equal(KeyActions.Attack, Assert.Single(map.FindConflicts(KeyActions.Stop, new KeyChord(Key.X))).Action.Id);
-        // Modifiers make a different chord.
-        Assert.Empty(map.FindConflicts(KeyActions.Stop, new KeyChord(Key.X, KeyMods.Ctrl)));
+        // Modifiers make a different chord (Ctrl+X is the super attack's own).
+        Assert.Empty(map.FindConflicts(KeyActions.Stop, new KeyChord(Key.X, KeyMods.Ctrl | KeyMods.Shift)));
     }
 
     [Fact]
@@ -170,21 +193,25 @@ Assert.Equal(new KeyChord(Key.P, KeyMods.Alt), map.Primary(KeyActions.Tray(4)));
     public void Matching_honours_modifiers()
     {
         var map = NewMap();
+        Assert.True(map.Matches(KeyActions.Designer, Key.G, M()));
+        Assert.True(map.Matches(KeyActions.Designer, Key.G, M(shift: true))); // Shift is free when not bound
+        Assert.False(map.Matches(KeyActions.Designer, Key.G, M(ctrl: true)));
+        Assert.False(map.Matches(KeyActions.Designer, Key.G, M(alt: true)));
+        // Shift+V is the original's "show destination" (the destination stays on V).
         Assert.True(map.Matches(KeyActions.Rally, Key.V, M()));
-        Assert.True(map.Matches(KeyActions.Rally, Key.V, M(shift: true))); // Shift is free when not bound
-        Assert.False(map.Matches(KeyActions.Rally, Key.V, M(ctrl: true)));
-        Assert.False(map.Matches(KeyActions.Rally, Key.V, M(alt: true)));
+        Assert.False(map.Matches(KeyActions.Rally, Key.V, M(shift: true)));
+        Assert.True(map.Matches(KeyActions.ShowAssemblyPoint, Key.V, M(shift: true)));
         Assert.True(map.Matches(KeyActions.Tray(0), Key.T, M(shift: true))); // Shift+tray: five
         // Shift+Z is the order list's "Wiederholen" (the original's Z): Stop stays on plain Z.
         Assert.True(map.Matches(KeyActions.Stop, Key.Z, M()));
         Assert.False(map.Matches(KeyActions.Stop, Key.Z, M(shift: true)));
 
-        // Shift+V bound elsewhere: plain V no longer fires on Shift+V.
-        map.Set(KeyActions.Harvest, 0, new KeyChord(Key.V, KeyMods.Shift));
-        Assert.False(map.Matches(KeyActions.Rally, Key.V, M(shift: true)));
-        Assert.True(map.Matches(KeyActions.Harvest, Key.V, M(shift: true)));
-        Assert.False(map.Matches(KeyActions.Harvest, Key.V, M()));
-        Assert.True(map.Matches(KeyActions.Rally, Key.V, M()));
+        // Shift+G bound elsewhere: plain G no longer fires on Shift+G.
+        map.Set(KeyActions.Harvest, 0, new KeyChord(Key.G, KeyMods.Shift));
+        Assert.False(map.Matches(KeyActions.Designer, Key.G, M(shift: true)));
+        Assert.True(map.Matches(KeyActions.Harvest, Key.G, M(shift: true)));
+        Assert.False(map.Matches(KeyActions.Harvest, Key.G, M()));
+        Assert.True(map.Matches(KeyActions.Designer, Key.G, M()));
 
         map.Set(KeyActions.QuickSave, 0, new KeyChord(Key.S, KeyMods.Ctrl));
         Assert.True(map.Matches(KeyActions.QuickSave, Key.S, M(ctrl: true)));

@@ -65,11 +65,11 @@ public partial class SelectionController
             return CursorKind.Move;
         if (own != null)
             return CursorKind.Select;
-        // Mobile units move there; selected factories and supply centres set their rally point.
+        // Mobile units move there; selected factories, supply centres, teleporters and tunnel entrances set their rally point.
         return point != null && (mobile.Count > 0 || CanSetAnyRallyPoint(world)) ? CursorKind.Move : null;
     }
 
-    /// <summary>Whether a selected unit is a factory or supply centre that takes a rally point (a loop: the cursor is polled).</summary>
+    /// <summary>Whether a selected unit is a building that takes a rally point (a loop: the cursor is polled).</summary>
     private bool CanSetAnyRallyPoint(SimWorld world)
     {
         foreach (var id in _selected)

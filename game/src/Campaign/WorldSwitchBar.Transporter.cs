@@ -1,3 +1,4 @@
+using Earth2150.Controls;
 using Earth2150.Core;
 using Earth2150.Mission.Campaigns;
 using Earth2150.Simulation;
@@ -17,6 +18,22 @@ public partial class WorldSwitchBar
 {
     private Button? _unload;
     private Func<Command?>? _unloadCommand;
+    /// <summary>Whether the launch button is the landing zone's "Transporter rufen" (what <see cref="KeyActions.CallTransporter"/> presses).</summary>
+    private bool _launchCalls;
+
+    /// <summary>
+    /// The original's T ("Transporter rufen", translateShortcutCallTransporter; <see cref="KeyActions.CallTransporter"/> here):
+    /// presses the landing zone's button when the bar shows it enabled, so the key follows the button's own availability.
+    /// </summary>
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (RunFlags.IgnoreInput || @event is not InputEventKey { Pressed: true, Echo: false } key || !InputBindings.Is(KeyActions.CallTransporter, key))
+            return;
+        if (!_launchCalls || !_launch.Visible || _launch.Disabled)
+            return;
+        _launch.EmitSignal(BaseButton.SignalName.Pressed);
+        GetViewport().SetInputAsHandled();
+    }
 
     /// <summary>Hides the original model's extra button (the per-flight model shows its own).</summary>
     private void HideTransporterButtons()
@@ -114,13 +131,17 @@ public partial class WorldSwitchBar
         info = TransporterText.Whereabouts(link, Worlds.ShownWorldNumber, player, active);
         var away = here == null && link.Routes.TransitOf(player) == null && link.Routes.Locate(player) != null;
         var leaving = here is { Phase: TransporterPhase.Leaving };
+        var callEnabled = active && (away || leaving);
+        var callKey = InputBindings.Label(KeyActions.CallTransporter);
         ShowLaunch(zoneId, TransporterText.Lan("translateCommandCallTransporterDescription", "Transporter rufen"),
-            !active ? UiText.L("Nur die aktive Landezone kann den Transporter rufen.")
+            (!active ? UiText.L("Nur die aktive Landezone kann den Transporter rufen.")
             : here != null && !leaving ? UiText.L("Der Transporter ist hier.")
             : link.Routes.TransitOf(player) != null ? UiText.L("Der Transporter ist unterwegs.")
-            : UiText.F("Der Transporter kommt aus der anderen Welt hierher ({0} Flug).", HudStyle.Duration(link.FlightTicks)),
-            active && (away || leaving));
+            : UiText.F("Der Transporter kommt aus der anderen Welt hierher ({0} Flug).", HudStyle.Duration(link.FlightTicks)))
+            + (callEnabled && callKey.Length > 0 ? "\n" + UiText.F("Taste: {0}", callKey) : ""),
+            callEnabled);
         _launchCommand = () => new CallTransporterCommand(player, zoneId);
+        _launchCalls = true;
         if (world.LandingZoneCount(player) > 1)
         {
             Show(_action, active ? TransporterText.Lan("translateCommandTransportCenterActive", "Aktiv") : TransporterText.Lan("translateCommandTransportCenterInactive", "Inaktiv"),
