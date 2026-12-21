@@ -19,8 +19,8 @@ public partial class HudCommandCard : PanelContainer
 
     public GameHud Hud { get; set; } = null!;
 
-    /// <summary><paramref name="Hotkey"/>: a Controls.KeyActions id, null for the fixed Esc, or <see cref="NoKey"/>.</summary>
-    private sealed record CommandDef(int Slot, string Glyph, string Caption, string? Hotkey, string Description, Func<HudSelection, bool> Available, Action Run, Func<GameHud, bool>? Active = null);
+    /// <summary><paramref name="Hotkey"/>: a Controls.KeyActions id, null for the fixed Esc, or <see cref="NoKey"/>. <paramref name="Short"/>: the tile's caption where the name is too long for it; the tooltip keeps the name.</summary>
+    private sealed record CommandDef(int Slot, string Glyph, string Caption, string? Hotkey, string Description, Func<HudSelection, bool> Available, Action Run, Func<GameHud, bool>? Active = null, string? Short = null);
 
     /// <summary>A command without a key (the original binds none to self-destruction, the production loop or the power switch).</summary>
     private const string NoKey = "";
@@ -232,10 +232,10 @@ public partial class HudCommandCard : PanelContainer
                 GameHud.ShowsSupplyCentre, () => Hud.ShowAssemblyPoint()),
             new(2, "escort", T("translateShortcutShowAssemblyPoint", "Zielort zeigen"), KeyActions.ShowAssemblyPoint,
                 UiText.L("Die Kamera zum Zielort des Gebäudes, sobald einer gesetzt ist."),
-                GameHud.HasDestination, () => Hud.ShowAssemblyPoint()),
+                GameHud.HasDestination, () => Hud.ShowAssemblyPoint(), Short: T("translateCommandShowSuppliersLandingZone", "Zeigen")),
             new(5, "ammo", T("translateShortcutGiveMoneyToAlly", "Credits an Verbündete"), KeyActions.GiveMoneyToAlly,
                 UiText.L("Öffnet die Allianzen beim Betrag für den ersten Verbündeten."),
-                GameHud.HasRefinery, () => DiplomacyPanel.Current?.OpenGiveMoney()),
+                GameHud.HasRefinery, () => DiplomacyPanel.Current?.OpenGiveMoney(), Short: UiText.L("CR senden")),
             new(1, "rain", T("translateCommandRain", "Regen"), NoKey,
                 T("translateCommandRainDescription", "Regen") + ": " +
                 UiText.L("Ab halber Ladung. Regenwolken über dem Ziel (Umkreis 30 Felder, 2 Minuten): Solarzellen darunter liefern bis zu 60 % weniger Strom."),
@@ -352,7 +352,7 @@ public partial class HudCommandCard : PanelContainer
         _shown[slot] = def;
         var tile = _slots[slot];
         tile.Glyph = def.Glyph;
-        tile.Caption = def.Caption;
+        tile.Caption = def.Short ?? def.Caption;
         // Current binding (the HUD is rebuilt when bindings change); unbound commands show no letter.
         var label = def.Hotkey == null ? HudStyle.KeyLabel(Key.Escape) : def.Hotkey == NoKey ? "" : InputBindings.Label(def.Hotkey);
         tile.Hotkey = label;

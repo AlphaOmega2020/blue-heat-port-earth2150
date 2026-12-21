@@ -4375,7 +4375,7 @@ msgstr ""
 msgid "Diesen Spieler wieder angreifen."
 msgstr ""
 
-#: game/src/UI/DiplomacyPanel.cs
+#: game/src/UI/DiplomacyPanel.cs game/src/UI/HudCommandCard.cs
 msgid "CR senden"
 msgstr ""
 
