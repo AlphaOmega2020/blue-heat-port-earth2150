@@ -38,7 +38,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#94](https://github.com/N2Devil/blue-heat-port-earth2150/issues/94) Units and buildings destroyed as in the original: the destruction effect's parts with their delays, directions and distances, flying debris with smoke trails, fires and smoke columns through their phases, the building sinking (the rest of #93)
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - [#189](https://github.com/N2Devil/blue-heat-port-earth2150/issues/189) ED builders: a started site goes on building after the builder leaves, as UCS's do since #99 (to check in the running original first)
-- UCS buildings with built-in equipment (UCSBST, UCSBBT, UCSBSD, UCSBFO, UCSBSH) take the equipment's build time on top of their own, as every building's `BuildTicks` do; the original takes the building's own (0x42AD00) (issue to open)
+- [#191](https://github.com/N2Devil/blue-heat-port-earth2150/issues/191) UCS buildings with built-in equipment (UCSBST, UCSBBT, UCSBSD, UCSBFO, UCSBSH) take the equipment's build time on top of their own, as every building's `BuildTicks` do; the original takes the building's own (0x42AD00)
 - [#100](https://github.com/N2Devil/blue-heat-port-earth2150/issues/100) UCS buildings go up with the original's construction look instead of growing out of the ground
 - [#109](https://github.com/N2Devil/blue-heat-port-earth2150/issues/109) UCS air harvesters land to dig, as in the original, and then play their drilling animation
 - [#122](https://github.com/N2Devil/blue-heat-port-earth2150/issues/122) Self-lit surfaces (building windows and lamps, engine glow, meteors) keep their brightness at night, as in the original
@@ -79,6 +79,9 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#173](https://github.com/N2Devil/blue-heat-port-earth2150/issues/173) A laser-heated unit loses its glow on the far model made while it is hot (read from the code, to be confirmed in a run)
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 - [#186](https://github.com/N2Devil/blue-heat-port-earth2150/issues/186) A vehicle's ordered attack target is not in the state hash (buildings' is since #182)
+- [#192](https://github.com/N2Devil/blue-heat-port-earth2150/issues/192) A jammed member of a platoon takes the orders given to its whole platoon
+- [#193](https://github.com/N2Devil/blue-heat-port-earth2150/issues/193) QA `assist`: the check "right click on a refinery resumes harvesting" always fails
+- [#194](https://github.com/N2Devil/blue-heat-port-earth2150/issues/194) The lobby's version check leaves out `Earth2150.Formats`
 
 ### Later
 
