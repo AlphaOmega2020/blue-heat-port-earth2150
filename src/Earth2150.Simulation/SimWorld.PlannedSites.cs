@@ -28,9 +28,11 @@ public sealed class BuildPlan
 /// place is checked again then (0x428600): a site refused (a unit or a building on it meanwhile) drops the order (and tells a
 /// computer player, 0x4CC8E0). While the player has no money the scaffold waits (0x43CBB0 returns 1 while the side's money,
 /// +72, is 0, and state 67 tries again every 20 ticks). Builders given the same order (or a copy of it from their order lists)
-/// help on the site the first of them put up. A building ordered without builders still assembles itself at once (and needs
-/// the money then). Port: an order with builders is taken without the money (SimWorld.Production PlaceBuilding; what the
-/// original checks at the order was not read), the price is paid in full when the scaffold goes up, and the builder waits while
+/// help on the site the first of them put up; a site that builds itself (<see cref="StructureStats.BuildsAlone"/>) holds only the
+/// builder that put it up, while its scaffold opens, and the others are free at once [port: the original refuses each of them on
+/// arrival]. A building ordered without builders still assembles itself at once (and needs the money then). Port: an order with
+/// builders is taken without the money (SimWorld.Production PlaceBuilding; what the original checks at the order was not read),
+/// the price is paid in full when the scaffold goes up, and the builder waits while
 /// the money is short of it, checking the place and the money again every 20 ticks (the first try is at once on arrival; the
 /// original waits only while the money is 0 and pays a site in parts as it is built, SimWorld.SiteGround's notes); the
 /// start-of-work animation before the scaffold is not timed (the scaffold goes up once the builder has turned).
@@ -64,7 +66,7 @@ public sealed partial class SimWorld
             return;
 
         // (Builders of the same plan switch to its site when the first of them puts it up, below; a copy from an order list
-        // started later finds the site and helps there, SimWorld.Behaviour StartNextOrder.)
+        // started later finds the site and helps there or, on one that builds itself, is dropped, SimWorld.Behaviour StartNextOrder.)
         if (unit.Path.Count == 0 && OnWorkCell(unit, plan))
         {
             var facing = WorkFacing(unit, plan);
@@ -100,8 +102,12 @@ public sealed partial class SimWorld
             var site = StartSite(plan.Blueprint, unit.Owner, anchor, plan.Heading, plan.Stats, plan.Footprint);
             foreach (var other in _units)
             {
-                if (other.Owner == unit.Owner && HasLivePlan(other) && other.PlannedBuild is { } held && held.Same(plan))
+                if (other.Owner != unit.Owner || !HasLivePlan(other) || other.PlannedBuild is not { } held || !held.Same(plan))
+                    continue;
+                if (other == unit || !BuildsAlone(site))
                     Adopt(other, site);
+                else
+                    EndPlan(other); // nothing to do for it there; its order list goes on
             }
         }
         else if (unit.Path.Count == 0 && PathCountdownElapsed(unit))
@@ -149,10 +155,16 @@ public sealed partial class SimWorld
         {
             if (unit.Owner != owner || !HasLivePlan(unit) || unit.PlannedBuild is not { } held || !held.Same(plan))
                 continue;
-            unit.PlannedBuild = null;
-            unit.Order = UnitOrder.Idle;
-            unit.Path.Clear();
+            EndPlan(unit);
         }
+    }
+
+    /// <summary>A builder's build order ends without a site to work on; its order list is kept.</summary>
+    private static void EndPlan(Unit builder)
+    {
+        builder.PlannedBuild = null;
+        builder.Order = UnitOrder.Idle;
+        builder.Path.Clear();
     }
 
     /// <summary>A plan for a building order (its cells from its shape, anchor and quarter turn).</summary>

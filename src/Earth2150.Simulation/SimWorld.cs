@@ -303,6 +303,9 @@ public sealed partial class SimWorld
 
     private void ApplyCore(Command command)
     {
+        // Help on a building that builds itself is no order at all: the builders keep what they are doing and their lists.
+        if (command is AssistBuildCommand help && Find(help.SiteId) is { } helped && BuildsAlone(helped))
+            return;
         if (PrepareUnitOrder(command))
             return; // into the units' order lists (SimWorld.Behaviour)
         CancelTravel(command);

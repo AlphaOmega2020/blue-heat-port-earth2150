@@ -111,7 +111,8 @@ public sealed partial class AiPlayer
     }
 
     /// <summary>
-    /// Idle builders resume abandoned sites (builder lost) first, then help the site with the most work left.
+    /// Idle builders resume abandoned sites (builder lost) first, then help the site with the most work left. Sites that build themselves (UCS)
+    /// take no help (SimWorld.TakesHelp).
     /// </summary>
     private void AssistConstruction()
     {
@@ -120,11 +121,8 @@ public sealed partial class AiPlayer
         var idle = IdleBuilders().ToList();
         if (idle.Count == 0)
             return;
-        var sites = _structures.Where(s => s.UnderConstruction).ToList();
-        if (sites.Count == 0)
+        if (AiConstruction.SiteToHelp(_structures, _stalled) is not { } site)
             return;
-        var site = sites.Where(s => _stalled.Contains(s.Id)).OrderBy(s => s.Id).FirstOrDefault()
-                   ?? sites.OrderBy(s => s.BuildProgress.Raw - (long)s.Stats.BuildTicks * Simulation.Math.Fix.OneRaw).ThenBy(s => s.Id).First();
         var builder = idle.OrderBy(b => AiMap.DistanceSquared(b.Position.Cell, site.Position.Cell)).ThenBy(b => b.Id).First();
         if (!Order(new AssistBuildCommand(Player, [builder.Id], site.Id)))
             return;
@@ -156,7 +154,7 @@ public sealed partial class AiPlayer
         var research = CountKind(AiBuildingKind.ResearchCenter);
         var towers = CountKind(AiBuildingKind.Tower);
         var minutes = Minutes;
-        var concurrent = Catalog.SelfAssembling ? 1 + Math.Min((int)Difficulty, (int)AiDifficulty.Hard) : int.MaxValue;
+        var concurrent = AiConstruction.SitesAtOnce(Catalog.SelfAssembling, Difficulty);
 
         // The script's feature bits decide which groups may be built (no directives: all).
         var economy = CanBuildEconomy;

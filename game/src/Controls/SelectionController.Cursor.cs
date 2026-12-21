@@ -125,7 +125,7 @@ public partial class SelectionController
 
         if (!target.IsStructure)
             return null;
-        if (target.UnderConstruction && canBuild)
+        if (canBuild && SimWorld.TakesHelp(target))
             return CursorKind.Build;
         if (canHarvest)
         {

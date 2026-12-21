@@ -92,7 +92,10 @@ public sealed record CancelDeliveryCommand(int Player, string Blueprint) : Comma
 /// <summary>Sells one of the player's buildings: it is removed and half its price (scaled by health) refunded.</summary>
 public sealed record SellCommand(int Player, int StructureId) : Command(Player);
 
-/// <summary>Sends builders to an existing construction site of the player (resume or help).</summary>
+/// <summary>
+/// Sends builders to an existing construction site of the player (resume or help). Ignored for a building that builds itself
+/// (<see cref="SimWorld.TakesHelp"/>).
+/// </summary>
 public sealed record AssistBuildCommand(int Player, IReadOnlyList<int> BuilderIds, int SiteId, OrderQueue Queue = OrderQueue.Now) : Command(Player);
 
 /// <summary>

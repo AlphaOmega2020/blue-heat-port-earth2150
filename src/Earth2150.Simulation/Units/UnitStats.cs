@@ -209,6 +209,21 @@ public sealed class StructureStats
     /// </summary>
     public FootprintShape? Footprint { get; init; }
     /// <summary>
+    /// The building's site completes itself once it is up, one unit of work a tick however many builders stand by, and its
+    /// builder is held only for <see cref="OpeningTicks"/> (SimWorld.Production UpdateConstruction). In Earth2150.exe a site's
+    /// remaining work falls by one an update and no builder is read (0x427D80 → 0x42B470). [port] Set for UCS's buildings only,
+    /// ED's still need their builder (issue #189).
+    /// </summary>
+    public bool BuildsAlone { get; init; }
+    /// <summary>
+    /// With <see cref="BuildsAlone"/>: ticks the scaffold takes to open, the time its builder is held (Earth2150.exe: the site's
+    /// state 19 ends at the scaffold's EndOfClosingCopulaAnimation, 0x427D80, and the builder waits for that, 0x43AFB0 states
+    /// 68-69, 0x43E0B0). The original does no work meanwhile; the port counts the opening into the type's
+    /// <see cref="UnitStats.BuildTicks"/> and works from the first tick [port], so a building without built-in
+    /// equipment is done after the same time (equipment adds its build time to BuildTicks; the original takes the building's own).
+    /// </summary>
+    public int OpeningTicks { get; init; }
+    /// <summary>
     /// Shipyard (WaterBase): stands on the shore line, partly over water, and its ships leave onto the water
     /// (placement rule: <see cref="SimWorld.SiteProblem"/>).
     /// </summary>

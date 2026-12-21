@@ -99,7 +99,7 @@ public sealed partial class SimWorld
                 break;
             }
 
-            case AssistBuildCommand assist when Find(assist.SiteId) is { IsAlive: true, UnderConstruction: true, InDelivery: false } site && site.Owner == assist.Player:
+            case AssistBuildCommand assist when Find(assist.SiteId) is { } site && TakesHelp(site) && site.Owner == assist.Player:
                 foreach (var builder in OwnedUnits(assist.Player, assist.BuilderIds).Where(u => u.Stats.CanBuild))
                 {
                     builder.BuildTargetId = site.Id;
@@ -112,6 +112,16 @@ public sealed partial class SimWorld
                 break;
         }
     }
+
+    /// <summary>
+    /// Whether a builder can help on <paramref name="site"/>: a site under construction (not one coming down in delivery) whose
+    /// building needs its builder. One that builds itself (<see cref="StructureStats.BuildsAlone"/>) takes none, as the original
+    /// refuses a second builder's order for a place already taken (Earth2150.exe 0x43CBB0 case 1).
+    /// </summary>
+    public static bool TakesHelp(Unit site) => site is { IsAlive: true, UnderConstruction: true, InDelivery: false } && !BuildsAlone(site);
+
+    /// <summary>Whether the unit is a building of a type whose site completes itself (<see cref="StructureStats.BuildsAlone"/>).</summary>
+    private static bool BuildsAlone(Unit unit) => unit.Stats.Structure is { BuildsAlone: true };
 
     private Unit? OwnedFactory(int player, int id) =>
         Find(id) is { IsAlive: true, UnderConstruction: false } u && u.Owner == player && u.Stats.Structure?.Role == StructureRole.Factory ? u : null;
@@ -269,6 +279,23 @@ public sealed partial class SimWorld
                     continue;
                 }
 
+                // A site that builds itself does its own work (below) and holds the builder that put it up only while its scaffold
+                // opens (Earth2150.exe 0x43AFB0 states 68-69); then the builder is free, also when it is knocked out.
+                if (BuildsAlone(site))
+                {
+                    if (site.BuildProgress >= Fix.FromInt(site.Stats.Structure?.OpeningTicks ?? 0))
+                    {
+                        unit.Order = UnitOrder.Idle;
+                        unit.Path.Clear();
+                    }
+                    else if (!unit.IsDisabled && unit.LiftTicks == 0 && unit.Path.Count == 0)
+                    {
+                        MarkWorked(unit, UnitOrder.Build);
+                    }
+
+                    continue;
+                }
+
                 // A builder whose electronics are knocked out, or that rides a tunnel lift (its layer changes on the way), does nothing
                 // and keeps its order: it neither turns nor works, and goes on afterwards (as movement and repair stop for it too).
                 if (unit.IsDisabled || unit.LiftTicks > 0)
@@ -302,7 +329,8 @@ public sealed partial class SimWorld
                     unit.RepathCountdown = RepathInterval;
                 }
             }
-            else if (unit is { UnderConstruction: true, SelfBuild: true })
+            // A building in delivery is not worked here: it is finished when it touches down (SimWorld.LcDelivery).
+            else if (unit.UnderConstruction && (unit.SelfBuild || (BuildsAlone(unit) && !unit.InDelivery)))
             {
                 Advance(unit);
             }
@@ -316,7 +344,7 @@ public sealed partial class SimWorld
         builder.LastWorkKind = kind;
     }
 
-    /// <summary>One builder-tick of work: progress plus proportional health; completes the building at the end.</summary>
+    /// <summary>One tick of work, a builder's or the site's own: progress plus proportional health; completes the building at the end.</summary>
     private void Advance(Unit site)
     {
         if (!site.UnderConstruction)

@@ -1,3 +1,4 @@
+using Earth2150.Formats.Par;
 using Earth2150.Simulation;
 using Earth2150.Simulation.Units;
 using Earth2150.UI;
@@ -11,7 +12,8 @@ public partial class QaDriver
     /// Planned buildings on the ground (UI.PlannedBuildings): a builder is given three buildings with Shift through the HUD's
     /// placement (it sets out for the first at once); the first site goes up, and is paid, only when the builder is beside it
     /// (SimWorld.PlannedSites), its plan shown until then; the two waiting ones show their plan on the terrain (the verdict on every cell, pads, the
-    /// arrow) while the first is built, the second's plan goes when its site starts, and a stop order takes the last one off.
+    /// arrow) while the first is built, the second's plan goes when its site starts (UCS: while the first site is still going up,
+    /// StructureStats.BuildsAlone; ED: once it is done), and a stop order takes the last one off.
     /// </summary>
     private async Task PlannedScenario()
     {
@@ -106,8 +108,12 @@ public partial class QaDriver
         await Frames(10);
         await Shot("planned");
 
-        // The second site starts once the first is built: its plan goes, the third's stays.
+        // The second site starts once the first is built, or while it still goes up when it builds itself: its plan goes, the third's stays.
         var started = await FastForward(() => _world.Units.Any(u => u is { IsStructure: true, UnderConstruction: true } && u.Position.Cell == sites[1]), 240);
+        var firstSite = _world.Units.FirstOrDefault(u => u is { IsStructure: true, IsAlive: true } && u.Position.Cell == sites[0]);
+        var alone = _hud.Faction == ParFaction.UCS; // the side whose sites build themselves, as the original has it, not read from the flag under test
+        Check(alone ? "the next site goes up while the first is under construction" : "the next site goes up once the first is done",
+            started && firstSite != null && firstSite.UnderConstruction == alone, $"first site {firstSite?.BuildProgress} of {design.Stats.BuildTicks}, under construction {firstSite?.UnderConstruction}");
         await Frames(3);
         var nextProblem = PlannedProblem(planned, marks, design.Blueprint, heading, sites.Skip(2));
         Check("the next building starts and its plan goes", started && planned.Count == 1 && nextProblem == null && marks.MarkAt(sites[1].X, sites[1].Y) == 0,

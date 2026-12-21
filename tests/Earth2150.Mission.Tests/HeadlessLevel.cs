@@ -208,9 +208,11 @@ internal static class HeadlessLevel
             if (Cache.TryGetValue(blueprint, out var cached))
                 return cached;
             var chassis = rules.Find(blueprint.Split('#')[0].Trim());
+            var opening = ParScaffold.OpeningTicks(rules, chassis); // as in RulesAdapter
             var stats = new UnitStats
             {
                 MaxHp = Math.Max(chassis?.HitPoints ?? 100, 1),
+                BuildTicks = 200 + (opening ?? 0), // UnitStats' own default, the rules' build times are not used here
                 Cost = Math.Max(chassis?.Cost ?? 0, 0),
                 CanBuild = chassis?.Model is Builder,
                 // Landing zones and space ports keep their roles: the two-world campaign flies units and launches credits.
@@ -218,6 +220,8 @@ internal static class HeadlessLevel
                     ? new StructureStats
                     {
                         Footprint = ShapeOf(fs, chassis!),
+                        BuildsAlone = opening != null,
+                        OpeningTicks = opening ?? 0,
                         Role = b.BuildingType.ToString() switch
                         {
                             "TransportCenter" => StructureRole.LandingZone, "SpaceStation" => StructureRole.SpacePort, "Teleport" => StructureRole.Teleporter,

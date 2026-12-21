@@ -87,7 +87,8 @@ public partial class SelectionController
                                                t.Stats.Structure?.Role == StructureRole.Teleporter).OrderBy(id => id).ToList();
         foreach (var id in teleporters)
             world.Issue(new SetTeleportDestinationCommand(Player, id, target.Id));
-        // Vehicles drive onto the pad of a finished teleporter only; builders at an unfinished one stay in mobile for AssistBuild.
+        // Vehicles drive onto the pad of a finished teleporter only; builders at an unfinished one stay in mobile (an
+        // order to help where the site takes it, SimWorld.TakesHelp, else a move like any other).
         var drivers = target.UnderConstruction
             ? []
             : mobile.Where(id => world.Find(id) is { } u && u.Stats.Movement != Simulation.Navigation.MovementClass.Air).ToList();

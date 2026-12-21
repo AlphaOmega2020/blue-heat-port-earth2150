@@ -24,6 +24,8 @@
     <Compile Include="../../game/src/AI/AiPlatoonRoster.cs" Link="Linked/AiPlatoonRoster.cs" />
     <!-- The computer players' refitting decisions (AiRefitTests): engine-free. -->
     <Compile Include="../../game/src/AI/AiRefit.cs" Link="Linked/AiRefit.cs" />
+    <!-- The computer players' construction rules: the site to help, the limit on sites at once (AiConstructionTests): engine-free. -->
+    <Compile Include="../../game/src/AI/AiConstruction.cs" Link="Linked/AiConstruction.cs" />
     <!-- The skirmish setup text that saves, replays and the network start message carry (AiScriptTests). -->
     <Compile Include="../../game/src/Menu/SkirmishSettings.cs" Link="Linked/SkirmishSettings.cs" />
   </ItemGroup>
