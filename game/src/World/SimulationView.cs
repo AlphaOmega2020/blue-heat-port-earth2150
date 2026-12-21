@@ -817,12 +817,18 @@ public partial class SimulationView : Node3D
         return new Vector3(x, HeightSampler(x, z) + above, z);
     }
 
+    /// <summary>
+    /// The height of a layer's ground at a map position: the tunnel floor underground, else <see cref="HeightSampler"/>. The one place
+    /// that decides it, whichever layer is in view: everything drawn at a place on its own layer (a destination's flag and line, the
+    /// camera's jump to it) goes through here.
+    /// </summary>
+    public float HeightOn(int layer, float x, float z) => layer == SimWorld.UndergroundLayer ? TunnelRenderer.Floor : HeightSampler(x, z);
+
     /// <summary>Like <see cref="ToWorld(FixVec2, float)"/> on a layer: underground positions stand on the tunnel floor.</summary>
     public Vector3 ToWorld(FixVec2 p, int layer, float above)
     {
-        if (layer != SimWorld.UndergroundLayer)
-            return ToWorld(p, above);
-        return new Vector3(p.X.ToFloat(), TunnelRenderer.Floor + above, p.Y.ToFloat());
+        float x = p.X.ToFloat(), z = p.Y.ToFloat();
+        return new Vector3(x, HeightOn(layer, x, z) + above, z);
     }
 
     private static float UndergroundHeight(float x, float z) => TunnelRenderer.Floor;

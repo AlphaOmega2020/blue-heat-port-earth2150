@@ -886,8 +886,9 @@ are vtable 0x3A8-0x3B4 (0x531060-0x531330).
 Every building with hard points (`Slot1Type`..`Slot4Type`: towers 0x10/0x20/0x30, but also bases, factories, mines,
 headquarters and the UCS fortress) takes weapons and equipment on them. The building's command card shows
 `translateCommandChangeWeapon` „Waffenwechsel“ (command 0x8C, hidden while the building is being built or changed) and,
-when a weapon has a better one researched, `translateCommandUpgradeAllWeapons` „Waffenupgrade“ (command 0x101; keys
-`translateShortcutChangeWeapon` „Gebäudebewaffnung ändern“, `translateShortcutUpgrade`). The option
+when a weapon has a better one researched, `translateCommandUpgradeAllWeapons` „Waffenupgrade“ (command 0x101; key
+`translateShortcutChangeWeapon` „Gebäudebewaffnung ändern“; `translateShortcutUpgrade` is the add-on's key, B in the original's
+table, the port's Shift+B, issue #182). The option
 `translateOptionsPauseInUpgradeDialog` „Pause im Waffenwechselfenster“ pauses the game while the dialog is open.
 
 | Rule | Original | Conf. |

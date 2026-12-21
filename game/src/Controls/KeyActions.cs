@@ -57,6 +57,17 @@ public static class KeyActions
     public const string Repaint = "cmd_repaint";
     public const string ChangeWeapon = "cmd_change_weapon";
     public const string UpgradeAllWeapons = "cmd_upgrade_weapons";
+    // Building commands the original binds (its key table at 0x7422A8, 20-byte rows; the rows are the evidence): the add-on (B,
+    // translateShortcutUpgrade, row Upgrade 0x742B04: command 0xF9), the super weapon's shot (A, translateShortcutSuperAttack, row
+    // SuperAttack 0x742AF0: 0xF8, not the units' attack 8, row Attack 0x742974), show destination (S, translateShortcutShowAssemblyPoint,
+    // row ShowAssemblyPoint 0x742B40: interface 0x90, 0x485A20; setting it is row SetAssemblyPoint 0x742B2C) and the campaign's
+    // transporter (T, translateShortcutCallTransporter, row CallTransporter 0x742B18). The units' keys that reach buildings: rows
+    // SupplyRequest 0x7429C4 (F4), SetLights 0x7429EC (Alt+L here), and GiveMoneyToAlly 0x7423FC. A, S and T are camera and tray keys
+    // here and B opens the build menu: Shift, Ctrl and Alt on the units' neighbouring keys instead (B, X, V) [port].
+    public const string AddOn = "cmd_add_on";
+    public const string SuperAttack = "cmd_super_attack";
+    public const string ShowAssemblyPoint = "cmd_show_assembly_point";
+    public const string CallTransporter = "cmd_call_transporter";
     // Minelayers (Simulation SimWorld.Mines): the original's M ("Mine legen") with Ctrl, as M is a tray key here; field
     // and line (no key in the original) on Ctrl+F and Ctrl+L.
     public const string LayMine = "cmd_lay_mine";
@@ -231,7 +242,11 @@ public static class KeyActions
             new(Stop, UiText.N("Stop"), cmd, KeyScope.Commands, K(Key.Z), Hint: UiText.N("Alle laufenden Aktionen abbrechen."), Lan: "translateShortcutStop"),
             new(Attack, UiText.N("Angreifen / Angriffsbewegung"), cmd, KeyScope.Commands, K(Key.X)),
             new(Harvest, UiText.N("Ernten"), cmd, KeyScope.Commands, K(Key.C), Lan: "translateCommandHarvest"),
-            new(Rally, UiText.N("Zielort setzen"), cmd, KeyScope.Commands, K(Key.V), Hint: UiText.N("Fabriken: Zielort für neue Einheiten."), Lan: "translateShortcutSetAssemblyPoint"),
+            new(Rally, UiText.N("Zielort setzen"), cmd, KeyScope.Commands, K(Key.V),
+                Hint: UiText.N("Fabriken: Zielort für neue Einheiten. Versorgungsdepots: wo ihre Transporter warten. Teleporter und Tunneleingänge: wohin Einheiten fahren, die dort herauskommen."),
+                Lan: "translateShortcutSetAssemblyPoint"),
+            new(ShowAssemblyPoint, UiText.N("Zielort zeigen"), cmd, KeyScope.Commands, K(Key.V, KeyMods.Shift),
+                Hint: UiText.N("Die Kamera zum Zielort des ausgewählten Gebäudes. Im Original S."), Lan: "translateShortcutShowAssemblyPoint"),
             new(Repair, UiText.N("Reparieren"), cmd, KeyScope.Commands, K(Key.F2), Hint: UiText.N("Reparatureinheiten: Ziel anklicken (auch: der Befehlsklick auf eine beschädigte eigene Einheit oder ein Gebäude, je nach Maussteuerung links oder rechts).")),
             new(AutoRepair, UiText.N("Auto-Reparatur ein/aus"), cmd, KeyScope.Commands, K(Key.F3)),
             new(SupplyRequest, UiText.N("Munition anfordern"), cmd, KeyScope.Commands, K(Key.F4), Hint: UiText.N("Versorgungstransporter bringen den ausgewählten Einheiten zuerst Munition."),
@@ -246,7 +261,10 @@ public static class KeyActions
             // Not the lan's translateCommandRepaint: the German install calls the repaint command "Capture".
             new(Repaint, UiText.N("Umfärben"), cmd, KeyScope.Commands, K(Key.F6, KeyMods.Shift), Hint: UiText.N("Reparatureinheiten: eigene oder verbündete Einheit anklicken.")),
             new(ChangeWeapon, UiText.N("Gebäudebewaffnung ändern"), cmd, KeyScope.Commands, K(Key.F7, KeyMods.Shift), Lan: "translateShortcutChangeWeapon"),
-            new(UpgradeAllWeapons, UiText.N("Gebäudewaffen verbessern"), cmd, KeyScope.Commands, K(Key.F4, KeyMods.Ctrl), Lan: "translateShortcutUpgrade"),
+            // The original binds no key to it: its translateShortcutUpgrade is the add-ons' row (AddOn).
+            new(UpgradeAllWeapons, UiText.N("Gebäudewaffen verbessern"), cmd, KeyScope.Commands, K(Key.F4, KeyMods.Ctrl), Lan: "translateCommandUpgradeAllWeapons"),
+            new(SuperAttack, UiText.N("Superwaffe abfeuern"), cmd, KeyScope.Commands, K(Key.X, KeyMods.Ctrl),
+                Hint: UiText.N("Raketen- und Plasmakontrollzentren, Silos und Plasmakanonen: Zielpunkt anklicken. Im Original A."), Lan: "translateShortcutSuperAttack"),
             new(LayMine, UiText.N("Mine legen"), cmd, KeyScope.Commands, K(Key.M, KeyMods.Ctrl),
                 Hint: UiText.N("Minenleger: Felder anklicken, auf denen sie Minen legen (Shift: weitere Felder). Im Original M."), Lan: "translateShortcutMine"),
             new(MineField, UiText.N("Minenfeld"), cmd, KeyScope.Commands, K(Key.F, KeyMods.Ctrl),
@@ -270,7 +288,7 @@ public static class KeyActions
             new(Targeting, UiText.N("Zielsuche wechseln"), cmd, KeyScope.Commands, K(Key.T, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: nächstes oder schwächstes Ziel.")),
             new(RetreatMode, UiText.N("Rückzugsmodus wechseln"), cmd, KeyScope.Commands, K(Key.U, KeyMods.Ctrl), Hint: UiText.N("Skript „Profi“: kein Rückzug, bei leerer Munition, bei 50 % oder 25 % Trefferpunkten.")),
             new(Lights, UiText.N("Licht wechseln"), cmd, KeyScope.Commands, K(Key.L, KeyMods.Alt),
-                Hint: UiText.N("Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer.")),
+                Hint: UiText.N("Licht der Fahrzeuge und Gebäude: automatisch, an oder aus. Nach den Regeln des Originals sind sie ohne Licht nachts nur aus halber Sichtweite zu sehen; Fahrzeuge fahren dann langsamer.")),
             new(ChangeScript, UiText.N("Skript ändern"), cmd, KeyScope.Commands, K(Key.K, KeyMods.Ctrl), Hint: UiText.N("Gefechtseinheit (Normal) oder (Profi). Im Original Alt+S; S fährt hier die Kamera."),
                 Lan: "translateShortcutChangeUnitsScript"),
             new(RecordOrders, UiText.N("Befehle aufzeichnen"), cmd, KeyScope.Commands, K(Key.C, KeyMods.Shift),
@@ -297,6 +315,8 @@ public static class KeyActions
             new(PlatoonRotateRight, UiText.N("Zug nach rechts drehen"), platoon, KeyScope.Commands, K(Key.Bracketright), Lan: "translateShortcutPlatoonRotateRight"),
 
             new(Build, UiText.N("Baumenü"), build, KeyScope.Commands, K(Key.B)),
+            new(AddOn, UiText.N("Anbau hinzufügen"), build, KeyScope.Commands, K(Key.B, KeyMods.Shift),
+                Hint: UiText.N("Kraftwerke, Raketen- und Plasmakontrollzentren: den Anbau platzieren, den das Gebäude anbietet. Im Original B."), Lan: "translateShortcutUpgrade"),
             new(Wall, UiText.N("Mauer / Laserzaun"), build, KeyScope.Commands, K(Key.Comma)),
             new(Bridge, UiText.N("Brücke (nochmal: schmal/breit)"), build, KeyScope.Commands, K(Key.Period)),
             new(Terraform, UiText.N("Einebnen (nochmal: Graben)"), build, KeyScope.Commands, K(Key.Semicolon)),
@@ -325,6 +345,8 @@ public static class KeyActions
             new(SwitchWorld, UiText.N("Hauptbasis / Einsatzgebiet wechseln"), view, KeyScope.Global, K(Key.Quoteleft), K(Key.F8),
                 Hint: UiText.N("Kampagne: zwischen Hauptbasis und Einsatzgebiet wechseln. Im Original war es Q; wer das möchte, legt hier Q fest (Q dreht sonst die Kamera nach links: „Tauschen“ legt die Drehung auf die alte Taste)."),
                 Lan: "translateShortcutNextWorld"),
+            new(CallTransporter, UiText.N("Transporter rufen"), view, KeyScope.Global, K(Key.T, KeyMods.Alt),
+                Hint: UiText.N("Kampagne: dasselbe wie „Transporter rufen“ auf der Weltenleiste. Im Original T."), Lan: "translateShortcutCallTransporter"),
             // The original's F5 and F6 (quick save and "Nachladen" here): Ctrl on the same keys.
             new(Alliances, UiText.N("Allianzen"), view, KeyScope.Global, K(Key.F5, KeyMods.Ctrl),
                 Hint: UiText.N("Die Mitspieler mit ihrem Status: Allianz anbieten, neutral oder Feind; Angebote annehmen oder ablehnen; Verbündeten Credits oder Einheiten senden. Im Original F5."),

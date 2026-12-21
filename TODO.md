@@ -57,6 +57,9 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 - [#104](https://github.com/N2Devil/blue-heat-port-earth2150/issues/104) Review and rework the in-game UX/UI: command card size, pause banner over the windows, top bar with pause and game speed
 - [#106](https://github.com/N2Devil/blue-heat-port-earth2150/issues/106) Light and shading a little too bright by day; placement marks and building lights hard to read
+- [#183](https://github.com/N2Devil/blue-heat-port-earth2150/issues/183) The transport centre's destination (the original's building command 0xFB for its type; no reader of it found yet; the rest of #182)
+- [#184](https://github.com/N2Devil/blue-heat-port-earth2150/issues/184) Fire at the ground for buildings: the original hands a point to each of a building's four cannons (building command 9, 0x424100); the port's Ctrl+click fires units only (the rest of #182)
+- [#185](https://github.com/N2Devil/blue-heat-port-earth2150/issues/185) The order click on an enemy with a tower selected (both mouse schemes: the original's left click, the modern right click) orders the tower's attack (the rest of #182)
 
 ### Known bugs
 
@@ -74,6 +77,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#154](https://github.com/N2Devil/blue-heat-port-earth2150/issues/154) A damaged command still breaks a game when it is loaded or carried out: a missing builder list, a damaged campaign base restored halfway, a pending command without a type
 - [#173](https://github.com/N2Devil/blue-heat-port-earth2150/issues/173) A laser-heated unit loses its glow on the far model made while it is hot (read from the code, to be confirmed in a run)
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
+- [#186](https://github.com/N2Devil/blue-heat-port-earth2150/issues/186) A vehicle's ordered attack target is not in the state hash (buildings' is since #182)
 
 ### Later
 

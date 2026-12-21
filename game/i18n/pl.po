@@ -451,10 +451,6 @@ msgid "Zielort setzen"
 msgstr "Punkt zbiórki"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Fabriken: Zielort für neue Einheiten."
-msgstr "Fabryki: punkt zbiórki nowych jednostek."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Reparieren"
 msgstr "Naprawa"
 
@@ -5687,10 +5683,6 @@ msgid "Licht wechseln"
 msgstr "Zmiana świateł"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
-msgstr "Reflektory pojazdów: automatyczne, włączone lub wyłączone. Według zasad oryginału pojazd bez świateł jest w nocy widoczny tylko z połowy zasięgu wzroku i jedzie wolniej."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"
 msgstr "Zmiana skryptu"
 
@@ -5757,6 +5749,10 @@ msgstr "Powtarzanie rozkazów: wł."
 #: game/src/UI/GameHud.Orders.cs
 msgid "Befehle wiederholen: aus"
 msgstr "Powtarzanie rozkazów: wył."
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "LPM na wroga: atakuj   ·   PPM / Esc: anuluj"
 
 #: game/src/UI/GameHud.cs
 msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
@@ -7024,3 +7020,67 @@ msgstr "Ścieżki"
 #: game/src/UI/GameHud.EdgeGrid.cs
 msgid "Gedrückt halten: {0}"
 msgstr "Przytrzymaj: {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Fabriken: Zielort für neue Einheiten. Versorgungsdepots: wo ihre Transporter warten. Teleporter und Tunneleingänge: wohin Einheiten fahren, die dort herauskommen."
+msgstr "Fabryki: punkt zbiórki nowych jednostek. Składy zaopatrzenia: gdzie czekają ich transportery. Teleportery i wejścia do tuneli: dokąd jadą jednostki, które z nich wychodzą."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielort zeigen"
+msgstr "Pokaż punkt zbiórki"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Kamera zum Zielort des ausgewählten Gebäudes. Im Original S."
+msgstr "Kamera do punktu zbiórki wybranego budynku. W oryginale S."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Superwaffe abfeuern"
+msgstr "Odpal superbroń"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Raketen- und Plasmakontrollzentren, Silos und Plasmakanonen: Zielpunkt anklicken. Im Original A."
+msgstr "Centra kontroli rakiet i plazmy, silosy i działa plazmowe: kliknij punkt celu. W oryginale A."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Anbau hinzufügen"
+msgstr "Dodaj moduł"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kraftwerke, Raketen- und Plasmakontrollzentren: den Anbau platzieren, den das Gebäude anbietet. Im Original B."
+msgstr "Elektrownie, centra kontroli rakiet i plazmy: umieść moduł, który oferuje budynek. W oryginale B."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kampagne: dasselbe wie „Transporter rufen“ auf der Weltenleiste. Im Original T."
+msgstr "Kampania: to samo co „Wezwij transporter” na pasku światów. W oryginale T."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Licht der Fahrzeuge und Gebäude: automatisch, an oder aus. Nach den Regeln des Originals sind sie ohne Licht nachts nur aus halber Sichtweite zu sehen; Fahrzeuge fahren dann langsamer."
+msgstr "Światła pojazdów i budynków: automatyczne, włączone lub wyłączone. Według zasad oryginału bez świateł są w nocy widoczne tylko z połowy zasięgu wzroku; pojazdy jadą wtedy wolniej."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Feindliche Einheit oder Gebäude anklicken: Die bewaffneten Gebäude feuern darauf, solange es in Reichweite ist, bis es zerstört ist."
+msgstr "Kliknij wrogą jednostkę lub budynek: uzbrojone budynki strzelają do celu, dopóki jest w zasięgu, aż zostanie zniszczony."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Linksklick auf den Boden)."
+msgstr "Ustaw punkt zbiórki jednostek wychodzących z teleportera lub wejścia do tunelu (także: LPM na teren)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Rechtsklick auf den Boden)."
+msgstr "Ustaw punkt zbiórki jednostek wychodzących z teleportera lub wejścia do tunelu (także: PPM na teren)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Die Kamera zum Zielort des Gebäudes, sobald einer gesetzt ist."
+msgstr "Kamera do punktu zbiórki budynku, gdy jest już ustawiony."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Munition anfordern: Das Gebäude bittet sein Versorgungsdepot um Munition, es schickt einen Transporter."
+msgstr "Zamówienie amunicji: budynek zamawia amunicję w swoim składzie zaopatrzenia, który wysyła transporter."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Öffnet die Allianzen beim Betrag für den ersten Verbündeten."
+msgstr "Otwiera sojusze przy kwocie dla pierwszego sojusznika."
+
+#: game/src/UI/GameHud.BuildingCommands.cs
+msgid "Kein Zielort festgelegt"
+msgstr "Nie ustawiono punktu zbiórki"

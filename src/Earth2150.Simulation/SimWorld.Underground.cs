@@ -202,11 +202,26 @@ public sealed partial class SimWorld
         {
             unit.Path.Clear();
             unit.AttackMoving = false;
-            if (unit.Order == UnitOrder.Move)
+            // A move that ended on the lift drives on to the point of the entrance it came out of, whoever owns that (SimWorld.Teleport,
+            // DriveOnFrom).
+            if (unit.Order == UnitOrder.Move && !DriveOnFrom(unit, EntranceAt(unit.Position.Cell, unit.Layer)))
                 unit.Order = UnitOrder.Idle;
         }
 
         return true;
+    }
+
+    /// <summary>The finished tunnel entrance standing at the cell on the layer, or null.</summary>
+    private Unit? EntranceAt((int X, int Y) cell, int layer)
+    {
+        foreach (var other in _units)
+        {
+            if (other.IsAlive && !other.UnderConstruction && other.Layer == layer && other.Position.Cell == cell &&
+                other.Stats.Structure?.Role == StructureRole.TunnelEntrance)
+                return other;
+        }
+
+        return null;
     }
 
     private static void StopAtLostEntrance(Unit unit)

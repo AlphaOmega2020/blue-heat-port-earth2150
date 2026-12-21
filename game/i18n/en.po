@@ -449,10 +449,6 @@ msgid "Zielort setzen"
 msgstr "Set rally point"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Fabriken: Zielort für neue Einheiten."
-msgstr "Factories: rally point for new units."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Reparieren"
 msgstr "Repair"
 
@@ -5646,10 +5642,6 @@ msgid "Licht wechseln"
 msgstr "Switch lights"
 
 #: game/src/Controls/KeyActions.cs
-msgid "Scheinwerfer der Fahrzeuge: automatisch, an oder aus. Nach den Regeln des Originals sind Fahrzeuge ohne Licht nachts nur aus halber Sichtweite zu sehen und fahren langsamer."
-msgstr "Vehicle headlights: automatic, on or off. Under the original's rules, a vehicle without lights is seen at night only from half the sight range, and it drives more slowly."
-
-#: game/src/Controls/KeyActions.cs
 msgid "Skript ändern"
 msgstr "Change script"
 
@@ -5716,6 +5708,10 @@ msgstr "Repeat orders: on"
 #: game/src/UI/GameHud.Orders.cs
 msgid "Befehle wiederholen: aus"
 msgstr "Repeat orders: off"
+
+#: game/src/UI/GameHud.cs
+msgid "Linksklick auf Feind: angreifen   ·   Rechtsklick / Esc: abbrechen"
+msgstr "Left-click an enemy: attack   ·   right-click / Esc: cancel"
 
 #: game/src/UI/GameHud.cs
 msgid "Linksklick auf Feind: angreifen   ·   Strg+Linksklick: auf den Boden feuern   ·   Shift: anhängen   ·   Rechtsklick / Esc: abbrechen"
@@ -6974,3 +6970,67 @@ msgstr "Paths"
 #: game/src/UI/GameHud.EdgeGrid.cs
 msgid "Gedrückt halten: {0}"
 msgstr "Hold: {0}"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Fabriken: Zielort für neue Einheiten. Versorgungsdepots: wo ihre Transporter warten. Teleporter und Tunneleingänge: wohin Einheiten fahren, die dort herauskommen."
+msgstr "Factories: rally point for new units. Supply depots: where their transporters wait. Teleporters and tunnel entrances: where units that come out of them drive on to."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Zielort zeigen"
+msgstr "Show rally point"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Die Kamera zum Zielort des ausgewählten Gebäudes. Im Original S."
+msgstr "Moves the camera to the selected building's rally point. In the original S."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Superwaffe abfeuern"
+msgstr "Fire super weapon"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Raketen- und Plasmakontrollzentren, Silos und Plasmakanonen: Zielpunkt anklicken. Im Original A."
+msgstr "Missile and plasma control centers, silos and plasma cannons: click the target point. In the original A."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Anbau hinzufügen"
+msgstr "Add add-on"
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kraftwerke, Raketen- und Plasmakontrollzentren: den Anbau platzieren, den das Gebäude anbietet. Im Original B."
+msgstr "Power plants, missile and plasma control centers: place the add-on the building offers. In the original B."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Kampagne: dasselbe wie „Transporter rufen“ auf der Weltenleiste. Im Original T."
+msgstr "Campaign: the same as “Call transporter” on the world bar. In the original T."
+
+#: game/src/Controls/KeyActions.cs
+msgid "Licht der Fahrzeuge und Gebäude: automatisch, an oder aus. Nach den Regeln des Originals sind sie ohne Licht nachts nur aus halber Sichtweite zu sehen; Fahrzeuge fahren dann langsamer."
+msgstr "Lights of vehicles and buildings: automatic, on or off. Under the original's rules, without lights they are seen at night only from half the sight range; vehicles also drive more slowly."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Feindliche Einheit oder Gebäude anklicken: Die bewaffneten Gebäude feuern darauf, solange es in Reichweite ist, bis es zerstört ist."
+msgstr "Click an enemy unit or building: the armed buildings fire at it while it is in range, until it is destroyed."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Linksklick auf den Boden)."
+msgstr "Set the rally point for units that come out of the teleporter or tunnel entrance (or left-click the ground)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Zielort für Einheiten setzen, die aus dem Teleporter oder Tunneleingang kommen (auch: Rechtsklick auf den Boden)."
+msgstr "Set the rally point for units that come out of the teleporter or tunnel entrance (or right-click the ground)."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Die Kamera zum Zielort des Gebäudes, sobald einer gesetzt ist."
+msgstr "Moves the camera to the building's rally point, once one is set."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Munition anfordern: Das Gebäude bittet sein Versorgungsdepot um Munition, es schickt einen Transporter."
+msgstr "Request ammunition: the building asks its supply depot for ammunition, and it sends a transporter."
+
+#: game/src/UI/HudCommandCard.cs
+msgid "Öffnet die Allianzen beim Betrag für den ersten Verbündeten."
+msgstr "Opens the alliances at the amount for the first ally."
+
+#: game/src/UI/GameHud.BuildingCommands.cs
+msgid "Kein Zielort festgelegt"
+msgstr "No rally point set"

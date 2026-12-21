@@ -484,13 +484,21 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>
+    /// Whether the attack order against <paramref name="target"/> would be taken now (<see cref="OrderAttack"/>): a hostile owner, a weapon,
+    /// and no refusal (SimWorld.Behaviour). The HUD's cursor and mark for a building's attack ask this, so they show only what is taken.
+    /// A pure query: no state, no random.
+    /// </summary>
+    public bool TakesAttackOrder(Unit unit, Unit target) =>
+        unit.Weapons.Count > 0 && AreHostile(unit.Owner, target.Owner) && !RefusesAttack(unit, target);
+
     /// <summary>Sends a unit to attack a target (the attack order, also given to platoons by themselves, see SimWorld.PlatoonCombat).</summary>
     private void OrderAttack(Unit unit, Unit target)
     {
-        if (!AreHostile(unit.Owner, target.Owner) || unit.Weapons.Count == 0)
-            return;
-        if (RefusesAttack(unit, target))
+        if (!TakesAttackOrder(unit, target))
         {
+            if (unit.Weapons.Count == 0 || !AreHostile(unit.Owner, target.Owner))
+                return;
             // An aircraft on its way to rearm refuses it (nothing left in its ammunition weapons) but goes on to this target afterwards:
             // the original's platoon repeats its attack order every 60 ticks (units\Platoon.eco), so it would meet it again (SimWorld.Rearm).
             // Only the empty-ammunition refusal counts: an airborne target it cannot hit has nothing to do with the trip, so it leaves
@@ -617,7 +625,16 @@ public sealed partial class SimWorld
     {
         if (!unit.IsAlive)
             return; // killed earlier this tick (a script's kill): removed at the end of the step, it neither moves nor orders anything
-        if (unit.IsStructure || unit.DeliveryRole != DeliveryRole.None)
+        if (unit.IsStructure)
+        {
+            // A building's attack order (the HUD's, a script's AttackCommand) ends by EndsAttackOrder. One
+            // out of reach is kept, as the original keeps it until its weapons give up (docs/formats/PAR.md, issue #91).
+            if (unit.Order == UnitOrder.Attack && EndsAttackOrder(unit))
+                EndAttack(unit);
+            return;
+        }
+
+        if (unit.DeliveryRole != DeliveryRole.None)
             return; // LC building transporters only go up and down (SimWorld.LcDelivery)
         // A unit turning on the spot for an attack target that is gone ends the attack first, so its start is given up before the step
         // advances when the attack ends with no way on (a push's start is kept; the target check below only looks after the step).
@@ -645,7 +662,7 @@ public sealed partial class SimWorld
             else
                 LeavePad(unit); // an attack taken over a switched-off pad flies on: the pad phase would hold the aircraft there while the target is in range [port]
             var target = Find(unit.AttackOrderTargetId);
-            if (target is not { IsAlive: true })
+            if (target is not { IsAlive: true } || EndsAttackOrder(unit))
             {
                 EndAttack(unit);
                 return;
@@ -747,7 +764,15 @@ public sealed partial class SimWorld
         StepAir(unit); // aircraft fly cell by cell too, in height bands (SimWorld.Air)
     }
 
-    /// <summary>Ends an attack (target down or lost from sight): an attack-move continues to its destination, otherwise idle.</summary>
+    /// <summary>
+    /// Whether a unit's attack order is over: its target is destroyed, or no longer hostile (an alliance since the order). A building's
+    /// also when it would refuse the order now: an aircraft that took off, which it cannot hit (RefusesAttack) [port].
+    /// </summary>
+    private bool EndsAttackOrder(Unit unit) =>
+        Find(unit.AttackOrderTargetId) is not { IsAlive: true } target || !AreHostile(unit.Owner, target.Owner) ||
+        (unit.IsStructure && RefusesAttack(unit, target));
+
+    /// <summary>Ends an attack (target down, no longer hostile or lost from sight): an attack-move continues to its destination, otherwise idle.</summary>
     private void EndAttack(Unit unit)
     {
         if (EndEngagement(unit))
@@ -916,8 +941,10 @@ public sealed partial class SimWorld
     /// </summary>
     private Unit? SelectTarget(Unit unit)
     {
+        // An ordered target that is no longer hostile (an alliance since the order) is not fired at; the order ends on the same tick
+        // (EndsAttackOrder).
         if (unit.AttackOrderTargetId != 0 && Find(unit.AttackOrderTargetId) is { IsAlive: true } ordered && ordered.Layer == unit.Layer &&
-            IsVisibleTo(unit.Owner, ordered))
+            IsVisibleTo(unit.Owner, ordered) && AreHostile(unit.Owner, ordered.Owner))
             return ordered;
         // A unit holding its position or answering its attacker fires at the script's target; on "Verteidigung" and
         // "Feuerpause", and idle artillery, the weapons pick nothing themselves (SimWorld.Behaviour).
@@ -1164,6 +1191,10 @@ public sealed partial class SimWorld
                 }
             }
             Mix(unit.TargetId);
+            // The ordered target decides when a building's attack order ends (EndsAttackOrder), also while its own target is none (no
+            // power): mixed only for a building with an order, so games without one hash as before (a vehicle's is not mixed, as before).
+            if (unit.IsStructure && unit.AttackOrderTargetId != 0)
+                Mix(unit.AttackOrderTargetId);
             Mix(unit.Containers);
             Mix(unit.UnderConstruction ? 1 : 0);
             Mix(unit.BuildProgress.Raw);
@@ -1187,6 +1218,13 @@ public sealed partial class SimWorld
             }
             Mix(unit.ProductionProgress.Raw);
             Mix(unit.QueueInternal.Count);
+            // A building's destination (SetRallyPointCommand): mixed only when set, so worlds without one hash as before.
+            if (unit.RallyPoint is { } rallyPoint)
+            {
+                Mix(rallyPoint.X);
+                Mix(rallyPoint.Y);
+                Mix(unit.RallyLayer);
+            }
             Mix(unit.WorkProgress.Raw);
             Mix((int)unit.Harvest);
             // ED's container cycle (SimWorld.Containers), mixed only when set, so hashes of games without it stay as they were.

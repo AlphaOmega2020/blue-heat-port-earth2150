@@ -223,8 +223,10 @@ public sealed class Unit
     public bool ProductionPaid { get; internal set; }
     /// <summary>Shield generator paid for with the current item (fitted when it leaves the factory), or null.</summary>
     public ShieldStats? ProductionShield { get; internal set; }
-    /// <summary>Where new units drive after leaving the factory, if set.</summary>
+    /// <summary>Where new units drive after leaving the factory, if set (a teleporter's or tunnel entrance's: units that come out of it).</summary>
     public (int X, int Y)? RallyPoint { get; internal set; }
+    /// <summary>The layer of <see cref="RallyPoint"/> (the original's third value of command 0xFB, +472: the layer of the cell table in 0x430150).</summary>
+    public int RallyLayer { get; internal set; }
     /// <summary>
     /// Production loop (original "Wiederholen", command ProductionContinuous): a finished item goes to the back of the
     /// queue instead of leaving it, so the factory repeats its queue.
@@ -445,7 +447,7 @@ public sealed class Unit
     /// <summary>Players a shadow generator hides the vehicle from (this window or the last one).</summary>
     public ushort HiddenFrom => (ushort)(HiddenNow | HiddenBefore);
     /// <summary>
-    /// The last vision pass found the vehicle at night with its lights off (SimWorld.Visibility): only the players in
+    /// The last vision pass found the vehicle or building at night with its lights off (SimWorld.Visibility): only the players in
     /// <see cref="DarkSeenBy"/> see it, not everybody whose sight covers its cell.
     /// </summary>
     internal bool Dark { get; set; }

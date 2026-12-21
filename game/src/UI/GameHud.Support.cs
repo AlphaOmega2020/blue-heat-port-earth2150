@@ -88,6 +88,7 @@ public partial class GameHud
     public void RequestSupply()
     {
         var units = Current.AmmoUnits.Where(SimWorld.NeedsAmmo).Select(u => u.Id).ToList();
+        AddAmmoBuildings(units); // buildings ask too (the original's building command 0x1A; GameHud.BuildingCommands.cs)
         if (units.Count == 0)
         {
             Toast(UiText.L("Munition ist voll"), HudStyle.TextDim);
@@ -116,19 +117,6 @@ public partial class GameHud
         foreach (var centre in Current.SupplyCentres)
             Selection.IssueOrder(new SetSupplyReactionCommand(Player, centre.Id, next));
         Toast(SupplyReactionText(next), HudStyle.Good);
-        PlayClick();
-    }
-
-    /// <summary>"Zeigen" (translateCommandShowSuppliersLandingZone): the camera to the first selected supply centre's rally point.</summary>
-    public void ShowSupplyAssembly()
-    {
-        if (Current.SupplyCentres.Count == 0)
-            return;
-        var centre = Current.SupplyCentres[0];
-        var (x, y) = World.SupplyAssemblyOf(centre);
-        if (centre.Layer != LayerView.ActiveLayer)
-            LayerView.Active?.RequestLayer(centre.Layer);
-        Camera.LookAtPoint(View.ToWorld(FixVec2.CellCenter(x, y)), instant: false);
         PlayClick();
     }
 
@@ -161,7 +149,7 @@ public partial class GameHud
             BeginRepair();
         else if (Current.Repairers.Count > 0 && InputBindings.Is(KeyActions.AutoRepair, key))
             ToggleAutoRepair();
-        else if (Current.AmmoUnits.Count > 0 && InputBindings.Is(KeyActions.SupplyRequest, key))
+        else if ((Current.AmmoUnits.Count > 0 || HasAmmoBuilding(Current)) && InputBindings.Is(KeyActions.SupplyRequest, key))
             RequestSupply();
         else if (Current.Suppliers.Count + Current.AmmoUnits.Count > 0 && InputBindings.Is(KeyActions.FetchSupply, key))
             FetchSupply();

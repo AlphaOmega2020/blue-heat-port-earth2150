@@ -533,7 +533,7 @@ public sealed class WorldSnapshot
     public string VisibleUnderground { get; set; } = "";
     public int VisionTick { get; set; }
     public bool VisionDirty { get; set; }
-    /// <summary>Vehicles the last vision rebuild found dark (night, lights off), as [unit id, players that see it] (version 8).</summary>
+    /// <summary>Vehicles and buildings the last vision rebuild found dark (night, lights off), as [unit id, players that see it] (version 8).</summary>
     public List<int[]> DarkUnits { get; set; } = [];
     /// <summary>Ore cells harvesters found unreachable, as [movement class, x, y].</summary>
     public List<int[]> UnreachableOre { get; set; } = [];
@@ -638,7 +638,7 @@ public sealed partial class SimWorld
         GroundLevel = unit.GroundLevel == NoGroundLevel ? null : unit.GroundLevel, LevelStep = unit.LevelStep,
         Containers = unit.Containers, WorkProgress = unit.WorkProgress.Raw,
         Queue = unit.QueueInternal.ToList(), ProductionProgress = unit.ProductionProgress.Raw, ProductionPaid = unit.ProductionPaid,
-        ProductionShield = unit.ProductionShield?.Id, Rally = unit.RallyPoint is { } rally ? [rally.X, rally.Y] : null,
+        ProductionShield = unit.ProductionShield?.Id, Rally = unit.RallyPoint is { } rally ? [rally.X, rally.Y, unit.RallyLayer] : null,
         AutoHarvest = unit.AutoHarvest, AutoRepair = unit.AutoRepair, SupplyStock = unit.SupplyStock,
         AddOnOf = unit.AddOnOf, Energy = unit.StoredEnergy, SelfDestruct = unit.SelfDestructTicks, Loop = unit.ProductionLoop,
         LimitValue = unit.LimitValue, LimitReserved = unit.LimitReserved, Stance = CaptureStance(unit),
@@ -1028,7 +1028,9 @@ public sealed partial class SimWorld
         unit.ProductionPaid = e.ProductionPaid;
         if (e.ProductionShield != null && e.Queue.Count > 0)
             unit.ProductionShield = Resolve(e.Queue[0]).ShieldOptions.FirstOrDefault(s => s.Id == e.ProductionShield);
-        unit.RallyPoint = e.Rally is [var rx, var ry] ? (rx, ry) : null;
+        // Older snapshots keep the point without its layer: the building's own.
+        unit.RallyPoint = e.Rally is [var rx, var ry, ..] ? InMap(rx, ry) : null;
+        unit.RallyLayer = RallyLayerOf(e.Rally is [_, _, var rl] ? rl : null, unit);
         unit.AutoHarvest = e.AutoHarvest;
         unit.AutoRepair = e.AutoRepair;
         unit.SupplyStock = e.SupplyStock;
@@ -1879,15 +1881,16 @@ public sealed partial class SimWorld
         if (HasUnderground && Decode(snapshot.VisibleUnderground, UndergroundVision.Width * UndergroundVision.Height) is { } visibleBelow)
             UndergroundVision.RestoreVisible(visibleBelow, snapshot.VisionTick);
         _visionDirty = snapshot.VisionDirty;
-        // The flag is restored as captured, with no lights test: a vehicle switched back to auto or on between two vision
-        // passes stays dark until the next pass (UpdateDark), and the exact-snapshot contract holds this window too. Only from a
-        // snapshot that knows the lights; the list is empty unless the capturing world had night sight (no other world makes a
-        // vehicle dark), so the restore does not depend on Rules being set first. The seen-by mask keeps the player slots' bits.
+        // The flag is restored as captured, with no lights test: a vehicle or building switched back to auto or on between two
+        // vision passes stays dark until the next pass (UpdateDark), and the exact-snapshot contract holds this window too. Only
+        // from a snapshot that knows the lights; the list is empty unless the capturing world had night sight (no other world
+        // makes a unit dark), so the restore does not depend on Rules being set first. Only a unit that has lights is taken
+        // (a construction site is restored by now, so it is turned away). The seen-by mask keeps the player slots' bits.
         if (snapshot.Version >= WorldSnapshot.UnitLightsVersion)
         {
             foreach (var entry in snapshot.DarkUnits ?? [])
             {
-                if (entry is [var id, var seenBy] && Find(id) is { IsStructure: false } dark)
+                if (entry is [var id, var seenBy] && Find(id) is { } dark && HasLights(dark))
                     (dark.Dark, dark.DarkSeenBy) = (true, (ushort)(seenBy & AllPlayers));
             }
         }

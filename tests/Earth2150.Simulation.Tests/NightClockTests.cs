@@ -1029,4 +1029,94 @@ public class NightClockTests
         Assert.True(world.IsSnowingAt(20, 30));
         Assert.NotNull(tank.Behaviour.Anchor); // a fight began
     }
+    // ---------------------------------------------------------------- buildings' lights
+
+    /// <summary>A gun tower (Works None, like UCSBLT): one cell, no sight of its own needed here.</summary>
+    private static readonly UnitStats Tower = new() { MaxHp = 800, Speed = Fix.Zero, Cost = 100, Weapons = [Gun], Structure = new StructureStats() };
+
+    /// <summary>A wall segment (Works Wall): a building with no lights of its own [port: the port keeps walls and bridges out].</summary>
+    private static readonly UnitStats Wall = new() { MaxHp = 800, Speed = Fix.Zero, Works = WorksKind.Wall, Structure = new StructureStats() };
+
+    [Fact]
+    public void A_finished_tower_switches_its_lights_and_a_site_or_a_wall_does_not()
+    {
+        var world = World();
+        world.StatsResolver = id => id == "TOWER" ? Tower : Tank;
+        world.SetMoney(1, 1000);
+        var tower = world.SpawnStructure("TOWER", 1, (10, 10), 0, Tower, [(10, 10)]);
+        var wall = world.SpawnStructure("WALL", 1, (14, 10), 0, Wall, [(14, 10)]);
+        world.Issue(new BuildCommand(1, [], "TOWER", 20, 10, 0));
+        world.Step();
+        var site = Assert.Single(world.Units, u => u.UnderConstruction);
+        Assert.True(world.Offers(tower, StanceKind.Lights, (int)PlatoonLights.Off));
+        Assert.False(world.Offers(site, StanceKind.Lights, (int)PlatoonLights.Off));
+        Assert.False(world.Offers(wall, StanceKind.Lights, (int)PlatoonLights.Off));
+
+        SwitchLights(world, tower, PlatoonLights.Off);
+        Assert.Equal(PlatoonLights.Off, tower.Behaviour.Lights);
+        Assert.True(world.LightsOff(tower));
+    }
+
+    [Theory]
+    [InlineData(26, true)] // 6 cells: half of the scout's 12 at night
+    [InlineData(27, false)] // 7: in its sight, but beyond half of it
+    public void At_night_a_tower_with_its_lights_off_is_seen_only_within_half_the_sight_of_who_looks(int x, bool seen)
+    {
+        // The darkness rule (0x40F192) tests the class bits buildings pass too (0x10101, 0x45D530), with the lights byte +0xCE they
+        // also have (0x410BF0).
+        var (world, _) = NightScene();
+        var tower = world.SpawnStructure("TOWER", 1, (x, 30), 0, Tower, [(x, 30)]);
+        SwitchLights(world, tower, PlatoonLights.Off);
+        Assert.True(world.LightsOff(tower));
+        Run(world, SimWorld.VisionInterval);
+        Assert.True(world.IsCellVisible(2, x, 30));
+        Assert.Equal(seen, world.IsVisibleTo(2, tower));
+    }
+
+    [Fact]
+    public void A_dark_tower_destroyed_out_of_half_the_sight_leaves_no_mark_that_hides_its_place_from_who_sees_it()
+    {
+        // A building's memory asks IsVisibleTo of the removed unit (SimulationView.Forget): its last dark mark must not answer.
+        var (world, _) = NightScene();
+        world.StatsResolver = id => id == "TOWER" ? Tower : id == "WATCHER" ? Watcher : Tank;
+        var tower = world.SpawnStructure("TOWER", 1, (27, 30), 0, Tower, [(27, 30)]); // 7 cells: in the watcher's 12, beyond half of them
+        SwitchLights(world, tower, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval + 1);
+        Assert.True(world.IsCellVisible(2, 27, 30));
+        Assert.False(world.IsVisibleTo(2, tower)); // the trigger: it is dark to the watcher's side
+
+        // Killed on a tick with no vision pass, so the mark is not cleared before the building is removed.
+        while (world.Tick % SimWorld.VisionInterval != 1)
+            world.Step();
+        Assert.True(world.ScriptKillUnit(tower.Id));
+        world.Step();
+        Assert.Null(world.Find(tower.Id));
+        Assert.True(world.IsCellVisible(2, 27, 30));
+        Assert.True(world.IsVisibleTo(2, tower));
+    }
+
+    [Fact]
+    public void What_a_dark_tower_is_seen_by_survives_a_snapshot_until_the_next_vision_pass()
+    {
+        var (world, _) = NightScene();
+        world.StatsResolver = id => id == "TOWER" ? Tower : id == "WATCHER" ? Watcher : Tank;
+        var tower = world.SpawnStructure("TOWER", 1, (27, 30), 0, Tower, [(27, 30)]); // 7 cells: in the watcher's 12, beyond half of them
+        SwitchLights(world, tower, PlatoonLights.Off);
+        Run(world, SimWorld.VisionInterval + 1);
+        Assert.True(world.IsCellVisible(2, 27, 30)); // in sight, so only the darkness hides it
+        Assert.False(world.IsVisibleTo(2, tower));
+
+        var copy = World();
+        copy.StatsResolver = world.StatsResolver;
+        copy.ApplySnapshot(world.CaptureSnapshot());
+        var restored = copy.Find(tower.Id)!;
+        Assert.True(restored.IsStructure);
+        Assert.Equal(PlatoonLights.Off, restored.Behaviour.Lights);
+        Assert.Equal(world.IsVisibleTo(2, tower), copy.IsVisibleTo(2, restored));
+        Assert.False(copy.IsVisibleTo(2, restored));
+        Assert.Equal(world.StateHash(), copy.StateHash());
+        Run(world, 40);
+        Run(copy, 40);
+        Assert.Equal(world.StateHash(), copy.StateHash());
+    }
 }

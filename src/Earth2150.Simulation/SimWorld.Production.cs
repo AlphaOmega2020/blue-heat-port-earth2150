@@ -56,13 +56,23 @@ public sealed partial class SimWorld
             }
 
             case SetRallyPointCommand rally when OwnedFactory(rally.Player, rally.FactoryId) is { } factory:
-                factory.RallyPoint = (rally.X, rally.Y);
+                factory.RallyPoint = InMap(rally.X, rally.Y);
+                factory.RallyLayer = RallyLayerOf(rally.Layer, factory);
+                break;
+
+            // A teleporter's or tunnel entrance's point, where units that come out of it drive on (0xFB takes types 16 and 25 too;
+            // SimWorld.Teleport, SimWorld.Underground).
+            case SetRallyPointCommand rally when Find(rally.FactoryId) is { IsAlive: true, UnderConstruction: false } passage && passage.Owner == rally.Player &&
+                                                 passage.Stats.Structure?.Role is StructureRole.Teleporter or StructureRole.TunnelEntrance:
+                passage.RallyPoint = InMap(rally.X, rally.Y);
+                passage.RallyLayer = RallyLayerOf(rally.Layer, passage);
                 break;
 
             // A supply centre's rally point, where its transporters wait (building command 0xFB, as for factories; SimWorld.SupplyQueue).
             case SetRallyPointCommand rally when Find(rally.FactoryId) is { IsAlive: true, UnderConstruction: false } centre && centre.Owner == rally.Player &&
                                                  centre.Stats.Structure?.Role == StructureRole.SupplyCenter:
-                centre.RallyPoint = (rally.X, rally.Y);
+                centre.RallyPoint = InMap(rally.X, rally.Y);
+                centre.RallyLayer = RallyLayerOf(rally.Layer, centre);
                 break;
 
             case SetProductionLoopCommand loop when OwnedFactory(loop.Player, loop.FactoryId) is { } factory:
@@ -105,6 +115,20 @@ public sealed partial class SimWorld
 
     private Unit? OwnedFactory(int player, int id) =>
         Find(id) is { IsAlive: true, UnderConstruction: false } u && u.Owner == player && u.Stats.Structure?.Role == StructureRole.Factory ? u : null;
+
+    /// <summary>
+    /// The layer of a destination order: the one given (the underground only where the level has one), else the building's own. A supply
+    /// centre's transporters wait on the centre's own layer (SimWorld.SupplyQueue), so its point keeps that layer whatever is given [port].
+    /// </summary>
+    private int RallyLayerOf(int? layer, Unit building) =>
+        layer is not { } given || building.Stats.Structure?.Role == StructureRole.SupplyCenter ? building.Layer
+        : given == UndergroundLayer && HasUnderground ? UndergroundLayer : SurfaceLayer;
+
+    /// <summary>
+    /// A building's destination from a command or a snapshot, kept on the map: the numbers are the sender's, and every reader
+    /// (the HUD's markers, the paths, the transporters' assembly) takes the point as it is stored.
+    /// </summary>
+    private (int X, int Y) InMap(int x, int y) => (System.Math.Clamp(x, 0, Nav.Width - 1), System.Math.Clamp(y, 0, Nav.Height - 1));
 
     private void PlaceBuilding(BuildCommand build)
     {
@@ -383,7 +407,7 @@ public sealed partial class SimWorld
             if (factory.RallyPoint is { } rally)
             {
                 unit.Order = UnitOrder.Move;
-                PlanPath(unit, rally);
+                PlanPath(unit, rally, factory.RallyLayer);
             }
             else if (stats.Harvest == null || !unit.AutoHarvest)
             {

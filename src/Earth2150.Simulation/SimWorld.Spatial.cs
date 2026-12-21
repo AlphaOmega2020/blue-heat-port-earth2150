@@ -134,9 +134,11 @@ public sealed partial class SimWorld
 
     private static bool CanTargetAir(Unit unit)
     {
-        foreach (var weapon in unit.Weapons)
+        // An indexed loop: the HUD's cursor asks it too (TakesAttackOrder), a foreach over the list would box its enumerator.
+        var weapons = unit.Weapons;
+        for (var i = 0; i < weapons.Count; i++)
         {
-            if (weapon.Stats.CanTargetAir)
+            if (weapons[i].Stats.CanTargetAir)
                 return true;
         }
 

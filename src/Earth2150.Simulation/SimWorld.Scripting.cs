@@ -142,6 +142,7 @@ public sealed partial class SimWorld
         unit.ProductionProgress = old.ProductionProgress;
         unit.ProductionPaid = old.ProductionPaid;
         unit.RallyPoint = old.RallyPoint;
+        unit.RallyLayer = old.RallyLayer;
         unit.SupplyReaction = old.SupplyReaction; // a supply centre's "Reaktion" setting
         unit.SelfBuild = old.SelfBuild;
         unit.Containers = old.Containers;

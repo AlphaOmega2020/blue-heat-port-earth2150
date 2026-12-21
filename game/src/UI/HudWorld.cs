@@ -400,8 +400,8 @@ public partial class PlacementGhost : Node3D
 /// </summary>
 public partial class RallyMarkers : Node3D
 {
-    private readonly List<(MeshInstance3D Line, Node3D Flag, int FactoryId, (int, int) Rally)> _markers = [];
-    private readonly List<(int Id, (int X, int Y) Rally, Vector2 From)> _wantedRallies = [];
+    private readonly List<(MeshInstance3D Line, Node3D Flag, int FactoryId, (int, int) Rally, int Layer)> _markers = [];
+    private readonly List<(int Id, (int X, int Y) Rally, int Layer, bool Line, Vector2 From)> _wantedRallies = [];
     // Route lines by their end cells; rebuilt only when the set changes.
     private readonly List<(MeshInstance3D Line, (int, int, int, int) Ends)> _routes = [];
     private readonly List<(int, int, int, int)> _wantedRoutes = [];
@@ -415,7 +415,8 @@ public partial class RallyMarkers : Node3D
     private StandardMaterial3D _material = null!;
 
     public SimWorld World { get; init; } = null!;
-    public Func<float, float, float> Height { get; init; } = null!;
+    /// <summary>The ground's height on a layer (SimulationView.HeightOn): every point of a flag or line is placed through it with its own layer.</summary>
+    public Func<int, float, float, float> HeightOn { get; init; } = null!;
     public Color Color { get; set; } = new(1f, 0.85f, 0.35f);
 
     public override void _Ready()
@@ -431,21 +432,24 @@ public partial class RallyMarkers : Node3D
         };
     }
 
-    /// <summary>Shows markers for these factory ids (only those with a rally point).</summary>
+    /// <summary>
+    /// Shows markers for these building ids (only those with a rally point). A point is drawn on its own layer, at that layer's height,
+    /// and only while that layer is in view; its line only when the building stands on the same layer.
+    /// </summary>
     public void Show(List<int> factoryIds)
     {
         // Called every frame: a reused list and plain loops, no allocation.
         _wantedRallies.Clear();
         foreach (var id in factoryIds)
         {
-            if (World.Find(id) is { RallyPoint: { } rally } u)
-                _wantedRallies.Add((u.Id, rally, new Vector2(u.Position.X.ToFloat(), u.Position.Y.ToFloat())));
+            if (World.Find(id) is { RallyPoint: { } rally } u && LayerView.Shows(u.RallyLayer))
+                _wantedRallies.Add((u.Id, rally, u.RallyLayer, u.Layer == u.RallyLayer, new Vector2(u.Position.X.ToFloat(), u.Position.Y.ToFloat())));
         }
 
         for (var i = _markers.Count - 1; i >= 0; i--)
         {
             var m = _markers[i];
-            if (WantsRally(m.FactoryId, m.Rally))
+            if (WantsRally(m.FactoryId, m.Rally, m.Layer))
                 continue;
             m.Line.QueueFree();
             m.Flag.QueueFree();
@@ -457,20 +461,20 @@ public partial class RallyMarkers : Node3D
             if (HasMarker(w.Id))
                 continue;
             var to = new Vector2(w.Rally.X + 0.5f, w.Rally.Y + 0.5f);
-            var line = new MeshInstance3D { Mesh = DashedLine(w.From, to, Color), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var line = new MeshInstance3D { Mesh = w.Line ? DashedLine(w.From, to, Color, w.Layer) : null, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(line);
             var flag = CreateFlag();
-            flag.Position = new Vector3(to.X, Height(to.X, to.Y), to.Y);
+            flag.Position = new Vector3(to.X, HeightOn(w.Layer, to.X, to.Y), to.Y);
             AddChild(flag);
-            _markers.Add((line, flag, w.Id, w.Rally));
+            _markers.Add((line, flag, w.Id, w.Rally, w.Layer));
         }
     }
 
-    private bool WantsRally(int id, (int, int) rally)
+    private bool WantsRally(int id, (int, int) rally, int layer)
     {
         foreach (var w in _wantedRallies)
         {
-            if (w.Id == id && w.Rally == rally)
+            if (w.Id == id && w.Rally == rally && w.Layer == layer)
                 return true;
         }
 
@@ -518,12 +522,12 @@ public partial class RallyMarkers : Node3D
             var to = new Vector2(tx + 0.5f, ty + 0.5f);
             if (StaleRoute() is var stale and >= 0)
             {
-                DashedLine(from, to, GameHud.RouteColor, (ArrayMesh)_routes[stale].Line.Mesh);
+                DashedLine(from, to, GameHud.RouteColor, SimWorld.SurfaceLayer, (ArrayMesh)_routes[stale].Line.Mesh);
                 _routes[stale] = (_routes[stale].Line, ends);
                 continue;
             }
 
-            var line = new MeshInstance3D { Mesh = DashedLine(from, to, GameHud.RouteColor), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var line = new MeshInstance3D { Mesh = DashedLine(from, to, GameHud.RouteColor, SimWorld.SurfaceLayer), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             AddChild(line);
             _routes.Add((line, ends));
         }
@@ -575,8 +579,8 @@ public partial class RallyMarkers : Node3D
             m.Flag.GetChild<Node3D>(1).Rotation = new Vector3(0, Mathf.Sin(t * 3f) * 0.25f, 0);
     }
 
-    /// <summary>The dashed line as a mesh: a new one, or <paramref name="into"/> emptied and filled again (no new mesh per change).</summary>
-    private ArrayMesh DashedLine(Vector2 from, Vector2 to, Color color, ArrayMesh? into = null)
+    /// <summary>The dashed line on a layer as a mesh: a new one, or <paramref name="into"/> emptied and filled again (no new mesh per change).</summary>
+    private ArrayMesh DashedLine(Vector2 from, Vector2 to, Color color, int layer, ArrayMesh? into = null)
     {
         var st = _tool;
         st.Clear();
@@ -591,7 +595,7 @@ public partial class RallyMarkers : Node3D
             var e = Mathf.Min(s + dash, length - 0.2f);
             var p0 = from + dir * s;
             var p1 = from + dir * e;
-            Vector3 V(Vector2 p) => new(p.X, Height(p.X, p.Y) + 0.08f, p.Y);
+            Vector3 V(Vector2 p) => new(p.X, HeightOn(layer, p.X, p.Y) + 0.08f, p.Y);
             var a = V(p0 - side);
             var b = V(p0 + side);
             var c = V(p1 + side);
