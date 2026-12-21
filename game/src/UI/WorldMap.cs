@@ -8,9 +8,9 @@ using Godot;
 namespace Earth2150.UI;
 
 /// <summary>
-/// What the globe shows for the level being played: for a campaign level, the campaign's missions where the campaign
-/// script registered them (longitude and latitude), coloured by state, with the level being played highlighted; the
-/// chapter picks which of the original's seven Earth models is shown. Skirmish maps have no place on the globe.
+/// What the globe shows for the campaign level being played: the campaign's missions where the campaign script
+/// registered them (longitude and latitude), coloured by state, with the level being played highlighted; the chapter
+/// picks which of the original's seven Earth models is shown. Other levels have no place on the globe (<see cref="For"/>).
 /// </summary>
 public sealed class WorldMap
 {
@@ -18,9 +18,8 @@ public sealed class WorldMap
     public ParFaction Faction { get; init; }
     public int Chapter { get; init; } = 1;
     public IReadOnlyList<GlobeMarker> Markers { get; init; } = [];
-    /// <summary>The marker of the level being played, or null (skirmish, or a level the campaign doesn't register).</summary>
-    public GlobeMarker? Here { get; init; }
-    public bool IsCampaign => Here != null;
+    /// <summary>The marker of the level being played.</summary>
+    public required GlobeMarker Here { get; init; }
 
     public static readonly Color Completed = new(0.45f, 0.95f, 0.5f);
     public static readonly Color Available = new(1f, 0.82f, 0.35f);
@@ -28,20 +27,24 @@ public sealed class WorldMap
     public static readonly Color Failed = new(1f, 0.4f, 0.35f);
     public static readonly Color Base = new(0.85f, 0.9f, 1f);
 
-    /// <summary>Builds the globe's contents for a level and the local player's faction.</summary>
-    public static WorldMap For(string levelId, ParFaction playerFaction)
+    /// <summary>
+    /// Builds the globe's contents for a campaign level; null for a level without a place on it (skirmish and network
+    /// games, a level the campaign doesn't register), which shows no globe.
+    /// </summary>
+    public static WorldMap? For(string levelId)
     {
         var info = LevelCatalog.All.FirstOrDefault(m => m.Id.Equals(levelId, StringComparison.OrdinalIgnoreCase));
-        var faction = info?.CampaignFaction ?? playerFaction;
-        if (info is not { IsCampaign: true } || StateFor(faction) is not { } state)
-            return new WorldMap { LevelId = levelId, Faction = faction };
+        if (info is not { IsCampaign: true, CampaignFaction: { } faction } || StateFor(faction) is not { } state)
+            return null;
 
         var markers = MarkersOf(state, faction, levelId, here: true);
+        if (markers.FirstOrDefault(m => m.Highlight) is not { } here)
+            return null;
         var chapter = info.MissionNumber is { } n ? n / 10 % 10 : state.Missions.Where(m => state.StatusOf(m) == CampaignMissionStatus.Available).Select(m => m.Chapter).DefaultIfEmpty(1).Max();
         return new WorldMap
         {
             LevelId = levelId, Faction = faction, Chapter = Math.Clamp(chapter, 1, 7), Markers = markers,
-            Here = markers.FirstOrDefault(m => m.Highlight),
+            Here = here,
         };
     }
 

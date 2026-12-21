@@ -4159,14 +4159,6 @@ msgid "Kapitel {0}"
 msgstr "Rozdział {0}"
 
 #: game/src/UI/WorldMapOverlay.cs
-msgid "Erde, 2150"
-msgstr "Ziemia, 2150"
-
-#: game/src/UI/WorldMapOverlay.cs
-msgid "Skirmish-Karten haben keinen Ort auf dem Globus. Die drei Hauptbasen sind auf der Erde markiert."
-msgstr "Mapy potyczek nie mają miejsca na globusie. Na Ziemi zaznaczono trzy bazy główne."
-
-#: game/src/UI/WorldMapOverlay.cs
 msgid "Klick auf eine Mission wählt sie aus."
 msgstr "Kliknij misję, aby ją wybrać."
 

@@ -21,6 +21,7 @@ public partial class QaDriver
             return;
         var compass = Find<HudCompass>(GetTree().CurrentScene);
         Check("compass in the HUD", compass != null);
+        Check("no Earth in the HUD of a skirmish", Find<HudGlobe>(GetTree().CurrentScene) == null);
         if (compass == null)
             return;
         var centre = _camera.Bounds.GetCenter();

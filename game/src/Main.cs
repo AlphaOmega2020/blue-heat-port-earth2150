@@ -390,14 +390,16 @@ public partial class Main : Node3D
         AddInstruments(hud.Faction);
     }
 
-    /// <summary>Level being played (null in the sandbox): the globe shows where it lies.</summary>
+    /// <summary>Level being played (null in the sandbox): in the campaign the globe shows where it lies.</summary>
     private string? _levelId;
 
-    /// <summary>The original's compass and small Earth in the top-right corner, scaled with the HUD.</summary>
+    /// <summary>
+    /// The original's compass in the top-right corner, scaled with the HUD, and below it on campaign levels the small
+    /// Earth that opens the world map. Skirmish and network games have no place on it and get none.
+    /// </summary>
     private void AddInstruments(Formats.Par.ParFaction faction)
     {
         var compassSize = HudStyle.Px(HudCompass.BaseSize);
-        var globeSize = HudStyle.Px(HudGlobe.BaseSize);
         var margin = HudStyle.Px(14);
         var compass = new HudCompass { Name = "Compass", Camera = _camera, Faction = faction };
         compass.SetAnchorsPreset(Control.LayoutPreset.TopRight);
@@ -407,7 +409,10 @@ public partial class Main : Node3D
         compass.OffsetBottom = HudStyle.Px(6) + compassSize;
         _hudLayer.AddChild(compass);
 
-        var globe = new HudGlobe { Name = "Globe", Map = WorldMap.For(_levelId ?? "", faction) };
+        if (_levelId == null || WorldMap.For(_levelId) is not { } map)
+            return;
+        var globeSize = HudStyle.Px(HudGlobe.BaseSize);
+        var globe = new HudGlobe { Name = "Globe", Map = map };
         globe.SetAnchorsPreset(Control.LayoutPreset.TopRight);
         globe.OffsetLeft = -margin - (compassSize + globeSize) / 2;
         globe.OffsetRight = -margin - (compassSize - globeSize) / 2;
