@@ -8,13 +8,13 @@ namespace Earth2150.Simulation.Tests;
 
 /// <summary>
 /// Buildings whose site completes itself (StructureStats.BuildsAlone, UCS; issue #99): once up, the site grows by one unit of
-/// work a tick however many builders stand by, and only the builder that put it up is held, while its scaffold opens. The type
+/// work a tick however many builders stand by, and only the builder that put it up is held, while its scaffold closes. The type
 /// without the property (ED's rule) is held by PlannedSiteTests, ProductionTests and the last test here.
 /// </summary>
 public class SelfBuildingSiteTests
 {
     private const int Total = 120;
-    private const int Opening = 20;
+    private const int Closing = 20;
 
     private static readonly UnitStats Depot = Building(alone: true);
 
@@ -26,7 +26,7 @@ public class SelfBuildingSiteTests
     private static UnitStats Building(bool alone) => new()
     {
         MaxHp = 1000, Cost = 100, BuildTicks = Total, Speed = Fix.Zero,
-        Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1), BuildsAlone = alone, OpeningTicks = alone ? Opening : 0 },
+        Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1), BuildsAlone = alone, DomeClosingTicks = alone ? Closing : 0 },
     };
 
     private static SimWorld World()
@@ -96,23 +96,23 @@ public class SelfBuildingSiteTests
     }
 
     [Fact]
-    public void The_builder_is_held_while_the_scaffold_opens_and_then_free()
+    public void The_builder_is_held_while_the_scaffold_closes_and_then_free()
     {
         var world = World();
         var builder = SpawnBuilder(world, 17, 21);
         world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
         var site = RunUntilSite(world);
-        for (var i = 1; i < Opening; i++) // the site has done one tick already
+        for (var i = 1; i < Closing; i++) // the site has done one tick already
         {
             Assert.True(builder.Order == UnitOrder.Build, $"{builder.Order} at progress {site.BuildProgress}");
             Assert.Equal(site.Id, builder.BuildSiteId);
             world.Step();
-            if (site.BuildProgress < Fix.FromInt(Opening))
+            if (site.BuildProgress < Fix.FromInt(Closing))
                 Assert.Equal(world.Tick - 1, builder.LastWorkTick); // it shows its work animation meanwhile
         }
 
-        Assert.Equal(Fix.FromInt(Opening), site.BuildProgress);
-        world.Step(); // units go before the site they are on: it reads the full opening on its next tick
+        Assert.Equal(Fix.FromInt(Closing), site.BuildProgress);
+        world.Step(); // units go before the site they are on: it reads the full closing on its next tick
         Assert.Equal(UnitOrder.Idle, builder.Order);
         Assert.True(site.UnderConstruction);
     }
@@ -200,14 +200,14 @@ public class SelfBuildingSiteTests
     }
 
     [Fact]
-    public void A_builder_knocked_out_during_the_opening_is_free_after_it()
+    public void A_builder_knocked_out_during_the_closing_is_free_after_it()
     {
         var world = World();
         var builder = SpawnBuilder(world, 17, 21);
         world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
         var site = RunUntilSite(world);
         typeof(Unit).GetProperty(nameof(Unit.Electronics))!.SetValue(builder, Unit.ElectronicsCap); // non-null: named by nameof; does not recover
-        RunToProgress(world, site, Opening);
+        RunToProgress(world, site, Closing);
         Assert.Equal(UnitOrder.Build, builder.Order);
         Assert.True(builder.LastWorkTick < world.Tick - 5); // knocked out it does not work
         world.Step();
@@ -223,7 +223,7 @@ public class SelfBuildingSiteTests
         world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));
         world.Issue(new MoveCommand(1, [builder.Id], 17, 40, Queue: OrderQueue.Append));
         world.Step();
-        // An enemy screamer in reach: the builder is jammed from before its site goes up until after the opening.
+        // An enemy screamer in reach: the builder is jammed from before its site goes up until after the closing.
         var screamer = world.SpawnUnit("SCREAMER", 2, FixVec2.CellCenter(14, 21), stats: new UnitStats
         {
             MaxHp = 600, Speed = Fix.FromInt(2), SightRadius = 8, Sensor = new SensorStats(0, 3, 0),
@@ -233,7 +233,7 @@ public class SelfBuildingSiteTests
         Assert.True(builder.IsJammed);
         var site = RunUntilSite(world);
         Assert.Equal(UnitOrder.Build, builder.Order);
-        RunToProgress(world, site, Opening + 10);
+        RunToProgress(world, site, Closing + 10);
         Assert.True(builder.IsJammed);
         Assert.Equal(UnitOrder.Idle, builder.Order);
         Assert.Single(builder.Behaviour.QueuedOrders); // it waits for the end of the jamming
@@ -248,7 +248,7 @@ public class SelfBuildingSiteTests
     }
 
     [Fact]
-    public void A_site_sold_during_the_opening_frees_its_builder_for_its_list()
+    public void A_site_sold_during_the_closing_frees_its_builder_for_its_list()
     {
         var world = World();
         var builder = SpawnBuilder(world, 17, 21);
@@ -348,7 +348,7 @@ public class SelfBuildingSiteTests
     }
 
     [Fact]
-    public void A_snapshot_in_the_middle_of_the_opening_keeps_the_builder_held_as_in_the_live_world()
+    public void A_snapshot_in_the_middle_of_the_closing_keeps_the_builder_held_as_in_the_live_world()
     {
         var a = World();
         var builder = SpawnBuilder(a, 17, 21);

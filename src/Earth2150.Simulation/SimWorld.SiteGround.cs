@@ -409,7 +409,7 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// A new construction site on the surface (<see cref="StartSite"/>) takes its level and the step by which a unit of work
-    /// moves its vertices: the largest difference over the build time, at least 1 (0x418310).
+    /// moves its vertices: the largest difference over the work (<see cref="UnitStats.WorkTicks"/>), at least 1 (0x418310).
     /// </summary>
     private void PrepareSiteGround(Unit site)
     {
@@ -430,7 +430,7 @@ public sealed partial class SimWorld
         }
 
         site.GroundLevel = level;
-        site.LevelStep = System.Math.Max(largest / System.Math.Max(site.Stats.BuildTicks, 1), 1);
+        site.LevelStep = System.Math.Max(largest / site.Stats.WorkTicks, 1);
     }
 
     /// <summary>One unit of work on a site: every vertex of its rectangle a step closer to the level (0x42B470).</summary>

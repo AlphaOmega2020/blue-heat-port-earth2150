@@ -43,6 +43,7 @@ public partial class QaDriver
             else
                 Check("a place for a tower never seen (heat)", false);
             await SiteTakeOverUntold(near, rival, designs, spawned);
+            await SiteDomeUntold(near, spawned);
             if (Remote(near, owner, spawned) is { } unshown)
                 await DisabledWhileNotShown(unshown, rival, designs, spawned);
             else
@@ -330,40 +331,13 @@ public partial class QaDriver
     }
 
     /// <summary>
-    /// A building that rises out of the ground has no site model of its own: seen disabled and unfinished, it is offered for a take-over
-    /// out of sight as little as in sight.
+    /// A construction site seen disabled and unfinished is offered for a take-over out of sight as little as in sight.
     /// </summary>
     private async Task SiteTakeOverUntold(Unit near, int rival, List<UnitDesign> designs, List<int> spawned)
     {
-        var owner = near.Owner;
-        var blueprint = RulesAdapter.BuildingBlueprint("UCSBPP", []);
-        var stats = RulesAdapter.ForBlueprint(blueprint);
-        var heading = LevelLoader.SimHeading(128);
-        // Its place: one marked by a tower that is taken away again, with room for the larger building.
-        if (Remote(near, owner, spawned, c => _world.SiteProblem(stats, SimWorld.FootprintOf(stats, c, heading), heading, c) == null) is not { } mark)
-        {
-            Check("a place for a site never seen", false);
+        if (await RemoteSite(near, spawned) is not { } site)
             return;
-        }
-
-        var cell = mark.Position.Cell;
-        _world.ScriptRemoveUnit(mark.Id);
-        var money = _world.Player(owner).Money;
-        foreach (var research in stats.RequiredResearch)
-            _world.GrantResearch(owner, research);
-        _world.SetMoney(owner, money + 100000);
-        var known = _world.Units.Select(u => u.Id).ToHashSet();
-        _world.Issue(new BuildCommand(owner, [], blueprint, cell.X, cell.Y, heading)); // nobody builds it: it stays a site
-        Unit? site = null;
-        await FastForward(() => (site = _world.Units.FirstOrDefault(u => !known.Contains(u.Id) && u.Owner == owner && u.UnderConstruction && u.TypeId == blueprint)) != null, 5, 1);
-        _world.SetMoney(owner, money);
-        if (site == null)
-        {
-            Check("a UCS construction site", false, $"at {cell}");
-            return;
-        }
-
-        spawned.Add(site.Id);
+        var cell = site.Position.Cell;
         var design = designs.First(d => d.Stats.Weapons.Any(w => w.Effect == WeaponEffect.Disable));
         var (x, y) = FreeCellNear((cell.X + 4, cell.Y), 4);
         var gun = _world.SpawnUnit(design.Blueprint, rival, FixVec2.CellCenter(x, y), 0, design.Stats);
@@ -383,7 +357,7 @@ public partial class QaDriver
         var view = _view.ViewOf(site.Id);
         var outOfSight = _selection.CursorAt(at);
         Check("a disabled construction site is not offered for a take-over out of sight either",
-            knocked && view is { FogFrozen: true, IsConstructionSite: false, SeenDisabled: true } && inSight == CursorKind.Attack && outOfSight == CursorKind.Attack,
+            knocked && view is { FogFrozen: true, IsConstructionSite: true, SeenDisabled: true } && inSight == CursorKind.Attack && outOfSight == CursorKind.Attack,
             $"disabled {knocked}, under construction {site.UnderConstruction}, in sight {inSight}, out of sight {outOfSight}");
         _selection.Select([]);
 
@@ -394,6 +368,79 @@ public partial class QaDriver
         await Frames(10);
         var sparks = copy != null && Sparks(_view.ViewOf(copy.Id));
         Check("a disabled building handed over by a script keeps its sparks", copy is { IsDisabled: true } && sparks, $"disabled {copy?.IsDisabled}, sparks {sparks}");
+    }
+
+    /// <summary>A UCS power plant's construction site at a place nobody of the own side sees; it builds itself.</summary>
+    private async Task<Unit?> RemoteSite(Unit near, List<int> spawned)
+    {
+        var owner = near.Owner;
+        var blueprint = RulesAdapter.BuildingBlueprint("UCSBPP", []);
+        var stats = RulesAdapter.ForBlueprint(blueprint);
+        var heading = LevelLoader.SimHeading(128);
+        // Its place: one marked by a tower that is taken away again, with room for the larger building.
+        if (Remote(near, owner, spawned, c => _world.SiteProblem(stats, SimWorld.FootprintOf(stats, c, heading), heading, c) == null) is not { } mark)
+        {
+            Check("a place for a site never seen", false);
+            return null;
+        }
+
+        var cell = mark.Position.Cell;
+        _world.ScriptRemoveUnit(mark.Id);
+        var money = _world.Player(owner).Money;
+        foreach (var research in stats.RequiredResearch)
+            _world.GrantResearch(owner, research);
+        _world.SetMoney(owner, money + 100000);
+        var known = _world.Units.Select(u => u.Id).ToHashSet();
+        _world.Issue(new BuildCommand(owner, [], blueprint, cell.X, cell.Y, heading));
+        Unit? site = null;
+        await FastForward(() => (site = _world.Units.FirstOrDefault(u => !known.Contains(u.Id) && u.Owner == owner && u.UnderConstruction && u.TypeId == blueprint)) != null, 5, 1);
+        _world.SetMoney(owner, money);
+        if (site == null)
+            Check("a UCS construction site", false, $"at {cell}");
+        else
+            spawned.Add(site.Id);
+        return site;
+    }
+
+    /// <summary>
+    /// A UCS site lost from sight just before its work is done stays as it was seen, the building hidden under its closed dome, until it is
+    /// seen again, while the dome opens; lost again and finished out of sight it stays a site until the next look.
+    /// </summary>
+    private async Task SiteDomeUntold(Unit near, List<int> spawned)
+    {
+        if (await RemoteSite(near, spawned) is not { } site)
+            return;
+        var cell = site.Position.Cell;
+        var work = site.Stats.WorkTicks;
+        float Progress() => site.BuildProgress.ToFloat();
+        (float Frame, bool Building)? Shown() => (_view.ViewOf(site.Id)?.Model as ScaffoldModel)?.Shown;
+        await FastForward(() => Progress() >= work - 60, 60, 4);
+        await Sight(cell, true);
+        var closed = Shown();
+        await Sight(cell, false);
+        var lost = Progress();
+        await FastForward(() => Progress() >= work + 10, 10, 1);
+        var unseen = Shown();
+        var opened = Progress();
+        await Sight(cell, true);
+        var seen = Shown();
+        var opening = site.UnderConstruction;
+        // At its first look, mid-work, the dome is already on the frame it closes to (the rules', not the stats under test).
+        var closingFrame = DomeClosingFrame(site);
+        Check("a dome that opens out of sight stays closed over its building until it is seen again",
+            lost < work && opened > work && opening && closed is { Building: false } && closed.Value.Frame == closingFrame && unseen == closed && seen is { Building: true } && seen.Value.Frame > closed.Value.Frame,
+            $"work {work}: seen {closed}, closed frame {closingFrame}, lost at {lost:0}, out of sight at {opened:0} {unseen}, in sight at {Progress():0} {seen}, under construction {opening}");
+
+        await Sight(cell, false);
+        var before = site.UnderConstruction;
+        await FastForward(() => !site.UnderConstruction, 10, 1);
+        await Frames(3);
+        var kept = _view.ViewOf(site.Id) is { IsConstructionSite: true };
+        await Sight(cell, true);
+        Check("a UCS building finished out of sight stays a site until it is seen again",
+            before && !site.UnderConstruction && kept && _view.ViewOf(site.Id) is { IsConstructionSite: false },
+            $"unfinished as sight ends {before}, finished {!site.UnderConstruction}, site kept {kept}, now a site {_view.ViewOf(site.Id)?.IsConstructionSite}");
+        await Sight(cell, false);
     }
 
     private async Task HeatAndDestructionUntold(Unit tower, int rival, List<UnitDesign> designs, List<int> spawned)

@@ -23,7 +23,7 @@ public class AiConstructionTests
     private static UnitStats Building(bool alone) => new()
     {
         MaxHp = 1000, Cost = 100, BuildTicks = Total, Speed = Fix.Zero,
-        Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1), BuildsAlone = alone, OpeningTicks = alone ? 20 : 0 },
+        Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1), BuildsAlone = alone, DomeClosingTicks = alone ? 20 : 0 },
     };
 
     private static readonly UnitStats Depot = Building(alone: true);

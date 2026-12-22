@@ -843,7 +843,10 @@ public partial class QaDriver : Node
                 // LC: it hangs under its transporters instead of being built, and is finished when it lands.
                 await FastForward(() => siteUnit.InDelivery
                     ? _world.DeliveryOf(siteUnit.Id) is { } lowered && lowered.Height < lowered.Foundation + 1300
-                    : !siteUnit.UnderConstruction || siteUnit.BuildProgress.ToFloat() > siteUnit.Stats.BuildTicks * 0.5f, 120, 4);
+                    // Half done; UCS: a little into the opening of its dome, which hides the painted building until then.
+                    : !siteUnit.UnderConstruction || siteUnit.BuildProgress.ToFloat() >= (siteUnit.Stats.Structure is { DomeOpeningTicks: > 0 }
+                        ? siteUnit.Stats.WorkTicks + 5
+                        : siteUnit.Stats.BuildTicks * 0.5f), 120, 4);
                 Look(siteUnit, 18);
                 await Frames(4);
                 if (siteUnit.UnderConstruction || siteUnit.InDelivery)
@@ -853,7 +856,7 @@ public partial class QaDriver : Node
                 await Shot("plant_site");
             }
 
-            // One site after the other: an ED builder is tied to its site until it is done (a UCS one is free once the scaffold is open).
+            // One site after the other: an ED builder is tied to its site until it is done (a UCS one is free once the scaffold is closed).
             var done = await FastForward(() => !siteUnit.UnderConstruction || !siteUnit.IsAlive, 240);
             Check($"construct {design.Type}", done && siteUnit.IsAlive, $"progress {siteUnit.BuildProgress}, builder order {Constructor()?.Order}");
             if (plant && done && siteUnit.IsAlive)
@@ -1319,25 +1322,41 @@ public partial class QaDriver : Node
 
     /// <summary>
     /// A round of "assist" on a site that builds itself (UCS, StructureStats.BuildsAlone): its builder is held while the scaffold
-    /// opens (stopped then in round 1, left to itself in round 2) and free after it, the site grows by a unit of work a tick all
+    /// closes (stopped then in round 1, left to itself in round 2) and free after it, the site grows by a unit of work a tick all
     /// the time, and a click on it with builders selected is no order to help: in the modern scheme they drive there, in the
-    /// original's the click selects the site.
+    /// original's the click selects the site. Its dome closes, stands and opens again over the building, which is hidden before
+    /// and ready after that.
     /// </summary>
     private async Task AssistSelfBuilding(int round, Unit building, List<Unit> builders)
     {
         var builder = builders[0];
-        var opening = building.Stats.Structure?.OpeningTicks ?? 0;
-        await FastForward(() => building.BuildProgress.ToFloat() >= opening * 0.3f, 10, scale: 2);
-        Check($"round {round}: the builder is held while the scaffold opens", builder.Order == UnitOrder.Build && building.BuildProgress.ToFloat() < opening,
-            $"builder {builder.Order}, progress {building.BuildProgress}, opening {opening}");
+        // The phases come from the rules and the mesh, not from the stats under test: closing, the building's own build time, opening.
+        var rules = GameAssets.Rules;
+        var entity = rules.Find(building.TypeId.Split('#')[0].Trim());
+        var closing = DomeClosingFrame(building);
+        var frames = GameAssets.GetMeshInfo($"meshes\\{ParScaffold.Of(rules, entity)?.Mesh}.msh")?.AnimationLengths[2] ?? 0;
+        var work = (entity?.BuildTime ?? 0) + closing;
+        await FastForward(() => building.BuildProgress.ToFloat() >= closing * 0.5f, 10, scale: 2);
+        // The dome's own parts, not the whole model: the building's loops start once it is visible.
+        var dome = (_view.ViewOf(building.Id)?.Model as ScaffoldModel)?.Dome;
+        List<Transform3D> Pose() => dome == null ? [] : PoseOf(dome);
+        var closingPose = Pose();
+        CheckDome($"round {round}: the dome closes over the site", building, 1f, closing - 1f, shown: false);
+        await Shot($"round{round}_closing");
+        Check($"round {round}: the builder is held while the scaffold closes", builder.Order == UnitOrder.Build && building.BuildProgress.ToFloat() < closing,
+            $"builder {builder.Order}, progress {building.BuildProgress}, closing {closing}");
         Check($"round {round}: its crane is up meanwhile", builder.BuildArm == BuildArmPhase.Up, $"{builder.BuildArm}");
         if (round == 1)
             Key(GameHud.StopKey);
         await FastForward(() => builder.Order != UnitOrder.Build, 10, scale: 2);
         Check($"round {round}: then it lowers its crane", builder.BuildArm == BuildArmPhase.Lowering, $"{builder.BuildArm}, {builder.BuildArmTicks} ticks left");
+        // It is released at the closing, not held for the dome's opening (59 to 76 ticks) too. The slack is the fast-forward's: a frame
+        // steps up to 5 ticks, and it waits two frames more.
+        const int releaseSlack = 20;
         Check($"round {round}: the builder is free and the site unfinished", builder.Order == UnitOrder.Idle && building.UnderConstruction &&
-                                                                             (round == 1) == building.BuildProgress.ToFloat() < opening,
-            $"builder {builder.Order}, progress {building.BuildProgress} of {building.Stats.BuildTicks}, opening {opening}");
+                                                                             (round == 1) == building.BuildProgress.ToFloat() < closing &&
+                                                                             building.BuildProgress.ToFloat() < closing + releaseSlack,
+            $"builder {builder.Order}, progress {building.BuildProgress} of {building.Stats.BuildTicks}, closing {closing}, bound {closing + releaseSlack}");
         var (tick, progress) = (_world.Tick, building.BuildProgress.FloorToInt());
         await FastForward(() => false, 5, scale: 4);
         Check($"round {round}: the site goes on by itself, a unit of work a tick", building.UnderConstruction && _world.Tick > tick &&
@@ -1372,17 +1391,52 @@ public partial class QaDriver : Node
             GameSettings.MouseScheme = MouseScheme.Modern; // as every scenario but "mouse" (Run)
         }
 
-        await FastForward(() => !building.UnderConstruction, 60);
+        await FastForward(() => building.BuildProgress.ToFloat() >= work - 60, 60, scale: 4);
+        CheckDome($"round {round}: the dome stands closed over the work", building, closing, closing, shown: false);
+        var workPose = Pose();
+        // The size is taken when the site goes up: that of the closed dome and the building in it, as both stand now.
+        var site = _view.ViewOf(building.Id)?.Model as ScaffoldModel;
+        var size = site?.Size ?? default;
+        var closedSize = site == null ? default : SelectionRing.Measure(site, structure: true);
+        Check($"round {round}: the site is as large as its closed dome and the building", site != null && Math.Abs(size.Top - closedSize.Top) < 0.01f &&
+                                                                                          size.Centre.DistanceTo(closedSize.Centre) < 0.01f && size.Half.DistanceTo(closedSize.Half) < 0.01f,
+            $"{size}, closed {closedSize}");
+        await Shot($"round{round}_work");
+        await FastForward(() => false, 1, scale: 4); // still within the work: 60 ticks were left
+        var laterPose = Pose();
+        await FastForward(() => building.BuildProgress.ToFloat() >= work + (frames - closing) * 0.5f, 10, scale: 2);
+        CheckDome($"round {round}: the dome opens again over the building", building, closing + 1f, frames - 2f, shown: true);
+        var openingPose = Pose();
+        // What is drawn, not the frame the model reports: the poses of the dome's parts follow its phases.
+        Check($"round {round}: the dome is drawn closed over the work, not as it closes", workPose.Count > 0 && !closingPose.SequenceEqual(workPose), $"{closingPose.Count} / {workPose.Count} parts");
+        Check($"round {round}: the dome stands still while the work goes on", workPose.Count > 0 && workPose.SequenceEqual(laterPose), $"{workPose.Count} / {laterPose.Count} parts");
+        Check($"round {round}: the dome is drawn opening after the work", !openingPose.SequenceEqual(workPose), $"{workPose.Count} / {openingPose.Count} parts");
+        await Shot($"round{round}_opening");
+        await FastForward(() => !building.UnderConstruction, 60, scale: 4);
         var started = _events.OfType<ConstructionStarted>().FirstOrDefault(e => e.StructureId == building.Id);
         var completed = _events.OfType<ConstructionCompleted>().FirstOrDefault(e => e.StructureId == building.Id);
-        // The total comes from the rules, not from the stats under test: the building's own build time and the scaffold's opening.
-        var rules = GameAssets.Rules;
-        var entity = rules.Find(building.TypeId.Split('#')[0].Trim());
-        var expected = (entity?.BuildTime ?? 0) + (ParScaffold.OpeningTicks(rules, entity) ?? 0);
+        var expected = work + frames - closing;
         // The tick the site goes up does the first unit of work.
-        Check($"round {round}: the site is done after its build time", building.IsAlive && entity != null && started != null && completed != null && completed.Tick - started.Tick + 1 == expected,
-            $"up at {started?.Tick}, done at {completed?.Tick}, build time {expected} (stats: {building.Stats.BuildTicks})");
+        Check($"round {round}: the site is done after its build time and both phases of its dome", building.IsAlive && entity != null && started != null && completed != null && completed.Tick - started.Tick + 1 == expected,
+            $"up at {started?.Tick}, done at {completed?.Tick}, expected {expected} (stats: {building.Stats.BuildTicks})");
+        await Frames(3);
+        Check($"round {round}: the finished building has taken the site's place", _view.ViewOf(building.Id) is { IsConstructionSite: false, Model: not null });
         await Shot($"round{round}");
+    }
+
+    /// <summary>The frame a UCS site's dome closes to, from its scaffold's rules, not from the stats under test.</summary>
+    private static int DomeClosingFrame(Unit site)
+    {
+        var rules = GameAssets.Rules;
+        return (ParScaffold.Of(rules, rules.Find(site.TypeId.Split('#')[0].Trim()))?.Model as EarthTool.PAR.Models.Building)?.EndOfClosingCopulaAnimation ?? 0;
+    }
+
+    /// <summary>Checks a UCS site's model: its dome on a frame between the two given and the building in it shown or not.</summary>
+    private void CheckDome(string name, Unit site, float from, float to, bool shown)
+    {
+        var model = _view.ViewOf(site.Id)?.Model as ScaffoldModel;
+        Check(name, model is { Shown: var (frame, building) } && frame >= from && frame <= to && building == shown,
+            $"progress {site.BuildProgress} of {site.Stats.BuildTicks}, work {site.Stats.WorkTicks}: {(model == null ? "no scaffold" : $"{model.Shown}")}, expected {from}..{to}, building {shown}");
     }
 
     /// <summary>Weather sanity (run with --weather=snow|rain|storm): precipitation present, three camera positions, no errors.</summary>

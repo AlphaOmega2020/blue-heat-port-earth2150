@@ -229,12 +229,12 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>Credits of a construction site's part not built yet: its price times the share of the build time left.</summary>
+    /// <summary>Credits of a construction site's part not built yet: its price times the share of the work left (none while its dome opens).</summary>
     public static int UnusedCredits(Unit site)
     {
         if (!site.UnderConstruction)
             return 0;
-        var total = System.Math.Max(site.Stats.BuildTicks, 1);
+        var total = site.Stats.WorkTicks;
         var done = System.Math.Clamp(site.BuildProgress.FloorToInt(), 0, total);
         return (int)((long)site.Stats.Cost * (total - done) / total);
     }

@@ -197,6 +197,17 @@ public partial class MeshAnimation : Node
         c.Dirty = true;
     }
 
+    /// <summary><see cref="SetFrame"/> that poses the parts at once, also outside the tree (a model measured in a pose before it is shown).</summary>
+    public void Pose(int animationClass, float frame)
+    {
+        SetFrame(animationClass, frame);
+        if (_data == null)
+            return;
+        ref var c = ref _channels[animationClass & 3];
+        Apply(animationClass & 3, ref c);
+        c.Dirty = false;
+    }
+
     public override void _Ready()
     {
         EnsureInitialized();

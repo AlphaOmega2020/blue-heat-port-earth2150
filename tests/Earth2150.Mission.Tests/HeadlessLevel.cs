@@ -201,6 +201,12 @@ internal static class HeadlessLevel
             : FootprintShape.Single;
     }
 
+    /// <summary>The length of an original mesh's class C animation (as MeshInfo.AnimationLengths in the game); 0 without the mesh.</summary>
+    internal static int ClassCFrames(GameFileSystem fs, string mesh) =>
+        fs.Find($"meshes\\{mesh}.msh") is { } entry && MeshDecoder.Decode(entry.Archive.ReadFramed(entry)).Value is EarthTool.MSH.Assets.StaticMeshAsset asset
+            ? asset.CommonBaseHeader.AnimationLengths.C
+            : 0;
+
     private static UnitStats Stats(ParDatabase rules, string blueprint, GameFileSystem fs)
     {
         lock (Cache)
@@ -208,14 +214,14 @@ internal static class HeadlessLevel
             if (Cache.TryGetValue(blueprint, out var cached))
                 return cached;
             var chassis = rules.Find(blueprint.Split('#')[0].Trim());
-            var opening = ParScaffold.OpeningTicks(rules, chassis); // as in RulesAdapter
+            var dome = ParScaffold.DomeTicksOf(rules, chassis, mesh => ClassCFrames(fs, mesh)); // as in RulesAdapter
             var arm = ParBuilderArm.Ticks(chassis);
             var stats = new UnitStats
             {
                 BuildArmRaiseTicks = arm.Raise,
                 BuildArmLowerTicks = arm.Lower,
                 MaxHp = Math.Max(chassis?.HitPoints ?? 100, 1),
-                BuildTicks = 200 + (opening ?? 0), // UnitStats' own default, the rules' build times are not used here
+                BuildTicks = 200 + (dome?.Total ?? 0), // UnitStats' own default, the rules' build times are not used here
                 Cost = Math.Max(chassis?.Cost ?? 0, 0),
                 CanBuild = chassis?.Model is Builder,
                 // Landing zones and space ports keep their roles: the two-world campaign flies units and launches credits.
@@ -223,8 +229,9 @@ internal static class HeadlessLevel
                     ? new StructureStats
                     {
                         Footprint = ShapeOf(fs, chassis!),
-                        BuildsAlone = opening != null,
-                        OpeningTicks = opening ?? 0,
+                        BuildsAlone = dome != null,
+                        DomeClosingTicks = dome?.Closing ?? 0,
+                        DomeOpeningTicks = dome?.Opening ?? 0,
                         Role = b.BuildingType.ToString() switch
                         {
                             "TransportCenter" => StructureRole.LandingZone, "SpaceStation" => StructureRole.SpacePort, "Teleport" => StructureRole.Teleporter,

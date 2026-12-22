@@ -71,8 +71,9 @@ public partial class QaDriver
         var frame = SetupFrame(unit.ColorOwner);
         string? problem = null;
         var drawn = 0;
-        // Only what is drawn: from afar the view hides the parts of the full model and draws its merged far mesh instead.
-        foreach (var instance in MeshesOf(model).Where(m => m.Visible))
+        // Only what is drawn: from afar the view hides the parts of the full model and draws its merged far mesh instead, and a UCS
+        // site hides its building until the work is done (a node above the meshes).
+        foreach (var instance in MeshesOf(model).Where(m => ShownIn(model, m)))
         {
             drawn++;
             for (var s = 0; s < instance.Mesh.GetSurfaceCount(); s++)
@@ -105,6 +106,20 @@ public partial class QaDriver
         var shown = unit != null && _view.ViewOf(unit.Id)?.Model is { } model ? MeshesOf(model).FirstOrDefault()?.Mesh : null;
         Check(name, shown != null && expected != null && shown == MeshesOf(expected).FirstOrDefault()?.Mesh, $"{unit?.TypeId ?? "no such unit"}, expected {mesh}");
         expected?.Free();
+    }
+
+    /// <summary>Whether a mesh and every node above it up to its model are visible (the view itself may be hidden: a unit on board).</summary>
+    private static bool ShownIn(Node3D model, Node3D mesh)
+    {
+        for (Node? node = mesh; node is Node3D part; node = node.GetParent())
+        {
+            if (!part.Visible)
+                return false;
+            if (node == model)
+                break;
+        }
+
+        return true;
     }
 
     private static IEnumerable<MeshInstance3D> MeshesOf(Node3D model) =>
