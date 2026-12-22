@@ -416,14 +416,14 @@ public partial class SelectionController : Control
         if (TeleportOrder(screen, point, x, y, ref mobile))
             return;
 
-        // Order click on an own building: builders (re)build an unfinished site, harvesters resume gathering at a mine or
+        // Order click on an own building: builders (re)build an unfinished site that takes help (SimWorld.TakesHelp), harvesters resume gathering at a mine or
         // refinery; the rest of the selection moves there as usual. The original scheme's left click follows CursorAt, which
         // goes by the picked unit, so there the building its model is picked by comes first and the one on the cell second;
         // the modern right click keeps the one on the cell (a finished model can cover the cell of a neighbouring site).
         if (mobile.Count > 0 && (OriginalMouse && UnitAt(screen)?.Unit is { IsStructure: true } picked ? picked : OwnStructureAt(x, y)) is { } building)
         {
             var world = View.World;
-            var builders = building.UnderConstruction ? mobile.Where(id => world.Find(id) is { Stats.CanBuild: true }).ToList() : [];
+            var builders = SimWorld.TakesHelp(building) ? mobile.Where(id => world.Find(id) is { Stats.CanBuild: true }).ToList() : [];
             var harvesters = building.Stats.Structure?.Role is StructureRole.Mine or StructureRole.Refinery or StructureRole.MiningRefinery
                 ? mobile.Where(id => world.Find(id) is { Stats.Harvest: not null }).ToList()
                 : [];

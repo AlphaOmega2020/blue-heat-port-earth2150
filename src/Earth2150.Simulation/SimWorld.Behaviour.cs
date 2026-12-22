@@ -511,27 +511,31 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Whether a unit is done with its orders (NextCommand): idle, or busy only with what it does on its own (a fight it
-    /// started from where it stood, the way back).
+    /// started from where it stood, the way back). A builder is not done before its crane is down (SimWorld.BuildArm).
     /// </summary>
     private static bool FreeForNextOrder(Unit unit) =>
-        unit.LiftTicks == 0 && !unit.AttackMoving &&
+        unit.LiftTicks == 0 && !unit.AttackMoving && unit.BuildArm == BuildArmPhase.Down &&
         (unit.Order == UnitOrder.Idle || (unit.Order is UnitOrder.Attack or UnitOrder.Move && unit.Behaviour.Engagement == Engagement.Idle));
 
-    /// <summary>Starts the next order of the unit's list ("Wiederholen": it goes to the back of the list again).</summary>
+    /// <summary>
+    /// Starts the next order of the unit's list ("Wiederholen": it goes to the back of the list again). A jammed unit takes no
+    /// order (SimWorld.Stealth), so its own list waits until the jamming ends (a platoon's list does not wait for its jammed members): started now, the order would be lost [port; not read in the original].
+    /// </summary>
     private void StartNextOrder(Unit unit)
     {
         var b = unit.Behaviour;
-        if (b.Queue.Count == 0)
+        if (b.Queue.Count == 0 || unit.IsJammed)
             return;
         var next = b.Queue[0];
         b.Queue.RemoveAt(0);
         if (b.Repeat)
             b.Queue.Add(next);
         // A building from the list that another builder of the same order (or a repeat) has placed already: help build it. One that
-        // stands finished is dropped (the building the order asked for is there; PlaceBuilding would only refuse its site).
+        // stands finished, or that builds itself, is dropped (the building the order asked for is there; PlaceBuilding would only
+        // refuse its site).
         if (next is BuildCommand build && BuildingFor(build) is { } standing)
         {
-            if (!standing.UnderConstruction)
+            if (!TakesHelp(standing))
                 return;
             next = new AssistBuildCommand(build.Player, build.BuilderIds, standing.Id);
         }

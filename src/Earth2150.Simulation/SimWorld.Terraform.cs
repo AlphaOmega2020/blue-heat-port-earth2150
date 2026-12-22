@@ -204,6 +204,9 @@ public sealed partial class SimWorld
             return;
         }
 
+        if (builder.BuildArm != BuildArmPhase.Down)
+            return; // its crane goes down first (SimWorld.BuildArm)
+
         if (job.Index >= job.Cells.Count)
         {
             AssignNextSite(builder);

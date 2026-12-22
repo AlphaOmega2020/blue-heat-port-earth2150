@@ -853,7 +853,7 @@ public partial class QaDriver : Node
                 await Shot("plant_site");
             }
 
-            // ED/UCS builders put up one site at a time: finish it before the next.
+            // One site after the other: an ED builder is tied to its site until it is done (a UCS one is free once the scaffold is open).
             var done = await FastForward(() => !siteUnit.UnderConstruction || !siteUnit.IsAlive, 240);
             Check($"construct {design.Type}", done && siteUnit.IsAlive, $"progress {siteUnit.BuildProgress}, builder order {Constructor()?.Order}");
             if (plant && done && siteUnit.IsAlive)
@@ -1209,8 +1209,9 @@ public partial class QaDriver : Node
     }
 
     /// <summary>
-    /// Resuming construction (SelectionController.OrderMove): a builder stopped halfway resumes when its site is
-    /// right-clicked; two builders help together; a stopped harvester resumes on a right click on a refinery.
+    /// Resuming construction (SelectionController.OrderMove): an ED builder stopped halfway resumes when its site is
+    /// right-clicked; two builders help together; a UCS site builds itself and takes no help (AssistSelfBuilding); a stopped
+    /// harvester resumes on a right click on a refinery.
     /// </summary>
     private async Task Assist()
     {
@@ -1224,7 +1225,10 @@ public partial class QaDriver : Node
             return;
         }
 
-        var design = HudCatalog.Buildings(_hud.Faction).First(b => b.Stats.Structure?.Role == StructureRole.PowerPlant);
+        // No built-in weapons: AssistSelfBuilding's total leaves out their build time.
+        var design = HudCatalog.Buildings(_hud.Faction).First(b => b.Stats.Structure?.Role == StructureRole.PowerPlant && b.Stats.Weapons.Count == 0);
+        // The side whose sites build themselves, as the original has it, not read from the flag under test (StructureStats.BuildsAlone).
+        var alone = _hud.Faction == ParFaction.UCS;
         foreach (var round in new[] { 1, 2 })
         {
             var builders = new List<Unit> { builder };
@@ -1258,6 +1262,14 @@ public partial class QaDriver : Node
             Check($"round {round}: site placed", building != null, $"{OrderNames()}, mode {mode}, ghost valid {valid} at {site}, builder {builder.Order} at {builder.Position.Cell}");
             if (building == null)
                 return;
+            Check($"round {round}: the site takes help only where it needs its builder", SimWorld.TakesHelp(building) != alone,
+                $"takes help {SimWorld.TakesHelp(building)}, faction {_hud.Faction}");
+            if (alone)
+            {
+                await AssistSelfBuilding(round, building, builders);
+                continue;
+            }
+
             var part = building.Stats.BuildTicks * 0.3f;
             await FastForward(() => building.BuildProgress.ToFloat() >= part || !building.UnderConstruction, 120);
             Key(GameHud.StopKey);
@@ -1303,6 +1315,74 @@ public partial class QaDriver : Node
             await Frames(3);
             Check("right click on a refinery resumes harvesting", _orders.OfType<HarvestCommand>().Any(), $"{OrderNames()}, harvester order {harvester.Order}");
         }
+    }
+
+    /// <summary>
+    /// A round of "assist" on a site that builds itself (UCS, StructureStats.BuildsAlone): its builder is held while the scaffold
+    /// opens (stopped then in round 1, left to itself in round 2) and free after it, the site grows by a unit of work a tick all
+    /// the time, and a click on it with builders selected is no order to help: in the modern scheme they drive there, in the
+    /// original's the click selects the site.
+    /// </summary>
+    private async Task AssistSelfBuilding(int round, Unit building, List<Unit> builders)
+    {
+        var builder = builders[0];
+        var opening = building.Stats.Structure?.OpeningTicks ?? 0;
+        await FastForward(() => building.BuildProgress.ToFloat() >= opening * 0.3f, 10, scale: 2);
+        Check($"round {round}: the builder is held while the scaffold opens", builder.Order == UnitOrder.Build && building.BuildProgress.ToFloat() < opening,
+            $"builder {builder.Order}, progress {building.BuildProgress}, opening {opening}");
+        Check($"round {round}: its crane is up meanwhile", builder.BuildArm == BuildArmPhase.Up, $"{builder.BuildArm}");
+        if (round == 1)
+            Key(GameHud.StopKey);
+        await FastForward(() => builder.Order != UnitOrder.Build, 10, scale: 2);
+        Check($"round {round}: then it lowers its crane", builder.BuildArm == BuildArmPhase.Lowering, $"{builder.BuildArm}, {builder.BuildArmTicks} ticks left");
+        Check($"round {round}: the builder is free and the site unfinished", builder.Order == UnitOrder.Idle && building.UnderConstruction &&
+                                                                             (round == 1) == building.BuildProgress.ToFloat() < opening,
+            $"builder {builder.Order}, progress {building.BuildProgress} of {building.Stats.BuildTicks}, opening {opening}");
+        var (tick, progress) = (_world.Tick, building.BuildProgress.FloorToInt());
+        await FastForward(() => false, 5, scale: 4);
+        Check($"round {round}: the site goes on by itself, a unit of work a tick", building.UnderConstruction && _world.Tick > tick &&
+                                                                                  building.BuildProgress.FloorToInt() - progress == _world.Tick - tick,
+            $"progress {progress} -> {building.BuildProgress} in {_world.Tick - tick} ticks");
+
+        var ids = builders.Select(b => b.Id).ToList();
+        var cell = building.Footprint.Count > 0 ? building.Footprint[building.Footprint.Count / 2] : building.Position.Cell;
+        LookCell(cell.X, cell.Y, 24);
+        _selection.Select(ids);
+        await Frames(3);
+        var at = CellScreen(cell.X, cell.Y);
+        var cursor = _selection.CursorAt(at);
+        Check($"round {round}: no build cursor on the site", cursor != null && cursor != CursorKind.Build, $"{cursor}");
+        _orders.Clear();
+        await Click(at, MouseButton.Right);
+        await Frames(3);
+        Check($"round {round}: right click on the site is a move, not help", _orders.Count == 1 && _orders[0] is MoveCommand move && ids.All(move.UnitIds.Contains), OrderNames());
+        try
+        {
+            GameSettings.MouseScheme = MouseScheme.Original;
+            _selection.Select(ids);
+            await Frames(3);
+            _orders.Clear();
+            await Click(ScreenOf(building));
+            await Frames(3);
+            Check($"round {round}: left click on the site selects it in the original scheme", _orders.Count == 0 && _selection.SelectedIds.Count == 1 && _selection.SelectedIds.Contains(building.Id),
+                $"{OrderNames()}, {SelectedText()}, site {building.Id}, unfinished {building.UnderConstruction}");
+        }
+        finally
+        {
+            GameSettings.MouseScheme = MouseScheme.Modern; // as every scenario but "mouse" (Run)
+        }
+
+        await FastForward(() => !building.UnderConstruction, 60);
+        var started = _events.OfType<ConstructionStarted>().FirstOrDefault(e => e.StructureId == building.Id);
+        var completed = _events.OfType<ConstructionCompleted>().FirstOrDefault(e => e.StructureId == building.Id);
+        // The total comes from the rules, not from the stats under test: the building's own build time and the scaffold's opening.
+        var rules = GameAssets.Rules;
+        var entity = rules.Find(building.TypeId.Split('#')[0].Trim());
+        var expected = (entity?.BuildTime ?? 0) + (ParScaffold.OpeningTicks(rules, entity) ?? 0);
+        // The tick the site goes up does the first unit of work.
+        Check($"round {round}: the site is done after its build time", building.IsAlive && entity != null && started != null && completed != null && completed.Tick - started.Tick + 1 == expected,
+            $"up at {started?.Tick}, done at {completed?.Tick}, build time {expected} (stats: {building.Stats.BuildTicks})");
+        await Shot($"round{round}");
     }
 
     /// <summary>Weather sanity (run with --weather=snow|rain|storm): precipitation present, three camera positions, no errors.</summary>

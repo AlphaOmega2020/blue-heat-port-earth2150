@@ -303,6 +303,9 @@ public sealed partial class SimWorld
 
     private void ApplyCore(Command command)
     {
+        // Help on a building that builds itself is no order at all: the builders keep what they are doing and their lists.
+        if (command is AssistBuildCommand help && Find(help.SiteId) is { } helped && BuildsAlone(helped))
+            return;
         if (PrepareUnitOrder(command))
             return; // into the units' order lists (SimWorld.Behaviour)
         CancelTravel(command);
@@ -651,6 +654,8 @@ public sealed partial class SimWorld
             return; // riding a tunnel entrance's lift
         if (unit.IsDisabled)
             return; // electronics knocked out (ion/electro hit)
+        if (unit.BuildArm != BuildArmPhase.Down)
+            return; // a builder drives off once its crane is down (SimWorld.BuildArm)
         if (unit.PlatoonHoldTick == Tick)
             return; // a platoon member waiting for the one ahead of it (SimWorld.PlatoonMovement)
         if (unit.Order == UnitOrder.Attack)
@@ -1209,6 +1214,12 @@ public sealed partial class SimWorld
                 // Its countdown decides the tick the site goes up (the path's own while it drives, the money wait beside the site), so
                 // two worlds that differ in it would part later.
                 Mix(unit.RepathCountdown);
+            }
+            // A builder's crane (SimWorld.BuildArm) decides when it works and drives off: mixed only while it is out.
+            if (unit.BuildArm != BuildArmPhase.Down)
+            {
+                Mix((int)unit.BuildArm);
+                Mix(unit.BuildArmTicks);
             }
             // The ground under buildings (SimWorld.SiteGround): mixed only when levelled, so worlds without terrain hash as before.
             if (unit.GroundLevel != NoGroundLevel)

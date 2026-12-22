@@ -191,6 +191,9 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PlanType { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PlanCell { get; set; }
     [JsonIgnore(Condition = Skip)] public int PlanHeading { get; set; }
+    /// <summary>A builder's crane (Unit.BuildArm, BuildArmTicks). Missing in older snapshots: it is down, and a builder at work raises it again.</summary>
+    [JsonIgnore(Condition = Skip)] public int BuildArm { get; set; }
+    [JsonIgnore(Condition = Skip)] public int BuildArmTicks { get; set; }
     /// <summary>Tick of the builder's last work (null: never).</summary>
     [JsonIgnore(Condition = Skip)] public int? WorkTick { get; set; }
     [JsonIgnore(Condition = Skip)] public int WorkKind { get; set; }
@@ -661,6 +664,7 @@ public sealed partial class SimWorld
         Attacker = unit.LastAttackerId, Heat = unit.Temperature, Untouched = unit.UntouchedHeat, Disabled = unit.Electronics, BuildTarget = unit.BuildTargetId,
         PlanType = LivePlanOf(unit)?.Blueprint, PlanCell = LivePlanOf(unit) is { } plan ? string.Create(CultureInfo.InvariantCulture, $"{plan.X},{plan.Y}") : null,
         PlanHeading = LivePlanOf(unit)?.Heading ?? 0,
+        BuildArm = (int)unit.BuildArm, BuildArmTicks = unit.BuildArmTicks,
         WorkTick = unit.LastWorkTick == NeverTick ? null : unit.LastWorkTick, WorkKind = (int)unit.LastWorkKind, Harvest = (int)unit.Harvest,
         HarvestTarget = unit.HarvestTargetId, HarvestCell = CellText(unit.HarvestCell), HarvestFacing = unit.HarvestFacing + 1,
         Route = unit.RouteSet || unit.RouteSource != 0 || unit.RouteDestination != 0 || unit.HarvestPointSet
@@ -837,6 +841,14 @@ public sealed partial class SimWorld
             : System.Math.Min(unit.Temperature, BaseHeat(unit.Stats.CalorificCapacity, AmbientTemperature));
         unit.Electronics = a.Disabled;
         unit.BuildTargetId = a.BuildTarget;
+        // The crane only for a builder that has one, and at most its whole way: a larger wait would lock the builder.
+        unit.BuildArm = unit.Stats.HasBuildArm && Enum.IsDefined((BuildArmPhase)a.BuildArm) ? (BuildArmPhase)a.BuildArm : BuildArmPhase.Down;
+        unit.BuildArmTicks = unit.BuildArm switch
+        {
+            BuildArmPhase.Raising => System.Math.Clamp(a.BuildArmTicks, 0, unit.Stats.BuildArmRaiseTicks),
+            BuildArmPhase.Lowering => System.Math.Clamp(a.BuildArmTicks, 0, unit.Stats.BuildArmLowerTicks),
+            _ => 0,
+        };
         unit.LastWorkTick = a.WorkTick ?? NeverTick;
         unit.LastWorkKind = (UnitOrder)a.WorkKind;
         unit.Harvest = (HarvestState)a.Harvest;

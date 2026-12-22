@@ -177,6 +177,35 @@ public class StealthTests
     }
 
     [Fact]
+    public void A_jammed_tanks_own_order_list_waits_until_the_jamming_ends()
+    {
+        // Any unit, not only a builder (SelfBuildingSiteTests has the builder's case).
+        var world = World();
+        var tank = world.SpawnUnit("TANK", 2, FixVec2.CellCenter(19, 16), stats: Tank());
+        world.Issue(new MoveCommand(2, [tank.Id], 19, 20));
+        world.Issue(new MoveCommand(2, [tank.Id], 40, 20, Queue: OrderQueue.Append));
+        Run(world, 1);
+        var screamer = world.SpawnUnit("EDSCREAMER", 1, FixVec2.CellCenter(16, 18), stats: Carrier(jam: 3));
+        for (var i = 0; i < SimWorld.LookRoundInterval && !tank.IsJammed; i++)
+            world.Step();
+        Assert.True(tank.IsJammed);
+        Assert.Equal(UnitOrder.Move, tank.Order); // still on its first move
+        for (var i = 0; i < 10 * SimWorld.TicksPerSecond && tank.Order == UnitOrder.Move; i++)
+            world.Step();
+        Run(world, 2 * SimWorld.LookRoundInterval);
+        Assert.True(tank.IsJammed);
+        Assert.Equal(UnitOrder.Idle, tank.Order);
+        Assert.Equal((19, 20), tank.Position.Cell);
+        Assert.Single(tank.Behaviour.QueuedOrders); // it waits for the end of the jamming
+
+        Assert.True(world.ScriptKillUnit(screamer.Id));
+        for (var i = 0; i < 40 * SimWorld.TicksPerSecond && tank.Position.Cell != (40, 20); i++)
+            world.Step();
+        Assert.Equal((40, 20), tank.Position.Cell);
+        Assert.Empty(tank.Behaviour.QueuedOrders);
+    }
+
+    [Fact]
     public void Stealth_marks_are_deterministic_and_survive_a_snapshot()
     {
         SimWorld Make() => new(new NavGrid(64, 64), seed: 7)

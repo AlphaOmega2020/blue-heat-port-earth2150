@@ -99,9 +99,13 @@ public sealed partial class SimWorld
                 break;
             }
 
-            case AssistBuildCommand assist when Find(assist.SiteId) is { IsAlive: true, UnderConstruction: true, InDelivery: false } site && site.Owner == assist.Player:
+            case AssistBuildCommand assist when Find(assist.SiteId) is { } site && TakesHelp(site) && site.Owner == assist.Player:
                 foreach (var builder in OwnedUnits(assist.Player, assist.BuilderIds).Where(u => u.Stats.CanBuild))
                 {
+                    // From another site: the crane goes down first. Ordered again to the one it works on, it just goes on [port:
+                    // the original starts the work again].
+                    if (builder.Order != UnitOrder.Build || builder.BuildTargetId != site.Id)
+                        LowerBuildArm(builder);
                     builder.BuildTargetId = site.Id;
                     builder.AttackOrderTargetId = 0;
                     builder.AttackMoving = false;
@@ -112,6 +116,16 @@ public sealed partial class SimWorld
                 break;
         }
     }
+
+    /// <summary>
+    /// Whether a builder can help on <paramref name="site"/>: a site under construction (not one coming down in delivery) whose
+    /// building needs its builder. One that builds itself (<see cref="StructureStats.BuildsAlone"/>) takes none, as the original
+    /// refuses a second builder's order for a place already taken (Earth2150.exe 0x43CBB0 case 1).
+    /// </summary>
+    public static bool TakesHelp(Unit site) => site is { IsAlive: true, UnderConstruction: true, InDelivery: false } && !BuildsAlone(site);
+
+    /// <summary>Whether the unit is a building of a type whose site completes itself (<see cref="StructureStats.BuildsAlone"/>).</summary>
+    private static bool BuildsAlone(Unit unit) => unit.Stats.Structure is { BuildsAlone: true };
 
     private Unit? OwnedFactory(int player, int id) =>
         Find(id) is { IsAlive: true, UnderConstruction: false } u && u.Owner == player && u.Stats.Structure?.Role == StructureRole.Factory ? u : null;
@@ -251,6 +265,8 @@ public sealed partial class SimWorld
                 unit.PlannedBuild = null;
             if (!unit.IsAlive)
                 continue;
+            if (LoweringBuildArm(unit))
+                continue; // busy until its crane is down (SimWorld.BuildArm)
 
             if (livePlan != null)
             {
@@ -258,54 +274,82 @@ public sealed partial class SimWorld
             }
             else if (unit.Order == UnitOrder.Build)
             {
-                var site = Find(unit.BuildTargetId);
-                // A site whose owner changed in place is no longer the builder's to work on. Defensive: the game's own capture
-                // and gifts refuse sites under construction (SimWorld.Refit CanCapture, SimWorld.Diplomacy IsGiftable), so only a
-                // direct SimWorld.Capture call can get here.
-                if (site is not { IsAlive: true, UnderConstruction: true } || site.Owner != unit.Owner)
-                {
-                    unit.Order = UnitOrder.Idle;
-                    unit.Path.Clear();
-                    continue;
-                }
-
-                // A builder whose electronics are knocked out, or that rides a tunnel lift (its layer changes on the way), does nothing
-                // and keeps its order: it neither turns nor works, and goes on afterwards (as movement and repair stop for it too).
-                if (unit.IsDisabled || unit.LiftTicks > 0)
-                    continue;
-
-                // Work on a cell beside the site along a side (SimWorld.WorkCells). The check is made only once the move is over
-                // (arrived, or the way given up and cleared), as the original's script checks only once the builder has
-                // stopped; then any such cell counts, even short of the one it was sent to, so builders that stall each other
-                // on the way still get to work. One that stands on a side cell at the order still drives to the chosen one.
-                if (unit.Path.Count == 0 && OnWorkCell(unit, site))
-                {
-                    // First turn to the working angle (straight at the site's cell beside it, the crane at the back reaching
-                    // over it); the original's builder starts work only once it has turned (states 63-64 of 0x43AFB0).
-                    var facing = WorkFacing(unit, site);
-                    if (unit.Heading != facing)
-                    {
-                        var step = unit.TurnRate / TicksPerSecond;
-                        unit.Heading = step > 0 ? BinaryAngle.TurnTowards(unit.Heading, facing, step) : facing;
-                        continue;
-                    }
-
-                    Advance(site);
-                    MarkWorked(unit, UnitOrder.Build);
-                }
-                else if (unit.Path.Count == 0 && --unit.RepathCountdown <= 0)
-                {
-                    // A way given up (units in it that do not move) or ended short (the site out of reach) is planned again a second
-                    // later at the soonest: a builder ringed by units that stay searched for its way every tick. The cell is
-                    // chosen again, as the original's builder script asks for the location again when it stopped elsewhere.
-                    PlanPath(unit, WorkCell(unit, site), site.Layer);
-                    unit.RepathCountdown = RepathInterval;
-                }
+                UpdateBuildOrder(unit);
             }
-            else if (unit is { UnderConstruction: true, SelfBuild: true })
+            // A building in delivery is not worked here: it is finished when it touches down (SimWorld.LcDelivery).
+            else if (unit.UnderConstruction && (unit.SelfBuild || (BuildsAlone(unit) && !unit.InDelivery)))
             {
                 Advance(unit);
             }
+
+            SettleBuildArm(unit);
+        }
+    }
+
+    /// <summary>One tick of a builder on a build order whose site is up: it goes there, turns, raises its crane and works.</summary>
+    private void UpdateBuildOrder(Unit unit)
+    {
+        var site = Find(unit.BuildTargetId);
+        // A site whose owner changed in place is no longer the builder's to work on. Defensive: the game's own capture
+        // and gifts refuse sites under construction (SimWorld.Refit CanCapture, SimWorld.Diplomacy IsGiftable), so only a
+        // direct SimWorld.Capture call can get here.
+        if (site is not { IsAlive: true, UnderConstruction: true } || site.Owner != unit.Owner)
+        {
+            unit.Order = UnitOrder.Idle;
+            unit.Path.Clear();
+            return;
+        }
+
+        // A site that builds itself does its own work (below) and holds the builder that put it up only while its scaffold
+        // opens (Earth2150.exe 0x43AFB0 states 68-69); then its order is over, also when it is knocked out, and its crane goes down.
+        if (BuildsAlone(site))
+        {
+            if (site.BuildProgress >= Fix.FromInt(site.Stats.Structure?.OpeningTicks ?? 0))
+            {
+                unit.Order = UnitOrder.Idle;
+                unit.Path.Clear();
+            }
+            else if (!unit.IsDisabled && unit.LiftTicks == 0 && unit.Path.Count == 0)
+            {
+                MarkWorked(unit, UnitOrder.Build);
+            }
+
+            return;
+        }
+
+        // A builder whose electronics are knocked out, or that rides a tunnel lift (its layer changes on the way), does nothing
+        // and keeps its order: it neither turns nor works, and goes on afterwards (as movement and repair stop for it too).
+        if (unit.IsDisabled || unit.LiftTicks > 0)
+            return;
+
+        // Work on a cell beside the site along a side (SimWorld.WorkCells). The check is made only once the move is over
+        // (arrived, or the way given up and cleared), as the original's script checks only once the builder has
+        // stopped; then any such cell counts, even short of the one it was sent to, so builders that stall each other
+        // on the way still get to work. One that stands on a side cell at the order still drives to the chosen one.
+        if (unit.Path.Count == 0 && OnWorkCell(unit, site))
+        {
+            // First turn to the working angle (straight at the site's cell beside it, the crane at the back reaching
+            // over it); the original's builder starts work only once it has turned (states 63-64 of 0x43AFB0).
+            var facing = WorkFacing(unit, site);
+            if (unit.Heading != facing)
+            {
+                var step = unit.TurnRate / TicksPerSecond;
+                unit.Heading = step > 0 ? BinaryAngle.TurnTowards(unit.Heading, facing, step) : facing;
+                return;
+            }
+
+            if (!RaiseBuildArm(unit))
+                return;
+            Advance(site);
+            MarkWorked(unit, UnitOrder.Build);
+        }
+        else if (unit.Path.Count == 0 && --unit.RepathCountdown <= 0)
+        {
+            // A way given up (units in it that do not move) or ended short (the site out of reach) is planned again a second
+            // later at the soonest: a builder ringed by units that stay searched for its way every tick. The cell is
+            // chosen again, as the original's builder script asks for the location again when it stopped elsewhere.
+            PlanPath(unit, WorkCell(unit, site), site.Layer);
+            unit.RepathCountdown = RepathInterval;
         }
     }
 
@@ -316,7 +360,7 @@ public sealed partial class SimWorld
         builder.LastWorkKind = kind;
     }
 
-    /// <summary>One builder-tick of work: progress plus proportional health; completes the building at the end.</summary>
+    /// <summary>One tick of work, a builder's or the site's own: progress plus proportional health; completes the building at the end.</summary>
     private void Advance(Unit site)
     {
         if (!site.UnderConstruction)

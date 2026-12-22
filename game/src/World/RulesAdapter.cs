@@ -85,7 +85,10 @@ public static partial class RulesAdapter
         // Price and build time: chassis plus every mounted part.
         var partNames = mounts.SelectMany(m => m.Split('@'));
         var cost = (chassis?.Cost ?? 0) + partNames.Sum(n => rules.Find(n)?.Cost ?? 0);
-        var buildTicks = (chassis?.BuildTime ?? 200) + partNames.Sum(n => rules.Find(n)?.BuildTime ?? 0);
+        // A building that builds itself takes its scaffold's opening on top (StructureStats.OpeningTicks).
+        var opening = ParScaffold.OpeningTicks(rules, chassis);
+        var buildTicks = (chassis?.BuildTime ?? 200) + partNames.Sum(n => rules.Find(n)?.BuildTime ?? 0) + (opening ?? 0);
+        var arm = ParBuilderArm.Ticks(chassis);
         var stats = new UnitStats
         {
             MaxHp = Math.Max(chassis?.HitPoints ?? 100, 1),
@@ -94,6 +97,8 @@ public static partial class RulesAdapter
             CanBuild = chassis?.Model is Builder,
             // Rules angles are 256 per turn; the sim uses binary angles (65536 per turn).
             BuildFacing = chassis?.Model is Builder facing ? (facing.BuildObjectAnimationAngle * 256) & 0xFFFF : 0,
+            BuildArmRaiseTicks = arm.Raise,
+            BuildArmLowerTicks = arm.Lower,
             RequiredResearch = (chassis?.RequiredResearch ?? []).Concat(partNames.SelectMany(n => rules.Find(n)?.RequiredResearch ?? []))
                 .Distinct().OrderBy(id => id).ToArray(),
             // The campaign's unit transporters (EDUTA1, UCSUTA1, LCUTA1) hover; their movement delays give only air.
@@ -116,7 +121,7 @@ public static partial class RulesAdapter
             Weapons = weapons,
             Harvest = harvest,
             // Wall segments and bridge pieces are passive objects in the rules but immobile sites in the simulation.
-            Structure = building != null ? Structure(building, chassis!, info) : works != WorksKind.None ? new StructureStats() : null,
+            Structure = building != null ? Structure(building, chassis!, info, opening) : works != WorksKind.None ? new StructureStats() : null,
             Builder = chassis?.Model is Builder builder ? BuilderOf(builder) : null,
             Works = works,
             CalorificCapacity = Legacy ? 0 : Math.Max((chassis?.Model as EarthTool.PAR.Models.Abstracts.DestructibleEntity)?.CalorificCapacity ?? 0, 0),
@@ -288,7 +293,7 @@ public static partial class RulesAdapter
     /// take their exit from the mesh: every original one has a PR slot (where the unit is made, inside) and an MV slot
     /// one or two cells ahead of it along the model's +X, in front of the door (e.g. EDBFA PR (1, 1), MV (2, 1)).
     /// </summary>
-    private static StructureStats Structure(Building b, ParEntity entity, MeshInfo? mesh)
+    private static StructureStats Structure(Building b, ParEntity entity, MeshInfo? mesh, int? opening)
     {
         var role = b.BuildingType.ToString() switch
         {
@@ -317,6 +322,8 @@ public static partial class RulesAdapter
         {
             Role = role,
             Footprint = LevelLoader.ShapeOf(entity.Name),
+            BuildsAlone = opening != null,
+            OpeningTicks = opening ?? 0,
             Shipyard = b.BuildingType.ToString() == "WaterBase",
             TicksPerContainer = Math.Max(b.TickPerContainer, 0),
             SmeltTicks = Math.Max(b.ContainerSmeltingTicks, 1),
