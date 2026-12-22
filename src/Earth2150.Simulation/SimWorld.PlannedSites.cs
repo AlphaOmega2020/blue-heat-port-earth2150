@@ -29,7 +29,7 @@ public sealed class BuildPlan
 /// computer player, 0x4CC8E0). While the player has no money the scaffold waits (0x43CBB0 returns 1 while the side's money,
 /// +72, is 0, and state 67 tries again every 20 ticks). Builders given the same order (or a copy of it from their order lists)
 /// help on the site the first of them put up; a site that builds itself (<see cref="StructureStats.BuildsAlone"/>) holds only the
-/// builder that put it up, while its scaffold opens, and the others are free at once [port: the original refuses each of them on
+/// builder that put it up, while its scaffold closes, and the others are free at once [port: the original refuses each of them on
 /// arrival]. A building ordered without builders still assembles itself at once (and needs the money then). Port: an order with
 /// builders is taken without the money (SimWorld.Production PlaceBuilding; what the original checks at the order was not read),
 /// the price is paid in full when the scaffold goes up, and the builder waits while

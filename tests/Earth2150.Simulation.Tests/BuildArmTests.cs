@@ -14,7 +14,7 @@ public class BuildArmTests
 {
     private const int Raise = 13;
     private const int Lower = 9;
-    private const int Opening = 20;
+    private const int Closing = 20;
 
     private static readonly UnitStats Alone = Building(alone: true);
     private static readonly UnitStats Manual = Building(alone: false);
@@ -24,7 +24,7 @@ public class BuildArmTests
     private static UnitStats Building(bool alone) => new()
     {
         MaxHp = 1000, Cost = 100, BuildTicks = 60, Speed = Fix.Zero,
-        Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1), BuildsAlone = alone, OpeningTicks = alone ? Opening : 0 },
+        Structure = new StructureStats { Footprint = FootprintShape.Rect(3, 3, 1, 1), BuildsAlone = alone, DomeClosingTicks = alone ? Closing : 0 },
     };
 
     private static UnitStats Builder(bool arm = true) => new()
@@ -95,7 +95,7 @@ public class BuildArmTests
         Assert.Equal(BuildArmPhase.Lowering, builder.BuildArm);
         Assert.Equal(Lower, builder.BuildArmTicks);
         if (blueprint == "ALONE")
-            Assert.InRange(site.BuildProgress.FloorToInt(), Opening, Opening + 1);
+            Assert.InRange(site.BuildProgress.FloorToInt(), Closing, Closing + 1);
         else
             Assert.False(site.UnderConstruction);
 

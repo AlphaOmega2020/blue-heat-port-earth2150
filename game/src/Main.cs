@@ -304,7 +304,7 @@ public partial class Main : Node3D
         if (_args.ContainsKey("sandbox-demo"))
             world.Issue(new MoveCommand(1, world.Units.Where(u => u.Owner == 1).Select(u => u.Id).ToList(), 62, 55));
 
-        // --build-demo: self-assembling construction sites (ED original site mesh, UCS rising placeholder).
+        // --build-demo: self-assembling construction sites (ED's original site mesh, UCS's scaffold).
         if (_args.ContainsKey("build-demo"))
         {
             foreach (var (type, x, owner) in new[] { ("EDBPP", 30, 1), ("UCSBPP", 38, 2) })

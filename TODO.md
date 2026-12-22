@@ -39,7 +39,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#44](https://github.com/N2Devil/blue-heat-port-earth2150/issues/44) Building placement, the rest: a tunnel entrance's plan shown underground as well
 - [#189](https://github.com/N2Devil/blue-heat-port-earth2150/issues/189) ED builders: a started site goes on building after the builder leaves, as UCS's do since #99 (to check in the running original first)
 - [#191](https://github.com/N2Devil/blue-heat-port-earth2150/issues/191) UCS buildings with built-in equipment (UCSBST, UCSBBT, UCSBSD, UCSBFO, UCSBSH) take the equipment's build time on top of their own, as every building's `BuildTicks` do; the original takes the building's own (0x42AD00)
-- [#100](https://github.com/N2Devil/blue-heat-port-earth2150/issues/100) UCS buildings go up with the original's construction look instead of growing out of the ground
 - [#109](https://github.com/N2Devil/blue-heat-port-earth2150/issues/109) UCS air harvesters land to dig, as in the original, and then play their drilling animation
 - [#122](https://github.com/N2Devil/blue-heat-port-earth2150/issues/122) Self-lit surfaces (building windows and lamps, engine glow, meteors) keep their brightness at night, as in the original
 - [#135](https://github.com/N2Devil/blue-heat-port-earth2150/issues/135) The arm of the supply transporters (ED, UCS and LC) moves while they hand over ammunition

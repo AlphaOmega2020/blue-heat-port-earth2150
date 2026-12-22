@@ -210,7 +210,7 @@ public sealed class Unit
 
     /// <summary>Building still under construction: no weapons, economy or power until finished.</summary>
     public bool UnderConstruction { get; internal set; }
-    /// <summary>Construction progress in ticks (towards Stats.BuildTicks).</summary>
+    /// <summary>Construction progress in ticks (towards Stats.BuildTicks; the work is done at Stats.WorkTicks, the rest is the opening of the dome).</summary>
     public Fix BuildProgress { get; internal set; }
 
     // ---- production (factories)

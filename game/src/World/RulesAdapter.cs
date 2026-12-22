@@ -85,9 +85,10 @@ public static partial class RulesAdapter
         // Price and build time: chassis plus every mounted part.
         var partNames = mounts.SelectMany(m => m.Split('@'));
         var cost = (chassis?.Cost ?? 0) + partNames.Sum(n => rules.Find(n)?.Cost ?? 0);
-        // A building that builds itself takes its scaffold's opening on top (StructureStats.OpeningTicks).
-        var opening = ParScaffold.OpeningTicks(rules, chassis);
-        var buildTicks = (chassis?.BuildTime ?? 200) + partNames.Sum(n => rules.Find(n)?.BuildTime ?? 0) + (opening ?? 0);
+        // A building that builds itself takes its scaffold's closing and opening on top (StructureStats.DomeClosingTicks,
+        // DomeOpeningTicks). The length comes from the original mesh, never from a mod's: every peer has the same.
+        var dome = ParScaffold.DomeTicksOf(rules, chassis, name => GameAssets.GetMeshInfo($"meshes\\{name}.msh")?.AnimationLengths[2] ?? 0);
+        var buildTicks = (chassis?.BuildTime ?? 200) + partNames.Sum(n => rules.Find(n)?.BuildTime ?? 0) + (dome?.Total ?? 0);
         var arm = ParBuilderArm.Ticks(chassis);
         var stats = new UnitStats
         {
@@ -121,7 +122,7 @@ public static partial class RulesAdapter
             Weapons = weapons,
             Harvest = harvest,
             // Wall segments and bridge pieces are passive objects in the rules but immobile sites in the simulation.
-            Structure = building != null ? Structure(building, chassis!, info, opening) : works != WorksKind.None ? new StructureStats() : null,
+            Structure = building != null ? Structure(building, chassis!, info, dome) : works != WorksKind.None ? new StructureStats() : null,
             Builder = chassis?.Model is Builder builder ? BuilderOf(builder) : null,
             Works = works,
             CalorificCapacity = Legacy ? 0 : Math.Max((chassis?.Model as EarthTool.PAR.Models.Abstracts.DestructibleEntity)?.CalorificCapacity ?? 0, 0),
@@ -293,7 +294,7 @@ public static partial class RulesAdapter
     /// take their exit from the mesh: every original one has a PR slot (where the unit is made, inside) and an MV slot
     /// one or two cells ahead of it along the model's +X, in front of the door (e.g. EDBFA PR (1, 1), MV (2, 1)).
     /// </summary>
-    private static StructureStats Structure(Building b, ParEntity entity, MeshInfo? mesh, int? opening)
+    private static StructureStats Structure(Building b, ParEntity entity, MeshInfo? mesh, DomeTicks? dome)
     {
         var role = b.BuildingType.ToString() switch
         {
@@ -322,8 +323,9 @@ public static partial class RulesAdapter
         {
             Role = role,
             Footprint = LevelLoader.ShapeOf(entity.Name),
-            BuildsAlone = opening != null,
-            OpeningTicks = opening ?? 0,
+            BuildsAlone = dome != null,
+            DomeClosingTicks = dome?.Closing ?? 0,
+            DomeOpeningTicks = dome?.Opening ?? 0,
             Shipyard = b.BuildingType.ToString() == "WaterBase",
             TicksPerContainer = Math.Max(b.TickPerContainer, 0),
             SmeltTicks = Math.Max(b.ContainerSmeltingTicks, 1),

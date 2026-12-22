@@ -301,10 +301,10 @@ public sealed partial class SimWorld
         }
 
         // A site that builds itself does its own work (below) and holds the builder that put it up only while its scaffold
-        // opens (Earth2150.exe 0x43AFB0 states 68-69); then its order is over, also when it is knocked out, and its crane goes down.
+        // closes (Earth2150.exe 0x43AFB0 states 68-69); then its order is over, also when it is knocked out, and its crane goes down.
         if (BuildsAlone(site))
         {
-            if (site.BuildProgress >= Fix.FromInt(site.Stats.Structure?.OpeningTicks ?? 0))
+            if (site.BuildProgress >= Fix.FromInt(site.Stats.Structure?.DomeClosingTicks ?? 0))
             {
                 unit.Order = UnitOrder.Idle;
                 unit.Path.Clear();
@@ -360,26 +360,39 @@ public sealed partial class SimWorld
         builder.LastWorkKind = kind;
     }
 
-    /// <summary>One tick of work, a builder's or the site's own: progress plus proportional health; completes the building at the end.</summary>
+    /// <summary>
+    /// One tick of a site, a builder's or its own: over the work (<see cref="UnitStats.WorkTicks"/>) progress plus proportional
+    /// health and ground, then, for a site under a dome, progress alone while the dome opens again
+    /// (<see cref="StructureStats.DomeOpeningTicks"/>); completes the building at the end.
+    /// </summary>
     private void Advance(Unit site)
     {
         if (!site.UnderConstruction)
             return;
-        var total = System.Math.Max(site.Stats.BuildTicks, 1);
+        var work = site.Stats.WorkTicks;
+        var working = site.BuildProgress < Fix.FromInt(work);
         site.BuildProgress += Fix.One;
-        // Health grows from the starting fraction to full over the build time.
-        var gain = site.Stats.MaxHp * (100 - ConstructionStartHpPercent) / 100 / total;
-        site.Hp = System.Math.Min(site.Stats.MaxHp, site.Hp + System.Math.Max(gain, 1));
-        StepSiteGround(site); // the ground under it a step closer to its level (SimWorld.SiteGround)
-        if (site.BuildProgress < Fix.FromInt(total))
-            return;
+        if (working)
+        {
+            // Health grows from the starting fraction to full over the work.
+            var gain = site.Stats.MaxHp * (100 - ConstructionStartHpPercent) / 100 / work;
+            site.Hp = System.Math.Min(site.Stats.MaxHp, site.Hp + System.Math.Max(gain, 1));
+            StepSiteGround(site); // the ground under it a step closer to its level (SimWorld.SiteGround)
+            if (site.BuildProgress < Fix.FromInt(work))
+                return;
 
-        FinishSiteGround(site);
+            // The per-tick gain is rounded down; add back what that lost so an undamaged site ends at full health.
+            var lost = site.Stats.MaxHp * (100 - ConstructionStartHpPercent) / 100 - System.Math.Max(gain, 1) * work;
+            site.Hp = System.Math.Min(site.Stats.MaxHp, site.Hp + System.Math.Max(lost, 0));
+        }
+
+        FinishSiteGround(site); // does nothing once the ground is final
+        var total = Fix.FromInt(System.Math.Max(site.Stats.BuildTicks, 1));
+        if (site.BuildProgress < total)
+            return; // the dome opens (Earth2150.exe 0x427D80, state 22)
+
         site.UnderConstruction = false;
-        site.BuildProgress = Fix.FromInt(total);
-        // The per-tick gain is rounded down; add back what that lost so an undamaged site ends at full health.
-        var lost = site.Stats.MaxHp * (100 - ConstructionStartHpPercent) / 100 - System.Math.Max(gain, 1) * total;
-        site.Hp = System.Math.Min(site.Stats.MaxHp, site.Hp + System.Math.Max(lost, 0));
+        site.BuildProgress = total;
         _events.Add(new ConstructionCompleted(Tick, site.Id));
     }
 
