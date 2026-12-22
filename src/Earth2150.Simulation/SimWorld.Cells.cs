@@ -995,6 +995,7 @@ public sealed partial class SimWorld
     /// unloading, and units told to hold their position.
     /// </summary>
     private static bool IsLocked(Unit unit) =>
+        unit.BuildArm != BuildArmPhase.Down || // a builder with its crane out (SimWorld.BuildArm)
         (unit.Order is UnitOrder.Build or UnitOrder.Dig or UnitOrder.Terraform or UnitOrder.Repair or UnitOrder.LayMines && unit.Path.Count == 0) ||
         (unit.Order == UnitOrder.Harvest && unit.Harvest is HarvestState.Loading or HarvestState.Unloading) ||
         (unit.Order == UnitOrder.Supply && unit.SupplyPhase is SupplyPhase.Loading or SupplyPhase.Unloading) ||

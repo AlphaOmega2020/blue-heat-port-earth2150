@@ -1593,7 +1593,7 @@ public partial class UnitView : Node3D
 
     /// <summary>
     /// The kind of work the unit does at this tick (UnitAnimator.UpdateWork): a builder that worked within the last few
-    /// ticks, and a harvester digging at its ore cell on the ground, by the simulation's own digging condition
+    /// ticks (not its crane at a building, wall or bridge, which the simulation times: UnitAnimator.ShowBuildArm), and a harvester digging at its ore cell on the ground, by the simulation's own digging condition
     /// (SimWorld.Economy: the AutoHarvest and Order gate of UpdateHarvester, HarvestState.Loading of a Dig-mode harvester):
     /// the original lands its air harvesters to dig (docs/roadmap/simulation.md, "Landen"), which the port does not do yet
     /// (issue #109).
@@ -1602,7 +1602,9 @@ public partial class UnitView : Node3D
         Unit is { Stats.Harvest.Mode: HarvestMode.Dig, AutoHarvest: true, Order: UnitOrder.Harvest or UnitOrder.Idle,
             Harvest: HarvestState.Loading, IsAirborne: false }
             ? UnitOrder.Harvest
-            : tick - Unit.LastWorkTick is >= 0 and <= 3 ? Unit.LastWorkKind : UnitOrder.Idle;
+            : tick - Unit.LastWorkTick is >= 0 and <= 3 && !(Unit.LastWorkKind == UnitOrder.Build && Unit.Stats.HasBuildArm)
+                ? Unit.LastWorkKind
+                : UnitOrder.Idle;
 
     /// <summary>
     /// Presents the unit for this frame. With a camera <see cref="PresentContext.Frustum"/>, views off screen skip their
@@ -1631,7 +1633,8 @@ public partial class UnitView : Node3D
             (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand, Unit.IsGrounded);
             posesModel = _motion.Kind != MovementKind.Structure;
             _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
-            _animator.UpdateWork(context.Delta, WorkNow(context.Tick));
+            if (!_animator.ShowBuildArm(Unit, alpha))
+                _animator.UpdateWork(context.Delta, WorkNow(context.Tick));
         }
 
         // A building stands at the level of its ground (SimWorld.SiteGround), also while a site is still levelling it, as the

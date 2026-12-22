@@ -40,4 +40,19 @@ public class ScaffoldRulesTests(ITestOutputHelper output)
         Assert.Null(ParScaffold.OpeningTicks(rules, rules.Find("UCSUBU1"))); // the builder is no building
         Assert.Null(ParScaffold.OpeningTicks(rules, null));
     }
+
+    [Fact]
+    public void The_builders_cranes_take_the_time_of_their_frame_ranges()
+    {
+        if (Rules.Value is not { } rules)
+        {
+            output.WriteLine("SKIPPED: no Earth 2150 installation found (set EARTH2150_DIR).");
+            return;
+        }
+
+        Assert.Equal((13, 13), ParBuilderArm.Ticks(rules.Find("UCSUBU1"))); // 200 → 213 → 200
+        Assert.Equal((19, 19), ParBuilderArm.Ticks(rules.Find("EDUBU1"))); // 101 → 120 → 101
+        Assert.Equal((0, 0), ParBuilderArm.Ticks(rules.Find("UCSBPP")));
+        Assert.Equal((0, 0), ParBuilderArm.Ticks(null));
+    }
 }

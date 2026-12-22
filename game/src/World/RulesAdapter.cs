@@ -88,6 +88,7 @@ public static partial class RulesAdapter
         // A building that builds itself takes its scaffold's opening on top (StructureStats.OpeningTicks).
         var opening = ParScaffold.OpeningTicks(rules, chassis);
         var buildTicks = (chassis?.BuildTime ?? 200) + partNames.Sum(n => rules.Find(n)?.BuildTime ?? 0) + (opening ?? 0);
+        var arm = ParBuilderArm.Ticks(chassis);
         var stats = new UnitStats
         {
             MaxHp = Math.Max(chassis?.HitPoints ?? 100, 1),
@@ -96,6 +97,8 @@ public static partial class RulesAdapter
             CanBuild = chassis?.Model is Builder,
             // Rules angles are 256 per turn; the sim uses binary angles (65536 per turn).
             BuildFacing = chassis?.Model is Builder facing ? (facing.BuildObjectAnimationAngle * 256) & 0xFFFF : 0,
+            BuildArmRaiseTicks = arm.Raise,
+            BuildArmLowerTicks = arm.Lower,
             RequiredResearch = (chassis?.RequiredResearch ?? []).Concat(partNames.SelectMany(n => rules.Find(n)?.RequiredResearch ?? []))
                 .Distinct().OrderBy(id => id).ToArray(),
             // The campaign's unit transporters (EDUTA1, UCSUTA1, LCUTA1) hover; their movement delays give only air.

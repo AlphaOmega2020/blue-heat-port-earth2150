@@ -140,15 +140,20 @@ public class CampaignFlowTests(ITestOutputHelper output)
         for (var t = 0; t < 400 && riders.Count > 0 && live.Base.TransporterOf(player) is not { Cargo.Count: 2 }; t++)
             live.Step();
         if (riders.Count > 0)
-        {
-            var craft = live.Base.TransporterOf(player)!;
-            Assert.Equal(2, craft.Cargo.Count);
-            live.Base.Issue(new TransporterUnloadCommand(player, craft.UnitId));
-        }
+            Assert.Equal(2, live.Base.TransporterOf(player)!.Cargo.Count);
 
         var builder = live.Base.Find(builders[0])!;
         for (var t = 0; t < 600 && (t < 15 || live.Base.Find(builder.BuildSiteId) is not { BuildProgress.Raw: > 0 }); t++)
             live.Step();
+        // The unloading begins once the site is up (the builder's crane goes up first), so both are under way at the capture.
+        if (riders.Count > 0)
+        {
+            var craft = live.Base.TransporterOf(player)!;
+            live.Base.Issue(new TransporterUnloadCommand(player, craft.UnitId));
+            for (var t = 0; t < 400 && craft.Cargo.Count > 1; t++)
+                live.Step();
+        }
+
         Assert.Equal(Simulation.Units.UnitOrder.Build, builder.Order);
         Assert.True(live.Base.Find(builder.BuildSiteId) is { UnderConstruction: true } building && building.BuildProgress > Simulation.Math.Fix.Zero);
         Assert.Contains(live.Base.Units, u => u.Owner == player && u.IsMoving && u.Order == Simulation.Units.UnitOrder.Move);

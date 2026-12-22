@@ -101,9 +101,9 @@ public sealed class UnitAnimator
 
     /// <summary>
     /// A builder's or harvester's work animation (class C) as the rules define it per chassis (<c>Builder.AnimBuildObject*</c>
-    /// for construction sites, walls and bridges; <c>AnimDigNormal*</c> for levelling and trenches; <c>AnimDigLow*</c> for
+    /// for construction sites, walls and bridges is <see cref="ShowBuildArm"/>'s; <c>AnimDigNormal*</c> for levelling and trenches; <c>AnimDigLow*</c> for
     /// tunnels; <c>Harvester.AnimHarvest*</c> for digging ore): the start range once, then the work range (looped, or held
-    /// when it is a single frame), and the end range, forwards or backwards as the rules give it (a builder's 120 → 101,
+    /// when it is a single frame), and the end range, forwards or backwards as the rules give it (a builder's 40 → 0,
     /// a harvester's 101 → 170), when the unit stops. Brief pauses between cells don't end it (one as the start range ends
     /// holds its last frame). A reversed work range (From > To; none in the original's rules) holds its first frame, as a
     /// single-frame one does; work that resumes during the end range starts again (start range) once the end range has
@@ -137,6 +137,51 @@ public sealed class UnitAnimator
                 _workPhase = WorkPhase.Idle;
                 break;
         }
+    }
+
+    /// <summary>
+    /// A builder's crane at a building, wall or bridge, on the frame the simulation's phase gives (SimWorld.BuildArm), so it
+    /// also stands right after the unit was not presented and stays put on a pause: the start range on its way up, the work
+    /// range while it is up, the end range on its way down. True while the crane has class C; the frame it is down again class C
+    /// is left at the end range's last frame. <paramref name="alpha"/>: how far the frame is into the current tick.
+    /// </summary>
+    public bool ShowBuildArm(Unit unit, float alpha)
+    {
+        var phase = unit.BuildArm;
+        if (phase == BuildArmPhase.Down && _shownArm == BuildArmPhase.Down)
+            return false;
+        Resolve();
+        if (_chassis == null || !_chassis.HasTracks(ClassC) || WorkClips(UnitOrder.Build) is not { } clip)
+            return false;
+        switch (phase)
+        {
+            case BuildArmPhase.Raising:
+                HoldArm(clip.Start, unit.Stats.BuildArmRaiseTicks, unit.BuildArmTicks, alpha);
+                break;
+            case BuildArmPhase.Lowering:
+                HoldArm(clip.End, unit.Stats.BuildArmLowerTicks, unit.BuildArmTicks, alpha);
+                break;
+            case BuildArmPhase.Up when _shownArm != BuildArmPhase.Up:
+                _workClip = clip;
+                PlayWork();
+                break;
+            case BuildArmPhase.Down:
+                _chassis.SetFrame(ClassC, clip.End.To);
+                break;
+        }
+
+        _shownArm = phase;
+        _workPhase = WorkPhase.Idle; // a dig animation still ending gives way
+        return phase != BuildArmPhase.Down;
+    }
+
+    /// <summary>Class C on the frame of a crane with <paramref name="left"/> of its <paramref name="ticks"/> to go.</summary>
+    private void HoldArm(FrameRange range, int ticks, int left, float alpha)
+    {
+        var done = ticks > 0 ? Mathf.Clamp((ticks - left - 1 + alpha) / ticks, 0f, 1f) : 1f;
+        var frame = Mathf.Lerp(range.From, range.To, done);
+        if (_chassis!.IsPlaying(ClassC) || _chassis.GetFrame(ClassC) != frame) // non-null: ShowBuildArm returns early without one
+            _chassis.SetFrame(ClassC, frame);
     }
 
     /// <summary>
@@ -191,6 +236,7 @@ public sealed class UnitAnimator
     private sealed record WorkClip(FrameRange Start, FrameRange Work, FrameRange End);
 
     private WorkPhase _workPhase;
+    private BuildArmPhase _shownArm;
     private WorkClip _workClip = null!;
     private float _workIdle;
     private Dictionary<UnitOrder, WorkClip?>? _workClips;

@@ -402,6 +402,13 @@ public sealed class UnitStats
     /// site; SimWorld.WorkFacing).
     /// </summary>
     public int BuildFacing { get; init; }
+    /// <summary>
+    /// Builders: ticks the crane takes to go up before the work and down after it (the rules' AnimBuildObject start and end
+    /// ranges, SimWorld.BuildArm); both 0: no crane to wait for.
+    /// </summary>
+    public int BuildArmRaiseTicks { get; init; }
+    public int BuildArmLowerTicks { get; init; }
+    public bool HasBuildArm => BuildArmRaiseTicks > 0 || BuildArmLowerTicks > 0;
     /// <summary>Which cells the unit may enter (ground, hover, naval, air).</summary>
     public Navigation.MovementClass Movement { get; init; }
     /// <summary>Research topics that must be completed before this can be produced or built.</summary>

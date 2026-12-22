@@ -209,8 +209,11 @@ internal static class HeadlessLevel
                 return cached;
             var chassis = rules.Find(blueprint.Split('#')[0].Trim());
             var opening = ParScaffold.OpeningTicks(rules, chassis); // as in RulesAdapter
+            var arm = ParBuilderArm.Ticks(chassis);
             var stats = new UnitStats
             {
+                BuildArmRaiseTicks = arm.Raise,
+                BuildArmLowerTicks = arm.Lower,
                 MaxHp = Math.Max(chassis?.HitPoints ?? 100, 1),
                 BuildTicks = 200 + (opening ?? 0), // UnitStats' own default, the rules' build times are not used here
                 Cost = Math.Max(chassis?.Cost ?? 0, 0),

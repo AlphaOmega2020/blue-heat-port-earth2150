@@ -283,6 +283,10 @@ public sealed class Unit
     /// after the unit was given another order, so readers use <see cref="SimWorld.LivePlanOf"/>.
     /// </summary>
     public BuildPlan? PlannedBuild { get; internal set; }
+    /// <summary>Where a builder's crane is (SimWorld.BuildArm); unless it is down the builder neither drives off nor starts other work.</summary>
+    public BuildArmPhase BuildArm { get; internal set; }
+    /// <summary>Ticks left of the crane's way up or down.</summary>
+    public int BuildArmTicks { get; internal set; }
     /// <summary>
     /// Last tick a builder worked: on a construction site (buildings, walls, bridges), levelling or trenching ground, or
     /// digging a tunnel (presentation: the builder's work animation, see <see cref="LastWorkKind"/>).
@@ -484,6 +488,19 @@ public enum HarvestState
     Loading,
     ToRefinery,
     Unloading,
+}
+
+/// <summary>A builder's crane at a building, wall or bridge (SimWorld.BuildArm).</summary>
+public enum BuildArmPhase
+{
+    /// <summary>Folded: the builder is free to drive.</summary>
+    Down,
+    /// <summary>Going up, before the scaffold is put up or the work begins.</summary>
+    Raising,
+    /// <summary>Held over the site.</summary>
+    Up,
+    /// <summary>Going down; the builder is locked until it is.</summary>
+    Lowering,
 }
 
 /// <summary>A transporter's grabber at a mine or refinery; the container changes hands between the two runs.</summary>

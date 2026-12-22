@@ -34,8 +34,8 @@ public sealed class BuildPlan
 /// builders is taken without the money (SimWorld.Production PlaceBuilding; what the original checks at the order was not read),
 /// the price is paid in full when the scaffold goes up, and the builder waits while
 /// the money is short of it, checking the place and the money again every 20 ticks (the first try is at once on arrival; the
-/// original waits only while the money is 0 and pays a site in parts as it is built, SimWorld.SiteGround's notes); the
-/// start-of-work animation before the scaffold is not timed (the scaffold goes up once the builder has turned).
+/// original waits only while the money is 0 and pays a site in parts as it is built, SimWorld.SiteGround's notes). The start
+/// of the work before the scaffold is the crane going up (SimWorld.BuildArm).
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -44,6 +44,7 @@ public sealed partial class SimWorld
     {
         foreach (var builder in builders)
         {
+            LowerBuildArm(builder); // from a site it worked on (SimWorld.BuildArm)
             builder.BuildTargetId = 0;
             builder.PlannedBuild = plan;
             builder.AttackOrderTargetId = 0;
@@ -55,8 +56,8 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// One tick of a builder on its way to a building whose site is not up yet: on a cell beside it, turned to work, it puts
-    /// the scaffold up (paid then) or, the place taken meanwhile, gives the order up; otherwise it drives there. May add a
+    /// One tick of a builder on its way to a building whose site is not up yet: on a cell beside it, turned to work and its
+    /// crane up, it puts the scaffold up (paid then) or, the place taken meanwhile, gives the order up; otherwise it drives there. May add a
     /// unit (the site) to the world.
     /// </summary>
     private void UpdatePlannedBuild(Unit unit, BuildPlan plan)
@@ -76,6 +77,9 @@ public sealed partial class SimWorld
                 unit.Heading = step > 0 ? BinaryAngle.TurnTowards(unit.Heading, facing, step) : facing;
                 return;
             }
+
+            if (!RaiseBuildArm(unit))
+                return;
 
             // Waiting for money (below): the scaffold is tried again every ScriptCycleTicks only. The wait is a countdown above
             // RepathInterval in RepathCountdown, which a builder on its way never holds, so the path's own countdown is unchanged.

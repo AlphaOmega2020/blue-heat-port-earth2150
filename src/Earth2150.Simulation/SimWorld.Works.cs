@@ -500,6 +500,7 @@ public sealed partial class SimWorld
     /// </summary>
     private void AssignNextSite(Unit builder)
     {
+        LowerBuildArm(builder); // also between two pieces of a wall, as in the original (SimWorld.BuildArm)
         while (_builderJobs.TryGetValue(builder.Id, out var jobs) && jobs.Count > 0)
         {
             if (_terraformJobs.TryGetValue(jobs[0], out var terraform) && terraform.Index < terraform.Cells.Count)

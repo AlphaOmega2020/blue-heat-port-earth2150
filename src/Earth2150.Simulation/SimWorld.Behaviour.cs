@@ -511,10 +511,10 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Whether a unit is done with its orders (NextCommand): idle, or busy only with what it does on its own (a fight it
-    /// started from where it stood, the way back).
+    /// started from where it stood, the way back). A builder is not done before its crane is down (SimWorld.BuildArm).
     /// </summary>
     private static bool FreeForNextOrder(Unit unit) =>
-        unit.LiftTicks == 0 && !unit.AttackMoving &&
+        unit.LiftTicks == 0 && !unit.AttackMoving && unit.BuildArm == BuildArmPhase.Down &&
         (unit.Order == UnitOrder.Idle || (unit.Order is UnitOrder.Attack or UnitOrder.Move && unit.Behaviour.Engagement == Engagement.Idle));
 
     /// <summary>

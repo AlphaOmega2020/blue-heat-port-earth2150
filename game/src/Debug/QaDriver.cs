@@ -1330,9 +1330,11 @@ public partial class QaDriver : Node
         await FastForward(() => building.BuildProgress.ToFloat() >= opening * 0.3f, 10, scale: 2);
         Check($"round {round}: the builder is held while the scaffold opens", builder.Order == UnitOrder.Build && building.BuildProgress.ToFloat() < opening,
             $"builder {builder.Order}, progress {building.BuildProgress}, opening {opening}");
+        Check($"round {round}: its crane is up meanwhile", builder.BuildArm == BuildArmPhase.Up, $"{builder.BuildArm}");
         if (round == 1)
             Key(GameHud.StopKey);
         await FastForward(() => builder.Order != UnitOrder.Build, 10, scale: 2);
+        Check($"round {round}: then it lowers its crane", builder.BuildArm == BuildArmPhase.Lowering, $"{builder.BuildArm}, {builder.BuildArmTicks} ticks left");
         Check($"round {round}: the builder is free and the site unfinished", builder.Order == UnitOrder.Idle && building.UnderConstruction &&
                                                                              (round == 1) == building.BuildProgress.ToFloat() < opening,
             $"builder {builder.Order}, progress {building.BuildProgress} of {building.Stats.BuildTicks}, opening {opening}");
