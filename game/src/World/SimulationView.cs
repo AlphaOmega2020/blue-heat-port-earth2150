@@ -347,7 +347,7 @@ public partial class SimulationView : Node3D
         // Walls, bridge pieces and laser-fence towers (variants, decks, beams).
         if (WorksVisuals.Create(unit) is { } works)
             return works;
-        if (unit.UnderConstruction && ConstructionSiteModel(unit) is { } site)
+        if (unit.UnderConstruction && !unit.InDelivery && ConstructionSiteModel(unit) is { } site)
             return site;
         // With or without equipment: the mesh the rules name, in the player's colour. The original loads a model by its rules
         // record's mesh name (0x5EF7A0) and asks every entity it draws for its colour (0x5D41E0, the byte at +160 through
@@ -1420,8 +1420,8 @@ public partial class UnitView : Node3D
     internal bool SeenDisabled { get; private set; }
 
     /// <summary>
-    /// Whether the unit was a construction site when the view was presented last, also one without a site model of its own
-    /// (<see cref="IsConstructionSite"/>; such a building rises out of the ground): a site is not taken over.
+    /// Whether the unit was a construction site when the view was presented last, also one without a site model of its own, for which
+    /// <see cref="IsConstructionSite"/> is false (such a building rises out of the ground): a site is not taken over.
     /// </summary>
     internal bool SeenUnderConstruction { get; private set; }
 

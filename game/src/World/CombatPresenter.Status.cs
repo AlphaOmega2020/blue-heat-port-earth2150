@@ -227,7 +227,12 @@ public partial class CombatPresenter
             var key = view.GetInstanceId();
             if (Sizes.TryGetValue(key, out var size))
                 return size;
-            size = view.Model == null ? (0.5f, 1f, Vector2.Zero, new Vector2(0.5f, 0.5f)) : SelectionRing.Measure(view.Model, view.Unit.IsStructure);
+            size = view.Model switch
+            {
+                null => (0.5f, 1f, Vector2.Zero, new Vector2(0.5f, 0.5f)),
+                ScaffoldModel site => site.Size, // not the dome's pose of the moment
+                var model => SelectionRing.Measure(model, view.Unit.IsStructure),
+            };
             if (Sizes.Count > 512)
                 Sizes.Clear();
             Sizes[key] = size;

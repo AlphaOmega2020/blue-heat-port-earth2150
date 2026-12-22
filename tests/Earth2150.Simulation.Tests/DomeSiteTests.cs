@@ -78,6 +78,37 @@ public class DomeSiteTests
         Enumerable.Range(20, 4).SelectMany(y => Enumerable.Range(20, 4).Select(x => world.Heights![x, y])).ToArray(); // non-null: World sets them
 
     [Fact]
+    public void The_builder_that_put_the_site_up_is_held_while_the_dome_closes_and_not_for_its_opening()
+    {
+        var world = World();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(17, 21), stats: Builder);
+        world.Issue(new BuildCommand(1, [builder.Id], "DOME", 21, 21, 0));
+        Unit? found = null;
+        for (var i = 0; i < 40 * SimWorld.TicksPerSecond && found == null; i++)
+        {
+            world.Step();
+            found = world.Units.FirstOrDefault(u => u.IsStructure);
+        }
+
+        var site = Assert.IsType<Unit>(found);
+        Assert.Equal(Fix.One, site.BuildProgress); // the first unit of work falls in the tick it goes up
+        for (var i = 1; i < Closing; i++)
+        {
+            Assert.True(builder.Order == UnitOrder.Build, $"{builder.Order} at progress {site.BuildProgress}");
+            Assert.Equal(site.Id, builder.BuildSiteId);
+            world.Step();
+        }
+
+        Assert.Equal(Fix.FromInt(Closing), site.BuildProgress);
+        Assert.Equal(UnitOrder.Build, builder.Order); // the tick before the release
+        world.Step(); // units go before the site they are on: it reads the full closing on its next tick
+        Assert.Equal(UnitOrder.Idle, builder.Order);
+        Assert.Equal(Fix.FromInt(Closing + 1), site.BuildProgress);
+        Assert.True(site.UnderConstruction);
+        Assert.True(Closing + 1 < Work); // far before the work is over, let alone the opening: a hold for Closing + Opening would reach past it
+    }
+
+    [Fact]
     public void A_building_is_ready_only_when_its_dome_has_opened()
     {
         var world = World();

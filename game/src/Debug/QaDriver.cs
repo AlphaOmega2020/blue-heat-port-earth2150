@@ -1333,10 +1333,14 @@ public partial class QaDriver : Node
         // The phases come from the rules and the mesh, not from the stats under test: closing, the building's own build time, opening.
         var rules = GameAssets.Rules;
         var entity = rules.Find(building.TypeId.Split('#')[0].Trim());
-        var closing = (ParScaffold.Of(rules, entity)?.Model as EarthTool.PAR.Models.Building)?.EndOfClosingCopulaAnimation ?? 0;
+        var closing = DomeClosingFrame(building);
         var frames = GameAssets.GetMeshInfo($"meshes\\{ParScaffold.Of(rules, entity)?.Mesh}.msh")?.AnimationLengths[2] ?? 0;
         var work = (entity?.BuildTime ?? 0) + closing;
         await FastForward(() => building.BuildProgress.ToFloat() >= closing * 0.5f, 10, scale: 2);
+        // The dome's own parts, not the whole model: the building's loops start once it is visible.
+        var dome = (_view.ViewOf(building.Id)?.Model as ScaffoldModel)?.Dome;
+        List<Transform3D> Pose() => dome == null ? [] : PoseOf(dome);
+        var closingPose = Pose();
         CheckDome($"round {round}: the dome closes over the site", building, 1f, closing - 1f, shown: false);
         await Shot($"round{round}_closing");
         Check($"round {round}: the builder is held while the scaffold closes", builder.Order == UnitOrder.Build && building.BuildProgress.ToFloat() < closing,
@@ -1346,9 +1350,13 @@ public partial class QaDriver : Node
             Key(GameHud.StopKey);
         await FastForward(() => builder.Order != UnitOrder.Build, 10, scale: 2);
         Check($"round {round}: then it lowers its crane", builder.BuildArm == BuildArmPhase.Lowering, $"{builder.BuildArm}, {builder.BuildArmTicks} ticks left");
+        // It is released at the closing, not held for the dome's opening (59 to 76 ticks) too. The slack is the fast-forward's: a frame
+        // steps up to 5 ticks, and it waits two frames more.
+        const int releaseSlack = 20;
         Check($"round {round}: the builder is free and the site unfinished", builder.Order == UnitOrder.Idle && building.UnderConstruction &&
-                                                                             (round == 1) == building.BuildProgress.ToFloat() < closing,
-            $"builder {builder.Order}, progress {building.BuildProgress} of {building.Stats.BuildTicks}, closing {closing}");
+                                                                             (round == 1) == building.BuildProgress.ToFloat() < closing &&
+                                                                             building.BuildProgress.ToFloat() < closing + releaseSlack,
+            $"builder {builder.Order}, progress {building.BuildProgress} of {building.Stats.BuildTicks}, closing {closing}, bound {closing + releaseSlack}");
         var (tick, progress) = (_world.Tick, building.BuildProgress.FloorToInt());
         await FastForward(() => false, 5, scale: 4);
         Check($"round {round}: the site goes on by itself, a unit of work a tick", building.UnderConstruction && _world.Tick > tick &&
@@ -1385,9 +1393,24 @@ public partial class QaDriver : Node
 
         await FastForward(() => building.BuildProgress.ToFloat() >= work - 60, 60, scale: 4);
         CheckDome($"round {round}: the dome stands closed over the work", building, closing, closing, shown: false);
+        var workPose = Pose();
+        // The size is taken when the site goes up: that of the closed dome and the building in it, as both stand now.
+        var site = _view.ViewOf(building.Id)?.Model as ScaffoldModel;
+        var size = site?.Size ?? default;
+        var closedSize = site == null ? default : SelectionRing.Measure(site, structure: true);
+        Check($"round {round}: the site is as large as its closed dome and the building", site != null && Math.Abs(size.Top - closedSize.Top) < 0.01f &&
+                                                                                          size.Centre.DistanceTo(closedSize.Centre) < 0.01f && size.Half.DistanceTo(closedSize.Half) < 0.01f,
+            $"{size}, closed {closedSize}");
         await Shot($"round{round}_work");
+        await FastForward(() => false, 1, scale: 4); // still within the work: 60 ticks were left
+        var laterPose = Pose();
         await FastForward(() => building.BuildProgress.ToFloat() >= work + (frames - closing) * 0.5f, 10, scale: 2);
         CheckDome($"round {round}: the dome opens again over the building", building, closing + 1f, frames - 2f, shown: true);
+        var openingPose = Pose();
+        // What is drawn, not the frame the model reports: the poses of the dome's parts follow its phases.
+        Check($"round {round}: the dome is drawn closed over the work, not as it closes", workPose.Count > 0 && !closingPose.SequenceEqual(workPose), $"{closingPose.Count} / {workPose.Count} parts");
+        Check($"round {round}: the dome stands still while the work goes on", workPose.Count > 0 && workPose.SequenceEqual(laterPose), $"{workPose.Count} / {laterPose.Count} parts");
+        Check($"round {round}: the dome is drawn opening after the work", !openingPose.SequenceEqual(workPose), $"{workPose.Count} / {openingPose.Count} parts");
         await Shot($"round{round}_opening");
         await FastForward(() => !building.UnderConstruction, 60, scale: 4);
         var started = _events.OfType<ConstructionStarted>().FirstOrDefault(e => e.StructureId == building.Id);
@@ -1399,6 +1422,13 @@ public partial class QaDriver : Node
         await Frames(3);
         Check($"round {round}: the finished building has taken the site's place", _view.ViewOf(building.Id) is { IsConstructionSite: false, Model: not null });
         await Shot($"round{round}");
+    }
+
+    /// <summary>The frame a UCS site's dome closes to, from its scaffold's rules, not from the stats under test.</summary>
+    private static int DomeClosingFrame(Unit site)
+    {
+        var rules = GameAssets.Rules;
+        return (ParScaffold.Of(rules, rules.Find(site.TypeId.Split('#')[0].Trim()))?.Model as EarthTool.PAR.Models.Building)?.EndOfClosingCopulaAnimation ?? 0;
     }
 
     /// <summary>Checks a UCS site's model: its dome on a frame between the two given and the building in it shown or not.</summary>

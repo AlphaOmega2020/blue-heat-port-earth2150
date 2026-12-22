@@ -425,9 +425,11 @@ public partial class QaDriver
         await Sight(cell, true);
         var seen = Shown();
         var opening = site.UnderConstruction;
+        // At its first look, mid-work, the dome is already on the frame it closes to (the rules', not the stats under test).
+        var closingFrame = DomeClosingFrame(site);
         Check("a dome that opens out of sight stays closed over its building until it is seen again",
-            lost < work && opened > work && opening && closed is { Building: false } && unseen == closed && seen is { Building: true } && seen.Value.Frame > closed.Value.Frame,
-            $"work {work}: seen {closed}, lost at {lost:0}, out of sight at {opened:0} {unseen}, in sight at {Progress():0} {seen}, under construction {opening}");
+            lost < work && opened > work && opening && closed is { Building: false } && closed.Value.Frame == closingFrame && unseen == closed && seen is { Building: true } && seen.Value.Frame > closed.Value.Frame,
+            $"work {work}: seen {closed}, closed frame {closingFrame}, lost at {lost:0}, out of sight at {opened:0} {unseen}, in sight at {Progress():0} {seen}, under construction {opening}");
 
         await Sight(cell, false);
         var before = site.UnderConstruction;

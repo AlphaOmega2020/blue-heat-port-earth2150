@@ -27,10 +27,23 @@ public class ScaffoldRulesTests(ITestOutputHelper output)
     [InlineData(558, 58)]
     [InlineData(558.5f, 58.5f)] // opening
     [InlineData(600, 100)]
-    [InlineData(616, 116)] // the last frame, held for the tick that completes the building
+    [InlineData(616, 116)] // the last frame of the formula; the view never shows it: the finished building's model replaces the site on the completing tick
     [InlineData(617, 116)]
     public void The_dome_closes_stands_while_the_work_goes_on_and_opens(float progress, float frame) =>
         Assert.Equal(frame, new DomeTicks(58, 59).FrameAt(progress, work: 558, lastFrame: 116));
+
+    [Theory]
+    [InlineData(40, 30, 30)] // a closing longer than the animation: the frame stops at the animation's last
+    [InlineData(40, 58, 40)]
+    [InlineData(40, 59, 40)] // the work: it stands there
+    [InlineData(40, 600, 40)] // the opening has no frame left
+    [InlineData(0, -1, 0)] // an empty animation: frame 0 all along
+    [InlineData(0, 30, 0)]
+    [InlineData(0, 59, 0)]
+    [InlineData(0, 600, 0)]
+    [InlineData(-5, 600, 0)] // and a negative last frame is no frame
+    public void The_dome_frame_stays_within_the_animation(int lastFrame, float progress, float frame) =>
+        Assert.Equal(frame, new DomeTicks(58, 59).FrameAt(progress, work: 558, lastFrame: lastFrame));
 
     [Fact]
     public void Exactly_the_UCS_buildings_build_themselves_in_a_dome_that_closes_and_opens()

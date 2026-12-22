@@ -40,12 +40,13 @@ public partial class ScaffoldModel : Node3D
         {
             _motion = motion;
             _lastFrame = Math.Max(motion.Length(ClassC) - 1, 0);
+            // Present writes only changes, so the pose a site is first shown in (seen mid-work) must already be the closed one.
             _frame = _ticks.FrameAt(_ticks.Closing, _work, _lastFrame);
             motion.Pose(ClassC, _frame);
         }
 
         Size = SelectionRing.Measure(this, structure: true);
-        building.Visible = false; // after the measure, which leaves out what is hidden
+        building.Visible = false;
         SetMeta(SimulationView.ConstructionSiteMeta, true);
     }
 
@@ -93,6 +94,9 @@ public partial class ScaffoldModel : Node3D
         _motion.SetFrame(ClassC, frame);
     }
 
-    /// <summary>The frame the dome was set to last, and whether the building in it is shown (QA).</summary>
-    internal (float Frame, bool Building) Shown => (_frame, _building.Visible);
+    /// <summary>The frame the dome's animation stands on, and whether the building in it is shown (QA).</summary>
+    internal (float Frame, bool Building) Shown => (_motion?.GetFrame(ClassC) ?? 0f, _building.Visible);
+
+    /// <summary>The dome, whose parts the class C animation moves (QA: its drawn pose).</summary>
+    internal Node3D Dome => _dome;
 }
