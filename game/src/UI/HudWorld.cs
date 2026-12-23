@@ -189,21 +189,7 @@ public partial class PlacementGhost : Node3D
             return;
         }
 
-        // Shipyards turn their dock towards the water, production buildings their door towards open ground, by themselves
-        // where only another heading fits (R still rotates).
-        if (Design.Stats.Structure is { Shipyard: true } or { Role: Simulation.Units.StructureRole.Factory } && !SiteFits(x, y, MisHeading))
-        {
-            for (var step = 1; step < 4; step++)
-            {
-                var heading = (MisHeading + step * 64) % 256;
-                if (SiteFits(x, y, heading))
-                {
-                    MisHeading = heading;
-                    break;
-                }
-            }
-        }
-
+        // The heading is the player's alone (Rotate): a site that fits only at another one is refused.
         _shown = (x, y, MisHeading);
         Footprint = LevelLoader.FootprintCells(Design.Blueprint, x, y, MisHeading);
         if (_model != null)
@@ -227,23 +213,20 @@ public partial class PlacementGhost : Node3D
             _model.Position = position;
     }
 
-    private bool SiteFits(int x, int y, int misHeading) =>
-        Design != null && Problem(LevelLoader.FootprintCells(Design.Blueprint, x, y, misHeading), misHeading, (x, y)) == null;
-
     /// <summary>
     /// The simulation's rule for the site: a building's, or an add-on's (next to its building), judged by what the player knows of the
     /// map; the order itself is decided by the simulation alone.
     /// </summary>
-    private string? Problem(IReadOnlyList<(int X, int Y)> footprint, int misHeading, (int X, int Y) anchor) =>
+    private string? Problem() =>
         Design == null ? "not a building"
-        : AddOnMaster is { } master ? World.AddOnSiteProblem(master, Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor, KnownSites?.Invoke())
-        : World.SiteProblem(Design.Stats, footprint, LevelLoader.SimHeading(misHeading), anchor, KnownSites?.Invoke());
+        : AddOnMaster is { } master ? World.AddOnSiteProblem(master, Design.Stats, Footprint, LevelLoader.SimHeading(MisHeading), Anchor, KnownSites?.Invoke())
+        : World.SiteProblem(Design.Stats, Footprint, LevelLoader.SimHeading(MisHeading), Anchor, KnownSites?.Invoke());
 
     /// <summary>Validity changes as units/buildings move, so it is re-checked every frame (the catchment's ore and the plan too).</summary>
     private void UpdateValidity(bool rebuild = false)
     {
         // The simulation's own rule (shipyards stand on the shore line with the dock towards the water, see SimWorld.Naval).
-        _problem = Design != null ? Problem(Footprint, MisHeading, Anchor) : "not a building";
+        _problem = Design != null ? Problem() : "not a building";
         PlaceModel();
         var valid = _problem == null;
         var ore = UpdateCatchment();

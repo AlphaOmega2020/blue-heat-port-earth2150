@@ -536,10 +536,13 @@ What the player sees while placing a building in the original, and how the port 
     site's anchor (the HUD's `FindFreeSite` scan) the cells are not checked. The other buildings' cells
     (`TakenServiceCells`) and a tunnel entrance's own cells below (`EntranceBelowProblem`) are part of it as well, with or
     without the anchor;
-  - the shipyard's spots (`UI/ShipyardSpots.cs`, option „Werftplätze anzeigen“ in Spielablauf, on): a spot
-    is marked where a shipyard fits at any heading, since the port turns it towards the water by itself. Every cell in
-    view near the shore is checked, a few per frame, and again every two seconds and when the view moves; spots that
-    leave the view are taken off;
+  - the shipyard's spots (`UI/ShipyardSpots.cs`, option „Werftplätze anzeigen“ in Spielablauf, on): a spot is marked
+    where a shipyard fits at the heading the player has turned it to, as in the original (until 2026-12-23 at any
+    heading, as the ghost turned shipyards and factories by itself; now only the player turns a building; whether the
+    original's own plan, 0x539A20, ever turns by itself was not traced [H: it does not; its shipyard spots are bound to
+    the heading, for factories there is no evidence]). Every cell in view near the shore is checked, a few per frame,
+    and again every two seconds, when the view moves and when the shipyard is turned; spots that leave the view are
+    taken off;
   - planned buildings (2026-11-30, `UI/PlannedBuildings.cs`, a third layer of `World/PlacementMarks.cs` between the
     plan under the cursor and the shipyard's spots): the building a builder heads for, whose site goes up only when it
     gets there (`Unit.PlannedBuild`, see [simulation](simulation.md), "Building sites"), and every building in the order

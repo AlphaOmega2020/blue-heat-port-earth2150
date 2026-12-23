@@ -116,7 +116,7 @@ public static class GameSettings
     /// <summary>The speed keys show a message ("Spielgeschwindigkeit erhöht"; the original's interface.ShowSetSpeedTextInSingle, on).</summary>
     public static bool ShowSpeedMessages { get; set; } = true;
     /// <summary>
-    /// While a shipyard is being placed, every spot in view where one fits is marked on the ground (UI.ShipyardSpots; the
+    /// While a shipyard is being placed, every spot in view where one fits at the heading it is turned to is marked on the ground (UI.ShipyardSpots; the
     /// original's interface.DrawWaterBasePlaces, on). Applies live.
     /// </summary>
     public static bool ShipyardSpots { get; set; } = true;

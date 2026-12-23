@@ -755,6 +755,7 @@ public partial class QaDriver : Node
 
         var placed = new List<(BuildingDesign Design, Unit Site)>();
         var origin = builder.Position.Cell;
+        await FactoryKeepsHeading(designs, builder);
         // (Shipyards need a shore: the naval scenario places them.)
         foreach (var design in designs.Where(d => d.Stats.Structure?.Shipyard != true))
         {
@@ -791,6 +792,17 @@ public partial class QaDriver : Node
             await Frames(3);
             _hud.Ghost.MoveTo(site.X, site.Y); // the ghost follows the mouse in a real game
             await Frames(2);
+            // A harvester may have driven onto the site since it was found: another one then.
+            for (var again = 0; again < 3 && !_hud.Ghost.Valid && FindSite(origin) is { } other; again++)
+            {
+                GD.Print($"QA NOTE build: the site of {design.Type} at {site} was blocked before the click ({BlockedBy()}); another one");
+                site = other;
+                LookCell(site.X, site.Y, 26);
+                await Frames(3);
+                _hud.Ghost.MoveTo(site.X, site.Y);
+                await Frames(2);
+            }
+
             // The plan on the ground: the verdict on every cell, a pad on each exit, landing or loading cell, the arrow.
             var pads = ServiceCellCount(design.Stats, site);
             var planProblem = PlanProblem();
@@ -805,13 +817,48 @@ public partial class QaDriver : Node
                 await Frames(2);
                 await Shot("ghost_loading");
             }
-            _orders.Clear();
-            var events = _events.Count;
-            await Click(CellScreen(site.X, site.Y));
-            await Frames(3);
-            var order = _orders.OfType<BuildCommand>().FirstOrDefault();
-            // LC: on the delivery queue's next look (21 ticks), or once the transporters of the buildings before are gone (at most 6 fly).
-            var started = await FastForward(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 60);
+            var events = 0;
+            BuildCommand? order = null;
+            var started = false;
+            for (var attempt = 0; attempt < 4; attempt++)
+            {
+                _orders.Clear();
+                events = _events.Count;
+                await Click(CellScreen(site.X, site.Y));
+                await Frames(3);
+                order = _orders.OfType<BuildCommand>().FirstOrDefault();
+                // LC: on the delivery queue's next look (21 ticks), or once the transporters of the buildings before are gone (at most 6 fly).
+                started = order != null && await FastForward(() => SiteBlocked() || _events.Skip(events).OfType<ConstructionStarted>().Any(), 60) && !SiteBlocked();
+                // A unit (mostly an own harvester) may have driven onto the site before the click or before the builder got there, and
+                // the site is rightly refused then: placed again. A site refused for a lasting reason is found again and fails; any
+                // other failure stands.
+                if (started || attempt == 3 || !(order == null ? !_hud.Ghost.Valid : SiteBlocked()))
+                    break;
+                GD.Print($"QA NOTE build: the site of {design.Type} at {site} was blocked meanwhile ({BlockedBy()}); placed again");
+                await CancelMode();
+                SelectBuilder(b);
+                await Frames(2);
+                _hud.BeginPlacement(design);
+                if (FindSite(origin) is not { } next)
+                    break;
+                site = next;
+                LookCell(site.X, site.Y, 26);
+                await Frames(3);
+                _hud.Ghost.MoveTo(site.X, site.Y);
+                await Frames(2);
+            }
+
+            // Who stands on the site now, for the log.
+            string BlockedBy()
+            {
+                var cells = LevelLoader.FootprintCells(design.Blueprint, site.X, site.Y, _hud.Ghost.MisHeading);
+                return _world.Units.FirstOrDefault(u => !u.IsStructure && cells.Contains(u.Position.Cell)) is { } unit
+                    ? $"{unit.TypeId} #{unit.Id} of player {unit.Owner}, order {unit.Order}"
+                    : "no unit on it now";
+            }
+
+            bool SiteBlocked() => _events.Skip(events).OfType<CommandRejected>().Any(e => e.Player == _player && e.Reason == "site blocked");
+
             var siteUnit = _events.Skip(events).OfType<ConstructionStarted>().Select(e => _world.Find(e.StructureId)).FirstOrDefault(u => u != null);
             Check($"place {design.Type}", order != null && started && siteUnit != null, order == null ? $"no order, mode {_hud.Mode}, ghost valid {_hud.Ghost.Valid}" : $"site {siteUnit?.Id}");
             if (siteUnit == null)
@@ -2340,6 +2387,74 @@ public partial class QaDriver : Node
         {
             if (_world.Nav.InBounds(x, y) && marks.MarkAt(x, y) != m)
                 return $"the terrain shows {marks.MarkAt(x, y)} at ({x},{y}), the plan {m}";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A production building turns only by the player's key: moved onto a site that refuses its heading but takes another, the ghost
+    /// keeps its heading and is refused. Fails when the surroundings hold no such site.
+    /// </summary>
+    private async Task FactoryKeepsHeading(IReadOnlyList<BuildingDesign> designs, Unit builder)
+    {
+        const string name = "the factory does not turn by itself";
+        if (designs.FirstOrDefault(d => d.Stats.Structure is { Role: StructureRole.Factory, Shipyard: false }) is not { } factory)
+        {
+            Check(name, false, "no factory in the build menu");
+            return;
+        }
+
+        foreach (var r in factory.Stats.RequiredResearch)
+            _world.GrantResearch(_player, r);
+        SelectBuilder(builder);
+        await Frames(2);
+        _hud.BeginPlacement(factory);
+        await Frames(1);
+        if (_hud.Mode != HudMode.Place)
+        {
+            Check(name, false, "placement did not start");
+            return;
+        }
+
+        var ghost = _hud.Ghost;
+        var heading = ghost.MisHeading;
+        var origin = builder.Position.Cell;
+        if (TurnOnlySite(factory, origin, heading) is not { } turn)
+            Check(name, false, $"no cell within 40 of {origin} refuses heading {heading} and takes another");
+        else
+        {
+            ghost.MoveTo(origin.X, origin.Y);
+            await Frames(2);
+            ghost.MoveTo(turn.X, turn.Y);
+            await Frames(2);
+            LookCell(turn.X, turn.Y, 26);
+            await Frames(3);
+            _orders.Clear();
+            await Click(CellScreen(turn.X, turn.Y));
+            await Frames(2);
+            Check(name, ghost.MisHeading == heading && !ghost.Valid && _hud.Mode == HudMode.Place && !_orders.OfType<BuildCommand>().Any(),
+                $"({turn.X},{turn.Y}) heading {heading} -> {ghost.MisHeading}, valid {ghost.Valid}, after a click mode {_hud.Mode}, {OrderNames()}");
+        }
+
+        await CancelMode();
+    }
+
+    /// <summary>
+    /// The nearest cell to <paramref name="origin"/> where the site rule refuses <paramref name="design"/> at <paramref name="misHeading"/>
+    /// and takes it at another of the four headings, judged as the ghost judges (by what the player knows of the map).
+    /// </summary>
+    private (int X, int Y)? TurnOnlySite(BuildingDesign design, (int X, int Y) origin, int misHeading, int maxRadius = 40)
+    {
+        bool Fits(int x, int y, int heading) => _world.SiteProblem(design.Stats, LevelLoader.FootprintCells(design.Blueprint, x, y, heading),
+            LevelLoader.SimHeading(heading), (x, y), _hud.KnownSites) == null;
+        for (var r = 1; r <= maxRadius; r++)
+        {
+            foreach (var (x, y) in Ring(origin, r))
+            {
+                if (_world.Nav.InBounds(x, y) && !Fits(x, y, misHeading) && Enumerable.Range(1, 3).Any(step => Fits(x, y, (misHeading + step * 64) % 256)))
+                    return (x, y);
+            }
         }
 
         return null;

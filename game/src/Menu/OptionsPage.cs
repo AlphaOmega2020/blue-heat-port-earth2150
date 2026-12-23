@@ -203,7 +203,7 @@ public partial class OptionsPage : Control
         second.AddChild(MenuWidgets.Row(UiText.L("Einheitenlimit wie im Original"), Toggle(GameSettings.OriginalUnitLimit, on => GameSettings.OriginalUnitLimit = on),
             UiText.L("Wie in Earth 2150 dürfen die Kampfeinheiten eines Spielers zusammen nur eine bestimmte Summe an Credits wert sein (die Missionen legen sie fest, sonst 150.000 CR); ist sie erreicht, wartet die Fabrik, bis Einheiten zerstört werden. Die Waffenfabrik zeigt, wie viel noch frei ist. Aus: keine Obergrenze für Armeen. Gilt ab dem nächsten Spiel; im Netzwerkspiel gilt die Einstellung des Hosts.")));
         second.AddChild(MenuWidgets.Row(UiText.L("Werftplätze anzeigen"), Toggle(GameSettings.ShipyardSpots, on => GameSettings.ShipyardSpots = on),
-            UiText.L("Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann.")));
+            UiText.L("Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie in der gewählten Ausrichtung stehen kann.")));
         second.AddChild(MenuWidgets.Row(UiText.L("Rohstoffvorkommen anzeigen"), Toggle(GameSettings.OreDeposits, on => GameSettings.OreDeposits = on),
             UiText.L("Erzfelder glitzern wie im Original: Je mehr Erz ein Feld hat, desto größer sein Glanzpunkt; abgebaute Felder werden kleiner, leere verschwinden. Reiche Felder sind auch auf der Minikarte weiß markiert. Gezeigt wird nur Erforschtes, außer Sicht der zuletzt gesehene Stand. Ab der Texturqualität „Mittel“ funkeln die Glanzpunkte leicht.")));
     }

@@ -1610,8 +1610,8 @@ msgid "Werftplätze anzeigen"
 msgstr "Pokaż miejsca na stocznię"
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
-msgstr "Jak w oryginale: podczas stawiania stoczni wszystkie widoczne miejsca, w których może stanąć, są zaznaczone na ziemi."
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie in der gewählten Ausrichtung stehen kann."
+msgstr "Jak w oryginale: podczas stawiania stoczni wszystkie widoczne miejsca, w których może stanąć w wybranym obrocie, są zaznaczone na ziemi."
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Welt & Wetter"
