@@ -117,6 +117,7 @@ public partial class QaDriver : Node
                     "rearm" => RearmScenario(), // an aircraft breaks off, rearms over the supply centre's pad, comes back; F6 (QaDriver.Rearm.cs)
                     "mouse" => MouseScenario(), // the original mouse scheme: left click orders, right click cancels and turns the camera (QaDriver.Mouse.cs)
                     "planned" => PlannedScenario(), // buildings in a builder's Shift list planned on the ground (QaDriver.Planned.cs)
+                    "domes" => DomesScenario(), // the sounds and the effect of UCS domes: every way the loop ends, pictures (QaDriver.Domes.cs)
                     "edgegrid" => EdgeGridScenario(), // the original's edge grid: Alt+G held, the minimap's switch, underground (QaDriver.EdgeGrid.cs)
                     _ => Unknown(scenario),
                 });
@@ -1258,6 +1259,7 @@ public partial class QaDriver : Node
             _orders.Clear();
             var mode = _hud.Mode;
             var valid = _hud.Ghost.Valid;
+            using var domes = WatchDomes(); // before the site is there: its dome's first sound comes in its first tick
             await Click(CellScreen(site.X, site.Y));
             await Frames(3);
             await FastForward(() => _events.Skip(events).OfType<ConstructionStarted>().Any(), 20, scale: 4);
@@ -1269,7 +1271,7 @@ public partial class QaDriver : Node
                 $"takes help {SimWorld.TakesHelp(building)}, faction {_hud.Faction}");
             if (alone)
             {
-                await AssistSelfBuilding(round, building, builders);
+                await AssistSelfBuilding(round, building, builders, domes);
                 continue;
             }
 
@@ -1297,6 +1299,8 @@ public partial class QaDriver : Node
             var done = await FastForward(() => !building.UnderConstruction, 240);
             Check($"round {round}: construction resumes and completes", done && building.IsAlive,
                 $"{_world.Tick - startTick} ticks, progress {building.BuildProgress}, builders {string.Join(",", builders.Select(b => b.Order))}");
+            Check($"round {round}: a site without a dome has none of its sounds and effects", domes.HasWaves && domes.Starts.Count == 0 && domes.Heard.Count == 0,
+                $"{domes.Starts.Count} sounds and effects, loop heard in {domes.Heard.Count} ticks");
             await Shot($"round{round}");
         }
 
@@ -1325,9 +1329,9 @@ public partial class QaDriver : Node
     /// closes (stopped then in round 1, left to itself in round 2) and free after it, the site grows by a unit of work a tick all
     /// the time, and a click on it with builders selected is no order to help: in the modern scheme they drive there, in the
     /// original's the click selects the site. Its dome closes, stands and opens again over the building, which is hidden before
-    /// and ready after that.
+    /// and ready after that, with its sounds and the effect at its edges (<see cref="CheckDomeShow"/>).
     /// </summary>
-    private async Task AssistSelfBuilding(int round, Unit building, List<Unit> builders)
+    private async Task AssistSelfBuilding(int round, Unit building, List<Unit> builders, DomeWatch domes)
     {
         var builder = builders[0];
         // The phases come from the rules and the mesh, not from the stats under test: closing, the building's own build time, opening.
@@ -1419,6 +1423,7 @@ public partial class QaDriver : Node
         // The tick the site goes up does the first unit of work.
         Check($"round {round}: the site is done after its build time and both phases of its dome", building.IsAlive && entity != null && started != null && completed != null && completed.Tick - started.Tick + 1 == expected,
             $"up at {started?.Tick}, done at {completed?.Tick}, expected {expected} (stats: {building.Stats.BuildTicks})");
+        CheckDomeShow($"round {round}", domes, building, (int)(started?.Tick ?? 0), closing, work);
         await Frames(3);
         Check($"round {round}: the finished building has taken the site's place", _view.ViewOf(building.Id) is { IsConstructionSite: false, Model: not null });
         await Shot($"round{round}");

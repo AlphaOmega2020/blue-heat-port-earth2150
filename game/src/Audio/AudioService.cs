@@ -188,7 +188,8 @@ public partial class AudioService : Node
 
         if (_loops.Count > 0)
         {
-            foreach (var (player, baseDb) in _loops.ToList())
+            // Removing entries while a dictionary is walked is allowed; a copy would be made every frame.
+            foreach (var (player, baseDb) in _loops)
             {
                 if (!IsInstanceValid(player) || !player.IsInsideTree())
                     _loops.Remove(player);
@@ -291,9 +292,10 @@ public partial class AudioService : Node
 
     /// <summary>
     /// Attaches a looping positional sound (engine/work packs such as <c>SND_EDUHT</c>, <c>SND_UMIWork</c>) to
-    /// <paramref name="parent"/>. It follows the node and is freed with it. Returns null if unavailable.
+    /// <paramref name="parent"/>, at its origin or at the world position <paramref name="at"/>. It follows the node and is freed with
+    /// it. Returns null if unavailable.
     /// </summary>
-    public AudioStreamPlayer3D? AttachLoop(Node3D parent, string packName, int group = -1)
+    public AudioStreamPlayer3D? AttachLoop(Node3D parent, string packName, int group = -1, Vector3? at = null)
     {
         var entry = Library?.Pick(packName, _random, group);
         if (entry == null || entry.Gain <= 0f)
@@ -315,6 +317,8 @@ public partial class AudioService : Node
         ApplyAttenuation(player, baseDb);
         _loops[player] = baseDb;
         parent.AddChild(player);
+        if (at is { } position)
+            player.GlobalPosition = position; // before it plays, or it would start at the parent's place
         player.Play();
         return player;
     }

@@ -83,8 +83,9 @@ occupied cell, and the object's cell is the top-left one.
 | `###` / `###` | LC research centre and HQ |
 | 3×3 | LC base LCBBF, UCS space station UCSBSS; ED space station EDBSS `###/###/.#.`; LCBSS `##./###/##.` |
 
-The construction copulas (`EDBB*`, `UCSBBU*`) carry the footprint of the building they become, except two of UCS's: UCSBSS
-(3×3) goes up in a 2×3 one (`UCSBBU7`) and UCSBSD (three cells) in a 2×2 one (`UCSBBU1`). LCBPP2 and LCBCC use
+The construction copulas (`EDBB*`, `UCSBBU*`) carry the footprint of the building they become, except four of UCS's: UCSBSS
+(3×3) goes up in a 2×3 one (`UCSBBU7`), UCSBSD (three cells) in a 2×2 one (`UCSBBU1`), and UCSBWB and UCSBFA (`##.` / `###`) in full
+`###` / `###` ones. LCBPP2 and LCBCC use
 dynamic meshes, which have no footprint. The building types (tower, mine, ...) come from the PAR `BuildingType`;
 defence buildings are those with cannons.
 

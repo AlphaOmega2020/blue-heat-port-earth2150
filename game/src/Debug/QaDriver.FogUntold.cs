@@ -408,10 +408,12 @@ public partial class QaDriver
     /// </summary>
     private async Task SiteDomeUntold(Unit near, List<int> spawned)
     {
+        using var domes = WatchDomes();
         if (await RemoteSite(near, spawned) is not { } site)
             return;
         var cell = site.Position.Cell;
         var work = site.Stats.WorkTicks;
+        await DomeSilentOutOfSight(domes, site, (int)_world.Tick);
         float Progress() => site.BuildProgress.ToFloat();
         (float Frame, bool Building)? Shown() => (_view.ViewOf(site.Id)?.Model as ScaffoldModel)?.Shown;
         await FastForward(() => Progress() >= work - 60, 60, 4);
@@ -430,6 +432,9 @@ public partial class QaDriver
         Check("a dome that opens out of sight stays closed over its building until it is seen again",
             lost < work && opened > work && opening && closed is { Building: false } && closed.Value.Frame == closingFrame && unseen == closed && seen is { Building: true } && seen.Value.Frame > closed.Value.Frame,
             $"work {work}: seen {closed}, closed frame {closingFrame}, lost at {lost:0}, out of sight at {opened:0} {unseen}, in sight at {Progress():0} {seen}, under construction {opening}");
+
+        Check("the last sound of a dome that opened out of sight is not made up, and its loop has ended", domes.StartsOf(site) == 0 && !domes.Hears(site),
+            $"{domes.StartsOf(site)} sounds and effects, loop heard {domes.Hears(site)}");
 
         await Sight(cell, false);
         var before = site.UnderConstruction;
