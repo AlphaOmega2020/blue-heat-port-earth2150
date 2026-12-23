@@ -2626,7 +2626,7 @@ msgid "Werftplätze anzeigen"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie in der gewählten Ausrichtung stehen kann."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.cs

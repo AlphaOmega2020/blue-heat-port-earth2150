@@ -1591,8 +1591,8 @@ msgid "Werftplätze anzeigen"
 msgstr "Show shipyard sites"
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
-msgstr "As in the original: while you place a shipyard, every spot in view where it can stand is marked on the ground."
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie in der gewählten Ausrichtung stehen kann."
+msgstr "As in the original: while you place a shipyard, every spot in view where it can stand at the chosen heading is marked on the ground."
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Welt & Wetter"

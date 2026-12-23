@@ -13,7 +13,8 @@ namespace Earth2150.Debug;
 
 /// <summary>
 /// "naval" (start with --level=_Skirmish8 --player=0 --ai=off, an ED or UCS slot): the shipyard in the build menu,
-/// refused inland and on open water, placed by click on the shore with its dock towards the sea and built; the shipyard
+/// refused inland and on open water, never turning by itself (by the key, and moved onto a site that refuses its heading) and
+/// its spots on the coast following the heading, placed by click on the shore with its dock towards the sea and built; the shipyard
 /// offers only ships and opens the designer on the water tab; a ship is produced onto the water, floats, sails to a
 /// right-clicked point without leaving the water, stops at the shore when sent inland, sinks an enemy ship and shells
 /// an enemy tank on the shore.
@@ -68,15 +69,58 @@ public partial class QaDriver
             return;
         }
 
-        for (var i = 0; i < 4 && _hud.Ghost.MisHeading != site.Heading; i++)
-        {
-            Key(InputBindings.PrimaryKey(KeyActions.PlaceRotate));
-            await Frames(1);
-        }
-
         await Explore((site.X, site.Y), 12);
         LookCell(site.X, site.Y, 28);
         await Frames(3);
+        // Only the player turns the shipyard: at every heading it stays as turned, also where the shore refuses it.
+        _hud.Ghost.MoveTo(site.X, site.Y);
+        await Frames(1);
+        var kept = true;
+        int? refused = null;
+        for (var i = 0; i < 4; i++)
+        {
+            var next = (_hud.Ghost.MisHeading + 64) % 256;
+            Key(InputBindings.PrimaryKey(KeyActions.PlaceRotate));
+            await Frames(1);
+            kept &= _hud.Ghost.MisHeading == next;
+            if (!_hud.Ghost.Valid)
+                refused = _hud.Ghost.MisHeading;
+        }
+
+        Check("the shipyard does not turn by itself", kept && refused != null, $"kept {kept}, refused at heading {refused}");
+        if (refused is { } wrong)
+        {
+            // Moved onto the site turned the wrong way, the shipyard stays so and is refused (it used to turn to the fitting heading).
+            _hud.Ghost.MoveTo(origin.X, origin.Y);
+            await TurnGhost(wrong);
+            _hud.Ghost.MoveTo(site.X, site.Y);
+            await Frames(1);
+            _orders.Clear();
+            await Click(CellScreen(site.X, site.Y));
+            await Frames(2);
+            Check("the shipyard moved onto a refusing site does not turn, nor on a click", _hud.Ghost.MisHeading == wrong && !_hud.Ghost.Valid &&
+                                                                                           _hud.Mode == HudMode.Place && !_orders.OfType<BuildCommand>().Any(),
+                $"heading {wrong} -> {_hud.Ghost.MisHeading}, valid {_hud.Ghost.Valid}, mode {_hud.Mode}, {OrderNames()}");
+            _hud.Ghost.MoveTo(origin.X, origin.Y);
+            if (_view.Marks is { } spots)
+            {
+                // The spots follow the heading: the site's mark goes with the turn itself, not only at the next pass two seconds later, stays
+                // away and comes back with the fitting heading (the ghost, whose plan would cover it, waits inland).
+                await TurnGhost(site.Heading);
+                var marked = await Until(() => spots.MarkAt(site.X, site.Y) != 0, 240);
+                await TurnGhost(wrong);
+                await Frames(2);
+                var gone = spots.MarkAt(site.X, site.Y) == 0;
+                await Frames(60);
+                var stays = spots.MarkAt(site.X, site.Y) == 0;
+                await TurnGhost(site.Heading);
+                var back = await Until(() => spots.MarkAt(site.X, site.Y) != 0, 120);
+                Check("shipyard spots follow the heading", marked && gone && stays && back,
+                    $"marked at {site.Heading}: {marked}, gone with the turn to {wrong}: {gone}, 60 frames later: {stays}, back: {back}");
+            }
+        }
+
+        await TurnGhost(site.Heading);
         _hud.Ghost.MoveTo(site.X, site.Y); // the ghost follows the mouse in a real game
         await Frames(2);
         Check("ghost valid on the shore", _hud.Ghost.Valid && _hud.Ghost.MisHeading == site.Heading,
@@ -251,6 +295,16 @@ public partial class QaDriver
         var bed = _view.HeightSampler(x + 0.5f, y + 0.5f);
         var water = _view.WaterSampler?.Invoke(x + 0.5f, y + 0.5f) ?? bed;
         return _camera.Camera.UnprojectPosition(new Vector3(x + 0.5f, Math.Max(bed, water), y + 0.5f));
+    }
+
+    /// <summary>Turns the ghost to <paramref name="misHeading"/> with the rotation key.</summary>
+    private async Task TurnGhost(int misHeading)
+    {
+        for (var i = 0; i < 4 && _hud.Ghost.MisHeading != misHeading; i++)
+        {
+            Key(InputBindings.PrimaryKey(KeyActions.PlaceRotate));
+            await Frames(1);
+        }
     }
 
     /// <summary>The shore site nearest to the builder where the shipyard is valid, its dock towards open water and its back reachable.</summary>

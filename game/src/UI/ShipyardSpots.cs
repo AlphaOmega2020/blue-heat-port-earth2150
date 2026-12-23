@@ -9,16 +9,15 @@ namespace Earth2150.UI;
 /// <summary>
 /// While a shipyard is being placed, every spot in view where one would stand is marked on the ground (World.PlacementMarks)
 /// with the plan's verdict symbol (fine, no power network in reach, network short of power), as the original did
-/// (option „Werftplätze anzeigen“, its interface.DrawWaterBasePlaces, on by default). The original marked the spots for
-/// the heading the player had turned the shipyard to; the port turns a shipyard towards the water by itself
-/// (UI.PlacementGhost), so a spot is marked when the shipyard fits there at any heading. Every cell in view near the
+/// (option „Werftplätze anzeigen“, its interface.DrawWaterBasePlaces, on by default). Like the original, it marks the
+/// spots for the heading the player has turned the shipyard to; turning it starts them afresh. Every cell in view near the
 /// shore is checked, a few per frame, with the simulation's own rule (SimWorld.SiteProblem, by what the player knows of the map),
 /// and checked again every two seconds, when the map changes and when the view moves; spots that leave the view are taken
 /// off. Presentation only.
 /// </summary>
 public sealed class ShipyardSpots
 {
-    /// <summary>Site checks per frame (each up to four headings), and cells looked at per frame.</summary>
+    /// <summary>Site checks per frame, and cells looked at per frame.</summary>
     private const int ChecksPerFrame = 24, CellsPerFrame = 4096;
     /// <summary>Ticks after which a finished pass starts again (buildings, units and power change).</summary>
     private const int RecheckTicks = 40;
@@ -32,7 +31,7 @@ public sealed class ShipyardSpots
     private int[] _checked = [];
     // Water cells above and left of each corner ((width + 1) × (height + 1)), for the shore test in constant time.
     private int[] _waterSums = [];
-    private int _pass = 1, _gridVersion = -1, _passTick, _cursor;
+    private int _pass = 1, _gridVersion = -1, _passTick, _cursor, _heading;
     private Rect2I _area;
     private UnitStats? _stats;
     private bool _active;
@@ -49,26 +48,27 @@ public sealed class ShipyardSpots
 
     /// <summary>
     /// Goes on checking the spots of a shipyard with <paramref name="stats"/> placed by <paramref name="player"/> in the
-    /// cells of <paramref name="view"/> (clamped to the map).
+    /// cells of <paramref name="view"/> (clamped to the map), at the simulation heading <paramref name="heading"/>.
     /// </summary>
-    public void Update(UnitStats stats, int player, Rect2I view)
+    public void Update(UnitStats stats, int player, int heading, Rect2I view)
     {
         if (_marks() is not { } marks)
             return;
         var nav = _world.Nav;
         if (_checked.Length != nav.Width * nav.Height)
             _checked = new int[nav.Width * nav.Height];
-        if (!_active || stats != _stats)
-        {
-            marks.ClearSpots();
-            _stats = stats;
-            _active = true;
-            NewPass();
-        }
-
         if (nav.Version != _gridVersion || _waterSums.Length != (nav.Width + 1) * (nav.Height + 1))
         {
             CountWater();
+            NewPass();
+        }
+
+        if (!_active || stats != _stats || heading != _heading)
+        {
+            marks.ClearSpots();
+            _stats = stats;
+            _heading = heading;
+            _active = true;
             NewPass();
         }
 
@@ -102,7 +102,7 @@ public sealed class ShipyardSpots
             }
 
             checks++;
-            marks.SetSpot(x, y, Fits(stats, x, y, known)
+            marks.SetSpot(x, y, Fits(stats, x, y, heading, known)
                 ? PlacementMarks.Mark(PlacementMarks.VerdictFrame(true, _world.PlacementPower(player, FixVec2.CellCenter(x, y), stats)))
                 : (byte)0);
         }
@@ -164,21 +164,14 @@ public sealed class ShipyardSpots
         return water > 0 && water < (x1 - x0) * (y1 - y0);
     }
 
-    /// <summary>Whether the shipyard stands at (<paramref name="x"/>, <paramref name="y"/>) at one of the four headings (the rule with the anchor, as the ghost asks it).</summary>
-    private bool Fits(UnitStats stats, int x, int y, SiteKnowledge? known)
+    /// <summary>Whether the shipyard stands at (<paramref name="x"/>, <paramref name="y"/>) at <paramref name="heading"/> (the rule with the anchor, as the ghost asks it).</summary>
+    private bool Fits(UnitStats stats, int x, int y, int heading, SiteKnowledge? known)
     {
         var shape = stats.Structure?.Footprint ?? FootprintShape.Single;
-        for (var quarter = 0; quarter < 4; quarter++)
-        {
-            var heading = quarter * 16384;
-            var offsets = shape.Offsets(FootprintShape.Bucket(heading));
-            _footprint.Clear();
-            for (var i = 0; i < offsets.Count; i++)
-                _footprint.Add((x + offsets[i].X, y + offsets[i].Y));
-            if (_world.SiteProblem(stats, _footprint, heading, (x, y), known) == null)
-                return true;
-        }
-
-        return false;
+        var offsets = shape.Offsets(FootprintShape.Bucket(heading));
+        _footprint.Clear();
+        for (var i = 0; i < offsets.Count; i++)
+            _footprint.Add((x + offsets[i].X, y + offsets[i].Y));
+        return _world.SiteProblem(stats, _footprint, heading, (x, y), known) == null;
     }
 }

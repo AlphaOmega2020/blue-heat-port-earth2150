@@ -1591,8 +1591,8 @@ msgid "Werftplätze anzeigen"
 msgstr "Afficher les emplacements de chantier naval"
 
 #: game/src/Menu/OptionsPage.cs
-msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie stehen kann."
-msgstr "Comme dans l’original : quand vous placez un chantier naval, tous les emplacements visibles où il peut se trouver sont marqués au sol."
+msgid "Wie im Original: Beim Bauen einer Werft sind alle Stellen im Bild am Boden markiert, an denen sie in der gewählten Ausrichtung stehen kann."
+msgstr "Comme dans l’original : quand vous placez un chantier naval, tous les emplacements visibles où il peut se trouver dans l’orientation choisie sont marqués au sol."
 
 #: game/src/Menu/OptionsPage.cs
 msgid "Welt & Wetter"

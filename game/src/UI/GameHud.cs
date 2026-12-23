@@ -696,7 +696,7 @@ public partial class GameHud : Control
             return;
         }
 
-        _shipyardSpots.Update(stats, Player, ViewCells());
+        _shipyardSpots.Update(stats, Player, LevelLoader.SimHeading(_ghost.MisHeading), ViewCells());
     }
 
     /// <summary>The map cells in view: the screen's corners on the plane at the camera's focus height.</summary>
