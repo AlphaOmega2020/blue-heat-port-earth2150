@@ -818,6 +818,9 @@ public partial class SimulationView : Node3D
     /// <summary>Whether effects at a position on a layer are visible: that layer is shown and the local player sees the spot.</summary>
     public bool Reveals(FixVec2 position, int layer) => LayerView.Shows(layer) && (Fog?.Reveals(position, layer) ?? true);
 
+    /// <summary>Whether the local player sees the unit now, a building by any of its cells: its layer is shown and the fog reveals it.</summary>
+    public bool Reveals(Unit unit) => LayerView.Shows(unit.Layer) && (Fog?.Reveals(unit) ?? true);
+
     /// <summary>Ground height plus a small offset at a sim position (Godot coordinates).</summary>
     public Vector3 ToWorld(FixVec2 p, float above = 0f)
     {

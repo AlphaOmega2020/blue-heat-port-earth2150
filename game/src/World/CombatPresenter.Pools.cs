@@ -29,6 +29,8 @@ public partial class CombatPresenter
     private const int KillReserve = 4;
     private const int FlashReserve = 8;
     private const int BeamReserve = 4;
+    /// <summary>Two UCS sites with both passes of the effect in play (they overlap, 64 ticks): up to 10 edges each.</summary>
+    private const int DomeReserve = 20;
 
     private static readonly HashSet<CombatPresenter> Live = [];
     private static readonly Dictionary<string, VisualKind> Visuals = new(StringComparer.OrdinalIgnoreCase);
@@ -353,7 +355,7 @@ public partial class CombatPresenter
 
     /// <summary>
     /// While a level loads (a game, or the menu's background battle): builds the reserves of every effect the factions'
-    /// weapons and losses can show (muzzle flashes, beams, impacts, explosions), of the plain flash and beam, and of each
+    /// weapons, losses and scaffolds can show (muzzle flashes, beams, impacts, explosions, the domes' edges), of the plain flash and beam, and of each
     /// missile body, out of sight at <paramref name="hidden"/> (a point below the ground in the middle of the first view).
     /// One of each effect and missile body is shown until a frame has been drawn, which builds their particles, meshes and
     /// materials and compiles their shaders (all the reserved flashes and beams are played there and given back with them,
@@ -397,7 +399,11 @@ public partial class CombatPresenter
         }
 
         foreach (var type in types)
-            Want((Rules.Find(type)?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId, KillReserve);
+        {
+            var entity = Rules.Find(type);
+            Want((entity?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId, KillReserve);
+            Want(Formats.Par.ParScaffold.ShowOf(Rules, entity)?.Effect, DomeReserve);
+        }
 
         var count = 0;
         foreach (var (mesh, reserve) in reserves)

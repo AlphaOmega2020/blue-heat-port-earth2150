@@ -56,7 +56,7 @@ Observations:
 
 | Prefix | Meaning | Examples |
 |---|---|---|
-| `BS_*` | building animations (open/close/vent/build) | `BS_Copula_Open` → `Buildings\BS_Copula_Open.WAV` |
+| `BS_*` | building animations (open/close/vent/build) | `BS_Copula_Open` → `Buildings\BS_Copula_Open.WAV`. A UCS scaffold's names are the other way round from its motion: `SND_COPULA` plays `BS_Copula_Open` as the dome starts to close over the site and `BS_Copula_Close` as it opens over the building, `BS_Build` in a loop between them |
 | `EXP_<w>_<s>` | impact/explosion by weapon class `<w>` and surface `<s>`: **G**round, **U**nit (Polish *poj*azd = vehicle), **W**ater (*wodny*). Weapon codes: PS/PM/PB plasma small/medium/big (`pl_`), IS/IM ion (`j_` = *jon*), FS/FM/FB conventional small/medium/big, AT atomic, AR artillery, BB/BS big/small building, CH (`ryk*`) | `EXP_FS_U` → 8 variants `Ex_sm1..4`, `Ex_sm1..4_poj` |
 | `SHT_*` | weapon firing sounds | `SHT_HE` → `SHT\pr_d_1..3.wav` |
 | `MISSILE_*` | missile flight | `MISSILE_HR` → `MISSILES\balistic.wav` |
@@ -372,7 +372,7 @@ Godot plays only Ogg Theora (`VideoStreamTheora`), so none of these play nativel
 - `PlayAt(pack, position, group = -1)`: positional sound from a pool of 32 `AudioStreamPlayer3D`. It allows at most 4 copies of one event; a further request restarts the oldest copy.
 - `PlayUi(packOrInterfaceSound)`: accepts a pack name or an `interface\*.wav` name such as `ButtonED` or `moveInLC`.
 - `PlayVoice(pack)`: never overlaps. It allows at most 2 queued lines and drops a repeat of the event that is playing or queued.
-- `AttachLoop(node, "SND_…")`: attaches a looping engine or work sound to a node.
+- `AttachLoop(node, "SND_…", at: position)`: attaches a looping engine or work sound to a node, at its origin or at a world position.
 - Other members: `StopVoices`, `CurrentVoice` and `QueuedVoices` (the voice line playing and the number waiting), `StopAll`, `Translate`, the `Master/Music/Effects/Voice/UiVolume` properties, and `GetStream(wavePath, loop)`.
 - Picks use `System.Random` (presentation only) and only choose waves that exist.
 

@@ -14,7 +14,8 @@ namespace Earth2150.World;
 /// exhaust and leave their smoke trail (the missile's SmokeId): CombatPresenter.Trails.cs.
 /// Where shots start and end: CombatPresenter.Shots.cs. Combat status (see CombatPresenter.Status.cs): shield hits flash
 /// the original shield bubble, laser heat makes the target glow, disabled units crackle with the original "disable"
-/// sparks, and heat kills explode brighter.
+/// sparks, and heat kills explode brighter. The domes over UCS construction sites sound and show the effect at their edges:
+/// CombatPresenter.Domes.cs.
 /// </summary>
 public partial class CombatPresenter : Node3D
 {
@@ -63,6 +64,7 @@ public partial class CombatPresenter : Node3D
         view.TickEvents += OnTickEvents;
         ResetStatus();
         Explosions.Clear(); // parts waiting for another world's ticks; also builds the player here, not at the first hit
+        ClearDomeLoops();
     }
 
     public override void _Process(double delta)
@@ -71,6 +73,8 @@ public partial class CombatPresenter : Node3D
         if (_view?.World == null)
             return;
         NoteClock();
+        if (_domeLoops.Count > 0)
+            UpdateDomeLoops();
         if (_status.Count > 0 || _viewsMade != _view.ViewsMade)
             UpdateStatus();
         if (_beams.Count > 0)
@@ -143,6 +147,7 @@ public partial class CombatPresenter : Node3D
     private void OnTickEvents(IReadOnlyList<SimEvent> events)
     {
         ReleaseWarm(); // the reserve shown by the warm-up, before the first shots take from it
+        PlayDomes();
         foreach (var e in events)
         {
             switch (e)
@@ -246,7 +251,7 @@ public partial class CombatPresenter : Node3D
 
     /// <summary>
     /// The original effects that shots of <paramref name="weaponIds"/> (muzzle flash, beam or projectile, impact) and the
-    /// destruction of <paramref name="types"/> spawn here. The first spawn of an effect builds its meshes, particles and
+    /// destruction of <paramref name="types"/> and the scaffolds they go up in spawn here. The first spawn of an effect builds its meshes, particles and
     /// shaders (up to 100 ms); the main menu's background battle spawns each one out of sight before it is needed.
     /// </summary>
     public static IReadOnlyList<string> EffectMeshes(IEnumerable<string> weaponIds, IEnumerable<string> types)
@@ -271,7 +276,12 @@ public partial class CombatPresenter : Node3D
         }
 
         foreach (var type in types)
-            Add((Rules.Find(type.Split('#')[0].Trim())?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId);
+        {
+            var entity = Rules.Find(type.Split('#')[0].Trim());
+            Add((entity?.Model as EarthTool.PAR.Models.Abstracts.InteractableEntity)?.KillExplosionId);
+            Add(Formats.Par.ParScaffold.ShowOf(Rules, entity)?.Effect);
+        }
+
         return meshes;
     }
 

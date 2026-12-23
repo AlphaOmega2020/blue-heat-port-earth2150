@@ -191,6 +191,7 @@ public partial class QaDriver
         await BackgroundTunnelLoss(worlds);
         await Transport(worlds);
         await BackgroundAlert(worlds);
+        await DomeInHiddenWorld(worlds); // QaDriver.Domes.cs
 
         // The original asked before a mission ended ("Mission beenden?", with the resources a secured area sends home):
         // the end button (shown here as if the script had allowed it) asks; "Nein" plays on.

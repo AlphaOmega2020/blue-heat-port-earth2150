@@ -92,6 +92,50 @@ public class ScaffoldRulesTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Every_UCS_building_names_the_sounds_and_the_effect_of_its_dome()
+    {
+        if (Files.Value is not { } files || Rules.Value is not { } rules)
+        {
+            output.WriteLine("SKIPPED: no Earth 2150 installation found (set EARTH2150_DIR).");
+            return;
+        }
+
+        var buildings = rules.Entities.Where(e => e.Model is Building b && b.BuildingType.ToString() != "Copula").ToList();
+        var ucs = buildings.Where(e => e.Name.StartsWith("UCSB", StringComparison.Ordinal)).ToList();
+        Assert.Equal(23, ucs.Count);
+        Assert.All(ucs, e =>
+        {
+            var show = ParScaffold.ShowOf(rules, e);
+            Assert.Equal(("BS_Copula_Open", "BS_Build", "BS_Copula_Close", "EXP_BUILD_LC", true),
+                (show?.ClosingSound, show?.WorkSound, show?.OpeningSound, show?.Effect, show?.Animated));
+        });
+        var others = buildings.Except(ucs).ToList();
+        Assert.Contains(others, e => e.Name == "EDBPP");
+        Assert.Contains(others, e => e.Name == "LCBPP");
+        Assert.All(others, e => Assert.Null(ParScaffold.ShowOf(rules, e)));
+        Assert.Null(ParScaffold.ShowOf(rules, null));
+
+        // The edges of the scaffold itself: UCSBSS (nine cells) goes up in a 2 x 3 one, UCSBSD (three cells) in a 2 x 2 one.
+        Assert.Equal((4, 4), Edges("UCSBPP"));
+        Assert.Equal((6, 4), Edges("UCSBSS"));
+        Assert.Equal((4, 4), Edges("UCSBSD"));
+        Assert.Equal((4, 0), Edges("UCSBBT")); // closes on all sides
+
+        (int First, int Second) Edges(string type)
+        {
+            var entity = rules.Find(type);
+            var scaffold = ParScaffold.Of(rules, entity);
+            var entry = files.Find($"meshes\\{scaffold?.Mesh}.msh");
+            Assert.NotNull(entry);
+            var mesh = Assert.IsType<EarthTool.MSH.Assets.StaticMeshAsset>(Formats.Msh.MeshDecoder.Decode(entry.Archive.ReadFramed(entry)).Value);
+            var footprint = Formats.Msh.MeshFootprint.From(mesh.CommonBaseHeader);
+            var shares = Enumerable.Range(0, 4).Select(q => ScaffoldEdges.Of(footprint.Offsets(q * 64), ParScaffold.ShowOf(rules, entity)?.Flags ?? 0, q))
+                .Select(e => (e.First.Count, e.Second.Count)).Distinct();
+            return Assert.Single(shares); // the same at every quarter turn
+        }
+    }
+
+    [Fact]
     public void The_builders_cranes_take_the_time_of_their_frame_ranges()
     {
         if (Rules.Value is not { } rules)

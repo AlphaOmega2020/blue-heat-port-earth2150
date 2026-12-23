@@ -3,6 +3,21 @@ using EarthTool.PAR.Models;
 
 namespace Earth2150.Formats.Par;
 
+/// <summary>What a UCS scaffold starts to sound or show in a tick of its site (<see cref="DomeTicks.CuesAt"/>).</summary>
+[Flags]
+public enum DomeCues
+{
+    None = 0,
+    /// <summary>The site has gone up and the dome starts to close: its first sound.</summary>
+    ClosingSound = 1,
+    /// <summary>The effect at the edges of <see cref="ScaffoldEdges.First"/>.</summary>
+    FirstPass = 2,
+    /// <summary>The effect at the edges of <see cref="ScaffoldEdges.Second"/>.</summary>
+    SecondPass = 4,
+    /// <summary>The work is done and the dome starts to open: its last sound.</summary>
+    OpeningSound = 8,
+}
+
 /// <summary>
 /// The two phases of a UCS scaffold, a dome, in ticks: <paramref name="Closing"/> before the work, <paramref name="Opening"/> after it.
 /// </summary>
@@ -17,6 +32,42 @@ public readonly record struct DomeTicks(int Closing, int Opening)
     /// </summary>
     public float FrameAt(float progress, int work, int lastFrame) =>
         Math.Clamp(progress < work ? Math.Min(progress, Closing) : Closing + progress - work, 0, Math.Max(lastFrame, 0));
+
+    /// <summary>
+    /// What starts in the tick that brought the site to <paramref name="progress"/>. A site gains one a tick, so each of these comes
+    /// once. In Earth2150.exe the first sound is asked for as the site goes up (0x42AD00) [port: also for a scaffold with neither
+    /// Animated nor EdBuild, which the original leaves silent; only a mod has one]. The effect is asked for in the update that finds
+    /// the dome on frame 5, before it steps to 6, and in the one that brings it to 5 before its closing frame (0x427D80, state 19).
+    /// The last sound comes with the end of the work (0x42B470).
+    /// </summary>
+    /// <param name="animated">The scaffold has its Animated flag; without it there are no passes. A dome with no opening
+    /// never gets to its last sound: its site is finished in that tick.</param>
+    public DomeCues CuesAt(int progress, int work, bool animated)
+    {
+        var cues = progress == 1 ? DomeCues.ClosingSound : DomeCues.None;
+        if (animated && progress == 6 && progress <= Closing)
+            cues |= DomeCues.FirstPass;
+        if (animated && progress == Closing - 5 && progress > 0)
+            cues |= DomeCues.SecondPass;
+        if (progress == work)
+            cues |= DomeCues.OpeningSound;
+        return cues;
+    }
+
+    /// <summary>Whether the site is at work, between the closed dome and the end of the work: its sound loops (0x427D80, 0x42B470).</summary>
+    public bool WorksAt(int progress, int work) => progress >= Closing && progress < work;
+}
+
+/// <summary>
+/// What a scaffold's rules let it sound and show: three wave packs of its sound entity (<c>SND_COPULA</c>), the effect at its edges
+/// (<c>BuildExplosionId</c>) and the sides it closes to. Null where the rules name nothing.
+/// </summary>
+/// <param name="ClosingSound">NormalWavePack2, <c>BS_Copula_Open</c>: the names are the other way round from the dome's motion.</param>
+/// <param name="WorkSound">LoopedWavePack2, <c>BS_Build</c>.</param>
+/// <param name="OpeningSound">NormalWavePack3, <c>BS_Copula_Close</c>.</param>
+public sealed record DomeShow(string? ClosingSound, string? WorkSound, string? OpeningSound, string? Effect, CopulaAnimationFlags Flags)
+{
+    public bool Animated => Flags.HasFlag(CopulaAnimationFlags.Animated);
 }
 
 /// <summary>What the rules say about the scaffold (<c>CopulaId</c>) a building goes up in.</summary>
@@ -57,4 +108,20 @@ public static class ParScaffold
             : 0;
         return new DomeTicks(closing, opening);
     }
+
+    /// <summary>
+    /// What the scaffold of a building sounds and shows; null without a scaffold (<see cref="Of"/>: ED, LC). The numbers of the
+    /// packs are the sound flags the original raises: 2 as the site goes up (0x42AD00), 32 while the work goes on (0x427D80), 4 at
+    /// its end (0x42B470).
+    /// </summary>
+    public static DomeShow? ShowOf(ParDatabase rules, ParEntity? entity)
+    {
+        if (Of(rules, entity) is not { Model: Building scaffold })
+            return null;
+        var sounds = Named(scaffold.SoundPackId) is { } id ? rules.Find(id)?.Model as SoundPack : null;
+        return new DomeShow(Named(sounds?.NormalWavePack2), Named(sounds?.LoopedWavePack2), Named(sounds?.NormalWavePack3),
+            Named(scaffold.BuildExplosionId), scaffold.CopulaAnimationFlags);
+    }
+
+    private static string? Named(string? name) => string.IsNullOrWhiteSpace(name) ? null : name.Trim();
 }
