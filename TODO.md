@@ -76,6 +76,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#145](https://github.com/N2Devil/blue-heat-port-earth2150/issues/145) Transporters per flight: units that land in the mission area in the 2.5 seconds between its end and the debriefing are lost
 - [#146](https://github.com/N2Devil/blue-heat-port-earth2150/issues/146) A unit a mission script gave to the player counts as dead once it boards a transporter (ED 215 is lost, UCS 142 fails its second goal)
 - [#154](https://github.com/N2Devil/blue-heat-port-earth2150/issues/154) A damaged command still breaks a game when it is loaded or carried out: a missing builder list, a damaged campaign base restored halfway, a pending command without a type
+- [#217](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/217) A damaged save can place units far off the map: the game freezes or stops with an error
+- [#218](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/218) An aircraft on attack runs finishes its old way before it attacks a new target
 - [#173](https://github.com/N2Devil/blue-heat-port-earth2150/issues/173) A laser-heated unit loses its glow on the far model made while it is hot (read from the code, to be confirmed in a run)
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 - [#186](https://github.com/N2Devil/blue-heat-port-earth2150/issues/186) A vehicle's ordered attack target is not in the state hash (buildings' is since #182)
