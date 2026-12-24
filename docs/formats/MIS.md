@@ -30,7 +30,7 @@ v7 offsets are shown. In v6 the 16-byte GUID is replaced by a `u32 len + char[le
 | --- | --- | --- | --- | --- | --- |
 | 0 | 4 | u32 | `reserved0` | always 0 | confirmed (value) |
 | 4 | 16 | u8[16] | `guid` (v7) | A Windows GUID (version-1 UUIDs from 1999, e.g. `…D311A81700A0249D18D4`). It identifies the level. | likely |
-| 20 | 1 | u8 | `mode` | 0, 1 or 2. **2 appears only on Volcanic/Lava-tileset maps**: 21 of 23 such maps have 2, and the exceptions are the empty `!246` and `!263`. 1 and 0 are spread over all tilesets. Possibly a weather/atmosphere/liquid preset (2 = lava?). It is not the mission weather: scripts that call `Snow`/`Rain` run on levels with mode 0 and 1 alike (e.g. `!111` 0, `!211` 1). | unknown |
+| 20 | 1 | u8 | `mode` | 0, 1 or 2. **2 appears only on Volcanic/Lava-tileset maps**: 21 of 23 such maps have 2, and the exceptions are the empty `!246` and `!263`. 1 and 0 are spread over all tilesets. 2 = the liquid is lava: the terrain bake closes banks and the steps of submerged cells on it (0x6AEC60; the port closes the submerged cells themselves, to hover units and ships too, which comes to the same). It is not the mission weather: scripts that call `Snow`/`Rain` run on levels with mode 0 and 1 alike (e.g. `!111` 0, `!211` 1). What 0 and 1 mean is open. | likely |
 | 21 | 4 | u32 | `totalResources` | **Equals Σ LND `resources`** in all 109 levels (the editor's "All Resources"). | confirmed |
 | 25 | 2 | u16 | `width` | equals LND `W` | confirmed |
 | 27 | 2 | u16 | `height` | equals LND `H` | confirmed |
@@ -194,7 +194,7 @@ mesh's native, unrotated orientation corresponds to heading 64.
 
 ## 5. Open questions
 
-* What `mode` means. `const1`, `const0`, `reserved0`, and record fields 6-8 are constant (except field 7 on laser
+* What `mode` 0 and 1 mean (2 is lava). `const1`, `const0`, `reserved0`, and record fields 6-8 are constant (except field 7 on laser
   walls).
 * What bit 1 of the player flags does in the engine. Player colours, alliances and money are not in the MIS;
   they presumably come from the mission scripts or game setup.

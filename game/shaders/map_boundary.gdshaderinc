@@ -1,17 +1,19 @@
 // The light map barrier (World/MapBoundary.cs, option "Kartengrenze anzeigen"; only with the outskirts): a faint,
-// cool white-cyan survey line on the ground and on the water along the edge of the playable square, stronger close to
-// the camera and where the player's own units are near the edge, and a soft desaturation and darkening of the sea
-// beyond it (the terrain shader's outskirts cue does the same for the land). Included by the terrain, both water styles
+// cool white-cyan survey line on the ground and on the water along the inner edge of the map's closed border, where vehicles
+// stop, stronger close to the camera and where the player's own units are near it, and a soft desaturation and darkening of the sea
+// beyond the map's own edge (the terrain shader's outskirts cue does the same for the land). Included by the terrain, both water styles
 // and lava; everything here is off while boundary_strength is 0 (no outskirts, the option off, the menu background).
 // The line is part of the surface, so the fog of war passes (render priority 98) and the weather pass (99) draw over it
 // like over the ground: unexplored land keeps its mist, and the line shows nothing the player has not seen.
 // Shaders that declare env_daylight themselves define MAP_BOUNDARY_HAS_DAYLIGHT before including this file.
 
 uniform float boundary_strength = 0.0;
-// Size of the playable square in cells (it spans 0..boundary_map on X/Z).
+// Size of the map in cells (it spans 0..boundary_map on X/Z).
 uniform vec2 boundary_map = vec2(1.0);
-// One texel per vertex of the edge loop (clockwise from the top-left corner, as OutskirtField's): R = how close the
-// player's units are (0..1), G = water level at that edge vertex as drawn (-1000 where it is dry).
+// The line's rectangle in cells: its top-left corner (xy) and size (zw).
+uniform vec4 boundary_rect = vec4(0.0, 0.0, 1.0, 1.0);
+// One texel per vertex of the line's loop (clockwise from the top-left corner): R = how close the
+// player's units are (0..1), G = water level at that vertex as drawn (-1000 where it is dry).
 uniform sampler2D boundary_profile : filter_nearest, repeat_disable;
 // Linear colour of the line: cool white-cyan, faction-neutral.
 uniform vec3 boundary_color = vec3(0.5, 0.86, 1.0);
@@ -28,18 +30,20 @@ global uniform float env_daylight;
 // Every parameter and local below starts with "bd_": an include shares one scope with the shader that includes it, and
 // a local named like one of its uniforms (lava's "glow") does not compile.
 
-// Signed distance (cells) from bd_p to the edge of the playable square: negative inside, positive beyond it (rounded
-// around the corners outside).
+// Signed distance (cells) from bd_p to the line: negative inside its rectangle, positive beyond it (rounded around the
+// corners outside).
 float boundary_signed(vec2 bd_p) {
-	vec2 bd_m = boundary_map;
+	vec2 bd_m = boundary_rect.zw;
+	bd_p -= boundary_rect.xy;
 	float bd_outside = length(max(max(-bd_p, bd_p - bd_m), vec2(0.0)));
 	float bd_inside = min(min(bd_p.x, bd_p.y), min(bd_m.x - bd_p.x, bd_m.y - bd_p.y));
 	return bd_outside > 0.0 ? bd_outside : -bd_inside;
 }
 
-// Position along the edge loop of the edge point nearest to bd_p (north edge 0..W, then east, south and west).
+// Position along the line's loop of its point nearest to bd_p (north side 0..W, then east, south and west).
 float boundary_u(vec2 bd_p) {
-	vec2 bd_m = boundary_map;
+	vec2 bd_m = boundary_rect.zw;
+	bd_p -= boundary_rect.xy;
 	vec2 bd_e = clamp(bd_p, vec2(0.0), bd_m);
 	if (all(equal(bd_e, bd_p))) {
 		float bd_k = min(min(bd_p.x, bd_m.x - bd_p.x), min(bd_p.y, bd_m.y - bd_p.y));
@@ -102,7 +106,7 @@ vec4 boundary_line(vec2 bd_p, float bd_s, float bd_px, float bd_view, float bd_l
 	return vec4(bd_light, bd_tint);
 }
 
-// Distance beyond the edge of the playable square (0 inside).
+// Distance beyond the edge of the map (0 inside).
 float boundary_outside(vec2 bd_p) {
 	return length(max(max(-bd_p, bd_p - boundary_map), vec2(0.0)));
 }

@@ -16,12 +16,13 @@ namespace Earth2150.Simulation;
 /// work, the step being the largest difference over the work; the finished building gets the level exactly
 /// (<see cref="StepSiteGround"/>, <see cref="FinishSiteGround"/>); a building put down complete (a level's buildings
 /// when it loads, an LC building touching down, a starting kit) gets it at once (<see cref="LevelBuildingGround"/>);</item>
-/// <item>a shipyard leaves the vertices of its water cells alone (the cells of a water class, whose class levelling does
-/// not change) and stands at most 32 above the water (building type 7).</item>
+/// <item>a shipyard leaves the vertices of its water cells alone (the cells of a water class) and stands at most 32 above
+/// the water (building type 7).</item>
 /// </list>
-/// The building stands at its level (<see cref="Unit.GroundLevel"/>). Ground costs and the soil and slope classes around
-/// the rectangle are derived again once the ground is final (a finished, cancelled or destroyed site, a building put
-/// down, a building going away: <see cref="ReleaseBuildingGround"/>), as the original bakes the rectangle again only then.
+/// The building stands at its level (<see cref="Unit.GroundLevel"/>). The cells around the rectangle are baked again from
+/// the ground (<see cref="TerrainBake"/>: cost, class, water and steps, wet cells too) once it is final (a finished,
+/// cancelled or destroyed site, a building put down, a building going away: <see cref="ReleaseBuildingGround"/>), as the
+/// original bakes the rectangle again only then.
 /// </summary>
 public sealed partial class SimWorld
 {
@@ -33,10 +34,6 @@ public sealed partial class SimWorld
     public const int SiteStepLimit = 160;
     /// <summary>Largest difference between the level and that of a building next to the site (0x428630).</summary>
     public const int SiteNeighbourLimit = 48;
-    /// <summary>Largest spread of a service cell's corners with the level put in (0x6AF180, 0x749424).</summary>
-    public const int ServiceSpreadLimit = 179;
-    /// <summary>Largest twist of a service cell's corners with the level put in (0x6AF180, 0x749420).</summary>
-    public const int ServiceTwistLimit = 160;
     /// <summary>How far a shipyard may stand above the water (0x418D50, building type 7).</summary>
     private const int ShipyardWaterMargin = 32;
     /// <summary>Largest difference between a stored foundation and the anchor vertex at which the foundation is kept (0x418D50).</summary>
@@ -213,7 +210,7 @@ public sealed partial class SimWorld
     /// <see cref="SiteNeighbourLimit"/> from it (the simulation's buildings and the level's neutral ones); with the
     /// <paramref name="heading"/> and <paramref name="anchor"/>, a service cell on the map (a shipyard's exit excepted, it lies
     /// on the water) whose corners, the level put in where they lie on the site, spread more than
-    /// <see cref="ServiceSpreadLimit"/> or twist more than <see cref="ServiceTwistLimit"/> (0x6AF180). The original shows no
+    /// <see cref="TerrainBake.SpreadLimit"/> or twist more than <see cref="TerrainBake.TwistLimit"/> (0x6AF180). The original shows no
     /// message; the existing refusals stand in. Without heights (test worlds) nothing is refused.
     /// </summary>
     private string? SiteGroundProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int? heading, (int X, int Y)? anchor, SiteKnowledge? known)
@@ -292,7 +289,7 @@ public sealed partial class SimWorld
             return false;
         if (!h.InBounds(cell.X, cell.Y) || !h.InBounds(cell.X + 1, cell.Y + 1))
             return false;
-        return !ServiceCornersFit(Corner(cell.X, cell.Y), Corner(cell.X + 1, cell.Y), Corner(cell.X + 1, cell.Y + 1), Corner(cell.X, cell.Y + 1));
+        return !TerrainBake.CornersFit(Corner(cell.X, cell.Y), Corner(cell.X + 1, cell.Y), Corner(cell.X + 1, cell.Y + 1), Corner(cell.X, cell.Y + 1));
 
         int Corner(int x, int y) => x >= rect.X0 && x <= rect.X1 && y >= rect.Y0 && y <= rect.Y1 ? level : h[x, y];
     }
@@ -317,38 +314,6 @@ public sealed partial class SimWorld
     /// </summary>
     public string? GroundProblem(UnitStats stats, IReadOnlyList<(int X, int Y)> footprint, int heading, (int X, int Y) anchor) =>
         stats.Structure == null || footprint.Count == 0 ? null : SiteGroundProblem(stats, footprint, heading, anchor, null);
-
-    /// <summary>
-    /// Earth2150.exe 0x6AF180 on a cell's corners in ring order (x, y), (x+1, y), (x+1, y+1), (x, y+1): the spread at most
-    /// <see cref="ServiceSpreadLimit"/>, and the cell's twist over the diagonal the corners' pattern picks at most
-    /// <see cref="ServiceTwistLimit"/>.
-    /// </summary>
-    public static bool ServiceCornersFit(int c0, int c1, int c2, int c3)
-    {
-        // In long: the method is public, so the sums can not overflow however large the inputs.
-        long min = System.Math.Min(System.Math.Min(c0, c1), System.Math.Min(c2, c3));
-        long max = System.Math.Max(System.Math.Max(c0, c1), System.Math.Max(c2, c3));
-        if (max - min > ServiceSpreadLimit)
-            return false;
-        var low = 0;
-        if (System.Math.Abs(c0 - min) <= System.Math.Abs(c0 - max))
-            low |= 1;
-        if (System.Math.Abs(c1 - min) <= System.Math.Abs(c1 - max))
-            low |= 2;
-        if (System.Math.Abs(c2 - min) <= System.Math.Abs(c2 - max))
-            low |= 4;
-        if (System.Math.Abs(c3 - min) <= System.Math.Abs(c3 - max))
-            low |= 8;
-        var diagonal = low switch
-        {
-            1 or 3 or 4 or 6 or 9 or 11 or 12 or 14 => 3,
-            5 or 10 => 2,
-            _ => 1,
-        };
-        long a0 = c0, a1 = c1, a2 = c2, a3 = c3;
-        var twist = (diagonal & 2) != 0 ? a1 + a3 - 2 * ((a0 + a2) >> 1) : a0 + a2 - 2 * ((a1 + a3) >> 1);
-        return System.Math.Abs(twist) <= ServiceTwistLimit;
-    }
 
     /// <summary>The height a building stands at: its level, or (never levelled) the ground at its anchor vertex.</summary>
     private int StandingLevel(Unit building)
@@ -388,7 +353,7 @@ public sealed partial class SimWorld
     /// A shipyard stands at most <see cref="ShipyardWaterMargin"/> above the water under its rectangle (0x418D50), and here no
     /// lower than the water [port]: its mean takes in the sea floor, and the original's dock-side shift of the rectangle
     /// (0x42A9E0), which likely keeps that out, is not ported; a level below the lake would sink the yard's land side under
-    /// water while its cells kept their dry ground rules (see <see cref="RederiveGround"/>).
+    /// water.
     /// </summary>
     private int ShipyardLevel(TerrainHeights h, (int X0, int Y0, int X1, int Y1) rect, int level)
     {
@@ -409,7 +374,9 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// A new construction site on the surface (<see cref="StartSite"/>) takes its level and the step by which a unit of work
-    /// moves its vertices: the largest difference over the work (<see cref="UnitStats.WorkTicks"/>), at least 1 (0x418310).
+    /// moves its vertices: the largest difference over the work (<see cref="UnitStats.WorkTicks"/>), at least 1 (0x418310). Its whole
+    /// rectangle is painted dug soil at once, also the vertices a shipyard leaves alone and those at the level already; that counts
+    /// from the next bake of the cells around it.
     /// </summary>
     private void PrepareSiteGround(Unit site)
     {
@@ -424,6 +391,7 @@ public sealed partial class SimWorld
         {
             for (var x = rect.X0; x <= rect.X1; x++)
             {
+                h.Paint(x, y);
                 if (!KeptByShipyard(shipyard, x, y))
                     largest = System.Math.Max(largest, System.Math.Abs(h[x, y] - level));
             }
@@ -555,7 +523,7 @@ public sealed partial class SimWorld
         WriteGround(h, building.Stats, building.Footprint, (ax, ay), building.Heading, building.GroundLevel);
     }
 
-    /// <summary>Writes <paramref name="level"/> into the written rectangle (a shipyard's water cells' vertices excepted) and derives the costs around it again.</summary>
+    /// <summary>Writes <paramref name="level"/> into the written rectangle (a shipyard's water cells' vertices excepted), paints all of it dug soil (0x418D50) and bakes the cells around it again.</summary>
     private (int X0, int Y0, int X1, int Y1) WriteGround(TerrainHeights h, UnitStats? stats, IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) anchor, int heading, int level)
     {
         var rect = WrittenRect(h, stats, footprint, anchor, heading);
@@ -564,6 +532,7 @@ public sealed partial class SimWorld
         {
             for (var x = rect.X0; x <= rect.X1; x++)
             {
+                h.Paint(x, y);
                 if (!KeptByShipyard(shipyard, x, y))
                     h.Set(x, y, level);
             }
@@ -574,62 +543,96 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// The ground costs and classes of the cells touching a vertex rectangle, derived again from the heights (the level
-    /// loader's rules, <see cref="TerrainHeights.CellRule"/>, <see cref="RederiveClass"/>): bridge decks (a level's or a built
-    /// one) keep theirs, and so do cells that are wet once the ground is final; a cost is set only where it changes, units
-    /// whose way a newly blocked cell crosses plan again, and the renderer gets one <see cref="TerrainChanged"/>.
-    /// [simplification] The water, shallow and class flags are not derived again: a cell that levelling left partly or wholly
-    /// under water would keep its ground rules. A shipyard stands no lower than the water (<see cref="ShipyardLevel"/>), but
-    /// elsewhere a written vertex can still end under a water level (a landing zone's pad row, which <see cref="WrittenRect"/>
-    /// reaches, can hold a dry vertex above a lake that the level takes under); such a cell keeps its ground rules too.
+    /// Bakes the cells touching a vertex rectangle again from the ground as it is now (<see cref="RebakeCells"/>); the renderer gets one
+    /// <see cref="TerrainChanged"/>.
     /// </summary>
     private void RederiveGround(TerrainHeights h, (int X0, int Y0, int X1, int Y1) rect)
     {
         if (rect.X1 < rect.X0 || rect.Y1 < rect.Y0)
             return; // no vertex of the building on the map
-        _groundBlocked.Clear();
-        for (var y = rect.Y0 - 1; y <= rect.Y1; y++)
-        {
-            for (var x = rect.X0 - 1; x <= rect.X1; x++)
-            {
-                if (!Nav.InBounds(x, y) || Nav.IsDeck(x, y)) // a deck (a level's or a built bridge's) keeps its forced cost
-                    continue;
-                var (cost, wet) = h.CellRule(x, y);
-                if (wet)
-                    continue; // see the simplification above
-                var changed = RederiveClass(h, x, y);
-                if (Nav.TerrainCost(x, y) != cost)
-                {
-                    if (cost == NavGrid.Blocked)
-                        _groundBlocked.Add((x, y));
-                    Nav.SetTerrainCost(x, y, cost);
-                    changed = true;
-                }
+        RebakeCells(h, rect.X0 - 1, rect.Y0 - 1, rect.X1, rect.Y1);
+        _events.Add(new TerrainChanged(Tick, rect.X0, rect.Y0, rect.X1, rect.Y1));
+    }
 
-                if (changed)
-                    _rederivedCells.Add(y * Nav.Width + x);
+    /// <summary>
+    /// Bakes a rectangle of cells (inclusive, cut to the map) again, wet ones too, and every step to and from them
+    /// (<see cref="TerrainBake"/>, as the original bakes a rectangle after every change of its ground, 0x561180 → 0x6ABD00). A bridge deck
+    /// keeps its cell and its steps, while the ground under it is baked too and counts once the deck is gone. The cells changed are
+    /// remembered for the snapshot, and units whose way a closed cell or step crosses plan again.
+    /// </summary>
+    private void RebakeCells(TerrainHeights h, int x0, int y0, int x1, int y1)
+    {
+        if (!Nav.HasSteps)
+            Nav.EnableSteps(); // a world put together without a bake (tests)
+        _groundBlocked.Clear();
+        (x0, y0) = (System.Math.Max(x0, 0), System.Math.Max(y0, 0));
+        (x1, y1) = (System.Math.Min(x1, Nav.Width - 1), System.Math.Min(y1, Nav.Height - 1));
+        for (var y = y0; y <= y1; y++)
+        {
+            for (var x = x0; x <= x1; x++)
+            {
+                bool open = Nav.TerrainCost(x, y) != NavGrid.Blocked, submerged = Nav.IsSubmerged(x, y);
+                if (!Nav.SetGround(x, y, TerrainBake.CellGround(h, x, y)))
+                    continue;
+                _rederivedCells.Add(y * Nav.Width + x);
+                if ((open && Nav.TerrainCost(x, y) == NavGrid.Blocked) || (submerged && !Nav.IsSubmerged(x, y)))
+                    _groundBlocked.Add((x, y));
+            }
+        }
+
+        // A step hangs on its two cells alone, and the southern or eastern one of them holds it.
+        var closed = 0;
+        for (var y = y0; y <= System.Math.Min(y1 + 1, Nav.Height - 1); y++)
+        {
+            for (var x = System.Math.Max(x0 - 1, 0); x <= System.Math.Min(x1 + 1, Nav.Width - 1); x++)
+            {
+                var steps = TerrainBake.Steps(h, x, y);
+                if (Nav.GroundStepsAt(x, y) == steps)
+                    continue;
+                closed |= Nav.SetGroundSteps(x, y, steps);
+                _rederivedCells.Add(y * Nav.Width + x);
             }
         }
 
         if (_groundBlocked.Count > 0)
             ReplanThrough(_groundBlocked);
-        _events.Add(new TerrainChanged(Tick, rect.X0, rect.Y0, rect.X1, rect.Y1));
+        if (closed != 0)
+            ReplanThroughSteps(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
     }
 
     /// <summary>
-    /// A dry cell of the soil or slope class takes the one its slope gives now (the original's bake, 0x6ABD00: a slope of
-    /// <see cref="TerrainHeights.SlopeClassLimit"/> or more is the slope class, the movement delays' sand speeds); sand, bank,
-    /// water and bridge cells keep theirs, the simulation holds no vertex materials. Returns whether the class changed.
+    /// Units on the surface whose remaining way takes a step the terrain or a bridge closes, with an end in a rectangle of cells, plan
+    /// a new one to the same end (<see cref="ReplanThrough"/> does so for closed cells).
     /// </summary>
-    private bool RederiveClass(TerrainHeights h, int x, int y)
+    private void ReplanThroughSteps(int x0, int y0, int x1, int y1)
     {
-        var current = Nav.ClassAt(x, y);
-        if (current is not (NavGrid.ClassSoil or NavGrid.ClassSlope))
-            return false;
-        var next = h.Slope(x, y) >= TerrainHeights.SlopeClassLimit ? NavGrid.ClassSlope : NavGrid.ClassSoil;
-        if (next == current)
-            return false;
-        Nav.SetClass(x, y, next);
-        return true;
+        for (var u = 0; u < _units.Count; u++)
+        {
+            var unit = _units[u];
+            if (!unit.IsAlive || unit.PathIndex >= unit.Path.Count || unit.Stats.Movement == MovementClass.Air)
+                continue;
+            var layer = unit.LiftTicks > 0 && unit.Layer != unit.LiftTarget ? unit.LiftTarget : unit.Layer;
+            var from = WayStart(unit);
+            for (var i = unit.PathIndex; i < unit.Path.Count; i++)
+            {
+                var to = unit.Path[i];
+                if (to == from)
+                {
+                    if (i > unit.PathIndex)
+                        layer = 1 - layer; // a repeated cell is a lift ride
+                    continue;
+                }
+
+                if (layer == SurfaceLayer && NextToOrOn(from, to) && ((Inside(from) || Inside(to)) && !Nav.StepOpen(from.X, from.Y, to.X - from.X, to.Y - from.Y)))
+                {
+                    ReplanToPathEnd(unit);
+                    break;
+                }
+
+                from = to;
+            }
+        }
+
+        bool Inside((int X, int Y) c) => c.X >= x0 && c.X <= x1 && c.Y >= y0 && c.Y <= y1;
     }
 }

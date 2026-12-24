@@ -21,14 +21,15 @@ namespace Earth2150.Mission.Tests;
 internal static class HeadlessLevel
 {
     /// <param name="terrainRules">
-    /// Build the navigation grid with the game's terrain rules (LevelLoader.BuildNavGrid: slopes, water, shallow shore
-    /// cells, level bridges) instead of water only: what pathfinding checks on real levels need.
+    /// Bake the navigation grid from the level's terrain as the game does (<see cref="TerrainBake"/>, level bridges) instead of water
+    /// only: what pathfinding checks on real levels need.
     /// </param>
     public static (SimWorld World, MisFile Mission) Load(GameFileSystem fs, ParDatabase rules, string id, bool terrainRules = false)
     {
         var land = LndFile.Load(fs, id);
         var mission = MisFile.Load(fs, id);
-        var nav = terrainRules ? TerrainNav(land, mission) : new NavGrid(land.Width, land.Height);
+        var heights = terrainRules ? HeightsOf(land, mission) : null;
+        var nav = heights != null ? TerrainBake.CreateGrid(heights) : new NavGrid(land.Width, land.Height);
         for (var y = 0; y < land.Height && !terrainRules; y++)
         {
             for (var x = 0; x < land.Width; x++)
@@ -44,8 +45,7 @@ internal static class HeadlessLevel
             ResearchCatalog = rules.Research.ToDictionary(r => r.Id, r => new ResearchDef(r.Id, r.Name, Math.Max(r.CampaignCost, 0),
                 Math.Max(r.CampaignTime, 1) * 60 * SimWorld.TicksPerSecond, r.RequiredResearch.Where(i => i != r.Id).ToArray(), r.IsSelfReferencing)),
         };
-        if (terrainRules)
-            world.Heights = new TerrainHeights(land.Width, land.Height, land.Heights.Select(h => (int)h).ToArray(), land.Water.Select(w => w & 0x1FFF).ToArray());
+        world.Heights = heights;
         foreach (var player in mission.Players.Where(p => p.Active))
             world.SetMoney(player.Index, 20000);
 
@@ -103,39 +103,12 @@ internal static class HeadlessLevel
         return (world, mission);
     }
 
-    /// <summary>
-    /// The game's navigation grid of a level (LevelLoader.BuildNavGrid with the integer rules of
-    /// <see cref="TerrainHeights.CellRule"/>): one cell per vertex quad, wet or too steep cells blocked for ground units,
-    /// steep ones slow, water cells for hover units, shallow shore cells (a corner under 0.25 cells of water) not for
-    /// ships. The level's bridge decks are marked by Load, after the level's buildings levelled their ground.
-    /// </summary>
-    public static NavGrid TerrainNav(LndFile land, MisFile mission)
-    {
-        var heights = new TerrainHeights(land.Width, land.Height, land.Heights.Select(h => (int)h).ToArray(), land.Water.Select(w => w & 0x1FFF).ToArray());
-        var nav = new NavGrid(land.Width - 1, land.Height - 1);
-        int Depth(int vx, int vy) => heights.WaterAt(vx, vy) - heights[vx, vy];
-        for (var y = 0; y < nav.Height; y++)
-        {
-            for (var x = 0; x < nav.Width; x++)
-            {
-                var (cost, wet) = heights.CellRule(x, y);
-                nav.SetWater(x, y, wet);
-                // A cell with all four corners under water is of a water class (LevelLoader.CellClass): a shipyard's levelling reads it.
-                if (heights.IsWet(x, y) && heights.IsWet(x + 1, y) && heights.IsWet(x, y + 1) && heights.IsWet(x + 1, y + 1))
-                    nav.SetClass(x, y, Math.Min(Math.Min(Depth(x, y), Depth(x + 1, y)), Math.Min(Depth(x, y + 1), Depth(x + 1, y + 1))) < 256 ? NavGrid.ClassWater : NavGrid.ClassDeepWater);
-                else if (wet)
-                    nav.SetClass(x, y, NavGrid.ClassBank); // some corners under water
-                else if (heights.Slope(x, y) >= TerrainHeights.SlopeClassLimit)
-                    nav.SetClass(x, y, NavGrid.ClassSlope); // the sand class needs the vertex materials, which the headless grid doesn't read
-                if (wet && Math.Min(Math.Min(Depth(x, y), Depth(x + 1, y)), Math.Min(Depth(x, y + 1), Depth(x + 1, y + 1))) < 64)
-                    nav.SetShallow(x, y, true);
-                if (cost != NavGrid.Normal)
-                    nav.SetTerrainCost(x, y, cost);
-            }
-        }
+    /// <summary>The level's ground as LevelLoader gives it to the simulation: heights, water, vertex materials, border and lava.</summary>
+    public static TerrainHeights HeightsOf(LndFile land, MisFile mission) =>
+        new(land.Width, land.Height, land.Heights.Select(h => (int)h).ToArray(), land.Water.Select(w => w & 0x1FFF).ToArray(), land.Terrain, land.Margin, lava: mission.Mode == 2);
 
-        return nav;
-    }
+    /// <summary>The level's baked navigation grid before its buildings and bridges (Load puts them on it).</summary>
+    public static NavGrid TerrainNav(LndFile land, MisFile mission) => TerrainBake.CreateGrid(HeightsOf(land, mission));
 
     /// <summary>
     /// The level's bridges: their cells drivable decks. Marked after the level's buildings levelled their ground, as
@@ -145,12 +118,17 @@ internal static class HeadlessLevel
     {
         foreach (var bridge in mission.Bridges)
         {
-            if (!nav.InBounds(bridge.X, bridge.Y))
-                continue;
-            nav.SetTerrainCost(bridge.X, bridge.Y, NavGrid.Normal);
-            nav.SetDeck(bridge.X, bridge.Y, true);
+            LevelBridges.Lay(nav, bridge);
         }
     }
+
+    /// <summary>A vehicle's movement class from its object-type flags and movement delays, like RulesAdapter.MovementOf.</summary>
+    private static MovementClass MovementOf(ParMovement? m) =>
+        m == null ? MovementClass.Ground
+        : (m.ObjectTypeFlags & 0x20) != 0 || (m.IsAircraft && m.Soil >= 19) ? MovementClass.Air
+        : (m.ObjectTypeFlags & 0x10) != 0 || (m.Soil == 0 && m.Road == 0 && (m.Water > 0 || m.DeepWater > 0)) ? MovementClass.Naval
+        : (m.ObjectTypeFlags & 0x08) != 0 || (m.Water > 0 && m.Soil > 0) ? MovementClass.Hover
+        : MovementClass.Ground;
 
     private static readonly Dictionary<string, UnitStats> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -252,7 +230,7 @@ internal static class HeadlessLevel
                     : null,
                 Speed = chassis?.Model is Building ? Fix.Zero : Fix.FromInt(2),
                 // The campaign's unit transporter (the original model of the two-world campaign) hovers.
-                Movement = chassis?.Model is UnitTransporter ? Simulation.Navigation.MovementClass.Air : Simulation.Navigation.MovementClass.Ground,
+                Movement = chassis?.Model is UnitTransporter ? MovementClass.Air : MovementOf(chassis?.Movement),
                 TransportCapacity = chassis?.Model is UnitTransporter carrier ? Math.Max(carrier.UnitsCount, 1) : 0,
             };
             Cache[blueprint] = stats;

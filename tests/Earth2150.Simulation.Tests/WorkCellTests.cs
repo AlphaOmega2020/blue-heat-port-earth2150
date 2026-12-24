@@ -104,11 +104,7 @@ public class WorkCellTests
         }
 
         world.Heights = new TerrainHeights(vertices, vertices, heights);
-        for (var y = 0; y < 48; y++)
-        {
-            for (var x = 0; x < 48; x++)
-                world.Nav.SetTerrainCost(x, y, world.Heights.CellRule(x, y).Cost);
-        }
+        TerrainBake.Bake(world.Heights, world.Nav); // as the level loader does
 
         return world;
     }
@@ -939,7 +935,7 @@ public class WorkCellTests
             Block(world.Nav, (i, 19), (i, 23));
         Block(world.Nav, (23, 20), (23, 22), (19, 20), (19, 22));
         world.Nav.SetWater(19, 21, true);
-        world.Nav.SetDeck(19, 21, true);
+        world.Nav.SetDeck(19, 21, true, 1000, NavGrid.EndWest); // the way onto it is from the west
         Assert.True(world.Nav.IsPassable(19, 21, MovementClass.Hover));
         var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(14, 21), stats: hoverBuilder);
         world.Issue(new BuildCommand(1, [builder.Id], "DEPOT", 21, 21, 0));

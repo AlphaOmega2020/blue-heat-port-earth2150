@@ -145,44 +145,8 @@ public static class WorksVisuals
 
     // ------------------------------------------------------------------ bridges
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SimWorld, Dictionary<int, float>> DeckCache = new();
-
-    /// <summary>
-    /// Deck height of a built bridge, shared by all its pieces: level with its higher shore end (on the original maps the
-    /// deck matches the end cells' terrain), and at least 0.35 above the water it spans (the lowest clearance there).
-    /// </summary>
-    public static float DeckHeight(SimWorld world, TerrainRenderer terrain, Unit piece)
-    {
-        var job = world.WorksJobOf(piece.Id);
-        var decks = DeckCache.GetValue(world, _ => new Dictionary<int, float>());
-        if (job != null && decks.TryGetValue(job.Id, out var cached))
-            return cached;
-
-        var cells = (job?.Sites.Select(world.Find).Where(u => u != null).Select(u => u!.Position.Cell) ?? [piece.Position.Cell]).ToList();
-        var deck = DeckHeight(cells, world.Nav.IsWater, terrain.VertexHeight, (x, y) => terrain.SampleWater(x + 0.5f, y + 0.5f));
-        if (job != null)
-            decks[job.Id] = deck;
-        return deck;
-    }
-
-    /// <summary>Deck height over bridge cells (see the overload above) from terrain vertex heights and cell water levels.</summary>
-    public static float DeckHeight(IReadOnlyCollection<(int X, int Y)> cells, Func<int, int, bool> isWater, Func<int, int, float> vertexHeight,
-        Func<int, int, float> waterLevel)
-    {
-        float shore = float.MinValue, water = float.MinValue;
-        foreach (var (x, y) in cells)
-        {
-            water = Mathf.Max(water, waterLevel(x, y));
-            if (isWater(x, y))
-                continue;
-            // The cell's mean height: on the flat shores of the original maps that is the highest corner, and steep
-            // banks don't lift the whole bridge.
-            shore = Mathf.Max(shore, (vertexHeight(x, y) + vertexHeight(x + 1, y) + vertexHeight(x, y + 1) + vertexHeight(x + 1, y + 1)) / 4);
-        }
-
-        var deck = Mathf.Max(shore, water + 0.35f);
-        return deck > float.MinValue / 2 ? deck : cells.Count > 0 ? vertexHeight(cells.First().X, cells.First().Y) : 0f;
-    }
+    /// <summary>Deck height of a built bridge in cells: the simulation's (<see cref="SimWorld.BridgeDeckHeight(Unit)"/>), one for all its pieces.</summary>
+    public static float DeckHeight(SimWorld world, Unit piece) => world.BridgeDeckHeight(piece) / 256f;
 }
 
 /// <summary>
@@ -318,7 +282,7 @@ public partial class BridgePieceModel : Node3D
             return;
         _world = world;
         _ownView = GetParent() as UnitView;
-        _deck = WorksVisuals.DeckHeight(world, _terrain, _unit);
+        _deck = WorksVisuals.DeckHeight(world, _unit);
         SyncDeck();
     }
 

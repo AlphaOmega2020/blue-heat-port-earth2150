@@ -66,6 +66,37 @@ public class SiteKnowledgeTests
         return world;
     }
 
+    /// <summary>
+    /// The world of <see cref="World"/> with heights, flat at 1000 except where <paramref name="shape"/> changes the heights and the water
+    /// levels (by index y * 49 + x), the vertices <paramref name="rock"/> picks being cliff rock.
+    /// </summary>
+    private static SimWorld Cliffs(Func<int, int, bool> rock, Action<int[], int[]>? shape = null)
+    {
+        var world = World();
+        var ground = new int[(Size + 1) * (Size + 1)];
+        var levels = new int[ground.Length];
+        var materials = new byte[ground.Length];
+        Array.Fill(ground, 1000);
+        shape?.Invoke(ground, levels);
+        for (var i = 0; i < materials.Length; i++)
+            materials[i] = rock(i % (Size + 1), i / (Size + 1)) ? TerrainHeights.MaterialRock : (byte)0;
+        world.Heights = new TerrainHeights(Size + 1, Size + 1, ground, levels, materials);
+        return world;
+    }
+
+    private static bool FourRock(int x, int y) => x is 20 or 21 && y is 20 or 21;
+
+    /// <summary>An enemy site on cell (21, 20), whose start paints the vertices (21..22, 20..21); no height moves.</summary>
+    private static void PaintBesideTheRock(SimWorld world, SiteKnowledge known)
+    {
+        world.SetMoney(Enemy, 10_000);
+        world.Issue(new BuildCommand(Enemy, [], "HOUSE", 21, 20, 0));
+        Step(world, known, 5);
+        Assert.Contains(world.Units, u => u.Owner == Enemy && u.UnderConstruction);
+        Assert.Equal(TerrainHeights.MaterialDug, world.Heights!.MaterialAt(21, 20)); // the trigger: painted
+        Assert.Empty(world.Heights.Changes); // and no height moved, so nothing of it is drawn
+    }
+
     private static void Look(SimWorld world, int x, int y, int radius, int ticks = 10) => world.ScriptShowArea(1 << Me, x, y, radius, ticks);
 
     /// <summary>An enemy builder at the river and its order for a bridge across it at y 20; money for that and more.</summary>
@@ -146,6 +177,165 @@ public class SiteKnowledgeTests
         Assert.Equal("unexplored", world.PlanTrench(Me, (8, 8), (12, 8), known).Problem);
         Assert.Equal("unexplored", world.PlanBridge(Me, (39, 8), (46, 8), Pieces, wide: false, known).Problem);
         Assert.Null(world.PlanBridge(Me, (39, 8), (46, 8), Pieces, wide: false).Problem);
+    }
+
+    [Fact]
+    public void Rock_painted_out_of_sight_opens_a_cell_for_the_order_but_not_for_the_preview_until_it_is_seen()
+    {
+        var world = Cliffs(FourRock);
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 8);
+        Step(world, known, 30);
+        Assert.True(world.IsExplored(Me, 20, 20));
+        Assert.False(world.IsCellVisible(Me, 20, 20));
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (20, 20), (20, 20)))); // four rock corners: refused, and the preview agrees
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (20, 20), (20, 20), known)));
+        Assert.Equal("X", Line(world.PlanTrench(Me, (20, 20), (20, 20))));
+        Assert.Equal("X", Line(world.PlanTrench(Me, (20, 20), (20, 20), known)));
+
+        PaintBesideTheRock(world, known);
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (20, 20), (20, 20)))); // the order judges the map
+        Assert.Equal(".", Line(world.PlanTrench(Me, (20, 20), (20, 20))));
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (20, 20), (20, 20), known))); // the preview tells nothing of it
+        Assert.Equal("X", Line(world.PlanTrench(Me, (20, 20), (20, 20), known)));
+
+        Look(world, 20, 20, 3);
+        Step(world, known, 10);
+        Assert.True(world.IsCellVisible(Me, 20, 20));
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (20, 20), (20, 20), known)));
+        Assert.Equal(".", Line(world.PlanTrench(Me, (20, 20), (20, 20), known)));
+    }
+
+    [Fact]
+    public void Exploring_a_cell_without_seeing_it_leaves_the_rock_remembered_at_the_vertices_it_shares()
+    {
+        var world = Cliffs(FourRock);
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 0);
+        Step(world, known, 30);
+        Assert.True(world.IsExplored(Me, 20, 20));
+        Assert.False(world.IsExplored(Me, 21, 20)); // the cell the site goes up on, still in the mist
+
+        PaintBesideTheRock(world, known);
+        world.PlaceArtefact("NEASHOWMAP0", 2, 2, stats: new ArtefactStats(ArtefactEffects.ShowMap, 0, -1));
+        world.SpawnUnit("TANK", Me, FixVec2.CellCenter(2, 2), stats: Tank);
+        Step(world, known, 2 * SimWorld.ArtefactCheckInterval);
+        Assert.True(world.IsExplored(Me, 21, 20));
+        Assert.False(world.IsCellVisible(Me, 20, 20) || world.IsCellVisible(Me, 21, 20)); // the trigger: explored, not seen
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (20, 20), (20, 20))));
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (20, 20), (20, 20), known)));
+    }
+
+    [Fact]
+    public void A_vertex_painted_out_of_sight_keeps_the_water_check_it_had_as_rock_in_the_preview()
+    {
+        // Cell (30, 20) levels to 1050; its vertex (31, 20) is dry, 1200 high, with water at 1150: above the level, so levelling would
+        // sink it under. As rock it does not move and is not checked. The vertices (31..32, 19..20) lie at 1200 too, so that the
+        // building put down on cell (31, 19) paints them and moves none.
+        var world = Cliffs((x, y) => (x, y) == (31, 20), (ground, levels) =>
+        {
+            foreach (var (x, y) in new[] { (31, 20), (31, 19), (32, 19), (32, 20) })
+                ground[y * (Size + 1) + x] = 1200;
+            levels[20 * (Size + 1) + 31] = 1150;
+        });
+        var known = new SiteKnowledge();
+        Look(world, 30, 20, 8);
+        Step(world, known, 30);
+        Assert.False(world.IsCellVisible(Me, 30, 20));
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (30, 20), (30, 20))));
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (30, 20), (30, 20), known)));
+
+        // A building put down out of sight and gone again: its paint stays, nothing holds the vertices.
+        var house = world.SpawnStructure("HOUSE", Enemy, (31, 19), 0, House, [(31, 19)]);
+        Assert.NotNull(world.LevelBuildingGround(house));
+        world.ScriptRemoveUnit(house.Id);
+        Step(world, known, 5);
+        Assert.Equal(TerrainHeights.MaterialDug, world.Heights!.MaterialAt(31, 20)); // the trigger
+        Assert.Empty(world.Heights.Changes);
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (30, 20), (30, 20)))); // now the vertex would sink
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (30, 20), (30, 20), known)));
+
+        Look(world, 30, 20, 3);
+        Step(world, known, 10);
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (30, 20), (30, 20), known)));
+    }
+
+    [Fact]
+    public void A_copy_started_after_the_paint_or_over_a_loaded_game_takes_the_ground_as_the_map_has_it_then()
+    {
+        var world = Cliffs(FourRock);
+        var first = new SiteKnowledge();
+        Look(world, 20, 20, 8);
+        Step(world, first, 30);
+
+        // A copy started over ground explored before and out of sight now: the rock that is there is known at once.
+        var overRock = new SiteKnowledge();
+        Step(world, overRock, 1);
+        Assert.False(world.IsCellVisible(Me, 20, 20));
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (20, 20), (20, 20), overRock)));
+
+        PaintBesideTheRock(world, first);
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (20, 20), (20, 20), first)));
+
+        // Another copy of the same game, started now: explored ground, as it is at that moment.
+        var later = new SiteKnowledge();
+        Step(world, later, 1);
+        Assert.False(world.IsCellVisible(Me, 20, 20));
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (20, 20), (20, 20), later)));
+        Assert.Equal(".", Line(world.PlanTrench(Me, (20, 20), (20, 20), later)));
+
+        // The game saved and loaded: the copy that followed the old world follows the new one from what the player has explored.
+        var loaded = Cliffs(FourRock);
+        loaded.ApplySnapshot(world.CaptureSnapshot());
+        Look(loaded, 20, 20, 8);
+        Step(loaded, first, 30);
+        Assert.False(loaded.IsCellVisible(Me, 20, 20));
+        Assert.Equal(TerrainHeights.MaterialDug, loaded.Heights!.MaterialAt(21, 20));
+        Assert.Equal(".", Line(loaded.PlanFlatten(Me, (20, 20), (20, 20))));
+        Assert.Equal(".", Line(loaded.PlanFlatten(Me, (20, 20), (20, 20), first)));
+    }
+
+    [Fact]
+    public void A_copy_starts_over_when_the_world_gets_other_terrain()
+    {
+        var world = Cliffs(FourRock);
+        var known = new SiteKnowledge();
+        Look(world, 20, 20, 8);
+        Step(world, known, 30);
+        Assert.Equal("X", Line(world.PlanFlatten(Me, (20, 20), (20, 20), known)));
+
+        world.Heights = Cliffs((_, _) => false).Heights; // a map without rock
+        Step(world, known, 1);
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (20, 20), (20, 20))));
+        Assert.Equal(".", Line(world.PlanFlatten(Me, (20, 20), (20, 20), known)));
+    }
+
+    [Fact]
+    public void A_bridge_end_is_judged_by_the_land_beyond_it_only_as_far_as_that_is_explored()
+    {
+        var world = World();
+        var known = new SiteKnowledge();
+        Look(world, 42, 20, 4);
+        Step(world, known, 10);
+        Assert.True(world.IsExplored(Me, 46, 20) && world.IsExplored(Me, 38, 20)); // both ends and the cell beyond the west one
+        Assert.False(world.IsExplored(Me, 47, 20)); // the cell beyond the east end lies in the mist
+
+        // Open or closed beyond, the preview says the same word: the mist tells nothing. The order judges the map.
+        Assert.Equal("unexplored", world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false, known).Problem);
+        Assert.Null(world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false).Problem);
+        world.Nav.SetTerrainCost(47, 20, NavGrid.Blocked);
+        Assert.Equal("unexplored", world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false, known).Problem);
+        Assert.Equal("site blocked", world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false).Problem);
+
+        // Explored, it is judged as it is.
+        Look(world, 47, 20, 3);
+        Step(world, known, 10);
+        Assert.True(world.IsExplored(Me, 47, 20));
+        Assert.Equal("site blocked", world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false, known).Problem);
+        world.Nav.SetTerrainCost(47, 20, NavGrid.Normal);
+        Look(world, 47, 20, 3);
+        Step(world, known, 10);
+        Assert.True(world.PlanBridge(Me, (39, 20), (46, 20), Pieces, wide: false, known).CanBuild);
     }
 
     [Theory]
@@ -564,8 +754,9 @@ public class SiteKnowledgeTests
         Array.Fill(heights, 1000);
         heights[21 * (Size + 1) + 39] = heights[21 * (Size + 1) + 40] = 600;
         world.Heights = new TerrainHeights(Size + 1, Size + 1, heights);
-        Assert.Equal(NavGrid.Blocked, world.Heights.CellRule(39, 20).Cost);
-        Assert.Equal(NavGrid.Normal, world.Heights.CellRule(46, 20).Cost);
+        TerrainBake.Bake(world.Heights, world.Nav); // the ground under a deck is baked with the rest
+        Assert.Equal(NavGrid.Blocked, world.Nav.GroundCostAt(39, 20));
+        Assert.Equal(NavGrid.Normal, world.Nav.GroundCostAt(46, 20));
         Assert.False(world.IsExplored(Me, 39, 20));
 
         world.PlaceArtefact("NEASHOWMAP0", 20, 20, stats: new ArtefactStats(ArtefactEffects.ShowMap, 0, -1));
@@ -857,6 +1048,238 @@ public class SiteKnowledgeTests
         Assert.Equal(-1, known.Player);
         known.Follow(world, 99);
         Assert.Equal(-1, known.Player);
+    }
+
+    // ---------------------------------------------------------------- the open corners of buildings
+
+    private const byte NorthWest = 1, NorthEast = 2, SouthEast = 4, SouthWest = 8;
+
+    /// <summary>A single-cell building whose mesh keeps the given corners open, whatever its heading.</summary>
+    private static UnitStats Post(byte corners) => new()
+    {
+        MaxHp = 100, Speed = Fix.Zero,
+        Structure = new StructureStats { Footprint = new FootprintShape([[(0, 0)], [(0, 0)], [(0, 0)], [(0, 0)]], [[corners], [corners], [corners], [corners]]) },
+    };
+
+    /// <summary>
+    /// A room of 3 × 3 cells (10..12) in cliffs. Its only way out is the diagonal step from (12, 12) to (13, 13) between the cells (13, 12) and
+    /// (12, 13), where the tests put buildings: it is open only past a corner each of them keeps open (south-west, north-east). A factory at
+    /// (10, 10) takes the room's west half and its door opens onto (12, 11): with the way out the room is part of an open area, without it
+    /// the door is closed in ("exit blocked").
+    /// </summary>
+    private static SimWorld Room()
+    {
+        var world = World();
+        for (var x = 9; x <= 13; x++)
+        {
+            for (var y = 9; y <= 13; y++)
+            {
+                if ((x == 9 || x == 13 || y == 9 || y == 13) && (x, y) is not ((13, 13) or (13, 12) or (12, 13)))
+                    world.Nav.SetTerrainCost(x, y, NavGrid.Blocked);
+            }
+        }
+
+        var others = world.StatsResolver!;
+        world.StatsResolver = blueprint => blueprint switch { "POSTE" => Post(SouthWest), "POSTS" => Post(NorthEast), _ => others(blueprint) };
+        return world;
+    }
+
+    private static string? Door(SimWorld world, SiteKnowledge? known) => Site(world, Factory, 10, 10, known);
+
+    /// <summary>The room with its two corner buildings; <paramref name="wall"/>: a wall segment on the east one's cell as well, which keeps it blocked when the building goes.</summary>
+    private static (SimWorld World, Unit East) Corners(bool wall = false)
+    {
+        var world = Room();
+        var east = world.SpawnStructure("POSTE", Enemy, (13, 12), 0, Post(SouthWest));
+        world.SpawnStructure("POSTS", Enemy, (12, 13), 0, Post(NorthEast));
+        if (wall)
+            world.SpawnStructure("WALL", Enemy, (13, 12), 0, Wall, [(13, 12)]);
+        return (world, east);
+    }
+
+    public enum Begin { FromTheStart, OverABuiltWorld, AfterALoad }
+
+    [Theory]
+    [InlineData(Begin.FromTheStart)]
+    [InlineData(Begin.OverABuiltWorld)]
+    [InlineData(Begin.AfterALoad)]
+    public void A_site_whose_only_way_out_leads_past_an_open_corner_is_judged_as_the_order_judges_it(Begin begin)
+    {
+        var (world, _) = Corners();
+        var known = new SiteKnowledge();
+        if (begin == Begin.AfterALoad)
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(world.CaptureSnapshot());
+            world = Room();
+            world.ApplySnapshot(System.Text.Json.JsonSerializer.Deserialize<WorldSnapshot>(json)!);
+            Assert.Equal(2, world.Units.Count);
+        }
+
+        if (begin == Begin.FromTheStart)
+            known.Follow(world, Me);
+        Look(world, 12, 12, 14, 400);
+        if (begin == Begin.FromTheStart)
+        {
+            Step(world, known, 10);
+        }
+        else
+        {
+            for (var i = 0; i < 10; i++)
+                world.Step();
+            known.Follow(world, Me);
+        }
+
+        // The trigger: everything the verdict reads is explored and in sight, the two buildings are known, and their corners are on the map.
+        Assert.True(world.IsCellVisible(Me, 13, 13) && world.IsCellVisible(Me, 10, 10));
+        Assert.Equal(2, known.BuildingCount);
+        Assert.True(world.Nav.HasOpenCorners);
+
+        Assert.Null(Door(world, null));
+        Assert.Null(Door(world, known));
+
+        // The corners are what opens it: the same room with buildings that keep none open is refused, by the order and by the preview.
+        var bare = Room();
+        bare.SpawnStructure("POSTE", Enemy, (13, 12), 0, Post(0));
+        bare.SpawnStructure("POSTS", Enemy, (12, 13), 0, Post(0));
+        var bareKnown = new SiteKnowledge();
+        Look(bare, 12, 12, 14, 400);
+        Step(bare, bareKnown, 10);
+        Assert.Equal("exit blocked", Door(bare, null));
+        Assert.Equal("exit blocked", Door(bare, bareKnown));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_building_seen_destroyed_or_taken_away_takes_its_open_corners_from_the_known_grid(bool destroyed)
+    {
+        // A wall segment on the same cell keeps it blocked when the building goes, and the corners go with the building (SimWorld.ReleaseFootprint).
+        var (world, east) = Corners(wall: true);
+        var known = new SiteKnowledge();
+        Look(world, 12, 12, 14, 400);
+        Step(world, known, 10);
+        Assert.Equal(3, known.BuildingCount);
+        Assert.Null(Door(world, null));
+        Assert.Null(Door(world, known));
+
+        if (destroyed)
+            world.ScriptKillUnit(east.Id);
+        else
+            world.ScriptRemoveUnit(east.Id);
+        Step(world, known, 2);
+        Assert.Null(world.Find(east.Id));
+        Assert.True(world.Nav.IsOccupied(13, 12)); // the wall
+        Assert.Equal(0, world.Nav.OpenCorners(13, 12));
+        Assert.Equal(2, known.BuildingCount);
+        Assert.Equal("exit blocked", Door(world, null));
+        Assert.Equal("exit blocked", Door(world, known));
+    }
+
+    [Fact]
+    public void A_building_destroyed_out_of_sight_keeps_the_corners_the_player_last_saw()
+    {
+        var (world, east) = Corners(wall: true);
+        var known = new SiteKnowledge();
+        Look(world, 12, 12, 14, 10);
+        Step(world, known, 30);
+        Assert.False(world.IsCellVisible(Me, 13, 12));
+        Assert.True(world.IsExplored(Me, 13, 12));
+        Assert.Equal(3, known.BuildingCount);
+
+        world.ScriptKillUnit(east.Id);
+        Step(world, known, 2);
+        Assert.Equal(0, world.Nav.OpenCorners(13, 12)); // on the map the corners are gone, and so is the way out
+        Assert.Equal("exit blocked", Door(world, null));
+        Assert.Equal(3, known.BuildingCount);
+        Assert.Null(Door(world, known)); // as last seen: nothing tells the player
+
+        Look(world, 12, 12, 14, 400);
+        Step(world, known, 10);
+        Assert.Equal(2, known.BuildingCount);
+        Assert.Equal("exit blocked", Door(world, known));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_open_corners_of_a_levels_own_buildings_are_known_like_its_other_ground(bool exploredLater)
+    {
+        // The level loader marks them on the grid with the cells of its buildings, which no unit holds (game LevelLoader).
+        var world = Room();
+        world.Nav.Occupy(13, 12, true);
+        world.Nav.SetOpenCorners(13, 12, SouthWest);
+        world.Nav.Occupy(12, 13, true);
+        world.Nav.SetOpenCorners(12, 13, NorthEast);
+        var known = new SiteKnowledge();
+        if (exploredLater)
+        {
+            known.Follow(world, Me);
+            Assert.False(world.IsExplored(Me, 13, 12)); // the cells are closed for the copy until they are explored
+        }
+
+        Look(world, 12, 12, 14, 400);
+        if (exploredLater)
+        {
+            Step(world, known, 10);
+        }
+        else
+        {
+            for (var i = 0; i < 10; i++)
+                world.Step();
+            Assert.True(world.IsExplored(Me, 13, 12));
+            known.Follow(world, Me); // started over cells already explored
+        }
+
+        Assert.Equal(0, known.BuildingCount);
+        Assert.Null(Door(world, null));
+        Assert.Null(Door(world, known));
+    }
+
+    [Fact]
+    public void A_building_the_player_never_saw_gives_the_copy_no_corners_on_a_cell_a_levels_building_holds()
+    {
+        var world = Room();
+        world.Nav.Occupy(13, 12, true); // a level's building without a corner open
+        world.Nav.Occupy(12, 13, true);
+        world.Nav.SetOpenCorners(12, 13, NorthEast);
+        Look(world, 12, 12, 14, 10);
+        for (var i = 0; i < 30; i++)
+            world.Step();
+        Assert.True(world.IsExplored(Me, 13, 12));
+        Assert.False(world.IsCellVisible(Me, 13, 12));
+
+        // The enemy has put another building on the same cell, with its corner open, out of sight.
+        world.SpawnStructure("POSTE", Enemy, (13, 12), 0, Post(SouthWest));
+        var known = new SiteKnowledge();
+        known.Follow(world, Me);
+        Assert.Equal(0, known.BuildingCount);
+        Assert.Equal(SouthWest, world.Nav.OpenCorners(13, 12));
+        Assert.Null(Door(world, null)); // the map: that corner opens the way
+        Assert.Equal("exit blocked", Door(world, known)); // the player knows the level's building only
+    }
+
+    [Fact]
+    public void A_building_left_on_a_cell_the_known_grid_shares_marks_its_own_corners_again()
+    {
+        // Two buildings on one cell: the one put up last has the mark (the east corner is no use), and when it goes the other's is back.
+        var world = Room();
+        world.SpawnStructure("POSTE", Enemy, (13, 12), 0, Post(SouthWest));
+        var upper = world.SpawnStructure("POSTN", Enemy, (13, 12), 0, Post(NorthEast));
+        world.SpawnStructure("POSTS", Enemy, (12, 13), 0, Post(NorthEast));
+        var known = new SiteKnowledge();
+        Look(world, 12, 12, 14, 400);
+        Step(world, known, 10);
+        Assert.Equal(3, known.BuildingCount);
+        Assert.Equal(NorthEast, world.Nav.OpenCorners(13, 12));
+        Assert.Equal("exit blocked", Door(world, null));
+        Assert.Equal("exit blocked", Door(world, known));
+
+        world.ScriptRemoveUnit(upper.Id);
+        Step(world, known, 2);
+        Assert.Equal(SouthWest, world.Nav.OpenCorners(13, 12));
+        Assert.Equal(2, known.BuildingCount);
+        Assert.Null(Door(world, null));
+        Assert.Null(Door(world, known));
     }
 
     /// <summary>

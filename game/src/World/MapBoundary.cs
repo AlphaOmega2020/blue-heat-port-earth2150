@@ -7,13 +7,14 @@ namespace Earth2150.World;
 /// <summary>
 /// The light map barrier (option "Kartengrenze anzeigen" in Optionen › Grafik, default on, applies live;
 /// <c>--map-boundary=on|off</c> for test runs). Only with the <see cref="Outskirts"/>, whose child it is: without them
-/// the black void marks the edge and nothing changes. The playable square's edge shows as a faint, soft, cool white-cyan
+/// the black void marks the edge and nothing changes. The line stands where vehicles stop: on the inner edge of the map's closed border
+/// (the vertices M + 1 to W - M - 1 of a level with margin M and W vertices, Simulation.Navigation.TerrainBake.InBorder), as a faint, soft, cool white-cyan
 /// survey line on the ground, the water and lava (<c>shaders/map_boundary.gdshaderinc</c>, drawn by the surfaces'
 /// own shaders, so the fog of war and weather passes cover it like the ground), stronger close to the camera and a
 /// barely visible thread at whole-map zoom, brightening where the units of the player watched (everybody's with the whole map shown) are within
-/// <see cref="UnitReach"/> cells of the edge; the land and sea beyond are a little greyer and darker over about
+/// <see cref="UnitReach"/> cells of it, on either side (aircraft and ships get past it); the land and sea beyond the map's own edge are a little greyer and darker over about
 /// <see cref="CueWidth"/> cells (a soft gradient). Presentation only; switched off in the menu background.
-/// <para>The shaders get one texel per vertex of the edge loop (<see cref="OutskirtField.EdgeVertex"/>): R = how close
+/// <para>The shaders get one texel per vertex of the line's loop (clockwise from its top-left corner): R = how close
 /// the units of the player watched are (eased in and out over time, snapping when the player watched changes), G = the
 /// edge's water level (the ground's line fades out below it and the water's surface draws it instead).</para>
 /// </summary>
@@ -50,7 +51,10 @@ public partial class MapBoundary : Node
 
     private TerrainRenderer _terrain = null!;
     private Outskirts _outskirts = null!;
-    private int _width, _height, _perimeter;
+    /// <summary>The map's size in cells, for the shading beyond it.</summary>
+    private int _width, _height;
+    /// <summary>The line's rectangle in cells: its corner (the same on both axes) and its size.</summary>
+    private int _origin, _lineWidth, _lineHeight, _perimeter;
     /// <summary>Unit closeness per edge vertex: wanted this frame, and shown (eased towards it).</summary>
     private float[] _wanted = [], _shown = [];
     /// <summary>The profile texture's data: R = unit closeness, G = water level, per edge vertex.</summary>
@@ -66,23 +70,40 @@ public partial class MapBoundary : Node
     /// <summary>The player (-1: everybody) whose units <see cref="_wanted"/> was last built from; <see cref="NotYet"/> before the first.</summary>
     private int _shownFor = NotYet;
 
-    /// <summary>The barrier of a level's outskirts (added as their child).</summary>
-    public static MapBoundary Create(TerrainRenderer terrain, Outskirts outskirts, OutskirtField field)
+    /// <summary>The barrier of a level's outskirts (added as their child); <paramref name="margin"/>: the level's (LndFile.Margin).</summary>
+    public static MapBoundary Create(TerrainRenderer terrain, Outskirts outskirts, OutskirtField field, int margin)
     {
         var node = new MapBoundary { Name = "MapBoundary", _terrain = terrain, _outskirts = outskirts };
         node._width = field.Width;
         node._height = field.Height;
-        var p = node._perimeter = field.Perimeter;
+        // The first open cells begin at vertex M + 1, the last end at W - M - 1; a map too small for that keeps the line on its edge.
+        var inset = margin >= 0 && 2 * margin + 1 < Math.Min(field.Width, field.Height) ? margin + 1 : 0;
+        node._origin = inset;
+        node._lineWidth = field.Width - (inset > 0 ? 2 * inset - 1 : 0);
+        node._lineHeight = field.Height - (inset > 0 ? 2 * inset - 1 : 0);
+        var p = node._perimeter = 2 * (node._lineWidth + node._lineHeight);
         node._wanted = new float[p];
         node._shown = new float[p];
         node._data = new float[p * 2];
         node._bytes = new byte[p * 2 * sizeof(float)];
         for (var i = 0; i < p; i++)
-            node._data[i * 2 + 1] = field.EdgeWater(i) ?? Dry;
+        {
+            var (x, y) = node.LineVertex(i);
+            node._data[i * 2 + 1] = field.WaterSurface(x, y) ?? Dry;
+        }
+
         Buffer.BlockCopy(node._data, 0, node._bytes, 0, node._bytes.Length);
         node._image = Image.CreateFromData(p, 1, false, Image.Format.Rgf, node._bytes);
         node._profile = ImageTexture.CreateFromImage(node._image);
         return node;
+    }
+
+    /// <summary>Vertex <paramref name="i"/> of the line's loop: along its north side, then the east, south and west ones.</summary>
+    private (int X, int Y) LineVertex(int i)
+    {
+        int w = _lineWidth, h = _lineHeight;
+        var (x, y) = i < w ? (i, 0) : i < w + h ? (w, i - w) : i < 2 * w + h ? (2 * w + h - i, h) : (0, 2 * (w + h) - i);
+        return (_origin + x, _origin + y);
     }
 
     public override void _Ready()
@@ -106,7 +127,7 @@ public partial class MapBoundary : Node
 
     /// <summary>
     /// Marks the edge near the units (surface units, no buildings) of the player watched (<see cref="FogOfWar.Watched"/>: the
-    /// local player, in a replay the one chosen, with its whole map everybody's) within <see cref="UnitReach"/> cells of it:
+    /// local player, in a replay the one chosen, with its whole map everybody's) within <see cref="UnitReach"/> cells of it, on either side:
     /// closer means brighter, spread along the edge over a few cells, eased in quickly and out slowly.
     /// </summary>
     private void UpdateUnits(float dt)
@@ -124,7 +145,7 @@ public partial class MapBoundary : Node
             var key = watched ?? -1;
             switched = _shownFor != NotYet && _shownFor != key;
             _shownFor = key;
-            float w = _width, h = _height;
+            float w = _lineWidth, h = _lineHeight;
             foreach (var view in _view.Views)
             {
                 var unit = view.Unit;
@@ -133,11 +154,14 @@ public partial class MapBoundary : Node
                 // The unit's own place, not its node's: a node is presented only after this check, and in a world that was hidden it stands
                 // where it was when the world was hidden. So a model drawn away from its unit (the original transporter in flight) does not
                 // move the mark: it stays at the unit's place.
-                float x = unit.Position.X.ToFloat(), z = unit.Position.Y.ToFloat();
-                Mark(z, x);
-                Mark(w - x, w + z);
-                Mark(h - z, 2 * w + h - x);
-                Mark(x, 2 * (w + h) - z);
+                float x = unit.Position.X.ToFloat() - _origin, z = unit.Position.Y.ToFloat() - _origin;
+                // A side counts for the units abreast of it; past a corner the unit marks the corner.
+                float alongX = Math.Clamp(x, 0f, w), alongZ = Math.Clamp(z, 0f, h);
+                float besideX = Math.Abs(x - alongX), besideZ = Math.Abs(z - alongZ);
+                Mark(MathF.Abs(z) + besideX, alongX);
+                Mark(MathF.Abs(w - x) + besideZ, w + alongZ);
+                Mark(MathF.Abs(h - z) + besideX, 2 * w + h - alongX);
+                Mark(MathF.Abs(x) + besideZ, 2 * (w + h) - alongZ);
             }
         }
 
@@ -165,13 +189,16 @@ public partial class MapBoundary : Node
         _profile!.Update(_image);
     }
 
-    /// <summary>How close the nearest marked unit is on the map's first row at a column, as drawn (0 out of reach, 1 at the edge; for QaDriver's checks).</summary>
-    internal float ClosenessAtTop(int x) => _shown[x];
+    /// <summary>How close the nearest marked unit is on the line's north side at a column of the map, as drawn (0 out of reach, 1 at the line; for QaDriver's checks).</summary>
+    internal float ClosenessAtTop(int x) => _shown[Math.Clamp(x - _origin, 0, _lineWidth)];
 
-    /// <summary>A unit <paramref name="distance"/> cells inside an edge, at loop position <paramref name="u"/>.</summary>
+    /// <summary>The first row of cells inside the line (for QaDriver's checks).</summary>
+    internal int FirstRow => _origin;
+
+    /// <summary>A unit <paramref name="distance"/> cells from a side, at loop position <paramref name="u"/>.</summary>
     private void Mark(float distance, float u)
     {
-        if (distance >= UnitReach || distance < -2f)
+        if (distance >= UnitReach)
             return;
         var t = Math.Clamp((distance - 1.5f) / (UnitReach - 1.5f), 0f, 1f);
         var closeness = 1f - t * t * (3f - 2f * t);
@@ -202,12 +229,14 @@ public partial class MapBoundary : Node
         _applied = _strength;
         var s = _strength;
         var size = new Vector2(_width, _height);
+        var line = new Vector4(_origin, _origin, _lineWidth, _lineHeight);
         for (var k = 0; k < _materials.Length; k++)
         {
             if (_materials[k] is not { } material)
                 continue;
             material.SetShaderParameter("boundary_strength", s);
             material.SetShaderParameter("boundary_map", size);
+            material.SetShaderParameter("boundary_rect", line);
             material.SetShaderParameter("boundary_profile", _profile!);
             if (k == 1)
             {

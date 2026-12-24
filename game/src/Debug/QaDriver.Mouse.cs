@@ -36,7 +36,7 @@ public partial class QaDriver
 
         var (ex, ey) = FreeCellNear((tank.Position.Cell.X + 5, tank.Position.Cell.Y), 3);
         var enemy = _world.SpawnUnit(enemyType, enemyOwner, FixVec2.CellCenter(ex, ey), 0, RulesAdapter.ForBlueprint(enemyType));
-        Look(tank, 18);
+        Look(enemy, 18); // in the middle: the command card covers the lower right of the screen and would take the click
         await Frames(5);
         _selection.Select([]);
 

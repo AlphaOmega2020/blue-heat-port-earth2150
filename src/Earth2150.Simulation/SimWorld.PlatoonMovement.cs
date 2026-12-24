@@ -113,7 +113,7 @@ public sealed partial class SimWorld
                 continue;
             if (IsRearmingOverWorkingPad(unit))
                 continue; // rearming over a working pad (SimWorld.Rearm): it refuses the order and goes on afterwards
-            var slot = PlatoonSlot(platoon.GoalCell, members[i]);
+            var slot = PlatoonSlot(platoon, platoon.GoalCell, members[i]);
             // A member already fighting its way on an attack-move goes on fighting (as loose units do).
             var fighting = attackMove && unit is { AttackMoving: true, Order: UnitOrder.Attack } && Find(unit.AttackOrderTargetId) is { IsAlive: true };
             if (attackMove)
@@ -439,16 +439,16 @@ public sealed partial class SimWorld
         unit.AttackMoving = platoon.Order == PlatoonOrder.AttackMove;
         if (unit.AttackMoving)
         {
-            unit.AttackMoveGoal = PlatoonSlot(platoon.GoalCell, member);
+            unit.AttackMoveGoal = PlatoonSlot(platoon, platoon.GoalCell, member);
             unit.AttackMoveLayer = platoon.GoalLayer;
         }
 
         if ((platoon.MoveFlags & PlatoonMoveFlags.Individual) != 0)
-            PlanPath(unit, PlatoonSlot(platoon.GoalCell, member), platoon.GoalLayer, weighted: true);
+            PlanPath(unit, PlatoonSlot(platoon, platoon.GoalCell, member), platoon.GoalLayer, weighted: true);
         else if (TranslateChunk(platoon, unit, member))
             flags |= PlatoonMemberFlags.OnPlatoonPath;
         else
-            PlanPath(unit, PlatoonSlot(platoon.ChunkEnd, member), platoon.GoalLayer, weighted: true);
+            PlanPath(unit, PlatoonSlot(platoon, platoon.ChunkEnd, member), platoon.GoalLayer, weighted: true);
         platoon.MembersInternal[index] = member with { Flags = flags };
     }
 
@@ -466,7 +466,7 @@ public sealed partial class SimWorld
         for (var i = 0; i < platoon.ChunkCount; i++)
         {
             var (dx, dy) = Platoon.StepDelta(platoon.ChunkCodes[i]);
-            if (!CanStep(Nav, cell, dx, dy, unit.Stats.Movement))
+            if (!Nav.CanStep(cell.X, cell.Y, dx, dy, unit.Stats.Movement))
             {
                 unit.Path.Clear();
                 return false;
@@ -483,11 +483,6 @@ public sealed partial class SimWorld
             TryBreakOffTurn(unit);
         return true;
     }
-
-    /// <summary>The pathfinder's rule for one step: the target cell is open, and a diagonal step needs both cells beside it open (no corner cutting).</summary>
-    private static bool CanStep(NavGrid nav, (int X, int Y) from, int dx, int dy, MovementClass movement) =>
-        nav.IsPassable(from.X + dx, from.Y + dy, movement) &&
-        (dx == 0 || dy == 0 || DiagonalStepOpen(nav, from, dx, dy, movement));
 
     /// <summary>The leader walked the last chunk: now everyone who is not at their place goes there.</summary>
     private void FinishPlatoonMove(Platoon platoon)
@@ -513,7 +508,7 @@ public sealed partial class SimWorld
                 continue;
             var flags = (member.Flags & ~(PlatoonMemberFlags.Arrived | PlatoonMemberFlags.Blocked | PlatoonMemberFlags.OnPlatoonPath)) |
                         PlatoonMemberFlags.Placed | PlatoonMemberFlags.PathValid;
-            var slot = PlatoonSlot(platoon.GoalCell, member);
+            var slot = PlatoonSlot(platoon, platoon.GoalCell, member);
             var here = unit.Position.Cell;
             if (keep && System.Math.Max(System.Math.Abs(here.X - slot.X), System.Math.Abs(here.Y - slot.Y)) > slack && SlotUsable(unit, slot, platoon.GoalLayer))
             {
@@ -546,9 +541,13 @@ public sealed partial class SimWorld
         return pathfinder.Region(slot.X, slot.Y, unit.Stats.Movement, out _) == pathfinder.Region(from.X, from.Y, unit.Stats.Movement, out _);
     }
 
-    /// <summary>A member's place for a leader's place: the offset added and the result cut to the map.</summary>
-    private (int X, int Y) PlatoonSlot((int X, int Y) anchor, in PlatoonMember member) =>
-        (System.Math.Clamp(anchor.X + member.Dx, 0, Nav.Width - 1), System.Math.Clamp(anchor.Y + member.Dy, 0, Nav.Height - 1));
+    /// <summary>A member's place for a leader's place: the offset added and the result cut to the map, for aircraft to the cells they may fly to.</summary>
+    private (int X, int Y) PlatoonSlot(Platoon platoon, (int X, int Y) anchor, in PlatoonMember member)
+    {
+        (int X, int Y) slot = (anchor.X + member.Dx, anchor.Y + member.Dy);
+        return platoon.Kind == PlatoonKind.Air ? CutToAirspace(slot)
+            : (System.Math.Clamp(slot.X, 0, Nav.Width - 1), System.Math.Clamp(slot.Y, 0, Nav.Height - 1));
+    }
 
     /// <summary>The leader's place now: the cell of the first member that is alive, less its offset.</summary>
     private (int X, int Y) LeaderPlace(Platoon platoon)

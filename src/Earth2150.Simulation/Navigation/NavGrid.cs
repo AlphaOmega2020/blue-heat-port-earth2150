@@ -16,10 +16,14 @@ public enum MovementClass
 /// <summary>
 /// Per-cell movement cost. Ground cost: 0 = impassable for ground units, otherwise the cost multiplier (10 = normal).
 /// A separate water flag lets hover units and ships use water cells; buildings block every class except air. Bridge decks
-/// (<see cref="SetDeck"/>) carry ground units over water and block ships (they cannot pass under a bridge). Shallow
-/// shore cells (<see cref="SetShallow"/>: only part of the cell is under water) carry hover units but not ships.
+/// (<see cref="SetDeck(int, int, bool, int, int)"/>) carry ground units over water and block ships (they cannot pass under a bridge).
+/// Bank cells (<see cref="SetBank"/>: only some corners under water) are ground like any other; hover units also cross wholly
+/// submerged cells, and ships keep to those.
+/// <para>A grid whose terrain was baked (<see cref="TerrainBake"/>, the surface of a level) also holds, as the original does, whether
+/// the terrain lets a unit step from a cell to each of its neighbours (<see cref="StepOpen"/>, NavGrid.Steps.cs). A grid without
+/// these steps (the tunnels) closes a diagonal beside any closed cell.</para>
 /// </summary>
-public sealed class NavGrid
+public sealed partial class NavGrid
 {
     public const byte Blocked = 0;
     public const byte Normal = 10;
@@ -27,7 +31,7 @@ public sealed class NavGrid
     private readonly byte[] _terrainCost;
     private readonly bool[] _water;
     private readonly bool[] _deck;
-    private readonly bool[] _shallow;
+    private readonly bool[] _bank;
     private readonly int[] _occupancy;
     private readonly byte[] _class;
     private readonly byte[] _openCorners;
@@ -68,9 +72,9 @@ public sealed class NavGrid
             costs[i] = movement switch
             {
                 MovementClass.Air => Normal,
-                MovementClass.Naval => _water[i] && !_shallow[i] && !_deck[i] && _occupancy[i] == 0 ? Normal : Blocked,
-                MovementClass.Hover => _occupancy[i] > 0 ? Blocked : _water[i] ? Normal : _terrainCost[i],
-                _ => _occupancy[i] > 0 ? Blocked : _terrainCost[i],
+                MovementClass.Naval => _water[i] && !_bank[i] && !_deck[i] && _occupancy[i] == 0 ? Normal : Blocked,
+                MovementClass.Hover => _occupancy[i] > 0 ? Blocked : _deck[i] || (_water[i] && !_bank[i]) ? Normal : _terrainCost[i],
+                _ => _occupancy[i] > 0 ? Blocked : _deck[i] ? Normal : _terrainCost[i],
             };
         }
     }
@@ -83,7 +87,9 @@ public sealed class NavGrid
         Array.Fill(_terrainCost, defaultCost);
         _water = new bool[width * height];
         _deck = new bool[width * height];
-        _shallow = new bool[width * height];
+        _bank = new bool[width * height];
+        _deckHeight = new int[width * height];
+        _deckEnd = new sbyte[width * height];
         _occupancy = new int[width * height];
         _class = new byte[width * height];
         _openCorners = new byte[width * height];
@@ -114,7 +120,8 @@ public sealed class NavGrid
     /// <summary>
     /// Whether a diagonal step from (<paramref name="x"/>, <paramref name="y"/>) by (<paramref name="dx"/>, <paramref name="dy"/>) may pass
     /// the cells beside it that block it: each is a building with the corner facing the step open (the original keeps a diagonal past a
-    /// building's corner open where its mesh says so; terrain that blocks stays closed here, the port's own rule).
+    /// building's corner open where its mesh says so). Terrain that blocks a side cell closes the diagonal only where the grid holds no
+    /// terrain steps (<see cref="HasSteps"/>): this is the rule of such a grid.
     /// </summary>
     public bool OpenCornerDiagonal(int x, int y, int dx, int dy, bool horizontalBlocked, bool verticalBlocked)
     {
@@ -157,51 +164,71 @@ public sealed class NavGrid
 
     public bool InBounds(int x, int y) => (uint)x < (uint)Width && (uint)y < (uint)Height;
 
-    /// <summary>Ground cost of a cell (Blocked for cliffs/water as seen by ground units).</summary>
+    /// <summary>Ground cost of a cell (Blocked for cliffs/water as seen by ground units), without what a bridge deck over it makes of it.</summary>
     public void SetTerrainCost(int x, int y, byte cost)
     {
         _terrainCost[y * Width + x] = cost;
         Version++;
     }
 
-    /// <summary>Ground cost of the terrain itself, ignoring buildings (Blocked outside the map).</summary>
-    public byte TerrainCost(int x, int y) => InBounds(x, y) ? _terrainCost[y * Width + x] : Blocked;
+    /// <summary>Ground cost of the terrain or the bridge deck over it, ignoring buildings (Blocked outside the map).</summary>
+    public byte TerrainCost(int x, int y) => !InBounds(x, y) ? Blocked : _deck[y * Width + x] ? Normal : _terrainCost[y * Width + x];
 
-    /// <summary>Marks a cell as water: usable by hover units and ships.</summary>
+    /// <summary>Ground cost of the terrain itself, whatever a bridge deck over it makes of it (what a world snapshot carries; Blocked outside the map).</summary>
+    public byte GroundCostAt(int x, int y) => InBounds(x, y) ? _terrainCost[y * Width + x] : Blocked;
+
+    /// <summary>Marks a cell as water: usable by hover units and ships when wholly submerged, by ground and hover units as a bank (<see cref="SetBank"/>).</summary>
     public void SetWater(int x, int y, bool water)
     {
         _water[y * Width + x] = water;
         Version++;
     }
 
+    /// <summary>Whether any corner of the cell is under water (a bank or a wholly submerged cell).</summary>
     public bool IsWater(int x, int y) => InBounds(x, y) && _water[y * Width + x];
 
-    /// <summary>Marks a cell as carrying a bridge deck: ships cannot pass under it (ground passability is set separately).</summary>
-    public void SetDeck(int x, int y, bool deck)
-    {
-        if (!InBounds(x, y))
-            return;
-        _deck[y * Width + x] = deck;
-        Version++;
-    }
+    /// <summary>Whether all four corners of the cell are under water.</summary>
+    public bool IsSubmerged(int x, int y) => InBounds(x, y) && _water[y * Width + x] && !_bank[y * Width + x];
 
     public bool IsDeck(int x, int y) => InBounds(x, y) && _deck[y * Width + x];
 
-    /// <summary>Marks a water cell as shallow shore (partly dry): hover units cross it, ships keep off it.</summary>
-    public void SetShallow(int x, int y, bool shallow)
+    /// <summary>Whether only some corners of the cell are under water; the bake also marks a wholly submerged cell of the map's closed border, and any on lava, so, which closes it to hover units and ships (<see cref="TerrainBake"/>).</summary>
+    public bool IsBank(int x, int y) => InBounds(x, y) && _water[y * Width + x] && _bank[y * Width + x];
+
+    /// <summary>Gives a cell what the bake made of it, a bridge deck over it left alone. Returns whether anything changed.</summary>
+    internal bool SetGround(int x, int y, TerrainBake.Ground ground)
+    {
+        var i = y * Width + x;
+        if (_terrainCost[i] == ground.Cost && _class[i] == ground.Class && _water[i] == ground.Water && _bank[i] == ground.Bank)
+            return false;
+        (_terrainCost[i], _class[i], _water[i], _bank[i]) = (ground.Cost, ground.Class, ground.Water, ground.Bank);
+        Version++;
+        return true;
+    }
+
+    /// <summary>Marks a water cell as a bank (partly dry): its ground cost counts for ground and hover units, ships keep off it.</summary>
+    public void SetBank(int x, int y, bool bank)
     {
         if (!InBounds(x, y))
             return;
-        _shallow[y * Width + x] = shallow;
+        _bank[y * Width + x] = bank;
         Version++;
     }
 
-    /// <summary>Takes over a cell's ground from another grid of the same size: its cost, water, shallow shore and bridge deck, not what occupies it.</summary>
+    /// <summary>
+    /// Takes over a cell's ground from another grid of the same size: its cost, water, bank and bridge deck, not what occupies it.
+    /// The terrain's steps are taken over apart (<see cref="CopySteps"/>); those the deck changes follow it here.
+    /// </summary>
     internal void CopyGround(NavGrid from, int x, int y)
     {
         var i = y * Width + x;
-        (_terrainCost[i], _water[i], _shallow[i], _deck[i]) = (from._terrainCost[i], from._water[i], from._shallow[i], from._deck[i]);
+        var deckChanged = _deck[i] != from._deck[i] || _deckHeight[i] != from._deckHeight[i] || _deckEnd[i] != from._deckEnd[i];
+        if (!deckChanged && _terrainCost[i] == from._terrainCost[i] && _water[i] == from._water[i] && _bank[i] == from._bank[i])
+            return;
+        (_terrainCost[i], _water[i], _bank[i]) = (from._terrainCost[i], from._water[i], from._bank[i]);
         Version++;
+        if (deckChanged)
+            SetDeck(x, y, from._deck[i], from._deckHeight[i], from._deckEnd[i]);
     }
 
     /// <summary>
@@ -231,7 +258,7 @@ public sealed class NavGrid
 
     /// <summary>Ground movement cost of entering the cell, or 0 if it cannot be entered.</summary>
     public byte Cost(int x, int y) =>
-        !InBounds(x, y) || _occupancy[y * Width + x] > 0 ? Blocked : _terrainCost[y * Width + x];
+        !InBounds(x, y) || _occupancy[y * Width + x] > 0 ? Blocked : _deck[y * Width + x] ? Normal : _terrainCost[y * Width + x];
 
     /// <summary>Movement cost for a movement class, or 0 if the cell cannot be entered.</summary>
     public byte Cost(int x, int y, MovementClass movement)
@@ -244,11 +271,11 @@ public sealed class NavGrid
             case MovementClass.Air:
                 return Normal;
             case MovementClass.Naval:
-                return _water[i] && !_shallow[i] && !_deck[i] && _occupancy[i] == 0 ? Normal : Blocked;
+                return _water[i] && !_bank[i] && !_deck[i] && _occupancy[i] == 0 ? Normal : Blocked;
             case MovementClass.Hover:
                 if (_occupancy[i] > 0)
                     return Blocked;
-                return _water[i] ? Normal : _terrainCost[i];
+                return _deck[i] || (_water[i] && !_bank[i]) ? Normal : _terrainCost[i];
             default:
                 return Cost(x, y);
         }

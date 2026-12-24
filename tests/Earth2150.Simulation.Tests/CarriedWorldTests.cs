@@ -121,11 +121,7 @@ public class CarriedWorldTests
             },
             TransportMode = TransportMode.Original, WorldNumber = 2, CanTravelTo = (_, _) => false,
         };
-        for (var y = 0; y < Size; y++)
-        {
-            for (var x = 0; x < Size; x++)
-                nav.SetTerrainCost(x, y, world.Heights.CellRule(x, y).Cost);
-        }
+        TerrainBake.Bake(world.Heights, nav); // as the level loader does
 
         var underground = new NavGrid(Size, Size, NavGrid.Blocked);
         var plane = Enumerable.Repeat((byte)0x40, Size * Size).ToArray();

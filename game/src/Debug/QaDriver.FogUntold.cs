@@ -70,13 +70,16 @@ public partial class QaDriver
         }
     }
 
-    /// <summary>An enemy tower at a place nobody of the own side sees, away from the others of these checks.</summary>
-    private Unit? Remote(Unit near, int owner, List<int> spawned, Func<(int X, int Y), bool>? fits = null)
+    /// <summary>An enemy tower at a place nobody of the own side sees, away from the others of these checks; closer to them once the level has no such place left.</summary>
+    private Unit? Remote(Unit near, int owner, List<int> spawned, Func<(int X, int Y), bool>? fits = null) =>
+        Remote(near, owner, spawned, 12, fits) ?? Remote(near, owner, spawned, 9, fits);
+
+    private Unit? Remote(Unit near, int owner, List<int> spawned, int apart, Func<(int X, int Y), bool>? fits)
     {
         foreach (var cell in FreeCells(near.Position.Cell, 6000, 10))
         {
             if (_world.IsCellVisible(_player, cell.X, cell.Y) ||
-                spawned.Select(_world.Find).OfType<Unit>().Any(u => Math.Max(Math.Abs(u.Position.Cell.X - cell.X), Math.Abs(u.Position.Cell.Y - cell.Y)) < 12))
+                spawned.Select(_world.Find).OfType<Unit>().Any(u => Math.Max(Math.Abs(u.Position.Cell.X - cell.X), Math.Abs(u.Position.Cell.Y - cell.Y)) < apart))
                 continue;
             if (fits?.Invoke(cell) == false || SpawnFinishedAt("EDBST", cell, owner) is not { } tower)
                 continue;
@@ -234,7 +237,7 @@ public partial class QaDriver
         var owner = tower.Owner;
         await Sight(cell, true);
         var design = designs.First(d => d.Stats.Weapons.Any(w => w.Effect == WeaponEffect.Disable));
-        var (x, y) = FreeCellNear((cell.X + 3, cell.Y), 3);
+        var (x, y) = FreeCells((cell.X + 3, cell.Y), 60, 0).FirstOrDefault(c => Ring(cell, 2).Any(beside => LandWay(c, beside)), (cell.X + 3, cell.Y)); // a way to the tower
         var gun = _world.SpawnUnit(design.Blueprint, rival, FixVec2.CellCenter(x, y), 0, design.Stats);
         spawned.Add(gun.Id);
         await Frames(3); // its view is made now, not afterwards

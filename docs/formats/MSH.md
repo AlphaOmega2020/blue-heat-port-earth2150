@@ -133,7 +133,7 @@ that a mod adds, or one with an empty footprint. Two simplifications are the rem
 - Tunnel entrances get no footprint. They are lift pads that units drive onto (`StructureRole.TunnelEntrance`).
 - Top elevations are not used (units do not stand on roofs). The corner maps (`0x1B8`) are used: a diagonal step past the corner of a
   building stays open where the mesh says so (`NavGrid.OpenCornerDiagonal`, `MeshFootprint.Corners`); the per-slot flags at `0x198`
-  are not [M]. Terrain that blocks keeps its corners shut (the port's own rule; the original opens them).
+  are not [M]. Blocked terrain beside a diagonal closes it only in the tunnels' grid (the port's own rule there); on the surface the terrain's steps decide, as in the original (#108).
 
 Level audit (`--smoke-levels`, `SMOKE ACCESS SUMMARY`) on the 109 levels, before and after the switch from model boxes
 to the descriptors (2026-10-16):
@@ -145,6 +145,6 @@ to the descriptors (2026-10-16):
 | units placed on blocked cells | 46 | 33 |
 | units in pockets | 3 | 3 |
 
-All 33 remaining units stand on water or shore cells, not on footprints: 32 ships in shallows the remake's 0.25-cell
-ship depth rejects, and one ED tank on a shore cell (!243). All 3 pockets are ships in small pools. The game frees
-all of them within the first minute.
+All 33 remaining units then stood on water or shore cells, not on footprints: 32 ships in shallows that the remake's
+0.25-cell ship depth rejected (since #108 ships use every wholly submerged cell, as the original does), and one ED tank
+on a shore cell (!243). All 3 pockets were ships in small pools. The game frees all of them within the first minute.

@@ -50,7 +50,9 @@ public sealed class LndFile
         using var r = new BinaryReader(new MemoryStream(data, offset, data.Length - offset));
         var width = r.ReadInt32();
         var height = r.ReadInt32();
-        var margin = r.ReadInt32();
+        // A border wider than the map closes all of it, so nothing is lost by cutting a broken file's width to the map's: the simulation
+        // doubles it (SimWorld.Border). A negative one stays "no border" (-1).
+        var margin = Math.Clamp(r.ReadInt32(), -1, Math.Max(Math.Max(width, height), -1));
         var name = ReadString(r);
         int tileSet;
         if (version >= 4)

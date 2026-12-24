@@ -43,6 +43,7 @@ public static class LevelTerrain
             TileOrientation = orientation,
             Diagonals = diagonals,
             TileSet = lnd.TileSet + 1,
+            Margin = lnd.Margin,
             WaterLevels = hasWater ? water : null,
         };
     }

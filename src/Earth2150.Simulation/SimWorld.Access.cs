@@ -34,7 +34,7 @@ public sealed record AccessIssue(AccessIssueKind Kind, int UnitId, string TypeId
 /// building's own door must open onto open ground, and a building may not cut off a pocket holding a ground unit or a
 /// production building's exit.</item>
 /// </list>
-/// Areas are the pathfinder's connected regions (4-neighbour flood fill per movement class, cached per grid version), so
+/// Areas are the pathfinder's connected regions (a flood fill over the open steps per movement class, cached per grid version), so
 /// everything here is deterministic.
 /// </summary>
 public sealed partial class SimWorld
@@ -42,14 +42,20 @@ public sealed partial class SimWorld
     /// <summary>A walkable area smaller than this (cells) is a pocket: a dead end between buildings, cliffs and water.</summary>
     public const int OpenAreaCells = 32;
 
-    /// <summary>How far (cells) spawn and escape searches look for open ground.</summary>
-    private const int FreeCellSearchRadius = 12;
+    /// <summary>How far (cells) spawn and escape searches look for open ground: from the map's edge past its closed border (17 cells on the levels, SimWorld.Border).</summary>
+    private const int FreeCellSearchRadius = 20;
 
     /// <summary>How far (cells) a new unit without a rally point drives on from the building.</summary>
     private const int ExitClearance = 3;
 
     /// <summary>Idle units check every this many ticks (staggered by id) whether they stand where they cannot move.</summary>
     private const int EscapeInterval = 10;
+
+    /// <summary>
+    /// Copies the pathfinder's connected regions of the surface for a movement class (0: no such unit stands there) and their sizes by
+    /// id. Public for the computer players' map (a read, no state).
+    /// </summary>
+    public void CopySurfaceRegions(MovementClass movement, int[] regions, List<int> sizes) => _pathfinder.CopyRegions(movement, regions, sizes);
 
     private Pathfinder PathfinderFor(int layer) =>
         layer == UndergroundLayer ? _undergroundPathfinder ??= new Pathfinder(Underground) : _pathfinder;
@@ -146,7 +152,7 @@ public sealed partial class SimWorld
         _ => (v.Y, -v.X),
     };
 
-    private static bool Covers(IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) cell)
+    internal static bool Covers(IReadOnlyList<(int X, int Y)> footprint, (int X, int Y) cell)
     {
         for (var i = 0; i < footprint.Count; i++)
         {
@@ -309,7 +315,7 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// For a freshly loaded level: units the level placed where they could not get away (on blocked cells or in pockets,
-    /// mostly where the remake's shore, slope and ship-depth rules differ from the original's) drive to the
+    /// none on the original's levels, where the port's rules are the original's) drive to the
     /// nearest open cell when the game starts. They stay where they are until the first tick, so scripts still find them
     /// by their cells. Returns how many were sent.
     /// </summary>
@@ -367,8 +373,9 @@ public sealed partial class SimWorld
     private int NextFloodStamp() => ++_floodStamp;
 
     /// <summary>
-    /// Ground-passable surface cells reachable from <paramref name="start"/> by 4-neighbour steps, not entering cells
-    /// whose <see cref="_floodWall"/> mark is <paramref name="wall"/> (0: none), counted up to <paramref name="limit"/>.
+    /// Ground-passable surface cells reachable from <paramref name="start"/> by the steps units take (<see cref="NavGrid.CanStep"/>), not
+    /// entering cells whose <see cref="_floodWall"/> mark is <paramref name="wall"/> (0: none) nor passing them diagonally (the cells of a
+    /// planned building, whose corners count as closed), counted up to <paramref name="limit"/>.
     /// The cells found are left in <see cref="_floodCells"/>.
     /// </summary>
     private int Flood((int X, int Y) start, int wall, int limit, NavGrid nav)
@@ -384,25 +391,21 @@ public sealed partial class SimWorld
             var i = _floodCells[head];
             var y = i / width;
             var x = i - y * width;
-            if (x + 1 < width)
-                Visit(i + 1, x + 1, y);
-            if (x > 0)
-                Visit(i - 1, x - 1, y);
-            if (y + 1 < height)
-                Visit(i + width, x, y + 1);
-            if (y > 0)
-                Visit(i - width, x, y - 1);
+            for (var d = 0; d < 8; d++)
+            {
+                int dx = Pathfinder.DirectionX[d], dy = Pathfinder.DirectionY[d];
+                if ((uint)(x + dx) >= (uint)width || (uint)(y + dy) >= (uint)height)
+                    continue;
+                var next = i + dy * width + dx;
+                if (_floodSeen[next] == stamp || (wall != 0 && (_floodWall[next] == wall || (d >= 4 && (_floodWall[i + dx] == wall || _floodWall[i + dy * width] == wall)))) ||
+                    !nav.CanStep(x, y, dx, dy, MovementClass.Ground))
+                    continue;
+                _floodSeen[next] = stamp;
+                _floodCells.Add(next);
+            }
         }
 
         return System.Math.Min(_floodCells.Count, limit);
-
-        void Visit(int index, int x, int y)
-        {
-            if (_floodSeen[index] == stamp || (wall != 0 && _floodWall[index] == wall) || !nav.IsPassable(x, y))
-                return;
-            _floodSeen[index] = stamp;
-            _floodCells.Add(index);
-        }
     }
 
     private List<(int X, int Y)> ExitLanes(SiteKnowledge? known)
@@ -454,9 +457,10 @@ public sealed partial class SimWorld
                 return "exit blocked";
         }
 
-        // Areas next to the site that it would cut off: a pocket may not hold a ground unit or a production exit.
+        // Areas next to the site, by a side or by a corner (a diagonal step passes closed cells), that it would cut off: a pocket may
+        // not hold a ground unit or a production exit.
         var done = wall;
-        foreach (var cell in RingCells(footprint, diagonals: false, _ringCells))
+        foreach (var cell in RingCells(footprint, diagonals: true, _ringCells))
         {
             if (!nav.IsPassable(cell.X, cell.Y) || _floodDone[cell.Y * Nav.Width + cell.X] == done)
                 continue;
@@ -488,8 +492,11 @@ public sealed partial class SimWorld
         for (var k = 0; k < cells.Count; k++)
         {
             int x = cells[k] % Nav.Width, y = cells[k] / Nav.Width;
-            if (Unexplored(x - 1, y, known) || Unexplored(x + 1, y, known) || Unexplored(x, y - 1, known) || Unexplored(x, y + 1, known))
-                return true;
+            for (var d = 0; d < 8; d++)
+            {
+                if (Unexplored(x + Pathfinder.DirectionX[d], y + Pathfinder.DirectionY[d], known))
+                    return true;
+            }
         }
 
         return false;
@@ -516,7 +523,7 @@ public sealed partial class SimWorld
         }
 
         var done = wall;
-        foreach (var cell in RingCells(footprint, diagonals: false, _ringCells))
+        foreach (var cell in RingCells(footprint, diagonals: true, _ringCells))
         {
             if (!Nav.IsPassable(cell.X, cell.Y) || _floodDone[cell.Y * Nav.Width + cell.X] == done)
                 continue;

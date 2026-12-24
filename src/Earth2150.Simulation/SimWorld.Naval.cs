@@ -73,7 +73,7 @@ public sealed partial class SimWorld
     {
         var nav = SiteNav(SurfaceLayer, known);
         return !HasWorks(x, y, known) && !nav.IsOccupied(x, y) && !UnitStandsAt(SurfaceLayer, x, y, known) && !Covers(open, (x, y)) &&
-            !nav.IsDeck(x, y) && (nav.IsPassable(x, y) || nav.IsWater(x, y));
+            !nav.IsDeck(x, y) && !InBorder(x, y) && (nav.IsPassable(x, y) || nav.IsWater(x, y));
     }
 
     private string? ShipyardSiteProblem(IReadOnlyList<(int X, int Y)> footprint, int? heading, List<(int X, int Y)> open, SiteKnowledge? known)
@@ -178,25 +178,22 @@ public sealed partial class SimWorld
             var i = _floodCells[head];
             var y = i / width;
             var x = i - y * width;
-            if (x + 1 < width)
-                Visit(i + 1, x + 1, y);
-            if (x > 0)
-                Visit(i - 1, x - 1, y);
-            if (y + 1 < height)
-                Visit(i + width, x, y + 1);
-            if (y > 0)
-                Visit(i - width, x, y - 1);
+            for (var d = 0; d < 8; d++)
+            {
+                int dx = Pathfinder.DirectionX[d], dy = Pathfinder.DirectionY[d];
+                if ((uint)(x + dx) >= (uint)width || (uint)(y + dy) >= (uint)height)
+                    continue;
+                // The planned yard's cells count as its corners (Flood).
+                var next = i + dy * width + dx;
+                if (_floodWall[next] == inside || _floodSeen[next] == seen || (d >= 4 && (_floodWall[i + dx] == inside || _floodWall[i + dy * width] == inside)) ||
+                    !nav.CanStep(x, y, dx, dy, MovementClass.Naval))
+                    continue;
+                _floodSeen[next] = seen;
+                _floodCells.Add(next);
+            }
         }
 
         return _floodCells.Count;
-
-        void Visit(int index, int x, int y)
-        {
-            if (_floodWall[index] == inside || _floodSeen[index] == seen || !nav.IsPassable(x, y, MovementClass.Naval))
-                return;
-            _floodSeen[index] = seen;
-            _floodCells.Add(index);
-        }
     }
 
     /// <summary>Navigable cells within <see cref="DockReach"/> of a footprint's bounds, nearest rings first (row-major within a ring).</summary>

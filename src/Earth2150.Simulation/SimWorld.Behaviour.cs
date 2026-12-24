@@ -1,5 +1,6 @@
 using Earth2150.Simulation.Combat;
 using Earth2150.Simulation.Math;
+using Earth2150.Simulation.Navigation;
 using Earth2150.Simulation.Replay;
 using Earth2150.Simulation.Units;
 
@@ -1082,6 +1083,8 @@ public sealed partial class SimWorld
         var (ex, ey) = escorted.Position.Cell;
         var nav = NavFor(escorted.Layer);
         var goal = (System.Math.Clamp(ex + b.EscortOffset.X, 0, nav.Width - 1), System.Math.Clamp(ey + b.EscortOffset.Y, 0, nav.Height - 1));
+        if (unit.Stats.Movement == MovementClass.Air)
+            goal = CutToAirspace(goal); // its place next to a unit at the map's edge (SimWorld.Border)
         if (unit.Layer == escorted.Layer && ScriptDistance(goal, unit.Position.Cell) <= 0)
         {
             unit.Path.Clear();
@@ -1107,8 +1110,9 @@ public sealed partial class SimWorld
         if (unit.Layer != b.FireLayer || !PointInReach(unit, unit.Weapons[0].Stats, point))
         {
             b.GroundShots = 0;
-            if (unit.Path.Count == 0 || unit.Path[^1] != b.FirePoint)
-                PlanPath(unit, b.FirePoint, b.FireLayer);
+            var goal = unit.Stats.Movement == MovementClass.Air ? CutToAirspace(b.FirePoint) : b.FirePoint; // SimWorld.Border
+            if (unit.Path.Count == 0 || unit.Path[^1] != goal)
+                PlanPath(unit, goal, b.FireLayer);
             return;
         }
 

@@ -436,12 +436,14 @@ public sealed class TransporterCargoSnapshot
 /// beam and the unit it is held on, and the season; the weapons of an older snapshot aim anew. Version 12 adds the segments of
 /// the ground units' steps (a start, a crossing along an arc, a stop: their kind and the direction a unit entered its cell, whether
 /// a push began a start) and the 45° segment of a turn on the spot under way; a step of an older snapshot finishes the way it
-/// began, from centre to centre. Version 1 (without the ground)
+/// began, from centre to centre. Version 13 adds the original's passability (issue #108): water and steps of the cells baked since the level
+/// began, the vertices painted dug soil, and the bridges' deck heights and ends; the cells an older snapshot lists are baked by the new
+/// rules, its changed vertices counting as painted. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -452,6 +454,8 @@ public sealed class WorldSnapshot
     public const int SmeltPayVersion = 5;
     /// <summary>The first version whose ground steps are segments (kind, entry direction and push in the step's fields 8 to 10); older steps go from centre to centre.</summary>
     public const int SegmentsVersion = 12;
+    /// <summary>The first version that carries the ground as baked by the original's rules (issue #108); an older one's changed cells are baked again.</summary>
+    public const int PassabilityVersion = 13;
 
     public int Version { get; set; } = CurrentVersion;
     public List<EntitySnapshot> Entities { get; set; } = [];
@@ -472,9 +476,14 @@ public sealed class WorldSnapshot
 
     /// <summary>Terrain vertices changed by flatten and trench orders, as [vertex index, height] (raw 8.8 units).</summary>
     public List<int[]> Heights { get; set; } = [];
+    /// <summary>Terrain vertices painted dug soil by work on the ground (vertex indices, version 13), moved or not.</summary>
+    public List<int> PaintedVertices { get; set; } = [];
     /// <summary>The terrain heights' change hash (part of the state hash).</summary>
     public long HeightsRevision { get; set; }
-    /// <summary>Ground cost and class of every cell a site or terraform order re-derived, as [cell index, cost, class] (older snapshots: no class).</summary>
+    /// <summary>
+    /// Every cell whose ground or steps a later bake changed, as [cell index, cost, class, water (0 dry, 1 bank, 2 submerged), steps]
+    /// (before version 13 cost and class alone, older snapshots: no class).
+    /// </summary>
     public List<int[]> GroundCosts { get; set; } = [];
     /// <summary>Dug trench cells (cell indices); a trench is not dug twice.</summary>
     public List<int> Trenches { get; set; } = [];
@@ -486,8 +495,10 @@ public sealed class WorldSnapshot
     public List<int> LinkedEntrances { get; set; } = [];
     /// <summary>Wall, bridge and laser fence orders as [player, kind, entity index…] (a bridge's pieces share one deck).</summary>
     public List<int[]> WorksJobs { get; set; } = [];
-    /// <summary>Finished bridge pieces as [entity index, ground cost of the cell under the bridge].</summary>
+    /// <summary>Finished bridge pieces as [entity index] (before version 13 with the ground cost of the cell under the bridge).</summary>
     public List<int[]> BridgeDecks { get; set; } = [];
+    /// <summary>Bridge pieces, sites included, as [entity index, deck height in raw 8.8 units, way out of an end piece or -1] (version 13).</summary>
+    public List<int[]> BridgePieces { get; set; } = [];
     /// <summary>Script players' military unit limits as [player, enabled (0/1), limit].</summary>
     public List<int[]> UnitLimits { get; set; } = [];
     /// <summary>Landing zones set "Aktiv" (the original transporter lands there) as [player, entity index].</summary>
@@ -1207,11 +1218,16 @@ public sealed partial class SimWorld
         if (Heights != null)
         {
             snapshot.Heights.AddRange(Heights.Changes.Select(c => new[] { c.Index, c.Height }));
+            snapshot.PaintedVertices.AddRange(Heights.Painted);
             snapshot.HeightsRevision = Heights.Revision;
         }
 
-        foreach (var cell in _rederivedCells)
-            snapshot.GroundCosts.Add([cell, Nav.TerrainCost(cell % Nav.Width, cell / Nav.Width), Nav.GroundClassAt(cell % Nav.Width, cell / Nav.Width)]);
+        foreach (var cell in _rederivedCells.Order())
+        {
+            int x = cell % Nav.Width, y = cell / Nav.Width;
+            snapshot.GroundCosts.Add([cell, Nav.GroundCostAt(x, y), Nav.GroundClassAt(x, y), Nav.IsSubmerged(x, y) ? 2 : Nav.IsWater(x, y) ? 1 : 0, Nav.GroundStepsAt(x, y)]);
+        }
+
         // Trench orders in progress go on (version 3), so their undug cells stay taken.
         snapshot.Trenches.AddRange(_trenchCells.Select(c => c.Y * Nav.Width + c.X).Order());
         foreach (var (cell, id) in _dugCells)
@@ -1229,8 +1245,12 @@ public sealed partial class SimWorld
 
         foreach (var unit in _units)
         {
-            if (_bridgeDecks.TryGetValue(unit.Id, out var deck) && index.TryGetValue(unit.Id, out var i))
-                snapshot.BridgeDecks.Add([i, deck.Cost]);
+            if (!index.TryGetValue(unit.Id, out var i))
+                continue;
+            if (_bridgeDecks.ContainsKey(unit.Id))
+                snapshot.BridgeDecks.Add([i]);
+            if (_bridgePieces.TryGetValue(unit.Id, out var piece))
+                snapshot.BridgePieces.Add([i, piece.Height, piece.End]);
         }
     }
 
@@ -1379,22 +1399,39 @@ public sealed partial class SimWorld
     private void RestoreGround(WorldSnapshot snapshot)
     {
         var cells = Nav.Width * Nav.Height;
-        if (Heights != null && (snapshot.Heights?.Count > 0 || snapshot.HeightsRevision != 0))
-            Heights.Restore((snapshot.Heights ?? []).Where(h => h is { Length: 2 }).Select(h => (h[0], h[1])), snapshot.HeightsRevision);
-        // A snapshot is read from disk: a null list is an empty one, and a cost only the ones the rules give (TerrainHeights.CellRule)
-        // is kept, as a cast to byte would turn 256 into blocked and 266 into normal, a cost the hash does not see.
+        var baked = snapshot.Version >= WorldSnapshot.PassabilityVersion;
+        if (Heights != null && (snapshot.Heights?.Count > 0 || snapshot.PaintedVertices?.Count > 0 || snapshot.HeightsRevision != 0))
+        {
+            var changes = (snapshot.Heights ?? []).Where(h => h is { Length: 2 }).Select(h => (Index: h[0], Height: h[1])).ToList();
+            Heights.Restore(changes, baked ? snapshot.PaintedVertices ?? [] : changes.Select(c => c.Index).ToList(), snapshot.HeightsRevision);
+        }
+
+        // As RebakeCells does in the running game: a world put together without a bake (tests) holds steps once a bake changed a cell.
+        if (Heights != null && !Nav.HasSteps && snapshot.GroundCosts is { Count: > 0 })
+            Nav.EnableSteps();
+
+        // A snapshot is read from disk: a null list is an empty one, and only values the bake gives (TerrainBake) are kept, as a cast to
+        // byte would turn 256 into blocked and 266 into normal, a cost the hash does not see.
         foreach (var entry in snapshot.GroundCosts ?? [])
         {
-            if (entry is not { Length: 2 or 3 } || entry[0] < 0 || entry[0] >= cells ||
-                (entry[1] != NavGrid.Normal && entry[1] != TerrainHeights.SteepCost && entry[1] != NavGrid.Blocked))
+            if (entry is not { Length: 2 or 3 or 5 } || entry[0] < 0 || entry[0] >= cells ||
+                (entry[1] != NavGrid.Normal && entry[1] != TerrainBake.SteepCost && entry[1] != NavGrid.Blocked))
                 continue;
-            var cell = entry[0];
-            Nav.SetTerrainCost(cell % Nav.Width, cell / Nav.Width, (byte)entry[1]);
-            // The class is the one the live world had: it follows the heights only where a site or a terraform order derived
-            // the cell again (RederiveClass), not wherever a vertex moved since. An older snapshot (two numbers) and an unknown
-            // class leave the class the freshly loaded level gave the cell.
-            if (entry.Length == 3 && NavGrid.IsGroundClass(entry[2]))
-                Nav.SetClass(cell % Nav.Width, cell / Nav.Width, (byte)entry[2]);
+            int cell = entry[0], x = cell % Nav.Width, y = cell / Nav.Width;
+            // Before version 13 the port's own limits decided: the cell and its steps are baked by the original's.
+            if (!baked && Heights is { } heights)
+            {
+                RebakeCells(heights, x, y, x, y);
+                continue;
+            }
+
+            // What the live world had: it follows the heights only where the cell was baked again, not wherever a vertex moved
+            // since. An unknown class, water or step leaves what the freshly loaded level gave the cell.
+            var water = entry.Length == 5 && entry[3] is >= 0 and <= 2 ? entry[3] : Nav.IsSubmerged(x, y) ? 2 : Nav.IsWater(x, y) ? 1 : 0;
+            var cellClass = entry.Length >= 3 && NavGrid.IsGroundClass(entry[2]) ? (byte)entry[2] : Nav.GroundClassAt(x, y);
+            Nav.SetGround(x, y, new TerrainBake.Ground((byte)entry[1], cellClass, water != 0, water == 1));
+            if (entry.Length == 5 && entry[4] is >= 0 and <= NavGrid.AllSteps && Nav.HasSteps)
+                Nav.SetGroundSteps(x, y, (byte)entry[4]);
             _rederivedCells.Add(cell);
         }
 
@@ -1413,6 +1450,68 @@ public sealed partial class SimWorld
         }
 
         _tunnelHash = snapshot.TunnelHash;
+    }
+
+    /// <summary>
+    /// The deck heights and ends of the bridges of a snapshot from before version 13, which carried neither: as their orders would lay them
+    /// now. An end piece stands on dry ground at the end of its order's cells, the way its own heading faces.
+    /// </summary>
+    private void PlanOldBridges()
+    {
+        var cells = new List<(int X, int Y)>();
+        foreach (var job in _worksJobs)
+        {
+            if (job.Kind != WorksKind.Bridge)
+                continue;
+            cells.Clear();
+            foreach (var id in job.SitesInternal)
+            {
+                if (Find(id) is { } site)
+                    cells.Add(site.Position.Cell);
+            }
+
+            if (cells.Count == 0)
+                continue;
+            var height = BridgeDeckHeight(cells);
+            int minX = cells.Min(c => c.X), maxX = cells.Max(c => c.X), minY = cells.Min(c => c.Y), maxY = cells.Max(c => c.Y);
+            foreach (var id in job.SitesInternal)
+            {
+                if (Find(id) is not { } site)
+                    continue;
+                // Only a piece of an end type has a way out, and it faces outwards (PlanBridge), so its own heading names it: a span of
+                // a narrow bridge faces the way an end piece does. The cells left only rule out an axis the bridge clearly does not run
+                // along: a bridge is at most two lanes wide, so one that spans three rows or more along an axis does not run along the
+                // other. A stub of up to two rows keeps both.
+                var (x, y) = site.Position.Cell;
+                var alongX = maxY - minY < 2;
+                var alongY = maxX - minX < 2;
+                var end = Nav.IsWater(x, y) || IsBridgeSpan(site) ? NavGrid.EndNone
+                    : FootprintShape.Quarter(site.Heading) switch
+                    {
+                        0 when alongX && x == maxX => NavGrid.EndEast,
+                        0x8000 when alongX && x == minX => NavGrid.EndWest,
+                        0x4000 when alongY && y == maxY => NavGrid.EndSouth,
+                        0xC000 when alongY && y == minY => NavGrid.EndNorth,
+                        _ => NavGrid.EndNone,
+                    };
+                _bridgePieces[id] = (height, end);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the piece is of a span's type of the bridge pieces of a builder in the world. With no such builder left it is not known
+    /// to be one, and its heading decides alone: a whole bridge keeps its ways out.
+    /// </summary>
+    private bool IsBridgeSpan(Unit piece)
+    {
+        foreach (var unit in _units)
+        {
+            if (unit.Stats.Builder?.Bridge is { } set && (piece.TypeId == set.NarrowSpan || piece.TypeId == set.WideSpan))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1438,13 +1537,13 @@ public sealed partial class SimWorld
 
         foreach (var deck in _bridgeDecks.Values)
         {
-            Nav.SetTerrainCost(deck.X, deck.Y, deck.Cost);
             Nav.SetDeck(deck.X, deck.Y, false);
         }
 
         _laserLinks.Clear();
         LaserLinksVersion++; // the active links above are gone without switching off (the presentation follows the counter)
         _bridgeDecks.Clear();
+        _bridgePieces.Clear();
         _worksCells.Clear();
         _worksJobs.Clear();
         _worksJobBySite.Clear();
@@ -1500,14 +1599,24 @@ public sealed partial class SimWorld
                 _worksJobs.Add(job);
         }
 
+        foreach (var entry in snapshot.BridgePieces ?? [])
+        {
+            if (entry is [var i, var height, var end] && height is >= 0 and <= MaxGroundLevel && end is >= NavGrid.EndNone and <= NavGrid.EndEast &&
+                Restored(i) is { Stats.Works: WorksKind.Bridge } piece)
+                _bridgePieces[piece.Id] = (height, end);
+        }
+
+        if (snapshot.Version < WorldSnapshot.PassabilityVersion)
+            PlanOldBridges();
         foreach (var entry in snapshot.BridgeDecks)
         {
-            if (entry is not [var i, var cost] || Restored(i) is not { Stats.Works: WorksKind.Bridge, UnderConstruction: false } piece)
+            if (entry is not { Length: 1 or 2 } || Restored(entry[0]) is not { Stats.Works: WorksKind.Bridge, UnderConstruction: false } piece)
                 continue;
             var (x, y) = piece.Position.Cell;
-            _bridgeDecks[piece.Id] = (x, y, (byte)cost);
-            Nav.SetTerrainCost(x, y, NavGrid.Normal);
-            Nav.SetDeck(x, y, true);
+            var (height, end) = BridgePieceOf(piece);
+            _bridgePieces[piece.Id] = (height, end); // kept for the next save, as UpdateWorks does
+            _bridgeDecks[piece.Id] = (x, y);
+            Nav.SetDeck(x, y, true, height, end);
         }
 
         foreach (var i in snapshot.LinkedEntrances)

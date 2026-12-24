@@ -439,22 +439,12 @@ public sealed class OutskirtField
         return _wet[i] > 0 ? _level[i] : null;
     }
 
-    /// <summary>Number of vertices on the edge loop (see <see cref="EdgeVertex"/>).</summary>
-    public int Perimeter => _p;
-
     /// <summary>
-    /// Vertex <paramref name="i"/> of the edge loop, clockwise from the top-left corner: (i, 0) along the north edge, then
-    /// the east, south and west edges (the loop position of a point on the border is the distance along it from there).
+    /// Water surface at a vertex of the map as drawn, or null where it is dry: for the barrier line, which stands inside the map
+    /// (<see cref="MapBoundary"/>).
     /// </summary>
-    public (int X, int Y) EdgeVertex(int i) => PerimeterVertex((i % _p + _p) % _p);
-
-    /// <summary>
-    /// Water surface at edge vertex <paramref name="i"/> as drawn (the map's own water or the level the sea continues at),
-    /// or null where the edge is dry.
-    /// </summary>
-    public float? EdgeWater(int i)
+    public float? WaterSurface(int x, int y)
     {
-        var (x, y) = EdgeVertex(i);
         var level = MathF.Max(_grid.WaterAt(x, y), EdgeWaterLevel(x, y) ?? 0f);
         return level > VisualHeight(x, y) ? level : null;
     }

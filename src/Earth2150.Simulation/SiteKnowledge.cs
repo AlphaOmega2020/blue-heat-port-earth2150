@@ -16,6 +16,9 @@ namespace Earth2150.Simulation;
 /// every check reads it so. That keeps the mist from telling anything, not from differing with the order: a check that floods or
 /// averages over the land beside a site (the pockets a building cuts off, the height a levelled area takes) can come out stricter
 /// or looser than the order, which judges the map, where that land reaches into the mist.</item>
+/// <item>A step between two cells the terrain closes or opens is as it was when both were last in sight, except that a cell explored
+/// for the first time, seen or not, takes its steps to all its neighbours as the map has them then, one out of sight too (<see cref="SimWorld.CopyUnseenGround"/>);
+/// what bridge decks make of the steps follows from the decks as the player knows them.</item>
 /// <item>A cell in sight is as it is, except that an active beam over it counts only when both its posts are known (the screen draws
 /// no other); one out of sight keeps the ground, the trench and the beams it had when last seen. A cell explored but never seen by
 /// the copy (explored before it began, a loaded game: the copy is not saved; or a map revealed) takes from the map only what the
@@ -30,15 +33,22 @@ namespace Earth2150.Simulation;
 /// the player's own (<see cref="SimWorld.AddOnSiteProblem"/>).</item>
 /// <item>Units count only while the player sees them.</item>
 /// </list>
-/// The ground's heights are read live: the terrain is drawn as it is, in sight or not.
+/// The ground's heights are read live: the terrain is drawn as it is, in sight or not. Whether a vertex is cliff rock is not (work on the
+/// ground paints it, which the screen does not draw): it is as it was when a cell at it was last in sight, and for ground explored but
+/// never seen by the copy as the map has it then (<see cref="TakeVertices"/>).
 /// <para>Presentation only. The simulation never makes one and decides every order by the map itself, the same on every peer.
 /// Follow it all the time (<see cref="Follow"/>), shown or not; nothing is allocated unless the map changes or a building is new.</para>
 /// </summary>
 public sealed class SiteKnowledge
 {
     private const byte Beam = 1, Trench = 2;
+    private const byte VertexSoil = 1, VertexRock = 2;
 
     private SimWorld? _world;
+    private TerrainHeights? _terrain;
+    // Per vertex: 0 not taken over yet, else whether it was cliff rock when last seen (VertexSoil, VertexRock). Paint is not drawn, so
+    // it is not read live (TakeVertices).
+    private byte[] _vertices = [];
     private readonly NavGrid?[] _nav = new NavGrid?[2];
     // Per layer, one byte a cell: a beam as last seen, a dug trench as last seen.
     private readonly byte[][] _cells = [[], []];
@@ -48,6 +58,8 @@ public sealed class SiteKnowledge
     private int[] _works = [];
     // Surface cells the player never explored: held occupied and without ground until they are explored (Start, FollowCells).
     private bool[] _closed = [];
+    // The corners the level's own buildings keep open on those cells, set when the cell is opened.
+    private byte[] _closedCorners = [];
     private readonly List<SiteBuilding> _buildings = [];
     private readonly Dictionary<int, int> _index = new();
     private (int Tick, int Vision, int VisionBelow, int Nav, int NavBelow, int Links) _followed;
@@ -78,7 +90,8 @@ public sealed class SiteKnowledge
             return;
         }
 
-        if (!ReferenceEquals(world, _world) || player != Player || _nav[0] is not { } surface || surface.Width != world.Nav.Width || surface.Height != world.Nav.Height)
+        if (!ReferenceEquals(world, _world) || player != Player || _nav[0] is not { } surface || surface.Width != world.Nav.Width || surface.Height != world.Nav.Height ||
+            !ReferenceEquals(world.Heights, _terrain))
             Start(world, player);
         var now = (world.Tick, world.Vision.Version, world.UndergroundVision.Version, world.Nav.Version, world.Underground.Version, world.LaserLinksVersion);
         if (now == _followed)
@@ -105,6 +118,7 @@ public sealed class SiteKnowledge
     public void Forget()
     {
         _world = null;
+        _terrain = null;
         Player = -1;
         _nav[0] = _nav[1] = null;
         _buildings.Clear();
@@ -113,6 +127,10 @@ public sealed class SiteKnowledge
 
     /// <summary>Whether the player has explored the cell of the layer, the surface's by default (false outside the map).</summary>
     public bool IsExplored(int x, int y, int layer = SimWorld.SurfaceLayer) => _world != null && _world.IsExplored(Player, x, y, layer);
+
+    /// <summary>Whether the vertex was cliff rock when the player last had a cell at it in sight (clamped to the grid; false for one never taken over).</summary>
+    internal bool IsRock(int x, int y) =>
+        _terrain is { } terrain && _vertices[System.Math.Clamp(y, 0, terrain.VerticesY - 1) * terrain.VerticesX + System.Math.Clamp(x, 0, terrain.VerticesX - 1)] == VertexRock;
 
     /// <summary>Whether a wall segment or bridge piece, finished or not, stands on the surface cell as far as the player knows.</summary>
     internal bool HasWorks(int x, int y) => Nav(SimWorld.SurfaceLayer).InBounds(x, y) && _works[y * Nav(SimWorld.SurfaceLayer).Width + x] > 0;
@@ -183,25 +201,33 @@ public sealed class SiteKnowledge
     {
         Forget();
         (_world, Player) = (world, player);
+        _terrain = world.Heights;
+        _vertices = _terrain == null ? [] : new byte[_terrain.VerticesX * _terrain.VerticesY];
         _followed = (-1, -1, -1, -1, -1, -1);
         _works = new int[world.Nav.Width * world.Nav.Height];
         _closed = new bool[_works.Length];
+        _closedCorners = new byte[_works.Length];
         for (var layer = 0; layer < 2; layer++)
         {
             var live = world.NavFor(layer);
             var nav = _nav[layer] = new NavGrid(live.Width, live.Height);
+            if (live.HasSteps)
+                nav.EnableSteps();
             var cells = _cells[layer] = new byte[live.Width * live.Height];
             // What occupies a cell for good (the level's neutral buildings and objects, drawn from the start) is what no unit's
             // footprint and no beam accounts for.
             var others = new int[cells.Length];
+            var ofUnit = new bool[cells.Length]; // a unit's footprint covers the cell: the corners there may be its, which tell nothing before it is seen
             foreach (var unit in world.Units)
             {
                 if (unit.Layer != layer)
                     continue;
                 foreach (var (x, y) in unit.Footprint)
                 {
-                    if (live.InBounds(x, y))
-                        others[y * live.Width + x]++;
+                    if (!live.InBounds(x, y))
+                        continue;
+                    others[y * live.Width + x]++;
+                    ofUnit[y * live.Width + x] = true;
                 }
             }
 
@@ -222,17 +248,28 @@ public sealed class SiteKnowledge
             for (var i = 0; i < cells.Length; i++)
             {
                 int x = i % live.Width, y = i / live.Width;
+                // The corners of the level's own buildings, as on the map: no unit stands there, so they were there from the start.
+                byte corners = 0;
                 if (live.OccupancyCount(x, y) > others[i])
+                {
                     nav.Occupy(x, y, true);
+                    corners = ofUnit[i] ? (byte)0 : live.OpenCorners(x, y);
+                }
+
                 if (layer == SimWorld.SurfaceLayer && !world.IsExplored(player, x, y))
                 {
                     _closed[i] = true; // no ground: nothing of what lies there is read, whatever asks (FollowCells opens it)
+                    _closedCorners[i] = corners;
                     nav.Occupy(x, y, true);
                     continue;
                 }
 
+                if (corners != 0)
+                    nav.SetOpenCorners(x, y, corners);
                 // Out of sight as far as is known: FollowCells copies the cells in sight as they are, straight after.
                 world.CopyUnseenGround(nav, layer, x, y);
+                if (layer == SimWorld.SurfaceLayer)
+                    TakeVertices(x, y, false);
             }
         }
     }
@@ -308,14 +345,63 @@ public sealed class SiteKnowledge
         _buildingsChanged = true;
     }
 
-    /// <summary>Puts a building's cells on the known grid, or takes them off.</summary>
+    /// <summary>
+    /// Puts a building's cells on the known grid, or takes them off, with the corners its mesh keeps open: as the map does it
+    /// (<see cref="SimWorld.StampOpenCorners"/>, <see cref="SimWorld.ReleaseFootprint"/>), so a diagonal past it steps as on the map.
+    /// </summary>
     private void Mark(in SiteBuilding building, bool stands)
     {
         var nav = Nav(building.Layer);
-        for (var i = 0; i < building.Footprint.Count; i++)
-            nav.Occupy(building.Footprint[i].X, building.Footprint[i].Y, stands);
+        if (stands)
+        {
+            for (var i = 0; i < building.Footprint.Count; i++)
+                nav.Occupy(building.Footprint[i].X, building.Footprint[i].Y, true);
+            SimWorld.StampOpenCorners(nav, building.Stats, building.Heading, building.Anchor, building.Footprint);
+        }
+        else
+        {
+            var shared = SimWorld.ClearOpenCorners(nav, building.Stats, building.Heading, building.Anchor, building.Footprint);
+            for (var i = 0; i < building.Footprint.Count; i++)
+                nav.Occupy(building.Footprint[i].X, building.Footprint[i].Y, false);
+            if (shared)
+                StampOthers(nav, building);
+        }
+
         if (building.Works && nav.InBounds(building.Anchor.X, building.Anchor.Y))
             _works[building.Anchor.Y * nav.Width + building.Anchor.X] += stands ? 1 : -1;
+    }
+
+    /// <summary>
+    /// The known buildings that share a cell with <paramref name="gone"/> mark their corners there again, in the order of the map's
+    /// units (by id), as <see cref="SimWorld.ReleaseFootprint"/> does. Nothing is allocated: the next id up is searched for.
+    /// </summary>
+    private void StampOthers(NavGrid nav, in SiteBuilding gone)
+    {
+        var after = int.MinValue;
+        while (true)
+        {
+            var next = -1;
+            for (var i = 0; i < _buildings.Count; i++)
+            {
+                var other = _buildings[i];
+                if (other.Unit.Id <= after || other.Unit.Id == gone.Unit.Id || other.Layer != gone.Layer || (next >= 0 && other.Unit.Id >= _buildings[next].Unit.Id))
+                    continue;
+                for (var c = 0; c < other.Footprint.Count; c++)
+                {
+                    if (SimWorld.Covers(gone.Footprint, other.Footprint[c]))
+                    {
+                        next = i;
+                        break;
+                    }
+                }
+            }
+
+            if (next < 0)
+                return;
+            var building = _buildings[next];
+            SimWorld.StampOpenCorners(nav, building.Stats, building.Heading, building.Anchor, building.Footprint, gone.Footprint);
+            after = building.Unit.Id;
+        }
     }
 
     /// <summary>Copies the ground, the trenches and the beams of the layer's cells in sight, and opens the surface cells explored since.</summary>
@@ -340,7 +426,10 @@ public sealed class SiteKnowledge
                 int ex = i % live.Width, ey = i / live.Width;
                 _closed[i] = false;
                 nav.Occupy(ex, ey, false);
+                if (_closedCorners[i] != 0)
+                    nav.SetOpenCorners(ex, ey, _closedCorners[i]);
                 world.CopyUnseenGround(nav, layer, ex, ey);
+                TakeVertices(ex, ey, false);
                 cells[i] = (byte)(cells[i] & Beam);
             }
 
@@ -348,13 +437,50 @@ public sealed class SiteKnowledge
                 continue;
             int x = i % live.Width, y = i / live.Width;
             nav.CopyGround(live, x, y);
+            nav.CopySteps(live, x, y, SeenSteps(visible, bit, i, x, y, live.Width));
             if (!surface)
                 continue;
+            TakeVertices(x, y, true);
             var beam = _beams[i];
             if (beam != ((cells[i] & Beam) != 0))
                 nav.Occupy(x, y, beam);
             cells[i] = (byte)((beam ? Beam : 0) | (IsDug(world, x, y) ? Trench : 0));
         }
+    }
+
+    /// <summary>
+    /// Takes the material of a surface cell's four vertices from the map: all of them while a cell at them is in sight
+    /// (<paramref name="seen"/>), else (a cell explored for the first time, <see cref="SimWorld.CopyUnseenGround"/>) only those not taken
+    /// over yet, so that a neighbour's memory is not overwritten by the map as it is now. Nothing is allocated.
+    /// </summary>
+    private void TakeVertices(int x, int y, bool seen)
+    {
+        if (_terrain is not { } terrain)
+            return;
+        for (var k = 0; k < 4; k++)
+        {
+            int vx = x + (k & 1), vy = y + (k >> 1);
+            if (vx >= terrain.VerticesX || vy >= terrain.VerticesY)
+                continue;
+            var i = vy * terrain.VerticesX + vx;
+            if (seen || _vertices[i] == 0)
+                _vertices[i] = terrain.MaterialAt(vx, vy) == TerrainHeights.MaterialRock ? VertexRock : VertexSoil;
+        }
+    }
+
+    /// <summary>The steps held by a cell in sight whose other cell is in sight too: only these are copied, the others stay as last seen.</summary>
+    private static int SeenSteps(ReadOnlySpan<ushort> visible, int bit, int i, int x, int y, int width)
+    {
+        var steps = x > 0 && (visible[i - 1] & bit) != 0 ? NavGrid.StepWest : 0;
+        if (y == 0)
+            return steps;
+        if ((visible[i - width] & bit) != 0)
+            steps |= NavGrid.StepNorth;
+        if (x > 0 && (visible[i - width - 1] & bit) != 0)
+            steps |= NavGrid.StepNorthWest;
+        if (x + 1 < width && (visible[i - width + 1] & bit) != 0)
+            steps |= NavGrid.StepNorthEast;
+        return steps;
     }
 
     /// <summary>The cells of the active beams whose two towers the player knows of (the screen draws no other, see EdgeGridMasks.MarkHiddenBeams).</summary>

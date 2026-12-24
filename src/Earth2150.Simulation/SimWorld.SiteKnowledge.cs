@@ -15,6 +15,10 @@ public sealed partial class SimWorld
     /// <summary>Whether a wall segment or bridge piece, finished or not, stands on the surface cell.</summary>
     private bool HasWorks(int x, int y, SiteKnowledge? known) => known?.HasWorks(x, y) ?? _worksCells.ContainsKey((x, y));
 
+    /// <summary>Whether the vertex is cliff rock: on the map, or as far as the player knows (paint is not drawn, so it is not read live out of sight).</summary>
+    private bool RockAt(int x, int y, SiteKnowledge? known) =>
+        known != null ? known.IsRock(x, y) : Heights is { } h && h.MaterialAt(x, y) == TerrainHeights.MaterialRock;
+
     private bool HasTrench((int X, int Y) cell, SiteKnowledge? known) => known?.HasTrench(cell.X, cell.Y) ?? _trenchCells.Contains(cell);
 
     /// <summary>Whether a trench is dug or ordered on the cell (<see cref="SiteKnowledge"/>).</summary>
@@ -23,11 +27,10 @@ public sealed partial class SimWorld
     /// <summary>
     /// Copies a cell's ground into <paramref name="known"/> for a cell the player does not see: only what follows from the
     /// terrain, never what was built or dug there. Underground a tunnel dug since the level began is rock again (<see cref="DugCells"/>).
-    /// On the surface, a bridge deck laid by a piece (not a level's own) is left out, and the cell has the
-    /// cost its live heights give a cell without one, as when the bridge goes (<see cref="CollapseBridgePiece"/>), or the cost it had
-    /// when the piece was laid where it is wet or there are no heights (water and the ground of a map without heights never change).
+    /// On the surface, a bridge deck laid by a piece (not a level's own) is left out: the cell has the ground under it, as when the
+    /// bridge goes (<see cref="CollapseBridgePiece"/>). The terrain's steps to and from the cell come with it.
     /// The one place the previews' copy takes ground out of sight (<see cref="SiteKnowledge"/>: the copy's start, a cell explored
-    /// unseen); a cell in sight is copied as it is.
+    /// for the first time); a cell in sight is copied as it is.
     /// </summary>
     internal void CopyUnseenGround(NavGrid known, int layer, int x, int y)
     {
@@ -40,6 +43,18 @@ public sealed partial class SimWorld
         }
 
         known.CopyGround(Nav, x, y);
+        known.CopySteps(Nav, x, y, NavGrid.AllSteps);
+        if (x + 1 < Nav.Width)
+            known.CopySteps(Nav, x + 1, y, NavGrid.StepWest);
+        if (y + 1 < Nav.Height)
+        {
+            known.CopySteps(Nav, x, y + 1, NavGrid.StepNorth);
+            if (x + 1 < Nav.Width)
+                known.CopySteps(Nav, x + 1, y + 1, NavGrid.StepNorthWest);
+            if (x > 0)
+                known.CopySteps(Nav, x - 1, y + 1, NavGrid.StepNorthEast);
+        }
+
         if (!Nav.IsDeck(x, y))
             return;
         foreach (var deck in _bridgeDecks.Values) // a struct enumerator: nothing allocated
@@ -47,7 +62,6 @@ public sealed partial class SimWorld
             if (deck.X != x || deck.Y != y)
                 continue;
             known.SetDeck(x, y, false);
-            known.SetTerrainCost(x, y, Heights is { } h && h.CellRule(x, y) is (var cost, false) ? cost : deck.Cost);
             return;
         }
     }
@@ -85,8 +99,11 @@ public sealed partial class SimWorld
         return false;
     }
 
-    /// <summary>Why a line or area whose cells refuse it cannot be built: land the player never explored, or blocked cells.</summary>
-    private string BlockedLine(List<WorksPiece> pieces, SiteKnowledge? known)
+    /// <summary>
+    /// Why a line or area whose cells refuse it cannot be built: land the player never explored (<paramref name="besideUnexplored"/>:
+    /// the refusing cell is judged by land beside it that was), or blocked cells.
+    /// </summary>
+    private string BlockedLine(List<WorksPiece> pieces, SiteKnowledge? known, bool besideUnexplored = false)
     {
         foreach (var piece in pieces)
         {
@@ -94,7 +111,7 @@ public sealed partial class SimWorld
                 return "unexplored";
         }
 
-        return "site blocked";
+        return besideUnexplored ? "unexplored" : "site blocked";
     }
 
     /// <summary>How many slots <see cref="SiteBuildingAt"/> goes through.</summary>

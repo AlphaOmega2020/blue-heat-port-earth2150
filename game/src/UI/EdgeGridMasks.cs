@@ -10,24 +10,40 @@ namespace Earth2150.UI;
 /// frame 1 draws a line from the centre to the north edge); the second turned by 180°, from the neighbours' bits that are the cell's
 /// south, east, south-east and south-west edges. Here an arrow is a step a ground unit standing on the cell can take, by the
 /// simulation's own rule (<see cref="SimWorld.CanStepTo"/>), so the grid shows what the units obey.
-/// <para>The rule is read from one byte a cell (<see cref="Seen"/>): known, open to a ground unit, a bridge deck, and the corners a
-/// diagonal step may pass while the cell is occupied. Without the fog of war it is the live grid's; with it, the player's copy
+/// <para>The rule is read from one value a cell (<see cref="Seen"/>): known, open to a ground unit, a bridge deck, closed by its terrain
+/// alone, the corners a diagonal step may pass while the cell is occupied, and the steps closed by the terrain or a bridge. Without the fog of war it is the live grid's; with it, the player's copy
 /// (<see cref="EdgeGridMemory"/>): what each cell showed when the player last had it in sight, a port decision (the original reads the
 /// live grid on all ground the camera shows and only darkens unexplored ground with the terrain). A cell the player never saw is
-/// unknown: it draws nothing, no step goes into it, and no diagonal passes beside it. Where every cell is known from the live grid
+/// unknown: it draws nothing, no step goes into it, and no diagonal passes beside it; a step whose cells the player never saw at one
+/// time is unknown too and not drawn (<see cref="EdgeGridMemory"/>). Where every cell is known from the live grid
 /// the arrow from a cell a ground unit can stand on is exactly <see cref="SimWorld.CanStepTo"/> (a cell no ground unit can stand on
 /// draws nothing). Pure: no Godot.</para>
 /// </summary>
 public static class EdgeGridMasks
 {
-    /// <summary>A cell's byte (<see cref="Seen"/>): the cell is known (seen at least once, or read from the live grid).</summary>
-    public const byte Known = 1;
+    /// <summary>A cell's value (<see cref="Seen"/>): the cell is known (seen at least once, or read from the live grid).</summary>
+    public const ushort Known = 1;
 
-    /// <summary>A cell's byte: a ground unit may stand on it (terrain not blocked, nothing occupying it).</summary>
-    public const byte Open = 2;
+    /// <summary>A cell's value: a ground unit may stand on it (terrain not blocked, nothing occupying it).</summary>
+    public const ushort Open = 2;
 
-    /// <summary>A cell's byte: a bridge deck lies over it (the quads lie flat at the deck's height).</summary>
-    public const byte Deck = 4;
+    /// <summary>A cell's value: a bridge deck lies over it (the quads lie flat at the deck's height).</summary>
+    public const ushort Deck = 4;
+
+    /// <summary>
+    /// A cell's value: closed by its terrain with nothing on it, in a grid with terrain steps. Such a cell closes no diagonal past it
+    /// (<see cref="NavGrid.CanStep"/>); a cell something occupies does, and in a grid without steps (the tunnels) every closed one.
+    /// </summary>
+    public const ushort Rock = 8;
+
+    /// <summary>
+    /// A cell's value, bits 8 to 11: the steps the cell holds (<see cref="NavGrid.StepNorth"/> …, shifted by <see cref="ClosedShift"/>) that
+    /// the terrain or a bridge closes, or, in the player's copy, that the player never saw whole. None in a grid without steps.
+    /// </summary>
+    public const ushort ClosedSteps = NavGrid.AllSteps << ClosedShift;
+
+    /// <summary>Where <see cref="ClosedSteps"/> begins.</summary>
+    public const int ClosedShift = 8;
 
     /// <summary>
     /// Works out the laser beams the player does not see, for the cells of <paramref name="layer"/> (cleared first; one byte a cell,
@@ -67,27 +83,29 @@ public static class EdgeGridMasks
     }
 
     /// <summary>
-    /// What the cell shows now, as one byte: <see cref="Known"/>; <see cref="Open"/> when a ground unit may stand on it
+    /// What the cell shows now, as one value: <see cref="Known"/>; <see cref="Open"/> when a ground unit may stand on it
     /// (<see cref="NavGrid.IsPassable(int, int, MovementClass)"/> for the ground: terrain not blocked and nothing occupying it), with the
     /// share of the beams the player does not see (<paramref name="hiddenBeams"/>, <see cref="MarkHiddenBeams"/>; empty: none) taken
     /// off the occupancy, so a building, a wall or a beam in view still closes it and a hidden beam alone does not; <see cref="Deck"/>;
-    /// and in the high four bits the corners marked open on it (<see cref="NavGrid.OpenCorners"/>), as the simulation counts them: only on
+    /// <see cref="Rock"/>; <see cref="ClosedSteps"/>; and in bits 4 to 7 the corners marked open on it (<see cref="NavGrid.OpenCorners"/>), as the simulation counts them: only on
     /// an occupied cell. The hidden beams need no share here: the marks are a building's and go with it (<c>SimWorld.ReleaseFootprint</c>),
     /// so a cell only a beam blocks has none. 0 outside the map.
     /// </summary>
-    public static byte Seen(NavGrid nav, int x, int y, ReadOnlySpan<byte> hiddenBeams = default)
+    public static ushort Seen(NavGrid nav, int x, int y, ReadOnlySpan<byte> hiddenBeams = default)
     {
         if (!nav.InBounds(x, y))
             return 0;
         var occupancy = nav.OccupancyCount(x, y) - (hiddenBeams.IsEmpty ? 0 : hiddenBeams[y * nav.Width + x]);
-        var cell = Known;
-        if (nav.TerrainCost(x, y) != NavGrid.Blocked && occupancy <= 0)
-            cell |= Open;
+        int cell = Known;
+        if (occupancy <= 0)
+            cell |= nav.TerrainCost(x, y) != NavGrid.Blocked ? Open : nav.HasSteps ? Rock : 0;
         if (nav.IsDeck(x, y))
             cell |= Deck;
         if (nav.IsOccupied(x, y))
-            cell |= (byte)(nav.OpenCorners(x, y) << 4);
-        return cell;
+            cell |= nav.OpenCorners(x, y) << 4;
+        if (nav.HasSteps)
+            cell |= (~nav.StepsAt(x, y) & NavGrid.AllSteps) << ClosedShift;
+        return (ushort)cell;
     }
 
     /// <summary>The frame of the quad facing north from the live grid: bit 1 north, 2 west, 4 north-west, 8 north-east open; 0 draws nothing.</summary>
@@ -96,11 +114,11 @@ public static class EdgeGridMasks
     /// <summary>The frame of the quad turned by 180° from the live grid: bit 1 south, 2 east, 4 south-east, 8 south-west open; 0 draws nothing.</summary>
     public static int South(NavGrid nav, int x, int y) => South(new Cells(nav), x, y);
 
-    /// <summary>The frame of the quad facing north from cells' bytes (<see cref="Seen"/>, row-major, <paramref name="width"/> a row: the player's copy).</summary>
-    public static int North(ReadOnlySpan<byte> cells, int width, int height, int x, int y) => North(new Cells(cells, width, height), x, y);
+    /// <summary>The frame of the quad facing north from cells' values (<see cref="Seen"/>, row-major, <paramref name="width"/> a row: the player's copy).</summary>
+    public static int North(ReadOnlySpan<ushort> cells, int width, int height, int x, int y) => North(new Cells(cells, width, height), x, y);
 
-    /// <summary>The frame of the quad turned by 180° from cells' bytes (the player's copy).</summary>
-    public static int South(ReadOnlySpan<byte> cells, int width, int height, int x, int y) => South(new Cells(cells, width, height), x, y);
+    /// <summary>The frame of the quad turned by 180° from cells' values (the player's copy).</summary>
+    public static int South(ReadOnlySpan<ushort> cells, int width, int height, int x, int y) => South(new Cells(cells, width, height), x, y);
 
     private static int North(in Cells cells, int x, int y) =>
         (cells.At(x, y) & Open) == 0
@@ -114,31 +132,37 @@ public static class EdgeGridMasks
 
     /// <summary>
     /// The step from the standing cell (open) by (<paramref name="dx"/>, <paramref name="dy"/>), by the rule of
-    /// <see cref="SimWorld.CanStepTo"/> and its <c>DiagonalStepOpen</c> (SimWorld.Cells.cs): the target is open, and a diagonal passes
-    /// two open cells beside it, or closed ones whose corner facing the step is open (<see cref="NavGrid.OpenCornerDiagonal"/>, the same
-    /// corners); both cells beside a diagonal must be known.
+    /// <see cref="SimWorld.CanStepTo"/> (<see cref="NavGrid.CanStep"/>): the target is open, the step is not closed, and a diagonal passes
+    /// two cells beside it that are open, closed by terrain alone (<see cref="Rock"/>), or occupied with the corner facing the step open
+    /// (<see cref="NavGrid.OpenCornerDiagonal"/>, the same corners); both cells beside a diagonal must be known.
     /// </summary>
     private static int Bit(in Cells cells, int x, int y, int dx, int dy, int bit)
     {
         if ((cells.At(x + dx, y + dy) & Open) == 0)
+            return 0;
+        // Of a pair of cells the southern one holds the step, the eastern one on a row.
+        var northward = dy < 0 || (dy == 0 && dx < 0);
+        int holder = northward ? cells.At(x, y) : cells.At(x + dx, y + dy), alongX = northward ? dx : -dx;
+        var held = dy == 0 ? NavGrid.StepWest : alongX == 0 ? NavGrid.StepNorth : alongX < 0 ? NavGrid.StepNorthWest : NavGrid.StepNorthEast;
+        if ((holder & (held << ClosedShift)) != 0)
             return 0;
         if (dx == 0 || dy == 0)
             return bit;
         int horizontal = cells.At(x + dx, y), vertical = cells.At(x, y + dy);
         if ((horizontal & Known) == 0 || (vertical & Known) == 0)
             return 0;
-        if ((horizontal & Open) == 0 && ((horizontal >> 4) & NavGrid.HorizontalSideCorner(dx, dy)) == 0)
+        if ((horizontal & (Open | Rock)) == 0 && ((horizontal >> 4) & NavGrid.HorizontalSideCorner(dx, dy)) == 0)
             return 0;
-        if ((vertical & Open) == 0 && ((vertical >> 4) & NavGrid.VerticalSideCorner(dx, dy)) == 0)
+        if ((vertical & (Open | Rock)) == 0 && ((vertical >> 4) & NavGrid.VerticalSideCorner(dx, dy)) == 0)
             return 0;
         return bit;
     }
 
-    /// <summary>The cells' bytes: the live grid's (<see cref="Seen"/> without hidden beams), or a copy's; 0 (unknown) outside the map.</summary>
+    /// <summary>The cells' values: the live grid's (<see cref="Seen"/> without hidden beams), or a copy's; 0 (unknown) outside the map.</summary>
     private readonly ref struct Cells
     {
         private readonly NavGrid? _nav;
-        private readonly ReadOnlySpan<byte> _cells;
+        private readonly ReadOnlySpan<ushort> _cells;
         private readonly int _width, _height;
 
         public Cells(NavGrid nav)
@@ -149,7 +173,7 @@ public static class EdgeGridMasks
             _height = nav.Height;
         }
 
-        public Cells(ReadOnlySpan<byte> cells, int width, int height)
+        public Cells(ReadOnlySpan<ushort> cells, int width, int height)
         {
             _nav = null;
             _cells = cells;

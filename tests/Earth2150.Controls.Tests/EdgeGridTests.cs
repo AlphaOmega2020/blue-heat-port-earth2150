@@ -79,10 +79,154 @@ public class EdgeGridTests
         Assert.Equal(2 | 4, EdgeGridMasks.North(nav, 2, 2)); // west, and north-west past the open corner; not north-east
     }
 
-    /// <summary>The player's copy of the listed cells (<see cref="EdgeGridMasks.Seen"/> of the live grid, with the hidden beams given); the others never seen.</summary>
-    private static byte[] Copy(NavGrid nav, byte[]? beams, params (int X, int Y)[] seen)
+    [Fact]
+    public void On_baked_terrain_the_grid_shows_exactly_the_steps_a_vehicle_can_take()
     {
-        var cells = new byte[nav.Width * nav.Height];
+        const int size = 40;
+        var random = new Random(3);
+        var heights = Enumerable.Range(0, (size + 1) * (size + 1)).Select(_ => 1000 + random.Next(110)).ToArray();
+        var water = heights.Select((_, i) => i % (size + 1) is > 10 and < 16 && i / (size + 1) is > 10 and < 16 ? 1200 : 0).ToArray();
+        var nav = TerrainBake.CreateGrid(new TerrainHeights(size + 1, size + 1, heights, water));
+        for (var i = 0; i < 20; i++)
+            nav.Occupy(random.Next(size), random.Next(size), true);
+        var copy = Copy(nav, null, All(nav));
+        int open = 0, closedSteps = 0;
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                int north = 0, south = 0;
+                if (nav.IsPassable(x, y))
+                {
+                    bool Can(int dx, int dy) => SimWorld.CanStepTo(nav, MovementClass.Ground, (x, y), x + dx, y + dy);
+                    north = (Can(0, -1) ? 1 : 0) | (Can(-1, 0) ? 2 : 0) | (Can(-1, -1) ? 4 : 0) | (Can(1, -1) ? 8 : 0);
+                    south = (Can(0, 1) ? 1 : 0) | (Can(1, 0) ? 2 : 0) | (Can(1, 1) ? 4 : 0) | (Can(-1, 1) ? 8 : 0);
+                    open++;
+                    closedSteps += !nav.StepOpen(x, y, -1, 0) && nav.IsPassable(x - 1, y) ? 1 : 0;
+                }
+
+                Assert.Equal((x, y, north, south), (x, y, EdgeGridMasks.North(nav, x, y), EdgeGridMasks.South(nav, x, y)));
+                Assert.Equal((x, y, north, south), (x, y, North(copy, nav, x, y), South(copy, nav, x, y)));
+            }
+        }
+
+        Assert.True(open > 500 && closedSteps > 10, $"open cells {open}, closed steps between open cells {closedSteps}");
+    }
+
+    [Fact]
+    public void A_step_changed_with_a_cell_of_it_out_of_sight_is_drawn_as_last_seen()
+    {
+        // A bank down to 1000 at vertex column 7 (columns 5 and 6 at 1265 and 1230): levelled to 1165 under cells 5 and 6, it closes the step from cell 8 to 7.
+        const int vertices = 49;
+        var heights = Enumerable.Range(0, vertices * vertices).Select(i => (i % vertices) switch { < 5 => 1200, 5 => 1265, 6 => 1230, _ => 1000 }).ToArray();
+        var terrain = new TerrainHeights(vertices, vertices, heights);
+        var world = new SimWorld(TerrainBake.CreateGrid(terrain), seed: 11) { Heights = terrain };
+        var nav = world.Nav;
+        var vision = world.VisionFor(SimWorld.SurfaceLayer);
+        void Settle()
+        {
+            for (var i = 0; i < 2 * SimWorld.VisionInterval; i++)
+                world.Step();
+        }
+
+        world.SpawnUnit("WATCHER", 2, FixVec2.CellCenter(12, 11), stats: Watcher); // sees cell 8 of its row, not 7 (asserted below)
+        var second = world.SpawnUnit("WATCHER", 2, FixVec2.CellCenter(9, 11), stats: Watcher);
+        Settle();
+        Assert.True(vision.IsVisible(2, 7, 11) && vision.IsVisible(2, 8, 11));
+        var memory = new EdgeGridMemory(SimWorld.SurfaceLayer);
+        memory.Follow(world, 2);
+        int West() => EdgeGridMasks.North(memory.Cells, 48, 48, 8, 11) & 2;
+        int East() => EdgeGridMasks.South(memory.Cells, 48, 48, 7, 11) & 2;
+        Assert.Equal((2, 2), (West(), East()));
+
+        Assert.True(world.ScriptRemoveUnit(second.Id));
+        Settle();
+        Assert.Equal((false, true), (vision.IsVisible(2, 7, 11), vision.IsVisible(2, 8, 11)));
+        world.LevelGroundUnder([(5, 10), (6, 10), (5, 11), (6, 11)], (5, 10));
+        Assert.True(nav.IsPassable(7, 11));
+        Assert.False(nav.StepOpen(8, 11, -1, 0)); // the trigger: closed on the map
+        memory.Follow(world, 2);
+        Assert.Equal((2, 2), (West(), East()));
+
+        world.SpawnUnit("WATCHER", 2, FixVec2.CellCenter(9, 11), stats: Watcher);
+        Settle();
+        memory.Follow(world, 2);
+        Assert.Equal((0, 0), (West(), East())); // seen whole
+    }
+
+    [Fact]
+    public void A_step_whose_cells_were_never_in_sight_together_is_not_drawn()
+    {
+        var terrain = new TerrainHeights(49, 49, Enumerable.Repeat(1000, 49 * 49).ToArray());
+        var world = new SimWorld(TerrainBake.CreateGrid(terrain), seed: 11) { Heights = terrain };
+        var vision = world.VisionFor(SimWorld.SurfaceLayer);
+        var memory = new EdgeGridMemory(SimWorld.SurfaceLayer);
+        (bool Seven, bool Eight) Look(int watcherX)
+        {
+            var watcher = world.SpawnUnit("WATCHER", 2, FixVec2.CellCenter(watcherX, 11), stats: Watcher);
+            for (var i = 0; i < 2 * SimWorld.VisionInterval; i++)
+                world.Step();
+            memory.Follow(world, 2);
+            var seen = (vision.IsVisible(2, 7, 11), vision.IsVisible(2, 8, 11));
+            Assert.True(world.ScriptRemoveUnit(watcher.Id));
+            return seen;
+        }
+
+        int East(int x) => EdgeGridMasks.South(memory.Cells, 48, 48, x, 11) & 2;
+        Assert.Equal((false, true), Look(12));
+        Assert.Equal((true, false), Look(3));
+        Assert.True(world.Nav.StepOpen(8, 11, -1, 0));
+        Assert.Equal((2, 0, 2), (East(6), East(7), East(8))); // both cells known, the step between them not
+        Assert.Equal((true, true), Look(9));
+        Assert.Equal((2, 2, 2), (East(6), East(7), East(8)));
+    }
+
+    [Fact]
+    public void A_diagonal_a_bridge_out_of_sight_closes_is_drawn_as_last_seen()
+    {
+        var terrain = new TerrainHeights(49, 49, Enumerable.Repeat(1000, 49 * 49).ToArray());
+        var world = new SimWorld(TerrainBake.CreateGrid(terrain), seed: 11) { Heights = terrain };
+        var nav = world.Nav;
+        world.SpawnUnit("WATCHER", 2, FixVec2.CellCenter(20, 20), stats: Watcher);
+        for (var i = 0; i < 2 * SimWorld.VisionInterval; i++)
+            world.Step();
+        var vision = world.VisionFor(SimWorld.SurfaceLayer);
+        // At the rim of its sight: both ends of a diagonal in view and one cell beside it not, the northern or the other one.
+        foreach (var (dx, northHidden) in new[] { (-1, false), (-1, true), (1, false), (1, true) })
+        {
+            var (x, y) = All(nav).First(c => c.X is > 1 and < 46 && c.Y > 1 && vision.IsVisible(2, c.X, c.Y) && vision.IsVisible(2, c.X + dx, c.Y - 1) &&
+                                             vision.IsVisible(2, c.X, c.Y - 1) == !northHidden && vision.IsVisible(2, c.X + dx, c.Y) == northHidden);
+            var side = northHidden ? (X: x, Y: y - 1) : (X: x + dx, Y: y);
+            var bit = dx < 0 ? 4 : 8;
+            var cells = Around(x, y);
+            foreach (var seenBefore in new[] { true, false })
+            {
+                var memory = new EdgeGridMemory(SimWorld.SurfaceLayer);
+                if (seenBefore)
+                {
+                    world.ScriptShowArea(1 << 2, x, y, 4, 5);
+                    for (var i = 0; i < 2 * SimWorld.VisionInterval && !cells.All(c => vision.IsVisible(2, c.X, c.Y)); i++)
+                        world.Step();
+                    Assert.All(cells, c => Assert.True(vision.IsVisible(2, c.X, c.Y)));
+                    memory.Follow(world, 2);
+                    for (var i = 0; i < 20 + 2 * SimWorld.VisionInterval; i++)
+                        world.Step();
+                }
+
+                Assert.False(vision.IsVisible(2, side.X, side.Y));
+                nav.SetDeck(side.X, side.Y, true);
+                Assert.False(nav.StepOpen(x, y, dx, -1)); // the trigger
+                memory.Follow(world, 2);
+                Assert.Equal(seenBefore ? bit : 0, EdgeGridMasks.North(memory.Cells, 48, 48, x, y) & bit); // never seen whole: not drawn
+                nav.SetDeck(side.X, side.Y, false);
+            }
+        }
+    }
+
+    /// <summary>The player's copy of the listed cells (<see cref="EdgeGridMasks.Seen"/> of the live grid, with the hidden beams given); the others never seen.</summary>
+    private static ushort[] Copy(NavGrid nav, byte[]? beams, params (int X, int Y)[] seen)
+    {
+        var cells = new ushort[nav.Width * nav.Height];
         foreach (var (x, y) in seen)
             cells[y * nav.Width + x] = EdgeGridMasks.Seen(nav, x, y, beams);
         return cells;
@@ -96,9 +240,9 @@ public class EdgeGridTests
     private static (int X, int Y)[] Around(int cx, int cy) =>
         [.. from y in Enumerable.Range(cy - 1, 3) from x in Enumerable.Range(cx - 1, 3) select (x, y)];
 
-    private static int North(byte[] cells, NavGrid nav, int x, int y) => EdgeGridMasks.North(cells, nav.Width, nav.Height, x, y);
+    private static int North(ushort[] cells, NavGrid nav, int x, int y) => EdgeGridMasks.North(cells, nav.Width, nav.Height, x, y);
 
-    private static int South(byte[] cells, NavGrid nav, int x, int y) => EdgeGridMasks.South(cells, nav.Width, nav.Height, x, y);
+    private static int South(ushort[] cells, NavGrid nav, int x, int y) => EdgeGridMasks.South(cells, nav.Width, nav.Height, x, y);
 
     [Fact]
     public void The_players_copy_draws_a_step_only_where_every_cell_of_it_is_known()

@@ -144,6 +144,53 @@ public class WorksTests
     }
 
     [Fact]
+    public void A_script_giving_away_the_piece_under_construction_leaves_the_builder_the_rest_of_its_orders()
+    {
+        var world = World();
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(10, 14), stats: Builder);
+        world.Issue(new BuildWallCommand(1, [builder.Id], (10, 10), (14, 10)));
+        world.Issue(new BuildWallCommand(1, [builder.Id], (30, 10), (32, 10), Queue: true));
+        Run(world, 1);
+        var first = world.Units.Where(u => u.Stats.Works == WorksKind.Wall && u.Position.Cell.Y == 10 && u.Position.Cell.X <= 14).OrderBy(u => u.Id).ToList();
+        Assert.Equal(5, first.Count);
+
+        // The trigger: the builder is working on the second piece when the script gives it away.
+        for (var i = 0; i < 400 && !(builder.BuildSiteId == first[1].Id && first[1].BuildProgress > Fix.Zero); i++)
+            world.Step();
+        Assert.Equal(first[1].Id, builder.BuildSiteId);
+        Assert.Equal(UnitOrder.Build, builder.Order);
+        var given = world.ScriptTransferUnit(first[1].Id, 2);
+        Assert.NotNull(given);
+
+        Run(world, 2000);
+        var mine = world.Units.Where(u => u.Stats.Works == WorksKind.Wall && u.Owner == 1).ToList();
+        Assert.Equal(7, mine.Count); // the other four pieces of the first line and the three of the queued one
+        Assert.All(mine, s => Assert.False(s.UnderConstruction));
+        Assert.Equal(UnitOrder.Idle, builder.Order);
+        Assert.True(given.UnderConstruction); // nobody builds the piece that was given away
+    }
+
+    [Fact]
+    public void A_script_giving_away_the_first_piece_of_a_bridge_leaves_the_builder_the_other_pieces()
+    {
+        var world = World(river: true);
+        var builder = world.SpawnUnit("BUILDER", 1, FixVec2.CellCenter(15, 20), stats: Builder);
+        world.Issue(new BuildBridgeCommand(1, [builder.Id], (19, 20), (26, 20), Wide: false));
+        Run(world, 1);
+        var pieces = world.Units.Where(u => u.Stats.Works == WorksKind.Bridge).OrderBy(u => u.Id).ToList();
+        Assert.Equal(8, pieces.Count);
+        Assert.Equal(pieces[0].Id, builder.BuildSiteId); // the trigger: it is on its way to the first piece
+        var given = world.ScriptTransferUnit(pieces[0].Id, 2);
+        Assert.NotNull(given);
+
+        Run(world, 2000);
+        var mine = world.Units.Where(u => u.Stats.Works == WorksKind.Bridge && u.Owner == 1).ToList();
+        Assert.Equal(7, mine.Count);
+        Assert.All(mine, p => Assert.False(p.UnderConstruction));
+        Assert.True(given.UnderConstruction);
+    }
+
+    [Fact]
     public void Wall_lines_skip_blocked_cells_and_need_credits()
     {
         var world = World();
@@ -337,15 +384,7 @@ public class WorksTests
         }
 
         world.Heights = new TerrainHeights(vertices, vertices, heights, levels);
-        for (var y = 0; y < 48; y++)
-        {
-            for (var x = 0; x < 48; x++)
-            {
-                var (cost, wet) = world.Heights.CellRule(x, y);
-                world.Nav.SetTerrainCost(x, y, cost);
-                world.Nav.SetWater(x, y, wet);
-            }
-        }
+        TerrainBake.Bake(world.Heights, world.Nav); // as the level loader does
 
         return world;
     }
@@ -434,14 +473,14 @@ public class WorksTests
         Assert.Equal((18, 13), truck.Position.Cell);
     }
 
-    /// <summary>Gives the dry cells the soil or slope class their slope gives, like a loaded level (LevelLoader.CellClass).</summary>
+    /// <summary>Gives the dry cells the soil or slope class their slope gives, like a loaded level (TerrainBake).</summary>
     private static void SetSlopeClasses(SimWorld world)
     {
         var heights = world.Heights ?? throw new InvalidOperationException("TerrainWorld always gives a world heights.");
         for (var y = 0; y < 48; y++)
         {
             for (var x = 0; x < 48; x++)
-                world.Nav.SetClass(x, y, heights.Slope(x, y) >= TerrainHeights.SlopeClassLimit ? NavGrid.ClassSlope : NavGrid.ClassSoil);
+                world.Nav.SetClass(x, y, heights.Slope(x, y) >= TerrainBake.SlopeClassLimit ? NavGrid.ClassSlope : NavGrid.ClassSoil);
         }
     }
 

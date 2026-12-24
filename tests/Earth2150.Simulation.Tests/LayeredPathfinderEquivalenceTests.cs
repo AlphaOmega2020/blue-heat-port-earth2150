@@ -41,12 +41,28 @@ public class LayeredPathfinderEquivalenceTests
         public List<(int X, int Y, int Layer)> FindPath((int X, int Y) start, int startLayer, (int X, int Y) goal, int goalLayer,
             MovementClass movement, IReadOnlySet<int> entrances)
         {
+            startLayer &= 1;
+            goalLayer &= 1;
+            var path = Search(start, startLayer, goal, goalLayer, movement, entrances, leavePockets: false);
+            return (start == goal && startLayer == goalLayer) || (path.Count > 0 && path[^1] == (goal.X, goal.Y, goalLayer)) ||
+                   !_layers[0].InBounds(start.X, start.Y) || !ReferenceSteps.InPocket(_layers[startLayer], start, movement)
+                ? path
+                : Search(start, startLayer, goal, goalLayer, movement, entrances, leavePockets: true);
+        }
+
+        private List<(int X, int Y, int Layer)> Search((int X, int Y) start, int startLayer, (int X, int Y) goal, int goalLayer,
+            MovementClass movement, IReadOnlySet<int> entrances, bool leavePockets)
+        {
+            // The start's freedoms hold on its own layer.
+            ReferenceSteps.Rule[] rules =
+            [
+                new(_layers[0], startLayer == 0 ? start : null, movement, leavePockets && startLayer == 0),
+                new(_layers[1], startLayer == 1 ? start : null, movement, leavePockets && startLayer == 1),
+            ];
             var path = new List<(int X, int Y, int Layer)>();
             var width = _layers[0].Width;
             if (!_layers[0].InBounds(start.X, start.Y) || !_layers[0].InBounds(goal.X, goal.Y) || (start == goal && startLayer == goalLayer))
                 return path;
-            startLayer &= 1;
-            goalLayer &= 1;
             var transfers = LayeredPathfinder.CanTransfer(movement) && entrances.Count > 0;
 
             _stamp++;
@@ -92,7 +108,7 @@ public class LayeredPathfinderEquivalenceTests
                     var cellCost = grid.Cost(nx, ny, movement);
                     if (cellCost == NavGrid.Blocked)
                         continue;
-                    if (dx != 0 && dy != 0 && (!grid.IsPassable(cx + dx, cy, movement) || !grid.IsPassable(cx, cy + dy, movement)))
+                    if (!rules[layer].Allows(cx, cy, dx, dy))
                         continue;
                     Relax(current, layer * _cells + ny * width + nx, _gScore[current] + stepCost * cellCost / NavGrid.Normal, nx, ny, goal, open, ref order);
                 }
@@ -269,5 +285,43 @@ public class LayeredPathfinderEquivalenceTests
         Assert.Equal(reference.FindPath(start, 0, (70, 70), 0, MovementClass.Ground, entrances),
             optimised.FindPath(start, 0, (70, 70), 0, MovementClass.Ground, entrances));
         Assert.True(optimised.TotalExpanded < 5000, $"{optimised.TotalExpanded} expansions");
+    }
+
+    [Theory]
+    [InlineData(1, 48, 8)]
+    [InlineData(2, 72, 3)]
+    [InlineData(3, 64, 0)]
+    public void Paths_over_baked_terrain_match_the_reference_implementation(int seed, int size, int entrancePairs)
+    {
+        var random = new Random(seed);
+        var (_, underground, entrances) = RandomLayers(random, size, 0.2, entrancePairs);
+        var surface = ReferenceSteps.RandomTerrain(random, size);
+        Assert.False(underground.HasSteps); // the tunnels keep their corner rule
+        var reference = new ReferenceLayeredPathfinder(surface, underground);
+        var optimised = new LayeredPathfinder(surface, underground);
+        var tight = new LayeredPathfinder(surface, underground) { SearchLimit = 500, ShortcutAfter = 1 };
+        var tightReference = new ReferenceLayeredPathfinder(surface, underground) { SearchLimit = 500 };
+        MovementClass[] classes = [MovementClass.Ground, MovementClass.Ground, MovementClass.Hover];
+        var pockets = ReferenceSteps.PocketCells(surface, MovementClass.Ground);
+        Assert.NotEmpty(pockets);
+        int fromClosed = 0, outOfPockets = 0;
+        for (var i = 0; i < 300; i++)
+        {
+            (int X, int Y) start = (random.Next(size), random.Next(size)), goal = (random.Next(size), random.Next(size));
+            if (i % 4 == 0)
+                start = pockets[random.Next(pockets.Count)];
+            int startLayer = random.Next(4) == 0 ? 1 : 0, goalLayer = random.Next(3) == 0 ? 1 - startLayer : startLayer;
+            var movement = classes[i % 3];
+            var expected = reference.FindPath(start, startLayer, goal, goalLayer, movement, entrances);
+            Assert.Equal(expected, optimised.FindPath(start, startLayer, goal, goalLayer, movement, entrances));
+            Assert.Equal(tightReference.FindPath(start, startLayer, goal, goalLayer, movement, entrances),
+                tight.FindPath(start, startLayer, goal, goalLayer, movement, entrances));
+            if (startLayer == 1 || expected.Count == 0)
+                continue;
+            fromClosed += surface.IsPassable(start.X, start.Y, movement) ? 0 : 1;
+            outOfPockets += ReferenceSteps.InPocket(surface, start, movement) && expected.Any(s => s.Layer == 0 && !ReferenceSteps.Area(surface, start, movement).Contains((s.X, s.Y))) ? 1 : 0;
+        }
+
+        Assert.True(fromClosed > 3 && outOfPockets > 3, $"from closed cells {fromClosed}, out of pockets {outOfPockets}");
     }
 }

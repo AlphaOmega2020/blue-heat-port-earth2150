@@ -40,8 +40,8 @@ public class SiteGroundTests
     private static readonly UnitStats PadZone = Placed(new StructureStats { Role = StructureRole.LandingZone, Footprint = FootprintShape.Rect(2, 2), Landing = (2, 0) });
     private static readonly UnitStats LoadingMine = Placed(new StructureStats { Role = StructureRole.Mine, Footprint = FootprintShape.Rect(2, 2), Loading1 = (2, 0) });
 
-    /// <summary>Vertex columns 0 to 19 at 0, column 20 at 100, from 21 on at 300: for a site at (20, 20) cell (19, y) beside it is gentle (slope 100), cell (20, y) inside it steep (200).</summary>
-    private static int Terrace(int x, int y) => x <= 19 ? 0 : x == 20 ? 100 : 300;
+    /// <summary>Vertex columns 0 to 19 at 0, column 20 at 61, from 21 on at 231: for a site at (20, 20) cell (19, y) beside it is gentle (slope 61), cell (20, y) inside it steep (170); its level is 174.</summary>
+    private static int Terrace(int x, int y) => x <= 19 ? 0 : x == 20 ? 61 : 231;
 
     /// <summary>A 48×48 world whose nav grid follows <paramref name="height"/> (raw 8.8 units per vertex) like a loaded level.</summary>
     private static SimWorld World(Func<int, int, int> height, Func<int, int, int>? water = null)
@@ -71,25 +71,7 @@ public class SiteGroundTests
         }
 
         world.Heights = new TerrainHeights(vertices, vertices, heights, levels);
-        for (var y = 0; y < 48; y++)
-        {
-            for (var x = 0; x < 48; x++)
-            {
-                var (cost, wet) = world.Heights.CellRule(x, y);
-                world.Nav.SetTerrainCost(x, y, cost);
-                world.Nav.SetWater(x, y, wet);
-                // The classes of the level loader (LevelLoader.CellClass): all four corners under water a water cell, some the
-                // bank, a dry cell the slope class from the slope limit on.
-                var wetCorners = (world.Heights.IsWet(x, y) ? 1 : 0) + (world.Heights.IsWet(x + 1, y) ? 1 : 0) +
-                                 (world.Heights.IsWet(x, y + 1) ? 1 : 0) + (world.Heights.IsWet(x + 1, y + 1) ? 1 : 0);
-                if (wetCorners == 4)
-                    world.Nav.SetClass(x, y, NavGrid.ClassWater);
-                else if (wetCorners > 0)
-                    world.Nav.SetClass(x, y, NavGrid.ClassBank);
-                else if (world.Heights.Slope(x, y) >= TerrainHeights.SlopeClassLimit)
-                    world.Nav.SetClass(x, y, NavGrid.ClassSlope);
-            }
-        }
+        TerrainBake.Bake(world.Heights, world.Nav); // as the level loader does
 
         return world;
     }
@@ -219,12 +201,12 @@ public class SiteGroundTests
     [Fact]
     public void Service_corners_spread_at_most_179_and_twist_at_most_160()
     {
-        Assert.True(SimWorld.ServiceCornersFit(0, 0, 0, 0));
-        Assert.True(SimWorld.ServiceCornersFit(0, 179, 179, 0));
-        Assert.False(SimWorld.ServiceCornersFit(0, 180, 180, 0));
+        Assert.True(TerrainBake.CornersFit(0, 0, 0, 0));
+        Assert.True(TerrainBake.CornersFit(0, 179, 179, 0));
+        Assert.False(TerrainBake.CornersFit(0, 180, 180, 0));
         // One corner up: the twist over the other diagonal is that corner's height.
-        Assert.True(SimWorld.ServiceCornersFit(0, 160, 0, 0));
-        Assert.False(SimWorld.ServiceCornersFit(0, 170, 0, 0));
+        Assert.True(TerrainBake.CornersFit(0, 160, 0, 0));
+        Assert.False(TerrainBake.CornersFit(0, 170, 0, 0));
     }
 
     [Fact]
@@ -356,14 +338,14 @@ public class SiteGroundTests
         { "mine", LoadingMine, "loading point blocked" },
     };
 
-    // The site's vertices are columns 20 to 22 (rows 20 to 22): 0, 0 and 240, so its level is their mean, 80. The service cell (22, 20)
-    // beside it has its two near corners (column 22) on the site, where the level stands in for the map's 240, and its two far corners
-    // (column 23) off it. Rough: the far corners at 270, so the spread with the level is 190 (refused), while read from the map it
-    // would be 30 (accepted). Tame: the far corners at 0, so the spread with the level is 80 (accepted), while read from the map it
-    // would be 240 (refused). Either way the cells of the site itself (slope 240) stay passable.
-    private static int RoughService(int x, int _) => x < 22 ? 0 : x == 22 ? 240 : 270;
+    // The site's vertices are columns 20 to 22 (rows 20 to 22): 0, 0 and 170, so its level is their mean, 56. The service cell (22, 20)
+    // beside it has its two near corners (column 22) on the site, where the level stands in for the map's 170, and its two far corners
+    // (column 23) off it. Rough: the far corners at 240, so the spread with the level is 184 (refused), while read from the map it
+    // would be 70 (accepted). Tame: the far corners at 0, a spread of 56 with the level. Either way the cells of the site itself
+    // (slope 170) and the service cell are passable as they are.
+    private static int RoughService(int x, int _) => x < 22 ? 0 : x == 22 ? 170 : 240;
 
-    private static int TameService(int x, int _) => x < 22 ? 0 : x == 22 ? 240 : 0;
+    private static int TameService(int x, int _) => x < 22 ? 0 : x == 22 ? 170 : 0;
 
     [Theory]
     [MemberData(nameof(ServiceCases))]
@@ -423,14 +405,13 @@ public class SiteGroundTests
     public void A_level_bridge_deck_on_a_dry_ring_cell_keeps_its_forced_cost_when_a_building_levels_the_ground_beside_it()
     {
         var world = World(Terrace);
-        // The cell (19, 21) beside the site is gentle now and steep once the site's ground is level (233); a deck forces it to normal.
-        world.Nav.SetTerrainCost(19, 21, NavGrid.Normal);
+        // The cell (19, 21) beside the site is gentle now and steep once the site's ground is level (174); a deck forces it to normal.
         world.Nav.SetDeck(19, 21, true);
         var hall = world.SpawnStructure("HALL", 1, (20, 20), 0, Hall, Cells(20, 20));
         world.LevelBuildingGround(hall);
-        Assert.Equal(233, hall.GroundLevel);
+        Assert.Equal(174, hall.GroundLevel);
         Assert.Equal(NavGrid.Normal, world.Nav.TerrainCost(19, 21));
-        Assert.Equal(TerrainHeights.SteepCost, world.Nav.TerrainCost(19, 20)); // the cell beside it without a deck is derived again
+        Assert.Equal(TerrainBake.SteepCost, world.Nav.TerrainCost(19, 20)); // the cell beside it without a deck is derived again
     }
 
     [Theory]
@@ -454,7 +435,7 @@ public class SiteGroundTests
         Run(world, 5);
         var site = Site(world);
         var before = Rect(world, 20, 20, 22, 22).ToList();
-        Assert.Equal(TerrainHeights.SteepCost, world.Nav.TerrainCost(20, 21)); // steep until the ground is final
+        Assert.Equal(TerrainBake.SteepCost, world.Nav.TerrainCost(20, 21)); // steep until the ground is final
         if (sold)
             world.Issue(new SellCommand(1, site.Id));
         else
@@ -462,7 +443,7 @@ public class SiteGroundTests
         Run(world, 2);
         Assert.DoesNotContain(world.Units, u => u.Id == site.Id);
         Assert.Equal(before, Rect(world, 20, 20, 22, 22).ToList()); // the ground stays as far as it got
-        Assert.NotEqual(233, HeightsOf(world)[20, 20]);
+        Assert.NotEqual(174, HeightsOf(world)[20, 20]);
         // The vertices have moved a few steps towards each other: the cell between them is no longer steep.
         Assert.Equal(NavGrid.Normal, world.Nav.TerrainCost(20, 21));
         Assert.Equal(NavGrid.ClassSlope, world.Nav.ClassAt(20, 21)); // still 94 or more across it
@@ -473,19 +454,19 @@ public class SiteGroundTests
     [InlineData(false)]
     public void A_finished_building_going_away_derives_the_classes_around_it_again_over_what_a_neighbouring_site_changed(bool removed)
     {
-        // The layout of the mid-levelling snapshot test below: building A (20, 20) finishes at 233, the cells east of it (column 22)
-        // span 233 to 333 and are of the slope class. Site B (23, 20) then moves their shared column 23 down: the heights say soil
+        // The layout of the mid-levelling snapshot test below: building A (20, 20) finishes at 174, the cells east of it (column 22)
+        // span 174 to 274 and are of the slope class. Site B (23, 20) then moves their shared column 23 down: the heights say soil
         // (under 94), but no site derives the class again until one ends or goes away.
-        int Height(int x, int y) => x <= 19 ? 0 : x == 20 ? 100 : x <= 22 ? 300 : x == 23 ? 333 : x == 24 ? 200 : 100;
+        int Height(int x, int y) => x <= 19 ? 0 : x == 20 ? 61 : x <= 22 ? 231 : x == 23 ? 274 : x == 24 ? 200 : 100;
         var world = World(Height);
         world.Issue(new BuildCommand(1, [], "HALL", 20, 20, 0));
         Run(world, 30);
         var finished = world.Units.Single(u => u.IsStructure && !u.UnderConstruction);
-        Assert.Equal(233, finished.GroundLevel);
+        Assert.Equal(174, finished.GroundLevel);
         world.Issue(new BuildCommand(1, [], "HALL", 23, 20, 0));
         Run(world, 5);
         Assert.Contains(world.Units, u => u.IsStructure && u.UnderConstruction);
-        Assert.True(HeightsOf(world).Slope(22, 21) < TerrainHeights.SlopeClassLimit);
+        Assert.True(HeightsOf(world).Slope(22, 21) < TerrainBake.SlopeClassLimit);
         Assert.Equal(NavGrid.ClassSlope, world.Nav.ClassAt(22, 21)); // stale
 
         // The finished building goes: the rectangle around it is baked again, as the original does when a building goes away.
@@ -522,21 +503,21 @@ public class SiteGroundTests
     public void The_ground_costs_and_classes_around_a_finished_site_are_derived_again_and_a_snapshot_carries_them()
     {
         var live = World(Terrace);
-        Assert.Equal(TerrainHeights.SteepCost, live.Nav.TerrainCost(20, 21));
+        Assert.Equal(TerrainBake.SteepCost, live.Nav.TerrainCost(20, 21));
         Assert.Equal(NavGrid.Normal, live.Nav.TerrainCost(19, 21));
         Assert.Equal(NavGrid.ClassSlope, live.Nav.ClassAt(20, 21));
         live.Issue(new BuildCommand(1, [], "HALL", 20, 20, 0));
         Run(live, 30);
         Assert.False(Site(live).UnderConstruction);
-        // The rectangle is level at 233 now: the cell inside it is flat, the one beside it on the west spans 0 to 233.
+        // The rectangle is level at 174 now: the cell inside it is flat, the one beside it on the west spans 0 to 174.
         Assert.Equal(NavGrid.Normal, live.Nav.TerrainCost(20, 21));
-        Assert.Equal(TerrainHeights.SteepCost, live.Nav.TerrainCost(19, 21));
+        Assert.Equal(TerrainBake.SteepCost, live.Nav.TerrainCost(19, 21));
         Assert.Equal(NavGrid.ClassSoil, live.Nav.ClassAt(20, 21));
         Assert.Equal(NavGrid.ClassSlope, live.Nav.ClassAt(19, 21));
 
         var snapshot = live.CaptureSnapshot();
-        Assert.Contains(snapshot.GroundCosts, e => e is [var cell, var cost, var cls] && cell == 21 * 48 + 20 && cost == NavGrid.Normal && cls == NavGrid.ClassSoil);
-        Assert.Contains(snapshot.GroundCosts, e => e is [var cell, var cost, var cls] && cell == 21 * 48 + 19 && cost == TerrainHeights.SteepCost && cls == NavGrid.ClassSlope);
+        Assert.Contains(snapshot.GroundCosts, e => e is [var cell, var cost, var cls, ..] && cell == 21 * 48 + 20 && cost == NavGrid.Normal && cls == NavGrid.ClassSoil);
+        Assert.Contains(snapshot.GroundCosts, e => e is [var cell, var cost, var cls, ..] && cell == 21 * 48 + 19 && cost == TerrainBake.SteepCost && cls == NavGrid.ClassSlope);
         var restored = World(Terrace);
         restored.ApplySnapshot(ReadSnapshot(JsonSerializer.Serialize(snapshot)));
         for (var y = 19; y <= 22; y++)
@@ -660,10 +641,10 @@ public class SiteGroundTests
     [Fact]
     public void A_snapshot_mid_levelling_next_to_a_finished_site_restores_the_classes_the_live_world_has()
     {
-        // Site A (20, 20) finishes at the level 233 (the terrace); the cells east of it (column 22) span 233 to 333 and become slope.
-        // Site B (23, 20) levels vertices 23 to 25 (mean 211) and has moved the shared column 23 down by the time of the snapshot,
+        // Site A (20, 20) finishes at the level 174 (the terrace); the cells east of it (column 22) span 174 to 274 and become slope.
+        // Site B (23, 20) levels vertices 23 to 25 (mean 191) and has moved the shared column 23 down by the time of the snapshot,
         // under the slope limit now; the live cells keep the class from A, which only a site or terraform order derives again.
-        int Height(int x, int y) => x <= 19 ? 0 : x == 20 ? 100 : x <= 22 ? 300 : x == 23 ? 333 : x == 24 ? 200 : 100;
+        int Height(int x, int y) => x <= 19 ? 0 : x == 20 ? 61 : x <= 22 ? 231 : x == 23 ? 274 : x == 24 ? 200 : 100;
         var live = World(Height);
         live.Issue(new BuildCommand(1, [], "HALL", 20, 20, 0));
         Run(live, 30);
@@ -672,7 +653,7 @@ public class SiteGroundTests
         Assert.Equal(2, live.Units.Count(u => u.IsStructure));
         Assert.Contains(live.Units, u => u.IsStructure && u.UnderConstruction);
         Assert.Equal(NavGrid.ClassSlope, live.Nav.ClassAt(22, 21));
-        Assert.True(HeightsOf(live).Slope(22, 21) < TerrainHeights.SlopeClassLimit); // the heights alone would say soil
+        Assert.True(HeightsOf(live).Slope(22, 21) < TerrainBake.SlopeClassLimit); // the heights alone would say soil
 
         var restored = World(Height);
         restored.ApplySnapshot(ReadSnapshot(JsonSerializer.Serialize(live.CaptureSnapshot())));
@@ -705,7 +686,7 @@ public class SiteGroundTests
         Run(live, 30);
         var snapshot = live.CaptureSnapshot();
         var cell = 21 * 48 + 20;
-        Assert.Contains(snapshot.GroundCosts, e => e is [var c, _, var cls] && c == cell && cls == NavGrid.ClassSoil);
+        Assert.Contains(snapshot.GroundCosts, e => e is [var c, _, var cls, ..] && c == cell && cls == NavGrid.ClassSoil);
         foreach (var entry in new[] { new[] { cell, NavGrid.Normal }, [cell, NavGrid.Normal, 77], [cell, NavGrid.Normal, NavGrid.ClassBridge] })
         {
             var older = live.CaptureSnapshot();
@@ -797,7 +778,7 @@ public class SiteGroundTests
         snapshot.GroundCosts = null!;
         var restored = World(Terrace);
         restored.ApplySnapshot(ReadSnapshot(JsonSerializer.Serialize(snapshot)));
-        Assert.Equal(TerrainHeights.SteepCost, restored.Nav.TerrainCost(20, 21)); // the fresh level's cost
+        Assert.Equal(TerrainBake.SteepCost, restored.Nav.TerrainCost(20, 21)); // the fresh level's cost
 
         // A cast to byte would make 256 blocked, -1 255 and 266 normal; none is a cost the rules give, so the entry (and its class) is skipped.
         var cell = 21 * 48 + 20;
@@ -808,11 +789,11 @@ public class SiteGroundTests
             corrupted.GroundCosts.Add([cell, bad, NavGrid.ClassSoil]);
             var world = World(Terrace);
             world.ApplySnapshot(corrupted);
-            Assert.Equal(TerrainHeights.SteepCost, world.Nav.TerrainCost(20, 21));
+            Assert.Equal(TerrainBake.SteepCost, world.Nav.TerrainCost(20, 21));
             Assert.Equal(NavGrid.ClassSlope, world.Nav.ClassAt(20, 21));
         }
 
-        foreach (var good in new[] { NavGrid.Blocked, NavGrid.Normal, TerrainHeights.SteepCost })
+        foreach (var good in new[] { NavGrid.Blocked, NavGrid.Normal, TerrainBake.SteepCost })
         {
             var valid = live.CaptureSnapshot();
             valid.GroundCosts.Clear();

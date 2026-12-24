@@ -94,7 +94,10 @@ public partial class QaDriver
         // ---- stealth: a shadow generator beside an armed enemy, then an enemy screamer
         var shadowStats = RulesAdapter.ForBlueprint("UCSUML1 # UCSWSH1");
         Check("UCSWSH1 is a shadow generator", shadowStats.Sensor is { ShadowRange: 1 }, $"{shadowStats.Sensor}");
-        var spot = FreeCellNear((home.X - 12, home.Y + 12), 6);
+        // Open ground east of it for the guard below, with nothing else in the guard's reach.
+        var spots = FreeCells((home.X - 12, home.Y + 12), 3000, 6);
+        bool Alone((int X, int Y) c) => _world.Units.All(u => u.Layer != SimWorld.SurfaceLayer || Math.Max(Math.Abs(u.Position.Cell.X - c.X - 4), Math.Abs(u.Position.Cell.Y - c.Y)) > 10);
+        var spot = spots.FirstOrDefault(c => Alone(c) && Enumerable.Range(1, 5).All(dx => LandWay(c, (c.X + dx, c.Y))), spots.FirstOrDefault(home));
         var hidden = _world.SpawnUnit("UCSUML1 # UCSWSH1", _player, FixVec2.CellCenter(spot.X, spot.Y), 0, shadowStats);
         // The generator looks around every 21 ticks: the guard comes once it has.
         await FastForward(() => hidden.HiddenFrom != 0, 3);

@@ -25,24 +25,27 @@ public sealed class TerraformJob
 /// rectangle to the mean height of its corners; <see cref="DigTrenchCommand"/> lowers a line of cells by
 /// <see cref="TrenchDepth"/>, so their banks get too steep for ground units. Builders work cell by cell from a
 /// neighbouring cell (Builder.FlatBuildTime / TrenchBuildTime each, shared by the builders of an order); each finished
-/// cell rewrites its corner heights in <see cref="Heights"/>, re-derives the ground cost of the cells around it with the
-/// level loader's rules (<see cref="TerrainHeights.CellRule"/>) and raises <see cref="TerrainChanged"/> for the renderer.
-/// Water, buildings, walls and bridges are left alone (vertices touching them keep their height), and nothing is dug
-/// below the water level.
+/// cell rewrites its corner heights in <see cref="Heights"/>, paints them dug soil, bakes the cells around it again
+/// (<see cref="RebakeCells"/>) and raises <see cref="TerrainChanged"/> for the renderer.
+/// Water, buildings, walls, bridges, the map's border and vertices of cliff rock are left alone (vertices touching buildings, walls
+/// and bridges keep their height; the original's jobs skip rock too, 0x43CBB0, 0x445D20), and nothing is dug below the water level.
 /// </summary>
 public sealed partial class SimWorld
 {
     /// <summary>Largest flatten area per order (cells per side).</summary>
     public const int MaxFlattenSize = 8;
-    /// <summary>Depth of a trench (raw 8.8 height units: 1.25 cells, steeper than <see cref="TerrainHeights.BlockedSlope"/>).</summary>
+    /// <summary>Depth of a trench (raw 8.8 height units: 1.25 cells, steeper than <see cref="TerrainBake.SpreadLimit"/>).</summary>
     public const int TrenchDepth = 320;
 
     private readonly SortedDictionary<int, TerraformJob> _terraformJobs = new();
     /// <summary>The trench orders of <see cref="_terraformJobs"/> in id order, so that a read does not enumerate the dictionary (derived: not in the snapshot or the state hash).</summary>
     private readonly List<TerraformJob> _trenchJobs = [];
     private readonly HashSet<(int X, int Y)> _trenchCells = [];
-    /// <summary>Cells whose ground cost a finished terraform cell re-derived (y * width + x): carried in world snapshots.</summary>
-    private readonly SortedSet<int> _rederivedCells = [];
+    /// <summary>
+    /// Cells whose ground or steps a later bake changed (<see cref="RebakeCells"/>, y * width + x): carried in world snapshots (in index order)
+    /// and, with their values now, in the state hash (<see cref="GroundHash"/>, which does not depend on the order).
+    /// </summary>
+    private readonly HashSet<int> _rederivedCells = [];
 
     /// <summary>Terrain heights for flatten and trench orders (set by the level loader); null = no terraforming.</summary>
     public TerrainHeights? Heights { get; set; }
@@ -93,13 +96,14 @@ public sealed partial class SimWorld
         return new WorksPlan(WorksKind.Trench, pieces, 0, pieces.Any(p => p.Valid) ? null : BlockedLine(pieces, known));
     }
 
-    /// <summary>Dry, inside the map (not its edge row), without buildings, walls or bridges.</summary>
+    /// <summary>Dry, inside the map (not its edge row or border), without buildings, walls or bridges, and not cliff rock at all four corners.</summary>
     private bool CanTerraform(int x, int y, SiteKnowledge? known) =>
-        Heights != null && x >= 1 && y >= 1 && x < Nav.Width - 1 && y < Nav.Height - 1 && !Unexplored(x, y, known) &&
-        !SiteNav(SurfaceLayer, known).IsOccupied(x, y) && !HasWorks(x, y, known) && Corners((x, y)).All(v => !Heights.IsWet(v.X, v.Y));
+        Heights != null && x >= 1 && y >= 1 && x < Nav.Width - 1 && y < Nav.Height - 1 && !InBorder(x, y) && !Unexplored(x, y, known) &&
+        !SiteNav(SurfaceLayer, known).IsOccupied(x, y) && !HasWorks(x, y, known) && Corners((x, y)).All(v => !Heights.IsWet(v.X, v.Y)) &&
+        Corners((x, y)).Any(v => !RockAt(v.X, v.Y, known));
 
     /// <summary>
-    /// A vertex may move unless a cell around it holds a building, wall or bridge (they keep their ground). A cell the player never
+    /// A vertex may move unless it is cliff rock or a cell around it holds a building, wall or bridge (they keep their ground). A cell the player never
     /// explored (<paramref name="known"/>) holds none that the player knows of: it does not freeze the vertex, so that the water check
     /// of <see cref="PlanFlatten"/> still applies to it (the target height may still differ from the order's, which levels the
     /// unexplored cells too: next to the mist the preview is a guess either way, see <see cref="SiteKnowledge"/>).
@@ -108,6 +112,8 @@ public sealed partial class SimWorld
 
     private bool ChangeableVertex((int X, int Y) v, SiteKnowledge? known)
     {
+        if (RockAt(v.X, v.Y, known))
+            return false;
         var nav = SiteNav(SurfaceLayer, known);
         for (var dy = -1; dy <= 0; dy++)
         {
@@ -273,40 +279,24 @@ public sealed partial class SimWorld
         return best;
     }
 
-    /// <summary>Gives one finished cell its new corner heights and re-derives the ground cost around it.</summary>
+    /// <summary>
+    /// Gives one finished cell its new corner heights, painted dug soil, and bakes the cells around it again (0x6ABD00; the original
+    /// paints and bakes when the work on the cell starts and moves the heights from then on).
+    /// </summary>
     private void TerraformCell(TerraformJob job, (int X, int Y) cell)
     {
-        if (Heights == null)
+        if (Heights is not { } h)
             return;
-        foreach (var v in Corners(cell))
+        for (var k = 0; k < 4; k++)
         {
-            if (job.Targets.TryGetValue(v, out var target) && ChangeableVertex(v))
-                Heights.Set(v.X, v.Y, job.Kind == WorksKind.Trench ? System.Math.Min(Heights[v.X, v.Y], target) : target);
+            (int X, int Y) v = (cell.X + (k & 1), cell.Y + (k >> 1));
+            if (!job.Targets.TryGetValue(v, out var target) || !ChangeableVertex(v))
+                continue;
+            h.Paint(v.X, v.Y);
+            h.Set(v.X, v.Y, job.Kind == WorksKind.Trench ? System.Math.Min(h[v.X, v.Y], target) : target);
         }
 
-        var blocked = new List<(int X, int Y)>();
-        for (var y = cell.Y - 1; y <= cell.Y + 1; y++)
-        {
-            for (var x = cell.X - 1; x <= cell.X + 1; x++)
-            {
-                if (!Nav.InBounds(x, y) || Nav.IsDeck(x, y)) // a deck (a level's or a built bridge's) keeps its forced cost
-                    continue;
-                var (cost, wet) = Heights.CellRule(x, y);
-                if (wet)
-                    continue; // water (and bridges over it) never change here: only dry vertices move
-                // The original bakes the cells again after levelling and trenching (0x6ABD00 gives the classes from the terrain: a
-                // slope of 94 or more turns soil into class 7; docs/roadmap/simulation.md "Levelling paints material 3 ... re-baked
-                // like any terrain change"); the port derives only the soil and slope class again, which the movement delays read.
-                RederiveClass(Heights, x, y);
-                if (cost == NavGrid.Blocked && Nav.TerrainCost(x, y) != NavGrid.Blocked)
-                    blocked.Add((x, y));
-                Nav.SetTerrainCost(x, y, cost);
-                _rederivedCells.Add(y * Nav.Width + x);
-            }
-        }
-
-        if (blocked.Count > 0)
-            ReplanThrough(blocked);
+        RebakeCells(h, cell.X - 1, cell.Y - 1, cell.X + 1, cell.Y + 1);
         _events.Add(new TerrainChanged(Tick, cell.X, cell.Y, cell.X + 1, cell.Y + 1));
     }
 
@@ -344,10 +334,34 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>
+    /// The cells a bake changed since the load, with the values they hold now (cost, class, water, steps) for <see cref="StateHash"/>: during
+    /// construction the heights run ahead of the passability, so the heights alone do not tell two worlds apart. A sum of one mix per cell,
+    /// so that the order of the set does not matter; 0 while no cell was changed.
+    /// </summary>
+    private long GroundHash()
+    {
+        long sum = 0;
+        foreach (var cell in _rederivedCells)
+        {
+            int x = cell % Nav.Width, y = cell / Nav.Width;
+            var water = Nav.IsSubmerged(x, y) ? 2 : Nav.IsWater(x, y) ? 1 : 0;
+            long values = Nav.GroundCostAt(x, y) | (long)Nav.GroundClassAt(x, y) << 8 | (long)water << 16 | (long)Nav.GroundStepsAt(x, y) << 20;
+            var z = (ulong)(((long)cell << 32) | values) + 0x9E3779B97F4A7C15UL; // SplitMix64
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            sum += (long)(z ^ (z >> 31));
+        }
+
+        return sum;
+    }
+
     /// <summary>Terraform state for <see cref="StateHash"/>.</summary>
     private long TerraformHash()
     {
         var hash = Heights?.Revision ?? 0;
+        if (_rederivedCells.Count > 0)
+            hash = hash * 31 + GroundHash();
         foreach (var job in _terraformJobs.Values)
             hash = hash * 31 + job.Id * 1009 + job.Index * 7 + job.Progress;
         return hash;

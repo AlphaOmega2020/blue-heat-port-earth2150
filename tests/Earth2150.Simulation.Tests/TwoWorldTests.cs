@@ -264,15 +264,7 @@ public class TwoWorldTests
 
         var nav = new NavGrid(size, size);
         var world = new SimWorld(nav, 2150) { StatsResolver = GroundStats, Heights = new TerrainHeights(vertices, vertices, heights, water) };
-        for (var y = 0; y < size; y++)
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var (cost, wet) = world.Heights.CellRule(x, y);
-                nav.SetTerrainCost(x, y, cost);
-                nav.SetWater(x, y, wet);
-            }
-        }
+        TerrainBake.Bake(world.Heights, nav); // as the level loader does
 
         var underground = new NavGrid(size, size, NavGrid.Blocked);
         var plane = Enumerable.Repeat((byte)0x40, size * size).ToArray();

@@ -90,20 +90,50 @@ public sealed partial class SimWorld
     /// 0x547570): units cut those corners, every other corner of a building is closed to them. Cells of the footprint the shape does not
     /// know (explicit footprints) keep all corners closed. With <paramref name="within"/> only the cells among these are marked.
     /// </summary>
-    internal void SetOpenCorners(Unit unit, IReadOnlyList<(int X, int Y)>? within = null)
+    internal void SetOpenCorners(Unit unit, IReadOnlyList<(int X, int Y)>? within = null) =>
+        StampOpenCorners(NavFor(unit.Layer), unit.Stats, unit.Heading, unit.Position.Cell, unit.Footprint, within);
+
+    /// <summary>
+    /// <see cref="SetOpenCorners"/> for a building given by its parts, on any grid of its layer: the one rule of the map and of what a
+    /// player knows of it (<see cref="SiteKnowledge"/>).
+    /// </summary>
+    internal static void StampOpenCorners(NavGrid nav, UnitStats stats, int heading, (int X, int Y) anchor, IReadOnlyList<(int X, int Y)> footprint,
+        IReadOnlyList<(int X, int Y)>? within = null)
     {
-        var quarter = FootprintShape.Bucket(unit.Heading);
-        if (unit.Stats.Structure?.Footprint is not { } shape || shape.Corners(quarter) is not { } corners)
+        var quarter = FootprintShape.Bucket(heading);
+        if (stats.Structure?.Footprint is not { } shape || shape.Corners(quarter) is not { } corners)
             return;
         var offsets = shape.Offsets(quarter); // the cells of FootprintOf, without its list
-        var (ax, ay) = unit.Position.Cell;
-        var nav = NavFor(unit.Layer);
         for (var i = 0; i < offsets.Count; i++)
         {
-            var cell = (X: ax + offsets[i].X, Y: ay + offsets[i].Y);
-            if (corners[i] != 0 && Covers(unit.Footprint, cell) && (within == null || Covers(within, cell)))
+            var cell = (X: anchor.X + offsets[i].X, Y: anchor.Y + offsets[i].Y);
+            if (corners[i] != 0 && Covers(footprint, cell) && (within == null || Covers(within, cell)))
                 nav.SetOpenCorners(cell.X, cell.Y, corners[i]);
         }
+    }
+
+    /// <summary>
+    /// Takes the corners a building's mesh keeps open off its cells (before they are freed: <see cref="NavGrid.Occupy"/>). Returns whether
+    /// something else still blocks one of those cells, so that other buildings on it mark theirs again (<see cref="ReleaseFootprint"/>).
+    /// </summary>
+    internal static bool ClearOpenCorners(NavGrid nav, UnitStats stats, int heading, (int X, int Y) anchor, IReadOnlyList<(int X, int Y)> footprint)
+    {
+        var quarter = FootprintShape.Bucket(heading);
+        if (stats.Structure?.Footprint is not { } shape || shape.Corners(quarter) is not { } corners)
+            return false;
+        var shared = false;
+        var offsets = shape.Offsets(quarter); // the cells of FootprintOf, without its list
+        for (var i = 0; i < offsets.Count; i++)
+        {
+            var cell = (X: anchor.X + offsets[i].X, Y: anchor.Y + offsets[i].Y);
+            if (corners[i] != 0 && Covers(footprint, cell) && nav.OpenCorners(cell.X, cell.Y) != 0)
+            {
+                nav.SetOpenCorners(cell.X, cell.Y, 0);
+                shared |= nav.OccupancyCount(cell.X, cell.Y) > 1;
+            }
+        }
+
+        return shared;
     }
 
     /// <summary>
@@ -119,23 +149,7 @@ public sealed partial class SimWorld
     internal void ReleaseFootprint(Unit unit)
     {
         var nav = NavFor(unit.Layer);
-        var shared = false;
-        var quarter = FootprintShape.Bucket(unit.Heading);
-        if (unit.Stats.Structure?.Footprint is { } shape && shape.Corners(quarter) is { } corners)
-        {
-            var offsets = shape.Offsets(quarter); // the cells of FootprintOf, without its list
-            var (ax, ay) = unit.Position.Cell;
-            for (var i = 0; i < offsets.Count; i++)
-            {
-                var cell = (X: ax + offsets[i].X, Y: ay + offsets[i].Y);
-                if (corners[i] != 0 && Covers(unit.Footprint, cell) && nav.OpenCorners(cell.X, cell.Y) != 0)
-                {
-                    nav.SetOpenCorners(cell.X, cell.Y, 0);
-                    shared |= nav.OccupancyCount(cell.X, cell.Y) > 1;
-                }
-            }
-        }
-
+        var shared = ClearOpenCorners(nav, unit.Stats, unit.Heading, unit.Position.Cell, unit.Footprint);
         for (var i = 0; i < unit.Footprint.Count; i++)
             nav.Occupy(unit.Footprint[i].X, unit.Footprint[i].Y, false);
         if (!shared)
@@ -587,8 +601,11 @@ public sealed partial class SimWorld
         var start = WayStart(unit); // a step under way is finished first; a unit still turning for its start plans from its own cell (a pushed one from the cell it is pushed to)
         if (unit.Stats.Movement == MovementClass.Air)
         {
-            // Aircraft fly straight over everything: the cells of the straight line to the goal (SimWorld.Air).
-            if (Nav.InBounds(goal.X, goal.Y) && goal != start)
+            // Aircraft fly straight over everything: the cells of the straight line to the goal (SimWorld.Air), which never lies in the
+            // map's outer margin (SimWorld.Border): the goals are cut to it where they are chosen, and here for any other.
+            var onMap = Nav.InBounds(goal.X, goal.Y);
+            goal = CutToAirspace(goal);
+            if (onMap && goal != start)
                 AddStraightLine(unit.Path, start, goal);
             unit.PathIndex = 0;
             KeepOrBreakOffTurn(unit, turning); // no aircraft is ever on a start; kept paired with SuspendTurn all the same
@@ -1037,18 +1054,21 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Distinct passable cells around a target on a layer, nearest first, so groups don't stack on one cell. "Nearest" is
-    /// by way, not by air: rings of cells a unit can drive to from the target (8 neighbours, no corner cutting; each ring
+    /// by way, not by air: rings of cells a unit can drive to from the target (<see cref="NavGrid.CanStep"/>; each ring
     /// row by row), starting from the target or, when a unit cannot stand there, from the passable cells of the nearest
     /// ring around it. On open ground these are exactly the square rings around the target; next to a river, a cliff or
     /// a wall the group stays on the target's side instead of being sent round to the far one. Only when the target's
     /// area is too small for the group do the remaining units take the nearest cells by air (as close as they get).
-    /// Targets off the map count from the nearest edge cell.
+    /// Targets off the map count from the nearest edge cell; for aircraft the map ends at its outer margin (SimWorld.Border).
     /// </summary>
     private List<(int X, int Y)> FormationCells(int tx, int ty, int count, int layer, MovementClass movement)
     {
         var nav = NavFor(layer);
         tx = System.Math.Clamp(tx, 0, nav.Width - 1);
         ty = System.Math.Clamp(ty, 0, nav.Height - 1);
+        var air = movement == MovementClass.Air;
+        if (air)
+            (tx, ty) = CutToAirspace((tx, ty));
         var cells = new List<(int X, int Y)>(count);
         if (count <= 0)
             return cells;
@@ -1061,7 +1081,7 @@ public sealed partial class SimWorld
             {
                 for (var dx = -radius; dx <= radius; dx++)
                 {
-                    if (System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy)) == radius && nav.IsPassable(tx + dx, ty + dy, movement))
+                    if (System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy)) == radius && Usable(tx + dx, ty + dy))
                         ring.Add((tx + dx, ty + dy));
                 }
             }
@@ -1078,16 +1098,12 @@ public sealed partial class SimWorld
             {
                 if (cells.Count < count)
                     cells.Add((x, y));
-                bool east = nav.IsPassable(x + 1, y, movement), west = nav.IsPassable(x - 1, y, movement);
-                bool south = nav.IsPassable(x, y + 1, movement), north = nav.IsPassable(x, y - 1, movement);
-                Visit(x + 1, y, east);
-                Visit(x - 1, y, west);
-                Visit(x, y + 1, south);
-                Visit(x, y - 1, north);
-                Visit(x + 1, y + 1, east && south && nav.IsPassable(x + 1, y + 1, movement));
-                Visit(x - 1, y + 1, west && south && nav.IsPassable(x - 1, y + 1, movement));
-                Visit(x + 1, y - 1, east && north && nav.IsPassable(x + 1, y - 1, movement));
-                Visit(x - 1, y - 1, west && north && nav.IsPassable(x - 1, y - 1, movement));
+                for (var d = 0; d < 8; d++)
+                {
+                    int dx = Pathfinder.DirectionX[d], dy = Pathfinder.DirectionY[d];
+                    if (Usable(x + dx, y + dy) && nav.CanStep(x, y, dx, dy, movement) && seen.Add((x + dx, y + dy)))
+                        next.Add((x + dx, y + dy));
+                }
             }
 
             (ring, next) = (next, ring);
@@ -1101,7 +1117,7 @@ public sealed partial class SimWorld
             {
                 for (var dx = -radius; dx <= radius && cells.Count < count; dx++)
                 {
-                    if (System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy)) == radius && nav.IsPassable(tx + dx, ty + dy, movement) &&
+                    if (System.Math.Max(System.Math.Abs(dx), System.Math.Abs(dy)) == radius && Usable(tx + dx, ty + dy) &&
                         taken!.Add((tx + dx, ty + dy)))
                         cells.Add((tx + dx, ty + dy));
                 }
@@ -1112,11 +1128,7 @@ public sealed partial class SimWorld
             cells.Add((tx, ty));
         return cells;
 
-        void Visit(int x, int y, bool passable)
-        {
-            if (passable && seen.Add((x, y)))
-                next.Add((x, y));
-        }
+        bool Usable(int x, int y) => nav.IsPassable(x, y, movement) && (!air || InAirspace(x, y));
     }
 
     /// <summary>FNV-1a hash of the full simulation state, for desync detection and tests.</summary>
