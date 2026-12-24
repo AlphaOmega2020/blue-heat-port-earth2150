@@ -24,7 +24,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 ### From the original, still missing
 
 - [#9](https://github.com/N2Devil/blue-heat-port-earth2150/issues/9) Fog of war as the original's "fog box"
-- [#176](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/176) Under the fog: the placement preview's height and picked cell, and the tunnel-digging preview, still follow the map as it is
+- [#176](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/176) Under the fog: the placement preview's height and picked cell, the tunnel-digging preview, and what a tunnel entrance's preview says of the cells below, still follow the map as it is
 - Ship platoons for the computer players (the navy is still ordered ship by ship; issue to open)
 - The advisor's message when a world cannot pay its share of research (the original's 0x4CB420, codes 4 and 5; issue to open)
 - [#11](https://github.com/N2Devil/blue-heat-port-earth2150/issues/11) Map editor
@@ -46,7 +46,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#105](https://github.com/N2Devil/blue-heat-port-earth2150/issues/105) Enemy units can be clicked to see their information
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 - [#127](https://github.com/N2Devil/blue-heat-port-earth2150/issues/127) A new transporter comes only to the home base, and a mission's end brings the one in the mission area or in flight home at once, or loses it with everything on board when the home base has no active landing zone
-- The original's camera limit and minimap crop at the map's border (the camera's target stays inside the margin, 0x5FA7B0, 0x7510A0; the minimap draws only what lies inside it, 0x569DE0, 0x569F30; the port's camera and minimap are unchanged; issue to open, see docs/roadmap/simulation.md "Passability")
+- [#213](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/213) The original's camera limit and minimap crop at the map's border (the camera's target stays inside the margin, 0x5FA7B0, 0x7510A0; the minimap draws only what lies inside it, 0x569DE0, 0x569F30; the port's camera and minimap are unchanged; see docs/roadmap/simulation.md "Passability")
 - With the original's unit limit on, a unit whose value counts keeps counting on board the transporter and in the other world (inferred); the port counts each world on its own and frees the value when the unit boards (issue to open)
 - The evacuation news clips at the original's launches: 10, 30, 50, 70 and 90 (LC 5, 15, 25, 35 and 45) instead of 20, 40, 60, 80 and 100 (LC 10, 20, 30, 40 and 50) (issue to open)
 - The home base's verdict on the campaign (evacuation paid, space port or LC hero lost, the deadline for ED and UCS) ends the campaign at once during a mission too; the port waits for the mission's end, after a lost mission until the defeat is accepted (issue to open)
