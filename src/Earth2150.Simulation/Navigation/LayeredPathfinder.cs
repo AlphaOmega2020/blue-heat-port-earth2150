@@ -8,7 +8,8 @@ namespace Earth2150.Simulation.Navigation;
 /// <para>Performance (same paths as the straightforward implementation, see LayeredPathfinderEquivalenceTests): per-node
 /// state in one struct array, the cell costs and connected regions of each layer from <see cref="Pathfinder"/> (cached
 /// per grid version), and a reused heap keyed by (f, insertion order). Unreachable goals: after
-/// <see cref="ShortcutAfter"/> expansions the search works out which regions it can reach at all (the start's, and
+/// <see cref="ShortcutAfter"/> expansions the search works out which regions it can reach at all (the start's, see
+/// <see cref="Pathfinder.ReachableRegions"/>, and
 /// across every entrance whose cell is open on both layers, the other layer's region there, until nothing is added). If
 /// the goal is not among them, the smallest heuristic of any reachable cell is known, and the search stops as soon as it
 /// expands a cell with that value: nothing later can replace it, and its parent chain is final once it is expanded.</para>
@@ -86,12 +87,23 @@ public sealed class LayeredPathfinder
         MovementClass movement, IReadOnlySet<int> entrances)
     {
         var path = new List<(int X, int Y, int Layer)>();
-        var width = _layers[0].Width;
-        var height = _layers[0].Height;
         if (!_layers[0].InBounds(start.X, start.Y) || !_layers[0].InBounds(goal.X, goal.Y) || (start == goal && startLayer == goalLayer))
             return path;
         startLayer &= 1;
         goalLayer &= 1;
+        if (Search(start, startLayer, goal, goalLayer, movement, entrances, null, path) ||
+            _maps[startLayer].PocketWay(start.Y * _layers[0].Width + start.X, movement) is not { } pocket)
+            return path;
+        path.Clear();
+        Search(start, startLayer, goal, goalLayer, movement, entrances, pocket, path); // out of the pocket the unit stands in (Pathfinder)
+        return path;
+    }
+
+    /// <summary>One search; true when it reached the goal. <paramref name="pocket"/>: the way out of the pocket on the start's layer, if it is taken.</summary>
+    private bool Search((int X, int Y) start, int startLayer, (int X, int Y) goal, int goalLayer, MovementClass movement, IReadOnlySet<int> entrances,
+        List<int>? pocket, List<(int X, int Y, int Layer)> path)
+    {
+        var width = _layers[0].Width;
         var cells = _cells;
         var transfers = CanTransfer(movement) && entrances.Count > 0;
 
@@ -162,43 +174,22 @@ public sealed class LayeredPathfinder
 
             if (expanded == checkAt)
             {
-                floorH = SmallestReachableHeuristic(startLayer, startIndex - startLayer * cells, goalX, goalY, goalLayer, movement, transfers, entrances);
+                floorH = SmallestReachableHeuristic(startLayer, startIndex - startLayer * cells, goalX, goalY, goalLayer, movement, transfers, entrances, pocket);
                 if (bestH == floorH)
                     break;
             }
 
             var cost = layer == 0 ? cost0 : cost1;
             var g0 = node.G;
-            bool east = cx + 1 < width, west = cx > 0, south = cy + 1 < height, north = cy > 0;
-            int costE = east ? cost[cell + 1] : NavGrid.Blocked;
-            int costW = west ? cost[cell - 1] : NavGrid.Blocked;
-            int costS = south ? cost[cell + width] : NavGrid.Blocked;
-            int costN = north ? cost[cell - width] : NavGrid.Blocked;
-
-            // Same order as the neighbour table (1,0) (-1,0) (0,1) (0,-1) (1,1) (-1,1) (1,-1) (-1,-1).
-            if (costE != NavGrid.Blocked)
-                Relax(current + 1, cx + 1, cy, g0 + StraightCost * costE / NavGrid.Normal);
-            if (costW != NavGrid.Blocked)
-                Relax(current - 1, cx - 1, cy, g0 + StraightCost * costW / NavGrid.Normal);
-            if (costS != NavGrid.Blocked)
-                Relax(current + width, cx, cy + 1, g0 + StraightCost * costS / NavGrid.Normal);
-            if (costN != NavGrid.Blocked)
-                Relax(current - width, cx, cy - 1, g0 + StraightCost * costN / NavGrid.Normal);
-            // Diagonals need both orthogonal cells passable (no corner cutting), except past the corner of a building whose mesh keeps it open.
-            var grid = _layers[layer];
-            var corners = grid.HasOpenCorners;
-            if (east && south && cost[cell + width + 1] is var costSE && costSE != NavGrid.Blocked &&
-                ((costE != NavGrid.Blocked && costS != NavGrid.Blocked) || (corners && grid.OpenCornerDiagonal(cx, cy, 1, 1, costE == NavGrid.Blocked, costS == NavGrid.Blocked))))
-                Relax(current + width + 1, cx + 1, cy + 1, g0 + DiagonalCost * costSE / NavGrid.Normal);
-            if (west && south && cost[cell + width - 1] is var costSW && costSW != NavGrid.Blocked &&
-                ((costW != NavGrid.Blocked && costS != NavGrid.Blocked) || (corners && grid.OpenCornerDiagonal(cx, cy, -1, 1, costW == NavGrid.Blocked, costS == NavGrid.Blocked))))
-                Relax(current + width - 1, cx - 1, cy + 1, g0 + DiagonalCost * costSW / NavGrid.Normal);
-            if (east && north && cost[cell - width + 1] is var costNE && costNE != NavGrid.Blocked &&
-                ((costE != NavGrid.Blocked && costN != NavGrid.Blocked) || (corners && grid.OpenCornerDiagonal(cx, cy, 1, -1, costE == NavGrid.Blocked, costN == NavGrid.Blocked))))
-                Relax(current - width + 1, cx + 1, cy - 1, g0 + DiagonalCost * costNE / NavGrid.Normal);
-            if (west && north && cost[cell - width - 1] is var costNW && costNW != NavGrid.Blocked &&
-                ((costW != NavGrid.Blocked && costN != NavGrid.Blocked) || (corners && grid.OpenCornerDiagonal(cx, cy, -1, -1, costW == NavGrid.Blocked, costN == NavGrid.Blocked))))
-                Relax(current - width - 1, cx - 1, cy - 1, g0 + DiagonalCost * costNW / NavGrid.Normal);
+            var steps = _maps[layer].StepsFrom(cost, cell, cx, cy, layer == startLayer ? startIndex - startLayer * cells : -1, movement, layer == startLayer ? pocket : null);
+            for (var d = 0; d < 8; d++) // E, W, S, N, SE, SW, NE, NW
+            {
+                if ((steps & (1 << d)) == 0)
+                    continue;
+                int dx = Pathfinder.DirectionX[d], dy = Pathfinder.DirectionY[d];
+                var offset = dy * width + dx;
+                Relax(current + offset, cx + dx, cy + dy, g0 + (d < 4 ? StraightCost : DiagonalCost) * cost[cell + offset] / NavGrid.Normal);
+            }
 
             // The lift to the other layer.
             if (transfers && _entranceStamp[cell] == stamp && (layer == 0 ? cost1 : cost0)[cell] != NavGrid.Blocked)
@@ -240,17 +231,17 @@ public sealed class LayeredPathfinder
 
         path.Reverse();
         CleanUp();
-        return path;
+        return best == goalIndex;
     }
 
     /// <summary>
     /// For a search from <paramref name="startCell"/> on <paramref name="startLayer"/>: the smallest fallback heuristic
     /// (distance plus 1 off the goal's layer) over every cell the search can expand, or -1 if the goal is among them.
-    /// Reachable: the start, the regions of its passable orthogonal neighbours, and across entrances open on both layers
+    /// Reachable: the start, its regions (<see cref="Pathfinder.ReachableRegions"/>), and across entrances open on both layers
     /// (expanded on one, entered on the other) the other layer's region there, repeated until nothing is added.
     /// </summary>
     private int SmallestReachableHeuristic(int startLayer, int startCell, int goalX, int goalY, int goalLayer, MovementClass movement, bool transfers,
-        IReadOnlySet<int> entrances)
+        IReadOnlySet<int> entrances, List<int>? pocket)
     {
         int width = _layers[0].Width, height = _layers[0].Height;
         int[] regions0 = _maps[0].RegionMap(movement), regions1 = _maps[1].RegionMap(movement);
@@ -270,15 +261,7 @@ public sealed class LayeredPathfinder
         var startRegions = startLayer == 0 ? regions0 : regions1;
         var sy = startCell / width;
         var sx = startCell - sy * width;
-        Add(startLayer, startRegions[startCell]);
-        if (sx + 1 < width)
-            Add(startLayer, startRegions[startCell + 1]);
-        if (sx > 0)
-            Add(startLayer, startRegions[startCell - 1]);
-        if (sy + 1 < height)
-            Add(startLayer, startRegions[startCell + width]);
-        if (sy > 0)
-            Add(startLayer, startRegions[startCell - width]);
+        _maps[startLayer].ReachableRegions(startCell, startRegions, pocket, reachable[startLayer]);
         if (transfers)
         {
             // The start itself is expanded even where it is blocked: it may ride a lift straight away.

@@ -76,7 +76,7 @@ public partial class WorksGhost : Node3D
         Clear();
 
         var deck = plan.Kind == WorksKind.Bridge && plan.Pieces.Count > 0
-            ? WorksVisuals.DeckHeight(plan.Pieces.Select(p => (p.X, p.Y)).ToList(), World.Nav.IsWater, Terrain.HeightAt, WaterLevel)
+            ? World.BridgeDeckHeight(plan.Pieces.Select(p => (p.X, p.Y)).ToList()) / 256f
             : 0f;
         var wallCells = plan.Kind == WorksKind.Wall ? plan.Pieces.Where(p => p.Valid).Select(p => (p.X, p.Y)).ToHashSet() : [];
         foreach (var piece in plan.Pieces)
@@ -106,9 +106,6 @@ public partial class WorksGhost : Node3D
 
         RebuildOverlay(plan, cursor);
     }
-
-    private float WaterLevel(int x, int y) =>
-        Mathf.Max(Mathf.Max(Terrain.WaterAt(x, y), Terrain.WaterAt(x + 1, y)), Mathf.Max(Terrain.WaterAt(x, y + 1), Terrain.WaterAt(x + 1, y + 1)));
 
     private static float BinaryAngleRadians(int angle) => Simulation.Math.BinaryAngle.ToRadians(angle);
 

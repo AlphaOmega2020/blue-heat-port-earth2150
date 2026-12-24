@@ -8,7 +8,8 @@ namespace Earth2150.Simulation;
 /// <param name="Heading">Binary angle of the piece: bridge ends face outwards, bridge spans towards their railing.</param>
 /// <param name="Valid">The cell can take the piece (invalid wall cells are skipped; bridges and fences need all).</param>
 /// <param name="Existing">An own laser-fence tower already standing on the cell, reused instead of a new one (0 = none).</param>
-public sealed record WorksPiece(string Blueprint, int X, int Y, int Heading, bool Valid, int Existing = 0);
+/// <param name="End">The way out of a bridge's end piece (<see cref="NavGrid.EndNorth"/> …), <see cref="NavGrid.EndNone"/> for every other piece.</param>
+public sealed record WorksPiece(string Blueprint, int X, int Y, int Heading, bool Valid, int Existing = 0, int End = NavGrid.EndNone);
 
 /// <summary>
 /// Builder works planned between two cells: the pieces in build order, the price of the new ones, and why it can't be
@@ -66,8 +67,10 @@ public sealed partial class SimWorld
     private readonly Dictionary<int, List<int>> _builderJobs = new();
     /// <summary>Wall and bridge pieces (sites included) by cell.</summary>
     private readonly Dictionary<(int X, int Y), int> _worksCells = new();
-    /// <summary>Finished bridge pieces → their cell and its ground cost before the bridge.</summary>
-    private readonly Dictionary<int, (int X, int Y, byte Cost)> _bridgeDecks = new();
+    /// <summary>Finished bridge pieces → their cell.</summary>
+    private readonly Dictionary<int, (int X, int Y)> _bridgeDecks = new();
+    /// <summary>Bridge pieces, sites included → the height of their deck (raw 8.8 units, one for the whole bridge) and the way out of an end piece.</summary>
+    private readonly Dictionary<int, (int Height, int End)> _bridgePieces = new();
     private readonly List<LaserLink> _laserLinks = [];
     private int _nextWorksJobId = 1;
 
@@ -76,8 +79,42 @@ public sealed partial class SimWorld
     /// <summary>Counts the laser links switching on or off, for the presentation; not part of the state hash or the snapshots.</summary>
     public int LaserLinksVersion { get; private set; }
 
-    /// <summary>The order a wall or bridge piece belongs to (for presentation: whole bridges share one deck height).</summary>
+    /// <summary>The order a wall or bridge piece belongs to.</summary>
     public WorksJob? WorksJobOf(int pieceId) => _worksJobBySite.GetValueOrDefault(pieceId);
+
+    /// <summary>The height of a built or planned bridge piece's deck (raw 8.8 units), 0 for anything else.</summary>
+    public int BridgeDeckHeight(Unit piece) => BridgePieceOf(piece).Height;
+
+    private (int Height, int End) BridgePieceOf(Unit piece)
+    {
+        if (piece.Stats.Works != WorksKind.Bridge)
+            return (0, NavGrid.EndNone);
+        return _bridgePieces.TryGetValue(piece.Id, out var found) ? found : (BridgeDeckHeight([piece.Position.Cell]), NavGrid.EndNone); // put down without an order
+    }
+
+    /// <summary>How far a deck lies above the water it spans at least (0.35 cells, the lowest clearance on the original's maps).</summary>
+    private const int DeckClearance = 90;
+
+    /// <summary>
+    /// The deck height of a bridge over <paramref name="cells"/>, one for all its pieces (raw 8.8 units): level with the mean height of
+    /// its highest dry cell (on the original's maps the deck matches the terrain of the end cells; the mean, so that a steep bank does
+    /// not lift the whole bridge), and at least <see cref="DeckClearance"/> above the water. 0 without heights.
+    /// </summary>
+    public int BridgeDeckHeight(IReadOnlyList<(int X, int Y)> cells)
+    {
+        if (Heights is not { } h || cells.Count == 0)
+            return 0;
+        int shore = int.MinValue, water = int.MinValue;
+        for (var i = 0; i < cells.Count; i++)
+        {
+            var (x, y) = cells[i];
+            water = System.Math.Max(water, System.Math.Max(System.Math.Max(h.WaterAt(x, y), h.WaterAt(x + 1, y)), System.Math.Max(h.WaterAt(x, y + 1), h.WaterAt(x + 1, y + 1))));
+            if (!h.IsWet(x, y) && !h.IsWet(x + 1, y) && !h.IsWet(x, y + 1) && !h.IsWet(x + 1, y + 1))
+                shore = System.Math.Max(shore, (h[x, y] + h[x + 1, y] + h[x, y + 1] + h[x + 1, y + 1]) / 4);
+        }
+
+        return System.Math.Max(shore, water + DeckClearance);
+    }
 
     /// <summary>Wall segment or bridge piece (finished or under construction) on a cell, or null.</summary>
     public Unit? WorksAt(int x, int y) => _worksCells.TryGetValue((x, y), out var id) ? Find(id) : null;
@@ -278,7 +315,8 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// A bridge from shore cell <paramref name="from"/> to shore cell <paramref name="to"/> along x or y. Both ends must be
-    /// dry and free; every cell must be free of buildings and other bridges, and the span must cross water.
+    /// dry and free and lead out onto ground a ground unit can stand on (<see cref="RefuseEndWithoutWayOut"/>); every cell must be free of
+    /// buildings, other bridges and a level's decks, and the span must cross water.
     /// Wide bridges add a second lane on the +x/+y side (two rows of pieces, as on the original maps). <paramref name="known"/>:
     /// as for <see cref="PlanWall"/>.
     /// </summary>
@@ -323,23 +361,52 @@ public sealed partial class SimWorld
                 }
 
                 bool valid;
-                if (!nav.InBounds(x, y) || Unexplored(x, y, known) || nav.IsOccupied(x, y) || HasWorks(x, y, known))
+                // A cell that holds a deck (a level's: every built piece is a works cell) takes no piece, end or span: laying one would write
+                // over the level's deck and its way out, and losing it would remove the deck for good (a save brings it back).
+                if (!nav.InBounds(x, y) || InBorder(x, y) || Unexplored(x, y, known) || nav.IsOccupied(x, y) || HasWorks(x, y, known) || nav.IsDeck(x, y))
                     valid = false;
-                else if (end)
-                    valid = !nav.IsWater(x, y);
                 else
-                    valid = !(nav.IsWater(x, y) && nav.IsPassable(x, y)); // water that ground units can cross is bridged already
+                    valid = !end || !nav.IsWater(x, y);
 
                 crossesWater |= !end && nav.IsWater(x, y);
-                pieces.Add(new WorksPiece(blueprint, x, y, heading, valid));
+                pieces.Add(new WorksPiece(blueprint, x, y, heading, valid, End: end ? EndOf(ox, oy) : NavGrid.EndNone));
             }
         }
 
+        // An end piece opens one step outwards only (NavGrid.Steps): nothing can drive onto or off the bridge, and its builder cannot reach the
+        // piece, unless a lane of each end leads out onto ground a ground unit can stand on. The port's own check; the original's was not read.
+        var mist = false;
+        RefuseEndWithoutWayOut(pieces, 0, lanes, -sx, -sy, nav, known, ref mist);
+        RefuseEndWithoutWayOut(pieces, pieces.Count - lanes, lanes, sx, sy, nav, known, ref mist);
+
         var cost = pieces.Sum(p => Resolve(p.Blueprint).Cost);
-        string? problem = pieces.Any(p => !p.Valid) ? BlockedLine(pieces, known)
+        string? problem = pieces.Any(p => !p.Valid) ? BlockedLine(pieces, known, mist)
             : !crossesWater ? "bridge needs water"
             : pieces.Select(p => p.Blueprint).Distinct().Select(b => RequirementProblem(player, b, Resolve(b))).FirstOrDefault(r => r != null);
         return new WorksPlan(WorksKind.Bridge, pieces, cost, problem);
+    }
+
+    /// <summary>
+    /// Marks the <paramref name="lanes"/> end pieces from <paramref name="first"/> on as invalid unless a lane's way out, the cell beside its piece
+    /// in (<paramref name="ox"/>, <paramref name="oy"/>), is ground a ground unit can stand on by its terrain (a building or work on it does not
+    /// count: it may go; a deck does). A cell the player never explored counts as closed and sets <paramref name="mist"/>, so that the
+    /// preview says "unexplored", not what lies there.
+    /// </summary>
+    private void RefuseEndWithoutWayOut(List<WorksPiece> pieces, int first, int lanes, int ox, int oy, NavGrid nav, SiteKnowledge? known, ref bool mist)
+    {
+        var unseen = false;
+        for (var i = first; i < first + lanes; i++)
+        {
+            int x = pieces[i].X + ox, y = pieces[i].Y + oy;
+            if (Unexplored(x, y, known))
+                unseen = true;
+            else if (nav.TerrainCost(x, y) != NavGrid.Blocked)
+                return;
+        }
+
+        for (var i = first; i < first + lanes; i++)
+            pieces[i] = pieces[i] with { Valid = false };
+        mist |= unseen;
     }
 
     /// <summary>Binary angle of a unit direction on the grid (0 east, clockwise: 16384 south).</summary>
@@ -350,6 +417,9 @@ public sealed partial class SimWorld
         (< 0, 0) => 32768,
         _ => 49152,
     };
+
+    /// <summary>The way out of a bridge's end piece in a direction along an axis.</summary>
+    private static int EndOf(int dx, int dy) => dx > 0 ? NavGrid.EndEast : dx < 0 ? NavGrid.EndWest : dy > 0 ? NavGrid.EndSouth : NavGrid.EndNorth;
 
     /// <summary>Dry, passable ground without buildings, walls or bridges.</summary>
     private bool IsOpenGround(int x, int y, SiteKnowledge? known)
@@ -437,6 +507,7 @@ public sealed partial class SimWorld
         var job = new WorksJob { Id = _nextWorksJobId++, Player = player, Kind = plan.Kind };
         _worksJobs.Add(job);
         Unit? previousPost = null;
+        var deckHeight = plan.Kind == WorksKind.Bridge ? BridgeDeckHeight(plan.Pieces.Select(p => (p.X, p.Y)).ToList()) : 0;
         foreach (var piece in plan.Pieces)
         {
             if (!piece.Valid)
@@ -455,6 +526,8 @@ public sealed partial class SimWorld
                 {
                     site = SpawnUnit(piece.Blueprint, player, FixVec2.CellCenter(piece.X, piece.Y), piece.Heading, stats);
                     _worksCells[(piece.X, piece.Y)] = site.Id;
+                    if (plan.Kind == WorksKind.Bridge)
+                        _bridgePieces[site.Id] = (deckHeight, piece.End);
                 }
 
                 site.UnderConstruction = true;
@@ -644,9 +717,11 @@ public sealed partial class SimWorld
                 case WorksKind.Bridge when unit.IsAlive && !unit.UnderConstruction && !_bridgeDecks.ContainsKey(unit.Id):
                 {
                     var (x, y) = unit.Position.Cell;
-                    _bridgeDecks[unit.Id] = (x, y, Nav.TerrainCost(x, y));
-                    Nav.SetTerrainCost(x, y, NavGrid.Normal);
-                    Nav.SetDeck(x, y, true); // ships cannot pass under it (SimWorld.Naval)
+                    _bridgeDecks[unit.Id] = (x, y);
+                    var (height, end) = BridgePieceOf(unit);
+                    _bridgePieces[unit.Id] = (height, end);
+                    Nav.SetDeck(x, y, true, height, end); // ships cannot pass under it (SimWorld.Naval)
+                    ReplanThroughSteps(x - 1, y - 1, x + 1, y + 1); // the ways beside and past it are closed now
                     break;
                 }
 
@@ -721,33 +796,43 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>A finished bridge piece was destroyed: its cell reverts, and ground units standing on it are lost.</summary>
-    private void CollapseBridgePiece(Unit piece, (int X, int Y, byte Cost) deck)
+    /// <summary>
+    /// A finished bridge piece was destroyed: its cell and the cells around it are baked again from the ground as it is now (0x4BDDA0;
+    /// "Buildings going away" in docs/roadmap/simulation.md; without heights the cell has its own cost back), and every
+    /// unit on it but aircraft is lost when it cannot stand on the ground below.
+    /// </summary>
+    private void CollapseBridgePiece(Unit piece, (int X, int Y) deck)
     {
-        Nav.SetTerrainCost(deck.X, deck.Y, deck.Cost);
         Nav.SetDeck(deck.X, deck.Y, false);
-        // A dry cell takes the rules of its ground as it is now, not as it was when the bridge was built: levelling under a
-        // building beside it may have moved its corners since (SimWorld.SiteGround), and the original bakes the cell again from
-        // the terrain when a bridge goes (0x4BDDA0; "Buildings going away" in docs/roadmap/simulation.md).
-        if (Heights is { } h && Nav.InBounds(deck.X, deck.Y) && h.CellRule(deck.X, deck.Y) is (var cost, false))
-        {
-            var changed = RederiveClass(h, deck.X, deck.Y) | Nav.TerrainCost(deck.X, deck.Y) != cost;
-            Nav.SetTerrainCost(deck.X, deck.Y, cost);
-            if (changed)
-                _rederivedCells.Add(deck.Y * Nav.Width + deck.X);
-        }
+        if (Heights is { } h)
+            RebakeCells(h, deck.X - 1, deck.Y - 1, deck.X + 1, deck.Y + 1);
 
-        if (!Nav.IsPassable(deck.X, deck.Y))
+        // Every unit whose class cannot stand on the cell without the deck is lost (a hover unit over lava as well as a tank over water).
+        foreach (var unit in _units)
         {
-            foreach (var unit in _units)
-            {
-                if (unit.IsAlive && !unit.IsStructure && unit.Stats.Movement == MovementClass.Ground && unit.Position.Cell == (deck.X, deck.Y))
-                    unit.Hp = 0;
-            }
+            if (unit.IsAlive && !unit.IsStructure && unit.Layer == SurfaceLayer && unit.Stats.Movement != MovementClass.Air && unit.Position.Cell == (deck.X, deck.Y) &&
+                !Nav.IsPassable(deck.X, deck.Y, unit.Stats.Movement))
+                unit.Hp = 0;
         }
 
         ReplanThrough([(deck.X, deck.Y)]);
+        ReplanThroughSteps(deck.X - 1, deck.Y - 1, deck.X + 1, deck.Y + 1);
         _events.Add(new BridgeCollapsed(Tick, piece.Id, deck.X, deck.Y));
+    }
+
+    /// <summary>
+    /// A wall or bridge piece given a new id (<see cref="ScriptTransferUnit"/>): what is kept under its id follows, its deck height and way out among it.
+    /// Its entry in the order stays under the old id: the builder working on the piece still holds that id, so the order goes on with
+    /// the next piece (AssignNextSite skips an id that is gone) instead of ending with it; the piece is no longer the builder's to work on anyway.
+    /// </summary>
+    private void MoveWorks(int from, int to, (int X, int Y) cell)
+    {
+        if (_worksCells.TryGetValue(cell, out var id) && id == from)
+            _worksCells[cell] = to;
+        if (_bridgeDecks.Remove(from, out var deck))
+            _bridgeDecks[to] = deck;
+        if (_bridgePieces.Remove(from, out var piece))
+            _bridgePieces[to] = piece;
     }
 
     private void ForgetPiece(Unit unit)
@@ -755,6 +840,7 @@ public sealed partial class SimWorld
         var cell = unit.Position.Cell;
         if (_worksCells.TryGetValue(cell, out var id) && id == unit.Id)
             _worksCells.Remove(cell);
+        _bridgePieces.Remove(unit.Id);
         if (_worksJobBySite.Remove(unit.Id, out var job) && job.SitesInternal.All(s => !_worksJobBySite.ContainsKey(s)))
             _worksJobs.Remove(job);
     }
@@ -834,7 +920,7 @@ public sealed partial class SimWorld
         {
             if (!unit.IsAlive || unit.Path.Count == 0 || unit.Stats.Movement == MovementClass.Air)
                 continue;
-            set ??= cells as HashSet<(int X, int Y)> ?? cells.ToHashSet();
+            set ??= cells as HashSet<(int X, int Y)> ?? Fill(_closedCells, cells);
             var stepLayer = unit.LiftTicks > 0 && unit.Layer != unit.LiftTarget ? unit.LiftTarget : unit.Layer;
             for (var i = unit.PathIndex; i < unit.Path.Count; i++)
             {
@@ -848,6 +934,16 @@ public sealed partial class SimWorld
         }
     }
 
+    /// <summary>The buffer of <see cref="ReplanThrough"/>.</summary>
+    private readonly HashSet<(int X, int Y)> _closedCells = [];
+
+    private static HashSet<(int X, int Y)> Fill(HashSet<(int X, int Y)> set, IReadOnlyCollection<(int X, int Y)> cells)
+    {
+        set.Clear();
+        set.UnionWith(cells);
+        return set;
+    }
+
     /// <summary>Works state for <see cref="StateHash"/> (pieces themselves are units and hashed there).</summary>
     private long WorksHash()
     {
@@ -858,6 +954,8 @@ public sealed partial class SimWorld
         {
             if (_bridgeDecks.TryGetValue(unit.Id, out var deck))
                 hash = hash * 31 + deck.X * 1009 + deck.Y;
+            if (_bridgePieces.TryGetValue(unit.Id, out var piece))
+                hash = hash * 31 + piece.Height * 7 + piece.End;
         }
 
         return hash;

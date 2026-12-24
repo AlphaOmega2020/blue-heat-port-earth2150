@@ -212,7 +212,7 @@ public class PlacementTests
             {
                 grid.SetWater(x, y, true);
                 grid.SetTerrainCost(x, y, NavGrid.Blocked);
-                grid.SetShallow(x, y, x == 20);
+                grid.SetBank(x, y, x == 20);
             }
         }
 

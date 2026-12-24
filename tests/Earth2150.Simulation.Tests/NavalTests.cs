@@ -43,7 +43,7 @@ public class NavalTests
                 nav.SetWater(x, y, true);
                 nav.SetTerrainCost(x, y, NavGrid.Blocked);
                 if (x == 20 || pond)
-                    nav.SetShallow(x, y, true);
+                    nav.SetBank(x, y, true);
             }
         }
 
@@ -136,7 +136,10 @@ public class NavalTests
         }
 
         for (var x = 0; x < 30; x++)
-            nav.SetShallow(x, 0, true);
+        {
+            nav.SetBank(x, 0, true);
+            nav.SetTerrainCost(x, 0, NavGrid.Normal);
+        }
 
         var finder = new Pathfinder(nav);
         var ship = finder.FindPath((5, 5), (25, 5), MovementClass.Naval);
@@ -145,6 +148,8 @@ public class NavalTests
         Assert.Equal((25, 5), hover[^1]);
         Assert.False(nav.IsPassable(4, 0, MovementClass.Naval));
         Assert.True(nav.IsPassable(4, 0, MovementClass.Hover));
+        Assert.True(nav.IsPassable(4, 0, MovementClass.Ground)); // a bank carries vehicles too
+        Assert.False(nav.IsPassable(4, 5, MovementClass.Ground));
         Assert.True(nav.IsPassable(15, 5, MovementClass.Ground));
     }
 

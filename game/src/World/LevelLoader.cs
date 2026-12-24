@@ -35,9 +35,6 @@ public sealed class LoadedLevel
 /// </summary>
 public static class LevelLoader
 {
-    /// <summary>Slopes steeper than this (height difference across a cell, in cells) block ground units.</summary>
-    private const float MaxSlope = 1.1f;
-
     /// <summary>Starting credits for every active player when no game setup chose them.</summary>
     public const int StartingMoney = 20000;
 
@@ -58,7 +55,11 @@ public static class LevelLoader
         var land = LndFile.Load(fs, id);
         var mission = MisFile.Load(fs, id);
         var terrain = LevelTerrain.Build(land, Formats.Lnd.TileSet.Load(fs, land.TileSet));
-        var nav = BuildNavGrid(terrain, land);
+        // The level's ground for the simulation: heights, water, vertex materials, border and lava (the level's mode 2). One integer
+        // bake makes the navigation grid of it, now and after every change of the ground (TerrainBake).
+        var heights = new TerrainHeights(land.Width, land.Height, land.Heights.Select(h => (int)h).ToArray(),
+            land.Water.Select(w => w & 0x1FFF).ToArray(), land.Terrain, land.Margin, lava: mission.Mode == 2);
+        var nav = TerrainBake.CreateGrid(heights);
         // The setup's game type (Mission.GameType): its RemoveUnits and RemoveResources answers drop the level's player
         // units and buildings and its ore while loading, as the original's loader does (Earth2150.exe 0x640706, 0x46A3A0).
         var removals = skirmish?.GameType is { } gameTypeName && Earth2150.Mission.GameTypeCatalog.Find(fs, gameTypeName) is { } gameType
@@ -74,9 +75,7 @@ public static class LevelLoader
             // What experience levels give: the rules' EXPERIENCE_PARAM0-8 (SimWorld.Experience).
             ExperienceTable = RulesAdapter.ExperienceTable(),
             ResearchCatalog = RulesAdapter.ResearchCatalog(skirmish: id.StartsWith("_Skirmish", StringComparison.OrdinalIgnoreCase)),
-            // Heights for builders' flatten and trench orders (the nav grid above follows the same rules).
-            Heights = new TerrainHeights(land.Width, land.Height, land.Heights.Select(h => (int)h).ToArray(),
-                land.Water.Select(w => w & 0x1FFF).ToArray()),
+            Heights = heights,
         };
         // The underground layer: tunnel corridors and rooms under the map, joined to the surface by tunnel entrances
         // (every level has one: builders can dig new tunnels below entrances they build).
@@ -251,8 +250,7 @@ public static class LevelLoader
             // Units drive on the deck (the terrain reports the deck height over this cell).
             model.AddChild(new BridgeDeck { Name = "Deck", X = bridge.X, Y = bridge.Y, Height = bridge.DeckHeight / 256f });
             // Bridges make the water cell below passable (and block ships).
-            nav.SetTerrainCost(bridge.X, bridge.Y, NavGrid.Normal);
-            nav.SetDeck(bridge.X, bridge.Y, true);
+            Earth2150.Mission.LevelBridges.Lay(nav, bridge);
         }
 
         if (skirmish != null)
@@ -270,11 +268,8 @@ public static class LevelLoader
 
         // The ground the level's buildings, its neutral buildings and the starting kits levelled (SimWorld.SiteGround) goes into
         // the terrain grid in one copy: the terrain, the minimap and the scenery positions below are taken from it.
-        if (world.Heights is { } heights)
-        {
-            foreach (var (index, height) in heights.Changes)
-                SetGridHeight(terrain, index % heights.VerticesX, index / heights.VerticesX, height);
-        }
+        foreach (var (index, height) in heights.Changes)
+            SetGridHeight(terrain, index % heights.VerticesX, index / heights.VerticesX, height);
 
         // Scenery earlier in file order was set on the ground before a later building levelled the vertices it stands on:
         // set it on the final ground (the models' Y only). A neutral building stands at its level, as the buildings do
@@ -372,79 +367,6 @@ public static class LevelLoader
         }
 
         return nav;
-    }
-
-    /// <summary>
-    /// Water depth (cells) every corner of a cell needs for ships. 0.25 keeps the seas of the water maps connected
-    /// (Summer Bay: one sea of 9709 cells; Islands: 8375 of 8477) while ships stay off the sandy shallows.
-    /// </summary>
-    private const float MinShipDepth = 0.25f;
-
-    /// <summary>
-    /// The slopes (height difference across a cell, in cells) from which the original's bake turns a cell into class 7, the sand speeds
-    /// (94 of 256, Earth2150.exe 0x6ABD00; steeper than 179 it is closed, here the port's own <see cref="MaxSlope"/> decides).
-    /// </summary>
-    private const float SlopeClassLimit = TerrainHeights.SlopeClassLimit / 256f; // the simulation derives the class again with the raw limit (SimWorld.SiteGround)
-
-    private static NavGrid BuildNavGrid(TerrainGrid terrain, LndFile land)
-    {
-        float Depth(int vx, int vy) => terrain.WaterAt(vx, vy) - terrain.HeightAt(vx, vy);
-        var nav = new NavGrid(terrain.CellsX, terrain.CellsY);
-        for (var y = 0; y < terrain.CellsY; y++)
-        {
-            for (var x = 0; x < terrain.CellsX; x++)
-            {
-                float h0 = terrain.HeightAt(x, y), h1 = terrain.HeightAt(x + 1, y), h2 = terrain.HeightAt(x, y + 1), h3 = terrain.HeightAt(x + 1, y + 1);
-                var slope = Math.Max(Math.Max(h0, h1), Math.Max(h2, h3)) - Math.Min(Math.Min(h0, h1), Math.Min(h2, h3));
-                var wet = terrain.IsWet(x, y) || terrain.IsWet(x + 1, y) || terrain.IsWet(x, y + 1) || terrain.IsWet(x + 1, y + 1);
-                // Water blocks ground units but carries hover units and ships; ships keep off the shallow shore cells
-                // (any corner dry or barely covered: they would sit on the sand).
-                nav.SetWater(x, y, wet);
-                if (wet && Math.Min(Math.Min(Depth(x, y), Depth(x + 1, y)), Math.Min(Depth(x, y + 1), Depth(x + 1, y + 1))) < MinShipDepth)
-                    nav.SetShallow(x, y, true);
-                if (wet || slope > MaxSlope)
-                    nav.SetTerrainCost(x, y, NavGrid.Blocked);
-                else if (slope > MaxSlope * 0.6f)
-                    nav.SetTerrainCost(x, y, 16); // steep: passable but slow and avoided
-                nav.SetClass(x, y, CellClass(land, terrain, x, y, slope));
-            }
-        }
-
-        return nav;
-    }
-
-    /// <summary>
-    /// The class of a cell as the original's bake gives it (0x6ABD00, 0x6ABBD0), for the movement delays: the most frequent vertex
-    /// material of its four corners (the terrain byte's bits 0 to 2) decides soil (0) or sand (1, materials 5 and 6); a slope of 94/256
-    /// or more turns soil into 7 (sand speeds); a cell with all four corners under water is 8, or 9 where deeper than a cell; one
-    /// with some is the bank, 6.
-    /// </summary>
-    private static byte CellClass(LndFile land, TerrainGrid terrain, int x, int y, float slope)
-    {
-        var corners = new[] { terrain.IsWet(x, y), terrain.IsWet(x + 1, y), terrain.IsWet(x + 1, y + 1), terrain.IsWet(x, y + 1) };
-        var wet = corners.Count(c => c);
-        if (wet == 4)
-        {
-            var depth = Math.Min(Math.Min(terrain.WaterAt(x, y) - terrain.HeightAt(x, y), terrain.WaterAt(x + 1, y) - terrain.HeightAt(x + 1, y)),
-                Math.Min(terrain.WaterAt(x, y + 1) - terrain.HeightAt(x, y + 1), terrain.WaterAt(x + 1, y + 1) - terrain.HeightAt(x + 1, y + 1)));
-            return depth < 1f ? NavGrid.ClassWater : NavGrid.ClassDeepWater;
-        }
-
-        if (wet > 0)
-            return NavGrid.ClassBank;
-        var counts = new int[8];
-        foreach (var (vx, vy) in new[] { (x, y), (x + 1, y), (x + 1, y + 1), (x, y + 1) })
-            counts[land.Terrain[land.VertexIndex(Math.Min(vx, land.Width - 1), Math.Min(vy, land.Height - 1))] & 7]++;
-        var material = 0;
-        for (var m = 1; m < 8; m++)
-        {
-            if (counts[m] > counts[material])
-                material = m;
-        }
-
-        if (material is 5 or 6)
-            return NavGrid.ClassSand;
-        return slope >= SlopeClassLimit ? NavGrid.ClassSlope : NavGrid.ClassSoil;
     }
 
     private static readonly Dictionary<string, Simulation.Units.FootprintShape> ShapeCache = new();

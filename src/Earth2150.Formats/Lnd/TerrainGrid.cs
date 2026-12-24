@@ -25,6 +25,9 @@ public sealed class TerrainGrid
     /// <summary>Tile set number n of Terrains\TERENn.TEX.</summary>
     public int TileSet { get; init; } = 1;
 
+    /// <summary>The width of the map's border in cells (the LND's margin), which the simulation closes; -1: none.</summary>
+    public int Margin { get; init; } = -1;
+
     /// <summary>Single water surface height in world units for the whole map (generated maps), or null.</summary>
     public float? WaterLevel { get; init; }
 

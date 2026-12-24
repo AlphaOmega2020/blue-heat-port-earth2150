@@ -357,7 +357,9 @@ public partial class QaDriver
                     if (InSight(vision, player, x, y))
                     {
                         inSight++;
-                        stale += cells[i] != EdgeGridMasks.Seen(nav, x, y, beams) ? 1 : 0;
+                        // The steps with a cell out of sight are the copy's own; the others are what the terrain and the bridges make of them.
+                        var whole = EdgeGridMemory.SeenSteps(vision!.VisibleMasks, 1 << player, i, x, y, width) << EdgeGridMasks.ClosedShift; // vision is set with the memory
+                        stale += ((cells[i] ^ EdgeGridMasks.Seen(nav, x, y, beams)) & (whole | ~EdgeGridMasks.ClosedSteps)) != 0 ? 1 : 0;
                     }
                     else if (cells[i] != 0 && !vision!.IsExplored(player, x, y)) // vision is set with the memory (player >= 0)
                     {
@@ -427,7 +429,7 @@ public partial class QaDriver
     /// the terrain's mesh splits the cell by (<see cref="DrawnSplitNorthwestSoutheast"/>; a planar quad: either), clockwise from above; and
     /// each frame has as many quads as the masks have that frame.
     /// </summary>
-    private void CheckEdgeGridMesh(EdgeGridOverlay grid, int layer, byte[] cells, float[] decks, int[] northMasks, int[] southMasks)
+    private void CheckEdgeGridMesh(EdgeGridOverlay grid, int layer, ushort[] cells, float[] decks, int[] northMasks, int[] southMasks)
     {
         var nav = _world.NavFor(layer);
         int width = nav.Width, quads = 0, wrong = 0, north = 0, turnedQuads = 0, splitWrong = 0;

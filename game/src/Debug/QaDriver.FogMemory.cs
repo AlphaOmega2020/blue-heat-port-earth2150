@@ -411,7 +411,7 @@ public partial class QaDriver
         try
         {
             _world.SetMoney(_player, money + 1000000);
-            if (FindLine(builder.Position.Cell, 0, (a, b) => _world.PlanBridge(_player, a, b, set, false).CanBuild, maxRadius: 60, water: true) is not { } crossing)
+            if (FindLine(builder.Position.Cell, 0, (a, b) => LandWay(builder.Position.Cell, a) && _world.PlanBridge(_player, a, b, set, false).CanBuild, maxRadius: 60, water: true) is not { } crossing)
             {
                 Check("a crossing for a bridge", false, "no crossing within 60 cells");
                 return;

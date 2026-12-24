@@ -25,8 +25,8 @@ public sealed class AiMap
     private readonly int[] _hover;
     private readonly int[] _naval;
     /// <summary>Cells per naval region (index = region id), for telling seas from ponds.</summary>
-    private int[] _navalSizes = [0];
-    private readonly Queue<int> _queue = new();
+    private readonly List<int> _navalSizes = [0];
+    private readonly List<int> _sizes = [0];
 
     public IReadOnlyList<OreCluster> Clusters { get; }
     public int Width => _world.Nav.Width;
@@ -48,45 +48,18 @@ public sealed class AiMap
         foreach (var cluster in Clusters)
             cluster.Ore = cluster.Cells.Sum(c => _world.Resources[c.X, c.Y]);
 
-        // The regions depend only on the navigation grid: unchanged since the last labelling (NavGrid.Version), they
-        // are kept; labelled by another computer player at this version, they are copied (same result as a flood fill).
+        // The regions are the pathfinder's own (Pathfinder.Region), so the computer players count on exactly the ways their units find.
+        // They depend only on the navigation grid: unchanged since the last copy (NavGrid.Version), they are kept.
         var nav = _world.Nav;
         if (_labelledVersion == nav.Version)
             return;
         _labelledVersion = nav.Version;
-        var shared = SharedLabels.GetValue(nav, _ => new LabelCache());
-        if (shared.Version == nav.Version && shared.Ground.Length == _ground.Length)
-        {
-            Array.Copy(shared.Ground, _ground, _ground.Length);
-            Array.Copy(shared.Hover, _hover, _hover.Length);
-            Array.Copy(shared.Naval, _naval, _naval.Length);
-            _navalSizes = shared.NavalSizes;
-            return;
-        }
-
-        Label(_ground, MovementClass.Ground);
-        Label(_hover, MovementClass.Hover);
-        _navalSizes = Label(_naval, MovementClass.Naval);
-        shared.Ground = (int[])_ground.Clone();
-        shared.Hover = (int[])_hover.Clone();
-        shared.Naval = (int[])_naval.Clone();
-        shared.NavalSizes = _navalSizes;
-        shared.Version = nav.Version;
+        _world.CopySurfaceRegions(MovementClass.Ground, _ground, _sizes);
+        _world.CopySurfaceRegions(MovementClass.Hover, _hover, _sizes);
+        _world.CopySurfaceRegions(MovementClass.Naval, _naval, _navalSizes);
     }
 
     private int _labelledVersion = -1;
-
-    /// <summary>Region labels per navigation grid at one grid version, shared by all computer players of a world.</summary>
-    private sealed class LabelCache
-    {
-        public int Version = -1;
-        public int[] Ground = [];
-        public int[] Hover = [];
-        public int[] Naval = [];
-        public int[] NavalSizes = [0];
-    }
-
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NavGrid, LabelCache> SharedLabels = new();
 
     /// <summary>Region id of a cell for a movement class (0 = impassable; air reaches everything = 1).</summary>
     public int Region(MovementClass movement, int x, int y)
@@ -146,52 +119,7 @@ public sealed class AiMap
     }
 
     /// <summary>Water cells of a naval region (0 for none).</summary>
-    public int NavalRegionSize(int region) => region > 0 && region < _navalSizes.Length ? _navalSizes[region] : 0;
-
-    /// <summary>
-    /// Flood fill with 4-neighbours (the pathfinder never cuts blocked corners, so this matches reachability).
-    /// Returns the number of cells per region (index = region id).
-    /// </summary>
-    private int[] Label(int[] labels, MovementClass movement)
-    {
-        Array.Clear(labels);
-        var sizes = new List<int> { 0 };
-        var nav = _world.Nav;
-        var next = 1;
-        for (var start = 0; start < labels.Length; start++)
-        {
-            if (labels[start] != 0 || !nav.IsPassable(start % Width, start / Width, movement))
-                continue;
-            labels[start] = next;
-            _queue.Enqueue(start);
-            var size = 0;
-            while (_queue.TryDequeue(out var i))
-            {
-                size++;
-                int x = i % Width, y = i / Width;
-                Visit(x + 1, y);
-                Visit(x - 1, y);
-                Visit(x, y + 1);
-                Visit(x, y - 1);
-            }
-
-            sizes.Add(size);
-            next++;
-        }
-
-        return sizes.ToArray();
-
-        void Visit(int x, int y)
-        {
-            if (!nav.InBounds(x, y))
-                return;
-            var j = y * Width + x;
-            if (labels[j] != 0 || !nav.IsPassable(x, y, movement))
-                return;
-            labels[j] = next;
-            _queue.Enqueue(j);
-        }
-    }
+    public int NavalRegionSize(int region) => region > 0 && region < _navalSizes.Count ? _navalSizes[region] : 0;
 
     /// <summary>Groups ore cells that lie within two cells of each other.</summary>
     private List<OreCluster> FindClusters()

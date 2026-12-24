@@ -55,8 +55,8 @@ public sealed record LeftMessage(int Player, int FromTurn) : NetMessage;
 /// </summary>
 public static class NetProtocol
 {
-    /// <summary>Protocol version; peers with another version are refused. 2: building commands no longer carry their cells (issue #36).</summary>
-    public const int Version = 2;
+    /// <summary>Protocol version; peers with another version are refused. 2: building commands no longer carry their cells (issue #36). 3: the original's passability (issue #108), so older peers would run apart.</summary>
+    public const int Version = 3;
 
     public static byte[] Encode(NetMessage message)
     {

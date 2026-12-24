@@ -313,6 +313,40 @@ public class AccessTests
     }
 
     [Fact]
+    public void Placement_may_not_seal_a_unit_into_a_ledge_joined_to_the_site_by_a_corner_only()
+    {
+        // A baked surface, where a diagonal step passes closed cells: a ledge of four cells (18..19, 23..24) shut in by cliff rock, whose one
+        // way out is the diagonal from (19, 23) to (20, 22), past the closed cells (19, 22) and (20, 23). That cell is a corner of a 3×3 site
+        // on (20..22, 20..22), so that no cell of the ledge shares a side with it.
+        (int X, int Y)[] ledge = [(18, 23), (19, 23), (18, 24), (19, 24)];
+        (int X, int Y)[] rock = [(17, 22), (18, 22), (19, 22), (17, 23), (17, 24), (17, 25), (18, 25), (19, 25), (20, 25), (20, 23), (20, 24)];
+        var materials = new byte[49 * 49];
+        foreach (var (cx, cy) in rock)
+        {
+            foreach (var v in new[] { (cx, cy), (cx + 1, cy), (cx, cy + 1), (cx + 1, cy + 1) })
+                materials[v.Item2 * 49 + v.Item1] = TerrainHeights.MaterialRock;
+        }
+
+        var heights = new int[49 * 49];
+        Array.Fill(heights, 1000);
+        var grid = TerrainBake.CreateGrid(new TerrainHeights(49, 49, heights, null, materials));
+        Assert.All(ledge, c => Assert.True(grid.IsPassable(c.X, c.Y), $"{c}"));
+        Assert.All(rock, c => Assert.False(grid.IsPassable(c.X, c.Y), $"{c}"));
+        Assert.True(SimWorld.CanStepTo(grid, MovementClass.Ground, (19, 23), 20, 22)); // the way out, by a corner
+
+        var world = World(grid);
+        var site = Centred(21, 21);
+        Assert.Null(world.SiteProblem(Depot, site, 0, (21, 21))); // nobody on the ledge: allowed
+
+        var tank = world.SpawnUnit("TANK", 1, FixVec2.CellCenter(18, 24), stats: Tank);
+        Assert.Equal("would trap units", world.SiteProblem(Depot, site, 0, (21, 21)));
+        world.Issue(new BuildCommand(1, [], "DEPOT", 21, 21, 0));
+        world.Step();
+        Assert.Contains(world.Events, e => e is CommandRejected { Reason: "would trap units" });
+        Assert.True(Reaches(world, tank, (40, 40)));
+    }
+
+    [Fact]
     public void Placement_may_not_seal_a_factory_exit_into_a_dead_end()
     {
         var grid = new NavGrid(48, 48);

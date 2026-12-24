@@ -11,6 +11,14 @@ public class PathfinderEquivalenceTests
 {
     private static List<(int X, int Y)> ReferenceFindPath(NavGrid grid, (int X, int Y) start, (int X, int Y) goal, MovementClass movement, int searchLimit)
     {
+        var path = ReferenceSearch(grid, start, goal, new ReferenceSteps.Rule(grid, start, movement, leavePockets: false), movement, searchLimit);
+        return start == goal || (path.Count > 0 && path[^1] == goal) || !ReferenceSteps.InPocket(grid, start, movement)
+            ? path
+            : ReferenceSearch(grid, start, goal, new ReferenceSteps.Rule(grid, start, movement, leavePockets: true), movement, searchLimit);
+    }
+
+    private static List<(int X, int Y)> ReferenceSearch(NavGrid grid, (int X, int Y) start, (int X, int Y) goal, ReferenceSteps.Rule rule, MovementClass movement, int searchLimit)
+    {
         (int Dx, int Dy, int Cost)[] neighbours =
         [
             (1, 0, 10), (-1, 0, 10), (0, 1, 10), (0, -1, 10), (1, 1, 14), (-1, 1, 14), (1, -1, 14), (-1, -1, 14),
@@ -77,7 +85,7 @@ public class PathfinderEquivalenceTests
                 var cellCost = grid.Cost(nx, ny, movement);
                 if (cellCost == NavGrid.Blocked)
                     continue;
-                if (dx != 0 && dy != 0 && (!grid.IsPassable(cx + dx, cy, movement) || !grid.IsPassable(cx, cy + dy, movement)))
+                if (!rule.Allows(cx, cy, dx, dy))
                     continue;
                 var next = ny * width + nx;
                 var g = gScore[current] + stepCost * cellCost / NavGrid.Normal;
@@ -185,5 +193,86 @@ public class PathfinderEquivalenceTests
             if (i % 50 == 0)
                 grid.Occupy(random.Next(size), random.Next(size), true); // buildings appear between searches
         }
+    }
+
+    [Theory]
+    [InlineData(1, 48)]
+    [InlineData(2, 72)]
+    [InlineData(3, 96)]
+    public void Paths_over_baked_terrain_match_the_reference_implementation(int seed, int size)
+    {
+        var random = new Random(seed);
+        var grid = ReferenceSteps.RandomTerrain(random, size);
+        var pathfinder = new Pathfinder(grid);
+        var limited = new Pathfinder(grid) { SearchLimit = 300 };
+        var eager = new Pathfinder(grid) { ShortcutAfter = 1 };
+        MovementClass[] movements = [MovementClass.Ground, MovementClass.Hover, MovementClass.Ground, MovementClass.Naval, MovementClass.Air];
+        var pockets = ReferenceSteps.PocketCells(grid, MovementClass.Ground);
+        Assert.NotEmpty(pockets);
+        int fromClosed = 0, outOfPockets = 0, roundClosedSteps = 0;
+        for (var i = 0; i < 400; i++)
+        {
+            var start = i % 4 == 0 ? pockets[random.Next(pockets.Count)] : (X: random.Next(size), Y: random.Next(size));
+            var goal = (X: random.Next(size), Y: random.Next(size));
+            var movement = movements[i % movements.Length];
+            var reference = ReferenceFindPath(grid, start, goal, movement, 40_000);
+            Assert.Equal(reference, pathfinder.FindPath(start, goal, movement));
+            Assert.Equal(reference, eager.FindPath(start, goal, movement));
+            Assert.Equal(ReferenceFindPath(grid, start, goal, movement, 300), limited.FindPath(start, goal, movement));
+            if (i % 40 == 0)
+                grid.Occupy(random.Next(size), random.Next(size), true); // buildings appear between searches
+            if (movement == MovementClass.Air || reference.Count == 0)
+                continue;
+            fromClosed += grid.IsPassable(start.X, start.Y, movement) ? 0 : 1;
+            outOfPockets += ReferenceSteps.InPocket(grid, start, movement) && !ReferenceSteps.Area(grid, start, movement).Contains(reference[^1]) ? 1 : 0;
+            roundClosedSteps += reference.Any(c => Enumerable.Range(0, 9).Any(d => d != 4 && grid.IsPassable(c.X + d % 3 - 1, c.Y + d / 3 - 1, movement) &&
+                !grid.StepOpen(c.X, c.Y, d % 3 - 1, d / 3 - 1))) ? 1 : 0;
+        }
+
+        // The cases the rules are about all occur.
+        Assert.True(fromClosed > 5 && outOfPockets > 5 && roundClosedSteps > 50, $"from closed cells {fromClosed}, out of pockets {outOfPockets}, past closed steps {roundClosedSteps}");
+    }
+
+    [Fact]
+    public void Steps_are_open_or_closed_both_ways_and_the_units_rule_and_the_regions_follow_them()
+    {
+        var random = new Random(9);
+        const int size = 64;
+        var grid = ReferenceSteps.RandomTerrain(random, size);
+        for (var i = 0; i < 40; i++)
+            grid.Occupy(random.Next(size), random.Next(size), true);
+        var regions = new Pathfinder(grid);
+        int open = 0, closed = 0;
+        foreach (var movement in new[] { MovementClass.Ground, MovementClass.Hover, MovementClass.Naval })
+        {
+            for (var i = 0; i < size * size; i++)
+            {
+                int x = i % size, y = i / size;
+                if (!grid.IsPassable(x, y, movement))
+                    continue;
+                var area = regions.Region(x, y, movement, out _);
+                for (var d = 0; d < 9; d++)
+                {
+                    int dx = d % 3 - 1, dy = d / 3 - 1;
+                    if (d == 4 || !grid.IsPassable(x + dx, y + dy, movement))
+                        continue;
+                    var step = SimWorld.CanStepTo(grid, movement, (x, y), x + dx, y + dy);
+                    Assert.Equal(ReferenceSteps.Open(grid, x, y, dx, dy, movement), step);
+                    Assert.Equal(step, SimWorld.CanStepTo(grid, movement, (x + dx, y + dy), x, y));
+                    if (step)
+                        Assert.Equal(area, regions.Region(x + dx, y + dy, movement, out _));
+                    open += step ? 1 : 0;
+                    closed += step ? 0 : 1;
+                }
+
+                if (i % 50 == 0)
+                {
+                    regions.Region(x, y, movement, out var cells);
+                    Assert.Equal(ReferenceSteps.Area(grid, (x, y), movement).Count, cells);
+                }
+            }
+        }
+
+        Assert.True(open > 1000 && closed > 1000, $"open {open}, closed {closed}");
     }
 }

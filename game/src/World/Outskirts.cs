@@ -98,8 +98,8 @@ public partial class Outskirts : Node3D
         // The map's last rows as drawn continue the slope inside them, take their normals across the edge (smoothed over
         // the seam band, so the shading has no crease or line there), and its water reaches the edge where the sea goes on.
         terrain.SetSeam(new TerrainRenderer.EdgeSeam(field.VisualHeight, field.SlopeAt, field.EdgeWaterLevel));
-        // The light barrier along the edge of the playable square (option "Kartengrenze anzeigen").
-        node.AddChild(MapBoundary.Create(terrain, node, field));
+        // The light barrier along the ground's closed border (option "Kartengrenze anzeigen").
+        node.AddChild(MapBoundary.Create(terrain, node, field, grid.Margin));
         if (scenery != null)
             SettleBorderObjects(field, grid, scenery);
         LastGenerationMs = clock.Elapsed.TotalMilliseconds;

@@ -678,7 +678,7 @@ public sealed partial class SimWorld
                 {
                     aircraft.AttackOrderTargetId = 0;
                     aircraft.Order = UnitOrder.Move;
-                    PlanPath(aircraft, (System.Math.Min(cell.X + 5, Nav.Width - 1), cell.Y));
+                    PlanPath(aircraft, CutToAirspace((cell.X + (InAirspace(cell.X + 5, cell.Y) ? 5 : -5), cell.Y))); // west where 5 east lies in the outer margin (SimWorld.Border); cut to the map's cells where that lies off it
                 }
             }
         }

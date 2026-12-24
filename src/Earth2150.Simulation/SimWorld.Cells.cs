@@ -457,9 +457,10 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// Whether a step the pathfinders would not take (a diagonal past a corner closed after the way was planned, or a way laid out
-    /// from another cell) is refused where they know another way between the two cells. A unit getting out of a pocket that way, or
-    /// from where it cannot stand, is let go (it has no other way out).
+    /// Whether a step the pathfinders would not take (one the terrain or a bridge closes, a diagonal past a corner closed after the way was
+    /// planned, or a way laid out from another cell) is refused. Two units may take it, as nothing else lets them out: one on a cell
+    /// where it cannot stand, and one in a pocket (<see cref="OpenAreaCells"/>) on a straight step into another region. Underground, where the
+    /// grid holds no terrain steps, any step between two regions is let go.
     /// </summary>
     private bool StepRefused(Unit unit, NavGrid nav, (int X, int Y) here, (int X, int Y) next)
     {
@@ -467,7 +468,9 @@ public sealed partial class SimWorld
         if (!nav.IsPassable(here.X, here.Y, movement) || CanStepTo(nav, movement, here, next.X, next.Y))
             return false;
         var regions = PathfinderFor(unit.Layer);
-        return regions.Region(here.X, here.Y, movement, out _) == regions.Region(next.X, next.Y, movement, out _);
+        // A pocket is left straight only, as its search does (Pathfinder.PocketWay).
+        return regions.Region(here.X, here.Y, movement, out var size) == regions.Region(next.X, next.Y, movement, out _) ||
+               (nav.HasSteps && (size >= OpenAreaCells || (next.X != here.X && next.Y != here.Y)));
     }
 
     /// <summary>
@@ -1067,22 +1070,10 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// Whether a unit of the class may step from a cell to a neighbour: passable, and a diagonal step by the pathfinders' rule (<see cref="DiagonalStepOpen"/>).
+    /// Whether a unit of the class may step from a cell to a neighbour, by the pathfinders' rule (<see cref="NavGrid.CanStep"/>).
     /// Public for the interface's edge grid, which shows exactly the steps the units take (a read, no state).
     /// </summary>
-    public static bool CanStepTo(NavGrid nav, MovementClass movement, (int X, int Y) from, int x, int y) =>
-        nav.InBounds(x, y) && nav.IsPassable(x, y, movement) &&
-        (x == from.X || y == from.Y || DiagonalStepOpen(nav, from, x - from.X, y - from.Y, movement));
-
-    /// <summary>
-    /// The pathfinders' rule for a diagonal step: both cells beside it are open, or the ones that are not are buildings whose corner
-    /// facing the step the mesh keeps open (<see cref="NavGrid.OpenCornerDiagonal"/>).
-    /// </summary>
-    internal static bool DiagonalStepOpen(NavGrid nav, (int X, int Y) from, int dx, int dy, MovementClass movement)
-    {
-        bool horizontalBlocked = !nav.IsPassable(from.X + dx, from.Y, movement), verticalBlocked = !nav.IsPassable(from.X, from.Y + dy, movement);
-        return (!horizontalBlocked && !verticalBlocked) || (nav.HasOpenCorners && nav.OpenCornerDiagonal(from.X, from.Y, dx, dy, horizontalBlocked, verticalBlocked));
-    }
+    public static bool CanStepTo(NavGrid nav, MovementClass movement, (int X, int Y) from, int x, int y) => nav.CanStep(from.X, from.Y, x - from.X, y - from.Y, movement);
 
     private static bool OnWayOf(Unit unit, int x, int y)
     {

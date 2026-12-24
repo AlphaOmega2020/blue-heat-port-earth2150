@@ -357,9 +357,10 @@ public partial class QaDriver
             return;
         }
 
-        // Two columns of the first row with nobody near, for a vehicle each that cannot drive (as in SetOff).
-        bool Empty(int x) => _world.Units.All(u => !u.IsAlive || u.IsStructure || u.Position.Cell.Y > 12 || Math.Abs(u.Position.Cell.X - x) > 24);
-        var columns = Enumerable.Range(0, _world.Nav.Width / 8).Select(i => i * 8 + 4).Where(Empty).ToList();
+        // Two columns of the first rows inside the line with nobody near, for a vehicle each that cannot drive (as in SetOff).
+        var row = barrier.FirstRow + 1;
+        bool Empty(int x) => _world.Units.All(u => !u.IsAlive || u.IsStructure || u.Position.Cell.Y > row + 10 || Math.Abs(u.Position.Cell.X - x) > 24);
+        var columns = Enumerable.Range(0, _world.Nav.Width / 8).Select(i => i * 8 + 4).Where(x => !_world.InBorder(x, row) && Empty(x)).ToList();
         if (columns.Count == 0 || columns[^1] - columns[0] < 48)
         {
             Check("two empty places at the map's edge", false, $"{columns.Count} columns");
@@ -367,7 +368,7 @@ public partial class QaDriver
         }
 
         Unit Place(int player, int x) =>
-            _world.SpawnUnit("EDUMI1", player, FixVec2.CellCenter(x, 2), 0, new UnitStats { MaxHp = 100, Speed = Fix.Zero, SightRadius = 0 });
+            _world.SpawnUnit("EDUMI1", player, FixVec2.CellCenter(x, row), 0, new UnitStats { MaxHp = 100, Speed = Fix.Zero, SightRadius = 0 });
         var (own, theirs) = (Place(_player, columns[0]), Place(other, columns[^1]));
         await Until(() => _view.ViewOf(own.Id) != null && _view.ViewOf(theirs.Id) != null, 60);
         // The barrier reads the profile as drawn, which eases in for the own view (the first reading); a change of the view must show at once.

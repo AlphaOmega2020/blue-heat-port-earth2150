@@ -277,8 +277,10 @@ public class PathfindingLevelTests(ITestOutputHelper output)
             var nav = level.Nav;
             var pathfinder = new Pathfinder(nav);
             var random = new Random(11);
+            // Main areas: since the original's limits (#108) close the slopes of 180 to 281, no area of Summer Bay (_Skirmish8) holds more than
+            // 5000 cells; the other five maps still have areas above 5000.
             var cells = Enumerable.Range(0, nav.Width * nav.Height)
-                .Where(i => pathfinder.Region(i % nav.Width, i / nav.Width, MovementClass.Ground, out var size) != 0 && size > 5000).ToList();
+                .Where(i => pathfinder.Region(i % nav.Width, i / nav.Width, MovementClass.Ground, out var size) != 0 && size > 3000).ToList();
             int orders = 0, strayOrders = 0, strayGoals = 0, unreachable = 0;
             for (var k = 0; k < 300; k++)
             {
@@ -318,5 +320,60 @@ public class PathfindingLevelTests(ITestOutputHelper output)
         }
 
         Assert.Empty(failures);
+    }
+
+    [Fact]
+    public void On_every_level_the_vehicles_stand_on_open_ground_and_nothing_owned_lies_in_the_border()
+    {
+        if (!TryGame(out var game))
+            return;
+        var failures = new List<string>();
+        int levels = 0, vehicles = 0, bridges = 0, closedCells = 0, closedSteps = 0;
+        var endsByPart = new int[4];
+        foreach (var id in game.Fs.Paths.Where(p => p.StartsWith("levels\\", StringComparison.Ordinal) && p.EndsWith(".lnd", StringComparison.Ordinal))
+                     .Select(p => Path.GetFileNameWithoutExtension(p)).Where(i => game.Fs.Find($"levels\\{i}.mis") != null).Order(StringComparer.Ordinal))
+        {
+            // Every building's ground levelled, the bridges laid, no unit released yet (SimWorld.ReleaseStrandedUnits).
+            var (world, mission) = HeadlessLevel.Load(game.Fs, game.Rules, id, terrainRules: true);
+            var nav = world.Nav;
+            levels++;
+            bridges += mission.Bridges.Count;
+            foreach (var bridge in mission.Bridges.Where(b => b.Part is >= 0 and <= 3 && nav.InBounds(b.X, b.Y)))
+            {
+                // The MIS record's end numbers, written out: 0 north, 1 south, 2 west, 3 east (an end piece's one open step is outwards).
+                var (dx, dy) = bridge.Part switch { 0 => (0, -1), 1 => (0, 1), 2 => (-1, 0), _ => (1, 0) };
+                endsByPart[bridge.Part]++;
+                // Open ground by its terrain: a building the level puts beside the end (as on !322) stands on ground a unit could use.
+                if (!nav.StepOpen(bridge.X, bridge.Y, dx, dy) || nav.TerrainCost(bridge.X + dx, bridge.Y + dy) == NavGrid.Blocked)
+                    failures.Add($"{id}: the end piece {bridge.Part} at ({bridge.X}, {bridge.Y}) does not open onto open ground (step {nav.StepOpen(bridge.X, bridge.Y, dx, dy)}, " +
+                                 $"terrain {nav.TerrainCost(bridge.X + dx, bridge.Y + dy)})");
+            }
+
+            foreach (var unit in world.Units.Where(u => u.Layer == SimWorld.SurfaceLayer))
+            {
+                var (x, y) = unit.Position.Cell;
+                if (unit.Stats.Movement != MovementClass.Air && world.InBorder(x, y))
+                    failures.Add($"{id}: {unit.TypeId} at ({x}, {y}) in the border");
+                if (unit.IsStructure || unit.Stats.Movement == MovementClass.Air)
+                    continue;
+                vehicles++;
+                if (!nav.IsPassable(x, y, unit.Stats.Movement))
+                    failures.Add($"{id}: {unit.TypeId} ({unit.Stats.Movement}) at ({x}, {y}) on closed ground");
+            }
+
+            for (var y = 1; y < nav.Height; y++)
+            {
+                for (var x = 1; x < nav.Width; x++)
+                {
+                    closedCells += nav.IsPassable(x, y) ? 0 : 1;
+                    closedSteps += nav.IsPassable(x, y) && nav.IsPassable(x - 1, y) && !nav.StepOpen(x, y, -1, 0) ? 1 : 0;
+                }
+            }
+        }
+
+        output.WriteLine($"{levels} levels, {vehicles} vehicles, {bridges} bridge pieces ({string.Join(", ", endsByPart)} ends north, south, west, east), {closedCells} closed cells, {closedSteps} closed steps west between open cells");
+        Assert.True(levels > 50 && vehicles > 500 && closedSteps > 1000, $"{levels} levels, {vehicles} vehicles, {closedSteps} closed steps");
+        Assert.True(endsByPart.All(n => n > 50), $"ends north, south, west, east: {string.Join(", ", endsByPart)}"); // each direction is held, not only the one in front
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 }

@@ -50,7 +50,7 @@ NUL terminator.
 | --- | --- | --- | --- | --- | --- |
 | 0 | 4 | u32 | `W` | x extent (columns). Values seen: 64, 96, 128, 160, 192, 256. Always a multiple of 16. | confirmed |
 | 4 | 4 | u32 | `H` | y extent (rows). Values seen: 80, 96, 128, 160, 256. Non-square maps: 192×256, 64×80. | confirmed |
-| 8 | 4 | u32 | `margin` | 16 in 108 files, 1 in `!246` (an unfinished map with no objects). Non-playable border width. All 426 start positions lie inside `[margin, W-margin) × [margin, H-margin)`. | likely |
+| 8 | 4 | u32 | `margin` | 16 in 108 files, 1 in `!246` (an unfinished map with no objects). Non-playable border width: the original closes the cells `x <= margin` and `x >= W-margin-1` (same for y) to vehicles (0x6ABD00) and keeps aircraft out of the outer `margin` cells (0x561180, 0x567990). All 426 start positions lie inside `[margin, W-margin) × [margin, H-margin)`. The port reads it as a signed 32-bit number, so a value with the top bit set (no level has one) is taken as no border; a value wider than the map as the whole map. | likely |
 | 12 | 4 | u32 | `nameLen` = n | | confirmed |
 | 16 | n | char[] | `name` | Campaign: a translation key such as `translateMission111` (some keys use `Translatemission…` capitalization). Skirmish: a display name such as `( 4) Summer Bay`, where the prefix is the player-slot count. | confirmed |
 | **v4:** 16+n | 15 | u8[15] | `unknown15` | Always `EA EA EA EA 50 21 50 21 00 01 00 00 00 00 00` in all 80 v4 files. | unknown |

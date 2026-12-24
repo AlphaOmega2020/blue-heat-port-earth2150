@@ -1072,7 +1072,7 @@ public partial class QaDriver : Node
             Key(GameHud.BridgeKey);
             await Frames(2);
             Check(". starts the bridge", _hud.LineKind == WorksKind.Bridge, $"{_hud.Mode} {_hud.LineKind}");
-            var crossing = FindLine(origin, 0, (a, b) => _world.PlanBridge(_player, a, b, set, true).CanBuild, maxRadius: 60, water: true);
+            var crossing = FindLine(origin, 0, (a, b) => LandWay(builder.Position.Cell, a) && _world.PlanBridge(_player, a, b, set, true).CanBuild, maxRadius: 60, water: true);
             if (crossing is { } c)
             {
                 await Explore(((c.A.X + c.B.X) / 2, (c.A.Y + c.B.Y) / 2), 12);
@@ -2322,6 +2322,18 @@ public partial class QaDriver : Node
 
     private (int X, int Y) FreeCellNear((int X, int Y) center, int radius, int layer = SimWorld.SurfaceLayer) =>
         FreeCells(center, 1, radius, layer).FirstOrDefault(center);
+
+    /// <summary>Whether a ground unit can drive from one surface cell to the other (slopes, water and the border close the ground between many places).</summary>
+    private bool LandWay((int X, int Y) from, (int X, int Y) to)
+    {
+        if (_land == null || _landGrid != _world.Nav)
+            (_land, _landGrid) = (new Simulation.Navigation.Pathfinder(_world.Nav), _world.Nav);
+        return _world.Nav.IsPassable(from.X, from.Y) && _world.Nav.IsPassable(to.X, to.Y) &&
+               _land.Region(from.X, from.Y, Simulation.Navigation.MovementClass.Ground, out _) == _land.Region(to.X, to.Y, Simulation.Navigation.MovementClass.Ground, out _);
+    }
+
+    private Simulation.Navigation.Pathfinder? _land;
+    private Simulation.Navigation.NavGrid? _landGrid;
 
     private static IEnumerable<(int X, int Y)> Ring((int X, int Y) c, int r)
     {
