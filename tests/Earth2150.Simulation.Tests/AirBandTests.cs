@@ -16,13 +16,19 @@ public class AirBandTests
 
     private static Unit Spawn(SimWorld world, int x, int y) => world.SpawnUnit("HELI", 1, FixVec2.CellCenter(x, y), stats: Heli);
 
-    private static int Mask(int band) => (band > 0 ? 1 << (band - 1) : 0) | 1 << band | (band < SimWorld.AirBandCount - 1 ? 1 << (band + 1) : 0);
+    /// <summary>The bands an aircraft holds above a cell: those it flies in there (all from the old to the new one on a climb on the spot) and the ones next to them.</summary>
+    private static int Mask(Unit unit, (int X, int Y) cell)
+    {
+        var (low, high) = unit.AirBandsAbove(cell);
+        return Enumerable.Range(low - 1, high - low + 3).Where(b => b is >= 0 and < SimWorld.AirBandCount).Sum(b => 1 << b);
+    }
 
     private static IEnumerable<(int X, int Y)> Cells(Unit u) => u.StepActive ? [u.StepFrom, u.StepTo] : [u.Position.Cell];
 
-    /// <summary>No two aircraft hold overlapping bands above one cell.</summary>
-    private static void AssertSeparated(SimWorld world)
+    /// <summary>No two aircraft hold overlapping bands above one cell. Returns how many pairs were above a common cell.</summary>
+    internal static int AssertSeparated(SimWorld world)
     {
+        var pairs = 0;
         var aircraft = world.Units.Where(u => u.IsAlive && u.Stats.Movement == MovementClass.Air).ToList();
         for (var i = 0; i < aircraft.Count; i++)
         {
@@ -30,11 +36,14 @@ public class AirBandTests
             {
                 foreach (var cell in Cells(aircraft[i]).Intersect(Cells(aircraft[j])))
                 {
-                    int a = aircraft[i].AirBandAbove(cell), b = aircraft[j].AirBandAbove(cell);
-                    Assert.True((Mask(a) & Mask(b)) == 0, $"tick {world.Tick}: {aircraft[i].Id} (band {a}) and {aircraft[j].Id} (band {b}) overlap above {cell}");
+                    pairs++;
+                    Assert.True((Mask(aircraft[i], cell) & Mask(aircraft[j], cell)) == 0,
+                        $"tick {world.Tick}: {aircraft[i].Id} (bands {aircraft[i].AirBandsAbove(cell)}) and {aircraft[j].Id} (bands {aircraft[j].AirBandsAbove(cell)}) overlap above {cell}");
                 }
             }
         }
+
+        return pairs;
     }
 
     [Fact]
@@ -102,8 +111,8 @@ public class AirBandTests
             {
                 foreach (var cell in Cells(aircraft))
                 {
-                    var band = aircraft.AirBandAbove(cell);
-                    Assert.True((world.AirBandsAt(cell.X, cell.Y) & Mask(band)) == Mask(band), $"tick {world.Tick}: band {band} of {aircraft.Id} not in the grid above {cell}");
+                    var held = Mask(aircraft, cell);
+                    Assert.True((world.AirBandsAt(cell.X, cell.Y) & held) == held, $"tick {world.Tick}: bands {aircraft.AirBandsAbove(cell)} of {aircraft.Id} not in the grid above {cell}");
                 }
             }
         }
@@ -139,9 +148,10 @@ public class AirBandTests
     [Fact]
     public void A_hovering_aircraft_is_pushed_up_by_one_that_needs_its_bands_and_sinks_back_afterwards()
     {
+        // From the cell beside it: from farther away an aircraft flies over the hovering one (the line of its bands sees it ahead).
         var world = World();
         var hovering = Spawn(world, 10, 20);
-        var flier = Spawn(world, 4, 20);
+        var flier = Spawn(world, 9, 20);
         world.Issue(new MoveCommand(1, [flier.Id], 20, 20));
         var highest = hovering.AirBand;
         for (var tick = 0; tick < 30 * SimWorld.TicksPerSecond && flier.IsMoving || tick < 2; tick++)
@@ -166,16 +176,19 @@ public class AirBandTests
         var world = World();
         var low = Spawn(world, 10, 20);
         var high = Spawn(world, 10, 20);
-        var flier = Spawn(world, 4, 20);
+        var flier = Spawn(world, 9, 20);
         world.Step();
         Assert.Equal((4, 7), (low.AirBand, high.AirBand));
         world.Issue(new MoveCommand(1, [flier.Id], 20, 20));
+        var highest = (Low: 0, High: 0);
         for (var tick = 0; tick < 30 * SimWorld.TicksPerSecond && flier.IsMoving || tick < 2; tick++)
         {
             world.Step();
             AssertSeparated(world);
+            highest = (System.Math.Max(highest.Low, low.AirBand), System.Math.Max(highest.High, high.AirBand));
         }
 
+        Assert.True(highest.Low > 4 && highest.High > 7, $"never pushed: {highest}");
         Assert.Equal((20, 20), flier.Position.Cell);
     }
 
@@ -368,7 +381,7 @@ public class AirBandTests
                 if (cell != (21, 10))
                     continue;
                 over = true;
-                Assert.True((Mask(heli.AirBandAbove(cell)) & 0b1111) == 0, $"tick {world.Tick}: band {heli.AirBandAbove(cell)} over the building's top");
+                Assert.True((Mask(heli, cell) & 0b1111) == 0, $"tick {world.Tick}: bands {heli.AirBandsAbove(cell)} over the building's top");
             }
         }
 

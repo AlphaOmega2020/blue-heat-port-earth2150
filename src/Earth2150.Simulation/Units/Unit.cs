@@ -147,10 +147,7 @@ public sealed class Unit
     internal int StepDuration { get; set; }
     /// <summary>What is left of the step in 1/64 tick.</summary>
     internal int StepRemaining { get; set; }
-    /// <summary>What the last plain step overshot (zero or less, 1/64 tick) and the tick it ended; the next plain step of that tick starts that much ahead (aircraft; ground segments last whole ticks and carry nothing; not saved).</summary>
-    internal int StepCarry { get; set; }
-    internal int StepCarryTick { get; set; } = int.MinValue;
-    /// <summary>The step's segment: a start, a crossing, a stop, or a plain step from centre to centre (aircraft; SimWorld.Cells).</summary>
+    /// <summary>The step's segment: a start, a crossing, a stop, an aircraft's climb on the spot, or a plain step from centre to centre (older snapshots; SimWorld.Cells, SimWorld.AirSegments).</summary>
     internal StepKind StepKind { get; set; }
     /// <summary>
     /// The direction (0 to 7, eighths of a turn from east towards south) the unit went when it reached the cell where a crossing or a
@@ -175,13 +172,38 @@ public sealed class Unit
     /// </summary>
     internal bool Rolling { get; set; }
     /// <summary>
+    /// Aircraft: a 45° segment of a turn on the spot ended this tick, and the turn goes on until the aircraft faces its way (not saved:
+    /// settled before the unit's movement of the tick ends, SimWorld.UpdateMovement).
+    /// </summary>
+    internal bool TurnedOnSpot { get; set; }
+    /// <summary>
     /// Aircraft: the height band (0 to 14) it flies in; it holds that band and the ones next to it above the cell it is over (SimWorld.Air).
     /// </summary>
     public int AirBand { get; internal set; } = SimWorld.CruiseBand;
-    /// <summary>Aircraft on a step: the band it held above the cell it left (<see cref="AirBand"/> is the one above the cell it enters).</summary>
+    /// <summary>Aircraft on a step: the band it held above the cell it left, or climbs or sinks from (<see cref="AirBand"/> is the one above the cell it enters, or it goes to).</summary>
     internal int AirBandFrom { get; set; } = SimWorld.CruiseBand;
-    /// <summary>The band an aircraft holds above one of the cells it holds (the cell it leaves on a step has its own band).</summary>
-    public int AirBandAbove((int X, int Y) cell) => StepActive && cell == StepFrom ? AirBandFrom : AirBand;
+    /// <summary>
+    /// The bands an aircraft flies in above one of the cells it holds, lowest and highest (it holds the ones next to them too): the cell it
+    /// leaves on a step has its own band, and a climb on the spot takes all from the old one to the new one until it ends.
+    /// </summary>
+    public (int Low, int High) AirBandsAbove((int X, int Y) cell)
+    {
+        if (!StepActive || cell != StepFrom)
+            return (AirBand, AirBand);
+        return StepFrom == StepTo ? (System.Math.Min(AirBandFrom, AirBand), System.Math.Max(AirBandFrom, AirBand)) : (AirBandFrom, AirBandFrom);
+    }
+
+    /// <summary>
+    /// Aircraft: its height now in the terrain's raw units (256 = one cell), like the ground's (issue #103; SimWorld.AirSegments, SimWorld.AirGround). It moves evenly
+    /// from <see cref="AirHeightFrom"/> to <see cref="AirHeightTo"/> over a segment; saved and hashed.
+    /// </summary>
+    public int AirHeight { get; internal set; }
+    /// <summary>Whether <see cref="AirHeight"/> is the unit's height: an aircraft, but no LC building transporter (it flies above the bands, SimWorld.LcDelivery).</summary>
+    public bool HasAirHeight => IsAircraft && !IsStructure && DeliveryRole == DeliveryRole.None;
+    /// <summary>The aircraft's height at the start of its segment.</summary>
+    internal int AirHeightFrom { get; set; }
+    /// <summary>The aircraft's height at the end of its segment (of the last one, when none is under way).</summary>
+    internal int AirHeightTo { get; set; }
     /// <summary>Ticks the unit has waited for the next cell of its way to be free.</summary>
     internal int WaitTicks { get; set; }
     /// <summary>The push search that last looked at the unit (SimWorld.Cells.PushAside; only compared within one search, not saved).</summary>

@@ -183,6 +183,8 @@ public sealed partial class SimWorld
         unit.Mines = unit.Stats.Sapper?.MaxMines ?? 0; // minelayers leave the factory full (the original's constructor, 0x532084)
         unit.Temperature = BaseHeat(unit.Stats.CalorificCapacity, AmbientTemperature); // as warm as the air (0x40C27A)
         unit.UntouchedHeat = unit.Temperature; // the presentation's heat without lasers (Unit.UntouchedHeat)
+        if (unit.IsAircraft)
+            SetAirHeight(unit);
         _units.Add(unit);
         _byId[unit.Id] = unit;
         return unit;
@@ -543,7 +545,7 @@ public sealed partial class SimWorld
         unit.RepathCountdown = 0;
         // Another order's way is dropped: a start the unit has not begun to drive is given up by the rule of AdvanceStep (KeepOrGiveUpStart),
         // and the attack plans its own way on this tick, or on the one its turn segment under way ends (UpdateMovementCore). An
-        // aircraft's attack run is left alone: it is never on a start, and an attack ordered again must not turn its run back.
+        // aircraft's attack run is left alone: a start it has staged is flown to its end, and an attack ordered again must not turn its run back.
         if (!again && unit.Stats.Movement != MovementClass.Air)
         {
             unit.Path.Clear();
@@ -608,7 +610,7 @@ public sealed partial class SimWorld
             if (onMap && goal != start)
                 AddStraightLine(unit.Path, start, goal);
             unit.PathIndex = 0;
-            KeepOrBreakOffTurn(unit, turning); // no aircraft is ever on a start; kept paired with SuspendTurn all the same
+            KeepOrBreakOffTurn(unit, turning); // an aircraft turns before it stages its start, so TurningForStart is never true for it; kept paired with SuspendTurn all the same
             return;
         }
 
@@ -637,8 +639,17 @@ public sealed partial class SimWorld
         // A unit that reached the entry point of a cell under way and was not sent on across it (its way ended or turned back, a
         // fight, a platoon's wait, a lift) stops at the cell's centre: it never comes to rest on an edge (SimWorld.Cells).
         if (unit.Rolling && !unit.StepActive)
-            BeginStop(unit);
+        {
+            if (unit.IsAircraft)
+                BeginAirStop(unit);
+            else
+                BeginStop(unit);
+        }
+
         unit.Rolling = false;
+        unit.TurnedOnSpot = false;
+        if (unit.IsAircraft && !unit.StepActive && !unit.IsDisabled && HoldsHeight(unit) && FliesInBands(unit))
+            HoldHeight(unit); // at rest or waiting in the air: it keeps the height of its band (SimWorld.AirSegments)
     }
 
     private void UpdateMovementCore(Unit unit)
@@ -745,6 +756,8 @@ public sealed partial class SimWorld
         {
             if (unit.Path.Count == 0 && unit.Order == UnitOrder.Move)
                 unit.Order = UnitOrder.Idle; // a move to its own cell: nothing to fly, also for one on the ground or on the pad
+            if (unit.Rolling && unit.Path.Count == 0)
+                return; // on the edge of its cell: it stops at the centre before it lands or settles (UpdateMovement)
             if (UpdateAirPhase(unit))
                 return; // landing, on the ground or taking off (SimWorld.Landing)
         }
@@ -1190,6 +1203,16 @@ public sealed partial class SimWorld
                 Mix(unit.AirBand);
             if (unit.StepActive && unit.AirBandFrom != CruiseBand)
                 Mix(unit.AirBandFrom);
+            if (unit.IsAircraft)
+            {
+                Mix(unit.AirHeight); // the change of height sets how long the next segments take (SimWorld.AirSegments)
+                if (unit.StepActive)
+                {
+                    Mix(unit.AirHeightFrom);
+                    Mix(unit.AirHeightTo);
+                }
+            }
+
             if (unit.AirPhase != AirPhase.Flying)
             {
                 Mix((int)unit.AirPhase); // landing, on the ground or taking off (SimWorld.Landing)

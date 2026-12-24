@@ -42,7 +42,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#109](https://github.com/N2Devil/blue-heat-port-earth2150/issues/109) UCS air harvesters land to dig, as in the original, and then play their drilling animation
 - [#122](https://github.com/N2Devil/blue-heat-port-earth2150/issues/122) Self-lit surfaces (building windows and lamps, engine glow, meteors) keep their brightness at night, as in the original
 - [#135](https://github.com/N2Devil/blue-heat-port-earth2150/issues/135) The arm of the supply transporters (ED, UCS and LC) moves while they hand over ammunition
-- [#103](https://github.com/N2Devil/blue-heat-port-earth2150/issues/103) Aircraft fly at the original's speed, turning and climbing
+- [#214](https://github.com/N2Devil/blue-heat-port-earth2150/issues/214) Ranges and shots count the height aircraft really fly at (on level ground 1.75 cells more than they count now)
+- [#215](https://github.com/N2Devil/blue-heat-port-earth2150/issues/215) Landing and take-off take the original's time: a climb by its height, and a take-off with a way to go climbs on along it
 - [#105](https://github.com/N2Devil/blue-heat-port-earth2150/issues/105) Enemy units can be clicked to see their information
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 - [#127](https://github.com/N2Devil/blue-heat-port-earth2150/issues/127) A new transporter comes only to the home base, and a mission's end brings the one in the mission area or in flight home at once, or loses it with everything on board when the home base has no active landing zone

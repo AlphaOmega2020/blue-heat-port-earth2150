@@ -940,7 +940,7 @@ public class NightClockTests
     [Fact]
     public void An_aircraft_with_its_lights_off_is_slowed_at_night_too_but_not_by_rain()
     {
-        // The original's 0x4B50C0 applies the lights factor to aircraft as well; its rain factor reads the ground only.
+        // The original's 0x4B50C0 applies the lights factor to aircraft as well. It applies the rain factor too; the port does not yet (issue #211).
         var heli = new UnitStats { MaxHp = 100, Speed = Fix.FromRatio(20, 12), MoveDelay = 12, Movement = MovementClass.Air, TurnRate = 65536, SightRadius = 8 };
 
         static int Ticks(UnitStats stats, PlatoonLights lights, bool night, bool rain)
@@ -963,7 +963,7 @@ public class NightClockTests
         var day = Ticks(heli, PlatoonLights.Off, night: false, rain: false);
         var dark = Ticks(heli, PlatoonLights.Off, night: true, rain: false);
         var lit = Ticks(heli, PlatoonLights.On, night: true, rain: false);
-        Assert.InRange(day, 12, 20); // a step of 12 ticks (and the order's)
+        Assert.Equal(25, day); // a start and a stop of 12 ticks each, and the order's
         Assert.Equal(day, lit); // the lights on: night changes nothing
         Assert.Equal(2 * (day - 1) + 1, dark); // twice as long (the order's tick not counted)
         Assert.Equal(dark, Ticks(heli, PlatoonLights.Off, night: true, rain: true)); // rain adds no factor in the air

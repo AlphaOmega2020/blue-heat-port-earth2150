@@ -667,14 +667,14 @@ public sealed partial class SimWorld
             var cell = footprint[i];
             foreach (var aircraft in _aircraft)
             {
-                if (!aircraft.IsAlive || BandOver(aircraft, cell) is not { } band)
+                if (!aircraft.IsAlive || BandsOver(aircraft, cell) is not { } bands)
                     continue;
-                if (band >= bottom && band <= top)
+                if (bands.High >= bottom && bands.Low <= top)
                 {
                     aircraft.LastAttackerId = 0;
                     aircraft.Hp = 0;
                 }
-                else if (lowered && band < bottom && (aircraft.Order == UnitOrder.Idle || HeadsInto(aircraft, footprint)))
+                else if (lowered && bands.High < bottom && (aircraft.Order == UnitOrder.Idle || HeadsInto(aircraft, footprint)))
                 {
                     aircraft.AttackOrderTargetId = 0;
                     aircraft.Order = UnitOrder.Move;
@@ -684,13 +684,9 @@ public sealed partial class SimWorld
         }
     }
 
-    /// <summary>The band an aircraft flies in over a cell (stepping: the one it holds there), or null when it is not over it.</summary>
-    private static int? BandOver(Unit aircraft, (int X, int Y) cell)
-    {
-        if (aircraft.StepActive)
-            return aircraft.StepTo == cell ? aircraft.AirBand : aircraft.StepFrom == cell ? aircraft.AirBandFrom : null;
-        return aircraft.Position.Cell == cell ? aircraft.AirBand : null;
-    }
+    /// <summary>The bands an aircraft flies in over a cell (<see cref="Unit.AirBandsAbove"/>), or null when it is not over it.</summary>
+    private static (int Low, int High)? BandsOver(Unit aircraft, (int X, int Y) cell) =>
+        (aircraft.StepActive ? aircraft.StepTo == cell || aircraft.StepFrom == cell : aircraft.Position.Cell == cell) ? aircraft.AirBandsAbove(cell) : null;
 
     private static bool HeadsInto(Unit aircraft, IReadOnlyList<(int X, int Y)> footprint)
     {

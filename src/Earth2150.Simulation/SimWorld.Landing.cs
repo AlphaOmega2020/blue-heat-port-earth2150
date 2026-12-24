@@ -59,7 +59,7 @@ public sealed partial class SimWorld
 
             case AirPhase.Low:
                 if (unit.Path.Count > 0)
-                    unit.AirPhase = AirPhase.Flying; // a new way: it climbs back on its first steps (ChooseBand)
+                    unit.AirPhase = AirPhase.Flying; // a new way: it climbs back on its first steps (SimWorld.AirLine)
                 return false;
 
             case AirPhase.Descending:
@@ -142,6 +142,7 @@ public sealed partial class SimWorld
             if (BandOpenAt(unit, cell, unit.AirBand - 1))
             {
                 unit.AirBand--;
+                SetAirHeight(unit);
                 RecomputeBandsAt(cell);
                 unit.AirTimer = BandStepTicks(unit);
                 return;
@@ -183,14 +184,15 @@ public sealed partial class SimWorld
 
     /// <summary>
     /// Whether another aircraft that is itself in a pad phase over this cell (sinking or served) holds <paramref name="band"/>: that one
-    /// leaves when its service is done, so waiting for it ends. An aircraft in any other state has no such end.
+    /// leaves when its service is done, so waiting for it ends. An aircraft in any other state has no such end. One pushed up meanwhile
+    /// (a climb on the spot, <see cref="StepKind.Vertical"/>) counts at the band it climbs to.
     /// </summary>
     private bool ServedOverPadAt(Unit unit, (int X, int Y) cell, int band)
     {
         var mask = BandMask(band);
         foreach (var other in _aircraft)
         {
-            if (other != unit && FliesInBands(other) && other.AirPhase is AirPhase.PadDescending or AirPhase.OnPad && !other.IsDisabled && !other.StepActive && other.Position.Cell == cell &&
+            if (other != unit && FliesInBands(other) && other.AirPhase is AirPhase.PadDescending or AirPhase.OnPad && !other.IsDisabled && (!other.StepActive || other.StepKind == StepKind.Vertical) && other.Position.Cell == cell &&
                 (BandMask(other.AirBand) & mask) != 0)
                 return true;
         }
@@ -228,6 +230,7 @@ public sealed partial class SimWorld
             }
 
             unit.AirBand--;
+            SetAirHeight(unit);
             RecomputeBandsAt(cell);
             unit.AirTimer = BandStepTicks(unit);
             return;
@@ -257,6 +260,7 @@ public sealed partial class SimWorld
 
         unit.AirPhase = AirPhase.Grounded;
         unit.AirTimer = TouchdownTicks(unit);
+        SetAirHeight(unit);
         RecomputeBandsAt(cell); // it leaves the bands
     }
 
@@ -285,20 +289,16 @@ public sealed partial class SimWorld
     {
         var cell = unit.Position.Cell;
         unit.AirBand = 0; // the bands PushUp clears are those of a climb from the ground
-        for (var i = 0; i < AirBandCount && (OthersBandsAt(unit, cell) & BandMask(0)) != 0; i++)
-        {
-            if (!PushUp(unit, cell))
-                break;
-        }
-
         if ((OthersBandsAt(unit, cell) & BandMask(0)) != 0)
         {
-            unit.AirTimer = LandingRetryTicks; // an aircraft on its way holds the bands: it waits on the ground
+            // It waits on the ground: for one it pushed up until that is out of the way, for one on its way it tries again later.
+            unit.AirTimer = PushUp(unit, cell) ? 1 : LandingRetryTicks;
             return;
         }
 
         unit.AirPhase = AirPhase.Climbing;
         unit.AirBandFrom = 0;
+        SetAirHeight(unit);
         unit.AirTimer = BandStepTicks(unit);
         MarkBands(0, cell.X, cell.Y);
         if (!_aircraft.Contains(unit))
@@ -329,17 +329,16 @@ public sealed partial class SimWorld
         var cell = unit.Position.Cell;
         if ((OthersBandsAt(unit, cell) & BandMask(unit.AirBand + 1)) != 0)
         {
-            if (!PushUp(unit, cell))
-            {
-                unit.AirTimer = LandingRetryTicks;
-                return;
-            }
+            // One it pushed up is waited for until it is out of the way: the band is looked at again every tick meanwhile.
+            unit.AirTimer = PushUp(unit, cell) ? 0 : LandingRetryTicks;
+            return;
         }
 
         if (unit.AirBand == 0)
             ReleaseCell(unit, unit.Layer & 1, cell.X, cell.Y); // the vertical segment is over: the ground cell is free
         unit.AirBand++;
         unit.AirBandFrom = unit.AirBand;
+        SetAirHeight(unit);
         RecomputeBandsAt(cell);
         unit.AirTimer = BandStepTicks(unit);
     }

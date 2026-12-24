@@ -575,6 +575,29 @@ public class LcDeliveryTests
     }
 
     [Fact]
+    public void A_building_coming_down_destroys_an_aircraft_that_sinks_on_the_spot_in_the_highest_band_it_still_holds()
+    {
+        // On its way from band 9 down to 2 it holds all bands between them until it is there (issue #103).
+        var world = World();
+        var heli = world.SpawnUnit("HELI", 2, FixVec2.CellCenter(10, 10), stats: Heli);
+        Order(world, "LCTALL", 10, 10);
+        Run(world, 2);
+        var snapshot = world.CaptureSnapshot();
+        var activity = snapshot.Entities.Single(e => e.Id == heli.Id).Activity!; // captured with the entity
+        activity.Band = 2;
+        activity.Step = "10,10,10,10,640000,640000,9,4,0,0";
+        activity.Heights = "960,960,512";
+        var copy = World();
+        copy.ApplySnapshot(snapshot);
+        var sinking = copy.Units.Single(u => u.Id == heli.Id);
+        Assert.Equal((2, 9), sinking.AirBandsAbove((10, 10)));
+        for (var i = 0; i < 700 && sinking.IsAlive; i++)
+            copy.Step();
+        Assert.False(sinking.IsAlive);
+        Assert.Equal(9, copy.DeliveryFlights[0].BuildingHeight / 64);
+    }
+
+    [Fact]
     public void A_falling_building_destroys_the_aircraft_in_the_bands_it_falls_through()
     {
         var world = World();

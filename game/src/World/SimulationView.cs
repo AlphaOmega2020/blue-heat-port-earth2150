@@ -1319,6 +1319,7 @@ public partial class UnitView : Node3D
     private readonly float[] _currentTurretYaw = new float[4];
     private Vector2 _previous, _current;
     private float _previousYaw, _currentYaw;
+    private float _previousAir, _currentAir; // an aircraft's simulated height (cells)
     private SelectionRing? _selectionRing;
     private HealthBar? _healthBar;
     private float _shownRatio = float.NaN;
@@ -1577,6 +1578,7 @@ public partial class UnitView : Node3D
     {
         _previous = _current;
         _previousYaw = _currentYaw;
+        _previousAir = _currentAir;
         Array.Copy(_currentTurretYaw, _previousTurretYaw, 4);
     }
 
@@ -1641,7 +1643,9 @@ public partial class UnitView : Node3D
         {
             if (jumped)
                 _motion.Restart(); // a jump is no speed, nor a climb
-            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand, Unit.IsGrounded);
+            float? airHeight = Unit.HasAirHeight ? Mathf.Lerp(jumpedLast ? _currentAir : _previousAir, _currentAir, alpha) : null;
+            (position, modelTransform) = _motion.Update(context.Delta, p, yaw, height, water, _animator.BodyOffset, Unit.AirBand, Unit.IsGrounded, airHeight,
+                landing: Unit.AirPhase is not (AirPhase.Flying or AirPhase.Low));
             posesModel = _motion.Kind != MovementKind.Structure;
             _animator.Update(context.Delta, _motion.Speed, _motion.YawRate);
             if (!_animator.ShowBuildArm(Unit, alpha))
@@ -1932,6 +1936,7 @@ public partial class UnitView : Node3D
         _current = new Vector2(Unit.Position.X.ToFloat(), Unit.Position.Y.ToFloat());
         // Game heading turns from +X towards +Y (Godot +Z), i.e. clockwise seen from above: negative Godot yaw.
         _currentYaw = -BinaryAngle.ToRadians(Unit.Heading);
+        _currentAir = Unit.AirHeight / 256f;
         var weapons = Unit.Weapons;
         for (var i = 0; i < weapons.Count; i++) // by index: a foreach over the interface allocates its enumerator
         {
