@@ -90,3 +90,19 @@ env_sky_color={
 "type": "vec3",
 "value": Vector3(0.6, 0.7, 0.8)
 }
+lamp_light={
+"type": "sampler2D",
+"value": ""
+}
+lamp_light_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+lamp_light_on={
+"type": "sampler2D",
+"value": ""
+}
+lamp_light_strength={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
