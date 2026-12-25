@@ -66,6 +66,14 @@ uniform int seam_rows = 0;
 // Weather (Atmosphere.WeatherGlobals, declared in project.godot): the local weather map gives wet ground and snow
 // cover 0..1 per place (under a passing storm only); without weather systems it holds the map-wide values.
 #include "res://shaders/weather.gdshaderinc"
+// Building lamps' pools on the ground, one texel per vertex (UnitLights, LampLight): the original's light factor, in
+// gamma space, of the automatic lamps and of those switched on, each times its strength (the darkness, which is also the
+// gloom of heavy weather, or at least the lights-on strength, over the exposure); added as emission on the albedo. The original adds a pool to the ground's light and clamps the sum at 1;
+// here nothing clamps the sum, only the pool's own linear light is at most 1 / exposure.
+global uniform sampler2D lamp_light : filter_linear, repeat_disable;
+global uniform sampler2D lamp_light_on : filter_linear, repeat_disable;
+global uniform vec4 lamp_light_rect;
+global uniform vec2 lamp_light_strength;
 // The light map barrier along the edge of the playable square (World/MapBoundary.cs; off without the outskirts).
 #include "res://shaders/map_boundary.gdshaderinc"
 // The original's ore glints on cells with ore the player knows of (World/OreDeposits.cs; off without the ore map).
@@ -420,6 +428,10 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+vec3 lamp_srgb_to_linear(vec3 c) {
+	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045)));
+}
+
 void fragment() {
 	vec2 p = world_pos.xz;
 	// Outskirts: the tile lookup mirrors at the map border; `outside` is the distance beyond it, `generated` how much
@@ -623,6 +635,23 @@ void fragment() {
 		vec4 boundary_light = boundary_line(p, boundary_s, boundary_px, length(VERTEX), dot(albedo, vec3(0.299, 0.587, 0.114)), world_pos.y, false);
 		albedo *= mix(vec3(1.0), boundary_tint, boundary_light.a);
 		EMISSION += boundary_light.rgb;
+	}
+
+	// Lamp pools: only on the map, from its first vertex to its last (texel i is at vertex i, the rect starts half a cell
+	// before the first one; the outskirts' copy of this material draws the same shader and gets nothing beyond the edge),
+	// sampled at lod 0 in this non-uniform branch; the filtered gamma-space factor becomes linear like the flares' colour,
+	// and where pools overlap each channel keeps the brighter, as in the original's buffer (exact at the vertices; between
+	// them the maximum of the two filtered maps may be slightly darker than one filtered map).
+	vec2 lamp_uv = (p - lamp_light_rect.xy) / lamp_light_rect.zw;
+	if ((lamp_light_strength.x > 0.0 || lamp_light_strength.y > 0.0) && all(greaterThanEqual(p, vec2(0.0))) && all(lessThanEqual(p, map_cells))) {
+		vec3 pool = vec3(0.0);
+		if (lamp_light_strength.x > 0.0) {
+			pool = lamp_srgb_to_linear(textureLod(lamp_light, lamp_uv, 0.0).rgb) * lamp_light_strength.x;
+		}
+		if (lamp_light_strength.y > 0.0) {
+			pool = max(pool, lamp_srgb_to_linear(textureLod(lamp_light_on, lamp_uv, 0.0).rgb) * lamp_light_strength.y);
+		}
+		EMISSION += albedo * pool;
 	}
 
 	ALBEDO = albedo;

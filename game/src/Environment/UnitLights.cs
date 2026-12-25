@@ -14,9 +14,12 @@ namespace Earth2150.Atmosphere;
 /// <summary>
 /// Night lights of units and buildings from the meshes' own light records (<see cref="MeshLights"/>): vehicles get
 /// headlight flares, soft beams and one shadowless <see cref="SpotLight3D"/>; buildings get flares on their lamps and
-/// an <see cref="OmniLight3D"/> pool where each lamp points, like the original's terrain-light stamps. Meshes without
-/// records (a few chassis and most small structures) fall back to two headlights at the model's front, or one roof
-/// lamp on large buildings. Everything fades with <see cref="Update"/>'s darkness (a vehicle's lights button, or its
+/// a pool of light on the ground where each lamp points, the original's terrain-light stamp (<see cref="LampLight"/>,
+/// drawn by the terrain shader on the ground; overlapping pools keep the brighter, they do not add up; the original
+/// also lights meshes from the same grid at half strength, which the port leaves out, #220). A building underground
+/// keeps the port's <see cref="OmniLight3D"/> pool instead: the terrain is not drawn there.
+/// Meshes without records (a few chassis and most small structures) fall back to two headlights at the model's front,
+/// or one roof flare on large buildings (without a pool: the original has no light there). Everything fades with <see cref="Update"/>'s darkness (a vehicle's lights button, or its
 /// platoon's, may switch its lights off, or on also by day, <see cref="PlatoonInfo.LightStrength"/>). Flares and beams are drawn in two
 /// MultiMeshes, one instance per flare or beam, filled every frame from where the models are (issue #22: about 470
 /// draw calls fewer in a big battle); real lights are nodes on the models, capped
@@ -45,6 +48,8 @@ public partial class UnitLights : Node3D
         public readonly List<(Light3D Light, float Energy)> Lights = [];
         public readonly List<Glow> Flares = [];
         public readonly List<Glow> Beams = [];
+        /// <summary>A building's pools on the ground: the lamp's terrain point in the model's space, colour and amplitude.</summary>
+        public readonly List<(Vector3 Point, Color Color, float Amplitude)> Pools = [];
         public bool Live = true;
         /// <summary>Its platoon's lights are switched on: lit by day as well.</summary>
         public bool On;
@@ -111,9 +116,20 @@ public partial class UnitLights : Node3D
     private GlowBatch _flares = null!, _beams = null!;
     private float _rescan, _darkness, _on;
     private bool _glowing;
-    /// <summary>Some vehicle has its lights switched on (looked at every rescan, also by day).</summary>
+    /// <summary>Some vehicle or building has its lights switched on (looked at every rescan, also by day).</summary>
     private bool _anyOn;
     private SimulationView? _view;
+    // The pools on the ground (LampLight), made for the map's size: the lamps of buildings whose lights are on automatic
+    // (they follow the darkness), and those of buildings whose lights the player switched on (which light by day as well). Two maps, because the
+    // darkness changes every frame and the stamping only at the rescan: the shader scales each map by its own strength and
+    // keeps the brighter of the two, which is what stamping every lamp into one map would give at the vertices.
+    private PoolMap? _autoPools, _onPools;
+    // Whether each map holds a pool (as of the last stamping), and whether the strengths are set to something but 0.
+    private bool _autoShown, _onShown, _strengthSet;
+    private static readonly StringName LampLightName = WeatherGlobals.LampLight;
+    private static readonly StringName LampLightOnName = WeatherGlobals.LampLightOn;
+    private static readonly StringName LampLightRectName = WeatherGlobals.LampLightRect;
+    private static readonly StringName LampLightStrengthName = WeatherGlobals.LampLightStrength;
 
     /// <summary>The world whose units are lit; a new one (the campaign's base and mission) drops every rig.</summary>
     public SimulationView? View
@@ -130,6 +146,8 @@ public partial class UnitLights : Node3D
             _rigs.Clear();
             _rescan = 0f;
             _view = value;
+            HideLamps();
+            _autoPools = _onPools = null;
         }
     }
 
@@ -182,14 +200,20 @@ public partial class UnitLights : Node3D
         ProcessPriority = int.MaxValue;
     }
 
-    /// <summary>Fades all lights to <paramref name="darkness"/> (0 = day, off; 1 = night, full).</summary>
-    public void Update(float darkness, double delta)
+    /// <summary>
+    /// Fades all lights to <paramref name="darkness"/> (0 = off; 1 = full: night with its dawn and dusk fade, or the gloom
+    /// of heavy weather at the camera, which lights the automatic lights by day too). <paramref name="exposure"/> is the
+    /// camera's exposure this frame, which the pools on the ground are divided by, so their own light, before the tone
+    /// curve, does not grow with the night's brighter exposure. (The original adds a pool to the ground's light and clamps
+    /// the sum at 1, 0x5BC310; the port adds it to the lit ground, which the tone curve may take above that.)
+    /// </summary>
+    public void Update(float darkness, float exposure, double delta)
     {
         var enabled = EnvironmentSettings.UnitLights && View?.World != null;
         if (!enabled)
             darkness = 0f;
         _darkness = darkness;
-        // Vehicles with their lights switched on (their own button or their platoon's) are lit by day as well.
+        // Vehicles and buildings with their lights switched on (their own button or their platoon's) are lit by day as well.
         var on = _on = enabled ? PlatoonInfo.LightStrength(PlatoonLights.On, darkness) : 0f;
         _rescan -= (float)delta;
         var rescan = _rescan <= 0f;
@@ -203,6 +227,7 @@ public partial class UnitLights : Node3D
         {
             if (_enabled.Count > 0 || _glowing)
                 DisableAll();
+            HideLamps();
             return;
         }
 
@@ -215,12 +240,111 @@ public partial class UnitLights : Node3D
                 _rescan = RescanSeconds;
             SyncRigs();
             ChooseLights();
+            StampLamps();
         }
 
         foreach (var (_, light, energy, lit) in _candidates)
         {
             if (_enabled.Contains(light) && IsInstanceValid(light))
                 light.LightEnergy = energy * (lit ? on : darkness);
+        }
+
+        // Every frame, so the pools fade with the darkness as the flares do (the stamped maps change only at the rescan):
+        // those of automatic lights with the darkness, those of lights switched on with theirs, which holds by day.
+        if (_autoShown || _onShown)
+        {
+            var scale = 1f / Mathf.Max(exposure, 0.05f);
+            RenderingServer.GlobalShaderParameterSet(LampLightStrengthName,
+                new Vector2(_autoShown ? darkness * scale : 0f, _onShown ? on * scale : 0f));
+            _strengthSet = true;
+        }
+    }
+
+    public override void _ExitTree() => HideLamps();
+
+    /// <summary>
+    /// Stamps the pools of every lit building (<see cref="Rig.Live"/>: in sight, not a remembered ghost) into the map of
+    /// its kind (lights switched on, or automatic, which follow the darkness; a building whose lights are off is not live) at their
+    /// terrain points and hands the textures to the terrain shader. Runs with the rescan, so a building that comes into
+    /// sight or goes lights its ground at the next rescan (every quarter of a second) once it has a rig; a new building
+    /// waits for its rig, of which a rescan builds at most <see cref="BuildsPerScan"/>.
+    /// </summary>
+    private void StampLamps()
+    {
+        if (View is not { World: { } world } view)
+            return;
+        if (_autoPools is not { } auto || _onPools is not { } lit || auto.Light.Width != world.Nav.Width + 1 ||
+            auto.Light.Height != world.Nav.Height + 1)
+        {
+            auto = _autoPools = new PoolMap(world.Nav.Width, world.Nav.Height);
+            lit = _onPools = new PoolMap(world.Nav.Width, world.Nav.Height);
+            RenderingServer.GlobalShaderParameterSet(LampLightName, auto.Texture);
+            RenderingServer.GlobalShaderParameterSet(LampLightOnName, lit.Texture);
+            RenderingServer.GlobalShaderParameterSet(LampLightRectName, auto.Light.Rect);
+        }
+
+        auto.Light.Clear();
+        lit.Light.Clear();
+        var space = view.GlobalTransform;
+        foreach (var rig in _rigs.Values)
+        {
+            if (!rig.Live || rig.Pools.Count == 0)
+                continue;
+            // A view never placed yet (UnitView.Placed) stands at the origin: its pool is stamped once it is presented
+            // (rescanning every frame until then, e.g. while a save loads), not a rescan later.
+            if (!rig.View.Placed)
+            {
+                _rescan = 0f;
+                continue;
+            }
+
+            var map = (rig.On ? lit : auto).Light;
+            var model = space * rig.View.ModelTransform;
+            foreach (var (point, color, amplitude) in rig.Pools)
+            {
+                var at = model * point;
+                map.Stamp(at.X, at.Z, color, amplitude);
+            }
+        }
+
+        _autoShown = auto.Upload();
+        _onShown = lit.Upload();
+        if (!_autoShown && !_onShown)
+            HideLamps();
+    }
+
+    /// <summary>The terrain shows no pools (no darkness and no lights switched on, another world, no lit building, or the node leaves).</summary>
+    private void HideLamps()
+    {
+        _autoShown = _onShown = false;
+        if (!_strengthSet)
+            return;
+        RenderingServer.GlobalShaderParameterSet(LampLightStrengthName, Vector2.Zero);
+        _strengthSet = false;
+    }
+
+    /// <summary>One map of pools on the ground with its image and texture.</summary>
+    private sealed class PoolMap
+    {
+        public readonly LampLight Light;
+        private readonly Image _image;
+        public readonly ImageTexture Texture;
+
+        public PoolMap(int cellsX, int cellsY)
+        {
+            Light = new LampLight(cellsX, cellsY);
+            _image = Image.CreateFromData(Light.Width, Light.Height, false, Image.Format.Rgba8, Light.Texels);
+            Texture = ImageTexture.CreateFromImage(_image);
+        }
+
+        /// <summary>Hands the stamped pools to the texture; false (and nothing sent) when the map holds none.</summary>
+        public bool Upload()
+        {
+            if (Light.Empty)
+                return false;
+            _image.SetData(Light.Width, Light.Height, false, Image.Format.Rgba8, Light.Texels);
+            Texture.Update(_image);
+            return true;
         }
     }
 
@@ -461,7 +585,12 @@ public partial class UnitLights : Node3D
         var mesh = GameAssets.Rules.Find(chassis)?.Mesh ?? chassis;
         var records = GameAssets.GetMeshInfo($"meshes\\{mesh}.msh")?.Lights ?? [];
         if (unit.IsStructure)
-            BuildBuilding(rig, model, records, mesh);
+        {
+            if (unit.Layer == Simulation.SimWorld.UndergroundLayer)
+                BuildUndergroundBuilding(rig, model, records, mesh);
+            else
+                BuildBuilding(rig, model, records, mesh);
+        }
         else
             BuildVehicle(rig, model, records, mesh, unit.IsAircraft);
         return rig;
@@ -529,6 +658,34 @@ public partial class UnitLights : Node3D
     }
 
     private void BuildBuilding(Rig rig, Node3D model, MeshLight[] records, string mesh)
+    {
+        if (records.Length == 0)
+        {
+            // Large buildings without lamps get one warm flare on the roof (the port's; the original shows nothing there),
+            // without a pool on the ground; walls, towers and small parts stay dark.
+            var box = Bounds(model, mesh);
+            if (box.Size.X < 1.5f || box.Size.Z < 1.5f || DiagNoGlows)
+                return;
+            AddFlare(rig, box.GetCenter() with { Y = box.End.Y + 0.05f }, new Color(1f, 0.8f, 0.55f));
+            return;
+        }
+
+        // Every lamp record the original reads (four spots and four omnis at most): a flare on the lamp and its pool on
+        // the ground, at the spot's target point or under the omni, with the record's own colour and amplitude.
+        foreach (var lamp in records)
+        {
+            if (!DiagNoGlows)
+                AddFlare(rig, lamp.Position, lamp.Color);
+            rig.Pools.Add((lamp.Target, lamp.Color, lamp.Amplitude * (lamp.Spot ? LampLight.SpotMul : LampLight.OmniMul)));
+        }
+    }
+
+    /// <summary>
+    /// A building in the tunnels: the terrain, which draws the pools on the ground, is not shown there, so each lamp keeps the
+    /// port's own light, an <see cref="OmniLight3D"/> where it points. (The original lights tunnels with its stamp too, on a
+    /// 5-by-5 kernel and half the target distance, 0x606180; not done, see rendering.md.)
+    /// </summary>
+    private void BuildUndergroundBuilding(Rig rig, Node3D model, MeshLight[] records, string mesh)
     {
         var lamps = records.ToList();
         if (lamps.Count == 0)

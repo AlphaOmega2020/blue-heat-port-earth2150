@@ -41,6 +41,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#191](https://github.com/N2Devil/blue-heat-port-earth2150/issues/191) UCS buildings with built-in equipment (UCSBST, UCSBBT, UCSBSD, UCSBFO, UCSBSH) take the equipment's build time on top of their own, as every building's `BuildTicks` do; the original takes the building's own (0x42AD00)
 - [#109](https://github.com/N2Devil/blue-heat-port-earth2150/issues/109) UCS air harvesters land to dig, as in the original, and then play their drilling animation
 - [#122](https://github.com/N2Devil/blue-heat-port-earth2150/issues/122) Self-lit surfaces (building windows and lamps, engine glow, meteors) keep their brightness at night, as in the original
+- [#220](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/220) Building lamps light the ground as the original's pools: the brighter pool where they overlap, by day too when their lights are on (in progress; open: the pools' light on meshes, the lamp mask, the tunnels' 5 × 5 stamp)
 - [#135](https://github.com/N2Devil/blue-heat-port-earth2150/issues/135) The arm of the supply transporters (ED, UCS and LC) moves while they hand over ammunition
 - [#214](https://github.com/N2Devil/blue-heat-port-earth2150/issues/214) Ranges and shots count the height aircraft really fly at (on level ground 1.75 cells more than they count now)
 - [#215](https://github.com/N2Devil/blue-heat-port-earth2150/issues/215) Landing and take-off take the original's time: a climb by its height, and a take-off with a way to go climbs on along it

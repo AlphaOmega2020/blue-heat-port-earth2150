@@ -25,6 +25,16 @@ namespace Earth2150.Atmosphere;
 /// <item><c>env_daylight</c> (float 0..1): how much daylight there is (0 night .. 1 day, sun elevation based, dimmed by
 /// overcast at the focus), e.g. for tinting mist or fog of war by the time of day.</item>
 /// <item><c>env_sky_color</c> (vec3, linear): the current horizon/fog colour of the sky, weather included.</item>
+/// <item><c>lamp_light</c> and <c>lamp_light_on</c> (sampler2D, RGBA8 holding the original's gamma-space light factor,
+/// linear filtered, clamp), <c>lamp_light_rect</c> (vec4, as <c>weather_map_rect</c>) and <c>lamp_light_strength</c>
+/// (vec2, the strengths of the two maps, 0 while a map holds no pool): the pools that building lamps throw on the ground, one texel
+/// per terrain vertex (<see cref="Atmosphere.LampLight"/>, set by <see cref="UnitLights"/>); <c>lamp_light</c> holds
+/// those of buildings whose lights are on automatic, scaled by <c>strength.x</c>: the port's darkness (night with its dawn
+/// and dusk fade, or the gloom of heavy weather at the camera, at most 0.7, so by day in a storm too; the original's
+/// automatic lamps follow the time of day, and are on underground, not the weather), <c>lamp_light_on</c> those of
+/// buildings whose lights are switched on, scaled by <c>strength.y</c>: the darkness, at least the lights-on strength, by
+/// day too (both strengths over the exposure; buildings whose lights are off are in neither map). The terrain turns both into linear light, keeps the
+/// brighter and adds <c>albedo × light</c> as emission.</item>
 /// </list>
 /// Cloud shadows, visible clouds and fog banks are drawn by a full-screen pass (<see cref="WeatherPass"/>, over the
 /// fog of war) on everything with depth: terrain, water beds, units, buildings, and any outer terrain. Other materials
@@ -44,6 +54,10 @@ public static class WeatherGlobals
     public const string CloudSun = "cloud_sun";
     public const string Daylight = "env_daylight";
     public const string SkyColor = "env_sky_color";
+    public const string LampLight = "lamp_light";
+    public const string LampLightOn = "lamp_light_on";
+    public const string LampLightRect = "lamp_light_rect";
+    public const string LampLightStrength = "lamp_light_strength";
 
     /// <summary>Shader include with the helpers (<c>#include "res://shaders/weather.gdshaderinc"</c>).</summary>
     public const string Include = "res://shaders/weather.gdshaderinc";

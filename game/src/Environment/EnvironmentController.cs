@@ -432,7 +432,7 @@ public partial class EnvironmentController : Node3D
         SyncSimWeather(); // the simulation's weather fronts and lightning (EnvironmentController.SimWeather.cs)
         _weather.Advance(_weatherTime, delta);
         Apply(elapsed * _weatherSpeed, delta);
-        _lights.Update(LightsOn, delta);
+        _lights.Update(LightsOn, _environment.TonemapExposure, delta);
     }
 
     /// <summary>Applies the clock and the weather to light, sky, ambient, fog and grading.</summary>
