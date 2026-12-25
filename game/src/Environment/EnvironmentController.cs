@@ -33,7 +33,8 @@ public partial class EnvironmentController : Node3D
 {
     public static EnvironmentController? Instance { get; private set; }
 
-    private const float SkyContribution = 0.55f;
+    /// <summary>The ambient light's share of the sky at fill factor 1 (the QA's daylight checks read it).</summary>
+    internal const float SkyContribution = 0.55f;
     private readonly Dictionary<string, string> _args = new(StringComparer.OrdinalIgnoreCase);
     private Godot.Environment _environment = null!;
     private ProceduralSkyMaterial _sky = null!;
@@ -77,10 +78,19 @@ public partial class EnvironmentController : Node3D
     public WeatherState Weather => _weather.State;
     /// <summary>Darkness that drives the unit lights (0 day .. 1 night), including heavy weather.</summary>
     public float LightsOn { get; private set; }
-    /// <summary>The cycle's lighting this frame, before the weather and with the clear-day factors in it (the QA's daylight measurements read it).</summary>
+    /// <summary>The cycle's lighting this frame, before the weather and with the day factors in it (the QA's daylight measurements read it).</summary>
     public Daylight Light { get; private set; }
-    /// <summary>Sun and ambient energy as applied this frame, weather included.</summary>
-    public (float Sun, float Fill) AppliedEnergy => (_sun.LightEnergy, _environment.AmbientLightEnergy);
+    /// <summary>Sun and ambient energy as applied this frame, weather included (the fill without the weight its flat colour gains, see Apply).</summary>
+    public (float Sun, float Fill) AppliedEnergy =>
+        (_sun.LightEnergy, _environment.AmbientLightEnergy * (1f - _environment.AmbientLightSkyContribution) / (1f - SkyContribution));
+    /// <summary>The sky's share of the ambient light as applied this frame (the QA's daylight checks compare it with the cycle's).</summary>
+    internal float AppliedSkyShare => _environment.AmbientLightSkyContribution;
+    /// <summary>The haze's light colour as applied this frame, sRGB (the QA's daylight checks compare it with the cycle's).</summary>
+    internal Color AppliedHazeLight => _environment.FogLightColor;
+    /// <summary>The ambient light's energy as set on the environment this frame, with the weight its flat colour gains (the QA's daylight checks compare it with the cycle's).</summary>
+    internal float AppliedAmbientEnergy => _environment.AmbientLightEnergy;
+    /// <summary>The precipitation's brightness as applied this frame (the QA's daylight checks compare it with the cycle's).</summary>
+    internal float AppliedPrecipitation => _weather.Brightness;
 
     public override void _EnterTree() => Instance = this;
 
@@ -442,7 +452,7 @@ public partial class EnvironmentController : Node3D
         Light = day;
         var weather = _weather.State;
         var overcast = weather.Overcast;
-        (day.LightEnergy, day.AmbientEnergy) = DayCycle.UnderClouds(day, overcast); // the clear-day correction only under a clear sky (#106); every reader below shares it
+        day = DayCycle.UnderClouds(day, overcast); // every reader below shares the eased factors (#106)
         var storm = weather.Storm;
         var daylight = Mathf.SmoothStep(-8f, 12f, day.SunElevation);
 
@@ -473,8 +483,14 @@ public partial class EnvironmentController : Node3D
         var flash = weather.Flash;
         _environment.AmbientLightColor = day.AmbientColor.Lerp(new Color(0.74f, 0.8f, 0.9f), overcast * 0.7f) + new Color(0.7f, 0.76f, 1f) * flash * 0.5f;
         // Overcast daylight is diffuse: the sky takes over much of what the sun loses.
-        _environment.AmbientLightEnergy = day.AmbientEnergy * (1f + 0.75f * overcast * daylight) * Mathf.Lerp(1f, 0.7f, storm) + flash * 0.15f;
-        _environment.FogLightColor = day.FogColor.Lerp(cloud, overcast * 0.7f) + new Color(0.4f, 0.45f, 0.6f) * flash * 0.3f;
+        // The energy scales the flat colour only, not the sky's share of the ambient light: the day's fill factor (#106) lowers
+        // that share too and gives the flat colour the weight it gains by it, so the whole fill follows the factor and keeps its hue.
+        var (skyShare, energyWeight) = DayCycle.AmbientSky(SkyContribution, day.FillFactor);
+        _environment.AmbientLightSkyContribution = skyShare;
+        _environment.AmbientLightEnergy = (day.AmbientEnergy * (1f + 0.75f * overcast * daylight) * Mathf.Lerp(1f, 0.7f, storm) + flash * 0.15f)
+                                          * energyWeight;
+        // The haze is lit by the same sky as the ground (the fog's light colour is sRGB, so the factor goes on in linear light).
+        _environment.FogLightColor = DayCycle.Dim(day.FogColor.Lerp(cloud, overcast * 0.7f), day.FillFactor) + new Color(0.4f, 0.45f, 0.6f) * flash * 0.3f;
         // With ground fog on, the weather pass draws the weather's fog round the focus; the distance fog keeps a share.
         var weatherFog = GroundFogOn && _field != null ? 0.45f : 1f;
         _environment.FogDensity = day.FogDensity + (weather.Rain * 0.003f + weather.Snow * 0.0055f + weather.Ash * 0.0045f + storm * 0.0015f) * weatherFog;
@@ -490,8 +506,8 @@ public partial class EnvironmentController : Node3D
         _flash.Visible = flash > 0.01f;
         _flash.LightEnergy = flash * 0.75f;
 
-        // Precipitation is unshaded: follow daylight, but stay visible at night (lit by lamps and moon in reality).
-        _weather.SetBrightness(Mathf.Lerp(0.4f, 1f, daylight) * Mathf.Lerp(1f, 0.75f, storm) + flash * 0.8f);
+        // Precipitation is unshaded: follow daylight with the day's fill factor (#106), but stay visible at night (lit by lamps and moon in reality).
+        _weather.SetBrightness(DayCycle.PrecipitationBrightness(daylight, day.FillFactor, storm, flash));
 
         var gloom = Mathf.Clamp((overcast - 0.6f) * 1.2f + storm * 0.5f, 0f, 0.7f);
         LightsOn = Mathf.Max(day.Night, gloom);
@@ -559,7 +575,7 @@ public partial class EnvironmentController : Node3D
         var camera = _camera?.Camera;
         var cameraHeight = camera?.GlobalPosition.Y ?? 0f;
         var cameraDistance = camera != null && _camera != null ? camera.GlobalPosition.DistanceTo(_camera.GlobalPosition) : 40f;
-        var direct = Mathf.Clamp(day.LightEnergy / 1.25f, 0f, 1f) * Mathf.SmoothStep(-2f, 8f, day.SunElevation + 6f * day.Night);
+        var direct = DayCycle.CloudSunlight(day);
         var clouds = (_cloudsOverride ?? EnvironmentSettings.Clouds) && _field != null;
         var shadow = clouds ? 0.5f * direct * (1f - 0.7f * weather.Overcast) : 0f;
         // Visible clouds only from high up (zoomed far out), fading in so they never sit in a close view.
@@ -576,8 +592,7 @@ public partial class EnvironmentController : Node3D
         _fog = _fog.Lerp(fog.Coefficients, blend);
         _fogColor = _fogColor.Lerp(fog.Color, blend);
         _fogStrength = Mathf.Lerp(_fogStrength, fog.Strength, blend);
-        var light = day.LightColor * day.LightEnergy * Mathf.Max(Mathf.Sin(Mathf.DegToRad(day.SunElevation)), 0.1f) * (1f - 0.7f * weather.Overcast)
-                    + day.AmbientColor * day.AmbientEnergy * 0.9f + new Color(0.7f, 0.76f, 1f) * weather.Flash * 0.6f;
+        var light = DayCycle.WeatherLight(day, weather.Overcast, weather.Flash);
         var material = _pass.Material;
         material.SetShaderParameter(ShaderNames.Focus, focus3);
         material.SetShaderParameter(ShaderNames.Atmo, _fog);

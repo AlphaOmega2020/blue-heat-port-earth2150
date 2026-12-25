@@ -58,7 +58,7 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 ### Interface and look
 
 - [#104](https://github.com/N2Devil/blue-heat-port-earth2150/issues/104) Review and rework the in-game UX/UI: command card size, pause banner over the windows, top bar with pause and game speed
-- [#106](https://github.com/N2Devil/blue-heat-port-earth2150/issues/106) Daylight a little too bright; a building's exit marks hard to see by day (the original's defaults are read; open: the paired captures, the clear-day factors fitted on them, the exit marks on light ground)
+- [#106](https://github.com/N2Devil/blue-heat-port-earth2150/issues/106) Daylight a little too bright; a building's exit marks hard to see by day (the day is fitted to the original on four pairs; open: the exit marks on light ground against the original)
 - [#183](https://github.com/N2Devil/blue-heat-port-earth2150/issues/183) The transport centre's destination (the original's building command 0xFB for its type; no reader of it found yet; the rest of #182)
 - [#184](https://github.com/N2Devil/blue-heat-port-earth2150/issues/184) Fire at the ground for buildings: the original hands a point to each of a building's four cannons (building command 9, 0x424100); the port's Ctrl+click fires units only (the rest of #182)
 - [#185](https://github.com/N2Devil/blue-heat-port-earth2150/issues/185) The order click on an enemy with a tower selected (both mouse schemes: the original's left click, the modern right click) orders the tower's attack (the rest of #182)

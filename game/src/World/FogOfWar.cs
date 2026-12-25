@@ -82,6 +82,8 @@ public partial class FogOfWar : Node3D
     private MeshInstance3D? _pass;
     private MeshInstance3D? _mistPass;
     private DirectionalLight3D? _sun;
+    /// <summary>The light last set on the mist, linear; null while no mist is shown (the QA's daylight checks read it).</summary>
+    internal Vector3? MistLight { get; private set; }
 
     /// <summary>
     /// Whether fog of war is presented: set per game (default on; <c>--fog=off</c> (or 0/false/no) starts with it off)
@@ -307,6 +309,7 @@ public partial class FogOfWar : Node3D
     /// </summary>
     private void UpdateMistLight()
     {
+        MistLight = null;
         if (_mistMaterial == null || _mistPass?.Visible != true)
             return;
         if (_sun == null || !IsInstanceValid(_sun))
@@ -321,8 +324,10 @@ public partial class FogOfWar : Node3D
         // A directional light shines along its -Z axis, so +Z points at the sun (or moon); Y is its elevation's sine.
         var up = Mathf.Clamp(_sun.GlobalBasis.Z.Normalized().Y, 0f, 1f);
         var direct = _sun.Visible ? _sun.LightColor.SrgbToLinear() * (_sun.LightEnergy * (0.35f + 0.65f * up)) : Colors.Black;
-        var light = direct + environment.AmbientLightColor.SrgbToLinear() * environment.AmbientLightEnergy;
-        _mistMaterial.SetShaderParameter(ShaderNames.MistLight, new Vector3(light.R, light.G, light.B));
+        var light = direct + environment.AmbientLightColor.SrgbToLinear() * (Atmosphere.EnvironmentController.Instance?.AppliedEnergy.Fill ?? environment.AmbientLightEnergy);
+        var mistLight = new Vector3(light.R, light.G, light.B);
+        MistLight = mistLight;
+        _mistMaterial.SetShaderParameter(ShaderNames.MistLight, mistLight);
         // Mostly the scene's light, partly the plain day/night colours, so tinted climates keep a grey-white mist by day.
         _mistMaterial.SetShaderParameter(ShaderNames.LightMix, LightMix);
     }
