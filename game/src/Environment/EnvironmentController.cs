@@ -77,6 +77,10 @@ public partial class EnvironmentController : Node3D
     public WeatherState Weather => _weather.State;
     /// <summary>Darkness that drives the unit lights (0 day .. 1 night), including heavy weather.</summary>
     public float LightsOn { get; private set; }
+    /// <summary>The cycle's lighting this frame, before the weather and with the clear-day factors in it (the QA's daylight measurements read it).</summary>
+    public Daylight Light { get; private set; }
+    /// <summary>Sun and ambient energy as applied this frame, weather included.</summary>
+    public (float Sun, float Fill) AppliedEnergy => (_sun.LightEnergy, _environment.AmbientLightEnergy);
 
     public override void _EnterTree() => Instance = this;
 
@@ -181,7 +185,7 @@ public partial class EnvironmentController : Node3D
     {
         _view = view;
         Climate = Climate.ForTileSet(terrain.TileSet);
-        _gameClockClimate = Climate with { SunriseHour = 81 * 24f / 256f, SunsetHour = 195 * 24f / 256f };
+        _gameClockClimate = Climate.OnGameClock();
         _weather.Camera = camera;
         _camera = camera;
         _weather.Climate = Climate;
@@ -235,8 +239,8 @@ public partial class EnvironmentController : Node3D
     public int? WantedStartTimeOfDay =>
         _args.TryGetValue("time", out var time) && ParseHour(time) is { } hour ? Mathf.RoundToInt(hour / 24f * SimWorld.TicksPerDay) % SimWorld.TicksPerDay : null;
 
-    /// <summary>The level's climate with sunrise and sunset where night sight ends and begins (clock steps 81 and 195), for <see cref="OnGameClock"/>.</summary>
-    private Climate _gameClockClimate = Climate.Summer with { SunriseHour = 81 * 24f / 256f, SunsetHour = 195 * 24f / 256f };
+    /// <summary>The level's climate on the game's clock (<see cref="Climate.OnGameClock"/>), for <see cref="OnGameClock"/>.</summary>
+    private Climate _gameClockClimate = Climate.Summer.OnGameClock();
 
     private bool Frozen => _view?.World is { } world ? world.DayLengthTicks == 0 : _frozen || !EnvironmentSettings.DayNightCycle;
 
@@ -435,8 +439,10 @@ public partial class EnvironmentController : Node3D
     private void Apply(double elapsedGameSeconds, double realDelta = 0)
     {
         var day = DayCycle.Sample(_hour, OnGameClock ? _gameClockClimate : Climate);
+        Light = day;
         var weather = _weather.State;
         var overcast = weather.Overcast;
+        (day.LightEnergy, day.AmbientEnergy) = DayCycle.UnderClouds(day, overcast); // the clear-day correction only under a clear sky (#106); every reader below shares it
         var storm = weather.Storm;
         var daylight = Mathf.SmoothStep(-8f, 12f, day.SunElevation);
 

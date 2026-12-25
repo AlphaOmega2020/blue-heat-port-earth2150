@@ -429,8 +429,37 @@ From the SDK pages plus every call site in the shipped scripts (lifted with `too
 
 The executable's console variables suggest how the original lit scenes: `Graph.Ambient0..5`, `Graph.Fog.Color0..5`
 with `Graph.Fog.A0..C5`, `Graph.SunLightAngle`, `Graph.Lights`, `Graph.Tunnels.Ambient`, and `world.SetWind` /
-`world.AddWind` / `weather.add{rain,snow,storm,rainstorm,meteorrain,wind}` / `weather.removecloud`. Their default
-values live in code and were not recovered.
+`world.AddWind` / `weather.add{rain,snow,storm,rainstorm,meteorrain,wind}` / `weather.removecloud`.
+
+The daylight defaults (read 2026-12-25 for [#106](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/106);
+the loader 0x5CE270, the console bindings 0x5CA6C0):
+
+| Key | `Graph.Ambient<n>` (0x9DB6F8) | `Graph.Diffuse<n>` (0x9DB740) |
+|---|---|---|
+| 0, 1 | 0.25 grey | 0.05 grey |
+| 2 | 0.4 grey | 0.25 grey |
+| 3, 4 | (0.75, 0.75, 0.6) | 0.35 grey |
+| 5 | (0.65, 0.4, 0.35) | (0.3, 0.2, 0.15) |
+
+- **What they light:** the ground's vertices get `clamp(Diffuse + Ambient × max(0, N·L), 0, 1)` per channel: 0x60A630
+  takes N·L per vertex from the height map, multiplied by a per-cell factor (the terrain shade `Graph.Shadows` 0xA30888
+  and the cloud map at 0x78B09C, `Graph.Cloud.Shadows` 0x7518B8, (510 − c) / 510: 1 on open ground in clear weather),
+  and the D3D ground drawer 0x5BC310 adds local light, clamps to 0..1 and scales by the cell's visibility. The static meshes' D3D light function
+  0x5B9EF0 (called from the model drawer 0x604410) and the edge-grid arrows (0x615A90) use the same formula; a cell under
+  water blends towards the water's own pair. So the table called "Ambient" is the sun's part and "Diffuse" the flat fill.
+  How the shadow pass (0x5D5690) darkens them was not read.
+- **Over the day:** both run over 516 steps a day, 86 between keys, step = ((time-of-day tick + 43) mod 16384) × 516 / 16384
+  truncated to a whole step (the sum is masked before it is scaled), each value linear between its two keys, key 5 to key 0 again
+  after the last (0x5CFF70); see
+  [AUDIO_TEXT.md](AUDIO_TEXT.md#in-game-clock-and-screen-info-bildschirminfos) for the hours.
+- **The sun:** with a = step × 2π / 516, the light comes from (sin a, −cos a · T, √(1 − sin²a − cos²a · T²)), T the
+  byte-angle table at 0xA69D00 at `Graph.SunLightAngle` (43 in the data, 35 from the loader). T is the sine table
+  (0xA69D00, filled at 0x6FE320 [V], see [PAR.md](PAR.md#projectile-flight-read-2026-11-27)), so the sun stands about 41°
+  high at keys 0 and 3 and on the horizon at a quarter and three quarters of the day, in every season: nothing in it
+  reads the tile set.
+- **Overrides:** the loader also reads `<tile set>.lgh` (the tile set's name with the extension `lgh`) with `ambients`,
+  `diffuses`, `SunLightAngle` and `FogType` lines; no archive of the Steam install holds such a file, so the defaults
+  above are what every level shows.
 
 The weather natives play in the simulation since 2026-10-22 (`SimWorld.Weather`, see
 [PAR.md](PAR.md#super-weapons-and-weather-read-2026-10-22)): `Rain`, `Snow`, `Storm`, `Wind`, `MeteorRain`, `Meteor` and

@@ -67,4 +67,7 @@ public sealed record Climate(
 
     /// <summary>Clock time of the sun's highest point.</summary>
     public float NoonHour => (SunriseHour + SunsetHour) / 2f;
+
+    /// <summary>The climate on the game's clock: sunrise and sunset where night sight ends and begins (clock steps 81 and 195 of 256).</summary>
+    public Climate OnGameClock() => this with { SunriseHour = 81 * 24f / 256f, SunsetHour = 195 * 24f / 256f };
 }
