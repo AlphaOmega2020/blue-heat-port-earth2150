@@ -25,7 +25,7 @@ public struct Daylight
     public float Night;
     /// <summary>
     /// The day factors already in <see cref="LightEnergy"/> and <see cref="AmbientEnergy"/> (1 once the sun is 4 degrees down). The fill's
-    /// also belongs on the sky's share of the ambient light, which no energy scales (<see cref="EnvironmentController"/>).
+    /// also belongs on the sky's share of the ambient light, which the environment's ambient light energy does not scale (<see cref="EnvironmentController"/>).
     /// </summary>
     public float SunFactor, FillFactor;
 }
@@ -89,7 +89,7 @@ public static class DayCycle
         new(3f, 0.76f, 0.76f), // eases the evening into the lifted night
         new(11f, 0.52f, 0.52f), // 17:00 on snow (_Skirmish16, winter), held above the original's
         new(22.8f, 0.42f, 0.42f), // 17:00 on grass and sand (_Skirmish8, summer)
-        new(28.9f, 0.49f, 0.49f), // noon on snow
+        new(28.9f, 0.49f, 0.49f), // noon on snow, fitted on the 11:40 pair (27.9°, factor 0.479)
         new(45f, 0.35f, 0.35f), // level with noon: the sun's energy is full from here up
         new(59.7f, 0.305f, 0.305f), // noon on grass and sand
     ];
@@ -187,18 +187,73 @@ public static class DayCycle
     }
 
     /// <summary>
-    /// The moment's lighting with the day factors eased as clouds close in: as they are at <paramref name="overcast"/> 0, halfway
-    /// back to 1 at 1. The clouds already take most of the sun away, and with the full factors on top a rainy noon came out
-    /// darker than the lifted night. Not measured against the original.
+    /// The moment's lighting with the day factors eased as clouds close in and the sun stands high: as they are at
+    /// <paramref name="overcast"/> 0, at most halfway back to 1 at 1 with a sun 45 degrees up or more, not eased at all at 10 degrees
+    /// and below (so the easing never brightens a low sun's ground). The clouds already take most of the sun away, and with the full
+    /// factors on top a rainy noon came out darker than the lifted night. A port decision, not measured against the original,
+    /// whose clouds only darken (docs/formats/ECO.md).
     /// </summary>
     public static Daylight UnderClouds(Daylight day, float overcast)
     {
-        day.SunFactor = Mathf.Lerp(day.SunFactor, 1f, 0.5f * overcast);
-        day.FillFactor = Mathf.Lerp(day.FillFactor, 1f, 0.5f * overcast);
+        var back = 0.5f * overcast * Mathf.SmoothStep(10f, 45f, day.SunElevation);
+        day.SunFactor = Mathf.Lerp(day.SunFactor, 1f, back);
+        day.FillFactor = Mathf.Lerp(day.FillFactor, 1f, back);
         day.LightEnergy = day.PlainSun * day.SunFactor;
         day.AmbientEnergy = day.PlainFill * day.FillFactor;
         return day;
     }
+
+    /// <summary>
+    /// A colour lit by the fill (the haze) with the day's fill factor: the factor scales the light, so it is applied in linear
+    /// light (Godot linearises the fog's light colour), not on the sRGB value. A factor of 1 gives the colour back; alpha is kept.
+    /// </summary>
+    public static Color Dim(Color srgb, float factor)
+    {
+        if (factor == 1f)
+            return srgb;
+        var dimmed = (srgb.SrgbToLinear() * factor).LinearToSrgb();
+        dimmed.A = srgb.A;
+        return dimmed;
+    }
+
+    /// <summary>
+    /// The ambient light's sky share and the weight of its energy for a fill factor, from the sky's share without it. The share falls
+    /// with the factor, and the flat colour (the only part the energy scales) gets the weight it gains by that, so the whole fill
+    /// follows the factor and keeps its hue: flat * energy * weight * (1 - share) + sky * share
+    /// = factor * (flat * energy * (1 - skyContribution) + sky * skyContribution).
+    /// </summary>
+    public static (float SkyShare, float EnergyWeight) AmbientSky(float skyContribution, float fillFactor)
+    {
+        var share = skyContribution * fillFactor;
+        return (share, (1f - skyContribution) / (1f - share));
+    }
+
+    /// <summary>The precipitation's brightness at night, and the least it has by day.</summary>
+    private const float NightPrecipitation = 0.4f;
+
+    /// <summary>
+    /// The brightness of rain, snow, ash and dust (unshaded particles, so nothing lights them): <paramref name="daylight"/> (0..1)
+    /// takes it from the night's floor to the day's, which is the fill factor in linear light (<see cref="Dim"/> on white: the
+    /// tint is sRGB) and never under the floor, lowered by the storm and lifted by lightning. A factor of 1 gives the brightness
+    /// the particles had before the day factors (1 by day).
+    /// </summary>
+    public static float PrecipitationBrightness(float daylight, float fillFactor, float storm, float flash)
+    {
+        var day = Mathf.Max(Dim(Colors.White, fillFactor).R, NightPrecipitation);
+        return Mathf.Lerp(NightPrecipitation, day, daylight) * Mathf.Lerp(1f, 0.75f, storm) + flash * 0.8f;
+    }
+
+    /// <summary>
+    /// How much direct light the cloud shadows have to take away (0..1): the sun before the day factors, because a shadow is a
+    /// share of the light and not a brightness, so the shadows keep their strength (#106).
+    /// </summary>
+    public static float CloudSunlight(in Daylight day) =>
+        Mathf.Clamp(day.PlainSun / 1.25f, 0f, 1f) * Mathf.SmoothStep(-2f, 8f, day.SunElevation + 6f * day.Night);
+
+    /// <summary>The light on the weather pass's fog, dust and clouds: sun and fill with the day factors in them, and lightning.</summary>
+    public static Color WeatherLight(in Daylight day, float overcast, float flash) =>
+        day.LightColor * day.LightEnergy * Mathf.Max(Mathf.Sin(Mathf.DegToRad(day.SunElevation)), 0.1f) * (1f - 0.7f * overcast)
+        + day.AmbientColor * day.AmbientEnergy * 0.9f + new Color(0.7f, 0.76f, 1f) * flash * 0.6f;
 
     /// <summary>Day factors at a sun height: (1, 1) up to the first node, linear between nodes, the last node above.</summary>
     private static (float Sun, float Fill) DayFactors(ReadOnlySpan<DayLevelNode> nodes, float elevation)

@@ -102,7 +102,7 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 
 ## Presentation (port additions)
 - ✅ Free camera with rotation, tilt and deep zoom; landscape beyond the map edge with a light map barrier.
-- ✅ Day and night cycle with unit and building lights; rain, snow, storms, ash, clouds, ground fog.
+- ✅ Day and night cycle with unit and building lights; rain, snow, storms, ash, clouds, ground fog. The day is fitted to the original on four pairs of captures ([#106](https://github.com/N2Devil/blue-heat-port-earth2150/issues/106)); open: the exit marks on light ground against the original.
 - ✅ Remastered terrain, water, lava and materials.
 - ✅ Optional AI-upscaled textures (waifu2x, Real-ESRGAN or RealSR), switchable live.
 - ✅ Background battle behind the main menu.

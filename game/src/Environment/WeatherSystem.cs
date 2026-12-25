@@ -664,9 +664,13 @@ public partial class WeatherSystem : Node3D
         }
     }
 
-    /// <summary>Brightness of the precipitation (it is unshaded): follows daylight, lightning flashes it.</summary>
+    /// <summary>The precipitation's brightness as last set (the QA's daylight checks read it).</summary>
+    public float Brightness { get; private set; }
+
+    /// <summary>Brightness of the precipitation (it is unshaded): follows daylight and its day factor (<see cref="DayCycle.PrecipitationBrightness"/>), lightning flashes it.</summary>
     public void SetBrightness(float brightness)
     {
+        Brightness = brightness;
         _rainMaterial.SetShaderParameter("tint", new Color(0.72f, 0.77f, 0.86f) * brightness);
         _flakeMaterial.SetShaderParameter("tint", _flakeTint * brightness);
     }
