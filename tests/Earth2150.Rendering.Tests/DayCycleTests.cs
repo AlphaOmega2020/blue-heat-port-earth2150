@@ -1,19 +1,20 @@
 using Earth2150.Atmosphere;
+using Godot;
 using Xunit;
 
 namespace Earth2150.Rendering.Tests;
 
 /// <summary>
-/// The clear-day correction of the daylight (issue #106): factors on the sun's and the fill's energy, keyed on the sun's
-/// height, that leave dawn, dusk and night alone and fade out under clouds. Run on the climates of the game's clock,
-/// which every game uses.
+/// The day factors of the daylight (issue #106): factors on the sun's and the fill's energy, keyed on the sun's height, that
+/// bring the day down to the original's, leave the night alone and ease under clouds. Run on the climates of the game's
+/// clock, which every game uses.
 /// </summary>
 public class DayCycleTests
 {
     private const float Step = 0.05f; // hours
 
     // Nodes far from 1, so a correction that leaks shows in every field it touches.
-    private static readonly DayCycle.ClearDayNode[] TestNodes = [new(20f, 1f, 1f), new(30f, 1.3f, 0.8f), new(60f, 0.7f, 1.2f)];
+    private static readonly DayCycle.DayLevelNode[] TestNodes = [new(20f, 1f, 1f), new(30f, 1.3f, 0.8f), new(60f, 0.7f, 1.2f)];
 
     public static TheoryData<string> Climates => new() { "winter", "summer" };
 
@@ -21,29 +22,28 @@ public class DayCycleTests
 
     [Theory]
     [MemberData(nameof(Climates))]
-    public void Clear_day_correction_changes_nothing_up_to_20_degrees(string climateName)
+    public void Day_factors_change_nothing_at_night(string climateName)
     {
         var climate = OnGameClock(climateName);
-        int low = 0, changedAbove = 0;
+        int night = 0, changedByDay = 0;
         for (var hour = 0f; hour < 24f; hour += Step)
         {
-            var corrected = DayCycle.Sample(hour, climate, TestNodes);
+            var day = DayCycle.Sample(hour, climate);
             var plain = DayCycle.Sample(hour, climate, []);
-            if (corrected.SunElevation > 20f)
+            if (day.SunElevation > -4f)
             {
-                if (corrected.LightEnergy != plain.LightEnergy || corrected.AmbientEnergy != plain.AmbientEnergy)
-                    changedAbove++;
+                if (day.LightEnergy != plain.LightEnergy && day.AmbientEnergy != plain.AmbientEnergy)
+                    changedByDay++;
                 continue;
             }
 
-            low++;
-            AssertSame(corrected, plain, hour);
-            AssertSame(DayCycle.Sample(hour, climate), plain, hour); // the production table too
+            night++;
+            AssertSame(day, plain, hour);
         }
 
-        // The sample holds hours on both sides of 20°, and the test nodes do change the light above it.
-        Assert.True(low > 100, $"{low} samples up to 20°");
-        Assert.True(changedAbove > 0, "the test nodes changed nothing above 20°");
+        // The sample holds hours on both sides, and the factors do act by day.
+        Assert.True(night > 100, $"{night} samples at night");
+        Assert.True(changedByDay > 100, $"{changedByDay} samples changed by day");
     }
 
     private static void AssertSame(Daylight corrected, Daylight plain, float hour)
@@ -57,7 +57,7 @@ public class DayCycleTests
     [Theory]
     [InlineData("winter", 1, 25f)]
     [InlineData("summer", 2, 40f)]
-    public void Clear_day_factors_are_interpolated_on_the_sun_height_between_two_nodes(string climateName, int span, float targetElevation)
+    public void Day_factors_are_interpolated_on_the_sun_height_between_two_nodes(string climateName, int span, float targetElevation)
     {
         var climate = OnGameClock(climateName);
         var hour = climate.SunriseHour;
@@ -67,7 +67,7 @@ public class DayCycleTests
         var day = DayCycle.Sample(hour, climate, TestNodes);
         var plain = DayCycle.Sample(hour, climate, []);
 
-        DayCycle.ClearDayNode a = TestNodes[span - 1], b = TestNodes[span];
+        DayCycle.DayLevelNode a = TestNodes[span - 1], b = TestNodes[span];
         Assert.InRange(day.SunElevation, a.Elevation + 2f, b.Elevation - 2f); // strictly between the nodes
         var t = (day.SunElevation - a.Elevation) / (b.Elevation - a.Elevation);
         var sun = a.Sun + (b.Sun - a.Sun) * t;
@@ -78,57 +78,60 @@ public class DayCycleTests
         Assert.NotEqual(a.Fill, fill, 3);
         Assert.NotEqual(b.Fill, fill, 3);
 
-        Assert.Equal(sun, day.ClearSun, 4);
-        Assert.Equal(fill, day.ClearFill, 4);
+        Assert.Equal(sun, day.SunFactor, 4);
+        Assert.Equal(fill, day.FillFactor, 4);
         Assert.Equal(plain.LightEnergy, day.PlainSun);
         Assert.Equal(plain.AmbientEnergy, day.PlainFill);
-        Assert.Equal(plain.LightEnergy * day.ClearSun, day.LightEnergy, 5);
-        Assert.Equal(plain.AmbientEnergy * day.ClearFill, day.AmbientEnergy, 5);
+        Assert.Equal(plain.LightEnergy * day.SunFactor, day.LightEnergy, 5);
+        Assert.Equal(plain.AmbientEnergy * day.FillFactor, day.AmbientEnergy, 5);
     }
+
+    // Light on flat ground: sun and flat fill as linear luminance, times the exposure (the sky's share follows the fill).
+    private static float FlatLight(Daylight day) =>
+        (day.LightColor.SrgbToLinear().Luminance * day.LightEnergy * Mathf.Max(-day.LightDirection.Y, 0f)
+         + day.AmbientColor.SrgbToLinear().Luminance * day.AmbientEnergy) * day.Exposure;
 
     [Theory]
     [MemberData(nameof(Climates))]
-    public void Sun_energy_does_not_fall_between_20_and_30_degrees(string climateName)
+    public void Flat_ground_does_not_brighten_from_noon_to_dusk(string climateName)
     {
         var climate = OnGameClock(climateName);
+        var noon = FlatLight(DayCycle.Sample(climate.NoonHour, climate));
+        var lowest = noon;
         var samples = 0;
-        var previous = float.NaN;
-        for (var hour = climate.SunriseHour; hour <= climate.NoonHour; hour += Step)
+        for (var hour = climate.NoonHour; hour < 24f; hour += Step)
         {
             var day = DayCycle.Sample(hour, climate);
-            if (day.SunElevation is < 20f or > 30f)
-                continue;
+            if (day.SunElevation < -2f)
+                break; // the moon takes over
             samples++;
-            Assert.False(day.LightEnergy < previous, $"sun energy falls to {day.LightEnergy:R} from {previous:R} at {hour:0.00} h ({day.SunElevation:0.0}°)");
-            previous = day.LightEnergy;
+            var light = FlatLight(day);
+            Assert.True(light <= lowest * 1.05f, $"{light:0.000} at {hour:0.00} h ({day.SunElevation:0.0}°) after {lowest:0.000}");
+            lowest = Mathf.Min(lowest, light);
         }
 
-        Assert.True(samples >= 2, $"{samples} samples between 20° and 30°");
+        Assert.True(samples > 50, $"{samples} samples");
+        Assert.True(lowest < noon * 0.7f, $"dusk {lowest:0.000}, noon {noon:0.000}"); // the trigger: the evening does get darker
     }
 
     [Theory]
     [MemberData(nameof(Climates))]
-    public void Overcast_takes_the_clear_day_correction_back_out(string climateName)
+    public void Clouds_take_half_of_the_day_factors_back(string climateName)
     {
         var climate = OnGameClock(climateName);
-        var noon = climate.NoonHour;
-        var day = DayCycle.Sample(noon, climate, TestNodes);
-        var plain = DayCycle.Sample(noon, climate, []);
-        Assert.True(day.SunElevation > 25f, $"{day.SunElevation:0.0}° at noon");
-        Assert.NotEqual(plain.LightEnergy, day.LightEnergy); // the trigger: the nodes act at noon
-        Assert.NotEqual(plain.AmbientEnergy, day.AmbientEnergy);
+        DayCycle.DayLevelNode[] nodes = [new(20f, 1f, 1f), new(25f, 0.4f, 0f)]; // distinct, and a factor of 0 must recover too
+        var day = DayCycle.Sample(climate.NoonHour, climate, nodes);
+        var plain = DayCycle.Sample(climate.NoonHour, climate, []);
+        Assert.Equal(0.4f, day.SunFactor, 5); // the trigger: the nodes act at noon
+        Assert.Equal(0f, day.FillFactor);
 
-        var clear = DayCycle.UnderClouds(day, 0f);
-        Assert.Equal(day.LightEnergy, clear.Sun);
-        Assert.Equal(day.AmbientEnergy, clear.Fill);
+        AssertSame(DayCycle.UnderClouds(day, 0f), day, climate.NoonHour);
 
         var overcast = DayCycle.UnderClouds(day, 1f);
-        Assert.Equal(plain.LightEnergy, overcast.Sun, 5);
-        Assert.Equal(plain.AmbientEnergy, overcast.Fill, 5);
-
-        var half = DayCycle.UnderClouds(day, 0.5f); // halfway between the factor and 1
-        Assert.Equal(plain.LightEnergy * (day.ClearSun + 1f) / 2f, half.Sun, 5);
-        Assert.Equal(plain.AmbientEnergy * (day.ClearFill + 1f) / 2f, half.Fill, 5);
+        Assert.Equal(0.7f, overcast.SunFactor, 5);
+        Assert.Equal(0.5f, overcast.FillFactor, 5);
+        Assert.Equal(plain.LightEnergy * 0.7f, overcast.LightEnergy, 5);
+        Assert.Equal(plain.AmbientEnergy * 0.5f, overcast.AmbientEnergy, 5);
     }
 
     [Theory]
@@ -136,26 +139,10 @@ public class DayCycleTests
     public void Above_the_last_node_the_sun_and_the_fill_keep_the_last_nodes_factors(string climateName)
     {
         var climate = OnGameClock(climateName);
-        DayCycle.ClearDayNode[] nodes = [new(20f, 1f, 1f), new(25f, 1.4f, 0.6f)]; // the sun's and the fill's factor differ
+        DayCycle.DayLevelNode[] nodes = [new(20f, 1f, 1f), new(25f, 1.4f, 0.6f)]; // the sun's and the fill's factor differ
         var day = DayCycle.Sample(climate.NoonHour, climate, nodes);
         Assert.True(day.SunElevation > nodes[^1].Elevation, $"{day.SunElevation:0.0}° at noon"); // the trigger: above the last node
-        Assert.Equal(1.4f, day.ClearSun, 5);
-        Assert.Equal(0.6f, day.ClearFill, 5);
-    }
-
-    [Fact]
-    public void Overcast_gives_the_light_back_even_where_a_factor_is_zero()
-    {
-        var climate = OnGameClock("summer");
-        DayCycle.ClearDayNode[] zero = [new(20f, 1f, 1f), new(25f, 0f, 0f)];
-        var noon = climate.NoonHour;
-        var day = DayCycle.Sample(noon, climate, zero);
-        var plain = DayCycle.Sample(noon, climate, []);
-        Assert.Equal(0f, day.LightEnergy); // the trigger: the factors are 0 above the last node
-        Assert.Equal(0f, day.AmbientEnergy);
-
-        var overcast = DayCycle.UnderClouds(day, 1f);
-        Assert.Equal(plain.LightEnergy, overcast.Sun, 5);
-        Assert.Equal(plain.AmbientEnergy, overcast.Fill, 5);
+        Assert.Equal(1.4f, day.SunFactor, 5);
+        Assert.Equal(0.6f, day.FillFactor, 5);
     }
 }

@@ -51,8 +51,8 @@ public partial class QaDriver
         else
             Check("lamps off by day", environment.LightsOn < 0.05f, $"lights {environment.LightsOn:0.00}");
         GD.Print(string.Create(CultureInfo.InvariantCulture,
-            $"QA NOTE daylight: {environment.Climate.Name} {environment.Hour:0.00} h, sun {day.SunElevation:0.0}°, sun energy {sun:0.000} (cycle {day.PlainSun:0.000}, factor {day.ClearSun:0.000}), "
-            + $"fill {fill:0.000} (cycle {day.PlainFill:0.000}, factor {day.ClearFill:0.000}), exposure {day.Exposure:0.000}, saturation {day.Saturation:0.000}, fog of war {(FogOfWar.Enabled ? "on" : "off")}"));
+            $"QA NOTE daylight: {environment.Climate.Name} {environment.Hour:0.00} h, sun {day.SunElevation:0.0}°, sun energy {sun:0.000} (cycle {day.PlainSun:0.000}, factor {day.SunFactor:0.000}), "
+            + $"fill {fill:0.000} (cycle {day.PlainFill:0.000}, factor {day.FillFactor:0.000}), exposure {day.Exposure:0.000}, saturation {day.Saturation:0.000}, fog of war {(FogOfWar.Enabled ? "on" : "off")}"));
 
         // The starting view as the game opens it: the original's captures are taken without moving the camera.
         await Shot("start");

@@ -77,10 +77,11 @@ public partial class EnvironmentController : Node3D
     public WeatherState Weather => _weather.State;
     /// <summary>Darkness that drives the unit lights (0 day .. 1 night), including heavy weather.</summary>
     public float LightsOn { get; private set; }
-    /// <summary>The cycle's lighting this frame, before the weather and with the clear-day factors in it (the QA's daylight measurements read it).</summary>
+    /// <summary>The cycle's lighting this frame, before the weather and with the day factors in it (the QA's daylight measurements read it).</summary>
     public Daylight Light { get; private set; }
-    /// <summary>Sun and ambient energy as applied this frame, weather included.</summary>
-    public (float Sun, float Fill) AppliedEnergy => (_sun.LightEnergy, _environment.AmbientLightEnergy);
+    /// <summary>Sun and ambient energy as applied this frame, weather included (the fill without the weight its flat colour gains, see Apply).</summary>
+    public (float Sun, float Fill) AppliedEnergy =>
+        (_sun.LightEnergy, _environment.AmbientLightEnergy * (1f - _environment.AmbientLightSkyContribution) / (1f - SkyContribution));
 
     public override void _EnterTree() => Instance = this;
 
@@ -442,7 +443,7 @@ public partial class EnvironmentController : Node3D
         Light = day;
         var weather = _weather.State;
         var overcast = weather.Overcast;
-        (day.LightEnergy, day.AmbientEnergy) = DayCycle.UnderClouds(day, overcast); // the clear-day correction only under a clear sky (#106); every reader below shares it
+        day = DayCycle.UnderClouds(day, overcast); // every reader below shares the eased factors (#106)
         var storm = weather.Storm;
         var daylight = Mathf.SmoothStep(-8f, 12f, day.SunElevation);
 
@@ -473,8 +474,14 @@ public partial class EnvironmentController : Node3D
         var flash = weather.Flash;
         _environment.AmbientLightColor = day.AmbientColor.Lerp(new Color(0.74f, 0.8f, 0.9f), overcast * 0.7f) + new Color(0.7f, 0.76f, 1f) * flash * 0.5f;
         // Overcast daylight is diffuse: the sky takes over much of what the sun loses.
-        _environment.AmbientLightEnergy = day.AmbientEnergy * (1f + 0.75f * overcast * daylight) * Mathf.Lerp(1f, 0.7f, storm) + flash * 0.15f;
-        _environment.FogLightColor = day.FogColor.Lerp(cloud, overcast * 0.7f) + new Color(0.4f, 0.45f, 0.6f) * flash * 0.3f;
+        // The energy scales the flat colour only, not the sky's share of the ambient light: the day's fill factor (#106) lowers
+        // that share too and gives the flat colour the weight it gains by it, so the whole fill follows the factor and keeps its hue.
+        var skyShare = SkyContribution * day.FillFactor;
+        _environment.AmbientLightSkyContribution = skyShare;
+        _environment.AmbientLightEnergy = (day.AmbientEnergy * (1f + 0.75f * overcast * daylight) * Mathf.Lerp(1f, 0.7f, storm) + flash * 0.15f)
+                                          * (1f - SkyContribution) / (1f - skyShare);
+        // The haze is lit by the same sky as the ground.
+        _environment.FogLightColor = day.FogColor.Lerp(cloud, overcast * 0.7f) * day.FillFactor + new Color(0.4f, 0.45f, 0.6f) * flash * 0.3f;
         // With ground fog on, the weather pass draws the weather's fog round the focus; the distance fog keeps a share.
         var weatherFog = GroundFogOn && _field != null ? 0.45f : 1f;
         _environment.FogDensity = day.FogDensity + (weather.Rain * 0.003f + weather.Snow * 0.0055f + weather.Ash * 0.0045f + storm * 0.0015f) * weatherFog;
@@ -559,7 +566,7 @@ public partial class EnvironmentController : Node3D
         var camera = _camera?.Camera;
         var cameraHeight = camera?.GlobalPosition.Y ?? 0f;
         var cameraDistance = camera != null && _camera != null ? camera.GlobalPosition.DistanceTo(_camera.GlobalPosition) : 40f;
-        var direct = Mathf.Clamp(day.LightEnergy / 1.25f, 0f, 1f) * Mathf.SmoothStep(-2f, 8f, day.SunElevation + 6f * day.Night);
+        var direct = Mathf.Clamp(day.PlainSun / 1.25f, 0f, 1f) * Mathf.SmoothStep(-2f, 8f, day.SunElevation + 6f * day.Night);
         var clouds = (_cloudsOverride ?? EnvironmentSettings.Clouds) && _field != null;
         var shadow = clouds ? 0.5f * direct * (1f - 0.7f * weather.Overcast) : 0f;
         // Visible clouds only from high up (zoomed far out), fading in so they never sit in a close view.

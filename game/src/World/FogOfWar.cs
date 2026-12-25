@@ -321,7 +321,7 @@ public partial class FogOfWar : Node3D
         // A directional light shines along its -Z axis, so +Z points at the sun (or moon); Y is its elevation's sine.
         var up = Mathf.Clamp(_sun.GlobalBasis.Z.Normalized().Y, 0f, 1f);
         var direct = _sun.Visible ? _sun.LightColor.SrgbToLinear() * (_sun.LightEnergy * (0.35f + 0.65f * up)) : Colors.Black;
-        var light = direct + environment.AmbientLightColor.SrgbToLinear() * environment.AmbientLightEnergy;
+        var light = direct + environment.AmbientLightColor.SrgbToLinear() * (Atmosphere.EnvironmentController.Instance?.AppliedEnergy.Fill ?? environment.AmbientLightEnergy);
         _mistMaterial.SetShaderParameter(ShaderNames.MistLight, new Vector3(light.R, light.G, light.B));
         // Mostly the scene's light, partly the plain day/night colours, so tinted climates keep a grey-white mist by day.
         _mistMaterial.SetShaderParameter(ShaderNames.LightMix, LightMix);
