@@ -1157,7 +1157,7 @@ public sealed partial class SimWorld
         var point = FixVec2.CellCenter(b.FirePoint.X, b.FirePoint.Y);
         var to = point - unit.Position;
         var absolute = BinaryAngle.Atan2(to.Y, to.X);
-        if (b.GroundShots != 0 && !unit.IsMoving && !OnGroundSegment(unit) && !unit.IsDisabled)
+        if (b.GroundShots != 0 && !unit.IsMoving && !OnSegment(unit) && !unit.IsDisabled)
             TurnHullToBear(unit, absolute); // CallTurnToAngle when no weapon traverses that far
         for (var i = 0; i < unit.Weapons.Count; i++)
         {

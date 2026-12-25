@@ -119,6 +119,9 @@ public sealed partial class SimWorld
         unit.AirPhase = old.AirPhase;
         unit.AirTimer = old.AirTimer;
         unit.AirBand = old.AirBand;
+        unit.AirHeight = old.AirHeight;
+        unit.AirHeightFrom = old.AirHeightFrom;
+        unit.AirHeightTo = old.AirHeightTo;
         LeavePad(unit);
         RefundSupplyLoad(old); // the rounds its owner paid for and the copy does not carry
         unit.Hp = old.Hp;

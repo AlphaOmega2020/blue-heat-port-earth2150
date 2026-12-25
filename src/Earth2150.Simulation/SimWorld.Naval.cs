@@ -252,7 +252,7 @@ public sealed partial class SimWorld
     /// </summary>
     private void BringGunsToBear(Unit unit, Unit target)
     {
-        if (unit.IsMoving || OnGroundSegment(unit) || unit.IsDisabled || unit.Weapons.Count == 0 || !InRange(unit, target, MaxRangeOf(unit)))
+        if (unit.IsMoving || OnSegment(unit) || unit.IsDisabled || unit.Weapons.Count == 0 || !InRange(unit, target, MaxRangeOf(unit)))
             return;
         var toTarget = target.Position - unit.Position;
         var absolute = BinaryAngle.Atan2(toTarget.Y, toTarget.X);

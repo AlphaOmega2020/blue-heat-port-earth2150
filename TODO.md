@@ -42,7 +42,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#109](https://github.com/N2Devil/blue-heat-port-earth2150/issues/109) UCS air harvesters land to dig, as in the original, and then play their drilling animation
 - [#122](https://github.com/N2Devil/blue-heat-port-earth2150/issues/122) Self-lit surfaces (building windows and lamps, engine glow, meteors) keep their brightness at night, as in the original
 - [#135](https://github.com/N2Devil/blue-heat-port-earth2150/issues/135) The arm of the supply transporters (ED, UCS and LC) moves while they hand over ammunition
-- [#103](https://github.com/N2Devil/blue-heat-port-earth2150/issues/103) Aircraft fly at the original's speed, turning and climbing
+- [#214](https://github.com/N2Devil/blue-heat-port-earth2150/issues/214) Ranges and shots count the height aircraft really fly at (on level ground 1.75 cells more than they count now)
+- [#215](https://github.com/N2Devil/blue-heat-port-earth2150/issues/215) Landing and take-off take the original's time: a climb by its height, and a take-off with a way to go climbs on along it
 - [#105](https://github.com/N2Devil/blue-heat-port-earth2150/issues/105) Enemy units can be clicked to see their information
 - Builders, the rest of #56: flattening from the eight cells around the cell (the port still reaches two cells), and the working angle for tunnel digging, trenches and flattening (issue to open)
 - [#127](https://github.com/N2Devil/blue-heat-port-earth2150/issues/127) A new transporter comes only to the home base, and a mission's end brings the one in the mission area or in flight home at once, or loses it with everything on board when the home base has no active landing zone
@@ -75,6 +76,8 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 - [#145](https://github.com/N2Devil/blue-heat-port-earth2150/issues/145) Transporters per flight: units that land in the mission area in the 2.5 seconds between its end and the debriefing are lost
 - [#146](https://github.com/N2Devil/blue-heat-port-earth2150/issues/146) A unit a mission script gave to the player counts as dead once it boards a transporter (ED 215 is lost, UCS 142 fails its second goal)
 - [#154](https://github.com/N2Devil/blue-heat-port-earth2150/issues/154) A damaged command still breaks a game when it is loaded or carried out: a missing builder list, a damaged campaign base restored halfway, a pending command without a type
+- [#217](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/217) A damaged save can place units far off the map: the game freezes or stops with an error
+- [#218](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/218) An aircraft on attack runs finishes its old way before it attacks a new target
 - [#173](https://github.com/N2Devil/blue-heat-port-earth2150/issues/173) A laser-heated unit loses its glow on the far model made while it is hot (read from the code, to be confirmed in a run)
 - Platoons of the computer players moving in opposite directions through a one-unit lane block each other for a while (issue to open; see docs/roadmap/ai.md)
 - [#186](https://github.com/N2Devil/blue-heat-port-earth2150/issues/186) A vehicle's ordered attack target is not in the state hash (buildings' is since #182)

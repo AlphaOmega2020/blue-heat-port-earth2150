@@ -8,9 +8,10 @@ namespace Earth2150.Simulation;
 /// Aircraft in height bands (issue #36; rules read from Earth2150.exe 0x4B22F0, 0x4B5210, 0x4B3C20, 0x4AE810, see
 /// docs/roadmap/simulation.md). Over every surface cell there are 15 bands, 0 to 14. An aircraft holds the band it flies in
 /// and the ones next to it, so at most five fit above one cell (bands 1, 4, 7, 10, 13). It flies cell by cell towards its goal like
-/// ground units step: for each step it takes the band it needs above the next cell, the same or one up or down, preferring the way
-/// back to the cruising band 4; when all are taken it pushes an aircraft hovering there one band up, or waits. Landing and take-off
-/// are in SimWorld.Landing (issue #6). Like the cells of ground units, the grid of bands is derived from the aircraft's own
+/// ground units step (SimWorld.AirSegments): for each step it takes the band its line gives above the next cell (SimWorld.AirLine); when
+/// it can have none there it pushes an aircraft hovering there one band up, or waits. An aircraft that changes its band on the spot
+/// holds all bands from the old one to the new one until it is there. Landing and take-off are in SimWorld.Landing (issue #6). Like the
+/// cells of ground units, the grid of bands is derived from the aircraft's own
 /// state every tick (neither saved nor hashed). Tall buildings take the bands from the ground up to their box tops
 /// (<see cref="ClearanceAt"/>), so aircraft over them fly higher; that grid too is derived from the buildings every tick.
 /// </summary>
@@ -20,7 +21,7 @@ public sealed partial class SimWorld
     public const int AirBandCount = 15;
     /// <summary>The band aircraft cruise in (the planner's target band, 0x4AE810).</summary>
     public const int CruiseBand = 4;
-    /// <summary>Ticks an aircraft whose next cell has no free band waits before it climbs or sinks on the spot to get past.</summary>
+    /// <summary>Ticks an aircraft whose next cell others keep it out of waits before it climbs or sinks on the spot to get past.</summary>
     private const int EvadeAfterTicks = 3;
 
     private ushort[]? _airBands;
@@ -121,7 +122,18 @@ public sealed partial class SimWorld
         grid[index] |= bits;
     }
 
-    /// <summary>Fills the grid from the aircraft (in id order); one found in bands another holds takes the nearest free band.</summary>
+    /// <summary>The bands an aircraft holds above one of the cells it holds: those it flies in there and the ones next to them.</summary>
+    private static ushort HeldBands(Unit unit, (int X, int Y) cell)
+    {
+        var (low, high) = unit.AirBandsAbove(cell);
+        return (ushort)BandBits(System.Math.Max(low - 1, 0), System.Math.Min(high + 1, AirBandCount - 1));
+    }
+
+    /// <summary>
+    /// Fills the grid from the aircraft (in id order), those on a segment first: they keep the bands they took for it until it ends. One at
+    /// rest found in bands another holds (set down there) is put into the nearest free band, and so is one in a landing or pad phase
+    /// below a building's top; one that flies climbs out of a building that rises (<see cref="HoldHeight"/>).
+    /// </summary>
     private void RebuildAirBands()
     {
         StampClearances();
@@ -135,104 +147,100 @@ public sealed partial class SimWorld
             if (!FliesInBands(unit))
                 continue;
             _aircraft.Add(unit);
-            var from = unit.StepActive ? unit.StepFrom : unit.Position.Cell;
-            var to = unit.StepActive ? unit.StepTo : from;
             if (!unit.StepActive)
-                unit.AirBandFrom = unit.AirBand;
-            // In bands another aircraft holds, or below a building's top: the nearest free band (upwards first).
-            if ((BandsTakenAt(from.X, from.Y) & BandMask(unit.AirBandFrom)) != 0 && NearestFreeBand(unit.AirBandFrom, from, from) is { } leaving)
+                continue;
+            MarkBandBits(HeldBands(unit, unit.StepFrom), unit.StepFrom.X, unit.StepFrom.Y);
+            if (unit.StepTo != unit.StepFrom)
+                MarkBandBits(HeldBands(unit, unit.StepTo), unit.StepTo.X, unit.StepTo.Y);
+        }
+
+        foreach (var unit in _aircraft)
+        {
+            if (unit.StepActive)
+                continue;
+            var cell = unit.Position.Cell;
+            var taken = HoldsHeight(unit) ? AirBandsAt(cell.X, cell.Y) : BandsTakenAt(cell.X, cell.Y);
+            // The nearest free band, upwards first. [port] An aircraft at rest in bands another holds (placed, set down or moved there
+            // by a script) goes to it and takes its height at once, in the next rebuild of the grid, as a segment needs the free band first.
+            if ((taken & BandMask(unit.AirBand)) != 0 && NearestFreeBand(unit.AirBand, cell) is { } free)
             {
-                unit.AirBandFrom = leaving;
-                if (!unit.StepActive)
-                    unit.AirBand = leaving;
+                unit.AirBand = free;
+                SetAirHeight(unit);
             }
 
-            if (unit.StepActive && (BandsTakenAt(to.X, to.Y) & BandMask(unit.AirBand)) != 0 && NearestFreeBand(unit.AirBand, to, to) is { } entering)
-                unit.AirBand = entering;
-            MarkBands(unit.AirBandFrom, from.X, from.Y);
-            MarkBands(unit.AirBand, to.X, to.Y);
+            unit.AirBandFrom = unit.AirBand;
+            MarkBands(unit.AirBand, cell.X, cell.Y);
         }
 
         MarkDeliveryBands(); // bit 15 over LC buildings in the air (SimWorld.LcDelivery)
     }
 
-    private bool BandsFree(int band, (int X, int Y) a, (int X, int Y) b) =>
-        (BandsTakenAt(a.X, a.Y) & BandMask(band)) == 0 && (BandsTakenAt(b.X, b.Y) & BandMask(band)) == 0;
-
-    /// <summary>The free band closest to <paramref name="from"/> (upwards first) above both cells, or null.</summary>
-    private int? NearestFreeBand(int from, (int X, int Y) a, (int X, int Y) b)
+    /// <summary>The free band closest to <paramref name="from"/> (upwards first) above a cell, or null.</summary>
+    private int? NearestFreeBand(int from, (int X, int Y) cell)
     {
-        for (var d = 1; d < AirBandCount; d++)
-        {
-            if (from + d < AirBandCount && BandsFree(from + d, a, b))
-                return from + d;
-            if (from - d >= 0 && BandsFree(from - d, a, b))
-                return from - d;
-        }
-
-        return null;
-    }
-
-    /// <summary>
-    /// The band an aircraft takes above the next cell: its own or one up or down, the one towards the cruising band first;
-    /// -1 when all of them are taken.
-    /// </summary>
-    private int ChooseBand(Unit unit, int x, int y)
-    {
-        var taken = BandsTakenAt(x, y);
-        var band = unit.AirBand;
-        var toward = band < CruiseBand ? band + 1 : band > CruiseBand ? band - 1 : band;
-        if (Free(toward))
-            return toward;
-        if (Free(band))
-            return band;
-        if (Free(band + 1))
-            return band + 1;
-        return Free(band - 1) ? band - 1 : -1;
-
-        bool Free(int candidate) => candidate >= 0 && candidate < AirBandCount && (taken & BandMask(candidate)) == 0;
+        var band = NearestBand(OpenBands(BandsTakenAt(cell.X, cell.Y)), from);
+        return band >= 0 ? band : null;
     }
 
     /// <summary>
     /// All the bands the aircraft could take above a cell are held: an aircraft hovering there is pushed one band up (the original pushes
-    /// the blocker up, recursively, to the top band). True when one moved.
+    /// the blocker up, recursively, to the top band). True while one is climbing out of the way: its bands are free only when it has
+    /// got there, so the caller looks at them again.
     /// </summary>
     private bool PushUp(Unit unit, (int X, int Y) cell)
     {
         var wanted = (ushort)(BandMask(unit.AirBand) | BandMask(System.Math.Min(unit.AirBand + 1, AirBandCount - 1)) | BandMask(System.Math.Max(unit.AirBand - 1, 0)));
         foreach (var other in _aircraft)
         {
-            if (other == unit || !Hovers(other, cell) || (BandMask(other.AirBand) & wanted) == 0 || !RaiseBand(other, cell))
+            if (other == unit)
                 continue;
-            RecomputeBandsAt(cell);
-            return true;
+            if ((ClimbsAt(other, cell) && (HeldBands(other, cell) & wanted) != 0) ||
+                (Hovers(other, cell) && (BandMask(other.AirBand) & wanted) != 0 && RaiseBand(other, cell)))
+                return true;
         }
 
         return false;
     }
 
+    /// <summary>Whether an aircraft is climbing to a higher band on the spot over a cell.</summary>
+    private static bool ClimbsAt(Unit unit, (int X, int Y) cell) =>
+        unit.StepActive && unit.StepKind == StepKind.Vertical && unit.StepTo == cell && unit.AirBand > unit.AirBandFrom && FliesInBands(unit) && !unit.IsDisabled;
+
     private static bool Hovers(Unit unit, (int X, int Y) cell) =>
         FliesInBands(unit) && !unit.StepActive && unit.Path.Count == 0 && unit.Position.Cell == cell;
 
     /// <summary>
-    /// Raises a hovering aircraft one band, first raising the hovering ones above it in the way; false (nothing more raised) when the
-    /// band is held by one on its way or the top is reached. A raised aircraft never takes a band another holds.
+    /// Sends a hovering aircraft one band up, first the hovering ones above it in the way: it follows when they are out of it. False (nothing
+    /// more raised) when the band is held by one on its way, the top is reached or the aircraft cannot move. A raised aircraft never
+    /// takes a band another holds.
     /// </summary>
     private bool RaiseBand(Unit aircraft, (int X, int Y) cell)
     {
         var up = aircraft.AirBand + 1;
-        if (up >= AirBandCount)
+        if (up >= AirBandCount || aircraft.IsDisabled || aircraft.Speed <= Fix.Zero)
             return false;
+        var climbing = false;
         foreach (var other in _aircraft)
         {
-            if (other != aircraft && other.AirBand > aircraft.AirBand && Hovers(other, cell) && (BandMask(other.AirBand) & BandMask(up)) != 0 &&
-                !RaiseBand(other, cell))
-                return false;
+            if (other == aircraft)
+                continue;
+            if (ClimbsAt(other, cell) && (HeldBands(other, cell) & BandMask(up)) != 0)
+            {
+                climbing = true;
+            }
+            else if (other.AirBand > aircraft.AirBand && Hovers(other, cell) && (BandMask(other.AirBand) & BandMask(up)) != 0)
+            {
+                if (!RaiseBand(other, cell))
+                    return false;
+                climbing = true;
+            }
         }
 
+        if (climbing)
+            return true;
         if ((OthersBandsAt(aircraft, cell) & BandMask(up)) != 0)
             return false;
-        aircraft.AirBand = up;
+        BeginAirVertical(aircraft, up, BandHeightAt(cell, up));
         return true;
     }
 
@@ -254,33 +262,54 @@ public sealed partial class SimWorld
         {
             if (other == self || !FliesInBands(other))
                 continue;
-            if (other.StepActive)
-            {
-                if (other.StepFrom == cell)
-                    taken |= BandMask(other.AirBandFrom);
-                if (other.StepTo == cell)
-                    taken |= BandMask(other.AirBand);
-            }
-            else if (other.Position.Cell == cell)
-            {
-                taken |= BandMask(other.AirBand);
-            }
+            if (other.StepActive ? other.StepFrom == cell || other.StepTo == cell : other.Position.Cell == cell)
+                taken |= HeldBands(other, cell);
         }
 
         return taken;
     }
 
-    /// <summary>An idle aircraft that was pushed up or down sinks or climbs back to the cruising band, a band every second.</summary>
+    /// <summary>
+    /// An idle aircraft that was pushed up or down sinks or climbs back to the cruising band, a band at a time on the spot; it begins one
+    /// every second at most, and not while another needs the room it holds (<see cref="RoomNeededOver"/>).
+    /// </summary>
     private void SettleAirBand(Unit unit)
     {
-        if (!FliesInBands(unit) || unit.AirPhase != AirPhase.Flying || unit.StepActive || unit.AirBand == CruiseBand || (Tick + unit.Id) % TicksPerSecond != 0)
+        if (!FliesInBands(unit) || unit.AirPhase != AirPhase.Flying || unit.StepActive || unit.Rolling || unit.Speed <= Fix.Zero || unit.AirBand == CruiseBand ||
+            (Tick + unit.Id) % TicksPerSecond != 0)
             return;
         var toward = unit.AirBand < CruiseBand ? unit.AirBand + 1 : unit.AirBand - 1;
         var cell = unit.Position.Cell;
-        if (((OthersBandsAt(unit, cell) | ClearanceBits(cell)) & BandMask(toward)) != 0)
-            return;
-        unit.AirBand = toward;
-        RecomputeBandsAt(cell);
+        if (BandOpenAt(unit, cell, toward) && !RoomNeededOver(unit, cell))
+            BeginAirVertical(unit, toward, BandHeightAt(cell, toward));
+    }
+
+    /// <summary>
+    /// Whether an idle aircraft off the cruising band must stay where it is: another needs the room above its cell, and by moving back
+    /// towards band 4, from above or below, it would take the room again, a band at a time, as fast as it is cleared. That is one below it in the bands a building's clearance reaches
+    /// into (<see cref="HoldHeight"/>), one taking off from the ground below it (<see cref="LiftOff"/>, <see cref="Climb"/>), or one at rest
+    /// that has the cell next on its way and waits to get past (<see cref="StageFromRest"/>; it gives up after <see cref="MaxWaitTicks"/>).
+    /// The first two count while they are disabled too: they go on when they are repaired. Pushes still move the one that stays.
+    /// [port]: no such rule is read from the original.
+    /// </summary>
+    private bool RoomNeededOver(Unit unit, (int X, int Y) cell)
+    {
+        // A landed aircraft is in no list of the bands, but it holds the ground cell: one spinning up there is about to take off.
+        if (Find(UnitAt(unit.Layer, cell.X, cell.Y)) is { IsAircraft: true, AirPhase: AirPhase.SpinningUp })
+            return true;
+        var clearance = ClearanceBits(cell);
+        foreach (var other in _aircraft)
+        {
+            if (other == unit || !FliesInBands(other))
+                continue;
+            if (other.AirBand < unit.AirBand && (other.StepActive ? other.StepFrom == cell || other.StepTo == cell : other.Position.Cell == cell) &&
+                ((HeldBands(other, cell) & clearance) != 0 || other.AirPhase == AirPhase.Climbing))
+                return true;
+            if (!other.StepActive && !other.IsDisabled && other.AirPhase == AirPhase.Flying && other.PathIndex < other.Path.Count && other.Path[other.PathIndex] == cell)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -308,73 +337,6 @@ public sealed partial class SimWorld
             }
 
             path.Add((x, y));
-        }
-    }
-
-    /// <summary>
-    /// An aircraft at rest on a cell flies along its path one step at a time, in the band <see cref="ChooseBand"/> gives for the next
-    /// cell. It turns while it flies. A cell without a free band makes it wait; after <see cref="MaxWaitTicks"/> it gives its order up.
-    /// </summary>
-    private void StepAir(Unit unit)
-    {
-        if (unit.Speed <= Fix.Zero || !FliesInBands(unit))
-            return;
-        for (var guard = 0; guard < MaxStepsPerTick && unit.Path.Count > 0 && !unit.StepActive && unit.LiftTicks == 0; guard++)
-        {
-            var here = unit.Position.Cell;
-            var next = unit.Path[unit.PathIndex];
-            if (next == here)
-            {
-                unit.PathIndex++;
-                if (!ArrivedAtWaypoint(unit))
-                {
-                    WaitForCell(unit);
-                    return;
-                }
-
-                continue;
-            }
-
-            if (!NextToOrOn(here, next))
-            {
-                ReplanToPathEnd(unit); // set down elsewhere: the line starts from here
-                return;
-            }
-
-            var band = ChooseBand(unit, next.X, next.Y);
-            if (band < 0 && PushUp(unit, next))
-                band = ChooseBand(unit, next.X, next.Y);
-            if (band < 0 && unit.WaitTicks >= EvadeAfterTicks)
-            {
-                // Nobody to push (both are on their way): climb or sink on the spot to a band free above both cells, then go on.
-                var others = (ushort)(OthersBandsAt(unit, here) | OthersBandsAt(unit, next) | ClearanceBits(here) | ClearanceBits(next));
-                for (var d = 1; d < AirBandCount && band < 0; d++)
-                    band = Open(unit.AirBand + d) ? unit.AirBand + d : Open(unit.AirBand - d) ? unit.AirBand - d : -1;
-                if (band >= 0)
-                {
-                    unit.AirBand = band;
-                    RecomputeBandsAt(here); // the grid shows its new band above the cell it is over, for the aircraft after it this tick
-                }
-
-                bool Open(int candidate) => candidate >= 0 && candidate < AirBandCount && (others & BandMask(candidate)) == 0;
-            }
-
-            if (band < 0)
-            {
-                WaitForCell(unit);
-                return;
-            }
-
-            unit.WaitTicks = 0;
-            unit.AirBandFrom = unit.AirBand;
-            unit.AirBand = band;
-            MarkBands(band, next.X, next.Y);
-            unit.StepActive = true;
-            unit.StepKind = StepKind.Plain; // aircraft fly from centre to centre
-            unit.StepFrom = here;
-            unit.StepTo = next;
-            unit.StepDuration = System.Math.Min(StepTime(StraightStepTime(unit, here), next.X != here.X && next.Y != here.Y ? DiagonalFactor : StraightFactor), MaxStepDuration);
-            unit.StepRemaining = StagedRemaining(unit);
         }
     }
 }

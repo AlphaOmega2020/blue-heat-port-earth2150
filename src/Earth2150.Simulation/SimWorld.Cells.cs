@@ -216,6 +216,7 @@ public sealed partial class SimWorld
                     unit.AirPhase = AirPhase.Climbing;
                     unit.AirBand = unit.AirBandFrom = 0;
                     unit.AirTimer = 0;
+                    SetAirHeight(unit);
                 }
 
                 continue; // one already climbing through band 0 climbs on without the cell
@@ -319,6 +320,8 @@ public sealed partial class SimWorld
         unit.StepActive = false;
         unit.TurnTicks = 0;
         unit.Rolling = false;
+        if (unit.IsAircraft)
+            SetAirHeight(unit);
     }
 
     // ---------------------------------------------------------------- steps
@@ -492,20 +495,24 @@ public sealed partial class SimWorld
         var turn = TurnOctants(unit.StepEntryOctant, octant);
         if (turn == 4)
             return false;
-        // A cell straight on takes a step (11/8 diagonally); an arc of 45° and one of 90° between two diagonals 10/8, 90° from a
-        // straight direction 15/8 and 135° 17/8 (the factors of the curve kinds, 0x745DB2).
-        var factor = turn switch
-        {
-            0 => (octant & 1) != 0 ? DiagonalFactor : StraightFactor,
-            1 => 10,
-            2 => (unit.StepEntryOctant & 1) != 0 ? 10 : 15,
-            _ => 17,
-        };
         unit.WaitTicks = 0;
         ClaimCell(unit, layer, next.X, next.Y);
-        BeginStep(unit, StepKind.Cross, here, next, StepTime(StraightStepTime(unit, here), factor));
+        BeginStep(unit, StepKind.Cross, here, next, StepTime(StraightStepTime(unit, here), CrossFactor(unit.StepEntryOctant, octant)));
         return true;
     }
+
+    /// <summary>
+    /// The factor of a crossing by the directions it comes in and goes on (0x745DB2), for ground units and aircraft alike: a cell straight
+    /// on takes a step (11/8 diagonally); an arc of 45° and one of 90° between two diagonals 10/8, 90° from a straight direction 15/8 and
+    /// 135° 17/8.
+    /// </summary>
+    private static int CrossFactor(int entry, int octant) => TurnOctants(entry, octant) switch
+    {
+        0 => (octant & 1) != 0 ? DiagonalFactor : StraightFactor,
+        1 => 10,
+        2 => (entry & 1) != 0 ? 10 : 15,
+        _ => 17,
+    };
 
     /// <summary>
     /// A unit under way stops: from the entry point of its cell to the centre, in the time of a straight step (also after a diagonal
@@ -672,6 +679,17 @@ public sealed partial class SimWorld
     /// </summary>
     private static void PlaceOnArc(Unit unit, FixVec2 start, FixVec2 end, int entry, int exit, int turn, Fix t)
     {
+        var (point, tangent) = ArcAt(start, end, entry, exit, turn, t, fromCentre: false);
+        unit.Position = point;
+        unit.Heading = BinaryAngle.Atan2(tangent.Y, tangent.X);
+    }
+
+    /// <summary>
+    /// The point and the tangent of the arc of <see cref="PlaceOnArc"/>. An aircraft's start along a curve (<paramref name="fromCentre"/>) runs
+    /// from the centre of its cell, half as far, so its control points reach half as far too.
+    /// </summary>
+    private static (FixVec2 Point, FixVec2 Tangent) ArcAt(FixVec2 start, FixVec2 end, int entry, int exit, int turn, Fix t, bool fromCentre)
+    {
         // How far the control points reach along the directions in and out (cells); a 45° arc from a diagonal one is the one from a
         // straight one run backwards.
         var diagonalIn = (entry & 1) != 0;
@@ -681,32 +699,27 @@ public sealed partial class SimWorld
             2 => diagonalIn ? (Fix.FromRatio(3, 10), Fix.FromRatio(3, 10)) : (Fix.FromRatio(276, 1000), Fix.FromRatio(276, 1000)),
             _ => (Fix.FromRatio(1, 4), Fix.FromRatio(1, 4)),
         };
+        if (fromCentre)
+            (reachIn, reachOut) = (reachIn * Fix.Half, reachOut * Fix.Half);
         var control0 = Direction(entry) * reachIn; // relative to the start
         var control1 = end - start - Direction(exit) * reachOut;
         var chord = end - start;
         var s = Fix.One - t;
-        unit.Position = start + control0 * (s * s * t * 3) + control1 * (s * t * t * 3) + chord * (t * t * t);
-        var tangent = control0 * (s * s) + (control1 - control0) * (s * t * 2) + (chord - control1) * (t * t);
-        unit.Heading = BinaryAngle.Atan2(tangent.Y, tangent.X);
+        var point = start + control0 * (s * s * t * 3) + control1 * (s * t * t * 3) + chord * (t * t * t);
+        return (point, control0 * (s * s) + (control1 - control0) * (s * t * 2) + (chord - control1) * (t * t));
     }
 
     /// <summary>
-    /// What is left of a plain step (aircraft) staged this tick: its length, less what the last step overshot when it ended this
-    /// tick. A step ends on a later tick at the earliest, so a step shorter than a tick (no unit in the rules has one) does not carry
-    /// an ever larger overshoot into the next. Ground segments last whole ticks and carry nothing (<see cref="BeginStep"/>).
-    /// </summary>
-    private int StagedRemaining(Unit unit) =>
-        System.Math.Max(unit.StepDuration + (unit.StepCarryTick == Tick ? unit.StepCarry : 0), 1);
-
-    /// <summary>
     /// One tick of a step: the unit moves along it and turns, and on arrival frees the cell it left. Returns whether it is
-    /// still under way; a plain step's arrival leaves the part of the tick it did not need in <see cref="Unit.StepCarry"/>. A start
-    /// or a crossing ends on the entry point of the next cell with the unit still under way (<see cref="Unit.Rolling"/>); a stop or
-    /// a plain step ends on the centre, at rest. A start first turns on the spot, segment by segment (a start given up meanwhile
-    /// finishes its segment as a stop on the unit's cell), and fixes its own time when the turn is over.
+    /// still under way. A start or a crossing ends on the entry point of the next cell with the unit still under way
+    /// (<see cref="Unit.Rolling"/>); a stop or a plain step ends on the centre, at rest. A start first turns on the spot, segment by segment
+    /// (a start given up meanwhile finishes its segment as a stop on the unit's cell), and fixes its own time when the turn is over. The
+    /// segments of aircraft are in SimWorld.AirSegments; only a plain step of an older snapshot ends here.
     /// </summary>
     private bool AdvanceStep(Unit unit)
     {
+        if (unit.IsAircraft && unit.StepKind != StepKind.Plain)
+            return AdvanceAir(unit);
         var (fx, fy) = unit.StepFrom;
         var (tx, ty) = unit.StepTo;
         var kind = unit.StepKind;
@@ -771,6 +784,8 @@ public sealed partial class SimWorld
         }
 
         unit.StepRemaining -= StepUnit;
+        if (unit.IsAircraft)
+            MoveAirHeight(unit);
         if (unit.StepRemaining > 0)
         {
             PlaceOnStep(unit, Fix.FromRatio(unit.StepDuration - unit.StepRemaining, unit.StepDuration));
@@ -781,30 +796,15 @@ public sealed partial class SimWorld
         if (unit.StepFrom != unit.StepTo)
             ReleaseCell(unit, unit.Layer & 1, fx, fy);
         unit.StepActive = false;
-        if (kind == StepKind.Plain)
-        {
-            unit.StepCarry = unit.StepRemaining; // aircraft and the steps of older snapshots keep their fractions of a tick
-            unit.StepCarryTick = Tick;
-        }
-
         unit.StepRemaining = 0;
+        if (unit.IsAircraft && kind == StepKind.Plain)
+            unit.StepFrom = unit.StepTo; // at rest it has left no cell behind: SimWorld.AirLine reads StepFrom, which a snapshot at rest does not carry
         if (kind is StepKind.Start or StepKind.Cross)
         {
             // Under way on the entry point: it goes on across the cell or stops at its centre this tick (StepGround, UpdateMovement).
-            // A waypoint the way goes on from is passed here; the last one, and a lift's (the same cell twice), is reached at the
-            // centre, after the stop, so the unit counts as moving until it rests.
             unit.Rolling = true;
             unit.StepEntryOctant = OctantOf(unit.StepFrom, unit.StepTo);
-            if (unit.PathIndex < unit.Path.Count && unit.Path[unit.PathIndex] == (tx, ty))
-            {
-                if (unit.PathIndex + 1 < unit.Path.Count && unit.Path[unit.PathIndex + 1] != (tx, ty))
-                    unit.PathIndex++;
-            }
-            else if (unit.Path.Count > 0 && unit.PathIndex < unit.Path.Count && !NextToOrOn(unit.Position.Cell, unit.Path[unit.PathIndex]))
-            {
-                ReplanToPathEnd(unit); // pushed off its way: the way on starts from here
-            }
-
+            PassWaypoint(unit, (tx, ty));
             return false;
         }
 
@@ -823,17 +823,38 @@ public sealed partial class SimWorld
     }
 
     /// <summary>
-    /// Whether a unit is on a ground segment (a start, a crossing or a stop): it faces the way it goes, and nothing else turns its
-    /// hull meanwhile (a gun's bearing, a builder's work, a pushed unit's own turn would hold it on its cell for ever).
+    /// A unit under way on the entry point of <paramref name="cell"/> passes the waypoint its way goes on from; the last one, and a lift's (the
+    /// same cell twice), is reached at the centre, after the stop, so the unit counts as moving until it rests.
     /// </summary>
-    private static bool OnGroundSegment(Unit unit) => unit.StepActive && unit.StepKind != StepKind.Plain;
+    private void PassWaypoint(Unit unit, (int X, int Y) cell)
+    {
+        if (unit.PathIndex >= unit.Path.Count)
+            return;
+        if (unit.Path[unit.PathIndex] == cell)
+        {
+            if (unit.PathIndex + 1 < unit.Path.Count && unit.Path[unit.PathIndex + 1] != cell)
+                unit.PathIndex++;
+        }
+        else if (!NextToOrOn(cell, unit.Path[unit.PathIndex]))
+        {
+            ReplanToPathEnd(unit); // pushed off its way: the way on starts from here
+        }
+    }
+
+    /// <summary>
+    /// Whether a unit, an aircraft too, is on a segment that sets its heading (a start, a crossing, a stop or a turn on the spot): it faces the way it goes,
+    /// and nothing else turns its hull meanwhile (a gun's bearing, a builder's work, a pushed unit's own turn would hold it on its cell
+    /// for ever). An aircraft climbing on the spot may turn.
+    /// </summary>
+    private static bool OnSegment(Unit unit) => unit.StepActive && unit.StepKind is not (StepKind.Plain or StepKind.Vertical);
 
     /// <summary>
     /// Whether a unit is on a start it has not begun to drive: still turning on the spot for it, or turned and about to go, on the
-    /// centre of its cell (the first tick of the start moves it off).
+    /// centre of its cell (the first tick of the start moves it off). Never an aircraft: it turns before it stages its start, which it
+    /// flies to the end (SimWorld.AirSegments).
     /// </summary>
     private static bool TurningForStart(Unit unit) =>
-        unit.StepActive && unit.StepKind == StepKind.Start && unit.Position == FixVec2.CellCenter(unit.StepFrom.X, unit.StepFrom.Y);
+        unit.StepActive && unit.StepKind == StepKind.Start && !unit.IsAircraft && unit.Position == FixVec2.CellCenter(unit.StepFrom.X, unit.StepFrom.Y);
 
     /// <summary>
     /// The cell a new way is planned from: the end of a step under way, which is finished first, or the unit's own cell while it is
@@ -941,7 +962,8 @@ public sealed partial class SimWorld
             ReplanToPathEnd(unit);
     }
 
-    private static bool NextToOrOn((int X, int Y) a, (int X, int Y) b) => System.Math.Abs(a.X - b.X) <= 1 && System.Math.Abs(a.Y - b.Y) <= 1;
+    // The cells of a way come from a save unchecked: the differences are taken in long, so far cells neither throw nor wrap into neighbours.
+    private static bool NextToOrOn((int X, int Y) a, (int X, int Y) b) => System.Math.Abs((long)a.X - b.X) <= 1 && System.Math.Abs((long)a.Y - b.Y) <= 1;
 
     /// <summary>The neighbours of a cell in the order the original tries them: N, E, S, W, NW, NE, SE, SW.</summary>
     private static readonly (int X, int Y)[] Neighbours = [(0, -1), (1, 0), (0, 1), (-1, 0), (-1, -1), (1, -1), (1, 1), (-1, 1)];

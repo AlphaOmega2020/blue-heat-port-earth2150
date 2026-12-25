@@ -35,6 +35,14 @@ public sealed class UnitMotion
     /// above it too and the cruising band 4 is at <see cref="FlightAltitude"/>.
     /// </summary>
     public const float BandHeight = FlightAltitude / (Earth2150.Simulation.SimWorld.CruiseBand + 1);
+    /// <summary>
+    /// How much lower than their simulated height (<see cref="Unit.AirHeight"/>) aircraft are drawn (cells): they cruise at
+    /// <see cref="FlightAltitude"/> over level ground, the height they were drawn at before. Ranges and shots count them 1.05 cells lower
+    /// there (SimWorld.HeightOf), until they count the simulated height too (issue #214).
+    /// </summary>
+    public const float FlightDrop = 0.7f;
+    /// <summary>About the least height of a flying aircraft above the ground seen under it (cells; the bob comes on top): the simulated height follows a mean of the ground around, which a peak may stand out of.</summary>
+    private const float LeastFlightHeight = 0.25f;
     /// <summary>Hover height of hover units above ground or water (cells).</summary>
     public const float HoverHeight = 0.1f;
 
@@ -47,6 +55,8 @@ public sealed class UnitMotion
     private Vector2 _lastPosition;
     private float _lastYaw, _time;
     private float _pitch, _roll, _lift;
+    // How far an aircraft hangs behind its height since its last landing phase: let go bit by bit, not at once.
+    private float _airLag;
 
     public UnitMotion(Unit unit, Node3D model)
     {
@@ -103,10 +113,13 @@ public sealed class UnitMotion
     /// Advances the presentation by <paramref name="dt"/> game seconds for the interpolated sim position
     /// <paramref name="position"/> (Godot X/Z) and yaw; at 0 (the world stands still) speed, tilt and bob hold.
     /// Returns the unit's world position and the model's local transform (tilt, bank and body offset) relative to the
-    /// yawed unit node.
+    /// yawed unit node. <paramref name="airHeight"/> is an aircraft's interpolated simulated height in cells (null: an LC building
+    /// transporter, which has none and is drawn by its band); its landing phases (<paramref name="landing"/>) take it from band to band
+    /// at once, so the model follows them smoothly.
     /// </summary>
     public (Vector3 Position, Transform3D Model) Update(float dt, Vector2 position, float yaw, Func<float, float, float> height,
-        Func<float, float, float>? water, Vector3 bodyOffset, int airBand = Earth2150.Simulation.SimWorld.CruiseBand, bool grounded = false)
+        Func<float, float, float>? water, Vector3 bodyOffset, int airBand = Earth2150.Simulation.SimWorld.CruiseBand, bool grounded = false,
+        float? airHeight = null, bool landing = false)
     {
         var ground = height(position.X, position.Y);
         if (Kind == MovementKind.Structure)
@@ -170,11 +183,19 @@ public sealed class UnitMotion
 
             case MovementKind.Air:
             {
-                // Climb ahead of hills: the highest terrain under and slightly ahead of the aircraft.
-                var forward = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw));
-                var ahead = position + forward * Mathf.Clamp(Speed * 0.6f, 0f, 2.5f);
-                var floor = Mathf.Max(ground, height(ahead.X, ahead.Y));
-                lift = floor - ground + (airBand + 1) * BandHeight + 0.06f * Mathf.Sin(_time * 1.7f + _phase);
+                if (airHeight is { } flight)
+                {
+                    lift = Mathf.Max(flight - FlightDrop - ground, LeastFlightHeight);
+                }
+                else
+                {
+                    // Climb ahead of hills: the highest terrain under and slightly ahead of the aircraft.
+                    var forward = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw));
+                    var ahead = position + forward * Mathf.Clamp(Speed * 0.6f, 0f, 2.5f);
+                    lift = Mathf.Max(ground, height(ahead.X, ahead.Y)) - ground + (airBand + 1) * BandHeight;
+                }
+
+                lift += 0.06f * Mathf.Sin(_time * 1.7f + _phase);
                 // Bank into turns (right side down when turning right) and lean the nose into forward flight.
                 roll = Mathf.Clamp(-YawRate * (0.08f + Speed * 0.12f), -0.4f, 0.4f) + 0.02f * Mathf.Sin(_time * 1.1f + _phase);
                 pitch = -Mathf.Clamp(Speed * 0.06f, 0f, 0.2f);
@@ -187,14 +208,28 @@ public sealed class UnitMotion
             _pitch = pitch;
             _roll = roll;
             _lift = lift;
+            _airLag = 0f;
         }
         else
         {
             var tiltRate = Kind == MovementKind.Air ? 3f : 9f;
             _pitch = Smooth(_pitch, pitch, tiltRate, dt);
             _roll = Smooth(_roll, roll, tiltRate, dt);
-            // Aircraft follow the terrain lazily; floating units track their bob closely.
-            _lift = Kind == MovementKind.Air ? Smooth(_lift, lift, 2.5f, dt) : Smooth(_lift, lift, 12f, dt);
+            if (Kind != MovementKind.Air)
+            {
+                _lift = Smooth(_lift, lift, 12f, dt); // floating units track their bob closely
+            }
+            else if (airHeight == null || landing || grounded)
+            {
+                // Lazily from band to band and to the ground (LC building transporters over the terrain).
+                _lift = Smooth(_lift, lift, 2.5f, dt);
+                _airLag = _lift - lift;
+            }
+            else
+            {
+                _airLag = Smooth(_airLag, 0f, 2.5f, dt);
+                _lift = lift + _airLag; // in flight on its simulated height, which moves evenly already
+            }
         }
 
         // Pitch turns about the model's lateral axis (+Z, positive = nose up), roll about its forward axis (+X,

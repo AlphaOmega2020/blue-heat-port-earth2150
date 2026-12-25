@@ -78,6 +78,7 @@ public class RearmTests
         RunUntil(world, () => heli.AirPhase == AirPhase.OnPad, 60 * SimWorld.TicksPerSecond);
         Assert.Equal(pad, heli.Position.Cell);
         Assert.True(heli.AirBand < SimWorld.CruiseBand, $"band {heli.AirBand}"); // down over the pad
+        Assert.Equal(384 + 64 * heli.AirBand, heli.AirHeight); // at the height of that band: flat ground without heights is 384
         Assert.True(heli.IsAirborne);
         Assert.Equal(0, world.UnitAt(SimWorld.SurfaceLayer, pad.X, pad.Y)); // no ground cell
 
@@ -383,6 +384,47 @@ public class RearmTests
         RunUntil(world, () => second.Weapons[0].Ammo > 0, 30 * SimWorld.TicksPerSecond);
         Assert.Equal(4, second.Weapons[0].Ammo);
         Assert.Equal(AirPhase.OnPad, first.AirPhase); // the paralysed one still hangs there
+    }
+
+    [Fact]
+    public void An_aircraft_served_over_the_pad_that_is_pushed_up_is_still_waited_for()
+    {
+        // Another aircraft crossing the pad pushes the served one up a band, a climb on the spot (SimWorld.Air): its bands are taken
+        // all the same and it is still served there, so the second keeps waiting instead of being served in a band it overlaps.
+        var world = World();
+        var centre = Centre(world, 1, 8, 8, powerNeeded: 50);
+        world.SpawnStructure("EDBPP", 1, (4, 4), 0, Plant, [(4, 4), (5, 4), (4, 5), (5, 5)]);
+        var first = SpawnHeli(world, 14, 8);
+        var second = SpawnHeli(world, 14, 10);
+        world.Step();
+        world.Issue(new SetPowerCommand(1, centre.Id, false)); // the first waits over the pad
+        world.ScriptSetAmmo(first.Id, 0);
+        RunUntil(world, () => first.AirPhase == AirPhase.OnPad, 30 * SimWorld.TicksPerSecond);
+        world.ScriptSetAmmo(second.Id, 0);
+        var pad = world.PadCellOf(centre);
+        RunUntil(world, () => second.Order == UnitOrder.Supply && second.Position.Cell == pad, 30 * SimWorld.TicksPerSecond);
+        RunUntil(world, () => second.AirPhase == AirPhase.PadDescending && second.AirBand < SimWorld.CruiseBand, 30 * SimWorld.TicksPerSecond);
+        Assert.Equal(AirPhase.PadDescending, second.AirPhase);
+
+        // The first, pushed up from band 0 to 1 (10 ticks), as a save would hold it; the second is told to look at the band below it now.
+        var snapshot = JsonSerializer.Deserialize<WorldSnapshot>(JsonSerializer.Serialize(world.CaptureSnapshot()))!; // the text was just written
+        var pushed = snapshot.Entities.Single(e => e.Id == first.Id).Activity!; // captured with the entity
+        pushed.Band = 1;
+        pushed.Step = $"{pad.X},{pad.Y},{pad.X},{pad.Y},640,640,0,{(int)StepKind.Vertical},0,0";
+        pushed.Heights = "384,384,448"; // flat ground without heights: 384 and 64 a band
+        snapshot.Entities.Single(e => e.Id == second.Id).Activity!.AirTimer = 0; // captured with the entity
+        var copy = World();
+        copy.ApplySnapshot(snapshot);
+        var waiting = copy.Units.Single(u => u.Id == second.Id);
+        Assert.True(copy.Units.Single(u => u.Id == first.Id).StepActive);
+        Assert.Equal(4, waiting.AirBand); // moved off the bands the climb holds (0 to 2), not into the one below it (3)
+        for (var i = 0; i < 6; i++)
+        {
+            copy.Step();
+            Assert.Equal(AirPhase.PadDescending, waiting.AirPhase);
+        }
+
+        Assert.Equal(0, waiting.Weapons[0].Ammo);
     }
 
     [Fact]

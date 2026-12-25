@@ -164,11 +164,17 @@ public sealed class EntityActivity
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Band { get; set; }
     /// <summary>An aircraft's <see cref="Units.AirPhase"/> when it is not simply flying (null: flying; SimWorld.Landing).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Air { get; set; }
+    /// <summary>
+    /// An aircraft's height now, at the start and at the end of its segment as "now,from,to" (raw 8.8 units; version 14, SimWorld.Air). An
+    /// older snapshot has none: the heights come from its bands.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Heights { get; set; }
     /// <summary>Ticks to an aircraft's next step down or up, or until its rotor has spun up.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int AirTimer { get; set; }
     /// <summary>
     /// A step in progress as "fromX,fromY,toX,toY,duration,remaining,airBandFrom" (null: none; SimWorld.Cells); version 12 adds
-    /// fields 8 to 10: its segment kind, the direction the unit entered its cell and whether a push began it (0 or 1).
+    /// fields 8 to 10: its segment kind, the direction the unit entered its cell and whether a push began it (0 or 1). From version 14
+    /// on an aircraft's step is a segment too.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Step { get; set; }
     /// <summary>The 45° segment of a turn on the spot under way as "ticksLeft,endHeading" (null: none; version 12, SimWorld.Cells).</summary>
@@ -438,12 +444,14 @@ public sealed class TransporterCargoSnapshot
 /// a push began a start) and the 45° segment of a turn on the spot under way; a step of an older snapshot finishes the way it
 /// began, from centre to centre. Version 13 adds the original's passability (issue #108): water and steps of the cells baked since the level
 /// began, the vertices painted dug soil, and the bridges' deck heights and ends; the cells an older snapshot lists are baked by the new
-/// rules, its changed vertices counting as painted. Version 1 (without the ground)
+/// rules, its changed vertices counting as painted. Version 14 adds the aircraft's flight segments (issue #103): their height, starts
+/// along a curve and climbs on the spot; an aircraft's step of an older snapshot finishes from centre to centre, its height going from
+/// the height of the one band to that of the other. Version 1 (without the ground)
 /// and 2 (without the orders: units stop where they stood) still load as before.
 /// </summary>
 public sealed class WorldSnapshot
 {
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 14;
     /// <summary>The first version whose vehicles carry their own lights (issue #54); older ones take their platoon's.</summary>
     public const int UnitLightsVersion = 8;
     /// <summary>The first version restored with everything in progress (<see cref="SimWorld.ApplySnapshot"/>).</summary>
@@ -456,6 +464,8 @@ public sealed class WorldSnapshot
     public const int SegmentsVersion = 12;
     /// <summary>The first version that carries the ground as baked by the original's rules (issue #108); an older one's changed cells are baked again.</summary>
     public const int PassabilityVersion = 13;
+    /// <summary>The first version whose aircraft fly in segments and carry their height (issue #103); older steps of aircraft go from centre to centre.</summary>
+    public const int AirSegmentsVersion = 14;
 
     public int Version { get; set; } = CurrentVersion;
     public List<EntitySnapshot> Entities { get; set; } = [];
@@ -668,6 +678,7 @@ public sealed partial class SimWorld
         Order = (int)unit.Order, Target = unit.TargetId, AttackTarget = unit.AttackOrderTargetId, LastSeen = CellText(unit.AttackLastSeen),
         Chasing = unit.ChasingLastSeen, Path = CellsText(unit.Path), PathIndex = unit.PathIndex, Repath = unit.RepathCountdown, Band = unit.AirBand == CruiseBand ? null : unit.AirBand,
         Air = unit.AirPhase == AirPhase.Flying ? null : (int)unit.AirPhase, AirTimer = unit.AirTimer,
+        Heights = unit.IsAircraft ? string.Create(CultureInfo.InvariantCulture, $"{unit.AirHeight},{unit.AirHeightFrom},{unit.AirHeightTo}") : null,
         Step = unit.StepActive ? $"{unit.StepFrom.X},{unit.StepFrom.Y},{unit.StepTo.X},{unit.StepTo.Y},{unit.StepDuration},{unit.StepRemaining},{unit.AirBandFrom},{(int)unit.StepKind},{unit.StepEntryOctant},{(unit.StepForced ? 1 : 0)}" : null,
         Turn = unit.TurnTicks > 0 ? $"{unit.TurnTicks},{unit.TurnHeading}" : null, Wait = unit.WaitTicks,
         AttackMove = unit.AttackMoving,
@@ -710,12 +721,13 @@ public sealed partial class SimWorld
     /// <summary>
     /// Restores a unit's step from its fields (<see cref="EntityActivity.Step"/>); false, the unit untouched but for the step, when a
     /// field is not a number or the step does not fit what the rules can make: both cells on the map, a start or a crossing between
-    /// two neighbouring cells with the unit on one of them (a start entered in its own direction, a crossing without a reversal), a
-    /// stop on the cell the unit is in (it holds one cell: both its cells are that one). A step lasts a tick at the least and
-    /// <see cref="MaxStepDuration"/> at most, and has between 1 and its length left (a step staged with an overshoot has less than
-    /// its length, never less than 1). The segment's fields are read from <see cref="WorldSnapshot.SegmentsVersion"/> on, and are
+    /// two neighbouring cells with the unit on one of them (a ground unit's start entered in its own direction, an aircraft's at most 90°
+    /// off, a crossing without a reversal), a stop on the cell the unit is in (it holds one cell: both its cells are that one), an
+    /// aircraft's climb on the centre of that cell. A step lasts a tick at the least and <see cref="MaxStepDuration"/> at most
+    /// (<see cref="MaxAirSegmentTicks"/> for an aircraft's segment), and has between 1 and its length left. The segment's fields are read
+    /// from <see cref="WorldSnapshot.SegmentsVersion"/> on, an aircraft's from <see cref="WorldSnapshot.AirSegmentsVersion"/> on, and are
     /// then all there (a kind outside the known ones, a direction outside 0 to 7, or a push mark other than 0 or 1, or 1 on anything but
-    /// a start, is no step); an older snapshot's step is plain.
+    /// a ground unit's start, is no step); an older snapshot's step is plain.
     /// </summary>
     private bool TryRestoreStep(Unit unit, string[] step, int version)
     {
@@ -740,24 +752,25 @@ public sealed partial class SimWorld
             if (step.Length < 10 || !int.TryParse(step[7], culture, out kind) || !int.TryParse(step[8], culture, out octant) ||
                 !int.TryParse(step[9], culture, out forced))
                 return false;
-            if (kind is < (int)StepKind.Plain or > (int)StepKind.Stop || octant is < 0 or > 7)
+            if (kind is < (int)StepKind.Plain or > (int)StepKind.Vertical || octant is < 0 or > 7 || (kind == (int)StepKind.Vertical && !unit.IsAircraft))
                 return false; // checked on the ints: a byte cast would wrap 256 and more into range
-            if (forced is < 0 or > 1 || (forced == 1 && kind != (int)StepKind.Start))
-                return false; // the push mark is 0 or 1, and only a start is begun by a push
+            if (forced is < 0 or > 1 || (forced == 1 && (kind != (int)StepKind.Start || unit.IsAircraft)))
+                return false; // the push mark is 0 or 1, and only a ground unit's start is begun by a push
         }
 
-        var stepKind = unit.IsAircraft ? StepKind.Plain : (StepKind)kind; // an aircraft's step is always plain
+        var stepKind = unit.IsAircraft && version < WorldSnapshot.AirSegmentsVersion ? StepKind.Plain : (StepKind)kind;
         (int X, int Y) from = (fromX, fromY);
         (int X, int Y) to = (toX, toY);
-        if (stepKind == StepKind.Stop && from != to)
-            return false; // a stop holds one cell
+        var onSpot = stepKind is StepKind.Stop or StepKind.Vertical;
+        if (onSpot && from != to)
+            return false; // it holds one cell
         var nav = NavFor(unit.Layer);
         if (!nav.InBounds(from.X, from.Y) || !nav.InBounds(to.X, to.Y))
             return false;
         var cell = unit.Position.Cell;
-        if (stepKind == StepKind.Stop)
+        if (onSpot)
         {
-            if (cell != to)
+            if (cell != to || (stepKind == StepKind.Vertical && unit.Position != FixVec2.CellCenter(to.X, to.Y)))
                 return false;
         }
         else
@@ -767,7 +780,8 @@ public sealed partial class SimWorld
             if (stepKind != StepKind.Plain)
             {
                 var direction = OctantOf(from, to);
-                if ((cell != from && cell != to) || (stepKind == StepKind.Start ? octant != direction : TurnOctants(octant, direction) == 4))
+                var turn = TurnOctants(octant, direction);
+                if ((cell != from && cell != to) || (stepKind != StepKind.Start ? turn == 4 : turn > (unit.IsAircraft ? 2 : 0)))
                     return false;
             }
         }
@@ -779,24 +793,52 @@ public sealed partial class SimWorld
         unit.StepForced = forced == 1 && stepKind == StepKind.Start;
         unit.StepFrom = from;
         unit.StepTo = to;
-        unit.StepDuration = System.Math.Clamp(duration, 1, MaxStepDuration);
+        unit.StepDuration = System.Math.Clamp(duration, 1, unit.IsAircraft && stepKind != StepKind.Plain ? MaxAirSegmentTicks * StepUnit : MaxStepDuration);
         unit.StepRemaining = System.Math.Clamp(remaining, 1, unit.StepDuration);
         return true;
     }
 
     /// <summary>
     /// Restores the 45° segment of a turn on the spot (<see cref="EntityActivity.Turn"/>) of a unit whose step is restored: only on
-    /// a start or a stop at the centre of its cell, with between 1 and the most a segment can last ticks left. Anything else is dropped.
+    /// a ground unit's start or a stop at the centre of its cell, with between 1 and the most a segment can last ticks left. Anything else
+    /// is dropped.
     /// </summary>
     private static void RestoreTurn(Unit unit, string? text)
     {
         if (text?.Split(',') is not [var ticks, var heading] || !int.TryParse(ticks, CultureInfo.InvariantCulture, out var left) ||
             !int.TryParse(heading, CultureInfo.InvariantCulture, out var end))
             return;
-        if (unit.StepKind is not (StepKind.Start or StepKind.Stop) || unit.Position != FixVec2.CellCenter(unit.StepFrom.X, unit.StepFrom.Y))
+        if (!(unit.StepKind == StepKind.Stop || (unit.StepKind == StepKind.Start && !unit.IsAircraft)) || unit.Position != FixVec2.CellCenter(unit.StepFrom.X, unit.StepFrom.Y))
             return;
         unit.TurnTicks = System.Math.Clamp(left, 1, MaxStepDuration / StepUnit);
         unit.TurnHeading = end & 0xFFFF;
+    }
+
+    /// <summary>
+    /// Restores an aircraft's heights (<see cref="EntityActivity.Heights"/>), after its band and its step. An older snapshot has none, and
+    /// text that is no three numbers in the range of heights counts as none: they are then those of its bands, on a step as far from
+    /// the one to the other as the step is.
+    /// </summary>
+    private void RestoreAirHeights(Unit unit, string? text)
+    {
+        if (!unit.IsAircraft)
+            return;
+        if (text?.Split(',') is [var now, var from, var to] && Height(now, out var height) && Height(from, out var start) && Height(to, out var end))
+        {
+            unit.AirHeight = height;
+            unit.AirHeightFrom = start;
+            unit.AirHeightTo = end;
+            return;
+        }
+
+        SetAirHeight(unit);
+        if (!unit.StepActive)
+            return;
+        unit.AirHeightFrom = BandHeightAt(unit.StepFrom, unit.AirBandFrom);
+        unit.AirHeightTo = BandHeightAt(unit.StepTo, unit.AirBand);
+        MoveAirHeight(unit);
+
+        static bool Height(string field, out int value) => int.TryParse(field, CultureInfo.InvariantCulture, out value) && value is >= 0 and <= 0x1FFFF;
     }
 
     /// <summary>Gives a restored entity what it was doing (see <see cref="EntityActivity"/>).</summary>
@@ -828,6 +870,7 @@ public sealed partial class SimWorld
                 PlaceUnit(unit, unit.Position.Cell);
         }
 
+        RestoreAirHeights(unit, a.Heights);
         unit.AttackMoving = a.AttackMove;
         unit.AttackMoveGoal = ParseCell(a.MoveGoal);
         unit.AttackMoveLayer = a.MoveLayer;
@@ -1736,6 +1779,13 @@ public sealed partial class SimWorld
                 if (!unit.IsStructure)
                     PlaceUnit(unit, unit.Position.Cell);
             }
+        }
+
+        if (snapshot.Version < WorldSnapshot.AirSegmentsVersion)
+        {
+            // No heights in it: they come from the bands, now that the bridges' decks stand too (SimWorld.Air).
+            foreach (var unit in restored)
+                RestoreAirHeights(unit, null);
         }
 
         RebuildUnitCells(); // who holds which cell, for whatever asks before the first step (the computer players, the HUD, scripts)
