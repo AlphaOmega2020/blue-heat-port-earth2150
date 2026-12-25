@@ -4,7 +4,8 @@
        command lines, downloads and caches, which originals each upscales, cache layout, and the image steps around the
        network (padding, hidden colour, resampling, alpha, plausibility). The unit lights' instance buffer and
        transform products (game/src/Environment/GlowBuffer.cs, game/src/Rendering/TransformMath.cs; Godot's math types
-       only). Also the combat pools' bookkeeping (game/src/Effects/KeyedPool.cs). -->
+       only). Also the combat pools' bookkeeping (game/src/Effects/KeyedPool.cs) and the daylight's clear-day correction
+       (game/src/Environment/DayCycle.cs, Climate.cs). -->
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -21,6 +22,8 @@
     <Compile Include="../../game/src/Environment/GlowBuffer.cs" Link="Linked/GlowBuffer.cs" />
     <Compile Include="../../game/src/Rendering/TransformMath.cs" Link="Linked/TransformMath.cs" />
     <Compile Include="../../game/src/Effects/KeyedPool.cs" Link="Linked/KeyedPool.cs" />
+    <Compile Include="../../game/src/Environment/DayCycle.cs" Link="Linked/DayCycle.cs" />
+    <Compile Include="../../game/src/Environment/Climate.cs" Link="Linked/Climate.cs" />
   </ItemGroup>
 
 </Project>

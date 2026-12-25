@@ -14,6 +14,8 @@ public struct Daylight
     public Color SkyTop, SkyHorizon, GroundHorizon, GroundBottom;
     public Color AmbientColor;
     public float AmbientEnergy;
+    /// <summary>The sun's and the fill's energy before the clear-day factors (<see cref="LightEnergy"/> and <see cref="AmbientEnergy"/> without them).</summary>
+    public float PlainSun, PlainFill;
     public Color FogColor;
     public float FogDensity;
     public float FogSunScatter;
@@ -21,6 +23,11 @@ public struct Daylight
     public float Saturation;
     /// <summary>0 by day, 1 at night: unit and building lights follow it.</summary>
     public float Night;
+    /// <summary>
+    /// Clear-day factors already in <see cref="LightEnergy"/> and <see cref="AmbientEnergy"/> (1 up to 20 degrees):
+    /// <see cref="DayCycle.UnderClouds"/> fades them out as clouds close in, so overcast days stay as they were.
+    /// </summary>
+    public float ClearSun, ClearFill;
 }
 
 /// <summary>
@@ -62,6 +69,27 @@ public static class DayCycle
         (60f, new(1f, 0.96f, 0.9f)),
     ];
 
+    /// <summary>A sun-height node of the clear-day correction: factors on the sun's and the fill's energy.</summary>
+    internal readonly record struct ClearDayNode(float Elevation, float Sun, float Fill);
+
+    // Clear-day brightness against the original (#106). The original lights its ground per vertex with
+    // clamp(Diffuse + Ambient * max(0, N.L)) per channel: 0x60A630 takes N.L from the height map (times a per-cell factor
+    // that is 1 on open ground in clear weather) and 0x5BC310 adds local light, clamps and scales by the cell's visibility.
+    // Its static meshes (0x5B9EF0) and edge-grid arrows (0x615A90) use the same formula. The table it names "Ambient" is
+    // the sun's part, "Diffuse" the fill. Both run over 516 steps a day (0x5CFF70); at noon (key 3) they are
+    // (0.75, 0.75, 0.6) and 0.35 grey, the sun's path is the same in every season, and no level overrides them (the .lgh
+    // file 0x5CE270 reads next to the tile set is in no archive of the Steam install). The port's sun height depends on the
+    // climate, so the factors are keyed on the elevation, each node fitted on one measured pair (docs/roadmap/rendering.md
+    // "Daylight against the original"); nothing changes up to 20 degrees. Every factor stays 1 until the pairs are measured.
+    // The fill factor lowers the real fill by less than its value: AmbientLightEnergy scales only the flat ambient colour,
+    // not the sky's share of the ambient light (EnvironmentController).
+    private static readonly ClearDayNode[] ClearDay =
+    [
+        new(20f, 1f, 1f),
+        new(28.9f, 1f, 1f), // noon on snow (_Skirmish16, winter, 12:00 on the game clock)
+        new(59.7f, 1f, 1f), // noon on grass and sand (_Skirmish8, summer, 12:00 on the game clock)
+    ];
+
     /// <summary>Sun elevation (degrees) and compass azimuth (degrees, 0 north, 90 east) at a clock time.</summary>
     public static (float Elevation, float Azimuth) Sun(float hour, Climate climate)
     {
@@ -85,7 +113,10 @@ public static class DayCycle
         return new Vector3(Mathf.Sin(az) * Mathf.Cos(el), Mathf.Sin(el), -Mathf.Cos(az) * Mathf.Cos(el));
     }
 
-    public static Daylight Sample(float hour, Climate climate)
+    public static Daylight Sample(float hour, Climate climate) => Sample(hour, climate, ClearDay);
+
+    /// <summary>The moment's lighting with the clear-day nodes <paramref name="clearDay"/> (tests pass their own).</summary>
+    internal static Daylight Sample(float hour, Climate climate, ReadOnlySpan<ClearDayNode> clearDay)
     {
         var (elevation, azimuth) = Sun(hour, climate);
         var result = new Daylight { SunElevation = elevation };
@@ -125,6 +156,11 @@ public static class DayCycle
         result.Exposure = grade.Exposure;
         result.Saturation = grade.Saturation * climate.Saturation;
         result.Night = 1f - Mathf.SmoothStep(-5f, 7f, elevation);
+
+        (result.PlainSun, result.PlainFill) = (result.LightEnergy, result.AmbientEnergy);
+        (result.ClearSun, result.ClearFill) = ClearDayFactors(clearDay, elevation);
+        result.LightEnergy *= result.ClearSun;
+        result.AmbientEnergy *= result.ClearFill;
         return result;
     }
 
@@ -144,6 +180,30 @@ public static class DayCycle
         }
 
         return Grades[^1];
+    }
+
+    /// <summary>
+    /// Sun and fill energy with the clear-day factors faded out as clouds close in: full at <paramref name="overcast"/> 0,
+    /// gone at 1, so overcast days keep their light until they are measured against the original.
+    /// </summary>
+    public static (float Sun, float Fill) UnderClouds(in Daylight day, float overcast) =>
+        (day.PlainSun * Mathf.Lerp(day.ClearSun, 1f, overcast), day.PlainFill * Mathf.Lerp(day.ClearFill, 1f, overcast));
+
+    /// <summary>Clear-day factors at a sun height: (1, 1) up to the first node, linear between nodes, the last node above.</summary>
+    private static (float Sun, float Fill) ClearDayFactors(ReadOnlySpan<ClearDayNode> nodes, float elevation)
+    {
+        if (nodes.Length == 0 || elevation <= nodes[0].Elevation)
+            return (1f, 1f);
+        for (var i = 1; i < nodes.Length; i++)
+        {
+            if (elevation > nodes[i].Elevation)
+                continue;
+            ClearDayNode a = nodes[i - 1], b = nodes[i];
+            var t = (elevation - a.Elevation) / (b.Elevation - a.Elevation);
+            return (Mathf.Lerp(a.Sun, b.Sun, t), Mathf.Lerp(a.Fill, b.Fill, t));
+        }
+
+        return (nodes[^1].Sun, nodes[^1].Fill);
     }
 
     private static Color Ramp((float Elevation, Color Color)[] keys, float elevation)

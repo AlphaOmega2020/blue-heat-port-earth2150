@@ -294,7 +294,7 @@ What the original HUD showed about time, read from `Earth2150.exe` (string cross
 
   All four are console lines [V].
 - **No clock graphics:** neither `Interface.wd` nor `InterfaceEx.wd` holds a clock face, digit strip or day/night indicator. They contain compasses, cursors, dialog frames, legends, logos and menu backgrounds, so the clock was plain text in the dialog font [V].
-- **Day/night:** the lighting variables `Graph.Ambient0..5` and `Graph.Fog.*0..5` have six keys, presumably every 4 hours of the same 16,384-tick day [M].
+- **Day/night:** the lighting variables `Graph.Ambient0..5`, `Graph.Diffuse0..5` and `Graph.Fog.*0..5` have six keys over the same 16,384-tick day: step = ((tick + 43) mod 16384) × 516 / 16384 truncated to a whole step (the sum is masked before it is scaled), a key every 86 steps, after key 5 comes key 0 again (0x5CFF70), so key *k* falls about 4 minutes before 4 × *k* o'clock: key 3, the brightest, at noon, key 4 at 16:00, key 5 (the warm dusk) at 20:00 [V]. Their values: [ECO.md](ECO.md#weather-time-and-season-natives) (`Ambient`, `Diffuse`) and, for `Fog.*`, the `keys` table of `EnvironmentController.GroundFog` in the port's code ([rendering.md](../roadmap/rendering.md) "ground fog" describes the curve) [V].
 
 The remake (`game/src/UI/HudClock.cs`) shows this in the top bar after the credits and power:
 - **Clock:** the original's text and steps, from the language file, so other-language installs bring their own format. It reads the remake's day/night cycle (`EnvironmentController.Hour`), with a small dial: hands at the time, the face amber by day and blue by night. With the cycle off, the fixed hour is shown dimmed.

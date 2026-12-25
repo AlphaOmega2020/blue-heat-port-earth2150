@@ -119,6 +119,7 @@ public partial class QaDriver : Node
                     "planned" => PlannedScenario(), // buildings in a builder's Shift list planned on the ground (QaDriver.Planned.cs)
                     "domes" => DomesScenario(), // the sounds and the effect of UCS domes: every way the loop ends, pictures (QaDriver.Domes.cs)
                     "edgegrid" => EdgeGridScenario(), // the original's edge grid: Alt+G held, the minimap's switch, underground (QaDriver.EdgeGrid.cs)
+                    "daylight" => DaylightScenario(), // the port's half of the daylight pairs against the original (QaDriver.Daylight.cs)
                     _ => Unknown(scenario),
                 });
             }
