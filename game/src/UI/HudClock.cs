@@ -46,7 +46,8 @@ public partial class HudClock : HBoxContainer
     private string _amFormat = "%02d:%02d AM", _pmFormat = "%02d:%02d PM";
     private string? _countdownFormat;
     private ParFaction? _countdownFaction;
-    private (Vector2 Size, Color Accent) _themedFor;
+    private int _countdownDays = -1;
+    private string _clockTip = "", _timeTip = "";
     private int _lastSecond = -1, _lastMinute = -1, _lastMissionSecond = -1;
     private bool? _lastRunning, _lastTwelveHour;
     private float _lastDayMinutes;
@@ -57,6 +58,48 @@ public partial class HudClock : HBoxContainer
     /// <summary>The time of day as shown ("14:30", or "02:30 PM" with the 12-hour option).</summary>
     public string ShownClock => _clock.Text;
 
+    /// <summary>
+    /// The bar is short of space (<see cref="TopBarForm.Compact"/>): the game time is left out, and the clock's tooltip has it.
+    /// </summary>
+    public bool Compact
+    {
+        get => _compact;
+        set
+        {
+            if (_compact == value)
+                return;
+            _compact = value;
+            ShowTips();
+        }
+    }
+
+    private bool _compact;
+
+    /// <summary>The widths the bar needs (<see cref="ResourceBar"/>): of the parts shown but for the game time, how many they are, and the game time's (0 when there is none).</summary>
+    public (float Width, int Parts, float Time) Measure()
+    {
+        if (!Enabled)
+            return (0, 0, 0);
+        var (width, parts) = (_hairline.GetCombinedMinimumSize().X, 1);
+        foreach (var group in (ReadOnlySpan<Control>)[_clockGroup, _countdownGroup])
+        {
+            if (!group.Visible)
+                continue;
+            width += group.GetCombinedMinimumSize().X;
+            parts++;
+        }
+
+        return (width, parts, _hasTime ? _timeGroup.GetCombinedMinimumSize().X : 0);
+    }
+
+    private ColorRect _hairline = null!;
+    private bool _hasTime;
+
+    /// <summary>The game time's own place in the bar, and the tooltips (QA).</summary>
+    public bool ShowsTime => _timeGroup.Visible;
+    public string ClockTooltip => _clockGroup.TooltipText;
+    public string TimeTooltip => _timeTip;
+
     /// <summary>Whether the clock is shown: the option, unless <c>--clock=on|off</c> overrides it for this run.</summary>
     public static bool Enabled => _argOverride ?? GameSettings.ShowClock;
 
@@ -64,19 +107,19 @@ public partial class HudClock : HBoxContainer
     {
         _argOverride ??= ReadArgument();
         MouseFilter = MouseFilterEnum.Pass;
-        AddThemeConstantOverride("separation", 22);
         // Hairline between the resources and the clock (hidden with it).
-        AddChild(new ColorRect { Color = HudStyle.Line, CustomMinimumSize = new Vector2(1, 0), MouseFilter = MouseFilterEnum.Ignore });
+        _hairline = new ColorRect { Color = HudStyle.Line, CustomMinimumSize = HudStyle.Px(1, 0), MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(_hairline);
 
-        _dial =new HudClockIcon { Kind = HudClockIcon.Style.Dial };
-        _clock = MakeLabel(HudStyle.Text);
+        _dial = new HudClockIcon { Kind = HudClockIcon.Style.Dial };
+        _clock = ResourceBar.MakeLabel(HudStyle.Text, GameSettings.Clock12Hour ? "00:00 PM" : "00:00");
         _clockGroup = Group(_dial, _clock);
 
         _stopwatch = new HudClockIcon { Kind = HudClockIcon.Style.Stopwatch };
-        _time = MakeLabel(HudStyle.TextDim);
+        _time = ResourceBar.MakeLabel(HudStyle.TextDim, "0:00:00");
         _timeGroup = Group(_stopwatch, _time);
 
-        _countdown = MakeLabel(HudStyle.Warn);
+        _countdown = ResourceBar.MakeLabel(HudStyle.Warn, "");
         _countdownGroup = Group(null, _countdown);
 
         // The original's own clock format (other-language installs bring theirs).
@@ -92,7 +135,6 @@ public partial class HudClock : HBoxContainer
             Visible = show;
         if (!show)
             return;
-        EnsureTheme();
 
         var world = Bar?.World;
         var environment = EnvironmentController.Instance;
@@ -100,7 +142,8 @@ public partial class HudClock : HBoxContainer
         if (environment != null)
             UpdateClock(environment);
 
-        _timeGroup.Visible = world != null;
+        _hasTime = world != null;
+        _timeGroup.Visible = _hasTime && !Compact;
         var campaign = world != null ? CampaignTime(world) : null;
         if (world != null)
             UpdateGameTime(campaign?.Ticks ?? world.Tick, campaign);
@@ -135,7 +178,7 @@ public partial class HudClock : HBoxContainer
             : FormatClock24(minuteOfDay / 60, minuteOfDay % 60);
         _clock.Text = text;
         _clock.AddThemeColorOverride("font_color", running ? HudStyle.Text : HudStyle.TextDim);
-        _clockGroup.TooltipText = running && twelveHour
+        _clockTip = running && twelveHour
             ? UiText.F("Uhrzeit im Spiel: {0}\n" +
               "Wie im Original im 12-Stunden-Format (AM vormittags, PM ab 12 Uhr), in Schritten von 10 Minuten.\n" +
               "Sie folgt dem Tag-und-Nacht-Wechsel: Ein Tag dauert {1} Spielzeit (Optionen › Spielablauf › Tageslänge);\n" +
@@ -150,6 +193,14 @@ public partial class HudClock : HBoxContainer
             : UiText.F("Uhrzeit im Spiel: {0} (steht still)\n" +
               "Der Tag-und-Nacht-Wechsel ist aus, die Uhr zeigt die feste Tageszeit.\n" +
               "Einschalten: Optionen › Spielablauf › Tag-und-Nacht-Wechsel.", text);
+        ShowTips();
+    }
+
+    /// <summary>The tooltips of the clock and the game time; the clock's carries both while the game time is left out.</summary>
+    private void ShowTips()
+    {
+        _clockGroup.TooltipText = _compact && _timeTip.Length > 0 ? _clockTip + "\n\n" + _timeTip : _clockTip;
+        _timeGroup.TooltipText = _timeTip;
     }
 
     /// <summary>
@@ -246,15 +297,17 @@ public partial class HudClock : HBoxContainer
         _time.Text = text;
         if (campaign == null)
         {
-            _timeGroup.TooltipText = UiText.F("Spielzeit seit Beginn: {0}\n" +
+            _timeTip = UiText.F("Spielzeit seit Beginn: {0}\n" +
                                      "Läuft mit dem Spiel: Pause und Spieltempo gelten.\n" +
                                      "Das Original zeigte sie nicht im HUD, nur in der Statistik am Ende.", text);
+            ShowTips();
             return;
         }
 
-        _timeGroup.TooltipText = UiText.F("Kampagnenzeit: {0}\n" +
+        _timeTip = UiText.F("Kampagnenzeit: {0}\n" +
                                  "Sie läuft über die Hauptbasis und alle Einsätze weiter, wie die Tageszeit; Pause und Spieltempo gelten.", text) +
                                  (missionSeconds >= 0 ? "\n" + UiText.F("Dieser Einsatz: {0}", Elapsed(missionSeconds)) : "");
+        ShowTips();
     }
 
     /// <summary>"12:34" below an hour, "1:02:03" above.</summary>
@@ -288,6 +341,9 @@ public partial class HudClock : HBoxContainer
 
     private void UpdateCountdown(CountdownInfo c)
     {
+        if (c.DaysLeft == _countdownDays && _countdownFaction == c.Faction)
+            return; // read every frame: the text is built only for a new number of days
+        _countdownDays = c.DaysLeft;
         if (_countdownFormat == null || _countdownFaction != c.Faction)
         {
             _countdownFaction = c.Faction;
@@ -300,10 +356,7 @@ public partial class HudClock : HBoxContainer
             _countdownFormat = MenuText.T(id, c.Faction == ParFaction.UCS ? UiText.N("Countdown: <%0> Tage") : UiText.N("Verbleibende Tage: <%0>"), raw: true);
         }
 
-        var text = LanguageFile.FormatPlaceholders(_countdownFormat, c.DaysLeft);
-        if (_countdown.Text == text)
-            return;
-        _countdown.Text = text;
+        _countdown.Text = LanguageFile.FormatPlaceholders(_countdownFormat, c.DaysLeft);
         _countdown.AddThemeColorOverride("font_color", c.DaysLeft <= 0 ? HudStyle.Bad : c.DaysLeft <= 20 ? HudStyle.Warn : HudStyle.Credits.Lerp(HudStyle.TextDim, 0.35f));
         _countdownGroup.TooltipText = UiText.P("Evakuierungsfrist der Kampagne: noch {0} Tag (Tag {1} von {2}).",
                                           "Evakuierungsfrist der Kampagne: noch {0} Tage (Tag {1} von {2}).", c.DaysLeft, c.DaysLeft, c.Day, c.TotalDays) + "\n" +
@@ -318,7 +371,7 @@ public partial class HudClock : HBoxContainer
     private Control Group(Control? icon, Label label)
     {
         var group = new HBoxContainer { MouseFilter = MouseFilterEnum.Stop, MouseDefaultCursorShape = CursorShape.Help };
-        group.AddThemeConstantOverride("separation", 7);
+        group.AddThemeConstantOverride("separation", HudStyle.Px(7));
         if (icon != null)
         {
             icon.MouseFilter = MouseFilterEnum.Ignore;
@@ -330,27 +383,6 @@ public partial class HudClock : HBoxContainer
         group.AddChild(label);
         AddChild(group);
         return group;
-    }
-
-    /// <summary>Same look as the credits and power of the bar.</summary>
-    private static Label MakeLabel(Color color)
-    {
-        var label = new Label();
-        label.AddThemeFontSizeOverride("font_size", 18);
-        label.AddThemeColorOverride("font_color", color);
-        label.AddThemeConstantOverride("outline_size", 3);
-        label.AddThemeColorOverride("font_outline_color", Colors.Black);
-        return label;
-    }
-
-    /// <summary>The HUD theme for the tooltips, built in the first frame (after the HUD set the faction accent) and again on resize.</summary>
-    private void EnsureTheme()
-    {
-        var key = (GetViewportRect().Size, HudStyle.Accent);
-        if (key == _themedFor)
-            return;
-        _themedFor = key;
-        Theme = HudStyle.CreateTheme();
     }
 
     private static bool? ReadArgument()
@@ -372,6 +404,9 @@ public partial class HudClockIcon : Control
 {
     public enum Style { Dial, Stopwatch }
 
+    /// <summary>The icon's size in HUD units; what it draws is measured in them.</summary>
+    private const float Units = 18;
+
     private static readonly Color DayFace = new(0.95f, 0.72f, 0.3f);
     private static readonly Color NightFace = new(0.2f, 0.3f, 0.6f);
 
@@ -380,7 +415,7 @@ public partial class HudClockIcon : Control
     private bool _dim;
     private int _seconds;
 
-    public override void _Ready() => CustomMinimumSize = new Vector2(18, 18);
+    public override void _Ready() => CustomMinimumSize = HudStyle.Px(Units, Units);
 
     /// <summary>Dial: time of day (hours), daylight 0..1, dimmed while the clock stands still. Redraws on a visible change.</summary>
     public void Set(float hour, float daylight, bool dim)
@@ -399,38 +434,39 @@ public partial class HudClockIcon : Control
 
     public override void _Draw()
     {
+        var unit = Mathf.Min(Size.X, Size.Y) / Units;
         var center = Size / 2f;
-        var radius = Mathf.Min(Size.X, Size.Y) / 2f - 1.5f;
+        var radius = (Units / 2f - 1.5f) * unit;
         var rim = _dim ? HudStyle.TextFaint : HudStyle.TextDim;
         if (Kind == Style.Dial)
         {
             var face = NightFace.Lerp(DayFace, Mathf.Clamp(_daylight, 0f, 1f));
             DrawCircle(center, radius, (_dim ? face.Darkened(0.45f) : face) with { A = 0.85f });
-            Ring(center, radius, rim);
-            Hand(center, Mathf.PosMod(_hour, 12f) / 12f, radius * 0.55f, 2f, _dim ? HudStyle.TextDim : HudStyle.Text);
-            Hand(center, Mathf.PosMod(_hour, 1f), radius * 0.8f, 1.2f, _dim ? HudStyle.TextDim : HudStyle.Text);
+            Ring(center, radius, rim, unit);
+            Hand(center, Mathf.PosMod(_hour, 12f) / 12f, radius * 0.55f, 2f * unit, _dim ? HudStyle.TextDim : HudStyle.Text, unit);
+            Hand(center, Mathf.PosMod(_hour, 1f), radius * 0.8f, 1.2f * unit, _dim ? HudStyle.TextDim : HudStyle.Text, unit);
         }
         else
         {
-            var c = center + new Vector2(0, 1f);
-            var r = radius - 1f;
-            DrawLine(c + new Vector2(0, -r - 0.5f), c + new Vector2(0, -r - 3f), rim, 2f);
-            Ring(c, r, rim);
-            Hand(c, _seconds % 3600 / 3600f, r * 0.75f, 1.4f, HudStyle.TextDim);
+            var c = center + new Vector2(0, unit);
+            var r = radius - unit;
+            DrawLine(c + new Vector2(0, -r - 0.5f * unit), c + new Vector2(0, -r - 3f * unit), rim, 2f * unit);
+            Ring(c, r, rim, unit);
+            Hand(c, _seconds % 3600 / 3600f, r * 0.75f, 1.4f * unit, HudStyle.TextDim, unit);
         }
     }
 
-    private void Ring(Vector2 center, float radius, Color color)
+    private void Ring(Vector2 center, float radius, Color color, float unit)
     {
-        DrawArc(center, radius, 0, Mathf.Tau, 24, Colors.Black with { A = 0.8f }, 2.4f, true);
-        DrawArc(center, radius, 0, Mathf.Tau, 24, color, 1.2f, true);
+        DrawArc(center, radius, 0, Mathf.Tau, 24, Colors.Black with { A = 0.8f }, 2.4f * unit, true);
+        DrawArc(center, radius, 0, Mathf.Tau, 24, color, 1.2f * unit, true);
     }
 
-    private void Hand(Vector2 center, float turn, float length, float width, Color color)
+    private void Hand(Vector2 center, float turn, float length, float width, Color color, float unit)
     {
         var angle = turn * Mathf.Tau - Mathf.Pi / 2f;
         var tip = center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * length;
-        DrawLine(center, tip, Colors.Black with { A = 0.7f }, width + 1.6f, true);
+        DrawLine(center, tip, Colors.Black with { A = 0.7f }, width + 1.6f * unit, true);
         DrawLine(center, tip, color, width, true);
     }
 }

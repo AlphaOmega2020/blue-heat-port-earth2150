@@ -379,7 +379,7 @@ msgstr ""
 msgid "Der Transporter kommt aus der anderen Welt hierher ({0} Flug)."
 msgstr ""
 
-#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudCommandCard.cs game/src/UI/HudRoster.cs game/src/UI/HudStanceStrip.cs game/src/UI/HudTray.cs
+#: game/src/Campaign/WorldSwitchBar.Transporter.cs game/src/UI/HudCommandCard.Platoons.cs game/src/UI/HudCommandCard.cs game/src/UI/HudGameTime.cs game/src/UI/HudRoster.cs game/src/UI/HudStanceStrip.cs game/src/UI/HudTray.cs
 msgid "Taste: {0}"
 msgstr ""
 
@@ -1179,7 +1179,7 @@ msgstr ""
 msgid "Wiederholung: langsamer"
 msgstr ""
 
-#: game/src/Controls/KeyActions.cs game/src/Menu/OptionsPage.cs game/src/Menu/PauseMenu.cs game/src/Persistence/ReplayBar.cs game/src/World/GameClock.cs
+#: game/src/Controls/KeyActions.cs game/src/Debug/QaDriver.TopBar.cs game/src/Menu/OptionsPage.cs game/src/Menu/PauseMenu.cs game/src/Persistence/ReplayBar.cs game/src/World/GameClock.cs
 msgid "Pause"
 msgstr ""
 
@@ -1187,7 +1187,7 @@ msgstr ""
 msgid "Hält das Spiel an; Befehle, Bauaufträge und Forschung lassen sich weiter geben und laufen beim Fortsetzen an. Nicht im Netzwerkspiel."
 msgstr ""
 
-#: game/src/Controls/KeyActions.cs game/src/Debug/QaDriver.Clock.cs game/src/World/GameClock.cs
+#: game/src/Controls/KeyActions.cs game/src/Debug/QaDriver.Clock.cs game/src/Debug/QaDriver.TopBar.cs game/src/World/GameClock.cs
 msgid "Spiel schneller"
 msgstr ""
 
@@ -1247,6 +1247,14 @@ msgstr ""
 msgid "Mission wiederholen?"
 msgstr ""
 
+#: game/src/Debug/QaDriver.Clock.cs game/src/Debug/QaDriver.TopBar.cs game/src/World/GameClock.cs
+msgid "{0} ({1} %)"
+msgstr ""
+
+#: game/src/Debug/QaDriver.Clock.cs game/src/Debug/QaDriver.TopBar.cs game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.Game.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudGameTime.cs game/src/UI/HudRoster.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+msgid "{0} %"
+msgstr ""
+
 #: game/src/Debug/QaDriver.Clock.cs game/src/Persistence/GameSession.Autosave.cs
 msgid "Automatisch gespeichert"
 msgstr ""
@@ -1273,6 +1281,26 @@ msgstr ""
 
 #: game/src/Debug/QaDriver.Statistics.cs game/src/Debug/QaDriver.cs game/src/Menu/CampaignPage.cs game/src/Menu/KeyBindingsPage.cs game/src/Menu/OptionsPage.cs game/src/Menu/SaveGamesPage.cs game/src/Menu/SkirmishPage.cs game/src/Net/LobbyPage.cs game/src/UI/StatisticsScreen.cs
 msgid "Zurück"
+msgstr ""
+
+#: game/src/Debug/QaDriver.TopBar.cs game/src/World/GameClock.cs
+msgid "Befehle werden beim Fortsetzen ausgeführt"
+msgstr ""
+
+#: game/src/Debug/QaDriver.TopBar.cs game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+msgid "Pause im Konstruktionsfenster"
+msgstr ""
+
+#: game/src/Debug/QaDriver.TopBar.cs game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+msgid "Pause im Forschungsfenster"
+msgstr ""
+
+#: game/src/Debug/QaDriver.TopBar.cs game/src/World/GameClock.cs
+msgid "Befehle werden beim Fortsetzen ausgeführt · {0}: weiter"
+msgstr ""
+
+#: game/src/Debug/QaDriver.TopBar.cs game/src/World/GameClock.cs
+msgid "Im Netzwerkspiel nicht möglich"
 msgstr ""
 
 #: game/src/Debug/QaDriver.WatchedPlayer.cs
@@ -2315,11 +2343,7 @@ msgstr ""
 msgid "Die Videos sind noch nicht umgewandelt: Optionen › Spiel › Musik & Videos › „Musik & Videos umwandeln“."
 msgstr ""
 
-#: game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.Game.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudRoster.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
-msgid "{0} %"
-msgstr ""
-
-#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+#: game/src/Menu/OptionsPage.Game.cs
 msgid "Spielgeschwindigkeit"
 msgstr ""
 
@@ -2335,16 +2359,8 @@ msgstr ""
 msgid "Die Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, wie im Original."
 msgstr ""
 
-#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
-msgid "Pause im Konstruktionsfenster"
-msgstr ""
-
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Das Spiel hält an, solange das Konstruktionszentrum offen ist."
-msgstr ""
-
-#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
-msgid "Pause im Forschungsfenster"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs
@@ -5677,6 +5693,14 @@ msgstr ""
 msgid "Blickrichtung {0}° (0° = Norden) · Neigung {1}° (90° = von oben)"
 msgstr ""
 
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: eigene Pause beenden."
+msgstr ""
+
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: Spiel anhalten. Befehle können weiter gegeben werden."
+msgstr ""
+
 #: game/src/UI/HudGlobe.cs
 msgid "Weltkarte öffnen\nEinsatzgebiet: {0}"
 msgstr ""
@@ -6951,26 +6975,6 @@ msgstr ""
 
 #: game/src/UI/WorldMapOverlay.cs
 msgid "Laufendes Spiel verlassen und starten?"
-msgstr ""
-
-#: game/src/World/GameClock.cs
-msgid "Im Netzwerkspiel nicht möglich"
-msgstr ""
-
-#: game/src/World/GameClock.cs
-msgid "{0} ({1} %)"
-msgstr ""
-
-#: game/src/World/GameClock.cs
-msgid "Befehle werden beim Fortsetzen ausgeführt · {0}: weiter"
-msgstr ""
-
-#: game/src/World/GameClock.cs
-msgid "Befehle werden beim Fortsetzen ausgeführt"
-msgstr ""
-
-#: game/src/World/GameClock.cs
-msgid "{0}: {1} %"
 msgstr ""
 
 #: game/src/World/LayerView.cs

@@ -3583,6 +3583,14 @@ msgstr "Aucune touche affectée"
 msgid "Kompass: Klick richtet die Ansicht nach Norden aus"
 msgstr "Boussole : cliquer pour orienter la vue vers le nord"
 
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: Spiel anhalten. Befehle können weiter gegeben werden."
+msgstr "Clic : mettre le jeu en pause. Vous pouvez encore donner des ordres."
+
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: eigene Pause beenden."
+msgstr "Clic : mettre fin à votre pause."
+
 #: game/src/UI/HudGlobe.cs
 msgid "Weltkarte öffnen\nEinsatzgebiet: {0}"
 msgstr "Ouvrir la carte du monde\nZone de mission : {0}"
@@ -4945,11 +4953,7 @@ msgstr "Pause dans le centre de conception"
 msgid "Pause im Forschungsfenster"
 msgstr "Pause dans la fenêtre de recherche"
 
-#: game/src/World/GameClock.cs
-msgid "{0}: {1} %"
-msgstr "{0} : {1} %"
-
-#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+#: game/src/Menu/OptionsPage.Game.cs
 msgid "Spielgeschwindigkeit"
 msgstr "Vitesse de jeu"
 

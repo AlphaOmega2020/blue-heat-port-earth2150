@@ -43,6 +43,9 @@ public static class HudStyle
     public static float Pxf(float value) => value * Scale;
     public static Vector2 Px(float x, float y) => new(Px(x), Px(y));
 
+    /// <summary>The edge below the top bar and its line, in pixels: windows and texts under the bar begin here or lower.</summary>
+    public static float TopEdge => TopBarLayout.Edge(Scale);
+
     private static Font? _regular, _medium, _bold;
 
     /// <summary>Bahnschrift (Windows' DIN-style face) with Segoe UI / system fallbacks.</summary>

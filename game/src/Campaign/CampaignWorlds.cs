@@ -285,9 +285,7 @@ public partial class CampaignWorlds : Node
         _baseMinimap.SetTerrain(level.Terrain);
         _baseHud.AddChild(new ResourceBar
         {
-            Name = "ResourceBar", World = level.World, Player = localPlayer,
-            AnchorLeft = 0.5f, AnchorRight = 0.5f, OffsetLeft = -170, OffsetRight = 170, OffsetTop = 0, OffsetBottom = 36,
-            GrowHorizontal = Control.GrowDirection.Both,
+            Name = "ResourceBar", World = level.World, Player = localPlayer, Instruments = _hudLayer,
         });
         _baseGameHud = new GameHud
         {

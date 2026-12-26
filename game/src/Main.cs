@@ -362,9 +362,7 @@ public partial class Main : Node3D
 
         var resources = new ResourceBar
         {
-            Name = "ResourceBar", World = world, Player = localPlayer,
-            AnchorLeft = 0.5f, AnchorRight = 0.5f, OffsetLeft = -170, OffsetRight = 170, OffsetTop = 0, OffsetBottom = 36,
-            GrowHorizontal = Control.GrowDirection.Both,
+            Name = "ResourceBar", World = world, Player = localPlayer, Instruments = _hudLayer,
         };
         _hudLayer.AddChild(resources);
 
@@ -634,9 +632,11 @@ public partial class Main : Node3D
     {
         var layer = new CanvasLayer { Name = "Hud", Layer = 2 };
         _hudLayer = layer;
+        // The top bar moves the level's name and the help down when it needs their place (UI/ResourceBar).
         _hud = new Label
         {
-            Position = new Vector2(16, 12),
+            Name = "LevelName",
+            Position = new Vector2(16, ResourceBar.NameY),
             Modulate = new Color(1, 1, 1, 0.9f),
         };
         _hud.AddThemeFontSizeOverride("font_size", 16);
@@ -648,7 +648,7 @@ public partial class Main : Node3D
         {
             Name = "Help",
             Text = HelpText(),
-            Position = new Vector2(16, 40),
+            Position = new Vector2(16, ResourceBar.HelpY),
             Modulate = new Color(1, 1, 1, 0.75f),
         };
         help.AddThemeFontSizeOverride("font_size", 14);

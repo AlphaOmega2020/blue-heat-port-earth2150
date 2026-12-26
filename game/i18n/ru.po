@@ -3615,6 +3615,14 @@ msgstr "Клавиша не назначена"
 msgid "Kompass: Klick richtet die Ansicht nach Norden aus"
 msgstr "Компас: щелчок поворачивает вид на север"
 
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: Spiel anhalten. Befehle können weiter gegeben werden."
+msgstr "Щелчок: приостановить игру. Приказы можно отдавать и дальше."
+
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: eigene Pause beenden."
+msgstr "Щелчок: снять свою паузу."
+
 #: game/src/UI/HudGlobe.cs
 msgid "Weltkarte öffnen\nEinsatzgebiet: {0}"
 msgstr "Открыть карту мира\nЗона миссии: {0}"
@@ -4985,11 +4993,7 @@ msgstr "Пауза в конструкторе техники"
 msgid "Pause im Forschungsfenster"
 msgstr "Пауза в окне исследований"
 
-#: game/src/World/GameClock.cs
-msgid "{0}: {1} %"
-msgstr "{0}: {1} %"
-
-#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+#: game/src/Menu/OptionsPage.Game.cs
 msgid "Spielgeschwindigkeit"
 msgstr "Скорость игры"
 

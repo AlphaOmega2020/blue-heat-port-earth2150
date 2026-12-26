@@ -373,6 +373,9 @@ public partial class NetGame : Node
     private Label _chatTo = null!;
     private int _chatTarget;
     private double _infoClock;
+    private const float InfoY = 12, WaitingY = 64, BannerBelow = 36;
+    private float _infoWidth;
+    private ResourceBar? _bar;
     private readonly List<(Label Label, double Age)> _chatLines = [];
 
     private static Label HudLabel(int size, Color color)
@@ -400,14 +403,14 @@ public partial class NetGame : Node
         // Left of the compass and globe in the top-right corner.
         _info.OffsetLeft = -680;
         _info.OffsetRight = -176;
-        _info.OffsetTop = 12;
+        _info.OffsetTop = InfoY;
         root.AddChild(_info);
 
         _waiting = HudLabel(22, HudStyle.Warn);
         _waiting.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
         _waiting.HorizontalAlignment = HorizontalAlignment.Center;
         _waiting.GrowHorizontal = Control.GrowDirection.Both;
-        _waiting.OffsetTop = 64;
+        _waiting.OffsetTop = WaitingY;
         _waiting.Visible = false;
         root.AddChild(_waiting);
 
@@ -415,7 +418,7 @@ public partial class NetGame : Node
         _banner.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
         _banner.HorizontalAlignment = HorizontalAlignment.Center;
         _banner.GrowHorizontal = Control.GrowDirection.Both;
-        _banner.OffsetTop = 100;
+        _banner.OffsetTop = WaitingY + BannerBelow;
         _banner.Visible = false;
         root.AddChild(_banner);
 
@@ -458,8 +461,26 @@ public partial class NetGame : Node
         chat.AddChild(inputRow);
     }
 
+    /// <summary>
+    /// The texts keep below the top bar (UI/ResourceBar); the status at the top right goes there only when the bar reaches it.
+    /// Its widest text so far counts, so that a ping with one digit more does not move it back and forth.
+    /// </summary>
+    private void KeepBelowBar()
+    {
+        _bar ??= GetParent()?.GetNodeOrNull<ResourceBar>("Hud/ResourceBar");
+        _infoWidth = Mathf.Max(_infoWidth, _info.GetCombinedMinimumSize().X);
+        var infoLeft = _info.GetViewportRect().Size.X + _info.OffsetRight - _infoWidth;
+        var info = _bar != null && _bar.BarRect.End.X > infoLeft ? Mathf.Max(InfoY, HudStyle.TopEdge) : InfoY;
+        if (_info.OffsetTop != info)
+            _info.OffsetTop = info;
+        var waiting = Mathf.Max(WaitingY, HudStyle.TopEdge);
+        if (_waiting.OffsetTop != waiting)
+            (_waiting.OffsetTop, _banner.OffsetTop) = (waiting, waiting + BannerBelow);
+    }
+
     private void UpdateUi(double delta)
     {
+        KeepBelowBar();
         if (WaitingFor.Count > 0 && _stalled >= StallNoticeSeconds)
         {
             _waiting.Text = UiText.F("Warte auf {0} … ({1:0} s)", string.Join(", ", WaitingFor.Select(p => _names.GetValueOrDefault(p, UiText.F("Spieler {0}", p + 1)))), _stalled);

@@ -57,7 +57,9 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 ### Interface and look
 
-- [#104](https://github.com/N2Devil/blue-heat-port-earth2150/issues/104) Review and rework the in-game UX/UI: command card size, pause banner over the windows, top bar with pause and game speed
+- [#224](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/224) The command card takes less of the screen with combat units selected
+- [#225](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/225) The rest of the in-game interface follows the interface size
+- [#226](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/226) The interface's parts move to the screen's corners: minimap top right, commands bottom right, tabs bottom left
 - [#106](https://github.com/N2Devil/blue-heat-port-earth2150/issues/106) Daylight a little too bright; a building's exit marks hard to see by day (the day is fitted to the original on four pairs; open: the exit marks on light ground against the original)
 - [#183](https://github.com/N2Devil/blue-heat-port-earth2150/issues/183) The transport centre's destination (the original's building command 0xFB for its type; no reader of it found yet; the rest of #182)
 - [#184](https://github.com/N2Devil/blue-heat-port-earth2150/issues/184) Fire at the ground for buildings: the original hands a point to each of a building's four cannons (building command 9, 0x424100); the port's Ctrl+click fires units only (the rest of #182)

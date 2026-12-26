@@ -119,6 +119,9 @@ public partial class QaDriver : Node
                     "planned" => PlannedScenario(), // buildings in a builder's Shift list planned on the ground (QaDriver.Planned.cs)
                     "domes" => DomesScenario(), // the sounds and the effect of UCS domes: every way the loop ends, pictures (QaDriver.Domes.cs)
                     "edgegrid" => EdgeGridScenario(), // the original's edge grid: Alt+G held, the minimap's switch, underground (QaDriver.EdgeGrid.cs)
+                    "topbar" => TopBarScenario(), // pause and speed in the top bar, its line, the windows below it (QaDriver.TopBar.cs)
+                    "topbar-net" => TopBarNet(), // a network game: no buttons, the key's toast, the status beside the bar
+                    "topbar-campaign" => TopBarCampaign(), // the home base's bar, the switch between the worlds while paused
                     "daylight" => DaylightScenario(), // the port's half of the daylight pairs against the original (QaDriver.Daylight.cs)
                     _ => Unknown(scenario),
                 });
@@ -2607,7 +2610,7 @@ public partial class QaDriver : Node
 
     // ================================================================== input, checks, screenshots
 
-    private void Push(InputEvent e) => GetViewport().PushInput(e);
+    private void Push(InputEvent e) => GetViewport().PushInput(e, inLocalCoords: true); // the same but for a scaled picture ("topbar" at 4K)
 
     private void Key(Key key, bool ctrl = false, bool shift = false)
     {

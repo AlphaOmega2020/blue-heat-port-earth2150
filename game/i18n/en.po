@@ -3583,6 +3583,14 @@ msgstr "No key bound"
 msgid "Kompass: Klick richtet die Ansicht nach Norden aus"
 msgstr "Compass: click to face north"
 
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: Spiel anhalten. Befehle können weiter gegeben werden."
+msgstr "Click: pause the game. You can still give orders."
+
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: eigene Pause beenden."
+msgstr "Click: end your pause."
+
 #: game/src/UI/HudGlobe.cs
 msgid "Weltkarte öffnen\nEinsatzgebiet: {0}"
 msgstr "Open the world map\nMission area: {0}"
@@ -4945,11 +4953,7 @@ msgstr "Pause in the unit designer"
 msgid "Pause im Forschungsfenster"
 msgstr "Pause in the research window"
 
-#: game/src/World/GameClock.cs
-msgid "{0}: {1} %"
-msgstr "{0}: {1}%"
-
-#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+#: game/src/Menu/OptionsPage.Game.cs
 msgid "Spielgeschwindigkeit"
 msgstr "Game speed"
 

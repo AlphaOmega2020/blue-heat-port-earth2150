@@ -1,5 +1,6 @@
 using Earth2150.Audio;
 using Earth2150.Controls;
+using Earth2150.Core;
 using Earth2150.Formats.Audio;
 using Earth2150.Menu;
 using Earth2150.Persistence;
@@ -100,9 +101,11 @@ public partial class QaDriver
 
         Check("3 × faster: 175 %", clock.Speed.Rate == 35 && Math.Abs(_view.TimeScale - 1.75) < 1e-9, $"rate {clock.Speed.Rate}, scale {_view.TimeScale}");
         var message = MenuText.T("translateMessageSpeedUp", "Spiel schneller");
-        Check("the original's message", ToastTexts().Any(t => t.Contains(message, StringComparison.Ordinal) && t.Contains("175", StringComparison.Ordinal)),
-            string.Join(" | ", ToastTexts()));
-        Check("the speed line under the clock", clock.ShownDetail.Contains("175", StringComparison.Ordinal), clock.ShownDetail);
+        await Frames(1);
+        var bar = ShownTopBar;
+        Check("the original's message under the top bar", bar?.ShownLine == UiText.F("{0} ({1} %)", message, 175), bar?.ShownLine ?? "no bar");
+        Check("the percentage in the top bar", bar?.GameTime.PercentButton.Text == UiText.F("{0} %", 175), bar?.GameTime.PercentButton.Text ?? "no bar");
+        Check("no layer over the windows", GetTree().Root.FindChild("ClockLayer", owned: false) == null);
         var fast = await TickRate(120);
         Check("the tick rate follows", fast > normal * 1.4, $"{normal:0.0} → {fast:0.0} ticks per second");
         await Shot("speed");
@@ -123,8 +126,9 @@ public partial class QaDriver
         Check("at least 25 %", clock.Speed.Rate == GameSpeed.MinRate && Math.Abs(_view.TimeScale - 0.25) < 1e-9, $"{clock.Speed.Rate}");
         Key(InputBindings.PrimaryKey(KeyActions.SpeedDefault));
         await Frames(2);
-        Check("normal speed key: 100 %", clock.Speed.Rate == GameSpeed.DefaultRate && Math.Abs(_view.TimeScale - 1) < 1e-9 && clock.ShownDetail.Length == 0,
-            $"{clock.Speed.Rate}");
+        Check("normal speed key: 100 %", clock.Speed.Rate == GameSpeed.DefaultRate && Math.Abs(_view.TimeScale - 1) < 1e-9 &&
+            bar?.GameTime.PercentButton.Text == UiText.F("{0} %", 100),
+            $"{clock.Speed.Rate}, {bar?.GameTime.PercentButton.Text}");
     }
 
     private async Task ClockPause(GameClock clock, GameSession session, List<int> squad)
@@ -136,7 +140,8 @@ public partial class QaDriver
         Key(InputBindings.PrimaryKey(KeyActions.Pause));
         await Frames(2);
         var pausedTick = _world.Tick;
-        Check("pause key pauses", clock.Paused && _view.TimeScale == 0 && clock.ShownBanner.Length > 0, $"banner '{clock.ShownBanner}'");
+        var bar = ShownTopBar;
+        Check("pause key pauses, the top bar shows it", clock.Paused && _view.TimeScale == 0 && bar is { GameTime.PauseButton.ButtonPressed: true, ShownLine.Length: > 0 }, $"line '{bar?.ShownLine}'");
         await Frames(40);
         Check("no ticks while paused", _world.Tick == pausedTick, $"{pausedTick} → {_world.Tick}");
 
