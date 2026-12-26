@@ -39,11 +39,14 @@ public partial class UnitDesigner : PanelContainer
 
     private HBoxContainer _tabBar = null!;
     private Label _subtitle = null!;
-    private GridContainer _chassisGrid = null!;
+    private HFlowContainer _chassisGrid = null!;
     private VBoxContainer _savedList = null!;
     private Label _savedTitle = null!;
     private VBoxContainer _slots = null!;
     private DesignPreview _preview = null!;
+    private Control _previewFrame = null!;
+    private ScrollContainer _resultScroll = null!;
+    private VBoxContainer _resultValues = null!;
     private LineEdit _nameEdit = null!;
     private GridContainer _stats = null!;
     private VBoxContainer _weapons = null!;
@@ -90,8 +93,9 @@ public partial class UnitDesigner : PanelContainer
         header.AddChild(HudStyle.Label(Menu.MenuText.T("translateConstructorDialogTitle", "Konstruktionszentrum"), 20, HudStyle.Text, HudStyle.Bold));
         _subtitle = HudStyle.Label("", 13, HudStyle.TextDim);
         _subtitle.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _subtitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _subtitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         header.AddChild(_subtitle);
-        header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
         _tabBar = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         _tabBar.AddThemeConstantOverride("separation", HudStyle.Px(3));
         header.AddChild(_tabBar);
@@ -110,16 +114,18 @@ public partial class UnitDesigner : PanelContainer
 
     private Control BuildChassisColumn()
     {
-        var column = Column(HudStyle.Px(316));
+        var column = Column(210, 316); // two tiles in a row at least, three at the full size
         column.AddChild(SectionLabel(Menu.MenuText.T("translateConstructorRadioChassis", "Chassis")));
         var scroll = new ScrollContainer
         {
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            CustomMinimumSize = new Vector2(0, HudStyle.Px(330)),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            SizeFlagsStretchRatio = 2,
+            CustomMinimumSize = new Vector2(0, HudStyle.Px(112)),
             MouseFilter = MouseFilterEnum.Pass,
         };
         column.AddChild(scroll);
-        _chassisGrid = new GridContainer { Columns = 3, MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _chassisGrid = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _chassisGrid.AddThemeConstantOverride("h_separation", HudStyle.Px(5));
         _chassisGrid.AddThemeConstantOverride("v_separation", HudStyle.Px(5));
         scroll.AddChild(_chassisGrid);
@@ -130,7 +136,7 @@ public partial class UnitDesigner : PanelContainer
         {
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
             SizeFlagsVertical = SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(0, HudStyle.Px(120)),
+            CustomMinimumSize = new Vector2(0, HudStyle.Px(64)),
             MouseFilter = MouseFilterEnum.Pass,
         };
         column.AddChild(savedScroll);
@@ -142,7 +148,7 @@ public partial class UnitDesigner : PanelContainer
 
     private Control BuildPartsColumn()
     {
-        var column = Column(HudStyle.Px(470));
+        var column = Column(238, 470); // one card in a row at least, two at the full size
         var scroll = new ScrollContainer
         {
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
@@ -158,8 +164,9 @@ public partial class UnitDesigner : PanelContainer
 
     private Control BuildResultColumn()
     {
-        var column = Column(HudStyle.Px(330));
-        var frame = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, HudStyle.Px(232)) };
+        var column = Column(300, 330);
+        var frame = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(0, HudStyle.Px(PreviewMinHeight)), SizeFlagsVertical = SizeFlags.ExpandFill };
+        _previewFrame = frame;
         var frameStyle = HudStyle.Inset(0);
         frameStyle.BgColor = new Color(0.05f, 0.062f, 0.075f, 0.95f);
         frame.AddThemeStyleboxOverride("panel", frameStyle);
@@ -201,21 +208,32 @@ public partial class UnitDesigner : PanelContainer
         nameRow.AddChild(auto);
         column.AddChild(nameRow);
 
-        column.AddChild(SectionLabel(UiText.L("Werte")));
-        _stats = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
+        // The values and weapons scroll where the window is low; the name, the warning and the buttons never do.
+        _resultScroll = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, HudStyle.Px(64)),
+            MouseFilter = MouseFilterEnum.Pass,
+        };
+        column.AddChild(_resultScroll);
+        _resultValues = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _resultValues.AddThemeConstantOverride("separation", HudStyle.Px(6));
+        _resultScroll.AddChild(_resultValues);
+        _resultValues.AddChild(SectionLabel(UiText.L("Werte")));
+        _stats = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _stats.AddThemeConstantOverride("h_separation", HudStyle.Px(14));
         _stats.AddThemeConstantOverride("v_separation", HudStyle.Px(1));
-        column.AddChild(_stats);
-        column.AddChild(SectionLabel(Menu.MenuText.T("translateTabWeapon", "Waffen")));
+        _resultValues.AddChild(_stats);
+        _resultValues.AddChild(SectionLabel(Menu.MenuText.T("translateTabWeapon", "Waffen")));
         _weapons = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         _weapons.AddThemeConstantOverride("separation", HudStyle.Px(2));
-        column.AddChild(_weapons);
+        _resultValues.AddChild(_weapons);
 
         _warning = HudStyle.Label("", 13, HudStyle.Bad, HudStyle.Medium);
         _warning.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _warning.CustomMinimumSize = new Vector2(HudStyle.Px(300), 0);
+        _warning.CustomMinimumSize = new Vector2(HudStyle.Px(280), 0);
         column.AddChild(_warning);
-        column.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
 
         var buttons = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         buttons.AddThemeConstantOverride("separation", HudStyle.Px(6));
@@ -243,9 +261,33 @@ public partial class UnitDesigner : PanelContainer
         return column;
     }
 
-    private static VBoxContainer Column(float width)
+    /// <summary>The preview's height in HUD units: what the values leave it, within these.</summary>
+    private const float PreviewMinHeight = 95, PreviewMaxHeight = 232;
+
+    /// <summary>
+    /// The values get the height they need and the preview the rest, at most <see cref="PreviewMaxHeight"/>. By stretch
+    /// ratios: the window's smallest size stays what it is.
+    /// </summary>
+    private void SharePreviewHeight()
     {
-        var column = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(width, 0) };
+        var both = _previewFrame.Size.Y + _resultScroll.Size.Y;
+        if (both <= 0)
+            return;
+        var preview = Mathf.Clamp(both - _resultValues.GetCombinedMinimumSize().Y, HudStyle.Pxf(PreviewMinHeight), HudStyle.Pxf(PreviewMaxHeight));
+        var values = Mathf.Max(both - preview, 1);
+        if (_previewFrame.SizeFlagsStretchRatio == preview && _resultScroll.SizeFlagsStretchRatio == values)
+            return;
+        _previewFrame.SizeFlagsStretchRatio = preview;
+        _resultScroll.SizeFlagsStretchRatio = values;
+    }
+
+    /// <summary>A column at least <paramref name="width"/> units wide; the columns share the window's width as their <paramref name="full"/> widths.</summary>
+    private static VBoxContainer Column(float width, float full)
+    {
+        var column = new VBoxContainer
+        {
+            MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(HudStyle.Px(width), 0), SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsStretchRatio = full,
+        };
         column.AddThemeConstantOverride("separation", HudStyle.Px(6));
         return column;
     }
@@ -295,6 +337,7 @@ public partial class UnitDesigner : PanelContainer
     {
         if (!Visible || Hud?.World == null)
             return;
+        SharePreviewHeight();
         // Research finished while the window is open: unlock tiles and upgrade lines.
         var key = $"{Hud.World.Player(Hud.Player).Research.Completed.Count}";
         if (key != _researchKey)
@@ -434,6 +477,10 @@ public partial class UnitDesigner : PanelContainer
         // Prefer a researched weapon, then any researched part, then the first (locked) one.
         return lines.FirstOrDefault(p => Available(p) && p.Category == ParCategory.Weapon) ?? lines.FirstOrDefault(Available) ?? lines.FirstOrDefault();
     }
+
+    /// <summary>The design shown, and the button that saves it (QA).</summary>
+    public string DesignShown => Blueprint;
+    public Button SaveButton => _saveButton;
 
     private string Blueprint => new DesignBlueprint(State.Chassis, State.Mounts.TakeWhile(m => m != null).Select(m => m!).ToList()).ToString();
 
@@ -665,16 +712,23 @@ public partial class UnitDesigner : PanelContainer
         if (sub)
             row.AddChild(HudStyle.Label("↳", 13, HudStyle.Accent, HudStyle.Bold));
         row.AddChild(SectionLabel(title));
-        var kindLabel = HudStyle.Label(kind, 12, HudStyle.TextFaint);
-        row.AddChild(kindLabel);
+        row.AddChild(Wrapped(HudStyle.Label(kind, 12, HudStyle.TextFaint)));
         if (note != null)
-            row.AddChild(HudStyle.Label(note, 12, HudStyle.Warn));
+            row.AddChild(Wrapped(HudStyle.Label(note, 12, HudStyle.Warn)));
         return row;
     }
 
-    private static GridContainer CardGrid()
+    /// <summary>A label that takes the width there is and breaks its text there, so that a long text does not widen its column.</summary>
+    private static Label Wrapped(Label label)
     {
-        var grid = new GridContainer { Columns = 2, MouseFilter = MouseFilterEnum.Ignore };
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        label.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        return label;
+    }
+
+    private static HFlowContainer CardGrid()
+    {
+        var grid = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", HudStyle.Px(5));
         grid.AddThemeConstantOverride("v_separation", HudStyle.Px(5));
         return grid;
@@ -995,7 +1049,7 @@ public partial class UnitDesigner : PanelContainer
             row.AddThemeConstantOverride("separation", HudStyle.Px(6));
             var name = HudStyle.Label((w.Count() > 1 ? $"{w.Count()}× " : "") + HudCatalog.ShortName(HudCatalog.Name(w.Key)), 13, HudStyle.Text, HudStyle.Medium);
             name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            name.ClipText = true;
+            name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             row.AddChild(name);
             row.AddChild(HudStyle.Label(UiText.F("{0} · RW {1:0} · {2} {3}", WeaponRating.Damage(Hud.World, Hud.Player, first), first.Range.ToFloat(), Lan("translateConstructorToAir", "Luft"), YesNo(first.CanTargetAir)), 12.5f,
                 first.CanTargetAir ? HudStyle.Power : HudStyle.TextDim));
@@ -1003,7 +1057,7 @@ public partial class UnitDesigner : PanelContainer
         }
 
         foreach (var part in HudCatalog.PartsOf(blueprint).Distinct().Select(Par.Find).OfType<ParEntity>().Where(p => p.Model is not Weapon))
-            _weapons.AddChild(HudStyle.Label($"{HudCatalog.Name(part.Name)} · {EquipmentRole(part)}", 13, HudStyle.TextDim));
+            _weapons.AddChild(Wrapped(HudStyle.Label($"{HudCatalog.Name(part.Name)} · {EquipmentRole(part)}", 13, HudStyle.TextDim)));
 
         // Warnings and the save button.
         var issues = Rules.Check(blueprint);
@@ -1024,7 +1078,7 @@ public partial class UnitDesigner : PanelContainer
     private void AddStat(string key, string value, Color? color = null)
     {
         _stats.AddChild(HudStyle.Label(key, 13, HudStyle.TextDim));
-        _stats.AddChild(HudStyle.Label(value, 13, color ?? HudStyle.Text, HudStyle.Medium));
+        _stats.AddChild(Wrapped(HudStyle.Label(value, 13, color ?? HudStyle.Text, HudStyle.Medium)));
     }
 
     private void Save()
@@ -1049,7 +1103,7 @@ public partial class UnitDesigner : PanelContainer
         var designs = DesignStore.For(State.Faction);
         if (designs.Count == 0)
         {
-            var empty = HudStyle.Label(UiText.L("Noch keine eigenen Entwürfe."), 13, HudStyle.TextFaint);
+            var empty = Wrapped(HudStyle.Label(UiText.L("Noch keine eigenen Entwürfe."), 13, HudStyle.TextFaint));
             _savedList.AddChild(empty);
             return;
         }

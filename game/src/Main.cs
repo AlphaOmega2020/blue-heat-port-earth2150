@@ -405,7 +405,7 @@ public partial class Main : Node3D
         compass.OffsetRight = -margin;
         compass.OffsetTop = HudStyle.Px(6);
         compass.OffsetBottom = HudStyle.Px(6) + compassSize;
-        _hudLayer.AddChild(compass);
+        AddBehindHud(compass);
 
         if (_levelId == null || WorldMap.For(_levelId) is not { } map)
             return;
@@ -416,8 +416,16 @@ public partial class Main : Node3D
         globe.OffsetRight = -margin - (compassSize - globeSize) / 2;
         globe.OffsetTop = compass.OffsetBottom;
         globe.OffsetBottom = compass.OffsetBottom + globeSize;
-        _hudLayer.AddChild(globe);
+        AddBehindHud(globe);
     }
+
+    /// <summary>Adds a part of the HUD before the command HUD in the layer: its windows then lie over the part, and get the clicks there (UI/GameHud.Windows).</summary>
+    private void AddBehindHud(Control part)
+    {
+        _hudLayer.AddChild(part);
+        GameHud.KeepAbove(part);
+    }
+
     public override void _ExitTree()
     {
         InputBindings.Changed -= RefreshHelp;

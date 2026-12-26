@@ -7,12 +7,16 @@ namespace Earth2150.UI;
 /// <summary>
 /// Mission presentation for campaign levels: goal list (top left), message log (left), a briefing dialog for
 /// incoming briefings (queued, does not pause the game), the "end mission" button and the result banner.
-/// Fed by <see cref="World.MissionBridge"/>; owns its child controls.
+/// Fed by <see cref="World.MissionBridge"/>; owns its child controls. The goals, the message log and the button stand
+/// in <see cref="Field"/>, behind the command HUD and its windows; the dialogs and the banner are above them.
 /// </summary>
 public partial class MissionPanel : Control
 {
     /// <summary>The panel's node name in its HUD layer.</summary>
     public static readonly NodePath NodeName = "MissionPanel";
+
+    /// <summary>The name of <see cref="Field"/> in the same layer.</summary>
+    public const string FieldName = "MissionField";
 
     private const int LogLines = 6;
     private const float GoalsY = 44, EndButtonY = 48, EndButtonHeight = 36;
@@ -26,6 +30,18 @@ public partial class MissionPanel : Control
     private ScrollContainer _dialogScroll = null!;
     private Button _endButton = null!;
     private Label _banner = null!;
+
+    /// <summary>The goals, the message lines and the "end mission" button.</summary>
+    public Control Field { get; } = new() { Name = FieldName, MouseFilter = MouseFilterEnum.Ignore };
+
+    /// <summary>Puts the panel into a HUD layer, its <see cref="Field"/> behind the layer's command HUD.</summary>
+    public void AddTo(CanvasLayer layer)
+    {
+        Field.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        layer.AddChild(Field);
+        GameHud.KeepAbove(Field);
+        layer.AddChild(this);
+    }
 
     /// <summary>Called when the player presses the end-mission button (after confirming <see cref="EndMissionQuestion"/>).</summary>
     public Action? EndMissionPressed { get; set; }
@@ -52,14 +68,14 @@ public partial class MissionPanel : Control
 
         _goals = new VBoxContainer { Position = new Vector2(16, GoalsY), MouseFilter = MouseFilterEnum.Ignore };
         _goals.AddThemeConstantOverride("separation", 2);
-        AddChild(_goals);
+        Field.AddChild(_goals);
 
         _log = new VBoxContainer
         {
             AnchorTop = 1, AnchorBottom = 1, OffsetLeft = 16, OffsetTop = -96 - 22 * LogLines, OffsetBottom = -96, OffsetRight = 720,
             MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End,
         };
-        AddChild(_log);
+        Field.AddChild(_log);
 
         BuildDialog();
 
@@ -70,7 +86,7 @@ public partial class MissionPanel : Control
             AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -360, OffsetRight = -180, OffsetTop = EndButtonY, OffsetBottom = EndButtonY + EndButtonHeight,
         };
         _endButton.Pressed += AskEndMission;
-        AddChild(_endButton);
+        Field.AddChild(_endButton);
 
         _banner = new Label
         {
@@ -169,6 +185,9 @@ public partial class MissionPanel : Control
     /// <see cref="GameHud"/>) begins there or lower.
     /// </summary>
     public float GoalsBottom => _goals is { } goals && goals.GetChildCount() > 0 && goals.IsVisibleInTree() ? goals.Position.Y + goals.GetCombinedMinimumSize().Y : 0;
+
+    /// <summary>Where the "end mission" button ends on the screen, 0 while it does not show: the tray (<see cref="GameHud"/>) begins below it.</summary>
+    public float EndButtonBottom => _endButton is { } button && button.IsVisibleInTree() ? button.OffsetBottom : 0;
 
     /// <summary>The goals and the end button keep below the top bar, its line and the level's name.</summary>
     private void KeepBelowBar()

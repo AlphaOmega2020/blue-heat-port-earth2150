@@ -54,8 +54,6 @@ public partial class GameHud
         var networks = PowerNetworkShown || powerSelected || placing is { Item3.Structure.NeedsNetwork: true };
         _powerOverlay.Player = Player;
         _powerOverlay.Show(networks && OnSurfaceView(), placing);
-        if (BuildingDialogOpen)
-            LayoutBuildingDialog();
     }
 
     // ------------------------------------------------------------------ power on/off
@@ -116,17 +114,15 @@ public partial class GameHud
         if (BuildingUpgradable(Current).FirstOrDefault() is not { } building)
             return;
         CancelMode(silent: true);
-        if (DesignerOpen)
-            CloseDesigner();
+        CloseWindowsBut(_buildingDialog); // one window at a time (GameHud.Windows.cs)
         if (_buildingDialog == null || !IsInstanceValid(_buildingDialog))
         {
             _buildingDialog = new BuildingUpgradeDialog { Name = "BuildingUpgrade", Hud = this, Visible = false };
-            _root.AddChild(_buildingDialog);
+            _windows.AddChild(_buildingDialog);
         }
 
         _buildingDialog.Open(building);
         _buildingDialog.Visible = true;
-        LayoutBuildingDialog();
         PlayClick();
     }
 
@@ -136,22 +132,6 @@ public partial class GameHud
             return;
         _buildingDialog!.Visible = false;
         PlayClick();
-    }
-
-    /// <summary>Centred over the play area left of the command card, like the unit designer.</summary>
-    private void LayoutBuildingDialog()
-    {
-        var dialog = _buildingDialog!;
-        var vp = GetViewportRect().Size;
-        var margin = HudStyle.Pxf(12);
-        var top = HudStyle.TopEdge;
-        var right = _commandCard != null && IsInstanceValid(_commandCard) && _commandCard.Visible ? _commandCard.Position.X - margin : vp.X - margin;
-        var bottom = (_selectionPanel.Visible ? _selectionPanel.Position.Y : vp.Y) - margin;
-        var area = new Rect2(margin, top, Mathf.Max(right - margin, 100), Mathf.Max(bottom - top, 100));
-        var min = dialog.GetCombinedMinimumSize();
-        var size = new Vector2(Mathf.Min(min.X, area.Size.X), Mathf.Min(min.Y, area.Size.Y));
-        dialog.Size = size;
-        dialog.Position = (area.Position + (area.Size - size) / 2).Floor();
     }
 
     /// <summary>Keys of this file: the networks' reach (anywhere in the game).</summary>
