@@ -395,7 +395,11 @@ public partial class HudCommandCard : PanelContainer
 public partial class HudToasts : VBoxContainer
 {
     private const double Lifetime = 3.2;
+    private const int MaxItems = 4;
     private readonly List<(PanelContainer Panel, double Age)> _items = [];
+
+    /// <summary>The height of <see cref="MaxItems"/> toasts one above the other at the HUD's scale, in pixels (the box gives each whole pixels): windows near them begin below.</summary>
+    public static float FullHeight => MaxItems * Mathf.Ceil(HudStyle.Medium.GetHeight(HudStyle.Px(16)) + 2 * HudStyle.Pxf(5)) + (MaxItems - 1) * HudStyle.Px(4);
 
     public override void _Ready()
     {
@@ -424,7 +428,7 @@ public partial class HudToasts : VBoxContainer
         panel.AddChild(label);
         AddChild(panel);
         _items.Add((panel, 0));
-        while (_items.Count > 4)
+        while (_items.Count > MaxItems)
         {
             _items[0].Panel.QueueFree();
             _items.RemoveAt(0);

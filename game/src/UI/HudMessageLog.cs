@@ -28,6 +28,8 @@ public partial class HudMessageLog : CanvasLayer
     /// <summary>Above the HUDs (2) and the network chat (3), below the replay bar (6), world map, debriefing and pause menu.</summary>
     public const int LayerIndex = 4;
 
+    private static readonly NodePath MissionHudPath = "Hud";
+
     public static HudMessageLog? Current { get; private set; }
 
     public required RtsCamera Camera { get; init; }
@@ -251,8 +253,10 @@ public partial class HudMessageLog : CanvasLayer
             return;
         var width = Mathf.Min(HudStyle.Pxf(500), viewport.X - 2 * margin);
         var bottom = _button.Position.Y - HudStyle.Pxf(6);
-        // As tall as its entries, at most 560 px (at 1080p) and clear of the goals in the top-left corner; longer lists scroll.
-        var most = Mathf.Max(Mathf.Min(HudStyle.Pxf(560), bottom - HudStyle.Pxf(120)), HudStyle.Pxf(100));
+        // As tall as its entries, at most 560 px (at 1080p) and clear of the goals in the top-left corner (which stand below the
+        // top bar, and the level's name when that moved down); longer lists scroll.
+        var goals = (CampaignWorlds.Current?.ShownHud?.GetParent() ?? GetParent()?.GetNodeOrNull(MissionHudPath))?.GetNodeOrNull<MissionPanel>(MissionPanel.NodeName)?.GoalsBottom ?? 0;
+        var most = Mathf.Max(Mathf.Min(HudStyle.Pxf(560), bottom - Mathf.Max(HudStyle.Pxf(120), goals > 0 ? goals + HudStyle.Pxf(6) : 0)), HudStyle.Pxf(100));
         var content = panel.GetCombinedMinimumSize().Y + _rows.GetCombinedMinimumSize().Y + HudStyle.Pxf(4);
         var height = Mathf.Clamp(content, Mathf.Min(HudStyle.Pxf(100), most), most);
         panel.Position = new Vector2(margin, bottom - height);

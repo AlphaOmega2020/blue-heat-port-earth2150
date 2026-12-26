@@ -11,6 +11,9 @@ namespace Earth2150.UI;
 /// </summary>
 public partial class MissionPanel : Control
 {
+    /// <summary>The panel's node name in its HUD layer.</summary>
+    public static readonly NodePath NodeName = "MissionPanel";
+
     private const int LogLines = 6;
     private const float GoalsY = 44, EndButtonY = 48, EndButtonHeight = 36;
 
@@ -122,7 +125,11 @@ public partial class MissionPanel : Control
     public void ShowGoals(IReadOnlyList<MissionGoal> goals)
     {
         foreach (var child in _goals.GetChildren())
+        {
+            _goals.RemoveChild(child); // at once: GoalsBottom must not count the old rows for a frame
             child.QueueFree();
+        }
+
         foreach (var goal in goals.Where(g => g.Enabled))
         {
             var (mark, color) = goal.State switch
@@ -156,6 +163,12 @@ public partial class MissionPanel : Control
     }
 
     private ResourceBar? _bar;
+
+    /// <summary>
+    /// Where the goal list ends on the screen, 0 while no goal shows: what stands below it at the left (the platoon strip,
+    /// <see cref="GameHud"/>) begins there or lower.
+    /// </summary>
+    public float GoalsBottom => _goals is { } goals && goals.GetChildCount() > 0 && goals.IsVisibleInTree() ? goals.Position.Y + goals.GetCombinedMinimumSize().Y : 0;
 
     /// <summary>The goals and the end button keep below the top bar, its line and the level's name.</summary>
     private void KeepBelowBar()

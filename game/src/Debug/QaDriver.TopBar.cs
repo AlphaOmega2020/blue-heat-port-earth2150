@@ -40,6 +40,8 @@ public partial class QaDriver
         if (!await RequireGame())
             return;
         var wanted = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--topbar-size=", StringComparison.Ordinal))?["--topbar-size=".Length..];
+        var window = GetWindow();
+        var (scaleMode, scaleAspect, scaleSize) = (window.ContentScaleMode, window.ContentScaleAspect, window.ContentScaleSize);
         // Windows gives no window larger than the screen: the picture is then drawn at the wanted size in a smaller one. The
         // compass keeps the size it got at the start (#225).
         if (wanted?.Split('x') is [var w, var h] && new Vector2I(int.Parse(w), int.Parse(h)) is var asked && GetWindow().Size != asked)
@@ -77,14 +79,17 @@ public partial class QaDriver
             }
 
             await SetUiScale(1.5f);
-            await TopBarLanguages(clock, bar);
+            await TopBarLanguages(clock, bar, centre);
             await SetUiScale(1f);
             await TopBarReasons(clock, bar, centre);
+            await TopBarToasts(bar);
+            await TopBarRebuild(bar);
             await TopBarKeepsState(clock, bar);
         }
         finally
         {
             (GameSettings.PauseInDesigner, GameSettings.PauseInResearch, GameSettings.ShowSpeedMessages, GameSettings.MouseScheme) = (designer, research, messages, scheme);
+            (window.ContentScaleMode, window.ContentScaleAspect, window.ContentScaleSize) = (scaleMode, scaleAspect, scaleSize);
             await SetUiScale(scale);
         }
     }
@@ -126,6 +131,11 @@ public partial class QaDriver
         CheckTopBarPlaces($"paused {at}", bar);
         await Shot($"paused_{scale * 100:0}");
         var places = (time.PauseButton.GetGlobalRect(), time.FasterButton.GetGlobalRect());
+        // The keys stay the game's: with the keyboard focus the pause button would take Space for itself and end the pause.
+        var focused = GetViewport().GuiGetFocusOwner();
+        Key(Godot.Key.Space);
+        await Frames(3);
+        Check($"the buttons take no keyboard focus, Space does not press them {at}", focused == null && clock.Paused, $"focus {focused?.Name}, paused {clock.Paused}");
 
         // A click on the bar beside the buttons stays there too.
         await Click(bar.BarRect.Position + new Vector2(HudStyle.Pxf(6), bar.BarRect.Size.Y / 2));
@@ -134,12 +144,14 @@ public partial class QaDriver
 
         // Every step: down to 25 %, up to 250 %, and back by a click on the percentage.
         var shown = new List<string>();
-        var kept = true;
+        var moved = new List<string>();
         async Task Press(Button button)
         {
             await ClickControl(button);
             shown.Add(time.PercentButton.Text);
-            kept &= (time.PauseButton.GetGlobalRect(), time.FasterButton.GetGlobalRect()) == places && Math.Abs(_view.TimeScale - clock.Speed.Percent / 100.0) < 1e-9;
+            var (now, pace) = ((time.PauseButton.GetGlobalRect(), time.FasterButton.GetGlobalRect()), clock.Speed.Percent / 100.0);
+            if (now != places || Math.Abs(_view.TimeScale - pace) >= 1e-9)
+                moved.Add($"{time.PercentButton.Text}: {now} for {places}, runs at {_view.TimeScale}");
         }
 
         for (var i = 0; i < 3; i++)
@@ -150,7 +162,7 @@ public partial class QaDriver
         Check($"at 250 % faster is off {at}", clock.Speed.Rate == GameSpeed.MaxRate && time.FasterButton.Disabled && !time.SlowerButton.Disabled, $"{clock.Speed.Rate}");
         var steps = new[] { 75, 50, 25, 50, 75, 100, 125, 150, 175, 200, 225, 250 }.Select(p => UiText.F("{0} %", p));
         Check($"every step shows its percentage {at}", shown.SequenceEqual(steps), string.Join(", ", shown));
-        Check($"the buttons keep their places, the game runs at the speed shown {at}", kept);
+        Check($"the buttons keep their places, the game runs at the speed shown {at}", moved.Count == 0, string.Join("; ", moved));
         Check($"the message about the speed is in the line, not in the toasts {at}",
             bar.ShownLine == UiText.F("{0} ({1} %)", MenuText.T("translateMessageSpeedUp", "Spiel schneller"), 250) && !ToastTexts().Any(t => t.Contains("250", StringComparison.Ordinal)),
             $"{bar.ShownLine} / {string.Join(" | ", ToastTexts())}");
@@ -223,6 +235,8 @@ public partial class QaDriver
         await Frames(6);
         Check($"the research window's option pauses {at}", clock.Speed.Reasons == PauseReason.Research, $"{clock.Speed.Reasons}");
         Clear("the research window (its option)", _hud.ResearchTree);
+        var treeTop = _hud.ResearchTree?.GetGlobalRect().Position.Y ?? 0;
+        Check($"the research window begins below the F1 help {at}", treeTop >= bar.HelpBottom, $"window {treeTop}, help ends {bar.HelpBottom}");
         await Shot($"research_{scale * 100:0}");
         PressAction(KeyActions.ResearchTree);
         await Frames(4);
@@ -238,6 +252,12 @@ public partial class QaDriver
         _hud.OpenDesigner();
         await Frames(4);
         Clear("the designer (the player's pause)", Find<UI.Designer.UnitDesigner>(_hud));
+        await ClickControl(bar.GameTime.FasterButton);
+        Check($"the speed changes with the designer open {at}", clock.Speed.Percent == 125 && clock.Paused && bar.ShownLine.Contains(UiText.F("{0} %", 125), StringComparison.Ordinal), bar.ShownLine);
+        Clear("the designer (a speed message)", Find<UI.Designer.UnitDesigner>(_hud));
+        clock.SetRate(GameSpeed.DefaultRate);
+        await Frames(2);
+        Check($"a speed set in the options ends the message {at}", bar.ShownLine.StartsWith(PauseWord, StringComparison.Ordinal), bar.ShownLine);
         _hud.CloseDesigner();
         await ClickControl(bar.GameTime.PauseButton);
         _selection.Select([]);
@@ -281,30 +301,116 @@ public partial class QaDriver
         await Frames(3);
     }
 
-    /// <summary>The longest line (both options) in every language, uncut and left of the compass.</summary>
-    private async Task TopBarLanguages(GameClock clock, ResourceBar bar)
+    /// <summary>
+    /// The longest lines in every language, as the bar really shows them: the designer and a research centre's topics both
+    /// hold the game (both options named), and the player's pause with a speed message (with the key). The line is as wide
+    /// as its shown text needs, its label is not cut, and it ends with that language's hint or key. Where the full head does
+    /// not fit, the shortened one is shown, never a cut hint. A line left in the language before (the clock's handler of
+    /// <see cref="UiText.Changed"/> gone) ends with the wrong hint.
+    /// </summary>
+    private async Task TopBarLanguages(GameClock clock, ResourceBar bar, Unit centre)
     {
         var language = UiText.Language;
-        clock.Speed.SetPause(PauseReason.Player, true);
+        var gap = HudStyle.Pxf(8);
+        GameSettings.PauseInDesigner = GameSettings.PauseInResearch = true;
+        _selection.Select([centre.Id]);
+        await Frames(4);
+        _hud.OpenDesigner();
+        await Frames(4);
         try
         {
             foreach (var (code, _) in UiText.Languages)
             {
                 UiText.Select(code);
                 await Frames(4);
-                CheckTopBarPlaces($"paused, {code}", bar);
-                // Both options at once: the reasons are set again by the clock each frame, so the text is measured here.
-                var longest = string.Join("   ·   ", UiText.L("Pause im Konstruktionsfenster"), UiText.L("Pause im Forschungsfenster"), OrdersHint);
-                var needed = HudStyle.Medium.GetStringSize(longest, fontSize: HudStyle.Px(14)).X + 2 * HudStyle.Pxf(12);
+                Check($"both options hold the game, {code}", clock.Speed.Reasons == (PauseReason.Designer | PauseReason.Research), $"{clock.Speed.Reasons}");
+                CheckTopBarPlaces($"both options, {code}", bar);
+                CheckTopBarLine($"both options, {code}", bar, OrdersHint);
+                // The full head wherever it fits left of the compass (the test's own sum of the parts, measured the same way).
+                var full = string.Join("   ·   ", DesignerOption, ResearchOption, OrdersHint);
                 var compass = Find<HudCompass>(GetTree().CurrentScene)!.GetGlobalRect().Position.X; // checked by CheckTopBarPlaces above
-                Check($"the longest line fits left of the compass, {code}", needed <= compass, $"{needed:0} of {compass:0} px");
+                var fits = Mathf.Ceil(HudStyle.Medium.GetStringSize(full, fontSize: HudStyle.Px(14)).X) + 2 * HudStyle.Pxf(12) + 2 <= compass - 2 * gap;
+                Check($"the head is full when it fits and shortened when not, {code}", (bar.ShownLine == full) == fits, $"{(fits ? "fits" : "does not fit")}: \"{bar.ShownLine}\"");
+            }
+
+            _hud.CloseDesigner();
+            _selection.Select([]);
+            GameSettings.PauseInDesigner = GameSettings.PauseInResearch = false;
+            await Frames(4);
+            clock.TogglePause();
+            foreach (var (code, _) in UiText.Languages)
+            {
+                UiText.Select(code);
+                clock.SpeedNormal(); // the message shows for 3.2 s: put up again in each language
+                await Frames(4);
+                var message = UiText.F("{0} ({1} %)", MenuText.T("translateMessageSpeedDefault", "Normale Spielgeschwindigkeit"), 100);
+                Check($"the speed message is up, {code}", bar.ShownLine.StartsWith(message, StringComparison.Ordinal) || bar.ShownLine.StartsWith(UiText.F("{0} %", 100) + "   ·   ", StringComparison.Ordinal), bar.ShownLine);
+                CheckTopBarPlaces($"paused with a message, {code}", bar);
+                CheckTopBarLine($"paused with a message, {code}", bar, UiText.F("Befehle werden beim Fortsetzen ausgeführt · {0}: weiter", InputBindings.Label(KeyActions.Pause)));
             }
         }
         finally
         {
             UiText.Select(language);
-            clock.Speed.SetPause(PauseReason.Player, false);
-            await Frames(4);
+            _hud.CloseDesigner();
+            _selection.Select([]);
+            GameSettings.PauseInDesigner = GameSettings.PauseInResearch = false;
+            if (clock.Speed.Reasons.HasFlag(PauseReason.Player))
+                clock.TogglePause();
+            await NoMessage(bar, clock); // the last language's message would stand in the lines that follow
+        }
+    }
+
+    /// <summary>The line as the bar shows it: as wide as its text needs (box and label), and ending with <paramref name="ending"/>.</summary>
+    private void CheckTopBarLine(string when, ResourceBar bar, string ending)
+    {
+        var shown = bar.ShownLine;
+        var label = bar.GetNode("Line").GetChildOrNull<Label>(0);
+        var width = HudStyle.Medium.GetStringSize(shown, fontSize: HudStyle.Px(14)).X;
+        Check($"the line is not cut and ends with its hint, {when}",
+            shown.EndsWith(ending, StringComparison.Ordinal) && bar.LineRect.Size.X >= width + 2 * HudStyle.Pxf(12) && label != null && label.Size.X >= width,
+            $"\"{shown}\" needs {width:0} px and its margins, line {bar.LineRect.Size.X:0}, label {label?.Size.X:0}, ends with \"{ending}\": {shown.EndsWith(ending, StringComparison.Ordinal)}");
+    }
+
+    /// <summary>Four toasts at most: they begin below the help, and end where <see cref="GameHud.ToastsBottom"/> says (the alliance window begins there).</summary>
+    private async Task TopBarToasts(ResourceBar bar)
+    {
+        for (var i = 0; i < 4; i++)
+            _hud.Toast($"top bar toast {i}", HudStyle.Warn);
+        await Frames(3);
+        var panels = Collect<HudToasts>(GetTree().CurrentScene).SelectMany(t => t.GetChildren().OfType<Control>()).ToList();
+        var (top, bottom) = panels.Count == 0 ? (0f, 0f) : (panels.Min(p => p.GetGlobalRect().Position.Y), panels.Max(p => p.GetGlobalRect().End.Y));
+        Check("four toasts stand below the F1 help and end where the alliance window begins", panels.Count == 4 && top >= bar.HelpBottom && bottom <= _hud.ToastsBottom + 0.5f,
+            $"{panels.Count} toasts {top}..{bottom}, help ends {bar.HelpBottom}, window from {_hud.ToastsBottom}");
+        await RealSeconds(GameClock.MessageSeconds + 0.4); // as long as a toast lives
+    }
+
+    /// <summary>A bar built again (the HUD does it on a new scale, language or key binding) is laid out whole by that build, not after two frames.</summary>
+    private async Task TopBarRebuild(ResourceBar bar)
+    {
+        var before = bar.GameTime;
+        InputBindings.NotifyChanged();
+        var built = await Until(() => bar.GameTime != before, 120);
+        var first = bar.BarRect.Size.X; // as the build itself laid it out
+        await Frames(6);
+        Check("a bar built again is laid out whole at once", built && Math.Abs(first - bar.BarRect.Size.X) < 0.5f, $"built {built}, first {first}, later {bar.BarRect.Size.X}");
+
+        // The clock runs on during the checks above: the bar keeps its width only if every digit has room.
+        foreach (var widest in new[] { "00:00", "0:00:00", "999 999", "9999 / 9999" })
+        {
+            var label = ResourceBar.MakeLabel(HudStyle.Text, widest);
+            bar.AddChild(label);
+            var room = label.CustomMinimumSize.X;
+            var wider = new List<string>();
+            for (var digit = '0'; digit <= '9'; digit++)
+            {
+                label.Text = ResourceBar.WithDigits(widest, digit);
+                if (label.GetCombinedMinimumSize().X > room)
+                    wider.Add($"{label.Text} {label.GetCombinedMinimumSize().X}");
+            }
+
+            label.QueueFree();
+            Check($"every digit has room in \"{widest}\"", room > 0 && wider.Count == 0, $"room {room}, wider: {string.Join(", ", wider)}");
         }
     }
 
@@ -345,6 +451,19 @@ public partial class QaDriver
     /// </summary>
     private async Task TopBarNet()
     {
+        var scale = GameSettings.UiScale;
+        try
+        {
+            await TopBarNetChecks();
+        }
+        finally
+        {
+            await SetUiScale(scale);
+        }
+    }
+
+    private async Task TopBarNetChecks()
+    {
         if (!await RequireGame())
             return;
         var running = await Until(() => Net.NetGame.Active && _world.Tick > 100, 6000);
@@ -357,23 +476,87 @@ public partial class QaDriver
         var tick = _world.Tick;
         Check("the pause key's toast", ToastTexts().Contains(UiText.L("Im Netzwerkspiel nicht möglich")), string.Join(" | ", ToastTexts()));
         Check("the game goes on, the line stays empty", await Until(() => _world.Tick > tick + 20, 600) && bar.ShownLine.Length == 0, bar.ShownLine);
+        var scene = GetTree().CurrentScene;
+        var help = scene.GetNodeOrNull<Label>("Hud/Help");
+        if (help != null)
+            help.Visible = true;
+        Rect2 Status()
+        {
+            var status = Find<Label>(scene, l => l.IsVisibleInTree() && l.Name == Net.NetGame.StatusName);
+            var text = status?.GetGlobalRect() ?? default;
+            // Right-aligned in a wider label: only the text counts.
+            var width = status?.GetThemeFont("font").GetStringSize(status.Text, fontSize: status.GetThemeFontSize("font_size")).X ?? 0;
+            return new Rect2(text.End.X - width, text.Position.Y, width, text.Size.Y);
+        }
+
         foreach (var scale in TopBarScales)
         {
             await SetUiScale(scale);
             await RealSeconds(0.6); // the status is written twice a second
-            var status = Find<Label>(GetTree().CurrentScene, l => l.Text.StartsWith("Multiplayer", StringComparison.Ordinal));
-            var text = status?.GetGlobalRect() ?? default;
-            // Right-aligned in a wider label: only the text counts.
-            var width = status?.GetThemeFont("font").GetStringSize(status.Text, fontSize: status.GetThemeFontSize("font_size")).X ?? 0;
-            var shown = new Rect2(text.End.X - width, text.Position.Y, width, text.Size.Y);
+            var shown = Status();
             Check($"the status stands clear of the bar at {scale * 100:0} %", shown.HasArea() && !shown.Intersects(bar.BarRect), $"status {shown}, bar {bar.BarRect}");
+            Check($"no room is kept for a line that never shows at {scale * 100:0} %", bar.WidestLineRect.Size.X == 0, $"{bar.WidestLineRect}");
+            Check($"and of the help at {scale * 100:0} %", help is { Visible: true } && !shown.Intersects(help.GetGlobalRect()), $"status {shown}, help {help?.GetGlobalRect()}");
         }
 
         await SetUiScale(1f);
         await Shot("status");
+
+        // The waiting text's row: the connection is ended, so the label says "Warte auf …" (this side no longer hears the
+        // other) or "Verbindung beendet.". The status, the help and that text are never on one another.
+        Net.NetGame.Current?.Session.Close();
+        foreach (var scale in TopBarScales)
+        {
+            await SetUiScale(scale);
+            await RealSeconds(0.6);
+            var waiting = Find<Label>(scene, l => l.IsVisibleInTree() && l.Name == Net.NetGame.WaitingName && l.Text.Length > 0)?.GetGlobalRect() ?? default;
+            var shown = Status();
+            var helpRect = help is { Visible: true } ? help.GetGlobalRect() : default;
+            Check($"status, help and waiting text do not touch at {scale * 100:0} %", waiting.HasArea() && shown.HasArea() && helpRect.HasArea() &&
+                                                                                        !shown.Intersects(helpRect) && !waiting.Intersects(helpRect) && !waiting.Intersects(shown),
+                $"status {shown}, help {helpRect}, waiting {waiting}");
+            await Shot($"waiting_{scale * 100:0}");
+        }
+
+        await SetUiScale(1f);
+        // A player's name is another player's text: one short line, whatever that side sent, and a text of many lines in the
+        // banner moves the toasts no further than one line does.
+        var name = Net.NetSession.CleanName(" A\nB\u2028C" + new string('x', 200));
+        Check("a peer's name is one short line", name == "A B C" + new string('x', Net.NetSession.MaxNameLength - 5), name);
+        if (Find<Label>(scene, l => l.Name == Net.NetGame.BannerName) is not { } banner)
+        {
+            Check("the network game's banner", false);
+            return;
+        }
+
+        (banner.Text, banner.Visible) = ("one line", true);
+        await Frames(4);
+        var one = Net.NetGame.TextsBottom;
+        banner.Text = string.Join('\n', Enumerable.Repeat("line", 60));
+        await Frames(4);
+        _hud.Toast("top bar toast", HudStyle.Warn);
+        await Frames(3);
+        var toast = Collect<HudToasts>(GetTree().CurrentScene).SelectMany(t => t.GetChildren().OfType<Control>()).LastOrDefault()?.GetGlobalRect() ?? default;
+        Check("a long text in the banner does not push the toasts away", one > 0 && Net.NetGame.TextsBottom == one && toast.HasArea() && toast.Position.Y >= one && toast.End.Y < GetViewport().GetVisibleRect().Size.Y / 2,
+            $"texts end {one} and {Net.NetGame.TextsBottom}, toast {toast}");
+        banner.Visible = false;
     }
 
     private async Task TopBarCampaign()
+    {
+        var (scale, designer) = (GameSettings.UiScale, GameSettings.PauseInDesigner);
+        try
+        {
+            await TopBarCampaignChecks();
+        }
+        finally
+        {
+            GameSettings.PauseInDesigner = designer;
+            await SetUiScale(scale);
+        }
+    }
+
+    private async Task TopBarCampaignChecks()
     {
         // The home base on its own first, then its mission next to it.
         var home = await UntilSkippingVideos(() => TopBarWorlds is { HasMission: false } && GameClock.Current is { Available: true }, 6000) && await WaitForGame(600);
@@ -399,12 +582,24 @@ public partial class QaDriver
         if (!started || TopBarWorlds is not { } worlds || GameClock.Current is not { } clock || ShownTopBar is not { } mission)
             return;
 
+        // One platoon, for the strip that stands under the goals.
+        var squad = SpawnSquad(2, 0);
+        _selection.Select(squad);
+        await Frames(4);
+        PressAction(KeyActions.PlatoonCreate);
+        var formed = await Until(() => _world.Platoons.Any(p => p.Owner == _player), 60);
+        Check("a platoon is formed in the mission", formed && squad.Count == 2);
+        _selection.Select([]);
+        await Frames(4);
         foreach (var scale in TopBarScales)
         {
             await SetUiScale(scale);
             CheckTopBarPlaces($"mission at {scale * 100:0} %", mission);
             var goals = Find<MissionPanel>(mission.GetParent())?.GetChildOrNull<Control>(0)?.GetGlobalRect();
             Check($"the goals begin below the bar and the level's name at {scale * 100:0} %", goals is { } g && g.Position.Y >= mission.LeftTop && g.Position.Y >= mission.BarRect.End.Y, $"goals {goals}, top {mission.LeftTop}");
+            var strip = _hud.PlatoonStrip; // the driver's HUD is the mission's
+            Check($"the platoons begin below the goals at {scale * 100:0} %", goals is { Size.Y: > 0 } list && strip is { } icons && icons.IsVisibleInTree() && icons.GetGlobalRect() is var rect && rect.HasArea() && rect.Position.Y >= list.End.Y,
+                $"goals {goals}, platoons {strip?.GetGlobalRect()}");
             await Shot($"mission_{scale * 100:0}");
         }
 

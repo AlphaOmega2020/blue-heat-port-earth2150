@@ -3584,7 +3584,7 @@ msgid "Kompass: Klick richtet die Ansicht nach Norden aus"
 msgstr "Compass: click to face north"
 
 #: game/src/UI/HudGameTime.cs
-msgid "Klick: Spiel anhalten. Befehle können weiter gegeben werden."
+msgid "Klick: Spiel anhalten. Befehle sind weiterhin möglich."
 msgstr "Click: pause the game. You can still give orders."
 
 #: game/src/UI/HudGameTime.cs
@@ -4970,16 +4970,16 @@ msgid "Spielablauf"
 msgstr "Gameplay"
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
-msgstr "The speed a game starts at; 100% as in the original. During a game the keys “Speed up”, “Slow down” and “Normal speed” change it in steps of 25% (Options › Controls › Key bindings). Not in network games."
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Knöpfe in der oberen Leiste und die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
+msgstr "The speed a game starts at; 100% as in the original. During a game the buttons in the top bar and the keys “Speed up”, “Slow down” and “Normal speed” change it in steps of 25% (Options › Controls › Key bindings). Not in network games."
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Meldung bei Geschwindigkeitswechsel"
 msgstr "Message on speed change"
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Die Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, wie im Original."
-msgstr "The game speed keys report the new speed, as in the original."
+msgid "Knöpfe und Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, die Tasten wie im Original."
+msgstr "The game speed buttons and keys report the new speed, the keys as in the original."
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Das Spiel hält an, solange das Konstruktionszentrum offen ist."

@@ -22,10 +22,10 @@ public partial class OptionsPage
                     GameSettings.GameSpeed = World.GameSpeed.Clamp((int)Math.Round(v));
                     World.GameClock.Current?.SetRate(GameSettings.GameSpeed); // a running game follows at once
                 }),
-            UiText.L("Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ " +
+            UiText.L("Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Knöpfe in der oberen Leiste und die Tasten „Spiel schneller“, „Spiel langsamer“ " +
                      "und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel.")));
         column.AddChild(MenuWidgets.Row(UiText.L("Meldung bei Geschwindigkeitswechsel"), Toggle(GameSettings.ShowSpeedMessages, on => GameSettings.ShowSpeedMessages = on),
-            UiText.L("Die Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, wie im Original.")));
+            UiText.L("Knöpfe und Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, die Tasten wie im Original.")));
         column.AddChild(MenuWidgets.Row(MenuText.T("translateOptionsPauseInConstructionDialog", "Pause im Konstruktionsfenster"),
             Toggle(GameSettings.PauseInDesigner, on => GameSettings.PauseInDesigner = on),
             UiText.L("Das Spiel hält an, solange das Konstruktionszentrum offen ist.")));

@@ -183,7 +183,7 @@ public partial class LobbyPage : Control
         column.AddThemeConstantOverride("separation", MenuStyle.Px(12));
         center.AddChild(column);
 
-        var name = new LineEdit { Text = _name, MaxLength = 24, CustomMinimumSize = new Vector2(MenuStyle.Px(320), MenuStyle.Px(38)) };
+        var name = new LineEdit { Text = _name, MaxLength = NetSession.MaxNameLength, CustomMinimumSize = new Vector2(MenuStyle.Px(320), MenuStyle.Px(38)) };
         name.TextChanged += t => _name = t;
         column.AddChild(MenuWidgets.Row(MenuText.T("translateEarthNetUserName", "Spielername"), name, labelWidth: 220));
         column.AddChild(MenuWidgets.Spacer(10));

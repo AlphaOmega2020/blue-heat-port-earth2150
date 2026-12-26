@@ -95,7 +95,7 @@ public partial class HudGameTime : HBoxContainer
         InputBindings.Map.Def(KeyActions.Pause).Name + "\n" +
         (GameClock.Current?.Speed.Reasons.HasFlag(PauseReason.Player) == true
             ? UiText.L("Klick: eigene Pause beenden.")
-            : UiText.L("Klick: Spiel anhalten. Befehle können weiter gegeben werden.")) + KeyLine(KeyActions.Pause);
+            : UiText.L("Klick: Spiel anhalten. Befehle sind weiterhin möglich.")) + KeyLine(KeyActions.Pause);
 
     private static string KeyLine(string action) => InputBindings.Label(action) is { Length: > 0 } key ? "\n" + UiText.F("Taste: {0}", key) : "";
 }

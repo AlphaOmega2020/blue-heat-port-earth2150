@@ -98,6 +98,41 @@ public class TopBarLayoutTests
     }
 
     [Fact]
+    public void Head_is_shortened_only_where_the_line_does_not_fit()
+    {
+        // The longest line of a language needs about 1156 px at 150 % interface size in a 1440 px wide window.
+        Assert.False(TopBarLayout.Shortens(1156, 1209));
+        Assert.False(TopBarLayout.Shortens(1156, 1156));
+        Assert.True(TopBarLayout.Shortens(1156, 1049));
+        Assert.Equal(1156f, TopBarLayout.Shown(1156, 800, 1209));
+        Assert.Equal(800f, TopBarLayout.Shown(1156, 800, 1049));
+    }
+
+    [Fact]
+    public void Widest_line_is_the_same_whichever_line_is_up()
+    {
+        // Pause with its key, both options, a speed message with the key: full and shortened widths.
+        float[] full = [610, 1156, 1070], shortened = [610, 790, 700];
+        Assert.Equal(1156f, TopBarLayout.WidestShown(full, shortened, 1209));
+        // Where the room is 1049 the two long ones go short: 790 is the widest, and it fits.
+        Assert.Equal(790f, TopBarLayout.WidestShown(full, shortened, 1049));
+        // Where it is smaller than any head can be, the line is cut to the room by the place (PlaceLine).
+        Assert.Equal(790f, TopBarLayout.WidestShown(full, shortened, 650));
+        Assert.Equal((12f, 650f), TopBarLayout.PlaceLine(500, 790, 12, 662));
+        Assert.Equal(0f, TopBarLayout.WidestShown([], [], 1000));
+    }
+
+    [Fact]
+    public void Line_with_the_whole_room_begins_left_of_where_the_name_ends()
+    {
+        // 1440 x 1080 at 150 %: the line goes left until it ends at the compass and passes under the level's name (which stands
+        // above it and ends at 177), whole, where the name used to cut its room to 1020.
+        var (x, width) = TopBarLayout.PlaceLine(720, 1156, 12, 1209);
+        Assert.Equal((53f, 1156f), (x, width));
+        Assert.True(x < 177 && width > 1209 - 177);
+    }
+
+    [Fact]
     public void Line_is_centred_under_the_bar_between_name_and_compass()
     {
         Assert.Equal((800f, 400f), TopBarLayout.PlaceLine(1000, 400, 200, 1700));

@@ -1203,7 +1203,7 @@ msgstr ""
 msgid "In Schritten von 25 % bis hinunter auf 25 %. Nicht im Netzwerkspiel."
 msgstr ""
 
-#: game/src/Controls/KeyActions.cs game/src/World/GameClock.cs
+#: game/src/Controls/KeyActions.cs game/src/Debug/QaDriver.TopBar.cs game/src/World/GameClock.cs
 msgid "Normale Spielgeschwindigkeit"
 msgstr ""
 
@@ -1251,7 +1251,7 @@ msgstr ""
 msgid "{0} ({1} %)"
 msgstr ""
 
-#: game/src/Debug/QaDriver.Clock.cs game/src/Debug/QaDriver.TopBar.cs game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.Game.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudGameTime.cs game/src/UI/HudRoster.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+#: game/src/Debug/QaDriver.Clock.cs game/src/Debug/QaDriver.TopBar.cs game/src/Menu/MenuWidgets.cs game/src/Menu/OptionsPage.Game.cs game/src/Menu/OptionsPage.cs game/src/UI/Designer/UnitDesigner.cs game/src/UI/HudGameTime.cs game/src/UI/HudRoster.cs game/src/UI/HudSelectionPanel.Support.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs game/src/World/GameClock.cs
 msgid "{0} %"
 msgstr ""
 
@@ -2348,7 +2348,7 @@ msgid "Spielgeschwindigkeit"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Knöpfe in der oberen Leiste und die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs
@@ -2356,7 +2356,7 @@ msgid "Meldung bei Geschwindigkeitswechsel"
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Die Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, wie im Original."
+msgid "Knöpfe und Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, die Tasten wie im Original."
 msgstr ""
 
 #: game/src/Menu/OptionsPage.Game.cs
@@ -5369,7 +5369,7 @@ msgstr ""
 msgid "Jede Waffe des Gebäudes wird durch die beste erforschte ihrer Reihe ersetzt, jeweils zum halben Preis."
 msgstr ""
 
-#: game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudSelectionPanel.cs game/src/UI/HudTray.cs game/src/UI/ResearchTreeDialog.cs game/src/World/GameClock.cs
 msgid "Forschung"
 msgstr ""
 
@@ -5381,7 +5381,7 @@ msgstr ""
 msgid "Das Hauptquartier wählt die Forschung selbst, solange es Strom hat. Jedes Hauptquartier führt einen Auftrag, jeden Auftrag nur eines."
 msgstr ""
 
-#: game/src/UI/HudCommandCard.cs game/src/UI/HudTray.cs
+#: game/src/UI/HudCommandCard.cs game/src/UI/HudTray.cs game/src/World/GameClock.cs
 msgid "Konstruktion"
 msgstr ""
 
@@ -5698,7 +5698,7 @@ msgid "Klick: eigene Pause beenden."
 msgstr ""
 
 #: game/src/UI/HudGameTime.cs
-msgid "Klick: Spiel anhalten. Befehle können weiter gegeben werden."
+msgid "Klick: Spiel anhalten. Befehle sind weiterhin möglich."
 msgstr ""
 
 #: game/src/UI/HudGlobe.cs

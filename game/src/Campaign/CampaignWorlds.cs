@@ -140,8 +140,10 @@ public partial class CampaignWorlds : Node
 
     private SelectionController _baseSelection = null!;
 
-    /// <summary>The command HUD of the world shown (toasts go there).</summary>
-    public GameHud? ShownHud => BaseShown ? _baseGameHud : _hudLayer.GetNodeOrNull<GameHud>("GameHud");
+    private static readonly NodePath GameHudPath = "GameHud";
+
+    /// <summary>The command HUD of the world shown (toasts go there). Read every frame.</summary>
+    public GameHud? ShownHud => BaseShown ? _baseGameHud : _hudLayer.GetNodeOrNull<GameHud>(GameHudPath);
 
     /// <summary>
     /// Starts the home base world next to the campaign mission Main just loaded, if this launch is one (see the class

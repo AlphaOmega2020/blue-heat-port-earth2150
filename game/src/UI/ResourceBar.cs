@@ -9,10 +9,11 @@ namespace Earth2150.UI;
 /// <summary>
 /// The top bar: the local player's credits (animated count-up) and power balance, pause and game speed
 /// (<see cref="HudGameTime"/>) and the <see cref="HudClock"/>; under it a line that shows only while there is something to say
-/// about pause and speed (<see cref="GameClock.Line"/>). Both follow the HUD's scale: <see cref="GameHud"/> beside it calls
+/// about pause and speed (<see cref="GameClock.Lines"/>). Both follow the HUD's scale: <see cref="GameHud"/> beside it calls
 /// <see cref="Rebuild"/> whenever it builds its own panels. They end above <see cref="HudStyle.TopEdge"/>, where the windows
 /// begin, and keep left of the compass (<see cref="TopBarLayout"/>); the level's name and the F1 help below them give way.
-/// The mission's and the home base's HUD have one bar each; the one not shown is hidden and disabled
+/// The line is as wide as its text needs; only in a window too narrow for that is its head shortened (the orders hint and
+/// the key never are). The mission's and the home base's HUD have one bar each; the one not shown is hidden and disabled
 /// (Campaigns.CampaignWorlds).
 /// </summary>
 public partial class ResourceBar : Control
@@ -22,6 +23,9 @@ public partial class ResourceBar : Control
 
     /// <summary>Where the level's name and the F1 help stand while the bar leaves them room (their size does not follow the scale yet, #225).</summary>
     public const float NameY = 12, HelpY = 40;
+
+    /// <summary>The F1 help's two lines at their fixed size, in pixels.</summary>
+    public const float HelpHeight = 45;
 
     /// <summary>Gaps between the bar's parts in HUD units, and in a tight bar.</summary>
     private const float Gap = 22, TightGap = 11;
@@ -42,10 +46,13 @@ public partial class ResourceBar : Control
     private float _shownCredits;
     private int? _creditsText;
     private (int Produced, int Needed)? _powerText;
-    private string _lineShown = "";
-    private float _lineWidth;
+    private string _lineFull = "", _lineShort = "";
+    private float _lineFullWidth, _lineShortWidth;
+    private bool _shortShown;
     private float _nameWidth;
     private TopBarForm? _form;
+    private int _samplesFor = -1;
+    private float[] _sampleFull = [], _sampleShort = [];
 
     public SimWorld? World { get; set; }
     public int Player { get; set; }
@@ -59,6 +66,15 @@ public partial class ResourceBar : Control
     /// <summary>The line's rectangle on the screen; empty while it does not show.</summary>
     public Rect2 LineRect { get; private set; }
 
+    /// <summary>
+    /// Where the widest line the clock can say would stand, shown or not: what is placed by the line's reach uses this, so
+    /// that it does not move when the line comes and goes (<see cref="Covers"/>).
+    /// </summary>
+    public Rect2 WidestLineRect { get; private set; }
+
+    /// <summary>Whether the bar, or the widest line under it, covers <paramref name="area"/> (pixels on the screen).</summary>
+    public bool Covers(Rect2 area) => BarRect.Intersects(area) || WidestLineRect.HasArea() && WidestLineRect.Intersects(area);
+
     /// <summary>The line as shown, "" while it does not show (QA).</summary>
     public string ShownLine => _line is { Visible: true } ? _lineText.Text : "";
 
@@ -70,6 +86,12 @@ public partial class ResourceBar : Control
 
     /// <summary>The top of the F1 help.</summary>
     public float HelpTop => Mathf.Max(HelpY, LeftTop);
+
+    /// <summary>Where the F1 help ends, shown or not (what stands below it keeps clear of its place).</summary>
+    public float HelpBottom => HelpTop + HelpHeight;
+
+    /// <summary>Whether the F1 help is shown.</summary>
+    public bool HelpShown => Instruments?.GetNodeOrNull<Label>(HelpPath) is { Visible: true };
 
     public override void _Ready()
     {
@@ -86,7 +108,7 @@ public partial class ResourceBar : Control
             old.QueueFree();
         }
 
-        (_creditsText, _powerText, _form, _lineShown, _nameWidth) = (null, null, null, "", 0);
+        (_creditsText, _powerText, _form, _lineFull, _nameWidth, _samplesFor, _shortShown) = (null, null, null, "", 0, -1, false);
         Theme = HudStyle.CreateTheme();
 
         _bar = new PanelContainer { Name = "Bar" };
@@ -122,7 +144,7 @@ public partial class ResourceBar : Control
         _lineText = HudStyle.Label("", 14, HudStyle.Text, HudStyle.Medium);
         _lineText.HorizontalAlignment = HorizontalAlignment.Center;
         _lineText.VerticalAlignment = VerticalAlignment.Center;
-        _lineText.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; // only a window smaller than the options offer cuts it
+        _lineText.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; // the head is shortened first (LayoutBar); a window too narrow even for that cuts the end
         _line.AddChild(_lineText);
         AddChild(_line);
         Refresh(0);
@@ -140,9 +162,13 @@ public partial class ResourceBar : Control
         if (World != null)
             RefreshResources(World.Player(Player), delta);
         _gameTime.Refresh();
-        var text = GameClock.Current?.Line ?? "";
-        if (!ReferenceEquals(text, _lineShown))
-            ShowLine(text);
+        _clock.Refresh(); // before the widths below are taken
+        var clock = GameClock.Current;
+        var (full, shortened) = clock?.Lines ?? ("", "");
+        if (!ReferenceEquals(full, _lineFull))
+            ShowLine(full, shortened);
+        if (clock != null && SamplesKey(clock) != _samplesFor)
+            MeasureLongest(clock);
         LayoutBar();
     }
 
@@ -171,13 +197,34 @@ public partial class ResourceBar : Control
 
     private static string PowerText(int produced, int needed) => $"⚡ {produced} / {needed}";
 
-    private void ShowLine(string text)
+    /// <summary>A new line: both forms and their widths; <see cref="LayoutBar"/> picks the one that fits.</summary>
+    private void ShowLine(string full, string shortened)
     {
-        _lineShown = text;
-        _line.Visible = text.Length > 0;
-        _lineText.Text = text;
-        _lineWidth = text.Length == 0 ? 0 : Mathf.Ceil(HudStyle.Medium.GetStringSize(text, fontSize: HudStyle.Px(14)).X) + 2 * HudStyle.Pxf(12) + 2;
+        (_lineFull, _lineShort, _shortShown) = (full, shortened, false);
+        _line.Visible = full.Length > 0;
+        _lineText.Text = full;
+        _lineFullWidth = LineWidth(full);
+        _lineShortWidth = ReferenceEquals(full, shortened) ? _lineFullWidth : LineWidth(shortened);
     }
+
+    private static int SamplesKey(GameClock clock) => clock.TextsVersion * 2 + (clock.Applies ? 1 : 0);
+
+    /// <summary>
+    /// The longest lines in both forms, measured again when the language or a key binding changes (the font and the scale
+    /// change only with <see cref="Rebuild"/>, which forgets them). None where speed and pause never apply.
+    /// </summary>
+    private void MeasureLongest(GameClock clock)
+    {
+        _samplesFor = SamplesKey(clock);
+        var lines = clock.Applies ? clock.LongestLines : Array.Empty<(string Full, string Short)>();
+        (_sampleFull, _sampleShort) = (new float[lines.Count], new float[lines.Count]);
+        for (var i = 0; i < lines.Count; i++)
+            (_sampleFull[i], _sampleShort[i]) = (LineWidth(lines[i].Full), LineWidth(lines[i].Short));
+    }
+
+    /// <summary>The line's width for a text: the text, the box's margins and its border.</summary>
+    private static float LineWidth(string text) =>
+        text.Length == 0 ? 0 : Mathf.Ceil(HudStyle.Medium.GetStringSize(text, fontSize: HudStyle.Px(14)).X) + 2 * HudStyle.Pxf(12) + 2;
 
     /// <summary>The bar's place and form, the line under it, and the level's name and the help below or beside them.</summary>
     private void LayoutBar()
@@ -201,42 +248,57 @@ public partial class ResourceBar : Control
         BarRect = new Rect2(x, 0, widths.Of(form), barHeight);
         Put(_bar!, BarRect); // called only once the bar is built (Rebuild)
 
-        var nameEnd = PlaceName(gap);
+        // The room of a line is all of it between the window's edge and the compass: it lies under the name, not beside it,
+        // unless the window is so small that the name reaches down to it (PlaceName). Where a line is wider than the room
+        // its head is shortened; the same for each of the longest lines, so that the widest one is the same whichever is up.
+        var room = Mathf.Max(right - gap, 0);
+        var centre = BarRect.GetCenter().X;
+        var widest = TopBarLayout.WidestShown(_sampleFull, _sampleShort, room);
+        var (widestX, widestWidth) = TopBarLayout.PlaceLine(centre, widest, gap, right);
+        WidestLineRect = new Rect2(widestX, barHeight, widestWidth, lineHeight);
+        PlaceName(gap);
         if (!_line.Visible)
         {
             LineRect = default;
             return;
         }
 
-        var (lineX, lineWidth) = TopBarLayout.PlaceLine(BarRect.GetCenter().X, _lineWidth, nameEnd, right);
+        var shortened = TopBarLayout.Shortens(_lineFullWidth, room);
+        if (shortened != _shortShown)
+        {
+            _shortShown = shortened;
+            _lineText.Text = shortened ? _lineShort : _lineFull;
+        }
+
+        var (lineX, lineWidth) = TopBarLayout.PlaceLine(centre, TopBarLayout.Shown(_lineFullWidth, _lineShortWidth, room), gap, right);
         LineRect = new Rect2(lineX, barHeight, lineWidth, lineHeight);
         Put(_line, LineRect);
     }
 
     /// <summary>
-    /// The level's name keeps its corner until the bar reaches it, then it goes below the bar and its line, and the help with
-    /// it. Returns where the line may begin: right of the name while that stands beside it.
+    /// The level's name keeps its corner until the bar, or the widest line under it, reaches it; then it goes below them, and
+    /// the help with it. The widest line counts, not the one shown, so that the name does not move when the line comes and
+    /// goes (and with it the help, the goals and the toasts). In most windows the line is below the name's height anyway.
     /// </summary>
-    private float PlaceName(float gap)
+    private void PlaceName(float gap)
     {
         var edge = Mathf.Ceil(HudStyle.TopEdge);
         if (Instruments?.GetNodeOrNull<Label>(NamePath) is not { } name)
         {
             LeftTop = edge;
-            return gap;
+            return;
         }
 
         // The widest text so far: the frame rate in it must not move the name back and forth.
-        _nameWidth = Mathf.Max(_nameWidth, name.GetCombinedMinimumSize().X);
-        var end = name.Position.X + _nameWidth + gap;
-        var below = end > BarRect.Position.X;
+        var size = name.GetCombinedMinimumSize();
+        _nameWidth = Mathf.Max(_nameWidth, size.X);
+        var below = Covers(new Rect2(name.Position.X, NameY, _nameWidth + gap, size.Y));
         var y = below ? Mathf.Max(NameY, edge) : NameY;
         if (name.Position.Y != y)
             name.Position = name.Position with { Y = y };
-        LeftTop = below ? y + name.GetCombinedMinimumSize().Y : edge;
+        LeftTop = below ? y + size.Y : edge;
         if (Instruments.GetNodeOrNull<Label>(HelpPath) is { } help && help.Position.Y != HelpTop)
             help.Position = help.Position with { Y = HelpTop };
-        return below ? gap : end;
     }
 
     private TopBarWidths Widths()
@@ -267,14 +329,32 @@ public partial class ResourceBar : Control
             control.Size = rect.Size;
     }
 
-    /// <summary>A label of the bar with room for <paramref name="widest"/>, so that a changing number does not move what follows it.</summary>
+    /// <summary>
+    /// A label of the bar with room for <paramref name="widest"/> (<see cref="Reserve"/>), so that a changing number does not
+    /// move what follows it.
+    /// </summary>
     public static Label MakeLabel(Color color, string widest)
     {
         var label = HudStyle.Label("", 18, color, outline: true);
         label.AddThemeColorOverride("font_outline_color", Colors.Black);
         label.VerticalAlignment = VerticalAlignment.Center;
-        if (widest.Length > 0)
-            label.CustomMinimumSize = new Vector2(Mathf.Ceil(HudStyle.Regular.GetStringSize(widest, fontSize: HudStyle.Px(18)).X), 0);
+        Reserve(label, widest);
         return label;
     }
+
+    /// <summary>Gives a label of the bar room for <paramref name="widest"/> whatever its digits (they are not all equally wide).</summary>
+    public static void Reserve(Label label, string widest)
+    {
+        var width = 0f;
+        for (var digit = '0'; widest.Length > 0 && digit <= '9'; digit++)
+            width = Mathf.Max(width, HudStyle.Regular.GetStringSize(WithDigits(widest, digit), fontSize: HudStyle.Px(18)).X);
+        label.CustomMinimumSize = new Vector2(Mathf.Ceil(width), 0);
+    }
+
+    /// <summary><paramref name="text"/> with every digit replaced by <paramref name="digit"/>.</summary>
+    public static string WithDigits(string text, char digit) => string.Create(text.Length, (text, digit), static (span, from) =>
+    {
+        for (var i = 0; i < span.Length; i++)
+            span[i] = char.IsAsciiDigit(from.text[i]) ? from.digit : from.text[i];
+    });
 }

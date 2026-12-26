@@ -612,8 +612,8 @@ public partial class DiplomacyPanel : CanvasLayer
     /// <summary>Centred near the top, as wide as its rows (at most the screen).</summary>
     private void Layout(Vector2 viewport)
     {
-        // Below the HUD's toasts (from 96 px down, GameHud), so the window's own messages stay readable.
-        var top = Mathf.Max(HudStyle.Pxf(236), 220);
+        // Below the HUD's toasts (GameHud: they begin under the F1 help), four of them at most, so the window's own messages stay readable.
+        var top = Mathf.Max(Mathf.Max(HudStyle.Pxf(236), 220), Hud?.ToastsBottom ?? 0);
         if (_card is { Visible: true } card)
         {
             var size = card.GetCombinedMinimumSize();

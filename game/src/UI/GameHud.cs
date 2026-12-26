@@ -129,8 +129,20 @@ public partial class GameHud : Control
     private Vector2 _laidOutFor;
     private ResourceBar? _topBar;
 
-    /// <summary>Where the two lines of the F1 help end below the top bar, in pixels (45 at their fixed size).</summary>
-    private float HelpBottom => (_topBar?.HelpTop ?? ResourceBar.HelpY) + 45;
+    /// <summary>Where the two lines of the F1 help end below the top bar, in pixels.</summary>
+    private float HelpBottom => _topBar?.HelpBottom ?? ResourceBar.HelpY + ResourceBar.HelpHeight;
+
+    /// <summary>Where the mission's goal list ends (its panel stands in the same HUD layer, the mission's and the home base's each have one), 0 while no goal shows.</summary>
+    private float GoalsBottom => GetParent()?.GetNodeOrNull<MissionPanel>(MissionPanel.NodeName)?.GoalsBottom ?? 0;
+
+    /// <summary>
+    /// Where the toasts begin: below the help, and below the network game's texts when those had to stand below the bar
+    /// (<see cref="Net.NetGame.TextsBottom"/>).
+    /// </summary>
+    private float ToastsTop => Mathf.Max(HelpBottom, Net.NetGame.TextsBottom) + 10;
+
+    /// <summary>Where the toasts end with four of them on show: a window over the field begins below.</summary>
+    public float ToastsBottom => _toasts is { } toasts && IsInstanceValid(toasts) ? toasts.Position.Y + HudToasts.FullHeight : 0;
 
     private string _selectionKey = "";
     private readonly List<int> _rallyIds = [];
@@ -251,7 +263,7 @@ public partial class GameHud : Control
         _root?.QueueFree();
         _laidOutFor = GetViewportRect().Size;
         HudStyle.SetScale(_laidOutFor);
-        _topBar = GetParent()?.GetNodeOrNull<ResourceBar>("ResourceBar");
+        _topBar = GetParent()?.GetNodeOrNull<ResourceBar>(ResourceBar.NodeName);
         _topBar?.Rebuild(); // at the scale, side, language and keys the panels below are built for
 
         _root = new Control { Name = "Root", MouseFilter = MouseFilterEnum.Ignore, Theme = HudStyle.CreateTheme() };
@@ -469,7 +481,7 @@ public partial class GameHud : Control
         }
 
         // Below the two lines of the F1 help, which the centred toasts would otherwise cover.
-        _toasts.Position = new Vector2(vp.X / 2 - HudStyle.Pxf(260), HelpBottom + 10);
+        _toasts.Position = new Vector2(vp.X / 2 - HudStyle.Pxf(260), ToastsTop);
         _toasts.Size = new Vector2(HudStyle.Pxf(520), 0);
 
         if (_hint.Visible)

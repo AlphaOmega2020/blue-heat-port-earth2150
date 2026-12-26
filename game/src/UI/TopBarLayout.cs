@@ -79,6 +79,27 @@ public static class TopBarLayout
         float? Centred(float width) => width <= window && (window + width) / 2 <= right ? MathF.Floor((window - width) / 2) : null;
     }
 
+    /// <summary>
+    /// Whether a line of <paramref name="full"/> pixels shows with its head shortened in <paramref name="room"/> (the orders
+    /// hint and the key never go).
+    /// </summary>
+    public static bool Shortens(float full, float room) => full > room;
+
+    /// <summary>The width a line shows at in <paramref name="room"/>: <paramref name="full"/>, or <paramref name="shortened"/> when it <see cref="Shortens"/>.</summary>
+    public static float Shown(float full, float shortened, float room) => Shortens(full, room) ? shortened : full;
+
+    /// <summary>
+    /// The widest any of the lines shows in <paramref name="room"/> (<see cref="Shown"/>): independent of which line is up, so
+    /// that what is placed by it does not move when the line comes and goes.
+    /// </summary>
+    public static float WidestShown(ReadOnlySpan<float> full, ReadOnlySpan<float> shortened, float room)
+    {
+        var widest = 0f;
+        for (var i = 0; i < full.Length; i++)
+            widest = MathF.Max(widest, Shown(full[i], shortened[i], room));
+        return widest;
+    }
+
     /// <summary>The line's place: centred under the bar, within <paramref name="left"/>..<paramref name="right"/>, and no wider than that.</summary>
     public static (float X, float Width) PlaceLine(float centre, float width, float left, float right)
     {

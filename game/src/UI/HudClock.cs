@@ -69,6 +69,7 @@ public partial class HudClock : HBoxContainer
             if (_compact == value)
                 return;
             _compact = value;
+            _timeGroup.Visible = Bar?.World != null && !value; // at once: the bar is laid out for this form now
             ShowTips();
         }
     }
@@ -89,11 +90,10 @@ public partial class HudClock : HBoxContainer
             parts++;
         }
 
-        return (width, parts, _hasTime ? _timeGroup.GetCombinedMinimumSize().X : 0);
+        return (width, parts, Bar?.World != null ? _timeGroup.GetCombinedMinimumSize().X : 0);
     }
 
     private ColorRect _hairline = null!;
-    private bool _hasTime;
 
     /// <summary>The game time's own place in the bar, and the tooltips (QA).</summary>
     public bool ShowsTime => _timeGroup.Visible;
@@ -112,7 +112,7 @@ public partial class HudClock : HBoxContainer
         AddChild(_hairline);
 
         _dial = new HudClockIcon { Kind = HudClockIcon.Style.Dial };
-        _clock = ResourceBar.MakeLabel(HudStyle.Text, GameSettings.Clock12Hour ? "00:00 PM" : "00:00");
+        _clock = ResourceBar.MakeLabel(HudStyle.Text, ""); // its room depends on the 12-hour option (UpdateClock)
         _clockGroup = Group(_dial, _clock);
 
         _stopwatch = new HudClockIcon { Kind = HudClockIcon.Style.Stopwatch };
@@ -128,7 +128,11 @@ public partial class HudClock : HBoxContainer
         Visible = Enabled;
     }
 
-    public override void _Process(double delta)
+    /// <summary>
+    /// Shows the time of day, the game time and the countdown. The bar calls it every frame before it takes the widths
+    /// (<see cref="Measure"/>), and when it is built, so that it is never laid out without them.
+    /// </summary>
+    public void Refresh()
     {
         var show = Enabled;
         if (Visible != show)
@@ -142,8 +146,7 @@ public partial class HudClock : HBoxContainer
         if (environment != null)
             UpdateClock(environment);
 
-        _hasTime = world != null;
-        _timeGroup.Visible = _hasTime && !Compact;
+        _timeGroup.Visible = world != null && !Compact;
         var campaign = world != null ? CampaignTime(world) : null;
         if (world != null)
             UpdateGameTime(campaign?.Ticks ?? world.Tick, campaign);
@@ -168,6 +171,8 @@ public partial class HudClock : HBoxContainer
         var twelveHour = GameSettings.Clock12Hour;
         if (minuteOfDay == _lastMinute && running == _lastRunning && dayMinutes == _lastDayMinutes && twelveHour == _lastTwelveHour)
             return;
+        if (twelveHour != _lastTwelveHour)
+            ResourceBar.Reserve(_clock, twelveHour ? "00:00 PM" : "00:00");
         _lastMinute = minuteOfDay;
         _lastRunning = running;
         _lastDayMinutes = dayMinutes;
