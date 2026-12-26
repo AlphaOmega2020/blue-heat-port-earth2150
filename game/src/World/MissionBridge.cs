@@ -125,7 +125,7 @@ public partial class MissionBridge : Node
             GD.PushWarning($"Mission {level.Id}: the campaign plays as player {entry.LocalPlayer}, this session plays as {local}.");
 
         var panel = new MissionPanel { Name = "MissionPanel", World = level.World, ScriptTime = () => runtime.MissionTime };
-        hudLayer.AddChild(panel);
+        panel.AddTo(hudLayer);
         var bridge = new MissionBridge
         {
             Name = "Mission", Runtime = runtime, _view = view, _camera = camera, _panel = panel, _campaign = context,
@@ -152,7 +152,7 @@ public partial class MissionBridge : Node
     public static MissionBridge AttachRuntime(Node host, SimulationView view, MissionRuntime runtime, RtsCamera camera, CanvasLayer hudLayer)
     {
         var panel = new MissionPanel { Name = "MissionPanel", World = view.World, ScriptTime = () => runtime.MissionTime };
-        hudLayer.AddChild(panel);
+        panel.AddTo(hudLayer);
         var bridge = new MissionBridge { Name = "Mission", Runtime = runtime, _view = view, _camera = camera, _panel = panel, Background = true };
         host.AddChild(bridge);
         // The runtime may have run (or been restored) before the panel existed: show its goals and the messages of that

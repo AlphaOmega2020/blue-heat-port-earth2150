@@ -161,7 +161,7 @@ public partial class QaDriver
     /// <summary>The mission panels' message lines on screen (bottom left), not their goals or dialogs.</summary>
     private List<string> MissionLogLines() =>
         All<MissionPanel>(GetTree().CurrentScene)
-            .SelectMany(p => All<Label>(p).Where(l => l.IsVisibleInTree() && l.GetParent() is VBoxContainer { AnchorTop: 1 }))
+            .SelectMany(p => All<Label>(p.Field).Where(l => l.IsVisibleInTree() && l.GetParent() is VBoxContainer { AnchorTop: 1 }))
             .Select(l => l.Text).ToList();
 
     /// <summary>The rows' texts, top to bottom.</summary>

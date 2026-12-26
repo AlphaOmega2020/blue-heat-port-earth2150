@@ -5,7 +5,7 @@ namespace Earth2150.UI;
 
 /// <summary>
 /// Shared look of the command HUD: dark translucent panels, thin faction-accent borders, a condensed UI font, and a
-/// resolution scale (1.0 at 1080p, 1.33 at 1440p). All HUD sizes go through <see cref="Px"/> so text stays crisp
+/// resolution scale (1.0 at 1080p, 1.33 at 1440p; smaller in a window too narrow for it, <see cref="HudWindowLayout.Scale"/>). All HUD sizes go through <see cref="Px"/> so text stays crisp
 /// (fonts are rasterised at the scaled size instead of scaling a 1080p canvas).
 /// </summary>
 public static class HudStyle
@@ -27,7 +27,7 @@ public static class HudStyle
     public static readonly Color Warn = new(1f, 0.72f, 0.3f);
     public static readonly Color Bad = new(1f, 0.36f, 0.3f);
 
-    public static void SetScale(Vector2 viewportSize) => Scale = Mathf.Clamp(viewportSize.Y / 1080f, 0.7f, 2.5f) * Menu.GameSettings.UiScale;
+    public static void SetScale(Vector2 viewportSize) => Scale = HudWindowLayout.Scale(viewportSize.X, viewportSize.Y, Menu.GameSettings.UiScale);
 
     public static void SetFaction(ParFaction faction) => Accent = FactionAccent(faction);
 
