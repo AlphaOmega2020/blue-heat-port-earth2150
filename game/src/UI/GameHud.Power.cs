@@ -144,7 +144,7 @@ public partial class GameHud
         var dialog = _buildingDialog!;
         var vp = GetViewportRect().Size;
         var margin = HudStyle.Pxf(12);
-        var top = HudStyle.Pxf(60);
+        var top = HudStyle.TopEdge;
         var right = _commandCard != null && IsInstanceValid(_commandCard) && _commandCard.Visible ? _commandCard.Position.X - margin : vp.X - margin;
         var bottom = (_selectionPanel.Visible ? _selectionPanel.Position.Y : vp.Y) - margin;
         var area = new Rect2(margin, top, Mathf.Max(right - margin, 100), Mathf.Max(bottom - top, 100));

@@ -3616,6 +3616,14 @@ msgstr "Brak przypisanego klawisza"
 msgid "Kompass: Klick richtet die Ansicht nach Norden aus"
 msgstr "Kompas: kliknij, aby obrócić widok na północ"
 
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: Spiel anhalten. Befehle sind weiterhin möglich."
+msgstr "Klik: wstrzymaj grę. Nadal można wydawać rozkazy."
+
+#: game/src/UI/HudGameTime.cs
+msgid "Klick: eigene Pause beenden."
+msgstr "Klik: zakończ swoją pauzę."
+
 #: game/src/UI/HudGlobe.cs
 msgid "Weltkarte öffnen\nEinsatzgebiet: {0}"
 msgstr "Otwórz mapę świata\nObszar misji: {0}"
@@ -4986,11 +4994,7 @@ msgstr "Pauza w centrum konstrukcyjnym"
 msgid "Pause im Forschungsfenster"
 msgstr "Pauza w oknie badań"
 
-#: game/src/World/GameClock.cs
-msgid "{0}: {1} %"
-msgstr "{0}: {1}%"
-
-#: game/src/Menu/OptionsPage.Game.cs game/src/World/GameClock.cs
+#: game/src/Menu/OptionsPage.Game.cs
 msgid "Spielgeschwindigkeit"
 msgstr "Prędkość gry"
 
@@ -5007,16 +5011,16 @@ msgid "Spielablauf"
 msgstr "Rozgrywka"
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
-msgstr "Prędkość, z jaką zaczyna się gra; 100% jak w oryginale. W grze zmieniają ją klawisze „Przyspieszenie”, „Spowolnienie” i „Normalna prędkość” co 25% (Opcje › Sterowanie › Przypisanie klawiszy). Nie w grze sieciowej."
+msgid "Geschwindigkeit, mit der ein Spiel beginnt; 100 % wie im Original. Im Spiel ändern sie die Knöpfe in der oberen Leiste und die Tasten „Spiel schneller“, „Spiel langsamer“ und „Normale Spielgeschwindigkeit“ in Schritten von 25 % (Optionen › Bedienung › Tastenbelegung). Nicht im Netzwerkspiel."
+msgstr "Prędkość, z jaką zaczyna się gra; 100% jak w oryginale. W grze zmieniają ją przyciski na górnym pasku i klawisze „Przyspieszenie”, „Spowolnienie” i „Normalna prędkość” co 25% (Opcje › Sterowanie › Przypisanie klawiszy). Nie w grze sieciowej."
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Meldung bei Geschwindigkeitswechsel"
 msgstr "Komunikat przy zmianie prędkości"
 
 #: game/src/Menu/OptionsPage.Game.cs
-msgid "Die Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, wie im Original."
-msgstr "Klawisze prędkości gry podają nową prędkość, jak w oryginale."
+msgid "Knöpfe und Tasten für die Spielgeschwindigkeit melden die neue Geschwindigkeit, die Tasten wie im Original."
+msgstr "Przyciski i klawisze prędkości gry podają nową prędkość, klawisze jak w oryginale."
 
 #: game/src/Menu/OptionsPage.Game.cs
 msgid "Das Spiel hält an, solange das Konstruktionszentrum offen ist."

@@ -11,7 +11,11 @@ namespace Earth2150.UI;
 /// </summary>
 public partial class MissionPanel : Control
 {
+    /// <summary>The panel's node name in its HUD layer.</summary>
+    public static readonly NodePath NodeName = "MissionPanel";
+
     private const int LogLines = 6;
+    private const float GoalsY = 44, EndButtonY = 48, EndButtonHeight = 36;
 
     private readonly Queue<MissionMessage> _pendingBriefings = new();
     private VBoxContainer _goals = null!;
@@ -46,7 +50,7 @@ public partial class MissionPanel : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
 
-        _goals = new VBoxContainer { Position = new Vector2(16, 44), MouseFilter = MouseFilterEnum.Ignore };
+        _goals = new VBoxContainer { Position = new Vector2(16, GoalsY), MouseFilter = MouseFilterEnum.Ignore };
         _goals.AddThemeConstantOverride("separation", 2);
         AddChild(_goals);
 
@@ -63,7 +67,7 @@ public partial class MissionPanel : Control
         {
             Text = Menu.MenuText.T("translateEndMission", "Mission beenden"), Visible = false,
             // Left of the compass and globe in the top-right corner.
-            AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -360, OffsetRight = -180, OffsetTop = 48, OffsetBottom = 84,
+            AnchorLeft = 1, AnchorRight = 1, OffsetLeft = -360, OffsetRight = -180, OffsetTop = EndButtonY, OffsetBottom = EndButtonY + EndButtonHeight,
         };
         _endButton.Pressed += AskEndMission;
         AddChild(_endButton);
@@ -121,7 +125,11 @@ public partial class MissionPanel : Control
     public void ShowGoals(IReadOnlyList<MissionGoal> goals)
     {
         foreach (var child in _goals.GetChildren())
+        {
+            _goals.RemoveChild(child); // at once: GoalsBottom must not count the old rows for a frame
             child.QueueFree();
+        }
+
         foreach (var goal in goals.Where(g => g.Enabled))
         {
             var (mark, color) = goal.State switch
@@ -151,6 +159,27 @@ public partial class MissionPanel : Control
         var shown = HudMessageLog.Current is not { IsOpen: true };
         if (_log.Visible != shown)
             _log.Visible = shown;
+        KeepBelowBar();
+    }
+
+    private ResourceBar? _bar;
+
+    /// <summary>
+    /// Where the goal list ends on the screen, 0 while no goal shows: what stands below it at the left (the platoon strip,
+    /// <see cref="GameHud"/>) begins there or lower.
+    /// </summary>
+    public float GoalsBottom => _goals is { } goals && goals.GetChildCount() > 0 && goals.IsVisibleInTree() ? goals.Position.Y + goals.GetCombinedMinimumSize().Y : 0;
+
+    /// <summary>The goals and the end button keep below the top bar, its line and the level's name.</summary>
+    private void KeepBelowBar()
+    {
+        _bar ??= GetParent()?.GetNodeOrNull<ResourceBar>(ResourceBar.NodeName);
+        var goals = Mathf.Max(GoalsY, _bar?.LeftTop ?? 0);
+        if (_goals.Position.Y != goals)
+            _goals.Position = _goals.Position with { Y = goals };
+        var button = Mathf.Max(EndButtonY, HudStyle.TopEdge);
+        if (_endButton.OffsetTop != button)
+            (_endButton.OffsetTop, _endButton.OffsetBottom) = (button, button + EndButtonHeight);
     }
 
     /// <summary>Adds a message: briefings open the dialog (queued); all messages go to the log.</summary>

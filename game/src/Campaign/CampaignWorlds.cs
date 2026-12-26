@@ -140,8 +140,10 @@ public partial class CampaignWorlds : Node
 
     private SelectionController _baseSelection = null!;
 
-    /// <summary>The command HUD of the world shown (toasts go there).</summary>
-    public GameHud? ShownHud => BaseShown ? _baseGameHud : _hudLayer.GetNodeOrNull<GameHud>("GameHud");
+    private static readonly NodePath GameHudPath = "GameHud";
+
+    /// <summary>The command HUD of the world shown (toasts go there). Read every frame.</summary>
+    public GameHud? ShownHud => BaseShown ? _baseGameHud : _hudLayer.GetNodeOrNull<GameHud>(GameHudPath);
 
     /// <summary>
     /// Starts the home base world next to the campaign mission Main just loaded, if this launch is one (see the class
@@ -285,9 +287,7 @@ public partial class CampaignWorlds : Node
         _baseMinimap.SetTerrain(level.Terrain);
         _baseHud.AddChild(new ResourceBar
         {
-            Name = "ResourceBar", World = level.World, Player = localPlayer,
-            AnchorLeft = 0.5f, AnchorRight = 0.5f, OffsetLeft = -170, OffsetRight = 170, OffsetTop = 0, OffsetBottom = 36,
-            GrowHorizontal = Control.GrowDirection.Both,
+            Name = "ResourceBar", World = level.World, Player = localPlayer, Instruments = _hudLayer,
         });
         _baseGameHud = new GameHud
         {

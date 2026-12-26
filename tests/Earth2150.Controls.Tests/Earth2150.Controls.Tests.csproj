@@ -37,6 +37,8 @@
     <Compile Include="../../game/src/World/SolarPanelPose.cs" Link="Linked/SolarPanelPose.cs" />
     <!-- Game speed and pause, the autosave's slots and the in-game music rules (engine-free parts). -->
     <Compile Include="../../game/src/World/GameSpeed.cs" Link="Linked/GameSpeed.cs" />
+    <!-- The top bar's place, heights and the parts of the line under it. -->
+    <Compile Include="../../game/src/UI/TopBarLayout.cs" Link="Linked/TopBarLayout.cs" />
     <Compile Include="../../game/src/Persistence/AutosaveSlots.cs" Link="Linked/AutosaveSlots.cs" />
     <Compile Include="../../game/src/Audio/MusicRules.cs" Link="Linked/MusicRules.cs" />
     <!-- The places of the last alerts that Space goes through. -->

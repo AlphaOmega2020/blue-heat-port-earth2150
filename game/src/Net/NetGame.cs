@@ -136,7 +136,7 @@ public partial class NetGame : Node
         if (_gateInstalled && _world.CommandGate == Gate)
             _world.CommandGate = _innerGate;
         if (Current == this)
-            Current = null;
+            (Current, TextsBottom) = (null, 0);
         Feeding = false;
         // Leaving the game ends the session (the others see this player leave).
         if (_net.IsOpen)
@@ -365,6 +365,9 @@ public partial class NetGame : Node
     // ------------------------------------------------------------------------------------------------ UI
 
     private CanvasLayer _layer = null!;
+    /// <summary>The names of the status, the waiting text and the banner (QA).</summary>
+    public const string StatusName = "NetStatus", WaitingName = "NetWaiting", BannerName = "NetBanner";
+
     private Label _info = null!;
     private Label _waiting = null!;
     private Label _banner = null!;
@@ -373,6 +376,10 @@ public partial class NetGame : Node
     private Label _chatTo = null!;
     private int _chatTarget;
     private double _infoClock;
+    private const float InfoY = 12, WaitingY = 64, BannerBelow = 36;
+    private float _infoWidth;
+    private string? _infoLanguage;
+    private ResourceBar? _bar;
     private readonly List<(Label Label, double Age)> _chatLines = [];
 
     private static Label HudLabel(int size, Color color)
@@ -394,28 +401,31 @@ public partial class NetGame : Node
         _layer.AddChild(root);
 
         _info = HudLabel(13, HudStyle.TextDim);
+        _info.Name = StatusName;
         _info.SetAnchorsPreset(Control.LayoutPreset.TopRight);
         _info.HorizontalAlignment = HorizontalAlignment.Right;
         _info.GrowHorizontal = Control.GrowDirection.Begin;
         // Left of the compass and globe in the top-right corner.
         _info.OffsetLeft = -680;
         _info.OffsetRight = -176;
-        _info.OffsetTop = 12;
+        _info.OffsetTop = InfoY;
         root.AddChild(_info);
 
         _waiting = HudLabel(22, HudStyle.Warn);
+        _waiting.Name = WaitingName;
         _waiting.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
         _waiting.HorizontalAlignment = HorizontalAlignment.Center;
         _waiting.GrowHorizontal = Control.GrowDirection.Both;
-        _waiting.OffsetTop = 64;
+        _waiting.OffsetTop = WaitingY;
         _waiting.Visible = false;
         root.AddChild(_waiting);
 
         _banner = HudLabel(18, HudStyle.Bad);
+        _banner.Name = BannerName;
         _banner.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
         _banner.HorizontalAlignment = HorizontalAlignment.Center;
         _banner.GrowHorizontal = Control.GrowDirection.Both;
-        _banner.OffsetTop = 100;
+        _banner.OffsetTop = WaitingY + BannerBelow;
         _banner.Visible = false;
         root.AddChild(_banner);
 
@@ -458,6 +468,37 @@ public partial class NetGame : Node
         chat.AddChild(inputRow);
     }
 
+    /// <summary>
+    /// Where the network game's texts end that stand where the HUD's toasts would: the status while it is lowered, the waiting
+    /// text and the banner while they show; 0 without any of them. The toasts begin below.
+    /// </summary>
+    public static float TextsBottom { get; private set; }
+
+    /// <summary>
+    /// The texts keep below the top bar (UI/ResourceBar) and the F1 help while that is shown (it runs the width of the
+    /// window). The status at the top right stays in its corner unless the bar or its widest line reaches it. The waiting
+    /// text and the banner come below the help and, where the status was lowered, below that. The status' widest text so far
+    /// counts, so that a ping with one digit more does not move it back and forth.
+    /// </summary>
+    private void KeepBelowBar()
+    {
+        _bar ??= GetParent()?.GetNodeOrNull<ResourceBar>("Hud/ResourceBar");
+        var size = _info.GetCombinedMinimumSize();
+        _infoWidth = Mathf.Max(_infoWidth, size.X);
+        var infoLeft = _info.GetViewportRect().Size.X + _info.OffsetRight - _infoWidth;
+        var lowered = _bar != null && _bar.Covers(new Rect2(infoLeft, InfoY, _infoWidth, size.Y));
+        var help = _bar is { HelpShown: true } shown ? shown.HelpBottom : 0;
+        var info = lowered ? Mathf.Max(Mathf.Max(InfoY, HudStyle.TopEdge), help) : InfoY;
+        if (_info.OffsetTop != info)
+            _info.OffsetTop = info;
+        var waiting = Mathf.Max(Mathf.Max(WaitingY, HudStyle.TopEdge), Mathf.Max(help, lowered ? info + size.Y : 0));
+        if (_waiting.OffsetTop != waiting)
+            (_waiting.OffsetTop, _banner.OffsetTop) = (waiting, waiting + BannerBelow);
+        // The toasts begin below what stands in their way. One line of each text counts: both can hold text from another
+        // player, which must not push the toasts off the screen.
+        TextsBottom = Mathf.Max(lowered ? info + size.Y : 0, Mathf.Max(_waiting.Visible ? waiting + _waiting.GetLineHeight() : 0, _banner.Visible ? waiting + BannerBelow + _banner.GetLineHeight() : 0));
+    }
+
     private void UpdateUi(double delta)
     {
         if (WaitingFor.Count > 0 && _stalled >= StallNoticeSeconds)
@@ -475,10 +516,13 @@ public partial class NetGame : Node
             _waiting.Visible = false;
         }
 
+        KeepBelowBar();
         _infoClock += delta;
         if (_infoClock >= 0.5)
         {
             _infoClock = 0;
+            if (_infoLanguage != UiText.Language)
+                (_infoLanguage, _infoWidth) = (UiText.Language, 0); // the text below is the first one in this language
             var playing = _humans.Count(p => !Lockstep.HasLeft(p));
             _info.Text = UiText.P("Multiplayer · {0} Spieler · {1} · Ping {2} ms · Verzögerung {3} ms", "Multiplayer · {0} Spieler · {1} · Ping {2} ms · Verzögerung {3} ms", playing, playing, (_net.IsHost ? UiText.L("Host") : UiText.L("Gast")), _net.RoundTripMs(), Delay * Lockstep.TurnTicks * 1000 / SimWorld.TicksPerSecond);
         }

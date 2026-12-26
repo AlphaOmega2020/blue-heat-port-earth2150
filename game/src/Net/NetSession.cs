@@ -22,8 +22,23 @@ public partial class NetSession : Node
 {
     public const int DefaultPort = 2150;
     public const int MaxClients = 7;
+    /// <summary>The longest player name: what the lobby's field takes, and what is kept of a name another side sends.</summary>
+    public const int MaxNameLength = 24;
     /// <summary>The level's seed (the loader's default; also part of the start message so peers can check it).</summary>
     public const ulong DefaultSeed = 2150;
+
+    /// <summary>
+    /// A player's name as another side sent it, made safe to show: one line (control characters and line breaks become
+    /// spaces) of at most <see cref="MaxNameLength"/> characters. "" when nothing is left.
+    /// </summary>
+    public static string CleanName(string? name)
+    {
+        var line = string.Concat((name ?? "").Select(c => char.IsControl(c) || c is '\u2028' or '\u2029' ? ' ' : c)).Trim();
+        if (line.Length <= MaxNameLength)
+            return line;
+        var end = char.IsHighSurrogate(line[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength; // no half character at the end
+        return line[..end].TrimEnd();
+    }
 
     /// <summary>The open session, or null.</summary>
     public static NetSession? Current { get; private set; }
@@ -273,7 +288,7 @@ public partial class NetSession : Node
                 if (SkirmishSettings.TryParse(lobby.Spec, out var settings))
                     Settings = settings;
                 Owners = new Dictionary<int, int>(lobby.Owners);
-                Names = new Dictionary<int, string>(lobby.Names);
+                Names = lobby.Names.ToDictionary(n => n.Key, n => CleanName(n.Value));
                 Joined = true;
                 Changed?.Invoke();
                 break;
@@ -284,8 +299,10 @@ public partial class NetSession : Node
                 Begin(start);
                 break;
             case ChatMessage chat:
+                // The host knows its peers' names; what a message says about its sender's is only taken where nothing else is known.
+                chat = chat with { Name = CleanName(IsHost ? Names.GetValueOrDefault(from, chat.Name) : chat.Name) };
                 if (IsHost)
-                    Relay(chat with { Name = Names.GetValueOrDefault(from, chat.Name) }, from);
+                    Relay(chat, from);
                 Chat?.Invoke(chat);
                 if (InGame)
                     _gameInbox.Enqueue((chat, from));
@@ -387,7 +404,7 @@ public partial class NetSession : Node
         else
         {
             _welcomed.Add(peer);
-            Names[peer] = string.IsNullOrWhiteSpace(hello.Name) ? UiText.F("Spieler {0}", Names.Count + 1) : hello.Name.Trim();
+            Names[peer] = CleanName(hello.Name) is { Length: > 0 } name ? name : UiText.F("Spieler {0}", Names.Count + 1);
             Take(peer, slot);
             BroadcastLobby();
             PostSystem(NetText.Pack(UiText.N("{0} ist beigetreten."), Names[peer]));

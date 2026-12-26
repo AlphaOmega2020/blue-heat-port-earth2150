@@ -93,9 +93,10 @@ public partial class GameHud
         var listHeight = Mathf.Max(_selectionPanel.Size.Y, HudStyle.Pxf(236));
         _roster.Size = new Vector2(_selectionPanel.Size.X, listHeight);
         _roster.Position = new Vector2(_selectionPanel.Position.X, panelBottom - listHeight);
-        // The platoons in the top left corner, below the two lines of the F1 help.
+        // The platoons in the top left corner, below the two lines of the F1 help and the mission's goals.
         _platoonStrip.Size = _platoonStrip.GetCombinedMinimumSize();
-        _platoonStrip.Position = new Vector2(margin, Mathf.Max(HudStyle.Pxf(92), 100));
+        var goalsBottom = GoalsBottom;
+        _platoonStrip.Position = new Vector2(margin, Mathf.Max(Mathf.Max(HudStyle.Pxf(92), HelpBottom), goalsBottom > 0 ? goalsBottom + HudStyle.Pxf(6) : 0));
         if (_hint.Visible && _roster.Visible)
             _hint.Position = new Vector2(_hint.Position.X, _roster.Position.Y - _hint.Size.Y - gap);
         if (!_researchTree.Visible)
@@ -103,7 +104,7 @@ public partial class GameHud
 
         // Over the field: below the top bar and the help lines (as the toasts), left of the minimap and the Earth, above the
         // selection panel and the minimap (over the tray and the command card, whose height follows the selection).
-        var top = Mathf.Max(HudStyle.Pxf(60), 100);
+        var top = Mathf.Max(HudStyle.TopEdge, Mathf.Max(100, HelpBottom + 15));
         var right = Mathf.Min(vp.X - margin, minimap.Position.X - gap);
         var bottom = Mathf.Min(Mathf.Min(_selectionPanel.Position.Y, _panelTabs.Position.Y), minimap.Position.Y) - gap;
         var width = Mathf.Min(right - margin, HudStyle.Pxf(1720));
