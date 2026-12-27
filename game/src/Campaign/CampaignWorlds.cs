@@ -51,7 +51,7 @@ public partial class CampaignWorlds : Node
     private const int PerfIntervalTicks = 60 * SimWorld.TicksPerSecond;
     private const int AlertCooldownTicks = 20 * SimWorld.TicksPerSecond;
 
-    private static readonly string[] MissionHudItems = ["GameHud", "Minimap", "ResourceBar", "MissionPanel", "GameOver"];
+    private static readonly string[] MissionHudItems = ["GameHud", "Minimap", "ResourceBar", "MissionPanel", MissionPanel.FieldName, "GameOver"];
     private static readonly string[] MissionProcessNodes = ["Combat", "LayerView", "TunnelOrders", "Voices", "Simulation/FogOfWar"];
 
     private Node _host = null!;
@@ -347,6 +347,7 @@ public partial class CampaignWorlds : Node
 
         _bar = new WorldSwitchBar { Name = "WorldSwitch", Worlds = this };
         _hudLayer.AddChild(_bar);
+        GameHud.KeepAbove(_bar); // the mission's windows lie over it; the base's do anyway, its layer comes later in the tree
         ParseScriptedSwitches();
     }
 

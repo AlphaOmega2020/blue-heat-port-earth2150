@@ -135,6 +135,9 @@ public partial class GameHud : Control
     /// <summary>Where the mission's goal list ends (its panel stands in the same HUD layer, the mission's and the home base's each have one), 0 while no goal shows.</summary>
     private float GoalsBottom => GetParent()?.GetNodeOrNull<MissionPanel>(MissionPanel.NodeName)?.GoalsBottom ?? 0;
 
+    /// <summary>Where the mission's "end mission" button ends, 0 while it does not show.</summary>
+    private float EndButtonBottom => GetParent()?.GetNodeOrNull<MissionPanel>(MissionPanel.NodeName)?.EndButtonBottom ?? 0;
+
     /// <summary>
     /// Where the toasts begin: below the help, and below the network game's texts when those had to stand below the bar
     /// (<see cref="Net.NetGame.TextsBottom"/>).
@@ -277,22 +280,15 @@ public partial class GameHud : Control
         _root.AddChild(_selectionPanel);
         _root.AddChild(_commandCard);
         _root.AddChild(_tray);
-        _designer = new UnitDesigner { Name = "Designer", Hud = this, State = _designerState, Visible = false };
-        _root.AddChild(_designer);
-        if (designerOpen)
-        {
-            _designer.Visible = true;
-            _designer.Refresh();
-        }
-
-        BuildPanels(); // the research window and the panel tabs (GameHud.Panels.cs)
-        _root.AddChild(_toasts);
+        BuildPanels(); // the panel tabs, the lists and the platoon icons (GameHud.Panels.cs)
 
         _hint = new PanelContainer { Name = "ModeHint", MouseFilter = MouseFilterEnum.Ignore, Visible = false };
         _hint.AddThemeStyleboxOverride("panel", HudStyle.Box(new Color(0.02f, 0.025f, 0.03f, 0.85f), HudStyle.Accent with { A = 0.6f }, 1, 4, 6));
         _hintLabel = HudStyle.Label("", 14, HudStyle.Text, HudStyle.Medium);
         _hint.AddChild(_hintLabel);
         _root.AddChild(_hint);
+        BuildWindows(designerOpen); // above everything before (GameHud.Windows.cs)
+        _root.AddChild(_toasts);
         _selectionKey = "";
         UpdateHint();
     }
@@ -379,7 +375,7 @@ public partial class GameHud : Control
         _selectionPanel.Refresh(Current);
         _commandCard.Refresh(Current);
         _tray.Refresh(Current);
-        RefreshPanels(); // panel tabs, their lists and the research window (GameHud.Panels.cs)
+        RefreshPanels(); // panel tabs, their lists and what the research window shows (GameHud.Panels.cs)
         _rallyIds.Clear(); // a reused list: no allocation every frame
         foreach (var factory in Current.Factories)
             _rallyIds.Add(factory.Id);
@@ -395,7 +391,7 @@ public partial class GameHud : Control
         _rally.ShowRoutes(Current.Harvesters); // GameHud.Routes.cs
         UpdateKnownSites(); // what the previews judge by (GameHud.KnownSites.cs), before them
         UpdateMode();
-        UpdatePowerOverlay(); // the power networks' reach, the building upgrade window (GameHud.Power.cs)
+        UpdatePowerOverlay(); // the power networks' reach (GameHud.Power.cs)
         UpdateEdgeGrid(); // the original's edge grid: held key or the minimap's switch (GameHud.EdgeGrid.cs)
         Layout();
     }
@@ -447,7 +443,7 @@ public partial class GameHud : Control
     private void Layout()
     {
         var vp = GetViewportRect().Size;
-        var margin = 16f;
+        var margin = HudWindowLayout.Margin;
         var gap = HudStyle.Pxf(10);
         var minimap = GetParent()?.GetNodeOrNull<Control>("Minimap") is { } map && map.Visible
             ? map.GetGlobalRect()
@@ -466,19 +462,9 @@ public partial class GameHud : Control
         var trayRight = vp.X - margin;
         var trayBottom = Mathf.Min(minimap.Position.Y, cardRect.Position.Y) - gap;
         var trayWidth = trayRight - cardRect.Position.X;
-        _tray.LayoutIn(new Rect2(cardRect.Position.X, HudStyle.Pxf(70), trayWidth, trayBottom - HudStyle.Pxf(70)));
-
-        if (_designer.Visible)
-        {
-            // Unit designer: centred left of the command card, between the resource bar and the selection panel.
-            var top = HudStyle.TopEdge;
-            var bottom = (_selectionPanel.Visible ? _selectionPanel.Position.Y : vp.Y - margin) - gap;
-            var area = new Rect2(margin, top, Mathf.Max(cardRect.Position.X - gap - margin, 100), Mathf.Max(bottom - top, 100));
-            var min = _designer.GetCombinedMinimumSize();
-            var size = new Vector2(Mathf.Min(min.X, area.Size.X), Mathf.Min(Mathf.Max(min.Y, HudStyle.Pxf(660)), area.Size.Y));
-            _designer.Size = size;
-            _designer.Position = (area.Position + (area.Size - size) / 2).Floor();
-        }
+        // Below the mission's "end mission" button while that shows: it stands in the same corner, behind the tray.
+        var trayTop = Mathf.Max(HudStyle.Pxf(70), EndButtonBottom + gap);
+        _tray.LayoutIn(new Rect2(cardRect.Position.X, trayTop, trayWidth, trayBottom - trayTop));
 
         // Below the two lines of the F1 help, which the centred toasts would otherwise cover.
         _toasts.Position = new Vector2(vp.X / 2 - HudStyle.Pxf(260), ToastsTop);
@@ -491,7 +477,8 @@ public partial class GameHud : Control
             _hint.Position = new Vector2(_selectionPanel.Position.X + (panelSize.X - hintSize.X) / 2, _selectionPanel.Position.Y - hintSize.Y - gap);
         }
 
-        LayoutPanels(vp, margin, gap, minimap); // tab strip, lists, research window (GameHud.Panels.cs)
+        LayoutPanels(margin, gap); // tab strip, lists, platoon icons (GameHud.Panels.cs)
+        LayoutWindow(vp, margin, gap, minimap); // the open window, clear of all of these (GameHud.Windows.cs)
     }
 
     // ------------------------------------------------------------------ commands (called by panels and hotkeys)
@@ -641,7 +628,7 @@ public partial class GameHud : Control
         var faction = factory != null ? HudCatalog.FactionOf(factory.TypeId) : Faction;
         var tab = factory != null && HudCatalog.BuildingType(factory.TypeId) == "WaterBase" ? DesignGroup.Water : DesignGroup.Land;
         CancelMode(silent: true);
-        CloseResearchTree(silent: true); // one window at a time (GameHud.Panels.cs)
+        CloseWindowsBut(_designer); // one window at a time (GameHud.Windows.cs)
         _designer.Visible = true;
         _designer.Open(faction, tab);
         PlayClick();

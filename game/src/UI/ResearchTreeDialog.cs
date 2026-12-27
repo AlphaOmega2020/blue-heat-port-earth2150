@@ -60,15 +60,20 @@ public partial class ResearchTreeDialog : PanelContainer
     private HBoxContainer _tabBar = null!;
     private Label _subtitle = null!;
     private Label _centres = null!;
+    private Control _headerRest = null!;
     private ScrollContainer _scroll = null!;
     private ResearchTreeCanvas _canvas = null!;
     private VBoxContainer _details = null!;
+    private ScrollContainer _detailsScroll = null!, _queueScroll = null!;
+    private bool _overDetails;
     private VBoxContainer _queue = null!;
     private Label _queueTitle = null!;
     private readonly List<Action> _detailUpdaters = [];
     private readonly List<Action> _queueUpdaters = [];
     private string _treeKey = "", _detailsKey = "", _queueKey = "", _stateKey = "";
     private int _hover = -1, _focus = -1;
+    /// <summary>The topic pointed at or clicked last: shown while the pointer is on its details, which may have to be scrolled.</summary>
+    private int _pointed = -1;
     private HashSet<int> _highlight = [];
     private int _scrollTo = -1;
 
@@ -139,11 +144,16 @@ public partial class ResearchTreeDialog : PanelContainer
         header.AddChild(HudStyle.Label(Menu.MenuText.T("translateCommandResearch", "Forschung"), 20, HudStyle.Text, HudStyle.Bold));
         _subtitle = HudStyle.Label("", 13, HudStyle.TextDim);
         _subtitle.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _subtitle.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _subtitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         header.AddChild(_subtitle);
         _centres = HudStyle.Label("", 13, HudStyle.TextDim, HudStyle.Medium);
         _centres.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _centres.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _centres.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         header.AddChild(_centres);
-        header.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
+        _headerRest = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore };
+        header.AddChild(_headerRest);
         _tabBar = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
         _tabBar.AddThemeConstantOverride("separation", HudStyle.Px(3));
         header.AddChild(_tabBar);
@@ -183,9 +193,20 @@ public partial class ResearchTreeDialog : PanelContainer
     {
         var side = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(HudStyle.Px(300), 0) };
         side.AddThemeConstantOverride("separation", HudStyle.Px(8));
-        _details = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        _detailsScroll = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            CustomMinimumSize = new Vector2(0, HudStyle.Px(90)),
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+            MouseFilter = MouseFilterEnum.Pass,
+        };
+        _detailsScroll.GetVScrollBar().MouseFilter = MouseFilterEnum.Pass; // the pointer on the bar is on the details too
+        _detailsScroll.MouseEntered += () => _overDetails = true;
+        _detailsScroll.MouseExited += () => _overDetails = false;
+        side.AddChild(_detailsScroll);
+        _details = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _details.AddThemeConstantOverride("separation", HudStyle.Px(5));
-        side.AddChild(_details);
+        _detailsScroll.AddChild(_details);
         side.AddChild(new HSeparator { Modulate = new Color(1, 1, 1, 0.25f) });
         _queueTitle = HudStyle.Label("", 14, HudStyle.Text, HudStyle.Bold);
         side.AddChild(_queueTitle);
@@ -193,15 +214,58 @@ public partial class ResearchTreeDialog : PanelContainer
         {
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
             VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
-            CustomMinimumSize = new Vector2(0, HudStyle.Px(110)),
+            CustomMinimumSize = new Vector2(0, HudStyle.Px(QueueMinHeight)),
             SizeFlagsVertical = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Pass,
         };
+        _queueScroll = queueScroll;
         side.AddChild(queueScroll);
         _queue = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _queue.AddThemeConstantOverride("separation", HudStyle.Px(2));
         queueScroll.AddChild(_queue);
         return side;
+    }
+
+    /// <summary>The queue's height in HUD units that the topic's details leave it.</summary>
+    private const float QueueMinHeight = 74;
+
+    /// <summary>
+    /// The topic's details get the height they need and the queue the rest; the header's two texts their widths, and less
+    /// where the tabs leave no room. By stretch ratios: the window's smallest size stays what it is.
+    /// </summary>
+    private void ShareRoom()
+    {
+        var height = _detailsScroll.Size.Y + _queueScroll.Size.Y;
+        if (height > 0)
+        {
+            var details = Mathf.Clamp(_details.GetCombinedMinimumSize().Y, 1, Mathf.Max(height - HudStyle.Pxf(QueueMinHeight), 1));
+            SetRatio(_detailsScroll, details);
+            SetRatio(_queueScroll, Mathf.Max(height - details, 1));
+        }
+
+        var width = _subtitle.Size.X + _centres.Size.X + _headerRest.Size.X;
+        SetRatio(_subtitle, _subtitleWidth);
+        SetRatio(_centres, _centresWidth);
+        SetRatio(_headerRest, Mathf.Max(width - _subtitleWidth - _centresWidth, 1));
+    }
+
+    private float _subtitleWidth = 1, _centresWidth = 1;
+    private string? _subtitleText, _centresText;
+
+    private static void SetRatio(Control control, float ratio)
+    {
+        if (control.SizeFlagsStretchRatio != ratio)
+            control.SizeFlagsStretchRatio = ratio;
+    }
+
+    /// <summary>Sets a header text; the width it needs, with a little to spare for the rounding of the shares. <paramref name="set"/> is the text set last: the label's own is not read every frame.</summary>
+    private static void SetHeaderText(Label label, string text, ref string? set, ref float width)
+    {
+        if (set == text)
+            return;
+        set = text;
+        label.Text = text;
+        width = label.GetThemeFont("font").GetStringSize(text, fontSize: label.GetThemeFontSize("font_size")).X + 4;
     }
 
     private Control BuildFooter()
@@ -256,7 +320,7 @@ public partial class ResearchTreeDialog : PanelContainer
         ShowGroup(group ?? Group);
         if (current >= 0 && _byId.ContainsKey(current))
         {
-            _focus = current;
+            _focus = _pointed = current;
             _scrollTo = current;
         }
     }
@@ -266,7 +330,7 @@ public partial class ResearchTreeDialog : PanelContainer
         if (Group != group)
         {
             Group = group;
-            _hover = -1;
+            _hover = _pointed = -1;
             _treeKey = "";
             _scroll.ScrollHorizontal = 0;
             _scroll.ScrollVertical = 0;
@@ -283,7 +347,7 @@ public partial class ResearchTreeDialog : PanelContainer
         if (!_byId.TryGetValue(id, out var topic))
             return;
         ShowGroup(topic.Group);
-        _focus = id;
+        _focus = _pointed = id;
         _scrollTo = id;
         Refresh();
     }
@@ -310,6 +374,10 @@ public partial class ResearchTreeDialog : PanelContainer
     internal bool IsHighlighted(int id) => _highlight.Contains(id);
 
     internal int Hovered => _hover;
+
+    /// <summary>The topic in the side panel (-1 none), and the part of the panel that scrolls it (QA).</summary>
+    public int DetailsTopic { get; private set; } = -1;
+    public ScrollContainer DetailsScroll => _detailsScroll;
 
     /// <summary>Called by the HUD every frame while the window is open.</summary>
     public void Refresh()
@@ -344,11 +412,11 @@ public partial class ResearchTreeDialog : PanelContainer
         }
 
         var done = _topics.Count(t => State.Has(t.Id));
-        _subtitle.Text = UiText.F("Forschungsbaum · {0} von {1} Themen erforscht", done, _topics.Count);
-        _centres.Text = Centres == 0
+        SetHeaderText(_subtitle, UiText.F("Forschungsbaum · {0} von {1} Themen erforscht", done, _topics.Count), ref _subtitleText, ref _subtitleWidth);
+        SetHeaderText(_centres, Centres == 0
             ? UiText.L("Kein Forschungszentrum: Die Forschung wartet, bis eines steht")
             : UiText.P("{0} Forschungszentrum", "{0} Forschungszentren", Centres) +
-              (Centres >= 2 ? " · " + UiText.F("{0} % der Zeit", SimWorld.ResearchTimePercent(Centres)) : "");
+              (Centres >= 2 ? " · " + UiText.F("{0} % der Zeit", SimWorld.ResearchTimePercent(Centres)) : ""), ref _centresText, ref _centresWidth);
         _centres.AddThemeColorOverride("font_color", Centres == 0 ? HudStyle.Warn : HudStyle.TextDim);
         foreach (var (group, button) in _tabButtons)
         {
@@ -358,7 +426,7 @@ public partial class ResearchTreeDialog : PanelContainer
         }
 
         // The chain under the mouse (or of the topic shown) lights up.
-        var focus = _hover >= 0 ? _hover : _focus;
+        var focus = _hover >= 0 ? _hover : _overDetails && _pointed >= 0 ? _pointed : _focus;
         _highlight = [];
         if (focus >= 0 && StateOf(focus, out var chain) is not ResearchTopicState.Done && chain != null)
             _highlight = chain.ToHashSet();
@@ -378,6 +446,7 @@ public partial class ResearchTreeDialog : PanelContainer
 
         RefreshDetails(focus);
         RefreshQueue();
+        ShareRoom();
 
         if (!Mathf.IsEqualApprox(_scroll.Size.X, _placedFor))
             PlaceNodes(); // the window was laid out or resized
@@ -415,7 +484,12 @@ public partial class ResearchTreeDialog : PanelContainer
         foreach (var topic in inTab)
         {
             var node = new ResearchTreeNode { Dialog = this, Topic = topic };
-            node.Hovered += hovered => _hover = hovered ? topic.Id : _hover == topic.Id ? -1 : _hover;
+            node.Hovered += hovered =>
+            {
+                _hover = hovered ? topic.Id : _hover == topic.Id ? -1 : _hover;
+                if (hovered)
+                    _pointed = topic.Id;
+            };
             node.Clicked += () =>
             {
                 _focus = topic.Id;
@@ -477,6 +551,12 @@ public partial class ResearchTreeDialog : PanelContainer
     {
         if (focus < 0 || !_byId.ContainsKey(focus))
             focus = State.Current >= 0 && _byId.ContainsKey(State.Current) ? State.Current : -1;
+        if (DetailsTopic != focus)
+        {
+            DetailsTopic = focus;
+            _detailsScroll.ScrollVertical = 0;
+        }
+
         IReadOnlyList<int>? chainNow = null;
         var stateNow = focus >= 0 ? StateOf(focus, out chainNow) : ResearchTopicState.Blocked;
         // What the status line shows of a topic waiting for credits (see StatusText): that it waits and the rest it owes.

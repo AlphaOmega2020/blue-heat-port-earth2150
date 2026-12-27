@@ -595,7 +595,7 @@ public partial class QaDriver
         {
             await SetUiScale(scale);
             CheckTopBarPlaces($"mission at {scale * 100:0} %", mission);
-            var goals = Find<MissionPanel>(mission.GetParent())?.GetChildOrNull<Control>(0)?.GetGlobalRect();
+            var goals = Find<MissionPanel>(mission.GetParent())?.Field.GetChildOrNull<Control>(0)?.GetGlobalRect();
             Check($"the goals begin below the bar and the level's name at {scale * 100:0} %", goals is { } g && g.Position.Y >= mission.LeftTop && g.Position.Y >= mission.BarRect.End.Y, $"goals {goals}, top {mission.LeftTop}");
             var strip = _hud.PlatoonStrip; // the driver's HUD is the mission's
             Check($"the platoons begin below the goals at {scale * 100:0} %", goals is { Size.Y: > 0 } list && strip is { } icons && icons.IsVisibleInTree() && icons.GetGlobalRect() is var rect && rect.HasArea() && rect.Position.Y >= list.End.Y,

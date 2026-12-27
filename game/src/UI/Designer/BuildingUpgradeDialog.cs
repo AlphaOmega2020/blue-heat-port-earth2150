@@ -151,6 +151,9 @@ public partial class BuildingUpgradeDialog : PanelContainer
         GameAssets.Rules.Entities.Where(e => (e.Faction == HudCatalog.FactionOf(building.TypeId) || e.Faction == ParFaction.Neutral) && e.PlugType is { } plug &&
                                              SimWorld.Fits(plug, hardPoint) && (e.Cost ?? 0) > 0 && e.Kind != ParEntityKind.UpgradeCopula);
 
+    /// <summary>"Update" (QA).</summary>
+    public Button ApplyButton => _apply;
+
     /// <summary>How many choices a hard point offers (lines plus "Leer"; QA).</summary>
     public int ChoiceCount(int slot)
     {

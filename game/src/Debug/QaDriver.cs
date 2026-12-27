@@ -123,6 +123,9 @@ public partial class QaDriver : Node
                     "topbar-net" => TopBarNet(), // a network game: no buttons, the key's toast, the status beside the bar
                     "topbar-campaign" => TopBarCampaign(), // the home base's bar, the switch between the worlds while paused
                     "daylight" => DaylightScenario(), // the port's half of the daylight pairs against the original (QaDriver.Daylight.cs)
+                    "windows" => WindowsScenario(), // the construction center, the upgrade and the research window against the lists (QaDriver.Windows.cs)
+                    "windows-minimum" => WindowsMinimumScenario(), // the smallest size of their contents, in every language
+                    "windows-campaign" => WindowsCampaign(), // in a mission and in the home base beside it
                     _ => Unknown(scenario),
                 });
             }

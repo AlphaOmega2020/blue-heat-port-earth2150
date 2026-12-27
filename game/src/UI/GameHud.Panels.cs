@@ -52,16 +52,12 @@ public partial class GameHud
 
     private void BuildPanels()
     {
-        _researchTree = new ResearchTreeDialog { Name = "ResearchTree", Hud = this, Visible = false };
-        _root.AddChild(_researchTree);
         _panelTabs = new HudPanelTabs { Name = "PanelTabs", Hud = this };
         _root.AddChild(_panelTabs);
         _roster = new HudRoster { Name = "Roster", Hud = this, Visible = false };
         _root.AddChild(_roster);
         _platoonStrip = new HudPlatoonStrip { Name = "PlatoonStrip", Hud = this, Visible = false }; // the platoons, top left (GameHud.Platoons.cs)
         _root.AddChild(_platoonStrip);
-        if (_researchTreeWanted)
-            _researchTree.Open();
     }
 
     private void RefreshPanels()
@@ -83,7 +79,7 @@ public partial class GameHud
     /// <summary>Width the tab strip takes left of the selection panel (Layout keeps the panel clear of the screen edge).</summary>
     private float PanelTabsWidth => _panelTabs is { } tabs && IsInstanceValid(tabs) ? tabs.GetCombinedMinimumSize().X + HudStyle.Pxf(4) : 0;
 
-    private void LayoutPanels(Vector2 vp, float margin, float gap, Rect2 minimap)
+    private void LayoutPanels(float margin, float gap)
     {
         var tabs = _panelTabs.GetCombinedMinimumSize();
         _panelTabs.Size = tabs;
@@ -99,18 +95,6 @@ public partial class GameHud
         _platoonStrip.Position = new Vector2(margin, Mathf.Max(Mathf.Max(HudStyle.Pxf(92), HelpBottom), goalsBottom > 0 ? goalsBottom + HudStyle.Pxf(6) : 0));
         if (_hint.Visible && _roster.Visible)
             _hint.Position = new Vector2(_hint.Position.X, _roster.Position.Y - _hint.Size.Y - gap);
-        if (!_researchTree.Visible)
-            return;
-
-        // Over the field: below the top bar and the help lines (as the toasts), left of the minimap and the Earth, above the
-        // selection panel and the minimap (over the tray and the command card, whose height follows the selection).
-        var top = Mathf.Max(HudStyle.TopEdge, Mathf.Max(100, HelpBottom + 15));
-        var right = Mathf.Min(vp.X - margin, minimap.Position.X - gap);
-        var bottom = Mathf.Min(Mathf.Min(_selectionPanel.Position.Y, _panelTabs.Position.Y), minimap.Position.Y) - gap;
-        var width = Mathf.Min(right - margin, HudStyle.Pxf(1720));
-        var height = Mathf.Max(bottom - top, HudStyle.Pxf(300));
-        _researchTree.Size = new Vector2(width, height);
-        _researchTree.Position = new Vector2(Mathf.Floor(margin + (right - margin - width) / 2), top);
     }
 
     private bool HandlePanelKey(InputEventKey key)
@@ -303,8 +287,7 @@ public partial class GameHud
     public void OpenResearchTree(ResearchGroup? group = null)
     {
         CancelMode(silent: true);
-        if (DesignerOpen)
-            _designer.Visible = false;
+        CloseWindowsBut(_researchTree); // one window at a time (GameHud.Windows.cs)
         _researchTreeWanted = true;
         _researchTree.Open(group);
         PlayClick();

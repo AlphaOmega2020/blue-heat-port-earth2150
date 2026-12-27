@@ -91,10 +91,14 @@ public partial class HudTray : PanelContainer
         _scroll.AddChild(_grid);
     }
 
+    /// <summary>How far up the tray may grow (QA).</summary>
+    public float TopLimit => _area.Position.Y;
+
     /// <summary>Available area (x, top limit, width, bottom); the tray is bottom-aligned inside it.</summary>
     public void LayoutIn(Rect2 area)
     {
-        var resize = !Mathf.IsEqualApprox(area.Size.X, _area.Size.X);
+        // The list's height depends on the area's height too (ApplyTileSizes), hidden or shown: a tray shown later has it right.
+        var resize = !Mathf.IsEqualApprox(area.Size.X, _area.Size.X) || !Mathf.IsEqualApprox(area.Size.Y, _area.Size.Y);
         _area = area;
         if (resize)
             ApplyTileSizes();
@@ -214,7 +218,10 @@ public partial class HudTray : PanelContainer
     {
         if (_area.Size.X <= 0)
             return;
-        // Tile size from the available width; at most three and a half rows before scrolling.
+        // Tile size from the available width; at most three and a half rows before scrolling, and no taller than what the area leaves
+        // below the header, the tabs, the gaps and the margins (but one row): the tray grows up from the area's bottom and must not
+        // reach down over the command card or the minimap, whose clicks it would take.
+        // The one row does so where the card alone takes almost the whole height (a factory and combat units selected, 150 %): #224.
         var inner = _area.Size.X - HudStyle.Pxf(18);
         var gap = HudStyle.Pxf(5);
         var tileWidth = Mathf.Floor((inner - gap * (Columns - 1) - HudStyle.Pxf(8)) / Columns);
@@ -225,7 +232,11 @@ public partial class HudTray : PanelContainer
             _designerTile.CustomMinimumSize = new Vector2(tileWidth, tileHeight);
         var rows = Mathf.CeilToInt((_items.Count + (_designerTile != null ? 1 : 0)) / (float)Columns);
         var visibleRows = Mathf.Min(rows, 3.5f);
-        _scroll.CustomMinimumSize = new Vector2(0, Mathf.Max(visibleRows, 1) * (tileHeight + gap));
+        var rowHeight = tileHeight + gap;
+        // What the tray is taller than its list, from the real minimum sizes (the list's own part in both cancels out).
+        var around = GetCombinedMinimumSize().Y - _scroll.GetCombinedMinimumSize().Y;
+        var room = Mathf.Max(_area.Size.Y - around, rowHeight);
+        _scroll.CustomMinimumSize = new Vector2(0, Mathf.Min(Mathf.Max(visibleRows, 1) * rowHeight, room));
     }
 
     private void SetTabs(IEnumerable<string> tabs)
