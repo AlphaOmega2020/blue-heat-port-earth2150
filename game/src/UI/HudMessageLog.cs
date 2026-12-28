@@ -9,7 +9,7 @@ using Godot;
 namespace Earth2150.UI;
 
 /// <summary>
-/// "Nachrichten und Meldungen": the message history. A button at the bottom left, under the mission's message lines, and
+/// "Nachrichten und Meldungen": the message history. A button in the top left corner, beside the level's name, and
 /// the key <see cref="KeyActions.MessageHistory"/> open a panel with the last <see cref="MessageHistory.DefaultCapacity"/>
 /// messages, newest first: messages from command (briefings and message boxes, whose whole text a click shows again),
 /// the script's console lines, and the alerts and advisor notes (attack, loss, enemy sighted, unit or building ready,
@@ -19,16 +19,21 @@ namespace Earth2150.UI;
 /// key close it; the button shows how many came since it was last open.
 /// <para>Presentation only: nothing here reaches the simulation, so replays stay identical. The history goes into save
 /// games (<see cref="Persistence.SaveGame.Messages"/>) and comes back when one is loaded.</para>
-/// <para>Created by Main on a canvas layer of its own above both worlds' HUDs (so the base world's HUD of a campaign
-/// mission does not cover it). <see cref="Record"/> is called by the mission panel, the voices (advisor lines, sightings,
-/// calls for help), the command HUD (buildings, research) and the campaign's alerts of the world not shown.</para>
+/// <para>Created by Main; the panel is on a canvas layer of its own above both worlds' HUDs (so the base world's HUD of a
+/// campaign mission does not cover it). The button stands in the mission's HUD layer, under the command HUD, so that no
+/// window has it on top (issue #226); that layer stays shown in the home base, and with it the button.
+/// <see cref="Record"/> is called by the mission panel, the voices (advisor lines, sightings, calls for help), the command
+/// HUD (buildings, research) and the campaign's alerts of the world not shown.</para>
 /// </summary>
 public partial class HudMessageLog : CanvasLayer
 {
     /// <summary>Above the HUDs (2) and the network chat (3), below the replay bar (6), world map, debriefing and pause menu.</summary>
     public const int LayerIndex = 4;
 
-    private static readonly NodePath MissionHudPath = "Hud";
+    /// <summary>The button's node name in the mission's HUD layer; the top bar moves it down where it needs its place (<see cref="ResourceBar"/>).</summary>
+    public static readonly NodePath ButtonName = "MessagesButton";
+
+    private static readonly NodePath MissionHudPath = "Hud", LevelNamePath = "LevelName";
 
     public static HudMessageLog? Current { get; private set; }
 
@@ -40,10 +45,10 @@ public partial class HudMessageLog : CanvasLayer
     public bool IsOpen => _panel is { Visible: true };
 
     /// <summary>The HUD button that opens the panel (QA).</summary>
-    public Button? OpenButton => _button;
+    public PanelTabButton? OpenButton => _button;
 
     private Control? _root;
-    private Button _button = null!;
+    private PanelTabButton? _button;
     private PanelContainer? _panel;
     private ScrollContainer _scroll = null!;
     private VBoxContainer _rows = null!;
@@ -192,15 +197,7 @@ public partial class HudMessageLog : CanvasLayer
         _root = new Control { Name = "Root", MouseFilter = Control.MouseFilterEnum.Ignore, Theme = HudStyle.CreateTheme() };
         _root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_root);
-
-        _button = new Button
-        {
-            Name = "MessagesButton", FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = HudStyle.Px(46, 30),
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
-        };
-        _button.AddThemeFontSizeOverride("font_size", HudStyle.Px(15));
-        _button.Pressed += Toggle;
-        _root.AddChild(_button);
+        BuildButton(_root);
 
         // It keeps the wheel over itself: Godot passes scroll events through stopping controls unless told not to.
         _panel = new PanelContainer { Name = "MessagesPanel", Visible = open, MouseFilter = Control.MouseFilterEnum.Stop, MouseForcePassScrollEvents = false };
@@ -242,36 +239,66 @@ public partial class HudMessageLog : CanvasLayer
         _shownVersion = _buttonVersion = -1;
     }
 
-    /// <summary>Bottom left, under the mission's message lines; the panel opens above the button.</summary>
+    /// <summary>
+    /// The button, in the mission's HUD layer under the command HUD. It takes its corner here, with the level's name beside
+    /// it, so that both stand right without a top bar too (a level that did not load); the bar of the world shown lowers them.
+    /// </summary>
+    private void BuildButton(Control root)
+    {
+        if (_button is { } old && IsInstanceValid(old))
+        {
+            old.GetParent()?.RemoveChild(old); // at once: the new one takes its name
+            old.QueueFree();
+        }
+
+        _button = new PanelTabButton
+        {
+            Name = ButtonName.ToString(), Glyph = static (ci, r, c) => HudIcons.Draw(ci, "message", r, c), Theme = HudStyle.CreateTheme(),
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        _button.Pressed += Toggle;
+        var layer = GetParent()?.GetNodeOrNull(MissionHudPath);
+        (layer ?? root).AddChild(_button);
+        GameHud.KeepAbove(_button);
+        _button.Size = _button.GetCombinedMinimumSize();
+        _button.Position = new Vector2(HudWindowLayout.Margin, HudCornerLayout.ButtonTop(Mathf.Ceil(HudStyle.TopEdge), _button.Size.Y));
+        if (layer?.GetNodeOrNull<Label>(LevelNamePath) is { } name)
+            name.Position = name.Position with { X = HudCornerLayout.NameLeft(HudStyle.Scale) };
+    }
+
+    /// <summary>
+    /// The panel opens downwards from the button, below the top bar and its line, and ends above the lists. As tall as its
+    /// entries, at most 560 px (at 1080p); longer lists scroll. It may lie over everything else at the left.
+    /// </summary>
     private void Layout(Vector2 viewport)
     {
-        const float margin = 16f;
-        var size = _button.GetCombinedMinimumSize();
-        _button.Position = new Vector2(margin, viewport.Y - margin - size.Y);
-        _button.Size = size;
+        if (_button is not { } button)
+            return;
+        button.Active = IsOpen;
         if (_panel is not { Visible: true } panel)
             return;
+        const float margin = HudWindowLayout.Margin;
         var width = Mathf.Min(HudStyle.Pxf(500), viewport.X - 2 * margin);
-        var bottom = _button.Position.Y - HudStyle.Pxf(6);
-        // As tall as its entries, at most 560 px (at 1080p) and clear of the goals in the top-left corner (which stand below the
-        // top bar, and the level's name when that moved down); longer lists scroll.
-        var goals = (CampaignWorlds.Current?.ShownHud?.GetParent() ?? GetParent()?.GetNodeOrNull(MissionHudPath))?.GetNodeOrNull<MissionPanel>(MissionPanel.NodeName)?.GoalsBottom ?? 0;
-        var most = Mathf.Max(Mathf.Min(HudStyle.Pxf(560), bottom - Mathf.Max(HudStyle.Pxf(120), goals > 0 ? goals + HudStyle.Pxf(6) : 0)), HudStyle.Pxf(100));
+        var top = Mathf.Ceil(Mathf.Max(HudStyle.TopEdge, button.Position.Y + button.Size.Y + HudStyle.Pxf(6)));
+        // Below the replay bar while one is shown (it stands in a layer above, top centre): its header and close button stay free.
+        if (GetParent()?.GetNodeOrNull<Persistence.ReplayBar>(Persistence.ReplayBar.NodeName) is { } replay && replay.PanelRect is var bar && bar.Position.X < margin + width)
+            top = Mathf.Max(top, Mathf.Ceil(bar.End.Y + HudStyle.Pxf(6)));
+        var room = HudCornerLayout.ListsTop(viewport.Y, HudStyle.Scale) - HudStyle.Pxf(HudCornerLayout.GapUnits) - top;
+        var most = Mathf.Max(Mathf.Min(HudStyle.Pxf(560), room), HudStyle.Pxf(100));
         var content = panel.GetCombinedMinimumSize().Y + _rows.GetCombinedMinimumSize().Y + HudStyle.Pxf(4);
-        var height = Mathf.Clamp(content, Mathf.Min(HudStyle.Pxf(100), most), most);
-        panel.Position = new Vector2(margin, bottom - height);
-        panel.Size = new Vector2(width, height);
+        panel.Position = new Vector2(margin, top);
+        panel.Size = new Vector2(width, Mathf.Clamp(content, HudStyle.Pxf(100), most));
     }
 
     private void RefreshButton()
     {
+        if (_button is not { } button)
+            return;
         _buttonVersion = History.Version;
-        var unread = IsOpen ? 0 : History.Unread;
-        _button.Text = unread > 0 ? $"✉ {unread}" : "✉";
-        _button.AddThemeColorOverride("font_color", unread > 0 ? HudStyle.Credits : HudStyle.Text);
+        button.Count = IsOpen ? 0 : History.Unread;
         var key = InputBindings.Label(KeyActions.MessageHistory);
         var name = UiText.L("Nachrichten und Meldungen");
-        _button.TooltipText = $"{(key.Length > 0 ? $"{name} ({key})" : name)}\n" +
+        button.TooltipText = $"{(key.Length > 0 ? $"{name} ({key})" : name)}\n" +
                               UiText.L("Die letzten Nachrichten und Meldungen, die neueste oben. Ein Klick auf einen Eintrag mit Ort führt die Kamera dorthin.");
     }
 

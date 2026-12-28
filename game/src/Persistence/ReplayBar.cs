@@ -17,6 +17,10 @@ public partial class ReplayBar : CanvasLayer
     public GameSession Session { get; set; } = null!;
     public SaveGame Save { get; set; } = null!;
 
+    /// <summary>The bar's node name (a child of the game's scene, like the message history).</summary>
+    public static readonly NodePath NodeName = "ReplayBar";
+
+    private PanelContainer _panel = null!;
     private Button _play = null!;
     private readonly List<Button> _speedButtons = [];
     private Label _time = null!;
@@ -28,7 +32,7 @@ public partial class ReplayBar : CanvasLayer
     public override void _Ready()
     {
         Layer = 6;
-        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+        var panel = _panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
         panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
         {
             BgColor = HudStyle.PanelBg, BorderColor = HudStyle.Line, BorderWidthBottom = 1, BorderWidthLeft = 1, BorderWidthRight = 1, BorderWidthTop = 1,
@@ -98,6 +102,9 @@ public partial class ReplayBar : CanvasLayer
         column.AddChild(_note);
         SetSpeed(1);
     }
+
+    /// <summary>Where the bar's panel is on the screen: what the message history, opening below it, keeps clear of.</summary>
+    public Rect2 PanelRect => _panel.GetGlobalRect();
 
     /// <summary>The players the replay can be watched as (null: everything).</summary>
     internal IReadOnlyList<int?> Views => _visionPlayers;

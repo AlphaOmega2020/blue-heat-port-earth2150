@@ -475,8 +475,8 @@ public partial class NetGame : Node
     public static float TextsBottom { get; private set; }
 
     /// <summary>
-    /// The texts keep below the top bar (UI/ResourceBar) and the F1 help while that is shown (it runs the width of the
-    /// window). The status at the top right stays in its corner unless the bar or its widest line reaches it. The waiting
+    /// The texts keep below the top bar (UI/ResourceBar) and the F1 help while that is shown (it wraps left of the
+    /// command card). The status at the top right stays in its corner unless the bar or its widest line reaches it. The waiting
     /// text and the banner come below the help and, where the status was lowered, below that. The status' widest text so far
     /// counts, so that a ping with one digit more does not move it back and forth.
     /// </summary>

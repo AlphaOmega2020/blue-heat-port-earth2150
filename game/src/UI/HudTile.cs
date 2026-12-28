@@ -205,6 +205,11 @@ public static class HudIcons
             case "stop":
                 ci.DrawRect(new Rect2(P(0.18f, 0.18f), r.Size * 0.64f), c);
                 break;
+            case "message":
+                // An envelope: the sheet, the flap's two edges.
+                ci.DrawPolyline([P(0f, 0.18f), P(1f, 0.18f), P(1f, 0.86f), P(0f, 0.86f), P(0f, 0.18f)], c, w, true);
+                ci.DrawPolyline([P(0.03f, 0.21f), P(0.5f, 0.58f), P(0.97f, 0.21f)], c, w, true);
+                break;
             case "attack":
                 ci.DrawArc(cx, r.Size.X * 0.34f, 0, Mathf.Tau, 32, c, w, true);
                 ci.DrawLine(P(0.5f, 0f), P(0.5f, 0.3f), c, w);

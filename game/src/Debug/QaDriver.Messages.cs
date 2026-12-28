@@ -12,7 +12,8 @@ namespace Earth2150.Debug;
 /// own unit lost away from the view); its key and its HUD button open it, newest first; the key and Esc close it (Esc
 /// without opening the pause menu); a click on the alert moves the camera there and a click on the message shows its
 /// whole text; open, it takes the wheel over itself, closed it takes nothing (the wheel zooms where it was); a save loaded
-/// again brings the history back. Screenshots: messages_open, messages_jump, messages_text.
+/// again brings the history back; the button's number is on the screen (its pixels), not only in its count; the same save
+/// watched as a replay (command HUD off) shows the mission's message lines. Screenshots: messages_open, messages_jump, messages_text.
 /// </summary>
 public partial class QaDriver
 {
@@ -35,6 +36,13 @@ public partial class QaDriver
         Check("message from command kept", message != null, mission == null ? "no mission script (start with a campaign level)" : $"{log.History.Count} entries");
         await DismissMessages();
 
+        // A clean slate for the number, so that only the alert can bring it onto the screen: nothing unread, the mouse away
+        // from the button (its hover would redraw it).
+        log.History.MarkRead();
+        Motion(GetViewport().GetVisibleRect().Size / 2);
+        await Frames(4);
+        CheckNumberShown("a read history leaves no number on the button", button, false);
+
         // An alert with a place: an own unit away from the view is lost.
         var victim = SpawnSquad(1, 0).FirstOrDefault();
         await Frames(10);
@@ -55,7 +63,8 @@ public partial class QaDriver
 
         await Frames(2);
         Check("alert with its place kept", alert != null, alert == null ? $"unit {victim}" : $"{alert.Line} at {alert.At}");
-        Check("button counts the new entries", log.History.Unread > 0 && button.Text == $"✉ {log.History.Unread}", button.Text);
+        Check("button counts the new entries", log.History.Unread > 0 && button.Count == log.History.Unread, $"{button.Count} of {log.History.Unread}");
+        CheckNumberShown("button shows the number on the screen", button, true);
 
         // The key opens it: newest first, the alert above the message.
         Key(key);
@@ -65,7 +74,8 @@ public partial class QaDriver
         var alertRow = alert == null ? -1 : lines.FindIndex(l => l.Contains(alert.Line));
         var messageRow = message == null ? -1 : lines.FindIndex(l => l.Contains(message.Line));
         Check("lists the message and the alert, newest first", alertRow >= 0 && messageRow > alertRow, $"{lines.Count} rows; alert {alertRow}, message {messageRow}");
-        Check("opening marks them read", log.History.Unread == 0 && button.Text == "✉", button.Text);
+        Check("opening marks them read", log.History.Unread == 0 && button.Count == 0, $"{button.Count}");
+        CheckNumberShown("opening takes the number off the button", button, false);
         // Nothing of the mission's message lines (under the panel) shows while it is open.
         Check("the mission's message lines give way while it is open", MissionLogLines().Count == 0, string.Join(" | ", MissionLogLines()));
         await Shot("open");
@@ -156,12 +166,88 @@ public partial class QaDriver
                                        GameSession.LastLoad?.Name == "QA messages", 3600);
         var again = HudMessageLog.Current?.History.NewestFirst.Select(e => e.Line).ToList() ?? [];
         Check("loaded save brings the history back", loaded && again.SequenceEqual(saved), $"{saved.Count} saved, {again.Count} after loading");
+        if (loaded)
+            await MessagesWatched(save, mission != null);
+    }
+
+    /// <summary>
+    /// The same save watched as a replay: the command HUDs are hidden and never laid out, and the mission's message lines show
+    /// all the same (they stand above the lists' place, which only the command HUD would have given them).
+    /// </summary>
+    private async Task MessagesWatched(SaveGame save, bool hasMission)
+    {
+        if (!hasMission)
+        {
+            GD.Print("QA NOTE messages: the replay's message lines are not checked, the level has no mission script");
+            return;
+        }
+
+        var before = (Log: HudMessageLog.Current, Session: GameSession.Current);
+        if (!GameSession.Load(GetTree(), save, watch: true, out var problem))
+        {
+            Check("save loads as a replay", false, problem ?? "");
+            return;
+        }
+
+        GameSession? replay = null;
+        var watching = await Until(() => HudMessageLog.Current is { } next && next != before.Log && GetTree().CurrentScene is Main &&
+                                         (replay = GameSession.Current) is { IsReplay: true } && replay != before.Session, 3600);
+        var hud = GetTree().CurrentScene?.GetNodeOrNull<Control>("Hud/GameHud");
+        Check("the save plays as a replay with the command HUD off", watching && replay != null && hud is { Visible: false }, $"replay {replay != null}, HUD {hud?.Visible.ToString() ?? "none"}");
+        if (!watching || replay == null)
+            return;
+
+        // The script sends its messages again, as it ran the first time; the replay is played fast to reach them.
+        var start = replay.World.Tick;
+        Engine.TimeScale = 8;
+        try
+        {
+            await Until(() => MissionLogLines().Count > 0, 2400);
+        }
+        finally
+        {
+            Engine.TimeScale = 1;
+        }
+
+        await Frames(2);
+        Check("the replay runs", replay.World.Tick > start, $"tick {start} → {replay.World.Tick} of {replay.ReplayEndTick}");
+        Check("a watched replay shows the mission's message lines", MissionLogLines().Count > 0,
+            $"{MissionLogLines().Count} lines, {HudMessageLog.Current?.History.Count ?? 0} history entries");
+    }
+
+    /// <summary>
+    /// The least pixels in the number's colour (per channel within <see cref="NumberTolerance"/>) for the number to be on the screen;
+    /// the button's other colours (glyph, frame, the factions' accents) are far from it, so none counts when it is not drawn.
+    /// </summary>
+    private const int NumberPixels = 3;
+
+    private const float NumberTolerance = 0.2f;
+
+    /// <summary>
+    /// Whether the message button shows its number (<see cref="PanelTabButton.Count"/> only says what it should): the
+    /// pixels in <see cref="HudStyle.Credits"/>, within a tolerance, in the button's top right quarter, where the number is drawn.
+    /// A picture is needed (none headless) and a mouse away from the button, whose hover would redraw it: otherwise a note says
+    /// what was not checked.
+    /// </summary>
+    private void CheckNumberShown(string name, PanelTabButton button, bool shown)
+    {
+        var image = GetViewport().GetTexture().GetImage();
+        if (image == null || image.IsEmpty() || button.IsHovered())
+        {
+            GD.Print($"QA NOTE {_scenario}: {name}: not checked, {(button.IsHovered() ? "the mouse is over the button" : "no picture of the screen")}");
+            return;
+        }
+
+        var rect = button.GetGlobalRect();
+        var quarter = new Rect2I((int)(rect.Position.X + rect.Size.X / 2), (int)rect.Position.Y, (int)(rect.Size.X / 2), (int)(rect.Size.Y / 2))
+            .Intersection(new Rect2I(0, 0, image.GetWidth(), image.GetHeight()));
+        var pixels = CountPixels(image, quarter, HudStyle.Credits);
+        Check(name, shown ? pixels >= NumberPixels : pixels == 0, $"{pixels} pixels in the number's colour in {quarter}");
     }
 
     /// <summary>The mission panels' message lines on screen (bottom left), not their goals or dialogs.</summary>
     private List<string> MissionLogLines() =>
-        All<MissionPanel>(GetTree().CurrentScene)
-            .SelectMany(p => All<Label>(p.Field).Where(l => l.IsVisibleInTree() && l.GetParent() is VBoxContainer { AnchorTop: 1 }))
+        All<MissionPanel>(GetTree().CurrentScene).SelectMany(p => All<Label>(p.Field.GetNode(MissionPanel.MessagesName)).Where(l => l.IsVisibleInTree()))
             .Select(l => l.Text).ToList();
 
     /// <summary>The rows' texts, top to bottom.</summary>

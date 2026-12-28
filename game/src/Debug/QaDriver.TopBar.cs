@@ -16,7 +16,7 @@ namespace Earth2150.Debug;
 /// the bar's buttons in both mouse schemes without an order or a change of the selection, every step from 25 to 250 %, the
 /// buttons keep their places; the line under the bar for each cause of a pause and with a speed message; at 75, 100 and
 /// 150 % interface size the bar and its line end above the designer, the research window and the tray and left of the
-/// compass, and the level's name and the help stand clear of them; the state survives a new window size and a held view.
+/// compass, and the message button, the level's name and the help stand clear of them; the state survives a new window size and a held view.
 /// "topbar-campaign" (started like "loadalerts-campaign") checks the home base's bar and the switch between the worlds
 /// while paused; "topbar-net" is one side of a network game. Screenshots: topbar_*.
 /// </summary>
@@ -195,6 +195,17 @@ public partial class QaDriver
         var covered = texts.Where(l => l.GetGlobalRect().Intersects(panel) || line.Visible && l.GetGlobalRect().Intersects(lineRect)).Select(l => $"{l.Name} {l.GetGlobalRect()}").ToList();
         Check($"the level's name and the help stand clear of them, {when}", texts.Count > 0 && covered.Count == 0 && (texts.Count < 2 || !texts[0].GetGlobalRect().Intersects(texts[1].GetGlobalRect())),
             $"{string.Join(", ", texts.Select(l => $"{l.Name} {l.GetGlobalRect()}"))}; covered: {string.Join(", ", covered)}");
+        var button = HudMessageLog.Current?.OpenButton;
+        var row = button?.GetGlobalRect() ?? default;
+        Check($"the message button stands clear of them, left of the level's name, {when}", button is { } b && b.IsVisibleInTree() && row.HasArea() && !row.Intersects(panel) && !row.Intersects(lineRect) &&
+            texts.All(l => !l.GetGlobalRect().Intersects(row)) && scene.GetNode<Label>("Hud/LevelName").GetGlobalRect().Position.X >= row.End.X, $"{row}");
+        if (texts.FirstOrDefault(l => l.Name == "Help") is { } help)
+        {
+            // Godot's own height of the wrapped text against the one the bar tells the parts below it.
+            var height = help.GetMinimumSize().Y;
+            Check($"the help ends where the bar says, {when}", bar.HelpShown && MathF.Abs(help.GetGlobalRect().Position.Y + height - bar.HelpBottom) <= 1, $"{help.GetGlobalRect().Position.Y} + {height}, bar says {bar.HelpBottom}");
+        }
+
         if (HudClock.Enabled && Find<HudClock>(bar) is { } timed)
             Check($"the game time is in the bar, or in the clock's tooltip when space is short, {when}",
                 timed.TimeTooltip.Length > 0 && timed.ShowsTime == (bar.Form != TopBarForm.Compact) && timed.ClockTooltip.Contains(timed.TimeTooltip, StringComparison.Ordinal) == !timed.ShowsTime,

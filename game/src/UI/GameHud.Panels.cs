@@ -47,7 +47,7 @@ public partial class GameHud
 
     public HudRoster? Roster => _roster is { } roster && IsInstanceValid(roster) ? roster : null;
 
-    /// <summary>The platoon icons in the top left corner (QA).</summary>
+    /// <summary>The platoon icons at the left, below the goals (QA).</summary>
     public HudPlatoonStrip? PlatoonStrip => _platoonStrip is { } strip && IsInstanceValid(strip) ? strip : null;
 
     private void BuildPanels()
@@ -76,25 +76,69 @@ public partial class GameHud
             _researchTree.Refresh();
     }
 
-    /// <summary>Width the tab strip takes left of the selection panel (Layout keeps the panel clear of the screen edge).</summary>
+    /// <summary>Where the platoon icons end, 0 while there are none: the mission's message lines (<see cref="MissionPanel"/>) keep below.</summary>
+    public float PlatoonsBottom => PlatoonStrip is { Visible: true, Size.Y: > 0 } strip ? strip.Position.Y + strip.Size.Y : 0;
+
+    /// <summary>Where the mission's message lines end: above the lists, whether one is open or not, and above the hint of an order mode where that reaches higher.</summary>
+    public float MessagesBottom { get; private set; }
+
+    /// <summary>The minimap of a HUD layer, or its usual place while there is none.</summary>
+    private static Rect2 MinimapRect(Node? layer, Vector2 viewport) =>
+        layer?.GetNodeOrNull<Control>(MinimapPath) is { Visible: true } map ? map.GetGlobalRect() : new Rect2(viewport.X - 280, viewport.Y - 280, 264, 264);
+
+    private static readonly NodePath MinimapPath = "Minimap";
+
+    /// <summary>The width of the texts at the left of a HUD layer: help, goals, message lines (<see cref="HudCornerLayout.ColumnWidth"/>).</summary>
+    public static float LeftColumnWidth(Node? layer, Vector2 viewport) => HudCornerLayout.ColumnWidth(MinimapRect(layer, viewport).Position.X, HudStyle.Scale);
+
+    /// <summary>Width the tab strip takes left of the selection panel.</summary>
     private float PanelTabsWidth => _panelTabs is { } tabs && IsInstanceValid(tabs) ? tabs.GetCombinedMinimumSize().X + HudStyle.Pxf(4) : 0;
 
-    private void LayoutPanels(float margin, float gap)
+    /// <param name="width">The selection panel's and the lists' width.</param>
+    private void LayoutPanels(float margin, float gap, float width)
     {
         var tabs = _panelTabs.GetCombinedMinimumSize();
         _panelTabs.Size = tabs;
-        var panelBottom = _selectionPanel.Position.Y + _selectionPanel.Size.Y;
-        _panelTabs.Position = new Vector2(_selectionPanel.Position.X - HudStyle.Pxf(4) - tabs.X, panelBottom - tabs.Y);
-        // The lists take the selection panel's place, a little taller (two rows of tiles with their names).
-        var listHeight = Mathf.Max(_selectionPanel.Size.Y, HudStyle.Pxf(236));
-        _roster.Size = new Vector2(_selectionPanel.Size.X, listHeight);
-        _roster.Position = new Vector2(_selectionPanel.Position.X, panelBottom - listHeight);
-        // The platoons in the top left corner, below the two lines of the F1 help and the mission's goals.
-        _platoonStrip.Size = _platoonStrip.GetCombinedMinimumSize();
-        var goalsBottom = GoalsBottom;
-        _platoonStrip.Position = new Vector2(margin, Mathf.Max(Mathf.Max(HudStyle.Pxf(92), HelpBottom), goalsBottom > 0 ? goalsBottom + HudStyle.Pxf(6) : 0));
-        if (_hint.Visible && _roster.Visible)
-            _hint.Position = new Vector2(_hint.Position.X, _roster.Position.Y - _hint.Size.Y - gap);
+        // The tabs and the lists end at the screen's margin, whatever the selection panel holds (it scrolls what does not fit).
+        var panelBottom = GetViewportRect().Size.Y - margin;
+        _panelTabs.Position = new Vector2(margin, panelBottom - tabs.Y);
+        // The lists take the selection panel's place, a little taller (two rows of tiles with their names). Their width is the one
+        // measured for them, not the hidden panel's size: the engine keeps that at least as wide as the panel's own content.
+        var listsTop = HudCornerLayout.ListsTop(GetViewportRect().Size.Y, HudStyle.Scale);
+        _roster.Size = new Vector2(width, panelBottom - listsTop);
+        _roster.Position = new Vector2(_selectionPanel.Position.X, listsTop);
+        MessagesBottom = listsTop - gap;
+    }
+
+    /// <summary>
+    /// The platoons at the left, below the F1 help while it shows and below the mission's goals as they stand in this frame;
+    /// wrapped into rows within the column and the room down to the hint of an order mode or the lists (and what the message
+    /// lines keep), their height known now (the message lines take it). After <see cref="LayoutHint"/>, which gives
+    /// <see cref="MessagesBottom"/>.
+    /// </summary>
+    private void LayoutPlatoons(float margin, float gap, float column)
+    {
+        var above = Mathf.Max(Mathf.Max(_topBar?.GoalsTop ?? 0, PlaceGoals()), HudStyle.TopEdge);
+        var top = Mathf.Max(HudStyle.Pxf(92), above + HudStyle.Pxf(6));
+        _platoonStrip.Position = new Vector2(margin, top);
+        _platoonStrip.Place(column, HudCornerLayout.PlatoonsRoom(top, gap, HudPlatoonStrip.IconSide, MessagesBottom));
+    }
+
+    /// <summary>
+    /// The hint of an order mode: above the selection panel or the open list, from its left edge, and wrapped before the
+    /// command card (<paramref name="right"/>). The mission's message lines keep above it.
+    /// </summary>
+    private void LayoutHint(float right, float gap)
+    {
+        if (!_hint.Visible)
+            return;
+        var left = _selectionPanel.Position.X;
+        var width = Mathf.Min(_hintTextWidth, right - left - _hintFrame.X);
+        var size = new Vector2(width, _hintLabel.Fit(width)) + _hintFrame;
+        var top = (_roster.Visible ? _roster : (Control)_selectionPanel).Position.Y - gap - size.Y;
+        _hint.Size = size;
+        _hint.Position = new Vector2(left, top);
+        MessagesBottom = Mathf.Min(MessagesBottom, top - gap);
     }
 
     private bool HandlePanelKey(InputEventKey key)

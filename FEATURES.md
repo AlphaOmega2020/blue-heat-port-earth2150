@@ -85,8 +85,8 @@ Status: pre-alpha, build 0.3.0. Features dated 2026-10-21 and later are in the c
 
 ## Interface and controls
 - ✅ HUD with command card, selection panel, minimap, compass (true camera heading and tilt), clock (24-hour or the original's 12-hour).
-- ✅ Interface tabs: buildings list, unit roster, build, selected.
-- ✅ Message history of the last 50 messages and alerts.
+- ✅ Interface tabs in the bottom left corner ([#226](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/226)): buildings list, unit roster, platoons, build, selected.
+- ✅ Message history of the last 50 messages and alerts, opened from the top left corner.
 - ✅ [#129](https://github.com/N2Devil/blue-heat-port-earth2150/issues/129) Space goes through the places of the last three alerts, with the original's stepping.
 - ✅ Game speed and a pause in which orders can still be given, by key and by buttons in the top bar ([#104](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/104)); the models' animations follow both ([#112](https://github.com/N2Devil/blue-heat-port-earth2150/issues/112)); autosave.
 - ✅ Select all visible units, follow camera, centre on selection, 10 control groups.
