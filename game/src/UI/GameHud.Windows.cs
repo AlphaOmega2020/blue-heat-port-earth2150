@@ -21,9 +21,9 @@ public partial class GameHud
 
     private Control _windows = null!;
 
-    /// <summary>The window placed last, null while none is open, and the right edge it got (see <see cref="WindowRight"/>).</summary>
+    /// <summary>The window placed last, null while none is open, and the right edge and the research window's top it got (see <see cref="PlaceOnce"/>).</summary>
     private Control? _placedWindow;
-    private float _placedRight, _placedMinimap;
+    private float _placedRight, _placedTop, _placedMinimap;
 
     /// <summary>The windows' own container: after the panels, lists and platoon icons, before the toasts.</summary>
     private void BuildWindows(bool designerOpen)
@@ -76,7 +76,6 @@ public partial class GameHud
             return;
         }
 
-        var top = HudStyle.TopEdge;
         HudWindowSize size;
         if (window == _designer)
         {
@@ -85,7 +84,6 @@ public partial class GameHud
         }
         else if (window == _researchTree)
         {
-            top = Mathf.Max(top, Mathf.Max(100, HelpBottom + 15)); // below the help lines, as the toasts
             size = new HudWindowSize(HudStyle.Pxf(ResearchWidthUnits), vp.Y, HudStyle.Pxf(HudWindowLayout.MinWidthUnits), HudStyle.Pxf(ResearchMinHeightUnits));
         }
         else
@@ -94,25 +92,25 @@ public partial class GameHud
             size = new HudWindowSize(needed.X, needed.Y, needed.X, needed.Y);
         }
 
-        var (x, width) = HudWindowLayout.Across(margin, WindowRight(window, vp, margin, gap, minimap, size), size);
-        var (y, height) = HudWindowLayout.Down(top, _roster.Position.Y - gap, vp.Y - margin, size);
+        PlaceOnce(window, vp, margin, gap, minimap, size);
+        var (x, width) = HudWindowLayout.Across(margin, _placedRight, size);
+        var (y, height) = HudWindowLayout.Down(_placedTop, _roster.Position.Y - gap, vp.Y - margin, size);
         window.Size = new Vector2(width, height);
         window.Position = new Vector2(x, y);
     }
 
     /// <summary>
-    /// The right edge, chosen when the window opens (a new build of the HUD opens it again) or the minimap moves, and kept:
-    /// the command card grows with the units selected, and the window would jump with it.
+    /// The right edge and the top, chosen when the window opens (a new build of the HUD opens it again) or the minimap moves,
+    /// and kept: the command card grows with the units selected, F1 shows and hides the help, and the window would jump with
+    /// them. The research window begins below the help where that shows when it opens (as the toasts do), the others at the edge.
     /// </summary>
-    private float WindowRight(Control window, Vector2 vp, float margin, float gap, Rect2 minimap, HudWindowSize size)
+    private void PlaceOnce(Control window, Vector2 vp, float margin, float gap, Rect2 minimap, HudWindowSize size)
     {
-        if (_placedWindow != window || _placedMinimap != minimap.Position.X)
-        {
-            _placedWindow = window;
-            _placedMinimap = minimap.Position.X;
-            _placedRight = HudWindowLayout.RightEdge(margin, _commandCard.Position.X - gap, minimap.Position.X - gap, vp.X - margin, size);
-        }
-
-        return _placedRight;
+        if (_placedWindow == window && _placedMinimap == minimap.Position.X)
+            return;
+        _placedWindow = window;
+        _placedMinimap = minimap.Position.X;
+        _placedRight = HudWindowLayout.RightEdge(margin, _commandCard.Position.X - gap, minimap.Position.X - gap, vp.X - margin, size);
+        _placedTop = window == _researchTree ? Mathf.Max(HudStyle.TopEdge, Mathf.Max(100, HelpBottom + 15)) : HudStyle.TopEdge;
     }
 }

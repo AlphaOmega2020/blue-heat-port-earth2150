@@ -126,6 +126,8 @@ public partial class QaDriver : Node
                     "windows" => WindowsScenario(), // the construction center, the upgrade and the research window against the lists (QaDriver.Windows.cs)
                     "windows-minimum" => WindowsMinimumScenario(), // the smallest size of their contents, in every language
                     "windows-campaign" => WindowsCampaign(), // in a mission and in the home base beside it
+                    "corners" => CornersScenario(), // the HUD's left side: message button, tabs, texts, icons against each other (QaDriver.Corners.cs)
+                    "corners-campaign" => CornersCampaign(), // in the home base, alone and beside a mission
                     _ => Unknown(scenario),
                 });
             }

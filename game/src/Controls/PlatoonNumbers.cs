@@ -4,7 +4,7 @@ using Earth2150.Simulation.Units;
 namespace Earth2150.Controls;
 
 /// <summary>
-/// The numbers the player sees on its platoons (the icons in the top left corner, the platoons tab, Alt+1…0): each platoon gets the
+/// The numbers the player sees on its platoons (the icons at the top left, below the goals, the platoons tab, Alt+1…0): each platoon gets the
 /// lowest number no other platoon of the player has, when it is first seen, and keeps it as long as it exists; a number that
 /// became free (the platoon was disbanded or lost) goes to the next platoon formed. Only a presentation of the HUD: the
 /// simulation's own banner and number (<see cref="Platoon.Number"/>, counted per banner) name the platoon, and nothing in a game's
@@ -18,7 +18,7 @@ public sealed class PlatoonNumbers
     private readonly List<Platoon> _fresh = [];
     private readonly Comparison<Platoon> _byNumber;
 
-    /// <summary>The HUD asks every frame (the icons in the top left corner): nothing here allocates once the platoons are known.</summary>
+    /// <summary>The HUD asks every frame (the icons at the top left): nothing here allocates once the platoons are known.</summary>
     public PlatoonNumbers() => _byNumber = (a, b) => NumberOf(a.Id).CompareTo(NumberOf(b.Id));
 
     /// <summary>The number of a platoon after the last <see cref="Update"/>, 0 for one that is not known.</summary>

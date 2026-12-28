@@ -59,7 +59,6 @@ Labels: `features`, `performance`, `multiplayer` and `mods` sort the issues by a
 
 - [#224](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/224) The command card takes less of the screen with combat units selected
 - [#225](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/225) The rest of the in-game interface follows the interface size
-- [#226](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/226) The left side of the interface moves to the corners: message history top left, panel tabs bottom left
 - [#229](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/229) The right side of the interface moves to the corners: minimap top right, command card bottom right
 - [#230](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/230) A check that the design being edited survives a new build of the interface
 - [#228](https://github.com/AlphaOmega2020/blue-heat-port-earth2150/issues/228) Network games: a malformed text from another player can raise an error, and a received chat line has no length limit

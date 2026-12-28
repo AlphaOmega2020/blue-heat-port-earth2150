@@ -76,7 +76,7 @@ public enum HudMode
 }
 
 /// <summary>
-/// In-game command HUD: selection panel (bottom centre), command card (left of the minimap), production / build /
+/// In-game command HUD: selection panel (bottom left, right of the panel tabs), command card (left of the minimap), production / build /
 /// research tray (above the command card and minimap), building placement, attack and rally targeting, rally flags,
 /// floating credits and toasts. Created by Main.SetupGameplay with everything it needs; owns its own child controls.
 /// <para>
@@ -118,7 +118,10 @@ public partial class GameHud : Control
     private HudTray _tray = null!;
     private HudToasts _toasts = null!;
     private PanelContainer _hint = null!;
-    private Label _hintLabel = null!;
+    private WrappedLabel _hintLabel = null!;
+    /// <summary>The hint's text on one line, and what its frame adds, in pixels.</summary>
+    private float _hintTextWidth;
+    private Vector2 _hintFrame;
     private Node3D _worldRoot = null!;
     private PlacementGhost _ghost = null!;
     private ShipyardSpots _shipyardSpots = null!;
@@ -129,11 +132,15 @@ public partial class GameHud : Control
     private Vector2 _laidOutFor;
     private ResourceBar? _topBar;
 
-    /// <summary>Where the two lines of the F1 help end below the top bar, in pixels.</summary>
-    private float HelpBottom => _topBar?.HelpBottom ?? ResourceBar.HelpY + ResourceBar.HelpHeight;
+    /// <summary>Where the F1 help ends, in pixels; the edge below the top bar while it is hidden.</summary>
+    private float HelpBottom => _topBar?.HelpBottom ?? HudStyle.TopEdge;
 
-    /// <summary>Where the mission's goal list ends (its panel stands in the same HUD layer, the mission's and the home base's each have one), 0 while no goal shows.</summary>
-    private float GoalsBottom => GetParent()?.GetNodeOrNull<MissionPanel>(MissionPanel.NodeName)?.GoalsBottom ?? 0;
+    /// <summary>
+    /// Has the mission's panel place its goals now and gives where they end, 0 while no goal shows (its panel stands in the same
+    /// HUD layer, the mission's and the home base's each have one). The panel comes after this HUD in the frame, so what is
+    /// placed below the goals here asks for them this way and not for their last place.
+    /// </summary>
+    private float PlaceGoals() => GetParent()?.GetNodeOrNull<MissionPanel>(MissionPanel.NodeName)?.PlaceGoals() ?? 0;
 
     /// <summary>Where the mission's "end mission" button ends, 0 while it does not show.</summary>
     private float EndButtonBottom => GetParent()?.GetNodeOrNull<MissionPanel>(MissionPanel.NodeName)?.EndButtonBottom ?? 0;
@@ -284,9 +291,13 @@ public partial class GameHud : Control
 
         _hint = new PanelContainer { Name = "ModeHint", MouseFilter = MouseFilterEnum.Ignore, Visible = false };
         _hint.AddThemeStyleboxOverride("panel", HudStyle.Box(new Color(0.02f, 0.025f, 0.03f, 0.85f), HudStyle.Accent with { A = 0.6f }, 1, 4, 6));
-        _hintLabel = HudStyle.Label("", 14, HudStyle.Text, HudStyle.Medium);
+        _hintLabel = new WrappedLabel();
+        _hintLabel.AddThemeFontSizeOverride("font_size", HudStyle.Px(14));
+        _hintLabel.AddThemeFontOverride("font", HudStyle.Medium);
+        _hintLabel.AddThemeColorOverride("font_color", HudStyle.Text);
         _hint.AddChild(_hintLabel);
         _root.AddChild(_hint);
+        _hintFrame = _hint.GetThemeStylebox("panel").GetMinimumSize();
         BuildWindows(designerOpen); // above everything before (GameHud.Windows.cs)
         _root.AddChild(_toasts);
         _selectionKey = "";
@@ -295,7 +306,7 @@ public partial class GameHud : Control
 
     private void UpdateHint()
     {
-        _hintLabel.Text = Mode switch
+        var text = Mode switch
         {
             HudMode.Place => UiText.F("{0} ({1} CR)   ·   Linksklick: platzieren (Shift: mehrere)   ·   " +
                              "{2}Shift+Mausrad: drehen   ·   Rechtsklick / Esc: abbrechen", _ghost.Design?.Name, HudStyle.Number(_ghost.Design?.Stats.Cost ?? 0), RotateHint()),
@@ -319,6 +330,8 @@ public partial class GameHud : Control
             HudMode.RouteDestination => UiText.L("Linksklick auf eine Raffinerie oder Transportbasis: Entladeort festlegen   ·   Rechtsklick / Esc: abbrechen"),
             _ => "",
         };
+        _hintLabel.Say(text);
+        _hintTextWidth = Mathf.Ceil(HudStyle.Medium.GetStringSize(text, fontSize: HudStyle.Px(14)).X) + 1;
         _hint.Visible = Mode != HudMode.None;
     }
 
@@ -444,19 +457,20 @@ public partial class GameHud : Control
     {
         var vp = GetViewportRect().Size;
         var margin = HudWindowLayout.Margin;
-        var gap = HudStyle.Pxf(10);
-        var minimap = GetParent()?.GetNodeOrNull<Control>("Minimap") is { } map && map.Visible
-            ? map.GetGlobalRect()
-            : new Rect2(vp.X - 280, vp.Y - 280, 264, 264);
+        var gap = HudStyle.Pxf(HudCornerLayout.GapUnits);
+        var minimap = MinimapRect(GetParent(), vp);
 
         var card = _commandCard.GetCombinedMinimumSize();
         var cardRect = new Rect2(minimap.Position.X - gap - card.X, vp.Y - margin - card.Y, card);
         _commandCard.Position = cardRect.Position;
         _commandCard.Size = cardRect.Size;
 
-        var panelSize = new Vector2(HudStyle.Pxf(640), HudStyle.Pxf(184));
-        var panelX = Mathf.Min((vp.X - panelSize.X) / 2, cardRect.Position.X - gap - panelSize.X);
-        _selectionPanel.Position = new Vector2(Mathf.Max(margin + PanelTabsWidth, panelX), vp.Y - margin - panelSize.Y); // the tab strip on its left
+        // As wide as the card leaves room, but not narrower than the content of what shows (the panel or the open list). Tiles and
+        // chips that are too many for its height scroll inside (HudSelectionPanel), so it keeps its place at the margin.
+        var panelLeft = margin + PanelTabsWidth;
+        var shownMinimum = (_roster.Visible ? _roster : (Control)_selectionPanel).GetCombinedMinimumSize().X;
+        var panelSize = new Vector2(HudCornerLayout.PanelWidth(panelLeft, cardRect.Position.X, gap, HudStyle.Scale, shownMinimum), HudStyle.Pxf(184));
+        _selectionPanel.Position = new Vector2(panelLeft, vp.Y - margin - panelSize.Y); // the tab strip in the corner, on its left
         _selectionPanel.Size = panelSize;
 
         var trayRight = vp.X - margin;
@@ -466,18 +480,14 @@ public partial class GameHud : Control
         var trayTop = Mathf.Max(HudStyle.Pxf(70), EndButtonBottom + gap);
         _tray.LayoutIn(new Rect2(cardRect.Position.X, trayTop, trayWidth, trayBottom - trayTop));
 
-        // Below the two lines of the F1 help, which the centred toasts would otherwise cover.
+        // Below the F1 help while it shows, which the centred toasts would otherwise cover.
         _toasts.Position = new Vector2(vp.X / 2 - HudStyle.Pxf(260), ToastsTop);
         _toasts.Size = new Vector2(HudStyle.Pxf(520), 0);
 
-        if (_hint.Visible)
-        {
-            var hintSize = _hint.GetCombinedMinimumSize();
-            _hint.Size = hintSize;
-            _hint.Position = new Vector2(_selectionPanel.Position.X + (panelSize.X - hintSize.X) / 2, _selectionPanel.Position.Y - hintSize.Y - gap);
-        }
-
-        LayoutPanels(margin, gap); // tab strip, lists, platoon icons (GameHud.Panels.cs)
+        var column = LeftColumnWidth(GetParent(), vp);
+        LayoutPanels(margin, gap, panelSize.X); // tab strip, lists (GameHud.Panels.cs)
+        LayoutHint(margin + column, gap);
+        LayoutPlatoons(margin, gap, column); // after the hint: the icons keep above it
         LayoutWindow(vp, margin, gap, minimap); // the open window, clear of all of these (GameHud.Windows.cs)
     }
 

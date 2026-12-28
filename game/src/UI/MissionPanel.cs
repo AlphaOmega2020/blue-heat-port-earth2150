@@ -5,7 +5,8 @@ using Godot;
 namespace Earth2150.UI;
 
 /// <summary>
-/// Mission presentation for campaign levels: goal list (top left), message log (left), a briefing dialog for
+/// Mission presentation for campaign levels: goal list (top left), message lines (bottom left, above the lists; where the
+/// left side is too low for all of them the oldest are hidden, the message history keeps them), a briefing dialog for
 /// incoming briefings (queued, does not pause the game), the "end mission" button and the result banner.
 /// Fed by <see cref="World.MissionBridge"/>; owns its child controls. The goals, the message log and the button stand
 /// in <see cref="Field"/>, behind the command HUD and its windows; the dialogs and the banner are above them.
@@ -18,12 +19,22 @@ public partial class MissionPanel : Control
     /// <summary>The name of <see cref="Field"/> in the same layer.</summary>
     public const string FieldName = "MissionField";
 
-    private const int LogLines = 6;
+    /// <summary>The names of the goal list and of the message lines in <see cref="Field"/> (QA).</summary>
+    public const string GoalsName = "Goals", MessagesName = "MessageLines";
+
+    private const int LogLines = HudCornerLayout.MessageLines;
     private const float GoalsY = 44, EndButtonY = 48, EndButtonHeight = 36;
+    private const float GoalSeparation = 2, LineSeparation = HudCornerLayout.MessageLineSeparation;
+
+    private static readonly NodePath GameHudPath = "GameHud";
 
     private readonly Queue<MissionMessage> _pendingBriefings = new();
-    private VBoxContainer _goals = null!;
-    private VBoxContainer _log = null!;
+    private readonly List<WrappedLabel> _goalLabels = [];
+    private readonly List<WrappedLabel> _lineLabels = []; // the oldest first
+    private readonly float[] _lineHeights = new float[LogLines];
+    private Control _goals = null!;
+    private Control _log = null!;
+    private GameHud? _hud;
     private PanelContainer _dialog = null!;
     private Label _dialogTitle = null!;
     private Label _dialogText = null!;
@@ -66,15 +77,10 @@ public partial class MissionPanel : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
 
-        _goals = new VBoxContainer { Position = new Vector2(16, GoalsY), MouseFilter = MouseFilterEnum.Ignore };
-        _goals.AddThemeConstantOverride("separation", 2);
+        // Placed by hand (PlaceTexts), not by containers: those know the height of wrapped lines only a frame later.
+        _goals = new Control { Name = GoalsName, Position = new Vector2(HudWindowLayout.Margin, GoalsY), MouseFilter = MouseFilterEnum.Ignore };
         Field.AddChild(_goals);
-
-        _log = new VBoxContainer
-        {
-            AnchorTop = 1, AnchorBottom = 1, OffsetLeft = 16, OffsetTop = -96 - 22 * LogLines, OffsetBottom = -96, OffsetRight = 720,
-            MouseFilter = MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.End,
-        };
+        _log = new Control { Name = MessagesName, Position = new Vector2(HudWindowLayout.Margin, 0), MouseFilter = MouseFilterEnum.Ignore };
         Field.AddChild(_log);
 
         BuildDialog();
@@ -140,11 +146,8 @@ public partial class MissionPanel : Control
     /// <summary>Replaces the goal list (enabled goals only).</summary>
     public void ShowGoals(IReadOnlyList<MissionGoal> goals)
     {
-        foreach (var child in _goals.GetChildren())
-        {
-            _goals.RemoveChild(child); // at once: GoalsBottom must not count the old rows for a frame
-            child.QueueFree();
-        }
+        while (_goalLabels.Count > 0)
+            DropFirst(_goalLabels);
 
         foreach (var goal in goals.Where(g => g.Enabled))
         {
@@ -154,8 +157,11 @@ public partial class MissionPanel : Control
                 GoalState.Failed => ("✘", new Color(1f, 0.45f, 0.4f)),
                 _ => ("•", Colors.White),
             };
-            _goals.AddChild(MakeLabel($"{mark} {GoalText(goal)}", color, 15));
+            AddLabel(_goals, _goalLabels, $"{mark} {GoalText(goal)}", color, 15);
         }
+
+        _goalsDirty = true;
+        PlaceTexts(); // at once: GoalsBottom must not count the old rows for a frame
     }
 
     /// <summary>
@@ -175,7 +181,10 @@ public partial class MissionPanel : Control
         var shown = HudMessageLog.Current is not { IsOpen: true };
         if (_log.Visible != shown)
             _log.Visible = shown;
-        KeepBelowBar();
+        PlaceTexts();
+        var button = Mathf.Max(EndButtonY, HudStyle.TopEdge);
+        if (_endButton.OffsetTop != button)
+            (_endButton.OffsetTop, _endButton.OffsetBottom) = (button, button + EndButtonHeight);
     }
 
     private ResourceBar? _bar;
@@ -184,21 +193,93 @@ public partial class MissionPanel : Control
     /// Where the goal list ends on the screen, 0 while no goal shows: what stands below it at the left (the platoon strip,
     /// <see cref="GameHud"/>) begins there or lower.
     /// </summary>
-    public float GoalsBottom => _goals is { } goals && goals.GetChildCount() > 0 && goals.IsVisibleInTree() ? goals.Position.Y + goals.GetCombinedMinimumSize().Y : 0;
+    public float GoalsBottom => _goalLabels.Count > 0 && _goals.IsVisibleInTree() ? _goals.Position.Y + _goals.Size.Y : 0;
 
     /// <summary>Where the "end mission" button ends on the screen, 0 while it does not show: the tray (<see cref="GameHud"/>) begins below it.</summary>
     public float EndButtonBottom => _endButton is { } button && button.IsVisibleInTree() ? button.OffsetBottom : 0;
 
-    /// <summary>The goals and the end button keep below the top bar, its line and the level's name.</summary>
-    private void KeepBelowBar()
+    /// <summary>
+    /// The goals below the top bar, the level's name and a shown F1 help; the message lines above the lists and the hint of an
+    /// order mode (<see cref="GameHud.MessagesBottom"/>), as many whole ones, from the newest, as fit below the goals and the
+    /// platoon icons. Both wrap left of the command card.
+    /// </summary>
+    private void PlaceTexts()
     {
-        _bar ??= GetParent()?.GetNodeOrNull<ResourceBar>(ResourceBar.NodeName);
-        var goals = Mathf.Max(GoalsY, _bar?.LeftTop ?? 0);
-        if (_goals.Position.Y != goals)
-            _goals.Position = _goals.Position with { Y = goals };
-        var button = Mathf.Max(EndButtonY, HudStyle.TopEdge);
-        if (_endButton.OffsetTop != button)
-            (_endButton.OffsetTop, _endButton.OffsetBottom) = (button, button + EndButtonHeight);
+        if (!IsInsideTree())
+            return;
+        _hud ??= GetParent().GetNodeOrNull<GameHud>(GameHudPath);
+        var viewport = GetViewportRect().Size;
+        var width = GameHud.LeftColumnWidth(GetParent(), viewport);
+
+        var goalsEnd = PlaceGoals(width);
+        var gap = HudStyle.Pxf(HudCornerLayout.GapUnits);
+        // The HUD's values count only while it shows and has been laid out: a hidden one (a watched replay, the other world of a
+        // campaign) never lays out, or keeps what it last had; then the lists' top is the same place as the HUD would give.
+        var hud = _hud is { Visible: true, MessagesBottom: > 0 } laidOut ? laidOut : null;
+        var above = Mathf.Max(goalsEnd, hud?.PlatoonsBottom ?? 0) + gap;
+        var bottom = hud?.MessagesBottom ?? HudCornerLayout.ListsTop(viewport.Y, HudStyle.Scale) - gap;
+        var count = _lineLabels.Count;
+        for (var i = 0; i < count; i++)
+            _lineHeights[i] = _lineLabels[i].Fit(width);
+        var shown = HudCornerLayout.LinesShown(_lineHeights.AsSpan(0, count), LineSeparation, bottom - above);
+        for (var i = count - 1; i >= 0; i--)
+        {
+            var visible = i >= count - shown;
+            if (_lineLabels[i].Visible != visible)
+                _lineLabels[i].Visible = visible;
+            bottom -= _lineHeights[i];
+            PutAt(_lineLabels[i], 0, bottom);
+            bottom -= LineSeparation;
+        }
+    }
+
+    private bool _goalsDirty = true;
+    private (float Top, float Width) _goalsAt;
+    private float _goalsHeight;
+
+    /// <summary>
+    /// Places the goals now, below the bar's first row and the F1 help of this frame, and gives <see cref="GoalsBottom"/>. The
+    /// HUD calls this before it places the platoon icons: this panel's own <c>_Process</c> comes after the HUD's, so the
+    /// icons would stand where the goals were a frame ago. The goals are measured again only when they, their top or the
+    /// column's width change.
+    /// </summary>
+    public float PlaceGoals()
+    {
+        if (!IsInsideTree() || !IsNodeReady())
+            return 0;
+        PlaceGoals(GameHud.LeftColumnWidth(GetParent(), GetViewportRect().Size));
+        return GoalsBottom;
+    }
+
+    /// <summary>The goals below the bar, wrapped at <paramref name="width"/>; where they end.</summary>
+    private float PlaceGoals(float width)
+    {
+        _bar ??= GetParent().GetNodeOrNull<ResourceBar>(ResourceBar.NodeName);
+        var top = Mathf.Max(GoalsY, _bar?.GoalsTop ?? 0);
+        if (_goalsDirty || _goalsAt != (top, width))
+        {
+            (_goalsDirty, _goalsAt) = (false, (top, width));
+            var goals = 0f;
+            foreach (var label in _goalLabels)
+            {
+                var height = label.Fit(width);
+                PutAt(label, 0, goals);
+                goals += height + GoalSeparation;
+            }
+
+            _goalsHeight = Mathf.Max(goals - GoalSeparation, 0);
+            PutAt(_goals, HudWindowLayout.Margin, top);
+            if (_goals.Size != new Vector2(width, _goalsHeight))
+                _goals.Size = new Vector2(width, _goalsHeight);
+        }
+
+        return top + _goalsHeight;
+    }
+
+    private static void PutAt(Control control, float x, float y)
+    {
+        if (control.Position != new Vector2(x, y))
+            control.Position = new Vector2(x, y);
     }
 
     /// <summary>Adds a message: briefings open the dialog (queued); all messages go to the log.</summary>
@@ -209,14 +290,13 @@ public partial class MissionPanel : Control
             return;
         // Every message shown here goes into the message history too (HudMessageLog: "Nachrichten und Meldungen").
         HudMessageLog.RecordMission(message, World, ScriptTime?.Invoke());
-        var line = message.Kind == MessageKind.Console ? message.Text : FirstContentLine(message);
-        _log.AddChild(MakeLabel(line, message.Kind == MessageKind.Console ? new Color(1f, 0.9f, 0.6f) : new Color(0.75f, 0.9f, 1f), 14));
-        while (_log.GetChildCount() > LogLines)
-        {
-            var oldest = _log.GetChild(0);
-            _log.RemoveChild(oldest);
-            oldest.QueueFree();
-        }
+        var console = message.Kind == MessageKind.Console;
+        while (_lineLabels.Count >= LogLines)
+            DropFirst(_lineLabels);
+
+        // On one line, as in the history; it wraps where it is too long.
+        AddLabel(_log, _lineLabels, console ? message.Text.Replace('\n', ' ').Trim() : FirstContentLine(message), console ? new Color(1f, 0.9f, 0.6f) : new Color(0.75f, 0.9f, 1f), 14);
+        PlaceTexts();
 
         if (message.Kind is MessageKind.Briefing or MessageKind.MessageBox)
         {
@@ -338,13 +418,22 @@ public partial class MissionPanel : Control
         return message.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? message.TextId;
     }
 
-    private static Label MakeLabel(string text, Color color, int size)
+    private static void DropFirst(List<WrappedLabel> list)
     {
-        var label = new Label { Text = text, MouseFilter = MouseFilterEnum.Ignore };
+        list[0].Visible = false; // it stays in the tree until the end of the frame
+        list[0].QueueFree();
+        list.RemoveAt(0);
+    }
+
+    private static void AddLabel(Control parent, List<WrappedLabel> list, string text, Color color, int size)
+    {
+        var label = new WrappedLabel();
         label.AddThemeFontSizeOverride("font_size", size);
         label.AddThemeColorOverride("font_color", color);
         label.AddThemeConstantOverride("outline_size", 3);
         label.AddThemeColorOverride("font_outline_color", Colors.Black);
-        return label;
+        label.Say(text);
+        parent.AddChild(label);
+        list.Add(label);
     }
 }

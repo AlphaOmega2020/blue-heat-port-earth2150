@@ -196,7 +196,7 @@ public partial class Main : Node3D
         var bridge = MissionBridge.Attach(this, level, _camera, _hudLayer, localPlayer: localPlayer, skirmish: launch?.Skirmish);
         var missionScript = bridge is { IsGameType: false };
         if (bridge != null && _hudLayer.GetNodeOrNull<Label>("Help") is { } help)
-            help.Visible = false; // the mission goals use that corner; F1 still shows the help
+            help.Visible = false; // a mission begins without it, its goals take that place; F1 shows it, above the goals
 
         // Computer players: the skirmish setup's computer slots, otherwise every other slot (--ai=easy|normal|hard|expert|off).
         // In missions, slots the script does not enable stay passive. Attached after the mission bridge so scripts
@@ -464,6 +464,10 @@ public partial class Main : Node3D
     private Campaigns.CampaignWorlds? _worlds;
     private double _shownFps = -1;
     private string? _shownName;
+    private float _shownRoom;
+
+    /// <summary>A name shown instead of the level's (QA).</summary>
+    public string? QaLevelName { get; set; }
 
     public override void _Process(double delta)
     {
@@ -472,13 +476,20 @@ public partial class Main : Node3D
         // Campaign missions: the name of the world shown (mission area or home base, see Campaigns.CampaignWorlds). The
         // line is rebuilt only when the name or the frame rate (counted once a second) changes, not every frame.
         _worlds ??= GetNodeOrNull<Campaigns.CampaignWorlds>(CampaignWorldsPath);
-        var shownName = _worlds != null && IsInstanceValid(_worlds) && _worlds.BaseShown ? _worlds.BaseName : _levelName;
+        var baseShown = _worlds != null && IsInstanceValid(_worlds) && _worlds.BaseShown;
+        var shownName = QaLevelName ?? (baseShown ? _worlds!.BaseName : _levelName); // not null: baseShown says so
         var fps = Engine.GetFramesPerSecond();
-        if (fps != _shownFps || !ReferenceEquals(shownName, _shownName))
+        // No wider than the column of the HUD's texts, so that a long name never reaches the command card (HudCornerLayout.FitName);
+        // the column is the shown world's: the other layer's minimap is hidden.
+        var room = HudCornerLayout.NameRoom(GameHud.LeftColumnWidth(baseShown ? _worlds!.BaseHud.GetParent() : _hudLayer, GetViewport().GetVisibleRect().Size), HudStyle.Scale);
+        if (fps != _shownFps || !ReferenceEquals(shownName, _shownName) || room != _shownRoom)
         {
             _shownFps = fps;
             _shownName = shownName;
-            _hud.Text = $"{shownName}   {fps} FPS";
+            _shownRoom = room;
+            var font = _hud.GetThemeFont("font");
+            var size = _hud.GetThemeFontSize("font_size");
+            _hud.Text = HudCornerLayout.FitName(shownName, $"   {fps} FPS", room, text => font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X);
         }
 
         // "--capture=FILE" saves one screenshot and quits; bare "--capture" (movie writer runs) only hides the window.
@@ -640,11 +651,12 @@ public partial class Main : Node3D
     {
         var layer = new CanvasLayer { Name = "Hud", Layer = 2 };
         _hudLayer = layer;
-        // The top bar moves the level's name and the help down when it needs their place (UI/ResourceBar).
+        // The name begins right of the message button. The top bar moves both down when it needs their place, and the help,
+        // which it also wraps left of the command card (UI/ResourceBar, UI/HudCornerLayout).
         _hud = new Label
         {
             Name = "LevelName",
-            Position = new Vector2(16, ResourceBar.NameY),
+            Position = new Vector2(HudCornerLayout.NameLeft(HudStyle.Scale), HudCornerLayout.NameTop),
             Modulate = new Color(1, 1, 1, 0.9f),
         };
         _hud.AddThemeFontSizeOverride("font_size", 16);
@@ -652,18 +664,19 @@ public partial class Main : Node3D
         _hud.AddThemeColorOverride("font_outline_color", Colors.Black);
         layer.AddChild(_hud);
 
-        var help = new Label
+        var help = new WrappedLabel
         {
             Name = "Help",
-            Text = HelpText(),
-            Position = new Vector2(16, ResourceBar.HelpY),
+            Position = new Vector2(HudWindowLayout.Margin, Mathf.Ceil(HudStyle.TopEdge)),
             Modulate = new Color(1, 1, 1, 0.75f),
         };
+        help.Say(HelpText());
         help.AddThemeFontSizeOverride("font_size", 14);
         help.AddThemeConstantOverride("outline_size", 4);
         help.AddThemeColorOverride("font_outline_color", Colors.Black);
         layer.AddChild(help);
         AddChild(layer);
+        help.Fit(GetViewport().GetVisibleRect().Size.X - 2 * HudWindowLayout.Margin); // until there is a top bar (none in a level that did not load)
         // "Nachrichten und Meldungen": the message history, on a layer of its own above both worlds' HUDs. Created before
         // the mission scripts start, so their first messages are kept too.
         AddChild(new HudMessageLog { Name = "MessageLog", Camera = _camera });
@@ -696,7 +709,7 @@ public partial class Main : Node3D
 
     private void RefreshHelp()
     {
-        if (IsInstanceValid(_hudLayer) && _hudLayer.GetNodeOrNull<Label>("Help") is { } help)
-            help.Text = HelpText();
+        if (IsInstanceValid(_hudLayer) && _hudLayer.GetNodeOrNull<WrappedLabel>("Help") is { } help)
+            help.Say(HelpText());
     }
 }

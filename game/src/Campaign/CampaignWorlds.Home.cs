@@ -95,7 +95,7 @@ public partial class CampaignWorlds
         if (hudLayer.GetNodeOrNull<GameOverOverlay>("GameOver") is { } gameOver)
             gameOver.Suppressed = true; // the campaign decides, not the skirmish banner
         if (hudLayer.GetNodeOrNull<Label>("Help") is { } help)
-            help.Visible = false; // the base's goals use that corner (F1 still shows the help)
+            help.Visible = false; // as in a mission: the base's goals take that place (F1 shows the help above them)
         hudLayer.GetNodeOrNull<HudGlobe>("Globe")?.ShowMissionChoice();
         host.AddChild(worlds);
         host.AddChild(new TransporterPresenter

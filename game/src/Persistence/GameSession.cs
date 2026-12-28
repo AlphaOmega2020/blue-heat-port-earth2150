@@ -438,7 +438,7 @@ public partial class GameSession : Node
             _mode = Mode.Replay;
             _view.StopAtTick = pending.Save.Ticks; // playback ends exactly where the recording does
             RememberForAll();
-            _bar = new ReplayBar { Name = "ReplayBar", Session = this, Save = pending.Save };
+            _bar = new ReplayBar { Name = ReplayBar.NodeName.ToString(), Session = this, Save = pending.Save };
             GetParent().AddChild(_bar);
             // Watching: the command HUD is off (orders are dropped anyway), the camera and selection stay free.
             if (GetParent().GetNodeOrNull<Control>("Hud/GameHud") is { } hud)

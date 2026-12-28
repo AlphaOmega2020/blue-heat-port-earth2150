@@ -93,8 +93,8 @@ Not yet: the original unit-behaviour scripts, multiplayer over the internet. Sav
 | Commands | the command card in the lower right; its letters show your current keys |
 | Designer, tunnel view, last alert (again: the two before it) | G · U · Space |
 | Research window (the whole tree, from anywhere; left click queues a topic with its missing prerequisites or pauses it, right click cancels) | Strg+F2 (the original's F2 repairs here) · also the "Forschungsbaum" tile of a research centre |
-| Interface tabs: Selektiert · Bauen · Gebäude · Einheiten · next tab | Alt+Z · Alt+B · Alt+X · Alt+V · Num 7 (as in the original) · also the strip left of the selection panel |
-| Messages and alerts (the last 50; also the ✉ button at the bottom left) | F7 |
+| Interface tabs: Selektiert · Bauen · Gebäude · Einheiten · Züge · next tab | Alt+Z · Alt+B · Alt+X · Alt+V · Alt+C · Num 7 (as in the original) · also the strip in the bottom left corner |
+| Messages and alerts (the last 50; also the envelope button at the top left) | F7 |
 | Pause (orders can still be given; they run on resume) | Num (NumLock) or Pause |
 | Game speed: faster / slower / normal (25–250 %, single player) | Einfg (Ins) · Entf (Del) · Num * |
 | Help, quick save, quick load, menu | F1 · F5 · F9 · Esc |

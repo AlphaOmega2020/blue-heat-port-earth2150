@@ -11,7 +11,8 @@ namespace Earth2150.UI;
 /// (<see cref="HudGameTime"/>) and the <see cref="HudClock"/>; under it a line that shows only while there is something to say
 /// about pause and speed (<see cref="GameClock.Lines"/>). Both follow the HUD's scale: <see cref="GameHud"/> beside it calls
 /// <see cref="Rebuild"/> whenever it builds its own panels. They end above <see cref="HudStyle.TopEdge"/>, where the windows
-/// begin, and keep left of the compass (<see cref="TopBarLayout"/>); the level's name and the F1 help below them give way.
+/// begin, and keep left of the compass (<see cref="TopBarLayout"/>); the message button, the level's name and the F1 help at
+/// the left give way (<see cref="HudCornerLayout"/>).
 /// The line is as wide as its text needs; only in a window too narrow for that is its head shortened (the orders hint and
 /// the key never are). The mission's and the home base's HUD have one bar each; the one not shown is hidden and disabled
 /// (Campaigns.CampaignWorlds).
@@ -21,11 +22,11 @@ public partial class ResourceBar : Control
     /// <summary>The bar's node name in its HUD layer.</summary>
     public static readonly NodePath NodeName = "ResourceBar";
 
-    /// <summary>Where the level's name and the F1 help stand while the bar leaves them room (their size does not follow the scale yet, #225).</summary>
-    public const float NameY = 12, HelpY = 40;
+    /// <summary>The highest the F1 help stands (its size does not follow the scale yet, #225).</summary>
+    private const float HelpY = 40;
 
-    /// <summary>The F1 help's two lines at their fixed size, in pixels.</summary>
-    public const float HelpHeight = 45;
+    /// <summary>The space between the F1 help and the goals below it.</summary>
+    private const float HelpGap = 4;
 
     /// <summary>Gaps between the bar's parts in HUD units, and in a tight bar.</summary>
     private const float Gap = 22, TightGap = 11;
@@ -49,7 +50,7 @@ public partial class ResourceBar : Control
     private string _lineFull = "", _lineShort = "";
     private float _lineFullWidth, _lineShortWidth;
     private bool _shortShown;
-    private float _nameWidth;
+    private float _nameWidth, _helpHeight;
     private TopBarForm? _form;
     private int _samplesFor = -1;
     private float[] _sampleFull = [], _sampleShort = [];
@@ -57,7 +58,7 @@ public partial class ResourceBar : Control
     public SimWorld? World { get; set; }
     public int Player { get; set; }
 
-    /// <summary>The HUD layer with the compass, the level's name and the F1 help; the home base's bar uses the mission's.</summary>
+    /// <summary>The HUD layer with the compass, the message button, the level's name and the F1 help; the home base's bar uses the mission's.</summary>
     public Node? Instruments { get; init; }
 
     /// <summary>The bar's rectangle on the screen.</summary>
@@ -81,14 +82,17 @@ public partial class ResourceBar : Control
     public HudGameTime GameTime => _gameTime;
     public TopBarForm Form => _form ?? TopBarForm.Normal;
 
-    /// <summary>The top of what stands at the left below the bar: the edge, or the level's name when it had to move there.</summary>
+    /// <summary>The top of what stands at the left below the bar: the edge, or the end of the message button and the level's name when they had to move there.</summary>
     public float LeftTop { get; private set; }
 
     /// <summary>The top of the F1 help.</summary>
     public float HelpTop => Mathf.Max(HelpY, LeftTop);
 
-    /// <summary>Where the F1 help ends, shown or not (what stands below it keeps clear of its place).</summary>
-    public float HelpBottom => HelpTop + HelpHeight;
+    /// <summary>Where the F1 help ends; while it is hidden, the edge below the bar and its line.</summary>
+    public float HelpBottom => HelpShown ? HelpTop + _helpHeight : Mathf.Ceil(HudStyle.TopEdge);
+
+    /// <summary>Where the mission's goals begin: below the first row at the left, and below the F1 help while that shows.</summary>
+    public float GoalsTop => HelpShown ? HelpBottom + HelpGap : LeftTop;
 
     /// <summary>Whether the F1 help is shown.</summary>
     public bool HelpShown => Instruments?.GetNodeOrNull<Label>(HelpPath) is { Visible: true };
@@ -248,15 +252,15 @@ public partial class ResourceBar : Control
         BarRect = new Rect2(x, 0, widths.Of(form), barHeight);
         Put(_bar!, BarRect); // called only once the bar is built (Rebuild)
 
-        // The room of a line is all of it between the window's edge and the compass: it lies under the name, not beside it,
-        // unless the window is so small that the name reaches down to it (PlaceName). Where a line is wider than the room
+        // The room of a line is all of it between the window's edge and the compass: the button and the name give way to it
+        // where they reach down to it (PlaceCorner). Where a line is wider than the room
         // its head is shortened; the same for each of the longest lines, so that the widest one is the same whichever is up.
         var room = Mathf.Max(right - gap, 0);
         var centre = BarRect.GetCenter().X;
         var widest = TopBarLayout.WidestShown(_sampleFull, _sampleShort, room);
         var (widestX, widestWidth) = TopBarLayout.PlaceLine(centre, widest, gap, right);
         WidestLineRect = new Rect2(widestX, barHeight, widestWidth, lineHeight);
-        PlaceName(gap);
+        PlaceCorner(gap);
         if (!_line.Visible)
         {
             LineRect = default;
@@ -276,29 +280,35 @@ public partial class ResourceBar : Control
     }
 
     /// <summary>
-    /// The level's name keeps its corner until the bar, or the widest line under it, reaches it; then it goes below them, and
-    /// the help with it. The widest line counts, not the one shown, so that the name does not move when the line comes and
-    /// goes (and with it the help, the goals and the toasts). In most windows the line is below the name's height anyway.
+    /// The message button and the level's name keep their places until the bar, or the widest line under it, reaches them;
+    /// then they go below, each on its own, and the help follows. The widest line counts, not the one shown, so that nothing
+    /// moves when the line comes and goes.
     /// </summary>
-    private void PlaceName(float gap)
+    private void PlaceCorner(float gap)
     {
-        var edge = Mathf.Ceil(HudStyle.TopEdge);
-        if (Instruments?.GetNodeOrNull<Label>(NamePath) is not { } name)
-        {
-            LeftTop = edge;
-            return;
-        }
-
+        var button = Instruments?.GetNodeOrNull<Control>(HudMessageLog.ButtonName);
+        var name = Instruments?.GetNodeOrNull<Label>(NamePath);
+        var buttonSize = button?.Size ?? Vector2.Zero;
+        var nameSize = name?.GetCombinedMinimumSize() ?? Vector2.Zero;
         // The widest text so far: the frame rate in it must not move the name back and forth.
-        var size = name.GetCombinedMinimumSize();
-        _nameWidth = Mathf.Max(_nameWidth, size.X);
-        var below = Covers(new Rect2(name.Position.X, NameY, _nameWidth + gap, size.Y));
-        var y = below ? Mathf.Max(NameY, edge) : NameY;
-        if (name.Position.Y != y)
-            name.Position = name.Position with { Y = y };
-        LeftTop = below ? y + size.Y : edge;
-        if (Instruments.GetNodeOrNull<Label>(HelpPath) is { } help && help.Position.Y != HelpTop)
-            help.Position = help.Position with { Y = HelpTop };
+        _nameWidth = Mathf.Max(_nameWidth, nameSize.X);
+        var row = HudCornerLayout.Row(Box(BarRect), Box(WidestLineRect), Mathf.Ceil(HudStyle.TopEdge), gap, buttonSize.X, buttonSize.Y,
+            HudCornerLayout.NameLeft(HudStyle.Scale), _nameWidth, nameSize.Y);
+        PutAt(button, HudWindowLayout.Margin, row.ButtonY);
+        PutAt(name, HudCornerLayout.NameLeft(HudStyle.Scale), row.NameY);
+        LeftTop = row.Below;
+        if (Instruments?.GetNodeOrNull<WrappedLabel>(HelpPath) is not { } help)
+            return;
+        _helpHeight = help.Fit(GameHud.LeftColumnWidth(GetParent(), GetViewportRect().Size));
+        PutAt(help, HudWindowLayout.Margin, HelpTop);
+    }
+
+    private static HudBox Box(Rect2 rect) => new(rect.Position.X, rect.Position.Y, rect.Size.X, rect.Size.Y);
+
+    private static void PutAt(Control? control, float x, float y)
+    {
+        if (control != null && control.Position != new Vector2(x, y))
+            control.Position = new Vector2(x, y);
     }
 
     private TopBarWidths Widths()

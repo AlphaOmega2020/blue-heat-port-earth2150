@@ -23,7 +23,7 @@ public enum HudPanel
     Platoons,
 }
 
-/// <summary>The panel tabs as a slim vertical strip left of the selection panel (one glyph per tab, the name in the tooltip).</summary>
+/// <summary>The panel tabs as a slim vertical strip in the bottom left corner, the selection panel or a list beside it (one glyph per tab, the name in the tooltip).</summary>
 public partial class HudPanelTabs : PanelContainer
 {
     public GameHud Hud { get; set; } = null!;
@@ -39,14 +39,17 @@ public partial class HudPanelTabs : PanelContainer
         foreach (var panel in Enum.GetValues<HudPanel>())
         {
             var tab = panel;
-            var button = new PanelTabButton { Panel = panel, CustomMinimumSize = HudStyle.Px(38, 40), TooltipText = " " };
-            button.TooltipFactory = () => HudTooltip.Build(HudRoster.Title(tab), HudRoster.Description(tab), [],
-                InputBindings.Label(HudRoster.KeyOf(tab)) is { Length: > 0 } key ? UiText.F("Taste: {0}", key) + NextTabHint() : null);
+            var button = new PanelTabButton { Glyph = (ci, r, c) => DrawGlyph(ci, tab, r, c), TooltipText = " " };
+            button.TooltipFactory = () => Tooltip(tab);
             button.Pressed += () => Hud.ShowPanel(tab, toggle: true);
             _buttons[panel] = button;
             box.AddChild(button);
         }
     }
+
+    /// <summary>A tab's tooltip: its name, what it lists and its key. The "+N" tile of the platoon icons shows the platoons tab's.</summary>
+    public static Control Tooltip(HudPanel tab) => HudTooltip.Build(HudRoster.Title(tab), HudRoster.Description(tab), [],
+        InputBindings.Label(HudRoster.KeyOf(tab)) is { Length: > 0 } key ? UiText.F("Taste: {0}", key) + NextTabHint() : null);
 
     private static string NextTabHint() =>
         InputBindings.Label(KeyActions.PanelNext) is { Length: > 0 } next ? " · " + UiText.F("{0}: nächster Reiter", next) : "";
@@ -58,54 +61,9 @@ public partial class HudPanelTabs : PanelContainer
     }
 
     public PanelTabButton? ButtonOf(HudPanel panel) => _buttons.GetValueOrDefault(panel);
-}
-
-/// <summary>A tab of <see cref="HudPanelTabs"/>: a vector glyph, the accent bar when active.</summary>
-public partial class PanelTabButton : Button
-{
-    private bool _active;
-
-    public HudPanel Panel { get; set; }
-    public Func<Control>? TooltipFactory { get; set; }
-
-    public bool Active
-    {
-        get => _active;
-        set
-        {
-            if (_active == value)
-                return;
-            _active = value;
-            QueueRedraw();
-        }
-    }
-
-    public override void _Ready()
-    {
-        Flat = true;
-        FocusMode = FocusModeEnum.None;
-        MouseEntered += QueueRedraw;
-        MouseExited += QueueRedraw;
-    }
-
-    public override GodotObject? _MakeCustomTooltip(string forText) => TooltipFactory?.Invoke();
-
-    public override void _Draw()
-    {
-        var size = Size;
-        var hover = IsHovered();
-        var fill = _active ? HudStyle.Accent.Darkened(0.55f) with { A = 0.95f } : hover ? new Color(0.11f, 0.135f, 0.155f, 0.97f) : new Color(0.07f, 0.085f, 0.1f, 0.9f);
-        var border = _active ? HudStyle.Accent : hover ? HudStyle.Accent with { A = 0.8f } : new Color(0.3f, 0.36f, 0.4f, 0.6f);
-        DrawStyleBox(HudStyle.Box(fill, border, 1, 4, 0), new Rect2(Vector2.Zero, size));
-        if (_active)
-            DrawRect(new Rect2(0, HudStyle.Pxf(4), HudStyle.Pxf(3), size.Y - HudStyle.Pxf(8)), HudStyle.Accent.Lightened(0.3f));
-        var side = Mathf.Min(size.X, size.Y) * 0.56f;
-        var r = new Rect2((size - new Vector2(side, side)) / 2, new Vector2(side, side));
-        DrawGlyph(this, Panel, r, _active || hover ? Colors.White : HudStyle.Text);
-    }
 
     /// <summary>The tab glyphs: selection brackets, the hammer, a building, a column of vehicles.</summary>
-    public static void DrawGlyph(CanvasItem ci, HudPanel panel, Rect2 r, Color c)
+    private static void DrawGlyph(CanvasItem ci, HudPanel panel, Rect2 r, Color c)
     {
         Vector2 P(float x, float y) => r.Position + new Vector2(x * r.Size.X, y * r.Size.Y);
         var w = Mathf.Max(r.Size.X * 0.09f, 1.5f);
@@ -140,6 +98,83 @@ public partial class PanelTabButton : Button
 
                 break;
         }
+    }
+}
+
+/// <summary>
+/// A tab of <see cref="HudPanelTabs"/>, and the button of the message history (<see cref="HudMessageLog"/>): a vector glyph,
+/// the accent bar when active, a number in the corner while there is something to count.
+/// </summary>
+public partial class PanelTabButton : Button
+{
+    private bool _active;
+    private int _count;
+    private string _countText = "";
+
+    /// <summary>Draws the glyph into a square in a colour.</summary>
+    public required Action<CanvasItem, Rect2, Color> Glyph { get; init; }
+
+    /// <summary>The tooltip's contents; without it <see cref="Control.TooltipText"/> shows.</summary>
+    public Func<Control>? TooltipFactory { get; set; }
+
+    /// <summary>The number in the corner; none is drawn for 0.</summary>
+    public int Count
+    {
+        get => _count;
+        set
+        {
+            if (_count == value)
+                return;
+            _count = value;
+            _countText = value > 0 ? value.ToString() : "";
+            QueueRedraw();
+        }
+    }
+
+    public bool Active
+    {
+        get => _active;
+        set
+        {
+            if (_active == value)
+                return;
+            _active = value;
+            QueueRedraw();
+        }
+    }
+
+    public override void _Ready()
+    {
+        Flat = true;
+        FocusMode = FocusModeEnum.None;
+        CustomMinimumSize = HudStyle.Px(HudCornerLayout.TabWidthUnits, HudCornerLayout.TabHeightUnits);
+        MouseEntered += QueueRedraw;
+        MouseExited += QueueRedraw;
+    }
+
+    public override GodotObject? _MakeCustomTooltip(string forText) => TooltipFactory?.Invoke();
+
+    public override void _Draw()
+    {
+        var size = Size;
+        var hover = IsHovered();
+        var fill = _active ? HudStyle.Accent.Darkened(0.55f) with { A = 0.95f } : hover ? new Color(0.11f, 0.135f, 0.155f, 0.97f) : new Color(0.07f, 0.085f, 0.1f, 0.9f);
+        var border = _active ? HudStyle.Accent : hover ? HudStyle.Accent with { A = 0.8f } : new Color(0.3f, 0.36f, 0.4f, 0.6f);
+        DrawStyleBox(HudStyle.Box(fill, border, 1, 4, 0), new Rect2(Vector2.Zero, size));
+        if (_active)
+            DrawRect(new Rect2(0, HudStyle.Pxf(4), HudStyle.Pxf(3), size.Y - HudStyle.Pxf(8)), HudStyle.Accent.Lightened(0.3f));
+        var side = Mathf.Min(size.X, size.Y) * 0.56f;
+        var r = new Rect2((size - new Vector2(side, side)) / 2, new Vector2(side, side));
+        Glyph(this, r, _active || hover ? Colors.White : HudStyle.Text);
+        if (_countText.Length == 0)
+            return;
+        // As the number on a tile (HudTile.Badge), in the colour of news.
+        var fontSize = HudStyle.Px(12);
+        var text = HudStyle.Bold.GetStringSize(_countText, HorizontalAlignment.Left, -1, fontSize);
+        var box = new Rect2(size.X - text.X - HudStyle.Pxf(6) - 1, 1, text.X + HudStyle.Pxf(6), text.Y);
+        DrawRect(box, new Color(0.02f, 0.025f, 0.03f, 0.92f));
+        DrawString(HudStyle.Bold, new Vector2(box.Position.X + HudStyle.Pxf(3), box.Position.Y + HudStyle.Bold.GetAscent(fontSize)), _countText,
+            HorizontalAlignment.Left, -1, fontSize, HudStyle.Credits);
     }
 }
 

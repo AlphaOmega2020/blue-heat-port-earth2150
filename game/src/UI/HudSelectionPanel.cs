@@ -7,7 +7,7 @@ using Godot;
 namespace Earth2150.UI;
 
 /// <summary>
-/// Bottom-centre panel. One unit: portrait, name, equipment, health, state and weapons (factories: production queue,
+/// Bottom left panel, right of the panel tabs. One unit: portrait, name, equipment, health, state and weapons (factories: production queue,
 /// research centres: research queue). Several units: a grid of type icons with counts; click narrows the selection to
 /// that type, Shift+click removes it.
 /// </summary>
@@ -33,6 +33,7 @@ public partial class HudSelectionPanel : PanelContainer
         if (!Visible)
         {
             _signature = "";
+            _scrolledIds.Clear();
             return;
         }
 
@@ -45,6 +46,43 @@ public partial class HudSelectionPanel : PanelContainer
 
         foreach (var update in _updaters)
             update();
+        // The new scroll container knows its range only once it has been laid out, which it is while the panel shows (not while a
+        // list takes its place): put the old position back then.
+        if (_restoreFrames > 0 && Hud.ActivePanel == HudPanel.Selected && _scroll is { } scroll && IsInstanceValid(scroll))
+        {
+            scroll.ScrollVertical = _restoreScroll;
+            if (scroll.ScrollVertical == _restoreScroll)
+                _restoreFrames = 0;
+            else
+                _restoreFrames--;
+        }
+    }
+
+    // What scrolls: the tiles of a selection of many types or platoons, the chips of one unit. It keeps its place across a
+    // rebuild (the signature changes with every unit lost or counted) while no unit joined the selection and it is the same kind.
+    private ScrollContainer? _scroll;
+    private bool _scrolledSingle;
+    private readonly HashSet<int> _scrolledIds = [];
+    private int _restoreScroll, _restoreFrames;
+
+    /// <summary>
+    /// <paramref name="content"/> in a container that scrolls vertically, as the lists do (<see cref="HudRoster"/>), so that however
+    /// many tiles or chips it wraps into, it does not make the panel higher: the panel keeps its place and its height.
+    /// </summary>
+    private Control Scrolling(Control content)
+    {
+        content.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _scroll = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+            MouseFilter = MouseFilterEnum.Pass,
+            FocusMode = FocusModeEnum.None,
+            SizeFlagsVertical = SizeFlags.ExpandFill,
+        };
+        _scroll.GetVScrollBar().FocusMode = FocusModeEnum.None;
+        _scroll.AddChild(content);
+        return _scroll;
     }
 
     private string Signature(HudSelection s)
@@ -68,11 +106,22 @@ public partial class HudSelectionPanel : PanelContainer
 
     private void Rebuild(HudSelection selection)
     {
+        var single = selection.Units.Count == 1;
+        // The place the player left, not that of a container which is not restored yet (or hidden by a list: it has no range then).
+        var kept = _scroll is { } old && IsInstanceValid(old) && single == _scrolledSingle && selection.Units.All(u => _scrolledIds.Contains(u.Id))
+            ? _restoreFrames > 0 ? _restoreScroll : old.ScrollVertical
+            : 0;
+        _scrolledSingle = single;
+        _scrolledIds.Clear();
+        foreach (var unit in selection.Units)
+            _scrolledIds.Add(unit.Id);
         _updaters.Clear();
         RemoveChild(_content);
         _content.QueueFree();
-        _content = selection.Units.Count == 1 ? BuildSingle(selection.Units[0]) : BuildMulti(selection);
+        _scroll = null;
+        _content = single ? BuildSingle(selection.Units[0]) : BuildMulti(selection);
         AddChild(_content);
+        (_restoreScroll, _restoreFrames) = (kept, kept > 0 && _scroll != null ? 4 : 0);
     }
 
     // ------------------------------------------------------------------ one unit
@@ -243,7 +292,7 @@ public partial class HudSelectionPanel : PanelContainer
         // Experience (Simulation SimWorld.Experience): the level, the kills, what the level gives, a banner's share.
         if (unit.Weapons.Count > 0 || unit.Kills > 0 || unit.EffectiveLevel > 0)
             chips.AddChild(BuildExperienceChip(unit));
-        return chips;
+        return Scrolling(chips); // as many chips as a design has weapons: they wrap to any height
     }
 
     /// <summary>Current production item (progress, waiting for credits) and the queued items; right click cancels.</summary>
@@ -544,7 +593,7 @@ public partial class HudSelectionPanel : PanelContainer
         var grid = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
         grid.AddThemeConstantOverride("h_separation", HudStyle.Px(4));
         grid.AddThemeConstantOverride("v_separation", HudStyle.Px(4));
-        box.AddChild(grid);
+        box.AddChild(Scrolling(grid)); // up to 40 tiles: they wrap to any height
 
         foreach (var platoon in selection.Platoons.Take(20))
         {
